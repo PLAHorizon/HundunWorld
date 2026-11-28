@@ -1,4 +1,5 @@
 using FlaxEngine;
+using Game.Character.Attributes;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.Combat.Skills;
@@ -13,10 +14,9 @@ namespace HundunWorld.Game.Network.MessageHandlers
     /// <summary>
     /// 习得技能的下行与发送方（<see cref="MessageType.LearnSkill"/>）。
     /// <para>
-    /// 这里只开<b>门派传授</b>通道（<c>LearnMethod=0</c>），服务端只把它放给白阶；
-    /// 黄阶以上请从背包里"使用"对应秘籍，那条链路会掷签并按结果扣书。
-    /// 为什么客户端能选通道却拦不住：判定在 <c>SkillGrain.LearnSkillAsync</c> 里，
-    /// 上报一个 <c>LearnMethod=0</c> 顶多换来一句拒绝，不能绕过技能书经济。
+    /// 有两条上行通道：<b>门派传授</b>（<c>LearnMethod=0</c>）与<b>修为研习</b>（<c>LearnMethod=3</c>，
+    /// 武学页的「研习武学」）。前者服务端只放给没登记秘籍的式，后者不吃书、按当前经验两成扣修为。
+    /// 判定始终在服务端（<c>SkillGrain</c> / <c>SkillHandler</c>），客户端上报的通道顶多换来一句拒绝。
     /// </para>
     /// </summary>
     public class SkillLearnHandler : BaseMessageHandler
@@ -55,12 +55,48 @@ namespace HundunWorld.Game.Network.MessageHandlers
             });
         }
 
+        /// <summary>
+        /// 请求以「修为」研习这一式：服务端按角色当前经验的两成折算并扣除修为，
+        /// 门槛与研读秘籍同口径（只是不吃书、不掷签）。返回请求是否发出。
+        /// </summary>
+        /// <param name="cultivationCost">本次预计扣除的修为（与顶部读数同源）；成功后据此先落本地读数。</param>
+        public static async Task<bool> LearnByCultivationAsync(ulong characterId, int skillId, long cultivationCost)
+        {
+            var networkManager = HundunWorldGame.Instance?.NetworkManager;
+            if (networkManager == null || !networkManager.CanSendMessage())
+                return false;
+
+            _pendingCultivationSkillId = skillId;
+            _pendingCultivationCost = cultivationCost > 0 ? cultivationCost : 0;
+
+            bool sent = await networkManager.SendAsync(new LearnSkillRequest
+            {
+                CharacterId = characterId,
+                SkillId = skillId,
+                LearnMethod = CultivationRules.LearnMethod,
+                ServiceType = ServiceType.Combat,
+            });
+            if (!sent) _pendingCultivationCost = 0;
+            return sent;
+        }
+
+        /// <summary>研习请求的在飞代价；成功回包据此调整本地经验读数（服务端仍是权威）。</summary>
+        private static int _pendingCultivationSkillId;
+        private static long _pendingCultivationCost;
+
         public override Task HandleAsync(HorizonMessagePacket message)
         {
             if (message.Body is not LearnSkillResponse response)
                 return Task.CompletedTask;
 
             int skillId = response.LearnedSkill != null ? response.LearnedSkill.SkillId : 0;
+            // 修为以服务端回执为准；旧服务端/非研习通道不带这一格时退回本地估算值。
+            bool pendingMatches = skillId == _pendingCultivationSkillId;
+            long cultivationCost = response.ConsumedCultivation > 0
+                ? response.ConsumedCultivation
+                : (response.Success && pendingMatches ? _pendingCultivationCost : 0L);
+            _pendingCultivationCost = 0;
+
             Scripting.InvokeOnUpdate(() =>
             {
                 if (!response.Success)
@@ -77,6 +113,16 @@ namespace HundunWorld.Game.Network.MessageHandlers
                     var player = HundunWorldGame.Instance;
                     if (player != null)
                         _ = SkillCatalogSyncHandler.RequestAsync(player.PlayerId);
+
+                    // 修为研习会扣掉当前经验的两成：先按服务端口径落本地读数（权威画像同级只接受上涨，
+                    // 不先减会被那条守卫挡住），再重拉一次画像对齐。
+                    if (cultivationCost > 0)
+                    {
+                        var actor = player != null ? player.LocalPlayerActor : null;
+                        actor?.GetScript<CharacterAttributesComponent>()?.ApplyExperienceSpent(cultivationCost);
+                    }
+                    if (player != null)
+                        _ = CharacterAttributeRefreshHandler.RequestAsync(player.PlayerId);
 
                     var cfg = skillId > 0 ? SkillDatabase.GetSkill(skillId) : null;
                     Hud.ShowNotification($"习得《{(cfg != null ? cfg.SkillName : skillId.ToString())}》",

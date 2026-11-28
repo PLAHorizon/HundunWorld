@@ -94,6 +94,25 @@ public partial class App : Application
             {
                 var viewTag = previewViewArg.Contains('=') ? previewViewArg.Split('=', 2)[1] : "Home";
 
+                // 典籍预览参数：--preview-book=lunyu --preview-chapter=lunyu-01
+                var previewBookArg = Environment.GetCommandLineArgs()
+                    .FirstOrDefault(a => a.StartsWith("--preview-book", StringComparison.OrdinalIgnoreCase));
+                if (previewBookArg != null)
+                {
+                    LibraryNavigationState.SelectedBookId = previewBookArg.Contains('=')
+                        ? previewBookArg.Split('=', 2)[1]
+                        : string.Empty;
+                }
+
+                var previewChapterArg = Environment.GetCommandLineArgs()
+                    .FirstOrDefault(a => a.StartsWith("--preview-chapter", StringComparison.OrdinalIgnoreCase));
+                if (previewChapterArg != null)
+                {
+                    LibraryNavigationState.SelectedChapterId = previewChapterArg.Contains('=')
+                        ? previewChapterArg.Split('=', 2)[1]
+                        : string.Empty;
+                }
+
                 // 预览分支提前 return，需自行应用主题；可选 --dark 强制深色对照设计稿
                 await ApplyClientThemeAsync();
                 if (Environment.GetCommandLineArgs().Any(a => a.Equals("--dark", StringComparison.OrdinalIgnoreCase)))

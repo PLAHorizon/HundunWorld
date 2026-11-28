@@ -21,6 +21,11 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Console" />
     <PackageReference Include="Microsoft.Orleans.Core" /> 
     <PackageReference Include="Microsoft.Orleans.Serialization" />
+    <!-- 显式引用生成器：只靠 Microsoft.Orleans.Sdk 传递时，源生成器资产在某些构建
+         （例如带 -p:RunAnalyzers=false / IDE 跳过分析器）下不会落到本项目的 analyzer 列表，
+         产出的 DLL 会保留 [GenerateSerializer] 标记但没有任何 Codec_* 类型，
+         Orleans 运行时报 CodecNotFoundException。与其它 Orleans 项目保持一致。 -->
+    <PackageReference Include="Microsoft.Orleans.CodeGenerator" PrivateAssets="all" />
     <PackageReference Include="TouchSocket" />
     <PackageReference Include="TouchSocket.Core" />
   </ItemGroup>

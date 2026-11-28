@@ -18,8 +18,7 @@ namespace Horizon.Orleans.Interface;
 /// </summary>
 [global::Orleans.CodeGeneration.Version(1)]
 public interface ICurrencyGrain : IGrainWithIntegerKey
-{
-    /// <summary>查余额（未登记货币返回 0；不抛）。</summary>
+{    /// <summary>查余额（未登记货币返回 0；不抛）。</summary>
     Task<long> GetBalanceAsync(int currencyType);
 
     /// <summary>
@@ -33,6 +32,12 @@ public interface ICurrencyGrain : IGrainWithIntegerKey
     /// <summary>入账（原子：越界时一分不入）。</summary>
     /// <param name="source">来源（"quest:1001" / "npc_vendor:sell"），用于经济审计。</param>
     Task<WalletMutation> AddAsync(int currencyType, long amount, string source);
+}
+
+public interface ICurrencyOperationGrain : ICurrencyGrain
+{
+    Task<WalletMutation> SpendWithOperationAsync(int currencyType, long amount, string label, string operationId);
+    Task<WalletMutation> AddWithOperationAsync(int currencyType, long amount, string label, string operationId);
 }
 
 /// <summary>
@@ -59,6 +64,8 @@ public sealed class WalletMutation
 
     /// <summary>来源/去向标签（审计用；不进任何判据）。</summary>
     [Id(6)] public string Label { get; set; } = string.Empty;
+
+    [Id(7)] public bool Duplicate { get; set; }
 
     public override string ToString() =>
         $"wallet_ok={(Ok ? 1 : 0)} before={BalanceBefore} after={BalanceAfter} amount={Amount} reject={Reject} label={Label}";

@@ -7,9 +7,8 @@ namespace Horizon.Game.GengDi.Core.Views
 {
     public partial class FlowerSpeciesDetailView : UserControl
     {
-        public FlowerSpeciesDetailView()
+        public FlowerSpeciesDetailView() : this(1)
         {
-            InitializeComponent();
         }
 
         public FlowerSpeciesDetailView(int speciesId)

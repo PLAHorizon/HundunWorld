@@ -31,6 +31,11 @@ public class ItemEditorContractTests
     private const string OverlayPath = "HundunWorld/Source/Game/Inventory/ItemCatalogOverlay.cs";
     private const string StorePath = "Horizon.ItemCli/ItemStore.cs";
 
+    // UE 侧重建副本（HundunEditors 插件）。移植策略是「引擎无关部分逐字搬运，只改命名空间」，
+    // 因此这里用逐字节相等来守：任何人在 UE 副本上顺手改了字段名/默认值，本断言立刻红。
+    private const string UeDraftPath = "HundunWorld/Plugins/HundunEditors/Script/ManagedHundunEditors/ItemEditor/ItemDraftModel.cs";
+    private const string UeMathPath = "HundunWorld/Plugins/HundunEditors/Script/ManagedHundunEditors/ItemEditor/ItemPreviewMath.cs";
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -102,6 +107,66 @@ public class ItemEditorContractTests
             : cliTypeName;
 
     // ---------------- ① 草稿字段名：顶层 + 每个子段 ----------------
+
+    /// <summary>
+    /// UE 重建副本（HundunEditors 插件）的草稿键集合必须与 CLI 逐字相同。
+    /// <para>
+    /// 这里刻意**不**拿 Flax 插件副本当参照：Flax 源码在另一个仓
+    /// （<c>../HundunWorld</c>），本仓不保证存在；拿它当参照会让本断言在缺少同仓时变成空跑。
+    /// 权威参照是 <c>Horizon.ItemCli/ItemDraft.cs</c>——它就在本仓，且是运行时真正校验的那一份。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void UE移植副本的草稿顶层键集合与CLI逐字相同()
+    {
+        var cliKeys = ExtractKeySet(Read(CliDraftPath), "KnownTopLevelKeys");
+        var ueKeys = ExtractKeySet(Read(UeDraftPath), "KnownTopLevelKeys");
+
+        _log.WriteLine($"UE 顶层键 {ueKeys.Count} 个 / CLI {cliKeys.Count} 个");
+        Assert.True(ueKeys.Count >= 60, $"顶层键数量偏少（{ueKeys.Count}），像是锚点抓错");
+        Assert.True(ueKeys.SetEquals(cliKeys),
+            "顶层键不一致 → " + string.Join(",", ueKeys.Except(cliKeys).Concat(cliKeys.Except(ueKeys))));
+    }
+
+    /// <summary>
+    /// UE 副本每个子段的 KnownKeys 都必须与 CLI 逐段同构。
+    /// <para>
+    /// 断言按**组数**对齐，不只断言"命中"：正则会把异名分组并到一起，
+    /// 只数总元素个数时少一段也照样绿。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void UE移植副本的每个子段键集合都与CLI前序对齐()
+    {
+        static List<HashSet<string>> ExtractAllKnownKeys(string source)
+        {
+            var result = new List<HashSet<string>>();
+            foreach (Match block in Regex.Matches(source, @"KnownKeys\s*=\s*\{[^}]*\}"))
+            {
+                var items = Regex.Matches(block.Value, "\"(?<v>[^\"]+)\"")
+                    .Cast<Match>().Select(m => m.Groups["v"].Value).ToHashSet(StringComparer.Ordinal);
+                Assert.True(items.Count > 0, "KnownKeys 抠出 0 个元素——尺子错了");
+                result.Add(items);
+            }
+            return result;
+        }
+
+        var cliAll = ExtractAllKnownKeys(Read(CliDraftPath));
+        var ueAll = ExtractAllKnownKeys(Read(UeDraftPath));
+
+        _log.WriteLine($"CLI 子段 {cliAll.Count} 个 / UE 子段 {ueAll.Count} 个");
+        // 9 是实测值：KnownSectionKeys 有 11 个条目，但 set.tiers.stats 与 affix.stats
+        // 复用 ItemStatModel.KnownKeys，故只有 9 份独立声明。
+        Assert.True(ueAll.Count >= 9, $"UE 副本子段数偏少（{ueAll.Count}），像是锚点抓错");
+        Assert.Equal(cliAll.Count, ueAll.Count);
+
+        for (var i = 0; i < cliAll.Count; i++)
+        {
+            Assert.True(ueAll[i].SetEquals(cliAll[i]),
+                $"第 {i} 段键集不一致 → 缺：" + string.Join(",", ueAll[i].Except(cliAll[i])) +
+                " 多：" + string.Join(",", cliAll[i].Except(ueAll[i])));
+        }
+    }
 
     [Fact]
     public void 插件草稿的顶层键集合与CLI逐字相同()

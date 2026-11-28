@@ -107,7 +107,7 @@ public class GmCommandGrainScriptAuthorityLiveClusterTests
             Assert.False(grant.Success);
 
             // 4) 被拒也要留痕，且**读得回来**——这验的是"审计进持久层"那处改动在真 Redis 上成立。
-            var audit = await grain.QueryScriptAuditAsync(SyntheticCaller, 20);
+            var audit = await grain.QueryScriptAuditAsync(SyntheticCaller, 20, SyntheticCaller);
             _output.WriteLine($"QueryScriptAuditAsync(caller) => {audit.Length} 条：{string.Join(" | ", audit.Select(e => e.OperationType))}");
             Assert.Contains(audit, e => e.OperationType == "GrantScript" && e.Details.Contains("拒绝"));
 

@@ -50,9 +50,24 @@ namespace HundunWorld.Game.Navigation
             return NavigationSubsystem.Instance?.MapTileBounds ?? Level.FindScript<MapTileBoundsActor>();
         }
 
-        /// <summary>查找场景中的导航组件（承载 POI 发现状态与快速旅行）。</summary>
+        /// <summary>
+        /// 查找场景中的导航组件（承载 POI 发现状态与快速旅行）。
+        /// <para>
+        /// <b>必须优先取本地玩家 Actor 上的那个实例</b>：快速旅行的宿主接管
+        /// （<c>OnFastTravelRequested</c> 订阅）挂在本地玩家 Actor 的组件上，
+        /// 而 <see cref="Level.FindScript{T}"/> 在场景里存在多个实例时返回哪一个是不确定的。
+        /// 取到没有订阅者的实例时，<c>RequestFastTravel</c> 会退回插件自带的
+        /// <c>ArsenalStatics.TeleportActor</c>——那只改一帧 Actor.Position，
+        /// 下一帧就被 ECS 预测位置回写覆盖，现场表现正是"跳一段距离又回到原地"
+        /// （且完全不走服务端上报，权威位置从未改变）。
+        /// </para>
+        /// </summary>
         public static NarrativeNavigationComponent FindNavigationComponent()
         {
+            var local = HundunWorldGame.Instance?.LocalPlayerActor;
+            var localNav = local != null ? local.GetScript<NarrativeNavigationComponent>() : null;
+            if (localNav != null) return localNav;
+
             return Level.FindScript<NarrativeNavigationComponent>();
         }
 

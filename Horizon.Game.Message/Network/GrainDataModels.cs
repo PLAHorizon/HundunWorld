@@ -360,6 +360,39 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(10)]
         [Id(10)]
         public int Category { get; set; }
+
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public int Quality { get; set; }
+
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public string Description { get; set; } = "";
+    }
+
+    /// <summary>
+    /// 市场成交价格采样点（行情曲线的最小单元）。
+    /// </summary>
+    [MemoryPackable(SerializeLayout.Explicit)]
+    [GenerateSerializer]
+    [Serializable]
+    public partial class MarketPricePoint
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public long ItemId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public long Price { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public long Quantity { get; set; }
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public long TimestampMs { get; set; }
     }
 
     /// <summary>
@@ -490,6 +523,68 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public float MinProficiency { get; set; }
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public string Description { get; set; } = "";
+
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public string Tier { get; set; } = "";
+
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public long CostGold { get; set; }
+
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public long LearnCostGold { get; set; }
+
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public float BaseSuccessRate { get; set; } = 0.7f;
+
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public List<AlchemyMaterial> RequiredMaterials { get; set; } = new();
+
+        [MemoryPackOrder(13)]
+        [Id(13)]
+        public List<string> EffectLines { get; set; } = new();
+
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public float PreviewSuccessRate { get; set; }
+    }
+
+    [MemoryPackable(SerializeLayout.Explicit)]
+    [GenerateSerializer]
+    [Serializable]
+    public partial class AlchemyMaterial
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int ItemId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public string Name { get; set; } = "";
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public int Count { get; set; }
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public int Held { get; set; }
+
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public string Season { get; set; } = "";
+
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public bool IsFuel { get; set; }
     }
 
     /// <summary>
@@ -530,6 +625,50 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public float ElementalHarmony { get; set; }
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public int OutputTemplateId { get; set; }
+
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public long InstanceItemId { get; set; }
+
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public float Proficiency { get; set; }
+
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public float SuccessRate { get; set; }
+
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public bool Accepted { get; set; }
+
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public int Reject { get; set; }
+
+        [MemoryPackOrder(13)]
+        [Id(13)]
+        public List<AlchemyMaterial> Materials { get; set; } = new();
+
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public string OperationId { get; set; } = "";
+
+        [MemoryPackOrder(15)]
+        [Id(15)]
+        public bool Committed { get; set; }
+
+        [MemoryPackOrder(16)]
+        [Id(16)]
+        public int PrimaryElement { get; set; }
+
+        [MemoryPackOrder(17)]
+        [Id(17)]
+        public int SecondaryElement { get; set; }
     }
 
     /// <summary>
@@ -570,6 +709,14 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public int SecondaryElement { get; set; }
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public string RecipeName { get; set; } = "";
+
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public string Message { get; set; } = "";
     }
 
     /// <summary>
@@ -1258,6 +1405,43 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(9)]
         [Id(9)]
         public Dictionary<string, int> Rewards { get; set; } = new();
+
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public int DisplayGroup { get; set; }
+
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public string DisplaySubGroup { get; set; } = "";
+
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public int Quality { get; set; }
+
+        [MemoryPackOrder(13)]
+        [Id(13)]
+        public bool IsHidden { get; set; }
+
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public string ConditionText { get; set; } = "";
+
+        [MemoryPackOrder(15)]
+        [Id(15)]
+        public bool RewardClaimed { get; set; }
+
+        /// <summary>领奖步骤：1=经验待发，2=金币待发，3=完成。</summary>
+        [MemoryPackOrder(16)]
+        [Id(16)]
+        public int RewardClaimStage { get; set; }
+
+        [MemoryPackOrder(17)]
+        [Id(17)]
+        public string RewardClaimLeaseId { get; set; } = "";
+
+        [MemoryPackOrder(18)]
+        [Id(18)]
+        public DateTime RewardClaimLeaseUntilUtc { get; set; }
     }
 
     /// <summary>
@@ -1292,6 +1476,18 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(4)]
         [Id(4)]
         public Dictionary<string, int> Rewards { get; set; } = new();
+
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public string AchievementName { get; set; } = "";
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public int RewardClaimStage { get; set; }
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public string RewardClaimLeaseId { get; set; } = "";
     }
 
     #endregion

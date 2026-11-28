@@ -72,5 +72,14 @@ namespace Horizon.Orleans.Interface
         /// </summary>
         /// <returns>已解锁数量</returns>
         Task<int> GetUnlockedCountAsync();
+
+        /// <summary>由权威击杀事件推进；返回本次新解锁的成就。</summary>
+        Task<List<AchievementUnlockResult>> AdvanceKillAsync(int count);
+
+        /// <summary>预占领奖并返回持久化步骤；已完成时 Success=true、Message=complete。</summary>
+        Task<AchievementUnlockResult?> BeginRewardClaimAsync(int achievementId);
+
+        /// <summary>发放一个奖励步骤后提交进度，断线重试不会重复发已完成步骤。</summary>
+        Task<bool> CompleteRewardClaimStepAsync(int achievementId, int completedStage, string claimLeaseId);
     }
 }

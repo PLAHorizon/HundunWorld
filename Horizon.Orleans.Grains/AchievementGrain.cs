@@ -34,6 +34,16 @@ namespace Horizon.Orleans.Grains
             if (_achievementState.State.Achievements == null)
                 _achievementState.State.Achievements = new Dictionary<int, AchievementData>();
 
+            var seeded = false;
+            foreach (var entry in AchievementCatalog.Entries)
+            {
+                if (_achievementState.State.Achievements.ContainsKey(entry.AchievementId)) continue;
+                _achievementState.State.Achievements[entry.AchievementId] = MemoryPackSerializer
+                    .Deserialize<AchievementData>(MemoryPackSerializer.Serialize(entry));
+                seeded = true;
+            }
+            if (seeded) await _achievementState.WriteStateAsync();
+
             await base.OnActivateAsync(cancellationToken);
         }
 
@@ -101,7 +111,22 @@ namespace Horizon.Orleans.Grains
             }
         }
 
-        public async Task<AchievementUnlockResult?> UpdateProgressAsync(int achievementId, int progressIncrement)
+        public Task<AchievementUnlockResult?> UpdateProgressAsync(int achievementId, int progressIncrement)
+            => UpdateProgressCoreAsync(achievementId, progressIncrement);
+
+        public async Task<List<AchievementUnlockResult>> AdvanceKillAsync(int count)
+        {
+            var unlocked = new List<AchievementUnlockResult>();
+            if (count <= 0) return unlocked;
+            foreach (var id in new[] { 1001, 1002 })
+            {
+                var result = await UpdateProgressCoreAsync(id, count);
+                if (result != null) unlocked.Add(result);
+            }
+            return unlocked;
+        }
+
+        private async Task<AchievementUnlockResult?> UpdateProgressCoreAsync(int achievementId, int progressIncrement)
         {
             try
             {
@@ -125,8 +150,8 @@ namespace Horizon.Orleans.Grains
                     return null;
                 }
 
-                achievement.CurrentProgress = Math.Min(
-                    achievement.CurrentProgress + progressIncrement,
+                achievement.CurrentProgress = (int)Math.Min(
+                    (long)achievement.CurrentProgress + progressIncrement,
                     achievement.TargetProgress);
 
                 AchievementUnlockResult? result = null;
@@ -145,7 +170,8 @@ namespace Horizon.Orleans.Grains
                         Message = "成就解锁",
                         AchievementId = achievementId,
                         PointsEarned = achievement.Points,
-                        Rewards = achievement.Rewards
+                        Rewards = achievement.Rewards,
+                        AchievementName = achievement.Name
                     };
 
                     _logger.LogInformation("成就解锁: AchievementId={AchievementId}, Name={Name}, Points={Points}",
@@ -239,5 +265,57 @@ namespace Horizon.Orleans.Grains
         {
             return Task.FromResult(_achievementState.State.UnlockedCount);
         }
+
+        public async Task<AchievementUnlockResult?> BeginRewardClaimAsync(int achievementId)
+        {
+            if (!_achievementState.State.Achievements.TryGetValue(achievementId, out var achievement)
+                || !achievement.IsUnlocked)
+                return null;
+
+            if (achievement.RewardClaimed || achievement.RewardClaimStage >= 3)
+                return Result(achievement, "complete");
+
+            var now = DateTime.UtcNow;
+            if (!string.IsNullOrEmpty(achievement.RewardClaimLeaseId)
+                && achievement.RewardClaimLeaseUntilUtc > now)
+                return Result(achievement, "busy");
+
+            if (achievement.RewardClaimStage == 0)
+                achievement.RewardClaimStage = 1;
+            achievement.RewardClaimLeaseId = Guid.NewGuid().ToString("N");
+            achievement.RewardClaimLeaseUntilUtc = now.AddSeconds(30);
+            await _achievementState.WriteStateAsync();
+            return Result(achievement, "ready");
+        }
+
+        public async Task<bool> CompleteRewardClaimStepAsync(int achievementId, int completedStage, string claimLeaseId)
+        {
+            if (!_achievementState.State.Achievements.TryGetValue(achievementId, out var achievement)) return false;
+            if (completedStage != achievement.RewardClaimStage || completedStage >= 3) return false;
+            if (string.IsNullOrEmpty(claimLeaseId) || claimLeaseId != achievement.RewardClaimLeaseId) return false;
+
+            achievement.RewardClaimStage++;
+            if (achievement.RewardClaimStage >= 3)
+            {
+                achievement.RewardClaimed = true;
+                achievement.RewardClaimLeaseId = "";
+                achievement.RewardClaimLeaseUntilUtc = default;
+            }
+            await _achievementState.WriteStateAsync();
+            return true;
+        }
+
+        private static AchievementUnlockResult Result(AchievementData achievement, string message)
+            => new AchievementUnlockResult
+            {
+                Success = true,
+                Message = message,
+                AchievementId = achievement.AchievementId,
+                PointsEarned = achievement.Points,
+                Rewards = achievement.Rewards,
+                AchievementName = achievement.Name,
+                RewardClaimStage = achievement.RewardClaimStage,
+                RewardClaimLeaseId = achievement.RewardClaimLeaseId,
+            };
     }
 }

@@ -79,6 +79,12 @@ public sealed class SyncPacketHandler : MessageHandlerBase
         _traversalHandler = new SyncTraversalHandler(logger, clusterClient, _shardRouter, _dsDataPlane, _sessionBindingValidator, _sessionState, connectionIdProvider);
     }
 
+    /// <summary>
+    /// RouteHandlerAsync 诊断计数（2026-11-15 临时）：客户端 1Hz 上报位置，但服务端从未走到
+    /// SubscriptionUpdate 的位置分支。需要确认三种可能：包没到 / 解出别的 Kind / HasPosition=false。
+    /// </summary>
+    private long _routeDiagCount;
+
     public override List<MessageType> MessageTypes => new() { MessageType.SyncPacket };
 
     public override ServiceType ServiceType => ServiceType.Game;
@@ -104,6 +110,23 @@ public sealed class SyncPacketHandler : MessageHandlerBase
         }
 
         var packet = SyncPacketCodec.Decode(syncFrame.Frame);
+
+        // 临时诊断（2026-11-15）：定位"位置驱动 AOI 订阅在服务端无任何日志"。
+        // 三种可能一次区分：Kind 不是 SubscriptionUpdate（编解码/路由错位）、
+        // SubscriptionUpdate 但 HasPosition=false（字段丢失）、或这条日志根本不出现（包没到网关）。
+        // 用 Warning 而非 Information：File sink 对 MessageHandlerBase 的 Information 实测没落盘，
+        // 而 Warning 一定可见。首条 + 每 120 条一条，1Hz 上报下约 2 分钟一条。
+        long routeDiag = System.Threading.Interlocked.Increment(ref _routeDiagCount);
+        if (routeDiag <= 3 || routeDiag % 120 == 0)
+        {
+            Logger.LogWarning(
+                "RouteHandler诊断：Kind={Kind}, ProtocolVersion={Version}, HasPosition={HasPos}, 累计={Count}, CharacterId={CharacterId}",
+                packet.Kind,
+                packet.ProtocolVersion,
+                packet is SubscriptionUpdatePacket diagSub ? diagSub.HasPosition : (bool?)null,
+                routeDiag,
+                message.Header.CharacterId);
+        }
         // 阶段 0.6：协议版本匹配策略（宽松告警 / 严格拒绝）。
         // 严格模式下非握手帧的版本不匹配同样拒绝——协议不兼容的连接在逐包路径上也不应继续。
         var protocolVersionPolicy = _protocolVersionPolicy ?? ProtocolVersionPolicy.Instance;
@@ -151,10 +174,15 @@ public sealed class SyncPacketHandler : MessageHandlerBase
                 ReconnectResumePacket resume => await _handshakeHandler.HandleReconnectAsync(resume),
                 InteractionSyncPacket interaction => await _interactionHandler.HandleInteractionUplinkAsync(interaction),
                 SceneObjectSyncPacket sceneObject => await _interactionHandler.HandleSceneObjectUplinkAsync(sceneObject),
+                // v18：鼠标点击玩法（选中目标 / 点击寻路 / 世界物品宝箱交互）
+                TargetSelectPacket targetSelect => await _interactionHandler.HandleTargetSelectAsync(targetSelect),
+                NavPathRequestPacket navPath => await _interactionHandler.HandleNavPathRequestAsync(navPath),
+                WorldObjectInteractPacket worldObject => await _interactionHandler.HandleWorldObjectInteractAsync(worldObject),
                 SubscriptionUpdatePacket subscription => await _worldHandler.HandleSubscriptionUpdateAsync(subscription, (long)message.Header.CharacterId),
                 CombatActionPacket combatAction => await _combatHandler.HandleCombatActionAsync(combatAction),
                 TraversalRequestPacket traversal => await _traversalHandler.HandleTraversalRequestAsync(traversal),
                 CorpseLootTakeRequestPacket lootTake => await _combatHandler.HandleCorpseLootTakeAsync(lootTake),
+                LootBagOpenRequestPacket bagOpen => await _interactionHandler.HandleLootBagOpenAsync(bagOpen),
                 BaselineResyncRequestPacket resync => await _worldHandler.HandleBaselineResyncAsync(resync, (long)message.Header.CharacterId),
                 _ => await _worldHandler.HandleUnknownPacketAsync(packet),
             };

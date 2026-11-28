@@ -44,6 +44,75 @@
     <!-- ==== gd 字体（两种模式共用） ==== -->
     <FontFamily x:Key="GdFontSans">Inter, Noto Sans SC, ui-sans-serif, system-ui, sans-serif</FontFamily>
     <FontFamily x:Key="GdFontMono">JetBrains Mono, Cascadia Code, ui-monospace, monospace</FontFamily>
+    <!-- 典籍模块：衬线字体仅用于书名、正文与名句，不进入导航/表格 -->
+    <FontFamily x:Key="GdFontSerif">Noto Serif SC, Source Han Serif SC, Songti SC, SimSun, serif</FontFamily>
+
+    <!-- ==== 典籍书封降级色（无图封面：三部类映射，两种模式共用） ==== -->
+    <Color x:Key="GdBookIndigoA">#FF2A5CFF</Color>
+    <Color x:Key="GdBookIndigoB">#FF1F4FD6</Color>
+    <Color x:Key="GdBookIndigoC">#FF122659</Color>
+    <Color x:Key="GdBookJadeA">#FF39A58F</Color>
+    <Color x:Key="GdBookJadeB">#FF2E8A76</Color>
+    <Color x:Key="GdBookJadeC">#FF123A33</Color>
+    <Color x:Key="GdBookCinnabarA">#FFC9574F</Color>
+    <Color x:Key="GdBookCinnabarB">#FFA33D38</Color>
+    <Color x:Key="GdBookCinnabarC">#FF3A1513</Color>
+    <Color x:Key="GdBookOchreA">#FFC58A35</Color>
+    <Color x:Key="GdBookOchreB">#FF9A6722</Color>
+    <Color x:Key="GdBookOchreC">#FF3B2A11</Color>
+    <Color x:Key="GdBookSlateA">#FF5A6478</Color>
+    <Color x:Key="GdBookSlateB">#FF3A4256</Color>
+    <Color x:Key="GdBookSlateC">#FF141924</Color>
+    <Color x:Key="GdBookPlumA">#FF8F5A7D</Color>
+    <Color x:Key="GdBookPlumB">#FF6F3F5F</Color>
+    <Color x:Key="GdBookPlumC">#FF2A1724</Color>
+
+    <LinearGradientBrush x:Key="GdBookIndigoBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="{StaticResource GdBookIndigoA}" Offset="0" />
+        <GradientStop Color="{StaticResource GdBookIndigoB}" Offset="0.4" />
+        <GradientStop Color="{StaticResource GdBookIndigoC}" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GdBookJadeBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="{StaticResource GdBookJadeA}" Offset="0" />
+        <GradientStop Color="{StaticResource GdBookJadeB}" Offset="0.4" />
+        <GradientStop Color="{StaticResource GdBookJadeC}" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GdBookCinnabarBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="{StaticResource GdBookCinnabarA}" Offset="0" />
+        <GradientStop Color="{StaticResource GdBookCinnabarB}" Offset="0.4" />
+        <GradientStop Color="{StaticResource GdBookCinnabarC}" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GdBookOchreBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="{StaticResource GdBookOchreA}" Offset="0" />
+        <GradientStop Color="{StaticResource GdBookOchreB}" Offset="0.4" />
+        <GradientStop Color="{StaticResource GdBookOchreC}" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GdBookSlateBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="{StaticResource GdBookSlateA}" Offset="0" />
+        <GradientStop Color="{StaticResource GdBookSlateB}" Offset="0.4" />
+        <GradientStop Color="{StaticResource GdBookSlateC}" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GdBookPlumBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="{StaticResource GdBookPlumA}" Offset="0" />
+        <GradientStop Color="{StaticResource GdBookPlumB}" Offset="0.4" />
+        <GradientStop Color="{StaticResource GdBookPlumC}" Offset="1" />
+    </LinearGradientBrush>
+
+    <!-- 书封文字与藏书印（深色底上恒定浅色，不随主题翻转） -->
+    <SolidColorBrush x:Key="GdBookCoverTextBrush" Color="#FFF3F1E7" />
+    <SolidColorBrush x:Key="GdBookCoverAuthorBrush" Color="#A6F3F1E7" />
+    <SolidColorBrush x:Key="GdBookSealBorderBrush" Color="#B8FFD6C8" />
+    <SolidColorBrush x:Key="GdBookSealTextBrush" Color="#E8FFD6C8" />
+    <SolidColorBrush x:Key="GdBookSealSurfaceBrush" Color="#47781A14" />
+
+    <!-- ==== 纸色阅读面（可选，仅作用于静读正文区域） ==== -->
+    <Color x:Key="GdPaper">#FFF3EEE3</Color>
+    <Color x:Key="GdPaperInk">#FF2A2622</Color>
+    <SolidColorBrush x:Key="GdPaperBrush" Color="{StaticResource GdPaper}" />
+    <SolidColorBrush x:Key="GdPaperInkBrush" Color="{StaticResource GdPaperInk}" />
+    <SolidColorBrush x:Key="GdPaperInkMutedBrush" Color="#A62A2622" />
+    <SolidColorBrush x:Key="GdPaperRuleBrush" Color="#332A2622" />
+    <SolidColorBrush x:Key="GdPaperTranslationSurfaceBrush" Color="#0F2A2622" />
 
     <!-- ==== gd 品牌色阶 Brush（两种模式共用，供按钮 hover/pressed 状态使用） ==== -->
     <SolidColorBrush x:Key="GdBrand300Brush" Color="{StaticResource GdBrand300}" />
@@ -284,6 +353,11 @@
     <ui:SymbolIconSource x:Key="MoonIcon" Symbol="DarkTheme" />
     <ui:SymbolIconSource x:Key="NavBackIcon" Symbol="Back" />
     <ui:SymbolIconSource x:Key="NavForwardIcon" Symbol="Forward" />
+    <ui:SymbolIconSource x:Key="LibraryBookIcon" Symbol="LibraryFilled" />
+    <ui:SymbolIconSource x:Key="BookmarkIcon" Symbol="Bookmark" />
+    <ui:SymbolIconSource x:Key="ReaderIcon" Symbol="Page" />
+    <ui:SymbolIconSource x:Key="BookDetailIcon" Symbol="Document" />
+    <ui:SymbolIconSource x:Key="QuoteIcon" Symbol="Font" />
 
     <!-- ==== 下载任务图标渐变背景（4种，对应设计稿每个任务不同渐变） ==== -->
     <LinearGradientBrush x:Key="GdDlGradient0" StartPoint="0%,0%" EndPoint="100%,100%">

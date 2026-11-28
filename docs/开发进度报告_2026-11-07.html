@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HundunWorld（混沌世界）开发进度报告 · 2026-11-07</title>
+<style>
+  :root{
+    --ink:#14181d; --ink-2:#3c454f; --muted:#6b7684;
+    --line:#e2e6ec; --line-2:#eef1f5;
+    --bg:#f6f7f9; --card:#ffffff;
+    --accent:#1f6feb; --accent-soft:#e8f0fe;
+    --p0:#b3261e; --p0-soft:#fdecea;
+    --p1:#b06a00; --p1-soft:#fff3e0;
+    --p2:#31607a; --p2-soft:#e8f1f5;
+    --ok:#1d7a45; --ok-soft:#e7f5ec;
+    --mono:ui-monospace,SFMono-Regular,"Cascadia Code","Consolas","Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink-2);
+    font-family:var(--sans); font-size:15px; line-height:1.75;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px 72px}
+  /* ---------- header ---------- */
+  header.hero{
+    background:linear-gradient(160deg,#12161b 0%,#1c242e 58%,#243341 100%);
+    color:#e9edf2; padding:44px 24px 36px; margin-bottom:26px;
+    border-bottom:3px solid #2c3e50;
+  }
+  .hero-inner{max-width:1120px;margin:0 auto}
+  .eyebrow{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#8fa6b8;margin-bottom:14px}
+  h1{font-size:30px;line-height:1.35;margin:0 0 10px;color:#fff;font-weight:650;letter-spacing:.5px}
+  .sub{color:#a9bccb;font-size:14px;margin:0 0 26px}
+  .meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 22px;font-size:13px;color:#b9c9d6}
+  .meta-grid div{display:flex;gap:8px}
+  .meta-grid b{color:#e9edf2;font-weight:600;white-space:nowrap}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:26px}
+  .kpi{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:14px 16px}
+  .kpi .n{font-size:22px;font-weight:650;color:#fff;font-family:var(--mono);letter-spacing:-.02em}
+  .kpi .l{font-size:12px;color:#9fb2c2;margin-top:4px}
+  /* ---------- nav ---------- */
+  nav.toc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:30px}
+  nav.toc .t{font-size:12px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-bottom:10px}
+  nav.toc ol{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 18px;font-size:13.5px}
+  nav.toc a{color:var(--ink-2);text-decoration:none;border-bottom:1px dotted transparent}
+  nav.toc a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  /* ---------- sections ---------- */
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px 30px 30px;margin-bottom:22px;box-shadow:0 1px 2px rgba(20,24,29,.03)}
+  h2{font-size:20px;color:var(--ink);margin:0 0 18px;font-weight:650;display:flex;align-items:baseline;gap:12px}
+  h2 .no{font-family:var(--mono);font-size:13px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 8px;font-weight:600}
+  h3{font-size:15.5px;color:var(--ink);margin:26px 0 12px;font-weight:650}
+  h3:first-of-type{margin-top:0}
+  p{margin:0 0 14px}
+  ul,ol{margin:0 0 14px;padding-left:22px}
+  li{margin:6px 0}
+  code{font-family:var(--mono);font-size:.9em;background:#f1f3f6;border:1px solid var(--line-2);border-radius:4px;padding:1px 5px;color:#2b3440;white-space:nowrap}
+  pre{background:#1b2027;color:#dbe3ea;border-radius:10px;padding:14px 16px;overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.6;margin:0 0 14px}
+  pre code{background:none;border:0;color:inherit;padding:0;white-space:pre}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  /* ---------- tables ---------- */
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:0 0 16px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th,td{padding:9px 13px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:top}
+  th{background:#f3f5f8;color:var(--ink);font-weight:600;font-size:13px;white-space:nowrap}
+  td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:#fafbfc}
+  tfoot td{background:#f3f5f8;font-weight:600;color:var(--ink)}
+  /* ---------- callouts ---------- */
+  .note{border-left:3px solid #c9d3de;background:#f8f9fb;border-radius:0 8px 8px 0;padding:12px 16px;font-size:13.5px;color:#4b5763;margin:0 0 16px}
+  .note strong{color:var(--ink)}
+  .note.warn{border-left-color:var(--p1);background:var(--p1-soft)}
+  .note.info{border-left-color:var(--accent);background:var(--accent-soft);color:#22405f}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:16px}
+  .mini{background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .mini .k{font-size:12px;color:var(--muted);letter-spacing:.06em;margin-bottom:6px}
+  .mini .v{color:var(--ink);font-size:14px;font-weight:600}
+  .mini p{margin:6px 0 0;font-size:13px;color:var(--ink-2)}
+  /* ---------- bars ---------- */
+  .bar{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px}
+  .bar .name{width:158px;flex:none;color:var(--ink);font-family:var(--mono);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar .track{flex:1;height:9px;background:#eef1f5;border-radius:5px;overflow:hidden}
+  .bar .fill{height:100%;background:linear-gradient(90deg,#4c8bf5,#1f6feb);border-radius:5px}
+  .bar .val{width:92px;text-align:right;font-family:var(--mono);font-size:12px;color:var(--muted);flex:none}
+  /* ---------- chips ---------- */
+  .chip{display:inline-block;font-size:11.5px;line-height:1.6;padding:1px 8px;border-radius:20px;font-weight:600;white-space:nowrap}
+  .sev-h{background:var(--p0-soft);color:var(--p0)}
+  .sev-m{background:var(--p1-soft);color:var(--p1)}
+  .sev-l{background:var(--p2-soft);color:var(--p2)}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:6px;background:#eef1f5;color:#44515e;font-weight:600}
+  .p0{background:var(--p0-soft);color:var(--p0)}
+  .p1{background:var(--p1-soft);color:var(--p1)}
+  .p2{background:var(--p2-soft);color:var(--p2)}
+  /* ---------- timeline ---------- */
+  .tl{position:relative;margin:0 0 4px;padding-left:26px}
+  .tl::before{content:"";position:absolute;left:7px;top:6px;bottom:8px;width:2px;background:linear-gradient(#d7dee7,#eef1f5)}
+  .tl-item{position:relative;margin:0 0 18px}
+  .tl-item::before{content:"";position:absolute;left:-24px;top:8px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid #c2ccd8}
+  .tl-item.key::before{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+  .tl-date{font-family:var(--mono);font-size:12.5px;color:var(--accent);font-weight:600}
+  .tl-body{font-size:14px;color:var(--ink-2);margin-top:2px}
+  .tl-body b{color:var(--ink)}
+  .tl-ref{font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:3px;display:block}
+  /* ---------- checklist ---------- */
+  .todo-group{margin:0 0 26px}
+  .todo-group h3{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:16px}
+  .todo-group .cnt{font-size:12px;font-weight:600;color:var(--muted);font-family:var(--mono)}
+  .todo{display:grid;grid-template-columns:26px 1fr;gap:12px;background:#fbfcfd;border:1px solid var(--line);border-left-width:4px;border-radius:10px;padding:14px 16px;margin:0 0 10px;transition:background .15s,border-color .15s}
+  .todo.p0c{border-left-color:var(--p0)}
+  .todo.p1c{border-left-color:var(--p1)}
+  .todo.p2c{border-left-color:var(--p2)}
+  .todo:hover{background:#f7f9fc}
+  .todo input[type=checkbox]{width:18px;height:18px;margin:3px 0 0;accent-color:var(--accent);cursor:pointer}
+  .todo .title{font-size:14.5px;color:var(--ink);font-weight:600;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
+  .todo .id{font-family:var(--mono);font-size:11.5px;color:var(--muted);font-weight:600}
+  .todo dl{margin:0;display:grid;grid-template-columns:64px 1fr;gap:4px 10px;font-size:13px}
+  .todo dt{color:var(--muted);font-size:12.5px}
+  .todo dd{margin:0;color:var(--ink-2)}
+  .todo dd.path{font-family:var(--mono);font-size:12px;color:#3f4a56;word-break:break-all}
+  .todo.done{opacity:.62}
+  .todo.done .title{text-decoration:line-through}
+  .progress-line{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);margin:0 0 20px}
+  .progress-line .t{flex:1;height:7px;background:#eef1f5;border-radius:4px;overflow:hidden}
+  .progress-line .f{height:100%;width:0;background:linear-gradient(90deg,#7fb2f8,#1f6feb);border-radius:4px;transition:width .2s}
+  /* ---------- footer ---------- */
+  footer{color:var(--muted);font-size:12.5px;text-align:center;padding:26px 8px 0;border-top:1px solid var(--line);margin-top:34px}
+  .filelink{font-family:var(--mono);font-size:12px}
+  /* ---------- print ---------- */
+  @media print{
+    body{background:#fff;font-size:11pt}
+    header.hero{background:#fff;color:#000;border-bottom:2px solid #333;padding:0 0 16px}
+    h1,.kpi .n,.meta-grid b{color:#000}
+    .sub,.meta-grid,.eyebrow{color:#444}
+    .kpi{background:#fff;border-color:#ccc;break-inside:avoid}
+    nav.toc{display:none}
+    section{box-shadow:none;border-color:#ddd;break-inside:auto;padding:16pt}
+    a{color:#000;text-decoration:underline}
+    .todo input{display:none}
+  }
+  @media (max-width:640px){
+    .wrap{padding:0 14px 48px}
+    section{padding:20px 18px}
+    h1{font-size:24px}
+    .bar .name{width:110px}
+    .todo dl{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">Development Progress Report · 内部</div>
+    <h1>HundunWorld（混沌世界）开发进度报告</h1>
+    <p class="sub">武侠题材分布式 MMORPG · Flax 客户端 + Orleans 集群 · 统计窗口 2026-08-07 ～ 2026-11-07</p>
+    <div class="meta-grid">
+      <div><b>报告日期</b><span>2026-11-07</span></div>
+      <div><b>统计窗口</b><span>约 3 个月（含早期节点铺垫）</span></div>
+      <div><b>数据来源</b><span>git log / numstat / branch / status、目录实测、docs 既有复盘</span></div>
+      <div><b>结论口径</b><span>只写有证据的部分，缺口在第 10 节标注</span></div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="n">407</div><div class="l">仓库总提交</div></div>
+      <div class="kpi"><div class="n">30</div><div class="l">窗口内提交（单人）</div></div>
+      <div class="kpi"><div class="n">4,012</div><div class="l">.cs 文件</div></div>
+      <div class="kpi"><div class="n">1,020,893</div><div class="l">.cs 行数</div></div>
+      <div class="kpi"><div class="n">351 / 351</div><div class="l">星球测试通过</div></div>
+      <div class="kpi"><div class="n">0</div><div class="l">CI 工作流</div></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<nav class="toc">
+  <div class="t">目录</div>
+  <ol>
+    <li><a href="#s1">1 · 项目一句话现状</a></li>
+    <li><a href="#s2">2 · 总体活跃度</a></li>
+    <li><a href="#s3">3 · 里程碑时间线</a></li>
+    <li><a href="#s4">4 · 分模块进度</a></li>
+    <li><a href="#s5">5 · 代码规模统计</a></li>
+    <li><a href="#s6">6 · 测试与质量闸门</a></li>
+    <li><a href="#s7">7 · 当前进行中的工作</a></li>
+    <li><a href="#s8">8 · 遗留问题与风险</a></li>
+    <li><a href="#s9">9 · 下一步建议</a></li>
+    <li><a href="#s10">10 · 数据缺口与不确定项</a></li>
+    <li><a href="#s11">11 · 关键证据索引</a></li>
+    <li><a href="#s12">12 · 待办清单（P0/P1/P2）</a></li>
+  </ol>
+</nav>
+
+<section id="s1">
+  <h2><span class="no">01</span>项目一句话现状</h2>
+  <p>武侠题材分布式 MMORPG，采用「<b>Flax Engine 客户端 + Avalonia 启动器</b> ⇄ <b>TouchSocket TCP</b> ⇄ <b>.NET 10 / Orleans</b> 网关与 Silo 集群」的架构，netcode 为客户端预测 + 服务端权威 + 快照插值。</p>
+  <p>近三个月的主线是<b>星球级地形（10 倍地球半径）从方案走向 P0→P3 的可验证落地</b>；更早的 7–9 月主线是<b>网络同步 1.0.x</b> 与客户端 UI/交互。</p>
+  <div class="grid2">
+    <div class="mini"><div class="k">技术栈（README 口径）</div><div class="v">Flax · Avalonia · Orleans · TouchSocket · MemoryPack</div><p>README 记 Flax 1.12，星球设计稿记 1.13 —— 存在版本表述冲突（第 10 节第 8 条）。</p></div>
+    <div class="mini"><div class="k">当前冲刺</div><div class="v">星球地形 P0→P3 + 客户端落位整链</div><p>11-06 球形超大地形首次落进真实 <code>World.scene</code>：25/25 块、射线误差 0.22 cm。</p></div>
+  </div>
+</section>
+
+<section id="s2">
+  <h2><span class="no">02</span>总体活跃度（可核实数字）</h2>
+
+  <h3>2.1 提交与作者</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>指标</th><th class="num">数值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>仓库总提交数</td><td class="num">407</td><td><code>git rev-list --count HEAD</code></td></tr>
+      <tr><td>作者分布（全历史）</td><td class="num">222 / 96 / 78 / 11</td><td>copilot-swe-agent[bot] 222 / PLAHorizon 96 / Long 78 / dependabot[bot] 11；四者合计 = 407，无其他作者</td></tr>
+      <tr><td>统计窗口内提交数</td><td class="num">30</td><td><code>--since=2026-08-07</code></td></tr>
+      <tr><td>窗口内作者</td><td class="num">30</td><td>Long 30（100%），单人推进</td></tr>
+      <tr><td>窗口内活跃日期</td><td class="num">11 天</td><td>8-03/04/07/08、9-23/25/26/27、11-02/03/05/06</td></tr>
+      <tr><td>窗口内自然日均提交</td><td class="num">≈0.32 笔/天</td><td>活跃日日均 ≈2.7 笔/天</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="grid2">
+    <div class="mini">
+      <div class="k">作者分布（全历史 407 笔）</div>
+      <div class="bar"><span class="name">copilot-swe-agent</span><span class="track"><span class="fill" style="width:54.5%"></span></span><span class="val">222</span></div>
+      <div class="bar"><span class="name">PLAHorizon</span><span class="track"><span class="fill" style="width:23.6%"></span></span><span class="val">96</span></div>
+      <div class="bar"><span class="name">Long</span><span class="track"><span class="fill" style="width:19.2%"></span></span><span class="val">78</span></div>
+      <div class="bar"><span class="name">dependabot[bot]</span><span class="track"><span class="fill" style="width:2.7%"></span></span><span class="val">11</span></div>
+    </div>
+    <div class="note info" style="margin:0">
+      <strong>2 月是骨架期：</strong>346 笔提交构成仓库主体骨架（copilot 代理批量生成 + PLAHorizon 整理）。窗口内 30 笔全部由 Long 一人推进。
+    </div>
+  </div>
+
+  <p>按月的提交分布（提交日期口径）：</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>月份</th><th class="num">2 月</th><th class="num">3–5 月</th><th class="num">6 月</th><th class="num">7 月</th><th class="num">8 月</th><th class="num">9 月</th><th class="num">10 月</th><th class="num">11 月</th></tr></thead>
+    <tbody><tr><td>提交数</td><td class="num">346</td><td class="num">0</td><td class="num">3</td><td class="num">26</td><td class="num">6</td><td class="num">4</td><td class="num"><b>0</b></td><td class="num">22</td></tr></tbody>
+  </table>
+  </div>
+  <div class="note warn"><strong>数据缺口：</strong>2026 年 10 月无任何提交，但仓库内多份设计文档的文件修改时间落在 10 月，说明当月有实际工作未及时入库（见第 10 节第 1 条）。</div>
+
+  <h3>2.2 改动量</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>指标</th><th class="num">数值</th></tr></thead>
+    <tbody>
+      <tr><td>改动文件记录（含重复计入多次提交）</td><td class="num">5,070 条</td></tr>
+      <tr><td>插入行</td><td class="num">≈2,029,431</td></tr>
+      <tr><td>删除行</td><td class="num">≈1,411,163</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note warn">
+    该数字被两笔「批量入库 / 清理」提交严重放大，不能当作"三个月手写代码量"：<br>
+    · <code>7e33a3f</code>（2026-11-02，功能代码、设计文档与迁移历史入库）：2,647 文件，+514,711 / −1,058,643<br>
+    · <code>a5d944b</code>（2026-11-02，把误入库的调试产物移出版本控制）：205 文件，+7 / −320,708
+  </div>
+  <p>单笔规模最大的功能性提交：<code>ec42509</code>（2026-11-05，星球链路收口）97 文件 +21,987/−221；其次 <code>d1f9899</code> 14 文件 +2,900、<code>ab791c3</code> 39 文件 +2,263、<code>d0149ef</code> 11 文件 +707。</p>
+
+  <h3>2.3 分支</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>项</th><th class="num">数量</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>本地分支</td><td class="num">2</td><td><code>main</code>、<code>agents/hissing-moose</code></td></tr>
+      <tr><td>远程分支</td><td class="num">95</td><td>另有 <code>origin/HEAD</code> 符号引用，<code>git branch -r</code> 计为 96 行</td></tr>
+      <tr><td>其中 <code>copilot/*</code></td><td class="num">82</td><td>早期代理并行开发遗留，未合并</td></tr>
+      <tr><td>其中 <code>dependabot/*</code></td><td class="num">11</td><td>依赖升级分支</td></tr>
+      <tr><td>其余</td><td class="num">2</td><td><code>main</code>、<code>fix/networksync-clienttick-alignment-2026-07-24</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>本地分支为 <code>main</code> 与 <code>agents/hissing-moose</code>。绝大多数 <code>copilot/*</code> 为早期代理并行开发遗留，<b>未合并进 <code>main</code></b>；<code>main</code> 是唯一活跃开发线。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">03</span>里程碑时间线</h2>
+  <div class="tl">
+    <div class="tl-item"><div class="tl-date">2026-02-07</div><div class="tl-body">仓库初始化，2 月骨架期 <b>346 笔提交</b></div><span class="tl-ref">6a211ae 初始化</span></div>
+    <div class="tl-item"><div class="tl-date">2026-06-13</div><div class="tl-body">新增 Avalonia「耕地」客户端、游戏网关配置文件</div><span class="tl-ref">03cf019 / d64436b / 84fc037</span></div>
+    <div class="tl-item"><div class="tl-date">2026-07-18</div><div class="tl-body">Orleans 持久化从 SQLServer 切换 Redis；角色上下线同步 0.1</div><span class="tl-ref">d8bbece / 2269294</span></div>
+    <div class="tl-item"><div class="tl-date">2026-07-24</div><div class="tl-body">PR #131：插值 bug 修复 + <code>ClientTick</code> 对齐（PLAHorizon 线）</div><span class="tl-ref">52b02bb 等</span></div>
+    <div class="tl-item"><div class="tl-date">2026-07-25 ～ 27</div><div class="tl-body">网络同步重构、AOI 2→5、角色移动、耕地 UI 重构（提交信息自述"未完"）</div><span class="tl-ref">326d822 / 778d5b4 / 203a4d8</span></div>
+    <div class="tl-item key"><div class="tl-date">2026-08-03 ～ 08-08</div><div class="tl-body"><b>网络同步 1.0.2 → 1.0.7</b>（<code>ec73fd3</code> 自述"1.0.4，还不完整，1/3 左右的能力"）</div><span class="tl-ref">5 笔串行迭代</span></div>
+    <div class="tl-item"><div class="tl-date">2026-09-23</div><div class="tl-body">MCP 工具线入库（1,163 文件，+884,982）</div><span class="tl-ref">e2e41e2</span></div>
+    <div class="tl-item"><div class="tl-date">2026-09-25</div><div class="tl-body">游戏内聊天 7 频道 + 主界面 UI 微调（92 文件 +13,613）</div><span class="tl-ref">da66797</span></div>
+    <div class="tl-item"><div class="tl-date">2026-09-26</div><div class="tl-body">角色基础信息同步（178 文件）；同期产出全项目综合报告</div><span class="tl-ref">426cb7b / docs/PROJECT_FULL_REPORT_20260926.md</span></div>
+    <div class="tl-item"><div class="tl-date">2026-09-27</div><div class="tl-body">基础点击导航（39 文件 +2,263）</div><span class="tl-ref">ab791c3</span></div>
+    <div class="tl-item"><div class="tl-date">2026-10（无提交）</div><div class="tl-body">PCG 插件、怪物/NPC/物品/宠物编辑器、MetaHuman 对标 UE5.8、UI 数据绑定等设计文档成文</div><span class="tl-ref">文件修改时间 + 11-02 批量入库</span></div>
+    <div class="tl-item key"><div class="tl-date">2026-11-02</div><div class="tl-body">功能代码 + 设计文档 + SQL 迁移历史批量入库（<b>2,647 文件</b>）；PCG 黄金值测试工程、NarrativePro 工程补齐；调试产物、<code>.bak</code> 出库</div><span class="tl-ref">7e33a3f / 3d6a8b6 / 1d83ba3 / a5d944b</span></div>
+    <div class="tl-item key"><div class="tl-date">2026-11-03</div><div class="tl-body">星球地形后台生成泵、patch 磁盘缓存、引擎侧 spike 与流送驱动</div><span class="tl-ref">e54e9a2 / d1f9899</span></div>
+    <div class="tl-item key"><div class="tl-date">2026-11-05</div><div class="tl-body">星球链路整体收口（换区/快照/地面/口径接活路径，97 文件）；消息注册面补齐；P3 球面步行决策层；干净检出闸门；真 Silo + 真产物验证</div><span class="tl-ref">ec42509 / d0149ef / bdc2ac5 / b1f651f</span></div>
+    <div class="tl-item key"><div class="tl-date">2026-11-06</div><div class="tl-body">客户端补齐「落位」上行（真登录整链跑通）；球形超大地形落进 <code>World.scene</code>（25/25 块、射线误差 0.22 cm）；地形常驻 v19</div><span class="tl-ref">f2e1eba / bb9f285 / 670f88e</span></div>
+  </div>
+</section>
+
+<section id="s4">
+  <h2><span class="no">04</span>分模块进度</h2>
+  <p>仓库为多目录单仓结构：服务端（<code>Horizon.*</code>）、Flax 客户端（<code>HundunWorld/</code>）、Avalonia 启动器（<code>Horizon.Game.GengDi</code>）、工具链（<code>Tools/</code>、<code>scripts/</code>、<code>UE5ToFlaxConverter/</code>）、插件（<code>HundunWorld/Plugins/</code>）。以下按此划分。</p>
+
+  <h3>4.1 服务端（Orleans / 网关 / 核心逻辑）</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>模块</th><th>目录</th><th class="num">规模（.cs 文件 / 行）</th><th>近三个月状态</th></tr></thead>
+    <tbody>
+      <tr><td>网关</td><td><code>Horizon.Game.Gateway</code></td><td class="num">68 / 13,421</td><td>稳定；新增星球消息路由入口</td></tr>
+      <tr><td>Grain 实现</td><td><code>Horizon.Orleans.Grains</code></td><td class="num">155 / 41,305</td><td>新增 <code>PlanetRegionGrain</code>（区域权威，落位/迁移/快照/地面拒收）</td></tr>
+      <tr><td>Grain 契约</td><td><code>Horizon.Orleans.Interface</code></td><td class="num">64 / 6,422</td><td>随星球线补契约</td></tr>
+      <tr><td>Silo 宿主</td><td><code>Horizon.Orleans.Silo</code></td><td class="num">31 / 4,472</td><td>本轮未改；实际运行（PID 24144，自 11-03 起常驻）</td></tr>
+      <tr><td>核心逻辑</td><td><code>Horizon.Game.Core</code></td><td class="num">110 / 28,579</td><td>新增 <code>Handlers/PlanetRegionHandler</code>（bind/transfer/snapshot 三条上行）</td></tr>
+      <tr><td>模拟内核</td><td><code>Horizon.Game.Sim</code></td><td class="num">76 / 20,635</td><td>战斗/移动权威口径所在（本窗口以被动适配为主）</td></tr>
+      <tr><td>共享协议</td><td><code>Horizon.Game.Message</code></td><td class="num">66 / 28,390</td><td>新增 <code>PlanetRegion*</code> 消息（<code>MessageType</code> 1668/1669 等，union 256–261）</td></tr>
+      <tr><td>星球数学库</td><td><code>Horizon.Planet</code></td><td class="num">34 / 5,768</td><td><b>本窗口新增主力</b>：无 Flax 依赖的坐标/区域/高度场/缓存/线协议</td></tr>
+      <tr><td>实体与数据</td><td><code>Horizon.Entities</code> / <code>Horizon.Model</code></td><td class="num">69 / 89,844；172 / 12,649</td><td>迁移脚本补齐（<code>scripts/sql</code>）</td></tr>
+      <tr><td>Web 侧</td><td><code>Horizon.WebApi</code> / <code>WebAdmin</code></td><td class="num">68 / 13,244；57 / 1,587</td><td>本轮无功能提交，属存量</td></tr>
+      <tr><td>IM / IoT / AI</td><td><code>Horizon.IM.*</code> / <code>Horizon.IoT.MQTT</code> / <code>Horizon.AI.Kernel</code></td><td class="num">46 / 9,201；8 / 544；5 / 87</td><td>存量，本窗口无提交</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><span class="tag">要点（有证据的）</span></p>
+  <ul>
+    <li><b>星球区域权威已接活路径</b>：<code>PlanetRegionGrain</code> + <code>PlanetRegionHandler</code> + 消息注册面，落位（Bind）、迁移（Transfer）、快照（Snapshot）三条上行在真登录流程里跑通（<code>f2e1eba</code>、<code>ec42509</code>）。</li>
+    <li><b>地面约束双端共用</b>：<code>PlanetGround.BelowToleranceCm</code> 挂在落位/传送/迁移三条改状态入口，拒收回执带「地面海拔/点海拔/埋深/容差」四个数（设计文档 §13.59）。</li>
+    <li><b>确认「服务端不引用 <code>Horizon.Planet</code>」的旧结论已失效</b>：<code>Horizon.Orleans.Grains.csproj</code> 现已引用该库（<code>ec42509</code>）。</li>
+    <li>服务端进程长期占用 <code>bin/Debug</code>，离线判据改走 <code>bin/Verify</code> 旁路（设计文档 §13.76 环境结论）。</li>
+  </ul>
+
+  <h3>4.2 网络层（协议 / 同步 / 预测插值）</h3>
+  <ul>
+    <li>8 月的 5 笔提交完整走完 netcode 迭代 1.0.2→1.0.7，提交信息自评 1.0.4 阶段"约 1/3 能力"，1.0.5 才"实现核心基础功能"。</li>
+    <li>7 月的 <code>ClientTick</code> 对齐（<code>PredictedState</code> 增加 ClientTick、<code>CorrectPrediction</code> 按 ClientTick 匹配并回退 SequenceNumber、<code>ReplayPredictions</code> 重放）已合入主线（PR #131）。</li>
+    <li>近三个月新增的是<b>星球尺度的网络口径</b>：<code>Horizon.Planet/Wire/PlanetWire.cs</code> 定义 <code>PlanetHandshake</code>(35B)、<code>PlayerStatePacket</code>(46B)、<code>RegionTransferRequest</code>(48B)、<code>RegionTransferAck</code>(52B)，<code>Span&lt;byte&gt;</code> + <code>BinaryPrimitives</code> 零分配、显式小端；<code>terrainVersion</code> 与基场身份绑定，不匹配即拒入世界。</li>
+    <li>客户端的"落位上行"原本缺失（只有迁移与快照），导致首次迁移撞 <code>UnknownEntity</code> 后无限重连；<code>f2e1eba</code> 补齐 <code>PlanetRegionBind</code> 后才整链跑通。这是本窗口最有价值的一条真实缺陷记录。</li>
+  </ul>
+
+  <h3>4.3 Flax 客户端（<code>HundunWorld/</code>）</h3>
+  <p>规模：<b>1,518 个 .cs 文件 / 420,389 行</b>（含 <code>Plugins/</code>）。<code>Source/Game</code> 子模块分布：</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>子目录</th><th class="num">.cs 文件</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>UI</td><td class="num">228</td><td>水墨 Ink 界面体系、角色/背包/技能/主 HUD</td></tr>
+      <tr><td>Network</td><td class="num">75</td><td>连接、协议、消息 Handler（含新增 <code>PlanetRegion*Handler</code> 三个）</td></tr>
+      <tr><td>Combat / Character / Gasp</td><td class="num">29 / 21 / 21</td><td>五行战斗、角色与轻功、GASP 动画系统</td></tr>
+      <tr><td>ECS / Selection / RemoteVisibility / SyncGuard</td><td class="num">27 / 10 / 9 / 6</td><td>预测同步与远程可见性</td></tr>
+      <tr><td>Planet</td><td class="num">12</td><td><b>本窗口新增</b>：<code>PlanetNearFieldDriver</code>、<code>PlanetShellDriver</code>、<code>PlanetGlobeProbe</code>、<code>PlanetTerrainSpike</code>、换区规则与在飞账</td></tr>
+      <tr><td>Rendering / Worlds / ClimbingSystem / Audio</td><td class="num">13 / 6 / 6 / 2</td><td>MetaHuman、双世界、攀爬；音频仅 2 文件</td></tr>
+      <tr><td>Social / Inventory / Equipment / Pets / AI / Effects</td><td class="num">5 / 3 / 4 / 2 / 1 / 1</td><td>多为占位或早期实现</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>本窗口客户端进展：</p>
+  <ul>
+    <li>9 月：游戏内聊天、主界面 UI 微调、角色基础信息同步、基础点击导航。</li>
+    <li>11-02：批量入库大量 UI/编辑器相关代码与设计文档（<code>UI-DESIGN-DATA-BINDING-20260923.md</code> 等首次入库）。</li>
+    <li>11-03 ～ 11-06：<b>球形超大地形首次落进真实 <code>World.scene</code></b>——25/25 patch 装齐、驱动自引擎打射线量回 <code>worst_ray_err_cm=0.2158</code>（0.22 cm）、前后截图 99.6% 像素变化；随后补常驻形态（<code>RunWithoutMarker</code>，v19/v23）、中远景壳（164 tiles / 14,562 顶点）、产品相机远裁剪面抬到 20 km。</li>
+    <li>11-07（工作区未提交）：把细节谱最短带从 1.13 m 抬到 4 m（近景 1 m/顶点下亚 Nyquist 混叠是"地形像揉皱的白纸"的根因），<code>TerrainProfile.ForPlanet</code> 统一口径，<code>Horizon.Planet.Tests 351/351</code> 绿。</li>
+  </ul>
+
+  <h3>4.4 Flax 插件与编辑器工具（<code>HundunWorld/Plugins/</code>）</h3>
+  <p>已存在的 10 个插件目录：<code>HundunAgent</code>、<code>ItemEditor</code>、<code>MetaHuman</code>、<code>MonsterEditor</code>、<code>NarrativePro</code>、<code>NpcEditor</code>、<code>PCG</code>、<code>PetEditor</code>、<code>QuestEditor</code>、<code>TraeBridge</code>。</p>
+  <ul>
+    <li><b>PCG</b>：设计文档 <code>PCG_PLUGIN_DESIGN.md</code>（498 KB）与 <code>PCG_PLUGIN_PHASE1.md</code> 成文（10 月），黄金值测试工程同期入库（<code>3d6a8b6</code>）；<code>PCGMeshSurfaceSampling.cs</code> 注释本地化（<code>5a6daa4</code>）。</li>
+    <li><b>编辑器插件族</b>：怪物（490 KB 设计稿）、NPC（208 KB）、物品（36 KB）、宠物（46 KB）、任务编辑器设计均已成文，代码在 <code>Plugins/*Editor</code>。</li>
+    <li><b>MetaHuman</b>：完成度审计两份（<code>MetaHuman_完成度审计_2026-10-21/22.md</code>，后者 246 KB）、对标 UE5.8 方案（599 KB），并有 <code>Tests</code> 目录。</li>
+    <li><b>NarrativePro</b>：工程文件与漏收迁移脚本在 11-02 补齐（<code>1d83ba3</code>）；但 11-06 实机日志中仍出现 <code>NarrativePro.CharacterVisual.OnEnable</code> 的每帧 NRE（世界场景 NPC），<b>尚未修复</b>。</li>
+  </ul>
+
+  <h3>4.5 启动器与 Avalonia（<code>Horizon.Game.GengDi</code>）</h3>
+  <ul>
+    <li>规模 254 文件 / 61,968 行；<code>FluentAvalonia</code> 为第三方 fork（332 文件 / 52,913 行），统计时应扣除。</li>
+    <li>6 月 13 日新增；7 月底"耕地 UI 重构（未完）"；9 月无相关提交；11-02 批量入库 <code>gengdi-ui-system-refactor-plan.md</code> 等 4 份文档。</li>
+    <li>当前工作区仍有 <code>Core/Views/FlowerSpeciesDetailView.axaml.cs</code> 未提交改动。</li>
+    <li>测试工程 <code>Horizon.Game.GengDi.Tests</code>：120 处 <code>[Fact]/[Theory]/[InlineData]</code> 标记。</li>
+  </ul>
+
+  <h3>4.6 工具链与脚本</h3>
+  <ul>
+    <li><code>Tools/</code>：本窗口新增 <code>DemProbe</code>（DEM 复核：crc/anchors/patch）、<code>PlanetGateProbe</code>（门禁探针）、以及一批单用途 Python（<code>gebco_fetch.py</code>、<code>gebco_build_dem_pyramid.py</code>、<code>planet-session-check.py</code>、<code>ground-gate-falsify.py</code>、<code>stencil-falsify.py</code> 等）。</li>
+    <li><code>scripts/</code>：<code>verify-planet.sh</code>（九段合闸）、<code>verify-planet-clean-checkout.sh</code>（干净检出闸门）、<code>verify-planet-seam-closure.py</code>（接缝像素判据）、<code>copy-shared-dlls-to-flax-tools.ps1</code> 等。</li>
+    <li><code>UE5ToFlaxConverter</code>：32 文件 / 5,743 行，含独立测试工程；本窗口无功能提交。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">05</span>代码规模统计（.cs，实测）</h2>
+  <p>统计口径：排除 <code>bin</code>、<code>obj</code>、<code>node_modules</code>、<code>TestOutput</code>、<code>publish</code>、<code>dist</code>、<code>Output</code>、<code>Cache</code>、<code>Binaries</code> 与 <code>.git</code>。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>目录</th><th class="num">文件</th><th class="num">行数</th><th style="width:30%">占比</th></tr></thead>
+    <tbody>
+      <tr><td>HundunWorld（Flax 客户端 + 插件）</td><td class="num">1,518</td><td class="num">420,389</td><td><div class="bar"><span class="track"><span class="fill" style="width:41.2%"></span></span></div></td></tr>
+      <tr><td>Horizon.Game.Gateway.Tests</td><td class="num">316</td><td class="num">96,024</td><td><div class="bar"><span class="track"><span class="fill" style="width:9.4%"></span></span></div></td></tr>
+      <tr><td>Horizon.Entities</td><td class="num">69</td><td class="num">89,844</td><td><div class="bar"><span class="track"><span class="fill" style="width:8.8%"></span></span></div></td></tr>
+      <tr><td>Horizon.Game.GengDi（Avalonia 启动器）</td><td class="num">254</td><td class="num">61,968</td><td><div class="bar"><span class="track"><span class="fill" style="width:6.1%"></span></span></div></td></tr>
+      <tr><td>FluentAvalonia（第三方 fork）</td><td class="num">332</td><td class="num">52,913</td><td><div class="bar"><span class="track"><span class="fill" style="width:5.2%"></span></span></div></td></tr>
+      <tr><td>Horizon.Orleans.Grains</td><td class="num">155</td><td class="num">41,305</td><td><div class="bar"><span class="track"><span class="fill" style="width:4.0%"></span></span></div></td></tr>
+      <tr><td>Horizon.Game.Core</td><td class="num">110</td><td class="num">28,579</td><td><div class="bar"><span class="track"><span class="fill" style="width:2.8%"></span></span></div></td></tr>
+      <tr><td>Horizon.Game.Message</td><td class="num">66</td><td class="num">28,390</td><td><div class="bar"><span class="track"><span class="fill" style="width:2.8%"></span></span></div></td></tr>
+      <tr><td>Horizon.Game.Sim</td><td class="num">76</td><td class="num">20,635</td><td><div class="bar"><span class="track"><span class="fill" style="width:2.0%"></span></span></div></td></tr>
+      <tr><td>Horizon.Game.Gateway</td><td class="num">68</td><td class="num">13,421</td><td><div class="bar"><span class="track"><span class="fill" style="width:1.3%"></span></span></div></td></tr>
+      <tr><td>Horizon.WebApi</td><td class="num">68</td><td class="num">13,244</td><td><div class="bar"><span class="track"><span class="fill" style="width:1.3%"></span></span></div></td></tr>
+      <tr><td>Horizon.Model</td><td class="num">172</td><td class="num">12,649</td><td><div class="bar"><span class="track"><span class="fill" style="width:1.2%"></span></span></div></td></tr>
+      <tr><td>Horizon.Planet（新增）</td><td class="num">34</td><td class="num">5,768</td><td><div class="bar"><span class="track"><span class="fill" style="width:0.6%"></span></span></div></td></tr>
+      <tr><td>Horizon.Planet.Tests（新增）</td><td class="num">38</td><td class="num">8,222</td><td><div class="bar"><span class="track"><span class="fill" style="width:0.8%"></span></span></div></td></tr>
+      <tr><td>其余 30+ 工程</td><td class="num">—</td><td class="num">&lt;10,000 / 单项</td><td></td></tr>
+    </tbody>
+    <tfoot><tr><td>合计</td><td class="num">4,012</td><td class="num">1,020,893</td><td></td></tr></tfoot>
+  </table>
+  </div>
+  <div class="note">注意事项（避免误读）：① <code>FluentAvalonia</code>（52,913 行）为第三方样式库 fork，非自研；② <code>Horizon.Entities</code>（89,844 行）体量异常，需按实体类/生成代码再细分，本报告未拆 —— <b>属未核实项</b>；③ <code>TestOutput/</code>（352 文件）与 <code>.compile-temp/</code>、<code>.dbg/</code>、<code>.canvas-temp/</code> 等目录不在上表，但仍在工作区，属仓库卫生问题。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">06</span>测试与质量闸门</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>闸门</th><th>现状</th><th>证据</th></tr></thead>
+    <tbody>
+      <tr><td>单元测试工程</td><td>6 个：<code>Gateway.Tests</code>、<code>GengDi.Tests</code>、<code>IM.Gateway.Tests</code>、<code>PerformanceTests</code>(NBomber)、<code>Planet.Tests</code>、<code>QuestContractTests</code>（另有 Flax 插件内 <code>Tests</code> 目录）</td><td>目录实测</td></tr>
+      <tr><td><code>[Fact]/[Theory]/[InlineData]</code> 标记数</td><td>Gateway.Tests 4,540；Planet.Tests 365；QuestContractTests 141；GengDi.Tests 120；IM.Gateway.Tests 20</td><td>静态计数，非运行用例数</td></tr>
+      <tr><td>星球库实测通过数</td><td>351/351（11-07）；上轮 344（11-06）</td><td>设计文档 §13.76 / §13.81</td></tr>
+      <tr><td>网关 PlanetRegion 家族</td><td>120 条（含契约）</td><td>§13.76 合闸记录</td></tr>
+      <tr><td>合闸脚本</td><td><code>scripts/verify-planet.sh</code> 九段：<code>failed=0 skipped=0 verdict=PASS</code></td><td>§13.76</td></tr>
+      <tr><td>干净检出闸门</td><td>在 HEAD 的临时工作树上编译 + 跑判据</td><td><code>bdc2ac5</code></td></tr>
+      <tr><td>CI</td><td><b>无</b>（仓库根无 <code>.github</code> 目录）</td><td>目录实测</td></tr>
+      <tr><td>客户端自动化测试</td><td>Flax 客户端侧无单元测试工程；验证依赖编辑器 PIE + 回执文件</td><td>设计文档多处</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note warn">全量回归的口径在文档间不一致：<code>docs/report/07</code> 记 2026-09-26 "Gateway.Tests 2712 用例全量通过"，而静态标记数为 4,540 —— 两者统计口径不同（用例数 vs 标记数，且 9 月后仍有新增），<b>本报告不将二者等同</b>。</div>
+</section>
+
+<section id="s7">
+  <h2><span class="no">07</span>当前进行中的工作（截至 2026-11-07）</h2>
+
+  <h3>7.1 工作区未提交改动（26 个已跟踪文件 + 4 个未跟踪文件）</h3>
+  <ul>
+    <li>星球地形线：<code>Horizon.Planet/{DemGrid,PlanetCaliber,PlanetHeightField,PlanetShellPlanner,TerrainProfile}.cs</code>、<code>HundunWorld/Source/Game/Planet/*</code>（5 个驱动/探针脚本）、<code>Horizon.Planet.Tests/*</code>（4 个测试文件）、<code>docs/PLANET_10X_TERRAIN_DESIGN.md</code>。</li>
+    <li>客户端 UI/相机：<code>ThirdPersonCamera.cs</code>、<code>RemotePlayerActor.cs</code>、<code>UI/{CharacterManager,GameSceneManager,MainUIManager,UIStateManager}.cs</code>、<code>HundunWorldGame.cs</code>、<code>Content/Maps/World.scene</code>。</li>
+    <li>新增未跟踪：<code>Horizon.Planet.Tests/DemGridConcurrencyTests.cs</code>、<code>TerrainProfileNearFieldNyquistTests.cs</code>（对应 §13.81/§13.82 的判据）、<code>Tools/_cam_sweep.py</code>、<code>Tools/_dismiss_assert.ps1</code>。</li>
+    <li>合计 diff：26 文件 +1,284 / −297。</li>
+  </ul>
+
+  <h3>7.2 星球地形线阶段状态（以设计文档 §9.1 的逐条对账为准）</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>阶段</th><th>状态</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>P0 坐标/流送</td><td>基本收敛，<b>仅剩引擎侧复验</b></td><td>往返 ≤1 cm、极点奇异已修、patch 增删主线程侧实测；生产接线未完</td></tr>
+      <tr><td>P1 区域与协议</td><td>库/协议/服务端/客户端规则均已验，<b>差"实机往返"一次</b></td><td>120 步走查 ≥40 次换区、位置误差 ≤1 cm；真 Silo 上两条闸门均为 on</td></tr>
+      <tr><td>P2 中远景</td><td>已验（壳已接进渲染：105→164 块、裙边深度 0、像素判据 PASS）</td><td>引擎 profiler 读数与显存布局仍缺</td></tr>
+      <tr><td>P3 球面玩法</td><td><b>几何 + 重力 + 决策层已验，控制器/载具/环球片段未做</b></td><td>环绕大圆 80,060 步闭合 0.00156°；产品选 1g 手感</td></tr>
+      <tr><td>P4 内容与工具</td><td>仅库级压测（120 实体 × 60 帧、960 次真实跨区）</td><td>跨 silo 100 玩家网络压测未做；POI/全球地图/快速旅行未做</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>7.3 已知阻塞（非代码原因）</h3>
+  <ol>
+    <li>服务端 <code>Silo</code>(PID 24144) 与 <code>Gateway</code>(PID 28648) 自 11-03 常驻并锁住 <code>bin/Debug</code>，实机验收（#25/#30）需先换新实例 —— <b>需用户授权，因为那是正在使用的服务端</b>。</li>
+    <li>编辑器单实例纪律：重启前必须确认 <code>FlaxEditor</code> 进程数归零，双实例会抢占 21901 并留下僵尸监听，导致 MCP 桥不再应答。</li>
+    <li>选角页 UI 在实际窗口中整体偏出可视区（命中测试够不到），挡住 PIE 复跑流程。</li>
+    <li><code>actor_pose</code> 仍为 <code>Neither</code>：角色位姿在世界坐标与星球帧之间的<b>锚点尚未定义</b>。</li>
+  </ol>
+</section>
+
+<section id="s8">
+  <h2><span class="no">08</span>遗留问题与风险</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>类别</th><th>问题</th><th>严重度</th><th>依据</th></tr></thead>
+    <tbody>
+      <tr><td>工程纪律</td><td><b>零 CI</b>（无 <code>.github</code>），全靠本地 <code>verify-*.sh</code> 与人工 PIE</td><td><span class="chip sev-h">高</span></td><td>目录实测 + <code>bdc2ac5</code> 的动机（"本地全绿也能提交出编不过的树"）</td></tr>
+      <tr><td>工程纪律</td><td>95 个远程分支（82 个 <code>copilot/*</code>）长期未合并/未清理</td><td><span class="chip sev-m">中</span></td><td><code>git branch -r</code></td></tr>
+      <tr><td>仓库卫生</td><td>根目录仍有大量构建/调试产物（<code>build*.log</code>、<code>_silo.out</code>、<code>cpu-test.txt</code> 等约 20+ 个）、<code>cert.pfx</code> 与 <code>Horizon.WebApi/cert.pfx</code> 被跟踪、根目录遗留 2.86 GB 快照 zip</td><td><span class="chip sev-h">高</span></td><td><code>git ls-files</code>、目录实测</td></tr>
+      <tr><td>历史可追溯性</td><td>2026-10 零提交，10 月工作以 11-02 单笔 2,647 文件批量入库；单次改动粒度不可回溯</td><td><span class="chip sev-m">中</span></td><td>提交日期统计 + <code>7e33a3f</code> 规模</td></tr>
+      <tr><td>文档漂移</td><td>README 写 Flax <b>1.12</b>，星球设计稿写 Flax <b>1.13</b>；README 最后更新 2026-06-15</td><td><span class="chip sev-m">中</span></td><td><code>README.md:11</code> vs <code>docs/PLANET_10X_TERRAIN_DESIGN.md:5</code></td></tr>
+      <tr><td>星球线</td><td>近景地形<b>无材质</b>（<code>PlanetNearFieldDriver</code> 从未给 <code>_terrain.Material</code> 赋值）；壳材质按工程 Content 解析，日志 623 条 <code>Missing file 'Engine/DefaultTerrainMaterial'</code></td><td><span class="chip sev-h">高（观感）</span></td><td>§13.81</td></tr>
+      <tr><td>星球线</td><td>细节谱口径刚改（最短带 1.13 m→4 m，<code>terrainVersion</code> 随之变化）⇒ <b>服务端必须同步重编</b>，磁盘 patch 缓存全量失效</td><td><span class="chip sev-m">中</span></td><td>§13.81</td></tr>
+      <tr><td>并发缺陷</td><td><code>DemGrid</code> 的流字典在锁外被并发写（<code>Dispose()</code> 处 NRE），11-07 才抓到</td><td><span class="chip sev-m">中</span></td><td>§13.82</td></tr>
+      <tr><td>并发协作</td><td>多个并行会话同时编辑同一批文件（<code>PlanetShellDriver.cs</code> 10:30 仍在写），改动无法并入</td><td><span class="chip sev-m">中</span></td><td>§13.81</td></tr>
+      <tr><td>玩法层</td><td>等级/经验/升级、任务发奖、拍卖交割、GM 命令、副本回收、公会战发奖等仍为 TODO 桩</td><td><span class="chip sev-h">高（内容）</span></td><td><code>docs/report/07</code> 第 3 节</td></tr>
+      <tr><td>代码标记</td><td>全仓 <code>TODO/FIXME/NotImplemented/未实现/待实现/占位</code> 共 <b>866</b> 处，其中 <code>.cs</code> <b>623</b> 处</td><td><span class="chip sev-m">中</span></td><td>全仓静态搜索（含 <code>FluentAvalonia</code> 110 处等第三方噪声）</td></tr>
+      <tr><td>表现层</td><td>动画状态机/混合树/根运动、音频系统（客户端 <code>Audio</code> 仅 2 文件）仍缺失</td><td><span class="chip sev-m">中</span></td><td>目录统计 + <code>docs/report/07</code></td></tr>
+      <tr><td>环境</td><td>后台任务启动的服务端活不过一个回合，需 <code>Start-Process</code> 常驻</td><td><span class="chip sev-l">低（流程）</span></td><td><code>53b9423</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="s9">
+  <h2><span class="no">09</span>下一步建议（按优先级）</h2>
+  <ol>
+    <li><b>实机验收收口</b>（与用户约定时间窗口）：把 Silo/Gateway 换成当前代码的新实例 → 跑 §13.66 的回执判据 → 关掉 #25/#30 两条实机缺口。</li>
+    <li><b>给星球地形补材质</b>：先按资产 Guid 加载引擎默认地形材质（修 <code>PlanetShellDriver</code> 的 <code>Missing file</code>），再考虑程序化 splatmap；这是"比例协调"问题解决后暴露的下一层观感短板。</li>
+    <li><b>把并行会话的改动合并策略定下来</b>：每个会话独占文件集，或改完立即提交；否则 <code>PlanetShellDriver</code> 这类文件会长期处于"两边都不完整"的状态。</li>
+    <li><b>补 CI</b>：至少把 <code>verify-planet.sh</code> 与 <code>dotnet test</code> 搬进 GitHub Actions（Windows runner），把"本地绿、检出红"这条风险消掉。</li>
+    <li><b>仓库止血</b>：<code>cert.pfx</code> 出库并轮换、根目录 20+ 个日志与 2.86 GB zip 移出版本控制或加入 <code>.gitignore</code>。</li>
+    <li><b>历史补账</b>：以 11-02 批量入库的 2,647 文件为界，为 10 月的工作补一份"按模块的改动说明"，避免后续复盘时只能靠文件 mtime 推断。</li>
+    <li><b>玩法层</b>：按 <code>docs/report/07</code> 的路线图推进经验/升级曲线 → 装备加成接入 <code>AttributeDerivation</code> → 任务/掉落/拍卖交割接线。</li>
+  </ol>
+</section>
+
+<section id="s10">
+  <h2><span class="no">10</span>数据缺口与不确定项（如实标注）</h2>
+  <ol>
+    <li><b>2026-10 无提交</b>。10 月的工作量、作者与改动规模<b>无法从 git 恢复</b>；本报告只能依据「文件修改时间 + 11-02 批量入库内容」间接推断，不能给出精确数字。</li>
+    <li><b>提交计数口径</b>：<code>git log --since</code> 按提交日期过滤，与作者日期在个别提交上可能不同；本报告统一使用提交日期。窗口内数字与"按月统计"表存在 2 笔差异（8 月 3/4 日的两笔落在窗口外），已在 2.1 注明。</li>
+    <li><b>改动行数</b>受两笔批量/清理提交（<code>7e33a3f</code>、<code>a5d944b</code>）严重放大，<code>numstat</code> 对二进制文件不计行数，故 2 亿级数字仅为量级参考。</li>
+    <li><b>代码行数</b>为"物理行数"静态统计（含空行与注释），不含 <code>.axaml</code>/<code>.scene</code>/<code>.json</code> 等非 C# 资产；<code>Horizon.Entities</code> 89,844 行未细分，可能含生成代码。</li>
+    <li><b>测试数量</b>："<code>[Fact]</code> 标记数" ≠ "运行用例数"（<code>[Theory]</code> + <code>[InlineData]</code> 会展开），也 ≠ 文档里 9 月记的 2,712 用例；本窗口内没有任何一次"全量回归通过"的原始日志被提交入库，故<b>不宣称当前主分支全量测试通过</b>。</li>
+    <li><b>CI 状态</b>：仓库无 <code>.github</code>，但历史上存在过 CI 相关提交与分支（<code>copilot/update-ci-to-windows-runner</code>），说明 CI 曾被配置过而后移除或从未合入 —— <b>具体原因未核实</b>。</li>
+    <li><b>安全项</b>：<code>cert.pfx</code> 确被跟踪（2 处路径），但是否仍为有效生产证书、是否已在别处轮换，<b>未核实</b>；<code>docs/report/07</code> 提到的"明文凭据入库"本次未逐文件复验。</li>
+    <li><b>Flax 版本</b>：README 1.12 与设计稿 1.13 冲突，本报告不判定哪个是当前实际使用版本。</li>
+  </ol>
+</section>
+
+<section id="s11">
+  <h2><span class="no">11</span>关键证据索引</h2>
+  <ul>
+    <li>星球设计与逐轮实测复盘：<a href="./PLANET_10X_TERRAIN_DESIGN.md">PLANET_10X_TERRAIN_DESIGN.md</a>（§9.1 验收对账、§13.1–§13.82）</li>
+    <li>全项目状态与成熟度：<a href="./report/07-实现状态与成熟度风险.md">report/07-实现状态与成熟度风险.md</a>、<a href="./PROJECT_FULL_REPORT_20260926.md">PROJECT_FULL_REPORT_20260926.md</a></li>
+    <li>网络同步：<a href="./NETCODE.md">NETCODE.md</a>、<a href="./NETWORK_PROTOCOL.md">NETWORK_PROTOCOL.md</a>、<a href="./网络同步代码调研报告_20260808.md">网络同步代码调研报告_20260808.md</a></li>
+    <li>客户端功能清单：<a href="./CLIENT_FEATURES.md">CLIENT_FEATURES.md</a>、<a href="./CLIENT.md">CLIENT.md</a></li>
+    <li>技术债：<a href="./TECH_DEBT.md">TECH_DEBT.md</a></li>
+    <li>星球库与测试：<a href="../Horizon.Planet">Horizon.Planet</a>、<a href="../Horizon.Planet.Tests">Horizon.Planet.Tests</a></li>
+    <li>星球协议：<a href="../Horizon.Planet/Wire/PlanetWire.cs">PlanetWire.cs</a>；服务端：<a href="../Horizon.Orleans.Grains/PlanetRegionGrain.cs">PlanetRegionGrain.cs</a>、<a href="../Horizon.Game.Core/Handlers/PlanetRegionHandler.cs">PlanetRegionHandler.cs</a></li>
+    <li>客户端驱动：<a href="../HundunWorld/Source/Game/Planet/PlanetNearFieldDriver.cs">PlanetNearFieldDriver.cs</a>、<a href="../HundunWorld/Source/Game/Planet/PlanetShellDriver.cs">PlanetShellDriver.cs</a></li>
+    <li>合闸脚本：<a href="../scripts/verify-planet.sh">verify-planet.sh</a>、<a href="../scripts/verify-planet-clean-checkout.sh">verify-planet-clean-checkout.sh</a></li>
+  </ul>
+</section>
+
+<section id="s12">
+  <h2><span class="no">12</span>待办清单（P0 / P1 / P2）</h2>
+  <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px">
+    与 <a href="./开发风险待办清单_2026-11-07.md">开发风险待办清单_2026-11-07.md</a> 同源同内容。勾选仅在本页面内有效（不写回文件）。
+    <b>只收录报告中已核实的事实</b>；报告标注"未核实"的项在此保留同样限定。
+  </p>
+  <div class="progress-line">
+    <span>完成进度</span><span class="t"><span class="f" id="pg"></span></span><span id="pc">0 / 21</span>
+  </div>
+
+  <div class="todo-group">
+    <h3><span class="chip p0">P0</span>立即处理<span class="cnt">3 项</span></h3>
+
+    <div class="todo p0c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P0-1</span>实机验收收口（星球 #25 / #30 两条缺口）</div>
+        <dl>
+          <dt>问题</dt><dd>服务端 <code>Silo</code>(PID 24144) 与 <code>Gateway</code>(PID 28648) 自 2026-11-03 起常驻，锁住 <code>bin/Debug</code>，运行的是旧装配；星球线的"换区上行实机往返"（#25）与服务端两条闸门在线开启（#30）因此无法验证。</dd>
+          <dt>影响</dt><dd>P1 阶段最后一条未验项悬空；离线判据只能走 <code>bin/Verify</code> 旁路，"库/协议侧全绿"不能替代实机证据。</dd>
+          <dt>建议动作</dt><dd>与用户约定时间窗口 → 用当前代码重启 Silo/Gateway 两个新实例（含基场目录配置）→ 跑 §13.66 的回执判据 → 归档回执文件作为证据。</dd>
+          <dt>路径</dt><dd class="path">Horizon.Orleans.Silo、Horizon.Game.Gateway、scripts/verify-planet.sh、Tools/PlanetGateProbe、docs/PLANET_10X_TERRAIN_DESIGN.md（§13.66 / §13.73）</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p0c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P0-2</span><code>cert.pfx</code> 出库与轮换</div>
+        <dl>
+          <dt>问题</dt><dd><code>cert.pfx</code> 与 <code>Horizon.WebApi/cert.pfx</code> 两处均被 git 跟踪；报告已确认跟踪状态，但<b>是否仍为有效生产证书、是否已在别处轮换未核实</b>。</dd>
+          <dt>影响</dt><dd>证书私钥随仓库历史分发；即使后续删除文件，历史提交仍可恢复。</dd>
+          <dt>建议动作</dt><dd>确认证书用途与有效性 → 若为生产证书先在部署侧轮换 → 从索引移除并加入 <code>.gitignore</code> → 评估是否需要清理历史（需单独评审，属不可逆操作）。</dd>
+          <dt>路径</dt><dd class="path">cert.pfx、Horizon.WebApi/cert.pfx</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p0c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P0-3</span>建立最小 CI</div>
+        <dl>
+          <dt>问题</dt><dd>仓库根无 <code>.github</code> 目录，<b>零 CI</b>；现有质量保障全靠本地 <code>verify-*.sh</code> 与人工 PIE。历史上存在 <code>copilot/update-ci-to-windows-runner</code> 分支，说明 CI 曾配置过但移除或从未合入，<b>原因未核实</b>。</dd>
+          <dt>影响</dt><dd><code>bdc2ac5</code> 已用实例证明"本地全绿也能提交出编不过的树"，该风险目前只靠人工闸门兜底。</dd>
+          <dt>建议动作</dt><dd>在 GitHub Actions（Windows runner）上先跑最小集：<code>dotnet test Horizon.Planet.Tests</code> + <code>scripts/verify-planet.sh</code>；稳定后再纳入 <code>Horizon.Game.Gateway.Tests</code>。</dd>
+          <dt>路径</dt><dd class="path">仓库根（.github/workflows/）、scripts/verify-planet.sh</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="todo-group">
+    <h3><span class="chip p1">P1</span>本迭代处理<span class="cnt">11 项</span></h3>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-1</span>星球地形材质缺失（近景无材质 + 壳材质加载路径坏）</div>
+        <dl>
+          <dt>问题</dt><dd><code>PlanetNearFieldDriver</code> 从未给 <code>_terrain.Material</code> 赋值，地面走引擎默认材质（纯白、无 albedo/分带）；壳侧 <code>Content.Load&lt;MaterialBase&gt;("Engine/DefaultTerrainMaterial")</code> 按<b>工程</b> Content 解析，同一会话日志出现 623 条 <code>Missing file '.../HundunWorld/Engine/DefaultTerrainMaterial'</code>，<code>SetMaterial</code> 恒不执行。</dd>
+          <dt>影响</dt><dd>即便比例问题已修（§13.81），画面仍是"纯白皱纸"，P2 观感验收无法收口；<code>Content/Textures</code> 内也没有任何地表贴图。</dd>
+          <dt>建议动作</dt><dd>壳材质改按资产 Guid 加载（引擎那份 <code>f0608717-9f7b-4bbd-b81e-d5540a457de2</code>）；近景先挂引擎默认地形材质止血，再评估程序化 splatmap 或美术资产。</dd>
+          <dt>路径</dt><dd class="path">HundunWorld/Source/Game/Planet/PlanetNearFieldDriver.cs、PlanetShellDriver.cs、HundunWorld/Content/Textures</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-2</span>细节谱口径变更的联动重编与缓存失效</div>
+        <dl>
+          <dt>问题</dt><dd>11-07 工作区改动把最短细节带从 1.13 m 抬到 4 m（<code>TerrainProfile.ForPlanet</code>），<code>terrainVersion</code> 随之变化；报告明确"服务端必须同步重编，否则握手按 <code>DescribeMismatch</code> 拒入世界"，磁盘 patch 缓存因版本进键全量失效。</dd>
+          <dt>影响</dt><dd>只更新一端会导致客户端被服务端拒入世界；首轮进世界会触发全量 patch 重建（冷缓存吞吐约 1.4 块/s，见 §13.72）。</dd>
+          <dt>建议动作</dt><dd>该改动合入时把 Silo/Gateway 一并重编发布；在发布单里写明"缓存失效 + 首轮重建耗时"；回退只需改回一条常量。</dd>
+          <dt>路径</dt><dd class="path">Horizon.Planet/TerrainProfile.cs、PlanetCaliber.cs、PlanetHeightField.cs、docs/PLANET_10X_TERRAIN_DESIGN.md（§13.81）</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-3</span><code>DemGrid</code> 并发写缺陷</div>
+        <dl>
+          <dt>问题</dt><dd><code>DemGrid</code> 的流字典在锁外被并发写，表现为 <code>Dispose()</code> 处 <code>NullReferenceException</code>（<code>DemGrid.cs:line 369</code>），11-07 排查地形起伏时才抓到。</dd>
+          <dt>影响</dt><dd>DEM 读取路径在并发（后台生成泵）下会崩；工作区已有新增判据 <code>DemGridConcurrencyTests.cs</code> 但尚未提交。</dd>
+          <dt>建议动作</dt><dd>把字典写入纳入同一把锁或改用并发容器；补上并发判据并连同修复一起提交。</dd>
+          <dt>路径</dt><dd class="path">Horizon.Planet/Dem/DemGrid.cs、Horizon.Planet.Tests/DemGridConcurrencyTests.cs</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-4</span>并行会话同文件冲突</div>
+        <dl>
+          <dt>问题</dt><dd>多个并行会话同时编辑同一批文件（<code>PlanetShellDriver.cs</code> 10:30 仍在写入），导致 11-07 的壳材质修复"没有并进去"。</dd>
+          <dt>影响</dt><dd>文件长期处于"两边都不完整"的半成品状态，改动无法合入也无法回退。</dd>
+          <dt>建议动作</dt><dd>确立策略——每个会话独占文件集，或改完立即提交；对热点文件（星球驱动 5 个脚本）设"单写者"约定。</dd>
+          <dt>路径</dt><dd class="path">HundunWorld/Source/Game/Planet/*、Horizon.Planet/*、Horizon.Planet.Tests/*</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-5</span>编辑器单实例纪律与僵尸监听</div>
+        <dl>
+          <dt>问题</dt><dd>重启前未确认 <code>FlaxEditor</code> 进程归零，导致启动第二个实例抢占 21901；关闭旧实例后端口变成 HTTP.sys 僵尸监听（<code>PID 4</code>），MCP 桥不再应答（<code>sim_status</code> 一律 <code>did not complete</code>）。</dd>
+          <dt>影响</dt><dd>一次误操作即失去编辑器自动化能力；报告另记"双实例还会写坏 AssetsCache"。</dd>
+          <dt>建议动作</dt><dd>重启脚本先检查进程数归零再启动；把该检查写进 <code>LaunchFlaxEditor.ps1</code> 或独立前置脚本。</dd>
+          <dt>路径</dt><dd class="path">HundunWorld/LaunchFlaxEditor.ps1、编辑器 MCP 桥（21901 端口）</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-6</span>选角页 UI 偏出可视区</div>
+        <dl>
+          <dt>问题</dt><dd>实际窗口中选角页整体偏出可视区——<code>CcRoleRow</code> 在树里、bounds 也在，但命中测试够不到，<code>ui_click_control</code> 报"树里没有"；同一编辑器实例第二次 PIE 更易复现。</dd>
+          <dt>影响</dt><dd>挡住星球线 PIE 复跑流程（v17 那一跑即因此未完成）。</dd>
+          <dt>建议动作</dt><dd>定位选角页布局/滚动容器与命中测试层级；把"能点进世界"作为 PIE 前置自检项。</dd>
+          <dt>路径</dt><dd class="path">HundunWorld/Source/Game/UI/*（角色选择页相关）</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-7</span><code>actor_pose</code> 锚点未定义</div>
+        <dl>
+          <dt>问题</dt><dd><code>actor_pose</code> 仍为 <code>Neither</code>——世界坐标与星球帧之间的锚点没有定义，两种轴序都落不进站立带。</dd>
+          <dt>影响</dt><dd>P3 控制器适配器卡在"角色位姿按哪种轴序落进星球帧"这次实机读数上；球面步行实机片段无法开始。</dd>
+          <dt>建议动作</dt><dd>先定义锚点口径（区域帧原点 + 轴序），再取一次实机读数固化判据。</dd>
+          <dt>路径</dt><dd class="path">HundunWorld/Source/Game/Planet/PlanetActorPoseRules.cs、PlanetRegionTransfers.cs、Horizon.Planet/RegionFrame.cs</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-8</span>NarrativePro 每帧 NRE</div>
+        <dl>
+          <dt>问题</dt><dd>11-06 实机日志中出现 <code>NarrativePro.CharacterVisual.OnEnable</code> 的每帧空引用异常（世界场景 NPC），引擎无 <code>Check failed</code>；报告记为"尚未修复"。</dd>
+          <dt>影响</dt><dd>污染实机日志、干扰"崩溃/自退"归因（珠峰那轮自退归因即因日志噪声受阻）。</dd>
+          <dt>建议动作</dt><dd>在 <code>CharacterVisual.OnEnable</code> 补空判并加一次性告警；修复后用同一场景复跑一次确认日志干净。</dd>
+          <dt>路径</dt><dd class="path">HundunWorld/Plugins/NarrativePro/Source/NarrativePro/*</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-9</span>玩法层 TODO 桩交割</div>
+        <dl>
+          <dt>问题</dt><dd>等级/经验/升级、任务发奖、拍卖行物品与金币交割、GM 命令、副本关闭回收、公会战发奖等仍为 TODO 桩（依 <code>docs/report/07</code> 第 3 节）。</dd>
+          <dt>影响</dt><dd>MMO 玩法闭环缺失，内容无法上线；这是"基础设施成熟、上层玩法占位"的倒挂形态的主要来源。</dd>
+          <dt>建议动作</dt><dd>按报告路线推进——经验/升级曲线 → 装备加成接入 <code>AttributeDerivation</code> → 任务/掉落/拍卖交割接线。</dd>
+          <dt>路径</dt><dd class="path">Horizon.Game.Sim、Horizon.Orleans.Grains、Horizon.Game.Core、docs/report/07-实现状态与成熟度风险.md</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-10</span>表现层动画与音频缺失</div>
+        <dl>
+          <dt>问题</dt><dd>动画状态机/混合树/根运动、音频系统仍缺失；客户端 <code>Audio</code> 目录仅 2 个 .cs 文件。</dd>
+          <dt>影响</dt><dd>角色动作与打击感无法达到可玩标准，属表现层硬短板。</dd>
+          <dt>建议动作</dt><dd>先接通动画状态机与根运动最小闭环，再补音频总线与战斗音效。</dd>
+          <dt>路径</dt><dd class="path">HundunWorld/Source/Game/Gasp、Character、Audio、HundunWorld/Plugins/MetaHuman</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p1c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P1-11</span>全量回归证据缺口</div>
+        <dl>
+          <dt>问题</dt><dd><code>docs/report/07</code> 记 2026-09-26 "Gateway.Tests 2712 用例全量通过"，与当前静态标记数 4,540 口径不同；本窗口内没有任何一次"全量回归通过"的原始日志入库。</dd>
+          <dt>影响</dt><dd>无法宣称当前主分支全量测试通过；回归状态只能靠当次本机运行口头确认。</dd>
+          <dt>建议动作</dt><dd>统一口径（运行用例数 vs 标记数），并把每次全量回归的控制台输出归档到 <code>docs/</code> 或 CI artifact。</dd>
+          <dt>路径</dt><dd class="path">Horizon.Game.Gateway.Tests、Horizon.Planet.Tests、docs/report/07-实现状态与成熟度风险.md</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="todo-group">
+    <h3><span class="chip p2">P2</span>排期治理<span class="cnt">7 项</span></h3>
+
+    <div class="todo p2c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P2-1</span>远程分支清理</div>
+        <dl>
+          <dt>问题</dt><dd>95 个远程分支，其中 82 个 <code>copilot/*</code>、11 个 <code>dependabot/*</code>，长期未合并/未清理；<code>main</code> 是唯一活跃开发线。</dd>
+          <dt>影响</dt><dd>分支列表噪声大，难以判断哪条仍有价值；也掩盖了"哪些代理产出已被主线吸收"的事实。</dd>
+          <dt>建议动作</dt><dd>逐条判定（已吸收 / 有价值待并 / 废弃），合并或删除；保留策略写入贡献说明。</dd>
+          <dt>路径</dt><dd class="path">git branch -r（仓库远端）</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p2c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P2-2</span>2026 年 10 月工作补账</div>
+        <dl>
+          <dt>问题</dt><dd>10 月零提交，当月工作（PCG、编辑器插件族、MetaHuman 对标、UI 数据绑定等设计文档）以 11-02 单笔 2,647 文件批量入库，单次改动粒度不可回溯。</dd>
+          <dt>影响</dt><dd>复盘只能靠文件 mtime 推断；10 月的工作量、作者与改动规模无法从 git 恢复。</dd>
+          <dt>建议动作</dt><dd>以 11-02 批量入库为界，补一份"按模块的改动说明"；此后坚持小步提交。</dd>
+          <dt>路径</dt><dd class="path">docs/、7e33a3f、a5d944b</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p2c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P2-3</span>文档漂移（引擎版本与时效）</div>
+        <dl>
+          <dt>问题</dt><dd><code>README.md:11</code> 写 Flax <b>1.12</b>，<code>docs/PLANET_10X_TERRAIN_DESIGN.md:5</code> 写 Flax <b>1.13</b>；README 最后更新停留在 2026-06-15。</dd>
+          <dt>影响</dt><dd>环境搭建按 README 走可能与实际不符；报告已声明不判定哪个是实际版本。</dd>
+          <dt>建议动作</dt><dd>确认当前实际版本后统一两处表述；给 README 加"最后更新"维护规则。</dd>
+          <dt>路径</dt><dd class="path">README.md、docs/PLANET_10X_TERRAIN_DESIGN.md</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p2c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P2-4</span>仓库根目录产物卫生</div>
+        <dl>
+          <dt>问题</dt><dd>根目录仍有约 20+ 个构建/调试产物（<code>build*.log</code>、<code>_silo.out</code>、<code>cpu-test.txt</code> 等），并遗留 2.86 GB 快照 zip；<code>TestOutput/</code>（352 文件）与 <code>.compile-temp/</code>、<code>.dbg/</code>、<code>.canvas-temp/</code> 仍在工作区。</dd>
+          <dt>影响</dt><dd>检出体积与检索噪声；11-02 已清理过一批（<code>a5d944b</code>），但未形成长期约束。</dd>
+          <dt>建议动作</dt><dd>补齐 <code>.gitignore</code> 规则并清理存量；把"根目录只放工程级文件"写进贡献约定。</dd>
+          <dt>路径</dt><dd class="path">仓库根、.gitignore、TestOutput/、.compile-temp/、.dbg/、.canvas-temp/</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p2c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P2-5</span>866 处 TODO/FIXME 标记治理</div>
+        <dl>
+          <dt>问题</dt><dd>全仓 <code>TODO/FIXME/NotImplemented/未实现/待实现/占位</code> 共 866 处，其中 <code>.cs</code> 623 处；含 <code>FluentAvalonia</code> 110 处等第三方噪声。</dd>
+          <dt>影响</dt><dd>无法从标记数量判断真实待办规模，容易与玩法层桩混为一谈。</dd>
+          <dt>建议动作</dt><dd>先排除第三方目录再重扫，按模块统计并挑选高价值项转成 issue。</dd>
+          <dt>路径</dt><dd class="path">全仓；排除 FluentAvalonia</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p2c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P2-6</span>服务端后台启动不常驻（流程规范）</div>
+        <dl>
+          <dt>问题</dt><dd>后台任务启动的服务端活不过一个回合，需 <code>Start-Process</code> 才能常驻（<code>53b9423</code> 记录）。</dd>
+          <dt>影响</dt><dd>每次验证都可能因服务端提前退出而拿到假阴性结果，浪费时间排查。</dd>
+          <dt>建议动作</dt><dd>把"常驻启动"固化为脚本入口，验证脚本统一调用它并在启动后自检进程存活。</dd>
+          <dt>路径</dt><dd class="path">scripts/*.ps1、Horizon.Orleans.Silo、Horizon.Game.Gateway</dd>
+        </dl>
+      </div>
+    </div>
+
+    <div class="todo p2c">
+      <input type="checkbox">
+      <div>
+        <div class="title"><span class="id">P2-7</span>规模统计未细分</div>
+        <dl>
+          <dt>问题</dt><dd><code>Horizon.Entities</code> 89,844 行未按实体类/生成代码拆分；<code>FluentAvalonia</code> 52,913 行为第三方 fork；<code>TestOutput/</code> 未纳入上表口径。</dd>
+          <dt>影响</dt><dd>代码规模结论存在偏差，容易被误读为自研体量。</dd>
+          <dt>建议动作</dt><dd>对 <code>Horizon.Entities</code> 做生成代码/手写代码拆分，规模报告中固定扣除第三方与测试工程。</dd>
+          <dt>路径</dt><dd class="path">Horizon.Entities、FluentAvalonia、TestOutput/</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>本报告依据仓库真实状态生成：git 提交历史与统计、目录与文件实测、<code>docs/</code> 内既有设计与复盘文档。</p>
+  <p class="filelink">配套文件：开发进度报告_2026-11-07.md · 开发风险待办清单_2026-11-07.md · 生成日期 2026-11-07</p>
+</footer>
+
+</div>
+
+<script>
+(function(){
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.todo input[type=checkbox]'));
+  var bar = document.getElementById('pg');
+  var cnt = document.getElementById('pc');
+  function sync(){
+    var done = boxes.filter(function(b){return b.checked;}).length;
+    bar.style.width = (boxes.length ? (done/boxes.length*100) : 0) + '%';
+    cnt.textContent = done + ' / ' + boxes.length;
+    boxes.forEach(function(b){
+      var card = b.closest('.todo');
+      if(card){ card.classList.toggle('done', b.checked); }
+    });
+  }
+  boxes.forEach(function(b){ b.addEventListener('change', sync); });
+  sync();
+})();
+</script>
+</body>
+</html>

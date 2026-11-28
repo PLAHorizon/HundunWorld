@@ -11,6 +11,8 @@ namespace HundunWorld.Game.UI.Components
     public class ValidatedTextBox : ContainerControl
     {
         private TextBox _textBox;
+        private float _paddingLeft;
+        private float _paddingRight;
         private Label _errorLabel;
         private Func<string, (bool isValid, string errorMessage)> _validator;
 
@@ -50,6 +52,67 @@ namespace HundunWorld.Game.UI.Components
             set { if (_textBox != null) _textBox.BackgroundColor = value; }
         }
 
+        public Color WatermarkTextColor
+        {
+            get => _textBox?.WatermarkTextColor ?? Color.White;
+            set { if (_textBox != null) _textBox.WatermarkTextColor = value; }
+        }
+
+        public Color InputBackgroundSelectedColor
+        {
+            get => _textBox?.BackgroundSelectedColor ?? Color.White;
+            set { if (_textBox != null) _textBox.BackgroundSelectedColor = value; }
+        }
+
+        public Color SelectionColor
+        {
+            get => _textBox?.SelectionColor ?? Color.White;
+            set { if (_textBox != null) _textBox.SelectionColor = value; }
+        }
+
+        public Color CaretColor
+        {
+            get => _textBox?.CaretColor ?? Color.White;
+            set { if (_textBox != null) _textBox.CaretColor = value; }
+        }
+
+        public FontReference Font
+        {
+            get => _textBox?.Font ?? default;
+            set { if (_textBox != null) _textBox.Font = value; }
+        }
+
+        public bool InputHasBorder
+        {
+            get => _textBox?.HasBorder ?? false;
+            set { if (_textBox != null) _textBox.HasBorder = value; }
+        }
+
+        public float PaddingLeft
+        {
+            get => _paddingLeft;
+            set
+            {
+                _paddingLeft = Mathf.Max(0f, value);
+                if (_textBox != null)
+                {
+                    _textBox.X = _paddingLeft;
+                    _textBox.Width = Mathf.Max(1f, Width - _paddingLeft - _paddingRight);
+                }
+            }
+        }
+
+        public float PaddingRight
+        {
+            get => _paddingRight;
+            set
+            {
+                _paddingRight = Mathf.Max(0f, value);
+                if (_textBox != null)
+                    _textBox.Width = Mathf.Max(1f, Width - _paddingLeft - _paddingRight);
+            }
+        }
+
         public event Action<string> TextChanged;
         public event Action<bool> ValidationChanged;
 
@@ -68,10 +131,10 @@ namespace HundunWorld.Game.UI.Components
             _textBox = new TextBox
             {
                 Parent = this,
-                AnchorPreset = AnchorPresets.HorizontalStretchTop,
-                Offsets = Margin.Zero,
+                AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = new Color(0.1f, 0.1f, 0.12f, 0.8f),
                 TextColor = new Color(0.85f, 0.85f, 0.9f),
+                Width = Width,
                 Height = 30,
                 Font = UIHelper.DefaultFont,
             };
@@ -103,14 +166,13 @@ namespace HundunWorld.Game.UI.Components
 
             if (_textBox != null)
             {
-                // 输入框高度为控件高度或30（取较小值）
-                float textBoxHeight = Mathf.Min(Height, 30f);
-                _textBox.Height = textBoxHeight;
+                _textBox.Height = Height;
+                _textBox.Width = Mathf.Max(1f, Width - PaddingLeft - PaddingRight);
 
                 // 错误标签位置
                 if (_errorLabel != null)
                 {
-                    _errorLabel.Y = textBoxHeight + 2;
+                    _errorLabel.Y = Height + 2;
                     _errorLabel.Visible = !_isValid && !string.IsNullOrEmpty(_errorLabel.Text);
                 }
             }

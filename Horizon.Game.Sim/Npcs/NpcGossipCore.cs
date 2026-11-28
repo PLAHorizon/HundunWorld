@@ -28,6 +28,9 @@ public enum NpcGossipAction : byte
 
     /// <summary>进入下一层菜单（参数是组号）。</summary>
     SubMenu = 5,
+
+    /// <summary>打开炼丹设施窗口。</summary>
+    OpenAlchemy = 6,
 }
 
 /// <summary>一条对话选项。</summary>
@@ -106,6 +109,7 @@ public static class NpcGossipCore
         NpcGossipAction.OpenVendor => NpcServiceBits.Vendor,
         NpcGossipAction.OpenTrainer => NpcServiceBits.Trainer,
         NpcGossipAction.OpenCraft => NpcServiceBits.CraftStation,
+        NpcGossipAction.OpenAlchemy => NpcServiceBits.AlchemyStation,
         NpcGossipAction.TurnInQuest => NpcServiceBits.QuestTurnIn,
         _ => NpcServiceBits.None,
     };

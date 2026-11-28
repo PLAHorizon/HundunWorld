@@ -95,6 +95,33 @@ public sealed class ItemStore : IDisposable
         catch (Exception) { return true; }
     }
 
+    /// <summary>
+    /// 资源字段候选（编辑器「图标路径 / 模型路径」下拉的数据源）：库里已经填过的非空取值。
+    /// <para>
+    /// <b>以库为权威，不扫描美术目录</b>：库里出现过的路径至少被客户端导出过一次，
+    /// 选它比手打更安全；空库时返回空数组，编辑器仍可手填。
+    /// </para>
+    /// </summary>
+    public Dictionary<string, string[]> AssetCatalog()
+    {
+        return new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["iconPaths"] = AssetValues(_db.ItemTemplates.AsNoTracking().Select(t => t.IconPath)),
+            ["modelPaths"] = AssetValues(_db.ItemTemplates.AsNoTracking().Select(t => t.ModelPath)),
+        };
+    }
+
+    /// <summary>去空白、去空串、去重并按序排好。分步 ToList 是为了不把 Trim 的排序语义押在 SQL 翻译上。</summary>
+    private static string[] AssetValues(IQueryable<string> source)
+        => source.Where(v => v != null && v != string.Empty)
+            .Distinct()
+            .ToList()
+            .Select(v => v.Trim())
+            .Where(v => v.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(v => v, StringComparer.Ordinal)
+            .ToArray();
+
     // ---------------- 读 ----------------
 
     public List<ItemListRow> List(int? itemClass = null, int? quality = null, ItemSegment? segment = null, int limit = 500)

@@ -13,9 +13,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
     /// 商店（市集）页面。
     /// 唯一事实来源：设计稿 hundun-yy-ui/pages/menu-shop.html（燕云融合 · 深墨黑 + 鎏金 + 纸色卷轴）。
     /// 结构：
-    ///   左侧 240px 导航栏（品牌「混沌世界」+ 任务/博物志/武林录/营生/组队/邮箱/商店
-    ///     + 「休闲模式」快捷出口（快捷标签）+ 角色/装备 + 底部设置）
-    ///   ＋ 顶部 60px 角色信息栏（返回战场 / 头像 / 无名侠 Lv.42 逍遥派 / 铜钱 12,450 / 银两 328）
+    ///   顶部 60px 角色信息栏（返回战场 / 头像 / 无名侠 Lv.42 逍遥派 / 铜钱 12,450 / 银两 328）
     ///   ＋ 标题行（竖排「市集」+ 商店 + 推荐/装备/消耗品/材料/外观/礼包 分类标签）
     ///   ＋ 商品网格 9 张商品卡（品质色块图标 + 名称 + 品质标签 + 价格 + 购买）
     ///   ＋ 右侧 300px 纸色确认面板（礼包内容 / 单价 / 数量 / 总价 / 当前银两 / 确认购买 / 取消）
@@ -64,18 +62,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         // ───────────────────────── 布局常量 ─────────────────────────
 
-        /// <summary>左侧导航栏宽度（设计稿 240px）。</summary>
-        private const float SidebarWidth = 240f;
-
-        /// <summary>导航栏品牌区高度（设计稿 60px）。</summary>
-        private const float BrandHeight = 60f;
-
-        /// <summary>导航项高度。</summary>
-        private const float NavItemHeight = 40f;
-
-        /// <summary>底部设置区高度。</summary>
-        private const float SidebarFooterHeight = 56f;
-
         /// <summary>顶部角色信息栏高度（设计稿 60px）。</summary>
         private const float TopHeaderHeight = 60f;
 
@@ -112,24 +98,11 @@ namespace HundunWorld.Game.UI.Ink.Pages
         /// <summary>设计稿分类标签：推荐 / 装备 / 消耗品 / 材料 / 外观 / 礼包。</summary>
         private static readonly string[] TabNames = { "推荐", "装备", "消耗品", "材料", "外观", "礼包" };
 
-        // 左侧导航不再本页自维护：条目与分组统一由 InkSidebarNav 提供（见 Ink/InkSidebarNav.cs），
-        // 由共用控件 InkSidebarList 渲染，因此"侧边栏能到达除弹框/事件 UI 之外的所有 UI"只需维护一处。
-
         // ───────────────────────── 字段 ─────────────────────────
 
         private Float2 _screenSize;
 
         // 氛围层（背景/暗角由外壳提供，页面不再持有）
-
-        // 左侧导航栏
-        private Panel _sidebar;
-        private Panel _brandBlock;
-        private Label _brandLabel;
-        private InkDivider _brandDivider;
-        private InkSidebarList _sidebarList;
-        private Panel _sidebarFooter;
-        private InkDivider _sidebarFooterDivider;
-        private NavRow _settingsNav;
 
         // 顶部角色信息栏
         private Panel _mainArea;
@@ -202,11 +175,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private int _selectedTab;
         private int _selectedIndex;
         private int _qty = 1;
-        private int _silverBalance;
-        private int _copperBalance;
-
-        /// <summary>是否已收到服务端铜钱余额（false 时顶栏显示占位符，不拿示例数字充数）。</summary>
-        private bool _hasCopperSnapshot;
 
         /// <summary>当前商人对应的运行时实体 id；0 = 没有商人上下文（页面仍是演示数据）。</summary>
         private ulong _vendorEntityId;
@@ -221,179 +189,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
         public event Action<string> NavigationRequested;
 
         // ───────────────────────── 私有控件 ─────────────────────────
-
-        /// <summary>
-        /// 导航行 / 分类标签共用的行按钮基类：
-        /// 自绘背景 + 激活指示线，避免依赖引擎 Button 的固定居中排版。
-        /// </summary>
-        private class NavRow : ContainerControl
-        {
-            /// <summary>激活指示线宽度（设计稿 2px）。</summary>
-            private const float ActiveBarWidth = 2f;
-
-            private readonly Label _label;
-            private readonly InkTag _shortcutTag;
-            private readonly bool _shortcut;
-            private bool _active;
-            private bool _muted;
-            private bool _hovered;
-            private bool _pressed;
-
-            public event Action Clicked;
-
-            /// <summary>是否可交互（次级导航中客户端暂无路由的项为 false）。</summary>
-            public bool Interactable { get; set; } = true;
-
-            /// <summary>是否处于激活态（当前页 / 当前分类）。</summary>
-            public bool Active
-            {
-                get => _active;
-                set
-                {
-                    _active = value;
-                    ApplyColors();
-                }
-            }
-
-            /// <summary>行文案。</summary>
-            public string Text
-            {
-                get => _label.Text;
-                set => _label.Text = value;
-            }
-
-            /// <summary>构造行按钮（shortcutTagText 非空时渲染右侧「快捷」标签）。</summary>
-            public NavRow(string text, string shortcutTagText = null)
-            {
-                _shortcut = !string.IsNullOrEmpty(shortcutTagText);
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                _label = new Label
-                {
-                    Text = text,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                    TextColor = InkWashTheme.TextSecondary,
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-
-                if (_shortcut)
-                {
-                    _shortcutTag = new InkTag
-                    {
-                        Text = shortcutTagText,
-                        TagVariant = InkTagVariant.Brand,
-                        Parent = this
-                    };
-                }
-
-                ApplyColors();
-            }
-
-            /// <summary>设置次级导航弱化配色（设计稿 shop-nav-item-muted）。</summary>
-            public void SetMuted()
-            {
-                _muted = true;
-                Interactable = false;
-                ApplyColors();
-            }
-
-            private void ApplyColors()
-            {
-                if (_label == null)
-                    return;
-
-                if (_active || _shortcut)
-                    _label.TextColor = InkWashTheme.TextBrand;
-                else if (_muted)
-                    _label.TextColor = InkWashTheme.TextTertiary;
-                else
-                    _label.TextColor = _hovered ? InkWashTheme.TextBrand : InkWashTheme.TextSecondary;
-            }
-
-            protected override void OnSizeChanged()
-            {
-                base.OnSizeChanged();
-
-                if (_label == null)
-                    return;
-
-                const float tagWidth = 46f;
-                float labelRight = _shortcut ? Width - tagWidth - 18f : Width - 12f;
-                _label.Location = new Float2(24f, 0f);
-                _label.Size = new Float2(Mathf.Max(0f, labelRight - 24f), Height);
-
-                if (_shortcutTag != null)
-                {
-                    _shortcutTag.Location = new Float2(Width - tagWidth - 12f, (Height - 18f) * 0.5f);
-                    _shortcutTag.Size = new Float2(tagWidth, 18f);
-                }
-            }
-
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                _hovered = true;
-                ApplyColors();
-            }
-
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                _hovered = false;
-                _pressed = false;
-                ApplyColors();
-            }
-
-            public override bool OnMouseDown(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left && Interactable)
-                {
-                    _pressed = true;
-                    return true;
-                }
-                return base.OnMouseDown(location, button);
-            }
-
-            public override bool OnMouseUp(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left && _pressed)
-                {
-                    _pressed = false;
-                    if (Interactable && ContainsPoint(ref location))
-                        Clicked?.Invoke();
-                    return true;
-                }
-                return base.OnMouseUp(location, button);
-            }
-
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                if (_active)
-                    Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), WithAlpha(InkWashTheme.GoldPrimary, 0.1f));
-                else if (_shortcut)
-                    Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), WithAlpha(InkWashTheme.GoldPrimary, 0.08f));
-                else if (_hovered && Interactable)
-                    Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), WithAlpha(InkWashTheme.GoldPrimary, 0.06f));
-
-                base.Draw();
-
-                if (_shortcut)
-                {
-                    Render2D.DrawRectangle(new Rectangle(0f, 0f, Width, Height), InkWashTheme.BorderGold, 1f);
-                    Render2D.FillRectangle(new Rectangle(0f, 0f, ActiveBarWidth, Height), InkWashTheme.GoldBright);
-                }
-                else if (_active)
-                {
-                    Render2D.FillRectangle(new Rectangle(0f, 0f, ActiveBarWidth, Height), InkWashTheme.GoldPrimary);
-                }
-            }
-        }
 
         /// <summary>
         /// 分类标签按钮（设计稿 .shop-tab / .shop-tab-active）：
@@ -949,7 +744,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
             try
             {
                 BuildAtmosphere();
-                BuildSidebar();
                 BuildMainArea();
                 BuildTopHeader();
                 BuildContentArea();
@@ -963,7 +757,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 InkPlayerHeaderBinder.Bind(_playerNameLabel, _playerLevelTag);
                 InkPlayerHeaderBinder.BindSect(_playerSectLabel);
 
-                // 从侧栏直接进店时没有商人上下文：标题行标注这是示例货架
+                // 从功能总览直接进店时没有商人上下文：标题行标注这是示例货架
                 ApplyDemoShelfHint();
             }
             catch (Exception ex)
@@ -1053,63 +847,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             // 背景层/暗角由外壳统一提供（本页为沉浸式全屏页），页面不再自绘。
         }
 
-        /// <summary>左侧 240px 导航栏：品牌「混沌世界」+ 主导航 + 休闲模式快捷出口 + 次级导航 + 设置。</summary>
-        private void BuildSidebar()
-        {
-            _sidebar = new Panel
-            {
-                BackgroundColor = InkWashTheme.Void,
-                Parent = this
-            };
-
-            _brandBlock = new Panel
-            {
-                BackgroundColor = Color.Transparent,
-                Parent = _sidebar
-            };
-
-            _brandLabel = new Label
-            {
-                Text = "混沌世界",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 22f),
-                TextColor = InkWashTheme.GoldPrimary,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _brandBlock
-            };
-
-            _brandDivider = new InkDivider
-            {
-                Parent = _brandBlock
-            };
-
-            // 侧边栏导航：共用控件渲染 InkSidebarNav 的完整清单（分组 + 超出可滚动）
-            _sidebarList = new InkSidebarList(InkPageDomIds.NavShop)
-            {
-                Parent = _sidebar,
-            };
-            _sidebarList.NavigationRequested += domId => NavigationRequested?.Invoke(domId);
-
-            // 底部设置
-            _sidebarFooter = new Panel
-            {
-                BackgroundColor = Color.Transparent,
-                Parent = _sidebar
-            };
-
-            _sidebarFooterDivider = new InkDivider
-            {
-                Parent = _sidebarFooter
-            };
-
-            _settingsNav = new NavRow("设置")
-            {
-                Parent = _sidebarFooter
-            };
-            _settingsNav.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.NavSettings);
-        }
-
-        /// <summary>右侧主区域容器（顶部信息栏 + 内容区 + 页脚）。</summary>
+        /// <summary>主区域容器（整屏：顶部信息栏 + 内容区 + 页脚）。</summary>
         private void BuildMainArea()
         {
             _mainArea = new Panel
@@ -1685,23 +1423,33 @@ namespace HundunWorld.Game.UI.Ink.Pages
         }
 
         /// <summary>商品是否属于当前分类（推荐页展示全部）。</summary>
-        // ───────────────────────── 服务端货架 ─────────────────────────
 
         /// <summary>
         /// 打开某个 NPC 的货架（由世界交互入口调用）。
-        /// <para>连接不上时页面保持演示数据，但会明确写一行"未连接"，不假装成功。</para>
+        /// <para>连接不上时清空旧货架并显示失败原因，不把演示数据冒充商人商品。</para>
         /// </summary>
         public void OpenVendor(ulong entityId)
         {
             _vendorEntityId = entityId;
             _lastShopRevision = -1;
+            _selectedTab = 0;
+            _products = System.Array.Empty<ShopProduct>();
+            _serverSlotByCard.Clear();
+            RebuildCards();
+            _gridEmptyHint.Text = "正在读取商人货架…";
+            SelectTab(0);
 
-            if (!HundunWorld.Game.Network.ShopClientService.Instance.Open(entityId) && _actionHintLabel != null)
+            if (!HundunWorld.Game.Network.ShopClientService.Instance.Open(entityId))
             {
-                _actionHintLabel.Text = "未连接服务器：商人窗口暂时只能看演示数据";
-                _actionHintLabel.TextColor = InkWashTheme.VermilionPrimary;
+                _gridEmptyHint.Text = "未连接服务器：暂时无法读取商人货架";
+                _gridEmptyHint.TextColor = InkWashTheme.VermilionPrimary;
+            }
+            else
+            {
+                _gridEmptyHint.TextColor = InkWashTheme.TextSecondary;
             }
             ApplyDemoShelfHint();
+            ApplyLayout();
         }
 
         /// <summary>没有商人上下文时在标题行标注"示例货架"，绑上商人后清空。</summary>
@@ -1724,14 +1472,21 @@ namespace HundunWorld.Game.UI.Ink.Pages
             var requestedVendor = HundunWorld.Game.Network.ShopClientService.Instance.TakeRequestedVendor();
             if (requestedVendor != 0) OpenVendor(requestedVendor);
 
-            if (_vendorEntityId == 0) return;
-
             var service = HundunWorld.Game.Network.ShopClientService.Instance;
             var revision = service.Revision;
-            if (revision == _lastShopRevision) return;
-
-            _lastShopRevision = revision;
-            ApplyServerShelf(service.Items, service.Gold, service.LastNotice, service.LastReason);
+            if (revision != _lastShopRevision)
+            {
+                _lastShopRevision = revision;
+                if (_vendorEntityId != 0)
+                {
+                    ApplyServerShelf(service.Items, service.LastNotice, service.LastReason);
+                }
+                else
+                {
+                    RefreshBalances();
+                    RefreshDetailTotals();
+                }
+            }
         }
 
         /// <summary>
@@ -1739,7 +1494,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         /// <para><b>必须重建而不是改数据</b>：<see cref="ProductCard"/> 在构造时就把名称/价格读进子控件，
         /// 只改 <see cref="_products"/> 里的对象不会刷新任何一个字。</para>
         /// </summary>
-        private void ApplyServerShelf(ShopItemDto[] items, long gold, string notice, string reason)
+        private void ApplyServerShelf(ShopItemDto[] items, string notice, string reason)
         {
             _serverSlotByCard.Clear();
 
@@ -1775,8 +1530,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _products = list.ToArray();
             RebuildCards();
 
-            _copperBalance = (int)Math.Min(int.MaxValue, Math.Max(0L, gold));
-            _hasCopperSnapshot = true;
             RefreshBalances();
 
             if (!string.IsNullOrEmpty(notice) && _actionHintLabel != null)
@@ -1789,8 +1542,33 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
             // SelectTab 会重算每张卡片的可见性（含空货架提示），ApplyLayout 再把它们排开。
             SelectTab(_selectedTab);
+            if (_products.Length == 0)
+            {
+                _gridEmptyHint.Text = string.IsNullOrEmpty(reason)
+                    ? (string.IsNullOrEmpty(notice) ? "该分类暂无商品" : notice)
+                    : "无法打开货架：" + DescribeShopFailure(reason);
+                _gridEmptyHint.TextColor = string.IsNullOrEmpty(reason)
+                    ? InkWashTheme.TextSecondary
+                    : InkWashTheme.VermilionPrimary;
+            }
+            else
+            {
+                _gridEmptyHint.Text = "该分类暂无商品";
+                _gridEmptyHint.TextColor = InkWashTheme.TextSecondary;
+            }
             ApplyLayout();
         }
+
+        private static string DescribeShopFailure(string reason) => reason switch
+        {
+            "too_far" => "离得太远，请走近商人再试",
+            "unknown_entity" => "商人已离开或不在当前区域",
+            "not_a_vendor" => "这位 NPC 没有可售商品",
+            "no_registry" => "世界对象尚未同步，请稍后再试",
+            "no_position" => "尚未取得角色位置，请稍后再试",
+            "not_interactable" => "这个对象不能交谈",
+            _ => reason,
+        };
 
         /// <summary>按当前 <see cref="_products"/> 重建卡片；旧的必须解绑并释放，否则会叠在网格里。</summary>
         private void RebuildCards()
@@ -1844,11 +1622,12 @@ namespace HundunWorld.Game.UI.Ink.Pages
             return 0;
         }
 
-        /// <summary>刷新顶部信息栏货币数值。铜钱没有服务端快照、银两根本没有下行通道时显示占位符。</summary>
+        /// <summary>刷新顶部信息栏货币数值。金币取服务端快照；银两尚无下行通道，保持占位。</summary>
         private void RefreshBalances()
         {
+            var service = HundunWorld.Game.Network.ShopClientService.Instance;
             if (_copperValueLabel != null)
-                _copperValueLabel.Text = _hasCopperSnapshot ? FormatNumber(_copperBalance) : "—";
+                _copperValueLabel.Text = service.HasGoldSnapshot ? FormatNumber(service.Gold) : "—";
             if (_silverValueLabel != null)
                 _silverValueLabel.Text = "—";
         }
@@ -1893,8 +1672,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
             if (product == null)
                 return;
 
-            int total = product.Price * _qty;
-            int balance = product.Currency == "银两" ? _silverBalance : _copperBalance;
+            long total = (long)product.Price * _qty;
+            var service = HundunWorld.Game.Network.ShopClientService.Instance;
+            bool hasBalance = product.Currency != "银两" && service.HasGoldSnapshot;
+            long balance = hasBalance ? service.Gold : 0L;
 
             _unitPriceValueLabel.Text = FormatNumber(product.Price);
             _unitPriceCurrencyLabel.Text = product.Currency;
@@ -1904,10 +1685,15 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _totalValueLabel.Text = FormatNumber(total);
             _totalCurrencyLabel.Text = product.Currency;
 
-            _balanceValueLabel.Text = FormatNumber(balance);
+            _balanceValueLabel.Text = hasBalance ? FormatNumber(balance) : "—";
             _balanceTitleLabel.Text = product.Currency == "银两" ? "当前银两" : "当前铜钱";
 
-            if (balance == total)
+            if (!hasBalance)
+            {
+                _balanceHintLabel.Text = "（暂无余额数据）";
+                _balanceHintLabel.TextColor = InkWashTheme.TextTertiary;
+            }
+            else if (balance == total)
             {
                 _balanceHintLabel.Text = "（刚好够）";
                 _balanceHintLabel.TextColor = InkWashTheme.QualityUncommon;
@@ -1933,30 +1719,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
             if (sw <= 0f || sh <= 0f)
                 return;
 
-            // ── 左侧导航栏 ──
-            _sidebar.Location = Float2.Zero;
-            _sidebar.Size = new Float2(SidebarWidth, sh);
-
-            _brandBlock.Location = Float2.Zero;
-            _brandBlock.Size = new Float2(SidebarWidth, BrandHeight);
-            _brandLabel.Location = Float2.Zero;
-            _brandLabel.Size = new Float2(SidebarWidth, BrandHeight - 1f);
-            _brandDivider.Location = new Float2(0f, BrandHeight - 1f);
-            _brandDivider.Size = new Float2(SidebarWidth, 1f);
-
-            float navPanelH = Mathf.Max(0f, sh - BrandHeight - SidebarFooterHeight);
-            _sidebarList.Layout(0f, BrandHeight, SidebarWidth, navPanelH);
-
-            _sidebarFooter.Location = new Float2(0f, sh - SidebarFooterHeight);
-            _sidebarFooter.Size = new Float2(SidebarWidth, SidebarFooterHeight);
-            _sidebarFooterDivider.Location = Float2.Zero;
-            _sidebarFooterDivider.Size = new Float2(SidebarWidth, 1f);
-            _settingsNav.Location = new Float2(0f, 9f);
-            _settingsNav.Size = new Float2(SidebarWidth, NavItemHeight);
-
-            // ── 右侧主区域 ──
-            float mainW = Mathf.Max(0f, sw - SidebarWidth);
-            _mainArea.Location = new Float2(SidebarWidth, 0f);
+            // ── 主区域（整屏：页面已无全局侧栏）──
+            float mainW = sw;
+            _mainArea.Location = Float2.Zero;
             _mainArea.Size = new Float2(mainW, sh);
 
             LayoutTopHeader(mainW);
@@ -2269,7 +2034,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         }
 
         /// <summary>千分位数字（设计稿 12,450 形式）。</summary>
-        private static string FormatNumber(int value)
+        private static string FormatNumber(long value)
         {
             return value.ToString("N0");
         }

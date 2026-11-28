@@ -9,6 +9,14 @@ public static class PlanetConstants
     /// <summary>本星球半径：10 倍地球平均半径 = 63,710 km。</summary>
     public const long PlanetRadiusCm = 6_371_000_000L;
 
+    /// <summary>
+    /// 星球半径相对地球平均半径的倍数（= 10）。
+    /// <para>横向比例已经由这个倍数决定：同一份 15″ 基场在这颗星球上的像元宽度是地球的 10 倍。
+    /// 要让山形与地球同比例（而不是被拉平 10 倍），高程也必须按同一倍数放大——见
+    /// <see cref="TerrainProfile.ForPlanet"/> 的 baseGain。</para>
+    /// </summary>
+    public const double PlanetRadiusToEarthRadiusRatio = (double)PlanetRadiusCm / EarthMeanRadiusCm;
+
     /// <summary>区域层级：cube-sphere 每面在该层级上切 2^level × 2^level 个区域。</summary>
     public const int DefaultRegionLevel = 14;
 

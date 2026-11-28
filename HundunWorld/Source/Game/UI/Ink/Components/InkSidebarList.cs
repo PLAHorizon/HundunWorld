@@ -32,7 +32,9 @@ namespace HundunWorld.Game.UI.Ink.Components
         private float _contentHeight;
         private float _scroll;
 
-        public InkSidebarList(string activeDomId)
+        /// <param name="activeDomId">当前激活页 dom-id（不在清单内则不亮任何条目）。</param>
+        /// <param name="sections">要渲染的分组；为空时用 <see cref="InkSidebarNav.Sections"/> 全量清单。</param>
+        public InkSidebarList(string activeDomId, InkNavSection[] sections = null)
         {
             AutoFocus = false;
             // 只有 ContainerControl 有 ClipChildren：滚动时必须真裁剪，否则行会画到页脚上。
@@ -46,7 +48,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             };
             AddChild(_content);
 
-            Build(activeDomId);
+            Build(activeDomId, sections ?? InkSidebarNav.Sections);
         }
 
         /// <summary>当前激活页（用于高亮）。别名页传入其规范 id。</summary>
@@ -127,11 +129,11 @@ namespace HundunWorld.Game.UI.Ink.Components
             _content.Location = new Float2(0f, -_scroll);
         }
 
-        private void Build(string activeDomId)
+        private void Build(string activeDomId, InkNavSection[] sections)
         {
             ActiveDomId = activeDomId;
 
-            foreach (var section in InkSidebarNav.Sections)
+            foreach (var section in sections)
             {
                 var header = new Label
                 {

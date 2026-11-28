@@ -12,17 +12,16 @@ namespace HundunWorld.Game.UI.Ink.Pages
     /// 任务菜单页面。
     /// 设计稿：hundun-yy-ui/pages/menu-quests.html（燕云融合 · 深墨黑 + 鎏金 + 纸色卷轴）。
     /// 结构：
-    ///   左侧 240px 导航栏（竖排「任务」+ 角色养成/功能入口/设置 三组导航）
-    ///   ＋ 顶部 60px 角色信息栏（头像 / 无名侠 Lv.42 逍遥派 / 铜钱 8,320 / 银两 328）
+    ///   顶部 60px 角色信息栏（头像 / 无名侠 Lv.42 逍遥派 / 铜钱 8,320 / 银两 328）
     ///   ＋ 任务卷宗列表（左 40%：标题「任务卷宗 N 项」+ 主线/支线/日常/周常 标签页 + 任务卡）
     ///   ＋ 任务详情（右 60%：标题 + 状态标签 + 类型 + 任务背景纸卷 + 任务目标 + 任务奖励
     ///      + 委托人/区域/时限 + 一个主动作按钮）。
     /// 数据源：<c>QuestClientService</c> 的服务端快照（身上的任务 + 目录里的可接任务），
     ///       本页不再有任何写死卷宗；服务端没给的字段（难度/区域）显示占位而不编造。
-    /// 交互：导航跳转（博物志）、标签页筛选、任务选择、接取/交付；
+    /// 交互：标签页筛选、任务选择、接取/交付；
     ///       返回战斗 HUD 由页面外壳返回按钮承担（设计稿左上 back-hud 出口）。
     /// </summary>
-    public class MenuQuestsPage : ContainerControl, IInkPage, IInkNavigationSource
+    public class MenuQuestsPage : ContainerControl, IInkPage
     {
         // ───────────────────────── 数据模型 ─────────────────────────
 
@@ -85,9 +84,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
         /// </summary>
         public static int PendingFocusQuestId { get; set; }
 
-        /// <summary>左侧导航栏宽度（设计稿 240px）。</summary>
-        private const float SidebarWidth = 240f;
-
         /// <summary>顶部角色信息栏高度（设计稿 60px）。</summary>
         private const float TopHeaderHeight = 60f;
 
@@ -103,19 +99,11 @@ namespace HundunWorld.Game.UI.Ink.Pages
         /// <summary>奖励卡高度。</summary>
         private const float RewardCardHeight = 84f;
 
-        /// <summary>导航项高度（设计稿 padding 10px + 15px 字）。</summary>
-        private const float NavItemHeight = 40f;
-
         /// <summary>标签页高度（含 2px 底部指示线）。</summary>
         private const float TabHeight = 42f;
 
         /// <summary>设计稿标签页：主线 / 支线 / 世界 / 日常。</summary>
         private static readonly string[] TabNames = { "主线", "支线", "日常", "周常" };
-
-        // 左侧导航不再本页自维护：条目与分组统一由 InkSidebarNav 提供，由共用控件 InkSidebarList 渲染
-        // （原实现里 7/15 项是 aria-disabled 灰条，现在全部可达）。
-
-        /// <summary>导航分隔线插入位置（该索引之前插入一条 .ink-divider）。</summary>
 
         /// <summary>设计稿默认选中任务（卷宗第 6 项「百年恩怨」）。</summary>
         private const int DefaultSelectedQuest = 5;
@@ -127,12 +115,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
         // 氛围层
         private Panel _backgroundLayer;
         private Panel _vignette;
-
-        // 左侧导航栏
-        private Panel _sidebar;
-        private Panel _sidebarTitleBlock;
-        private InkVerticalTitle _sidebarTitle;
-        private InkSidebarList _sidebarList;
 
         // 顶部角色信息栏
         private Panel _mainArea;
@@ -195,9 +177,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private List<QuestData> _visibleQuests;
         private QuestData _selectedQuest;
         private int _selectedTab;
-
-        /// <summary>页面导航请求（由 MainUIManager 通过 HookNavigationRequested 订阅）。</summary>
-        public event Action<string> NavigationRequested;
 
         // ───────────────────────── 私有控件 ─────────────────────────
 
@@ -783,7 +762,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
             try
             {
                 BuildAtmosphere();
-                BuildSidebar();
                 BuildMainArea();
                 BuildTopHeader();
                 BuildQuestList();
@@ -1098,37 +1076,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             };
         }
 
-        /// <summary>左侧 240px 导航栏：竖排「任务」+ 三组导航项。</summary>
-        private void BuildSidebar()
-        {
-            _sidebar = new Panel
-            {
-                BackgroundColor = InkWashTheme.BaseTertiary,
-                Parent = this
-            };
-
-            _sidebarTitleBlock = new Panel
-            {
-                BackgroundColor = Color.Transparent,
-                Parent = _sidebar
-            };
-
-            _sidebarTitle = new InkVerticalTitle
-            {
-                Text = "任务",
-                FontSize = 28f,
-                Parent = _sidebarTitleBlock
-            };
-
-            // 侧边栏导航：共用控件渲染 InkSidebarNav 的完整清单（分组 + 超出可滚动）
-            _sidebarList = new InkSidebarList(InkPageDomIds.NavQuests)
-            {
-                Parent = _sidebar,
-            };
-            _sidebarList.NavigationRequested += domId => NavigationRequested?.Invoke(domId);
-        }
-
-        /// <summary>右侧主区域容器（顶部信息栏 + 内容区）。</summary>
+        /// <summary>主区域容器（整屏：顶部信息栏 + 内容区）。</summary>
         private void BuildMainArea()
         {
             _mainArea = new Panel
@@ -1620,21 +1568,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
             if (sw <= 0f || sh <= 0f)
                 return;
 
-            // ── 左侧导航栏 ──
-            _sidebar.Location = Float2.Zero;
-            _sidebar.Size = new Float2(SidebarWidth, sh);
-
-            _sidebarTitleBlock.Location = Float2.Zero;
-            _sidebarTitleBlock.Size = new Float2(SidebarWidth, 104f);
-
-            _sidebarTitle.Location = new Float2((SidebarWidth - 40f) * 0.5f, 18f);
-            _sidebarTitle.Size = new Float2(40f, 68f);
-
-            _sidebarList.Layout(0f, 104f, SidebarWidth, Mathf.Max(0f, sh - 104f));
-
-            // ── 右侧主区域 ──
-            float mainW = Mathf.Max(0f, sw - SidebarWidth);
-            _mainArea.Location = new Float2(SidebarWidth, 0f);
+            // ── 主区域（整屏：页面已无全局侧栏）──
+            float mainW = sw;
+            _mainArea.Location = Float2.Zero;
             _mainArea.Size = new Float2(mainW, sh);
 
             _topHeader.Location = Float2.Zero;

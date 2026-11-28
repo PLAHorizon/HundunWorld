@@ -38,6 +38,17 @@ namespace ManagedHundunWorld.Network.Handlers
                     FlaxEngine.Scripting.InvokeOnUpdate(() => {
                         if (response.Success)
                         {
+                            // 服务端在进场响应里下发角色级鉴权令牌（含 CharacterId），必须在这里替换登录令牌：
+                            // 后续逐包鉴权（同步握手、聊天「系统」频道的 /gm 指令）都读 NetworkManager.AuthToken。
+                            // 不替换的话网关看到的是 CharacterId=0 的登录令牌，GM 指令会被按
+                            // "令牌缺少 PassportId/CharacterId" 静默吞没（客户端连回执都收不到）。
+                            var tokenManager = HundunWorld.Game.HundunWorldGame.Instance?.NetworkManager;
+                            if (tokenManager != null && !string.IsNullOrEmpty(response.AuthToken))
+                            {
+                                tokenManager.AuthToken = response.AuthToken;
+                                FlaxEngine.Debug.Log("[EnterGameHandler] 已替换为角色级鉴权令牌（含 CharacterId）");
+                            }
+
                             // 触发成功事件
                             EnterGameSuccess?.Invoke(response);
 
@@ -50,16 +61,30 @@ namespace ManagedHundunWorld.Network.Handlers
                             if (gameInstance != null && response.CharacterInfo != null)
                             {
                                 gameInstance.SetPlayerId(response.CharacterInfo.CharacterId);
+                                HundunWorld.Game.Network.MountClientService.Instance.RequestSnapshot();
                                 FlaxEngine.Debug.Log($"[EnterGameHandler] 已设置本地玩家ID: {response.CharacterInfo.CharacterId}");
 
                                 // 创建本地玩家 ECS 实体（服务端不发送本地玩家的 Spawn delta，由客户端自行创建）。
                                 // 初始位置优先从 EnterGameResponse.CharacterInfo.Position 获取，否则默认 (0,0,0)。
-                                var pos = response.CharacterInfo.Position;
-                                if (pos != null)
+                                var pos = response.CharacterInfo?.Position;
+                                // 优先使用服务端持久化的上次真实位置（离线后回到上次所在点，而非固定起点）。
+                                // 仅当没有有效持久化位置（新角色，服务端默认 (0,0,0)）或显式强制新手村
+                                // （SpawnAtFlaxOrigin=true，用于测试/重置）时，才出生在
+                                // 成都平原·新都斑竹园镇新手村（Flax 原点 + SpawnOffsetCm）。
+                                // 竖直方向（Y）始终由下方 CreateLocalPlayerEntity 做地面对齐，
+                                // 因此即便持久化高度是悬空值也不会半空出生。
+                                bool hasSavedPosition = pos != null && (pos.X != 0f || pos.Y != 0f || pos.Z != 0f);
+                                if (hasSavedPosition && !HundunWorld.Game.HundunWorldGame.SpawnAtFlaxOrigin)
                                 {
                                     initX = pos.X;
                                     initY = pos.Y;
                                     initZ = pos.Z;
+                                }
+                                else
+                                {
+                                    // 成都平原·新都斑竹园镇新手村：区域中心（Flax 原点）+ 水平偏移
+                                    initX = HundunWorld.Game.HundunWorldGame.SpawnOffsetCm;
+                                    initZ = HundunWorld.Game.HundunWorldGame.SpawnOffsetCm;
                                 }
                                 // 修复（角色无法真正移动）：CreateLocalPlayerEntity 内部会做地面对齐，
                                 // 返回地面对齐后的 Flax Y（上下）坐标。握手包必须使用此值，

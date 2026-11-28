@@ -15,8 +15,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
     {
         private const float ScreenEdge = 16f;
         private const float HeaderHeight = 64f;
-        private const float SidebarWidth = 196f;
-        private const float SidebarGap = 16f;
         private const float ContentTop = 88f;
         private const float CardHeight = 84f;
         private const float CardGap = 10f;
@@ -43,7 +41,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         private InkTextBlock _title;
         private InkTextBlock _subtitle;
         private InkTextBlock _note;
-        private InkSidebarList _sidebar;
         private InkFilterBar _filter;
         private InkActivityCard[] _cards;
         private InkPanel _detail;
@@ -66,7 +63,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
             AutoFocus = false;
 
             BuildHeader();
-            BuildSidebar();
             BuildFilter();
             BuildCards();
             BuildDetail();
@@ -98,13 +94,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
             _note = MakeText("博物志服务尚未接入 · 分类结构为目录示例", InkTextStyle.Caption, InkWashTheme.TextFaint, 11f);
             _note.HorizontalAlignment = TextAlignment.Far;
             AddChild(_note);
-        }
-
-        private void BuildSidebar()
-        {
-            _sidebar = new InkSidebarList(InkPageDomIds.NavBestiary);
-            _sidebar.NavigationRequested += id => NavigationRequested?.Invoke(id);
-            AddChild(_sidebar);
         }
 
         private void BuildFilter()
@@ -214,10 +203,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
             _note.Location = new Float2(w - 560f, 24f);
             _note.Size = new Float2(540f, 18f);
 
-            _sidebar.Layout(ScreenEdge, ContentTop, SidebarWidth, h - ContentTop - ScreenEdge);
-
-            float contentX = ScreenEdge + SidebarWidth + SidebarGap;
-            float contentW = Mathf.Max(0f, w - contentX - ScreenEdge);
+            float contentX = ScreenEdge;
+            float contentW = Mathf.Max(0f, w - ScreenEdge * 2f);
             _filter.Location = new Float2(contentX, ContentTop);
             _filter.Size = new Float2(contentW, 28f);
 

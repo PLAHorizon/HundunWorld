@@ -12,7 +12,7 @@ namespace Horizon.Orleans.Interface
     /// <summary>
     /// 社交系统Grain接口 - 负责好友、聊天、公会管理
     /// </summary>
-    [global::Orleans.CodeGeneration.Version(1)]
+    [global::Orleans.CodeGeneration.Version(2)]
     public interface ISocialGrain : IGrainWithGuidKey
     {
         /// <summary>
@@ -82,18 +82,27 @@ namespace Horizon.Orleans.Interface
         /// <returns>是否处理成功</returns>
         Task<bool> HandleFriendRequestAsync(Guid requestId, bool accept);
         
-        ///// <summary>
-        ///// 接收好友申请
-        ///// </summary>
-        ///// <param name="request">好友申请</param>
-        ///// <returns>是否接收成功</returns>
-        //Task<bool> ReceiveFriendRequestAsync(FriendRequest request);
-        
+        Task<bool> ReceiveFriendRequestAsync(FriendRequest request);
+
+        Task<List<FriendRequest>> GetFriendRequestsAsync();
+
+        Task<int> GetIntimacyAsync(Guid friendId);
+
+        Task<int> AddIntimacyAsync(Guid friendId, int delta);
+
+        Task RecordCompanionExperienceAsync(Guid friendId, string place);
+
+        Task<bool> TryClaimTeamAsync(Guid teamId);
+
+        Task ReleaseTeamAsync(Guid teamId);
+
+        Task<Guid?> GetCurrentTeamIdAsync();
+
         /// <summary>
         /// 好友被添加时的回调
         /// </summary>
         /// <param name="friendId">好友ID</param>
-        Task OnFriendAddedAsync(long friendId);
+        Task<bool> OnFriendAddedAsync(long friendId);
         
         /// <summary>
         /// 好友被移除时的回调
@@ -239,7 +248,7 @@ namespace Horizon.Orleans.Interface
     /// <summary>
     /// 组队系统Grain接口 - 负责队伍创建、加入、退出、队长转移
     /// </summary>
-    [global::Orleans.CodeGeneration.Version(2)]
+    [global::Orleans.CodeGeneration.Version(3)]
     public interface ITeamGrain : IGrainWithGuidKey
     {
         /// <summary>
@@ -298,6 +307,10 @@ namespace Horizon.Orleans.Interface
         /// </summary>
         /// <returns>当前状态版本号</returns>
         Task<long> GetTeamStateVersionAsync();
+
+        Task<TeamInviteMessage> CreateInviteAsync(Guid inviterId, Guid inviteeId);
+
+        Task<TeamInviteMessage> ConsumeInviteAsync(Guid inviteId, Guid actorId, bool accept);
     }
 
 

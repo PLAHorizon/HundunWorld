@@ -997,6 +997,19 @@ namespace Horizon.Game.Message.Enums
         ArenaInfoResponse = 1405,
         [Description("快速旅行请求（客户端→服务端，按坐标传送）")]
         FastTravelRequest = 1406,
+        [Description("星球局部帧上报（客户端→服务端：区域号+Flax 锚点，供权威地面采样）")]
+        PlanetLocalFrameReport = 1407,
+
+        /// <summary>炼丹请求与响应共用此路由类型。</summary>
+        [Description("炼丹")]
+        Alchemy = 1408,
+
+        /// <summary>交易行·九州商会（搜索/上架/购买/撤单/我的挂单/行情共用此路由类型）。</summary>
+        [Description("交易行")]
+        TradeHouse = 1409,
+
+        [Description("地图标记同步（客户端拉取/新增修改/删除，服务端回全量列表）")]
+        MapMarkerSync = 1410,
         #endregion
 
         #region CrossServer
@@ -1004,6 +1017,13 @@ namespace Horizon.Game.Message.Enums
         CrossServerTransferRequest = 1500,
         [Description("CrossServerTransferResponse")]
         CrossServerTransferResponse = 1501,
+        #endregion
+
+        #region NPC 训练师（技能学习通道）
+        [Description("训练师可教技能清单请求（客户端→服务端，带 NPC 实体 id）")]
+        NpcTrainerList = 1510,
+        [Description("训练师可教技能清单下行")]
+        NpcTrainerListResult = 1511,
         #endregion
 
         #region IM即时通信消息 (1600-1699)
@@ -1219,6 +1239,22 @@ namespace Horizon.Game.Message.Enums
         /// <summary>落位回执。被拒时 Reason 必须非空。</summary>
         [Description("星球区域落位回执")]
         PlanetRegionBindResult = 1669,
+
+        /// <summary>账号级游戏设置同步：拉取权威快照或提交全量终态。</summary>
+        [Description("游戏设置同步")]
+        PlayerSettingsSync = 1670,
+
+        [Description("成就列表请求")]
+        AchievementListRequest = 1671,
+
+        [Description("成就奖励领取请求")]
+        AchievementClaimRequest = 1672,
+
+        [Description("成就奖励领取回执")]
+        AchievementClaimResponse = 1673,
+
+        [Description("坐骑快照与乘骑操作回执")]
+        MountSync = 1674,
 
         #endregion
     }

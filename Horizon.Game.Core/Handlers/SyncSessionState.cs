@@ -1,7 +1,35 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace Horizon.Game.Core.Handlers;
+
+/// <summary>
+/// 角色最近一次上报的预测位置（ECS Z-up：X=左右、Y=前后、Z=上下；单位米）。
+/// </summary>
+public readonly struct PlayerPositionSnapshot
+{
+    /// <summary>创建位置快照。</summary>
+    public PlayerPositionSnapshot(float x, float y, float z, DateTime updatedAtUtc)
+    {
+        X = x;
+        Y = y;
+        Z = z;
+        UpdatedAtUtc = updatedAtUtc;
+    }
+
+    /// <summary>ECS X（左右，米）。</summary>
+    public float X { get; }
+
+    /// <summary>ECS Y（前后，米）——水平面内的另一轴。</summary>
+    public float Y { get; }
+
+    /// <summary>ECS Z（上下，米）——高度轴，水平距离判定不使用。</summary>
+    public float Z { get; }
+
+    /// <summary>记录时间（UTC），调用方据此判断坐标是否已过期。</summary>
+    public DateTime UpdatedAtUtc { get; }
+}
 
 /// <summary>
 /// 阶段 3.2 — SyncPacket 按 <see cref="Horizon.Game.Message.Sync.SyncPacketKind"/> 拆分后，
@@ -73,4 +101,31 @@ public sealed class SyncSessionState
     /// 避免边界 Shard 的 AOI 表残留订阅（内存泄漏）。
     /// </summary>
     public readonly Dictionary<long, HashSet<long>> BoundaryShardSubscriptions = new();
+
+    /// <summary>
+    /// 每个角色最近一次客户端上报的预测位置（ECS Z-up，米），key = characterId。
+    /// <para>
+    /// <b>为什么需要网关侧位置表</b>：DS 权威模式（<c>Gateway:UseDS=true</c>）下玩家实体住在
+    /// <c>DsWorldSession</c> 里，<c>ZoneShardGrain.GetNearbyEntityIdsAsync</c> 查不到任何玩家实体
+    /// （<c>_simulatedEntities</c> 为空），「附近」频道于是永远解析出空收件人（只有发送者自己看到）。
+    /// 客户端每帧上行的 <see cref="Horizon.Game.Message.Sync.InputPacket.PredictedEndX"/>/
+    /// <c>PredictedEndY</c>/<c>PredictedEndZ</c>（ECS Z-up，米）是网关手里唯一的高频位置源。
+    /// </para>
+    /// <para>
+    /// 只由已通过会话绑定校验的输入包写入（见 <see cref="SyncInputHandler"/>），
+    /// 避免伪造 characterId 的位置污染「附近」判定。
+    /// </para>
+    /// </summary>
+    public readonly ConcurrentDictionary<ulong, PlayerPositionSnapshot> LastPlayerPosition = new();
+
+    /// <summary>记录角色最近一次上报的预测位置（ECS Z-up，米）。</summary>
+    public void RecordPlayerPosition(ulong characterId, float x, float y, float z)
+    {
+        if (characterId == 0UL) return;
+        LastPlayerPosition[characterId] = new PlayerPositionSnapshot(x, y, z, DateTime.UtcNow);
+    }
+
+    /// <summary>取角色最近一次上报的预测位置；从未上报过的角色返回 false。</summary>
+    public bool TryGetPlayerPosition(ulong characterId, out PlayerPositionSnapshot position)
+        => LastPlayerPosition.TryGetValue(characterId, out position);
 }

@@ -35,6 +35,12 @@ public sealed class DsHostOptions
     public System.Collections.Generic.List<Horizon.Game.Sim.SpawnPointConfig> SpawnPoints { get; set; } = new();
 
     /// <summary>
+    /// GM 常驻刷怪点覆盖层（从 IWorldOverlayGrain 拉取，跨 DS 重启保留）。
+    /// <para>由宿主要在 Orleans 连接成功后填充；与静态刷怪点按 spawnPointId 合并注入。</para>
+    /// </summary>
+    public System.Collections.Generic.List<Horizon.Game.Sim.SpawnPointConfig> OverlaySpawnPoints { get; set; } = new();
+
+    /// <summary>
     /// 服务端导航网格（怪物寻路用）。默认无效 = 全部走直线，与装入前的行为逐字相同。
     /// </summary>
     public Horizon.Game.Sim.Monsters.MonsterNavGrid NavGrid { get; set; }
@@ -92,6 +98,13 @@ public sealed class DsHostOptions
     /// 返回 reason="shard_full"，客户端/网关可据此重路由到其他 DS。默认 5000。
     /// </summary>
     public int MaxSessionsPerDs { get; set; } = 5000;
+
+    /// <summary>
+    /// 内容实时通道的连接串（Redis）。空 = 实时通道不启用，内容只在启动时按参数装载。
+    /// <para>生产形态由宿主把 Orleans 聚类连接串填进来：DS 已经依赖那台 Redis，
+    /// 内容总线复用它，编辑器与 DS 不同机也照样通。</para>
+    /// </summary>
+    public string ContentBusConnectionString { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -118,6 +131,19 @@ public sealed class DsHostRunner : IAsyncDisposable
 
     private readonly DsWorldSession _world;
     private readonly DsDataPlaneHost _dataPlane;
+    /// <summary>Orleans 客户端（可为 null：启动时集群未就绪/未配置）。运行期可经 <see cref="AttachClusterClient"/> 补齐。</summary>
+    private global::Orleans.IClusterClient? _clusterClient;
+
+    /// <summary>
+    /// 内容实时装载器（null = 未启用）。与 GM 覆盖点同一条纪律：
+    /// 运行中的世界能被编辑器改变，才算"编辑与运行时打通"。
+    /// </summary>
+    private readonly ContentHotReloader? _hotReloader;
+
+    /// <summary>GM 常驻覆盖点运行期刷新间隔（秒）：无需重启 DS 即可看到新增的常驻刷怪点。</summary>
+    private const float OverlayRefreshSeconds = 5f;
+    private float _overlayRefreshAccum;
+
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
@@ -153,12 +179,14 @@ public sealed class DsHostRunner : IAsyncDisposable
         DsHostOptions options,
         IDsDownlinkSender? sender,
         Action<string>? log = null,
-        IDsGameplayEventSender? gameplaySender = null)
+        IDsGameplayEventSender? gameplaySender = null,
+        global::Orleans.IClusterClient? clusterClient = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _sender = sender;
         _gameplaySender = gameplaySender;
         _log = log;
+        _clusterClient = clusterClient;
 
         _world = new DsWorldSession(new DsWorldSessionOptions
         {
@@ -178,9 +206,15 @@ public sealed class DsHostRunner : IAsyncDisposable
             HostedShardIds = _options.ShardIds,
         }, _options.LootProvider);
 
-        if (_options.SpawnPoints.Count > 0)
+        // 静态刷怪点 + GM 常驻覆盖点合并注入（覆盖层由宿主从 Orleans 拉取，跨重启保留）。
+        // GM 覆盖点用 -(1000000+dbId) 独立负号段，与静态正 ID、一次性脚本点 -serial 都不冲突。
+        var allSpawnPoints = new System.Collections.Generic.List<Horizon.Game.Sim.SpawnPointConfig>(
+            _options.SpawnPoints.Count + _options.OverlaySpawnPoints.Count);
+        allSpawnPoints.AddRange(_options.SpawnPoints);
+        allSpawnPoints.AddRange(_options.OverlaySpawnPoints);
+        if (allSpawnPoints.Count > 0)
         {
-            _world.ConfigureSpawnPoints(_options.SpawnPoints);
+            _world.ConfigureSpawnPoints(allSpawnPoints);
         }
 
         // NPC 内容刷点：没装 NPC 内容时是 0/0/0/0 的空操作，行为与之前逐字相同。
@@ -195,7 +229,57 @@ public sealed class DsHostRunner : IAsyncDisposable
         // 导航网格：无效网格也照样调用一次，让"没装图"这件事在会话里是一个明确状态而不是缺省。
         _world.ConfigureNavigation(_options.NavGrid);
 
+        // 内容实时通道：DS 只要有 Redis（Orleans 聚类那台）就能被编辑器实时改内容。
+        // 连不上返回 null，行为退回到"只在启动时装内容"，与接入前逐字相同。
+        _hotReloader = ContentHotReloader.TryCreate(
+            _options.ContentBusConnectionString,
+            _options.DsId,
+            _options.ShardIds.Length > 0 ? _options.ShardIds[0] : 0,
+            _world,
+            log);
+
         _dataPlane = new DsDataPlaneHost(_world, _options.ListenPort, _options.ListenAddress, log);
+
+        // 逐玩家权威战斗属性来源：DS 侧的伤害内核靠它拿"角色攻击力/防御/生命上限"，
+        // 否则全员按全局默认攻击力 10 结算（技能与角色攻击力完全脱钩）。
+        // 集群未就绪时 AttachClusterClient 会补接一次。
+        TryAttachStatsSource(clusterClient);
+    }
+
+    /// <summary>接入/断开逐玩家战斗属性来源（null = 断开，回到全局默认）。</summary>
+    private void TryAttachStatsSource(global::Orleans.IClusterClient? client)
+    {
+        if (client is null || _statsSourceAttached) return;
+
+        _world.AttachStatsSource(new Horizon.Game.Core.Sim.Server.OrleansCharacterStatsSource(client));
+        _statsSourceAttached = true;
+        _log?.Invoke("逐玩家战斗属性来源已接入（CharacterGrain.GetCombatAttributesAsync）。");
+
+        // 已经进世界的玩家也要补拉一次：DS 常比 Silo 早启动，握手往往发生在接入之前。
+        _ = _world.RequestStatsForAllPlayersAsync();
+    }
+
+    /// <summary>战斗属性来源是否已接入（诊断）。</summary>
+    private bool _statsSourceAttached;
+
+    /// <summary>
+    /// 运行期接入 Orleans 客户端（启动时集群尚未就绪的补偿路径）。
+    /// <para>
+    /// 背景：启动期只尝试一次连接（带硬超时），Silo 比 DS 晚几秒起来/正在激活时必然失败；
+    /// 而 GM 常驻刷怪点的 5 秒覆盖层刷新只在 <see cref="RunSingleTickAsync"/> 里、
+    /// 且以 <c>_clusterClient != null</c> 为前提——于是 `/gm spawn ...` 在服务端一路成功
+    /// （审计 Result=1、SpawnPoint 落库），世界里却一只怪都不刷，且没有任何错误可看。
+    /// </para>
+    /// <para>
+    /// 接入后把刷新计时器推到阈值，下一拍就拉取一次覆盖点，无需再等满 5 秒。
+    /// </para>
+    /// </summary>
+    public void AttachClusterClient(global::Orleans.IClusterClient client)
+    {
+        _clusterClient = client;
+        _overlayRefreshAccum = OverlayRefreshSeconds;
+        // 晚接入同样要把战斗属性来源接上（并补拉已在场玩家的属性）。
+        TryAttachStatsSource(client);
     }
 
     /// <summary>权威世界（测试/诊断可见）。</summary>
@@ -394,6 +478,59 @@ public sealed class DsHostRunner : IAsyncDisposable
     /// <summary>执行恰好一个 tick（测试与"单步驱动"入口）。</summary>
     public async Task<DsTickResult> RunSingleTickAsync()
     {
+        // 内容实时通道：与 GM 覆盖点同一拍（tick 线程），发现发布版本变化就把新内容装进世界。
+        // 放在模拟之前：本拍生成/刷新的怪就用上新数值，而不是等下一拍。
+        _hotReloader?.Tick(1f / Math.Max(1, _options.TicksPerSecond));
+
+        // GM 常驻覆盖点低频刷新：无需重启 DS 即可看到新增刷怪点。
+        // 只在有 Orleans 客户端时尝试；异常吞掉（fail-soft），不影响模拟节拍。
+        if (_clusterClient != null)
+        {
+            _overlayRefreshAccum += 1f / Math.Max(1, _options.TicksPerSecond);
+            if (_overlayRefreshAccum >= OverlayRefreshSeconds)
+            {
+                _overlayRefreshAccum = 0f;
+                try
+                {
+                    foreach (long shardId in _options.ShardIds)
+                    {
+                        var overlay = _clusterClient.GetGrain<Horizon.Orleans.Interface.World.IWorldOverlayGrain>(shardId);
+                        var points = await overlay.GetEnabledPointsAsync().ConfigureAwait(false);
+                        if (points.Length == 0) continue;
+                        var configs = new List<Horizon.Game.Sim.SpawnPointConfig>(points.Length);
+                        foreach (var pt in points)
+                        {
+                            bool isNpc = pt.Kind == 2;
+                            configs.Add(new Horizon.Game.Sim.SpawnPointConfig
+                            {
+                                SpawnPointId = pt.SpawnPointId,
+                                ShardId = shardId,
+                                MonsterTemplateId = pt.TemplateId,
+                                LevelOverride = pt.Level,
+                                MaxAlive = isNpc ? 1 : Math.Clamp(pt.MaxAlive, 1, 64),
+                                X = pt.X, Y = pt.Y, Z = pt.Z,
+                                WanderRadius = isNpc ? 0f : Math.Clamp(pt.WanderRadiusMeters, 0f, 200f),
+                                AggroRadius = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.AggroRadius,
+                                LeashRadius = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.LeashRadius,
+                                RespawnDelaySeconds = Horizon.Game.Sim.SpawnPointConfig.Default.RespawnDelaySeconds,
+                                SlotSpacing = Horizon.Game.Sim.SpawnPointConfig.Default.SlotSpacing,
+                                MaxHp = Horizon.Game.Sim.SpawnPointConfig.Default.MaxHp,
+                                AttackPower = Horizon.Game.Sim.SpawnPointConfig.Default.AttackPower,
+                                MoveSpeed = Horizon.Game.Sim.SpawnPointConfig.Default.MoveSpeed,
+                            });
+                        }
+                        int added = _world.UpsertSpawnPoints(configs);
+                        if (added > 0)
+                            _log?.Invoke($"GM 常驻刷怪点增量生效：shard={shardId}，新增 {added} 个。");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _log?.Invoke($"GM 常驻刷怪点刷新失败（不影响模拟）: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+        }
+
         // 先处理会话结束（在模拟之前），避免为已断线玩家多跑一帧
         while (_pendingSessionEnds.TryDequeue(out var endedSessionId))
         {
@@ -408,7 +545,7 @@ public sealed class DsHostRunner : IAsyncDisposable
         while (_pendingPlayerProgress.TryDequeue(out var progress))
         {
             if (progress is null) continue;
-            if (_world.ApplyPlayerProgress(progress.CharacterId, progress.Level, progress.Exp))
+            if (_world.ApplyPlayerProgress(progress.CharacterId, progress.Level, progress.Exp, progress.Luck))
                 PlayerProgressApplied++;
             else
                 PlayerProgressMissed++;
@@ -702,7 +839,7 @@ public sealed class DsHostRunner : IAsyncDisposable
             // 有人开打之后仍然一路是 0，才说明"库里的求援位"没走到世界（合取里缺哪一格见 audit 那几句）。
             if (TicksExecuted > 0 && TicksExecuted % 600 == 0)
             {
-                _log?.Invoke($"[DsHost] 状态摘要 Ticks={TicksExecuted} 玩家={_world.PlayerCount} 在位实体(含NPC)={_world.MonsterCount} 尸体={_world.MonsterCorpseCount} 巡逻到点(含NPC线)={_world.MonsterPatrolPointsReached} 施法起手={_world.MonsterCastStartEvents} 求援叫起={_world.MonsterAssistSeeds} 并组={_world.MonsterLeashGroupsLinked} 共享刷新={_world.MonsterLeashSharedRefreshes} 宽限刷新={_world.MonsterLeashExtensions} 尸体登记={_world.MonsterCorpseLootRegistered} 尸体取走={_world.MonsterCorpseLootTaken} 尸体登记失败={_world.MonsterCorpseLootRegisterFailures} 尸体上送={CorpseLootRegistrationsSent} 尸体作废={CorpseLootGoneSent} 拾取转发={CorpseLootForwardsSent} 拾取当场拒={CorpseLootRequestsRejected} 拾取入包={CorpseLootResultsApplied} 拾取请求={_dataPlane.CorpseLootRequestsSeen} 拾取数据面拒={_dataPlane.CorpseLootRejected} 拾取结果包={_world.CorpseLootResultPacketsQueued} 拾取越权={_world.CorpseLootRejectedNotYours} 拾取欠任务={_world.CorpseLootRejectedCondition} 拾取权威拒={_world.CorpseLootResultsRejected} 拾取到期提示={_world.CorpseLootExpiredNotices} 导航缺图={_world.MonstersWantingNavWithoutGrid} 受控玩家={_world.PlayerStatusActiveCount} 状态施加={_world.PlayerStatusAppliedCount} 状态到期={_world.PlayerStatusExpiredCount} 状态被拒={_world.PlayerStatusRejectedCount} 输入被控={_world.InputBlockedByStatus} 输入被减速={_world.InputSlowedByStatus} 动作被控拒={_world.CombatActionRejectedByStatus} 怪受控={_world.MonsterStatusAppliedCount} 怪态被拒={_world.MonsterStatusRejectedCount} 怪态无运行态={_world.MonsterStatusUnsupportedCount} 喊话={_world.MonsterSayEvents} 喊话指针落空={_world.MonsterSayPointerMisses} 临终台词={_world.MonsterDeathSayEvents} 应援台词={_world.MonsterAssistSayEvents} 无路脱战={_world.MonsterNoPathEvades} 收帧={_dataPlane.ReceivedFrameCount} 丢帧={_dataPlane.DroppedFrameCount} 战斗动作={_dataPlane.CombatActionCount} 战斗命中={_dataPlane.CombatActionHitCount} 战斗超射程={_dataPlane.CombatActionOutOfRangeCount} 战斗无效={_dataPlane.CombatActionInvalidCount} 战斗回位免伤={_dataPlane.CombatActionEvadingCount} 战斗其它档={_dataPlane.CombatActionOtherOutcomeCount} 战斗限频={_dataPlane.CombatActionRateLimitedCount} 战斗无会话={_dataPlane.CombatActionRejectedNoSessionCount} 战斗几何=({_world.LastCombatAttackerX:F1},{_world.LastCombatAttackerY:F1})->({_world.LastCombatTargetX:F1},{_world.LastCombatTargetY:F1}) 射程={_world.LastCombatRange:F1} 无会话输入={_dataPlane.InputWithoutSessionCount} 解码失败={_dataPlane.DecodeFailureCount} 重复输入={_world.DuplicateInputDroppedCount} 批次发送={BatchesSent} 批次失败={BatchesFailed} 事件产出={GameplayEventsProduced} 事件发送={GameplayEventsSent} 会话移除={SessionsRemoved} AoiGroups={LastAoiGroupCount} AvgEntitiesPerGroup={LastAvgEntitiesPerGroup:F1}");
+                _log?.Invoke($"[DsHost] 状态摘要 Ticks={TicksExecuted} 玩家={_world.PlayerCount} 在位实体(含NPC)={_world.MonsterCount} 尸体={_world.MonsterCorpseCount} 巡逻到点(含NPC线)={_world.MonsterPatrolPointsReached} 施法起手={_world.MonsterCastStartEvents} 求援叫起={_world.MonsterAssistSeeds} 并组={_world.MonsterLeashGroupsLinked} 共享刷新={_world.MonsterLeashSharedRefreshes} 宽限刷新={_world.MonsterLeashExtensions} 尸体登记={_world.MonsterCorpseLootRegistered} 尸体取走={_world.MonsterCorpseLootTaken} 尸体登记失败={_world.MonsterCorpseLootRegisterFailures} 尸体上送={CorpseLootRegistrationsSent} 尸体作废={CorpseLootGoneSent} 拾取转发={CorpseLootForwardsSent} 拾取当场拒={CorpseLootRequestsRejected} 拾取入包={CorpseLootResultsApplied} 拾取请求={_dataPlane.CorpseLootRequestsSeen} 拾取数据面拒={_dataPlane.CorpseLootRejected} 拾取结果包={_world.CorpseLootResultPacketsQueued} 拾取越权={_world.CorpseLootRejectedNotYours} 拾取欠任务={_world.CorpseLootRejectedCondition} 拾取权威拒={_world.CorpseLootResultsRejected} 拾取到期提示={_world.CorpseLootExpiredNotices} 导航缺图={_world.MonstersWantingNavWithoutGrid} 受控玩家={_world.PlayerStatusActiveCount} 状态施加={_world.PlayerStatusAppliedCount} 状态到期={_world.PlayerStatusExpiredCount} 状态被拒={_world.PlayerStatusRejectedCount} 输入被控={_world.InputBlockedByStatus} 输入被减速={_world.InputSlowedByStatus} 动作被控拒={_world.CombatActionRejectedByStatus} 怪受控={_world.MonsterStatusAppliedCount} 怪态被拒={_world.MonsterStatusRejectedCount} 怪态无运行态={_world.MonsterStatusUnsupportedCount} 喊话={_world.MonsterSayEvents} 喊话指针落空={_world.MonsterSayPointerMisses} 临终台词={_world.MonsterDeathSayEvents} 应援台词={_world.MonsterAssistSayEvents} 无路脱战={_world.MonsterNoPathEvades} 收帧={_dataPlane.ReceivedFrameCount} 丢帧={_dataPlane.DroppedFrameCount} 战斗动作={_dataPlane.CombatActionCount} 战斗命中={_dataPlane.CombatActionHitCount} 战斗超射程={_dataPlane.CombatActionOutOfRangeCount} 战斗无效={_dataPlane.CombatActionInvalidCount} 战斗回位免伤={_dataPlane.CombatActionEvadingCount} 战斗其它档={_dataPlane.CombatActionOtherOutcomeCount} 战斗限频={_dataPlane.CombatActionRateLimitedCount} 战斗无会话={_dataPlane.CombatActionRejectedNoSessionCount} 属性拉取={_world.StatsFetchedCount} 属性失败={_world.StatsFetchFailedCount} 属性待落地={_world.PendingStatsCount} 战斗几何=({_world.LastCombatAttackerX:F1},{_world.LastCombatAttackerY:F1})->({_world.LastCombatTargetX:F1},{_world.LastCombatTargetY:F1}) 射程={_world.LastCombatRange:F1} 无会话输入={_dataPlane.InputWithoutSessionCount} 解码失败={_dataPlane.DecodeFailureCount} 重复输入={_world.DuplicateInputDroppedCount} 批次发送={BatchesSent} 批次失败={BatchesFailed} 事件产出={GameplayEventsProduced} 事件发送={GameplayEventsSent} 会话移除={SessionsRemoved} AoiGroups={LastAoiGroupCount} AvgEntitiesPerGroup={LastAvgEntitiesPerGroup:F1}");
             }
         }
     }
@@ -729,6 +866,8 @@ public sealed class DsHostRunner : IAsyncDisposable
         }
 
         await _dataPlane.DisposeAsync().ConfigureAwait(false);
+
+        _hotReloader?.Dispose();
 
         _cts?.Dispose();
         _cts = null;

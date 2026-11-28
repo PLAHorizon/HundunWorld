@@ -11,7 +11,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
     {
         private Float2 _screenSize;
 
-        private InkPanel _leftNav;
         private InkPanel _topBar;
         private InkPanel _contentArea;
 
@@ -96,7 +95,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
 
             try
             {
-                BuildLeftNav();
                 BuildTopBar();
                 BuildContentArea();
                 BuildCategoryTabs();
@@ -111,102 +109,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
             {
                 FlaxEngine.Debug.LogError($"[SettingsAudioPage] 初始化失败: {ex.Message}");
             }
-        }
-
-        private void BuildLeftNav()
-        {
-            _leftNav = new InkPanel
-            {
-                Width = 240f,
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = this
-            };
-
-            var logoText = new Label
-            {
-                Text = "混沌世界",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 22f),
-                TextColor = InkWashTheme.GoldBright,
-                HorizontalAlignment = TextAlignment.Center,
-                Size = new Float2(240f, 40f),
-                Location = new Float2(0f, 20f),
-                Parent = _leftNav
-            };
-
-            var divider = new InkDivider
-            {
-                Width = 208f,
-                Height = 1f,
-                Location = new Float2(16f, 68f),
-                Parent = _leftNav
-            };
-
-            string[] navItems = { "任务", "抽卡", "通行证", "角色", "博物志", "奇珍阁", "设置" };
-
-            // 左侧导航即设计链路：任务→抽卡→通行证→角色→博物志→奇珍阁→设置
-            string[] navTargets =
-            {
-                InkPageDomIds.NavQuests,
-                InkPageDomIds.NavGacha,
-                InkPageDomIds.NavBattlePass,
-                InkPageDomIds.NavCharacterV2,
-                InkPageDomIds.NavBestiary,
-                InkPageDomIds.NavShopRare,
-                InkPageDomIds.NavSettings,
-            };
-
-            float navY = 80f;
-            for (int i = 0; i < navItems.Length; i++)
-            {
-                var navItem = new InkButton
-                {
-                    Width = 240f,
-                    Height = 52f,
-                    Text = navItems[i],
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(0f, navY),
-                    Parent = _leftNav
-                };
-
-                if (i == 6)
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.BackgroundColor = InkWashTheme.GoldPrimary * 0.08f;
-                    navItem.TextColor = InkWashTheme.GoldBright;
-                }
-                else
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.TextColor = InkWashTheme.PaperAged;
-                }
-
-                // 左栏项直达对应菜单（设计链路）
-                int navIndex = i;
-                navItem.Clicked += () => NavigationRequested?.Invoke(navTargets[navIndex]);
-                navY += 52f;
-            }
-
-            float navH = _screenSize.Y;
-            var footerDivider = new InkDivider
-            {
-                Width = 208f,
-                Height = 1f,
-                Location = new Float2(16f, navH - 58f),
-                Parent = _leftNav
-            };
-
-            var versionLabel = new Label
-            {
-                Text = "v1.2.0 · Build 20260715",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.TextDisabled,
-                HorizontalAlignment = TextAlignment.Center,
-                Size = new Float2(240f, 16f),
-                Location = new Float2(0f, navH - 44f),
-                Parent = _leftNav
-            };
         }
 
         private void BuildTopBar()
@@ -709,18 +611,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
             float sw = _screenSize.X;
             float sh = _screenSize.Y;
 
-            if (_leftNav != null)
-            {
-                _leftNav.Size = new Float2(240f, sh);
-                _leftNav.Location = new Float2(0f, 0f);
-            }
-
             if (_topBar != null)
             {
-                _topBar.Size = new Float2(sw - 240f, 60f);
-                _topBar.Location = new Float2(240f, 0f);
+                _topBar.Size = new Float2(sw, 60f);
+                _topBar.Location = new Float2(0f, 0f);
 
-                float topW = sw - 240f;
+                float topW = sw;
                 if (_backHudButton != null)
                     _backHudButton.Location = new Float2(16f, 14f);
                 if (_topAvatar != null)
@@ -761,8 +657,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
 
             if (_contentArea != null)
             {
-                _contentArea.Size = new Float2(sw - 240f, sh - 120f);
-                _contentArea.Location = new Float2(240f, 60f);
+                _contentArea.Size = new Float2(sw, sh - 120f);
+                _contentArea.Location = new Float2(0f, 60f);
             }
 
             // 内容区纵向排布：标题 → 音量组 → 功能组 → 设备组。
@@ -837,11 +733,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
 
             if (_actionBar != null)
             {
-                _actionBar.Size = new Float2(sw - 240f, 60f);
-                _actionBar.Location = new Float2(240f, sh - 60f);
+                _actionBar.Size = new Float2(sw, 60f);
+                _actionBar.Location = new Float2(0f, sh - 60f);
 
-                // 按钮在操作条内右对齐（操作条自身从 x=240 起算）
-                float barW = sw - 240f;
+                // 按钮在操作条内右对齐（操作条自身从 x=0 起算）
+                float barW = sw;
                 if (_saveButton != null)
                     _saveButton.Location = new Float2(barW - 16f - 100f, 12f);
                 if (_resetButton != null)
@@ -851,7 +747,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
             // 顶栏「音频系统」标签：内容区右上角（坐标相对 _contentArea，不是页面）
             if (_systemTag != null)
             {
-                _systemTag.Location = new Float2(Mathf.Max(ContentPadX, (sw - 240f) - 76f - 24f), 14f);
+                _systemTag.Location = new Float2(Mathf.Max(ContentPadX, sw - 76f - 24f), 14f);
             }
         }
 

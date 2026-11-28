@@ -212,6 +212,22 @@ public class IMNetworkServer
 
     private async Task OnDataReceived(ITcpSessionClient client, ReceivedDataEventArgs e)
     {
+        // 兜底隔离：接收回调运行在 TouchSocket 的接收循环内，任何未处理异常都会穿透到
+        // TcpService.OnTcpReceived / TcpSessionClient.PrivateHandleReceivedData 层，
+        // 表现为"异常打爆接收循环"（如 Silo 未启动时的 Orleans ConnectionFailedException）。
+        // 这里兜住全部异常：单个坏帧/依赖服务不可达只记日志，不断开会话、不打断后续消息。
+        try
+        {
+            await HandleDataReceivedAsync(client, e).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "处理 IM 数据帧时发生未处理异常，已隔离以保持连接: {ClientId}", client.Id);
+        }
+    }
+
+    private async Task HandleDataReceivedAsync(ITcpSessionClient client, ReceivedDataEventArgs e)
+    {
         var connection = _connectionManager.GetConnection(client.Id);
         if (connection == null)
         {

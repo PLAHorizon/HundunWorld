@@ -16,14 +16,42 @@
          便于人肉审阅 union 注册块与常量表，也便于排查生成器漂移。 -->
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated</CompilerGeneratedFilesOutputPath>
+    <!--
+      ⚠️ 必须把 Orleans 生成器的开关与 DesignTimeBuild 解耦：
+      Microsoft.Orleans.CodeGenerator.props 会把 Orleans_DesignTimeBuild 设为 $(DesignTimeBuild)，
+      Orleans 源生成器见到 true 就跳过所有 Codec_* 的生成。
+      下方自定义 union 生成器靠 DesignTimeBuild 条件避开 UnrealEditor 锁 DLL，
+      但真实编译（即使由 IDE / MSBuildWorkspace 带 DesignTimeBuild=true 触发）仍必须产出 Orleans codec，
+      否则 DLL 保留 [GenerateSerializer] 却没有 Codec_*，客户端启动即 CodecNotFoundException
+      （2026-11-27 Horizon.WebApi 找不到 ChatNotifyMessage codec 实证）。
+    -->
+    <Orleans_DesignTimeBuild></Orleans_DesignTimeBuild>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Network\UnifiedMessages.cs" />
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      ⚠️ 必须带 DesignTimeBuild 条件，否则 UnrealEditor 会永久锁住生成器 DLL（MSB3027）：
+      UnrealSharp 的编辑器内 MSBuildWorkspace（Plugins/UnrealSharp/.../SolutionManager.ProcessProject）
+      会读取每个项目的 AnalyzerReferences 并调用 GetGenerators()。Roslyn 的 MSBuild BuildHost 打开项目时
+      带 DesignTimeBuild=true（已在 Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.dll 中核实），
+      而 AnalyzerFileReference 会把分析器程序集 Assembly.Load 进 UnrealEditor 的默认加载上下文 —— 
+      之后无法卸载。下一次真实构建要把新生成的 Horizon.Game.Message.Generator.dll 覆盖到
+      bin\<Configuration>\netstandard2.0 时，就被判定为"文件被 UnrealEditor.exe 锁定"，重试 10 次后 MSB3027。
+
+      设计时构建不需要源生成器：本生成器只产出 UnionKinds 常量表 / 可选的 union 注册块，
+      UnionKinds 仅被 Gateway.Tests 引用，Message 工程自身不依赖生成成员（HZN001/HZN002 的 tag 冲突
+      校验只在真实构建时执行）。真实构建（dotnet build / dotnet test / UAT BuildUserSolution）不带
+      DesignTimeBuild，生成器照常参与编译，产物与之前逐字一致。
+
+      效果：编辑器可以一直开着，VS / 命令行构建 Debug 或 Release 都不会再撞 MSB3027；
+      代价仅是 IDE 设计时不会预生成 UnionKinds（测试文件里该符号在设计时可能标红，构建后正常）。
+    -->
     <ProjectReference Include="..\Horizon.Game.Message.Generator\Horizon.Game.Message.Generator.csproj"
-                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"
+                      Condition="'$(DesignTimeBuild)' != 'true'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,6 +71,11 @@
     <PackageReference Include="Microsoft.Orleans.Core" /> 
     <PackageReference Include="Microsoft.Orleans.Sdk" />
     <PackageReference Include="Microsoft.Orleans.Serialization" />
+    <!-- 显式引用 Orleans 源生成器：只靠 Microsoft.Orleans.Sdk 传递时，生成的 codec 资产
+         在部分构建里不会被加载，产物缺失 Codec_* 类型 → 运行时 Orleans 报
+         CodecNotFoundException（2026-11-19 IM.Message、2026-11-23 Game.Message 两次实证）。
+         与其它 Orleans 项目（Interface/Grains/WebApi/Silo/Gateway）保持同一口径。 -->
+    <PackageReference Include="Microsoft.Orleans.CodeGenerator" PrivateAssets="all" />
     <PackageReference Include="TouchSocket" />
     <PackageReference Include="TouchSocket.Core" />
   </ItemGroup>

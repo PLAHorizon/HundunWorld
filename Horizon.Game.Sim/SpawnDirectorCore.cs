@@ -37,6 +37,12 @@ public struct SpawnPointConfig
     /// <summary>怪物模板 ID（决定外观/数值/掉落表）。</summary>
     public int MonsterTemplateId;
 
+    /// <summary>
+    /// 等级覆盖（0 = 走模板等级区间）。供 GM 常驻刷怪点指定等级；
+    /// DsWorldSession.ConfigureSpawnPoints 会把它登记进 _scriptPointLevelOverride。
+    /// </summary>
+    public int LevelOverride;
+
     /// <summary>同时存活上限（= 槽位数）。</summary>
     public int MaxAlive;
 

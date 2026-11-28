@@ -10,8 +10,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 {
     /// <summary>
     /// 菜单·武林录 — 唯一事实来源为设计稿 hundun-yy-ui/pages/menu-martial-record.html。
-    /// 结构：240px 侧边导航（品牌「燕云十六声」+ 任务/博物志/武林录/营生/组队/邮箱/商店
-    /// + 角色/装备 + 设置）+ 60px 顶栏（角色信息 / 铜钱与灵石 / 返回战斗）
+    /// 结构：60px 顶栏（角色信息 / 铜钱与灵石 / 返回战斗）
     /// + 主内容 3:2（武林录地图区：标题牌、已探索计数、行旅路线、六处地标、图例；
     ///   区域详情：区域名与探索度、区域成就列表、总探索度）+ 32px 底栏（服务器 / 延迟 / 版本）。
     /// 颜色与字体一律取自 <see cref="InkWashTheme"/> 设计 Token，禁止硬编码色值。
@@ -506,39 +505,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             }
         }
 
-        /// <summary>侧边导航项 — 对应设计稿 .nav-item（激活项左侧金线 + 金底）。</summary>
-        private sealed class NavItemButton : InkButton
-        {
-            public bool NavActive;
-            public Color CustomBackground = Color.Transparent;
-            public Color CustomText = InkWashTheme.TextSecondary;
-
-            /// <summary>应用设计稿配色（InkButton 悬停结束后会回到变体默认色，故需重新施加）。</summary>
-            public void ApplyCustomColors()
-            {
-                BackgroundColor = CustomBackground;
-                TextColor = CustomText;
-            }
-
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                ApplyCustomColors();
-            }
-
-            public override void Draw()
-            {
-                base.Draw();
-                if (NavActive && Width > 0f && Height > 0f)
-                {
-                    Render2D.FillRectangle(new Rectangle(0f, (Height - 24f) * 0.5f, 2f, 24f), InkWashTheme.GoldPrimary);
-                }
-            }
-        }
-
         // ═════════════════════════ 常量与字段 ═════════════════════════
 
-        private const float SidebarW = 240f;
         private const float TopBarH = 60f;
         private const float FooterH = 32f;
         private const float MapRatio = 0.6f;
@@ -550,16 +518,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
         private Float2 _screenSize;
 
         // 背景层（背景/暗角由外壳提供，页面不再持有）
-
-        // 侧边导航
-        private Panel _sidebar;
-        private Label _sidebarBrand;
-        private InkDivider _sidebarTopDivider;
-        private readonly List<NavItemButton> _navMainButtons = new List<NavItemButton>();
-        private InkDivider _navDivider;
-        private readonly List<NavItemButton> _navSubButtons = new List<NavItemButton>();
-        private InkDivider _settingsDivider;
-        private NavItemButton _settingsButton;
 
         // 顶栏
         private Panel _topBar;
@@ -771,7 +729,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             try
             {
                 BuildBackground();
-                BuildSidebar();
                 BuildTopBar();
                 BuildMapPanel();
                 BuildDetailPanel();
@@ -794,109 +751,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
         private void BuildBackground()
         {
             // 背景层/暗角由外壳统一提供（本页为沉浸式全屏页），页面不再自绘。
-        }
-
-        // ═════════════════════════ 构建：侧边导航 ═════════════════════════
-
-        private void BuildSidebar()
-        {
-            _sidebar = new Panel
-            {
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = this
-            };
-
-            _sidebarBrand = new Label
-            {
-                Text = "混沌世界",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f),
-                TextColor = InkWashTheme.TextBrand,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _sidebar
-            };
-
-            _sidebarTopDivider = new InkDivider
-            {
-                Parent = _sidebar
-            };
-
-            string[] mainItems = { "任务", "博物志", "武林录", "营生", "组队", "邮箱", "商店" };
-            string[] mainTargets =
-            {
-                InkPageDomIds.NavQuests, InkPageDomIds.NavBestiary, InkPageDomIds.NavMartialRecord,
-                InkPageDomIds.NavLivelihood, InkPageDomIds.NavTeam, InkPageDomIds.NavMail, InkPageDomIds.NavShop
-            };
-
-            for (int i = 0; i < mainItems.Length; i++)
-            {
-                bool active = mainTargets[i] == InkPageDomIds.NavMartialRecord;
-                string target = mainTargets[i];
-                var btn = new NavItemButton
-                {
-                    Text = mainItems[i],
-                    NavActive = active,
-                    ButtonSize = InkButtonSize.Sm,
-                    Variant = InkButtonVariant.Ghost,
-                    HorizontalAlignment = TextAlignment.Near,
-                    CustomBackground = active
-                        ? new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f)
-                        : Color.Transparent,
-                    CustomText = active ? InkWashTheme.TextBrand : InkWashTheme.TextSecondary,
-                    Parent = _sidebar
-                };
-                btn.ApplyCustomColors();
-
-                // 武林录为当前页，不再重复跳转；其余主菜单项按设计稿链路直达
-                if (!active)
-                {
-                    btn.Clicked += () => NavigationRequested?.Invoke(target);
-                }
-
-                _navMainButtons.Add(btn);
-            }
-
-            _navDivider = new InkDivider
-            {
-                Parent = _sidebar
-            };
-
-            string[] subItems = { "角色", "装备" };
-            // 角色指向已注册的角色属性页（nav-character 无工厂注册，避免死链）
-            string[] subTargets = { InkPageDomIds.NavCharacterV2, InkPageDomIds.NavEquipment };
-
-            for (int i = 0; i < subItems.Length; i++)
-            {
-                string target = subTargets[i];
-                var btn = new NavItemButton
-                {
-                    Text = subItems[i],
-                    ButtonSize = InkButtonSize.Sm,
-                    Variant = InkButtonVariant.Ghost,
-                    HorizontalAlignment = TextAlignment.Near,
-                    CustomText = InkWashTheme.TextTertiary,
-                    Parent = _sidebar
-                };
-                btn.ApplyCustomColors();
-                btn.Clicked += () => NavigationRequested?.Invoke(target);
-                _navSubButtons.Add(btn);
-            }
-
-            _settingsDivider = new InkDivider
-            {
-                Parent = _sidebar
-            };
-
-            _settingsButton = new NavItemButton
-            {
-                Text = "设置",
-                ButtonSize = InkButtonSize.Sm,
-                Variant = InkButtonVariant.Ghost,
-                HorizontalAlignment = TextAlignment.Near,
-                CustomText = InkWashTheme.TextTertiary,
-                Parent = _sidebar
-            };
-            _settingsButton.ApplyCustomColors();
-            _settingsButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.NavSettings);
         }
 
         // ═════════════════════════ 构建：顶栏 ═════════════════════════
@@ -1519,47 +1373,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             if (sw <= 0f || sh <= 0f)
                 return;
 
-            // ── 侧边导航 ──
-            _sidebar.Location = Float2.Zero;
-            _sidebar.Size = new Float2(SidebarW, sh);
-
-            _sidebarBrand.Location = new Float2(20f, 0f);
-            _sidebarBrand.Size = new Float2(SidebarW - 40f, 64f);
-
-            _sidebarTopDivider.Location = new Float2(16f, 64f);
-            _sidebarTopDivider.Size = new Float2(SidebarW - 32f, 1f);
-
-            float ny = 80f;
-            for (int i = 0; i < _navMainButtons.Count; i++)
-            {
-                _navMainButtons[i].Location = new Float2(8f, ny);
-                _navMainButtons[i].Size = new Float2(SidebarW - 16f, 38f);
-                ny += 42f;
-            }
-
-            ny += 6f;
-            _navDivider.Location = new Float2(16f, ny);
-            _navDivider.Size = new Float2(SidebarW - 32f, 1f);
-            ny += 14f;
-
-            for (int i = 0; i < _navSubButtons.Count; i++)
-            {
-                _navSubButtons[i].Location = new Float2(8f, ny);
-                _navSubButtons[i].Size = new Float2(SidebarW - 16f, 38f);
-                ny += 42f;
-            }
-
-            ny += 6f;
-            _settingsDivider.Location = new Float2(16f, ny);
-            _settingsDivider.Size = new Float2(SidebarW - 32f, 1f);
-            ny += 14f;
-
-            _settingsButton.Location = new Float2(8f, ny);
-            _settingsButton.Size = new Float2(SidebarW - 16f, 38f);
-
             // ── 顶栏 ──
-            float topW = sw - SidebarW;
-            _topBar.Location = new Float2(SidebarW, 0f);
+            float topW = sw;
+            _topBar.Location = new Float2(0f, 0f);
             _topBar.Size = new Float2(topW, TopBarH);
 
             _avatar.Location = new Float2(16f, 12f);
@@ -1591,7 +1407,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _coinSwatch.Size = new Float2(12f, 12f);
 
             // ── 底栏 ──
-            _footer.Location = new Float2(SidebarW, sh - FooterH);
+            _footer.Location = new Float2(0f, sh - FooterH);
             _footer.Size = new Float2(topW, FooterH);
 
             _footerEdge.Location = Float2.Zero;
@@ -1607,12 +1423,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _versionLabel.Size = new Float2(160f, FooterH);
 
             // ── 主内容 3:2 ──
-            float contentW = sw - SidebarW;
+            float contentW = sw;
             float contentH = Mathf.Max(200f, sh - TopBarH - FooterH);
             float mapW = contentW * MapRatio;
             float detailW = contentW - mapW;
 
-            _mapPanel.Location = new Float2(SidebarW, TopBarH);
+            _mapPanel.Location = new Float2(0f, TopBarH);
             _mapPanel.Size = new Float2(mapW, contentH);
 
             _mapBackdrop.Location = Float2.Zero;
@@ -1661,7 +1477,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             }
 
             // ── 区域详情 ──
-            _detailPanel.Location = new Float2(SidebarW + mapW, TopBarH);
+            _detailPanel.Location = new Float2(mapW, TopBarH);
             _detailPanel.Size = new Float2(detailW, contentH);
 
             _detailEdge.Location = Float2.Zero;

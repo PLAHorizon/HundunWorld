@@ -17,7 +17,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
 
         private Float2 _screenSize;
 
-        private InkPanel _leftNav;
         private InkPanel _topBar;
         private InkButton _backButton;
         private ContainerControl _playerAvatar;
@@ -83,7 +82,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
 
             try
             {
-                BuildLeftNav();
                 BuildTopBar();
                 BuildLeftInfoPanel();
                 BuildRightSection();
@@ -121,106 +119,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
 
             string levelText = attrs != null && attrs.Level > 0 ? "Lv. " + attrs.Level : "—";
             _basicInfoValues = new[] { levelText, _realSect, "—", "—" };
-        }
-
-        private void BuildLeftNav()
-        {
-            _leftNav = new InkPanel
-            {
-                Width = 240f,
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseDefault,
-                Parent = this
-            };
-
-            var logoText = new Label
-            {
-                Text = "混沌世界",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 22f),
-                TextColor = InkWashTheme.GoldBright,
-                HorizontalAlignment = TextAlignment.Center,
-                Size = new Float2(240f, 40f),
-                Location = new Float2(0f, 20f),
-                Parent = _leftNav
-            };
-
-            var divider = new InkDivider
-            {
-                Width = 240f,
-                Height = 1f,
-                Location = new Float2(0f, 68f),
-                Parent = _leftNav
-            };
-
-            string[] navItems = { "角色", "装备", "外观", "备战", "门派", "个人信息", "时辰", "任务", "博物志", "武林录", "营生", "组队", "邮箱", "商店", "设置" };
-            int[] disabledIndices = { 7, 8, 9, 10, 11, 12, 13, 14 };
-
-            // 左栏导航即设计链路：角色→装备→外观→备战→门派→个人信息(自身)→时辰。
-            // 索引 7+ 为禁用项（disabledIndices），不接线。
-            string[] navTargets =
-            {
-                InkPageDomIds.NavCharacterV2,
-                InkPageDomIds.NavEquipment,
-                InkPageDomIds.NavAppearance,
-                InkPageDomIds.NavBattlePrep,
-                InkPageDomIds.NavSect,
-                InkPageDomIds.NavPersonalInfo,
-                InkPageDomIds.NavTime,
-            };
-
-            float y = 80f;
-            for (int i = 0; i < navItems.Length; i++)
-            {
-                var navItem = new InkButton
-                {
-                    Width = 240f,
-                    Height = 40f,
-                    Text = navItems[i],
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(0f, y),
-                    Parent = _leftNav
-                };
-
-                if (i == 5)
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.BackgroundColor = InkWashTheme.GoldPrimary * 0.1f;
-                    navItem.TextColor = InkWashTheme.GoldBright;
-                }
-                else if (disabledIndices.Contains(i))
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.TextColor = InkWashTheme.TextDisabled;
-                    navItem.Enabled = false;
-                }
-                else
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.TextColor = InkWashTheme.PaperBright;
-                }
-
-                // 左栏项直达对应菜单（禁用项 Enabled=false，点击不触发）。
-                if (i < navTargets.Length)
-                {
-                    int navIndex = i;
-                    navItem.Clicked += () => NavigationRequested?.Invoke(navTargets[navIndex]);
-                }
-
-                y += 40f;
-
-                if (i == 6 || i == 13)
-                {
-                    var div = new InkDivider
-                    {
-                        Width = 240f,
-                        Height = 1f,
-                        Location = new Float2(0f, y),
-                        Parent = _leftNav
-                    };
-                    y += 8f;
-                }
-            }
         }
 
         private void BuildTopBar()
@@ -561,16 +459,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             float sw = _screenSize.X;
             float sh = _screenSize.Y;
 
-            if (_leftNav != null)
-            {
-                _leftNav.Size = new Float2(240f, sh);
-                _leftNav.Location = new Float2(0f, 0f);
-            }
-
             if (_topBar != null)
             {
-                _topBar.Size = new Float2(sw - 240f, 60f);
-                _topBar.Location = new Float2(240f, 0f);
+                _topBar.Size = new Float2(sw, 60f);
+                _topBar.Location = new Float2(0f, 0f);
             }
 
             if (_backButton != null)
@@ -588,14 +480,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             if (_currencyIngotLabel != null)
                 _currencyIngotLabel.Location = new Float2(sw - 80f, 16f);
 
-            float leftWidth = (sw - 240f) * 0.35f;
-            float rightWidth = (sw - 240f) * 0.65f;
+            float leftWidth = sw * 0.35f;
+            float rightWidth = sw * 0.65f;
             float padding = 24f;
 
             if (_leftInfoPanel != null)
             {
                 _leftInfoPanel.Size = new Float2(leftWidth - padding, 500f);
-                _leftInfoPanel.Location = new Float2(240f + padding, 80f);
+                _leftInfoPanel.Location = new Float2(padding, 80f);
             }
 
             if (_characterAvatar != null)
@@ -657,7 +549,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             if (_rightSection != null)
             {
                 _rightSection.Size = new Float2(rightWidth, sh - 80f);
-                _rightSection.Location = new Float2(240f + leftWidth, 80f);
+                _rightSection.Location = new Float2(leftWidth, 80f);
             }
 
             if (_pageTitle != null)

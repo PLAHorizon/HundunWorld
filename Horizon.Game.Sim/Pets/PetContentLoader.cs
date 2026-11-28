@@ -63,9 +63,30 @@ public static class PetContentLoader
             return receipt;
         }
 
+        string json;
         try
         {
-            var json = File.ReadAllText(path);
+            json = File.ReadAllText(path);
+        }
+        catch (Exception ex)
+        {
+            receipt.Problems.Add("快照读取失败：" + ex.GetBaseException().Message);
+            return receipt;
+        }
+
+        return LoadJson(json, path);
+    }
+
+    /// <summary>
+    /// 从 JSON 文本装入（实时通道用：内容走 Redis 总线，不落地临时文件）。
+    /// <para>与 <see cref="LoadFile"/> 共用逐条校验与 <c>PetContent.Install</c>，
+    /// 装配判据只有一份。</para>
+    /// </summary>
+    public static PetContentSnapshotResult LoadJson(string json, string source)
+    {
+        var receipt = new PetContentSnapshotResult { Path = source ?? string.Empty };
+        try
+        {
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {

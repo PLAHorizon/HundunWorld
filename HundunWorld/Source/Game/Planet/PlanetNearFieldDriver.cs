@@ -37,15 +37,21 @@ namespace HundunWorld.Game.Planet
     /// </summary>
     public class PlanetNearFieldDriver : Script
     {
-        private const string BuildTag = "near_field_driver_v19";
+        private const string BuildTag = "near_field_driver_v24";
         private const string MarkerName = "planet_near_field.on";
         private const string ResultName = "planet_near_field.result.txt";
 
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         // ---- 策略参数（可被脚本桥改）----
-        public double LatDeg = 30.0;
-        public double LonDeg = 120.0;
+        // [Serialize] 不是装饰：Flax 只把带这个特性的成员写进场景的 "V": {...} 块，
+        // 普通 public 字段连编辑器属性面板都不出现。v19 的常驻开关曾因此静默不生效。
+        [Serialize] public double LatDeg = 30.83;   // 成都平原·新都斑竹园镇（村庄扫描第 2 平，与木兰镇差 0.3 m）
+        // 修复（默认值与"成都平原"注释不符）：原为 120.0 —— 东经 120° 是东海海面，
+        // 与上面的"成都平原·新都斑竹园镇"自相矛盾。World.scene 里该驱动已序列化为
+        // 104.11（成都经度，正确），但代码默认值会在新建场景 / PlanetAB_S0 里生效，
+        // 把新手村扔到海上。此处对齐到场景实际值 104.11。
+        [Serialize] public double LonDeg = 104.11;   // 成都平原·新都斑竹园镇（东经 104.11）
         public int LoadsPerFrame = 1;
         public int CollisionLod = -1;
         public int StepFrames = 30;
@@ -60,7 +66,7 @@ namespace HundunWorld.Game.Planet
         /// </summary>
         public bool UploadsInline = true;
         public bool UseRealDem = false;
-        public string DemDir = "";
+        [Serialize] public string DemDir = "";
 
         /// <summary>
         /// 换区上行用哪个角色号。<b>默认 0＝不发</b>：0 在本项目里表示"还没进世界"，
@@ -74,10 +80,11 @@ namespace HundunWorld.Game.Planet
         /// 没有 marker 时也跑——<b>世界场景里的常驻形态</b>。开着它，这个脚本就不再是自测夹具：
         /// 它按序列化字段自建 Terrain、跟着本地玩家流送近景窗口，且不写回执文件。
         /// </summary>
-        public bool RunWithoutMarker = false;
+        [Serialize] public bool RunWithoutMarker = false;
 
-        /// <summary>世界模式下 Terrain 相对本 Actor 的偏移（世界里已有产品地形时不要重叠）。</summary>
-        public Vector3 OwnTerrainAt = Vector3.Zero;
+        /// <summary>世界模式下<b>地表锚点</b>的世界坐标（不是 Terrain Actor 的 Y）：驱动会把自建地形
+        /// 按区域中心的高程反推 Actor Y，使该点上地表正好落在锚点高度。放在 (0,0,0) 就是"接住世界原点"。</summary>
+        [Serialize] public Vector3 OwnTerrainAt = Vector3.Zero;
 
         /// <summary>
         /// 换区上行取"角色在哪"的口径：<c>probe</c>（默认）= 只用角色的真实位置做一次<em>对照打印</em>，
@@ -122,6 +129,8 @@ namespace HundunWorld.Game.Planet
         private RegionFrame _pendingFrame;
         private PlanetVector3 _pendingLocal;
         private bool _swapPending;
+        private bool _worldWindowChecked;
+        private bool _tornDown;
         private int _swapFrames, _swapStartFrame, _unloadSubmitted, _queueOverflow;
         private int _staleUploadsDuringSwap, _swapRepairSubmitted;
         private int _frameNo, _steps, _crossings, _badCrossings, _edgeCrossings, _diagonalCrossings;
@@ -135,6 +144,8 @@ namespace HundunWorld.Game.Planet
         private double _frameSumMs, _frameMaxMs;
         private long _lagSumFrames; private int _lagMaxFrames, _lagSamples;
         private int _unsatisfiedFrames, _worstReadyInWindow;
+        private int _bandFailures;
+        private bool _paletteWarned;
 
         public override void OnStart()
         {
@@ -163,7 +174,7 @@ namespace HundunWorld.Game.Planet
 
         public override void OnUpdate()
         {
-            if (!_started || _finished) return;
+            if (!_started || _finished || _tornDown) return;
             var sw = Stopwatch.StartNew();
             try
             {
@@ -184,6 +195,7 @@ namespace HundunWorld.Game.Planet
             _frameSumMs += frameMs;
             _frameMaxMs = Math.Max(_frameMaxMs, frameMs);
 
+            if (_worldMode) MaybeReportLocalFrame();   // 常驻形态：把局部帧报给服务端装权威地面
             if (_worldMode) return;          // 常驻形态没有"跑完了"这回事
             if (_frameNo >= MaxFrames && !_settling)
             {
@@ -257,6 +269,11 @@ namespace HundunWorld.Game.Planet
             _patchSizeCm = _terrain.PatchSize;
             Say(string.Format(Inv, "engine edge={0} patch_size_cm={1:0.#}", _edge, _patchSizeCm));
 
+            // 地表材质（§13.81 的遗留）：不设就是引擎默认白板 + 1 m 顶点网格感。
+            var terrainMat = PlanetTerrainMaterial.LoadDefault();
+            if (terrainMat != null) _terrain.Material = terrainMat;
+            Say("terrain_material=" + (terrainMat != null ? "default_terrain_material" : "null(保持引擎默认)"));
+
             _frame = RegionFrame.Build(RegionKey.FromDirection(
                 Geodetic.DirectionFromLatLon(LatDeg * Math.PI / 180.0, LonDeg * Math.PI / 180.0),
                 PlanetConstants.DefaultRegionLevel), PlanetConstants.PlanetRadiusCm);
@@ -307,10 +324,30 @@ namespace HundunWorld.Game.Planet
                     0x05EED123456789ABL, 0x1234ABCD);
             }
 
+            if (_worldMode && _hasTerrainAt && _field != null)
+            {
+                // OwnTerrainAt 是世界里的"地表锚点"，不是 Terrain Actor 的 Y。DEM 高程是相对行星半径的
+                // 米级值（lat30/lon110 区域中心约 1010 m）：直接把它当地形 Actor 的 Y 叠上去，整块地表
+                // 会浮在角色头顶 1 km——从角色视角是背面剔除，等于"看不到球形地形"（2026-11-06 实机）。
+                var center = _frame.GlobalFromLocalCm(PlanetVector3.Zero);
+                if (_field.TryGetGroundElevationCm(center, out double centerElev))
+                {
+                    var anchored = new Vector3(_terrainAt.X, _terrainAt.Y - (float)centerElev, _terrainAt.Z);
+                    _terrain.Position = anchored;
+                    _frameReportDirty = true;      // 锚点定了：报给服务端装权威地面
+                    Say(string.Format(Inv, "terrain_anchor surface_at={0:0.#},{1:0.#},{2:0.#} center_ground_cm={3:0.#} actor_y={4:0.#}",
+                                      _terrainAt.X, _terrainAt.Y, _terrainAt.Z, centerElev, anchored.Y));
+                }
+                else
+                {
+                    Say("terrain_anchor_error=center_ground_missing");
+                }
+            }
+
             _planetTerrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, source);
             _streamer = new PlanetTerrainStreamer(_frame, _planetTerrain, _cache, sampler);
             _pump = new PlanetPatchPump(_frame, _planetTerrain, _cache, sampler, maxWorkers: 2);
-            _uploader = new PlanetTerrainUploader(new TerrainUploadTarget(_terrain),
+            _uploader = new PlanetTerrainUploader(new TerrainUploadTarget(_terrain, this),
                                                   capacity: UploadQueueCap, runInline: UploadsInline);
             Say(string.Format(Inv, "uploader mode={0} capacity={1}",
                               UploadsInline ? "inline(主线程)" : "thread(专属后台线程)", UploadQueueCap));
@@ -377,6 +414,8 @@ namespace HundunWorld.Game.Planet
                 if (_uploader.IsIdle) CompleteSwap();
                 return;
             }
+
+            if (_worldMode) MaybeCheckResidentWindow();
 
             // 出窗：卸载也投给那条上传线程，然后告诉流送它不在了
             foreach (var key in plan.ToUnload)
@@ -560,6 +599,7 @@ namespace HundunWorld.Game.Planet
             _uploader.BeginRegion();          // 队列已空，这里只是把"旧坐标不许再落地"钉成代次
             _streamer.AttachRegion(_pendingFrame);
             _frame = _pendingFrame;
+            _frameReportDirty = true;              // 换区：锚点/区域变了，重报服务端
             _localX = _pendingLocal.X;
             _localZ = _pendingLocal.Z;
             _swapPending = false;
@@ -586,6 +626,43 @@ namespace HundunWorld.Game.Planet
             Say(string.Format(Inv, "  crossing={0} at_frame={1} into={2} local_now={3:0.#},{4:0.#} swap_wait_frames={5} attach_ms={6:0.###}",
                              _crossings, _frameNo, _frame.Key, _localX, _localZ, _swapFrames, sw.Elapsed.TotalMilliseconds));
             WriteReceipt();
+        }
+
+        // ==================== 局部帧上报（服务端权威地面） ====================
+
+        /// <summary>帧/锚点刚变化：绕过周期节流立即报一次。</summary>
+        private bool _frameReportDirty = true;
+        private float _nextFrameReportTime;
+        private bool _frameEverSent;
+        private long _lastSentRegion;
+        private Vector3 _lastSentAnchor;
+
+        /// <summary>
+        /// 把"当前区域号 + 地形锚点（星球局部原点的 Flax 世界坐标）"报给服务端。
+        /// 服务端据此重建 Flax↔ECEF 映射、用共享星球高度场做权威地面约束；不报则服务端只有
+        /// WorldFloorZ=0 兜底，地形一旦高于 0 就会进入"权威钉死地板、逐 tick Correction"的陷阱。
+        /// <para><b>周期重发（幂等）</b>：首报可能早于网关把这条连接绑成会话而被服务端丢弃，
+        /// 而客户端 <c>SendAsync</c> 返回 true 只代表 TCP 收下、不代表服务端处理。若只在"发送成功"
+        /// 时 latch 一次，服务端就永远装不上采样器。故每 5s 重发一次（服务端只是替换同一份映射），
+        /// 区域/锚点变化时立即重发；日志只在首次或变化时打，避免刷屏。</para>
+        /// </summary>
+        private async void MaybeReportLocalFrame()
+        {
+            if (_terrain == null) return;
+            if (!_frameReportDirty && Time.UnscaledGameTime < _nextFrameReportTime) return;
+            _nextFrameReportTime = Time.UnscaledGameTime + 5f;
+            var anchor = _terrain.Position;
+            long regionId = _frame.Key.ToId();
+            bool ok = await PlanetRegionTransfers.SendLocalFrameAsync(regionId, anchor.X, anchor.Y, anchor.Z);
+            if (!ok) return;                       // 会话/角色号没就绪：下一轮节流再试
+            bool changed = !_frameEverSent || regionId != _lastSentRegion || anchor != _lastSentAnchor;
+            _frameEverSent = true;
+            _lastSentRegion = regionId;
+            _lastSentAnchor = anchor;
+            _frameReportDirty = false;
+            if (changed)
+                Say(string.Format(Inv, "local_frame_reported region={0} anchor={1:0.#},{2:0.#},{3:0.#}",
+                                  regionId, anchor.X, anchor.Y, anchor.Z));
         }
 
         // ==================== 角色位姿口径 ====================
@@ -649,6 +726,37 @@ namespace HundunWorld.Game.Planet
             return global;
         }
 
+        /// <summary>
+        /// 常驻形态的驻留判据：窗口装满后只在引擎里验一次——从 4 km 高打射线，把命中高度与
+        /// "我们写进去的那份"逐格比。画面上看不出起伏不等于高程没进去（默认地形材质是不受光的灰面），
+        /// 这条与 marker 形态的 <c>final_window</c> 是同一把尺子，只是换了个入口。
+        /// </summary>
+        private void MaybeCheckResidentWindow()
+        {
+            if (_worldWindowChecked) return;
+            var plan = _streamer.BuildPlan(_localX, _localZ);
+            if (!plan.IsSatisfied) return;
+            _worldWindowChecked = true;
+            int checkedPatches = 0, missing = 0, rayHits = 0;
+            double worstErr = 0;
+            var scratch = new float[PlanetPatchSampler.HeightmapLength];
+            foreach (var key in plan.DesiredPatches)
+            {
+                var coord = new Int2(key.X, key.Z);
+                if (!_terrain.HasPatch(ref coord)) { missing++; continue; }
+                var patch = _terrain.GetPatch(ref coord);
+                if (patch == null) { missing++; continue; }
+                _streamer.FillPatch(key, scratch, parallel: false);
+                worstErr = Math.Max(worstErr, RayErr(patch, scratch, coord, out int hits));
+                rayHits += hits;
+                checkedPatches++;
+            }
+            Say(string.Format(Inv, "world_window: desired={0} checked={1} missing={2} ray_hits={3} worst_ray_err_cm={4:0.####}",
+                             plan.DesiredPatches.Count, checkedPatches, missing, rayHits, worstErr));
+            // 一条都没打中时 worstErr 恒等于 0：不把 hits 作为合取项，空转也会被读成 PASS
+            Say("world_window_verdict=" + ((checkedPatches > 0 && missing == 0 && rayHits > 0 && worstErr < 1.0) ? "PASS" : "FAIL"));
+        }
+
         // ==================== 收尾 ====================
 
         private bool VerifyAndReport()
@@ -691,7 +799,7 @@ namespace HundunWorld.Game.Planet
 
             // 最后一窗的正确性：引擎里的高程必须与"我写进去的那份"逐格对得上
             var plan = _streamer.BuildPlan(_localX, _localZ);
-            int checkedPatches = 0, missing = 0;
+            int checkedPatches = 0, missing = 0, rayHits = 0;
             double worstErr = 0;
             var scratch = new float[PlanetPatchSampler.HeightmapLength];
             foreach (var key in plan.DesiredPatches)
@@ -701,11 +809,12 @@ namespace HundunWorld.Game.Planet
                 var patch = _terrain.GetPatch(ref coord);
                 if (patch == null) { missing++; continue; }
                 _streamer.FillPatch(key, scratch, parallel: false);
-                worstErr = Math.Max(worstErr, RayErr(patch, scratch, coord));
+                worstErr = Math.Max(worstErr, RayErr(patch, scratch, coord, out int hits));
+                rayHits += hits;
                 checkedPatches++;
             }
-            Say(string.Format(Inv, "final_window: desired={0} checked={1} missing={2} worst_ray_err_cm={3:0.####}",
-                             plan.DesiredPatches.Count, checkedPatches, missing, worstErr));
+            Say(string.Format(Inv, "final_window: desired={0} checked={1} missing={2} ray_hits={3} worst_ray_err_cm={4:0.####}",
+                             plan.DesiredPatches.Count, checkedPatches, missing, rayHits, worstErr));
 
             // 驻留真相：patch 表只有引擎说了算。_engineResident / unloaded 是我们的账本，
             // 而 440 次上传每次都吃了 "Cannot add patch ... already exists" 警告——
@@ -728,7 +837,7 @@ namespace HundunWorld.Game.Planet
                 "ledger_resident={4} unload_counted={5} scan_span=+/-{6}",
                 present, inWindow, window.Count, present - inWindow, _engineResident.Count, _unloaded, span));
 
-            bool ok = _uploadFailures == 0 && missing == 0 && checkedPatches > 0 && worstErr < 1.0
+            bool ok = _uploadFailures == 0 && missing == 0 && checkedPatches > 0 && rayHits > 0 && worstErr < 1.0
                       && _uploaded >= plan.DesiredPatches.Count
                       && _uploader.EquationBalanced && _uploader.Failures == 0 && _uploader.MaxInFlight == 1
                       && _staleUploadsDuringSwap == _swapRepairSubmitted
@@ -742,6 +851,7 @@ namespace HundunWorld.Game.Planet
             if (_uploadFailures != 0) why.Add("upload_failures=" + _uploadFailures);
             if (missing != 0) why.Add("missing_patches=" + missing);
             if (checkedPatches == 0) why.Add("nothing_checked");
+            if (rayHits == 0) why.Add("no_ray_hits");
             if (worstErr >= 1.0) why.Add("height_mismatch_cm=" + worstErr.ToString("0.####", Inv));
             if (_uploaded < plan.DesiredPatches.Count) why.Add("uploaded_lt_desired=" + _uploaded);
             if (_staleUploadsDuringSwap != _swapRepairSubmitted) why.Add("swap_repair_not_submitted=" + (_staleUploadsDuringSwap - _swapRepairSubmitted));
@@ -761,22 +871,118 @@ namespace HundunWorld.Game.Planet
             return ok;
         }
 
-        private double RayErr(TerrainPatch patch, float[] field, Int2 coord)
+        private double RayErr(TerrainPatch patch, float[] field, Int2 coord, out int hits)
         {
-            const float top = 400_000f;
+            // patch 的高度是"相对地形 Actor"的，而射线打回来的是世界坐标：自建地形被放在
+            // terrain_at=(0,2000,0) 时，不减这一项就会得到正好一个地形 Y 的"误差"（实测 2000.0078）。
+            Vector3 basePos = _terrain.Position;
             int[] idx = { 0, _edge / 4, _edge / 2, (3 * _edge) / 4, _edge - 2 };
+
+            // 起点高度不能写死 4 km：高程按星球纵向比例尺（10×）放大后，patch 的局部高度是
+            // 数百米~上万米，"Actor + 4 km"在高于 4 km 的山里就是从地表以下起射 ⇒ 整批打空、
+            // 回执读成 ray_hits=0（2026-11-08 新口径第一次 world_window 就是 FAIL 0/625）。
+            // 按这一块自己的高度范围定起点与射线长度，尺子才与地形量纲无关。
+            float minH = float.MaxValue, maxH = float.MinValue;
+            foreach (float h in field)
+            {
+                if (h < minH) minH = h;
+                if (h > maxH) maxH = h;
+            }
+            const float margin = 200_000f;                       // 地表上下各留 2 km
+            float startOffset = maxH + margin;                   // 相对地形 Actor 的起点 Y
+            float rayLength = Math.Max(1f, maxH - minH + margin * 2f);
+
             double worst = 0;
+            hits = 0;
             foreach (int pi in idx)
                 foreach (int pj in idx)
                 {
-                    var origin = new Vector3(coord.X * _patchSizeCm + pi * 100f, top, coord.Y * _patchSizeCm + pj * 100f);
-                    if (!patch.RayCast(origin, new Vector3(0, -1, 0), out float dist, top * 2f)) continue;
-                    worst = Math.Max(worst, Math.Abs(top - dist - field[pj * _edge + pi]));
+                    var origin = new Vector3(basePos.X + coord.X * _patchSizeCm + pi * 100f,
+                                             basePos.Y + startOffset,
+                                             basePos.Z + coord.Y * _patchSizeCm + pj * 100f);
+                    if (!patch.RayCast(origin, new Vector3(0, -1, 0), out float dist, rayLength)) continue;
+                    hits++;
+                    // dist 是"从起点落到高程面"的距离，所以落到的高度（相对 Actor）= startOffset - dist；
+                    // 与写进去的 field 逐格比，不能再减一次 basePos.Y（v22 就是这么把误差写成整整一个地形 Y 的）。
+                    double surfaceOffset = (double)startOffset - dist;
+                    worst = Math.Max(worst, Math.Abs(surfaceOffset - field[pj * _edge + pi]));
                 }
             return worst;
         }
 
         // ==================== 工具 ====================
+
+        /// <summary>
+        /// patch 上传成功后按 chunk 平均海拔/坡度选带材质并写覆盖材质。
+        /// 材质为 null 或写入抛错只跳过该 chunk 并计入 <see cref="_bandFailures"/>，不影响地形上传。
+        /// </summary>
+        private void ApplyChunkBands(PatchKey key, float[] heights)
+        {
+            if (_terrain == null || heights == null) return;
+            int edge = _terrain.HeightmapSize;
+            int chunkSize = _terrain.ChunkSize;
+            if (edge <= 1 || chunkSize <= 1 || heights.Length < edge * edge) return;
+
+            int span = chunkSize - 1;
+            int chunks = (edge - 1) / span;
+            if (chunks <= 0) return;
+
+            float chunkEdgeCm = _patchSizeCm * span / (edge - 1);
+            var counts = new int[5];
+            int failures = 0;
+            int applied = 0;
+            var patchCoord = new Int2(key.X, key.Z);
+
+            for (int cz = 0; cz < chunks; cz++)
+            {
+                int z0 = cz * span, z1 = z0 + span;
+                if (z1 >= edge) continue;
+                for (int cx = 0; cx < chunks; cx++)
+                {
+                    int x0 = cx * span, x1 = x0 + span;
+                    if (x1 >= edge) continue;
+
+                    float h00 = heights[z0 * edge + x0];
+                    float h10 = heights[z0 * edge + x1];
+                    float h01 = heights[z1 * edge + x0];
+                    float h11 = heights[z1 * edge + x1];
+                    float avg = (h00 + h10 + h01 + h11) * 0.25f;
+                    float maxH = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
+                    float minH = Math.Min(Math.Min(h00, h10), Math.Min(h01, h11));
+                    float slope = chunkEdgeCm > 0f ? (maxH - minH) / chunkEdgeCm : 0f;
+
+                    var band = PlanetTerrainPalette.BandFor(avg, slope);
+                    counts[(int)band]++;
+                    applied++;
+
+                    var material = PlanetTerrainPalette.MaterialForBand(band);
+                    if (material == null)
+                    {
+                        failures++;
+                        if (!_paletteWarned)
+                        {
+                            _paletteWarned = true;
+                            Say("planet_palette engine_material=null");
+                        }
+                        continue;
+                    }
+
+                    try
+                    {
+                        var chunkCoord = new Int2(cx, cz);
+                        _terrain.SetChunkOverrideMaterial(ref patchCoord, ref chunkCoord, material);
+                    }
+                    catch (Exception)
+                    {
+                        failures++;
+                    }
+                }
+            }
+
+            _bandFailures += failures;
+            Say(string.Format(Inv, "terrain_bands chunks={0} bands={1},{2},{3},{4},{5} failures={6}",
+                              applied, counts[0], counts[1], counts[2], counts[3], counts[4], failures));
+        }
 
         /// <summary>
         /// 引擎侧那两个调用。<b>只会被 uploader 的那一条线程调用</b>——主线程直接动 patch 表
@@ -785,13 +991,16 @@ namespace HundunWorld.Game.Planet
         private sealed class TerrainUploadTarget : IPatchUploadTarget
         {
             private readonly Terrain _terrain;
-            public TerrainUploadTarget(Terrain terrain) { _terrain = terrain; }
+            private readonly PlanetNearFieldDriver _owner;
+            public TerrainUploadTarget(Terrain terrain, PlanetNearFieldDriver owner) { _terrain = terrain; _owner = owner; }
 
             public bool Upload(PatchKey key, float[] heights)
             {
                 var coord = new Int2(key.X, key.Z);
                 _terrain.AddPatch(ref coord);
-                return _terrain.SetupPatchHeightMap(ref coord, heights, (byte[])null, true);   // true = 失败
+                bool failed = _terrain.SetupPatchHeightMap(ref coord, heights, (byte[])null, true);   // true = 失败
+                if (!failed) _owner.ApplyChunkBands(key, heights);
+                return failed;
             }
 
             public void Remove(PatchKey key)
@@ -895,16 +1104,38 @@ namespace HundunWorld.Game.Planet
             _finished = true;
             Say("passed=" + Bit(passed));
             WriteReceipt();
+            TeardownWorkers();
+            try { if (_markerPath != null) File.Delete(_markerPath); } catch (Exception) { }
+        }
+
+        /// <summary>
+        /// 收掉后台泵/上传线程与高度场文件流，并摘掉换区上行的静态钩子。
+        /// 常驻形态以前没有 OnDisable：场景收摊后泵线程和钩子还活着，
+        /// 下一次采样/上行敲在已释放的对象上（2026-11-07 两次 TickScripts 访问违例的窗口）。
+        /// 置 null 兼作幂等闸：OnDisable 与 OnDestroy 都会进来一遍。
+        /// </summary>
+        private void TeardownWorkers()
+        {
+            _tornDown = true;
             _uploader?.Dispose();
+            _uploader = null;
             _pump?.Dispose();
-            // 探针排在高度场之前拆：它是静态的，先 Dispose 再清就等于留着一个"能调但一调就抛"的钩子
-            //（下一个 PIE 会话没建高度场时，换区上行会敲在这个已关闭的文件流上）
+            _pump = null;
+            // 钩子排在高度场之前摘：它是静态的，留着就等于留一个"能调但一调就抛"的入口
             PlanetRegionTransfers.GroundElevationCm = null;
-            // 高度场排在两个消费者之后：pump 的工作线程可能还在采样，先关 DemGrid 的文件流
-            // 会让正在进行的这一次采样抛在离这里很远的地方
+            // 高度场排在两个消费者之后：pump 的工作线程可能还在采样
             _field?.Dispose();
             _field = null;
-            try { if (_markerPath != null) File.Delete(_markerPath); } catch (Exception) { }
+        }
+
+        public override void OnDisable()
+        {
+            TeardownWorkers();
+        }
+
+        public override void OnDestroy()
+        {
+            TeardownWorkers();
         }
 
         private static string Bit(bool b) => b ? "1" : "0";

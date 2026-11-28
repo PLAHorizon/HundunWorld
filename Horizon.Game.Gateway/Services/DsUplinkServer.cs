@@ -125,11 +125,12 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
     public long ScriptDispatchCount { get; private set; }
 
     /// <summary>
-    /// 下发玩家权威等级/累计经验（击杀经验已落进 CharacterGrain 之后）。
+    /// 下发玩家权威等级/累计经验（击杀经验已落进 CharacterGrain 之后），以及可选的新幸运值。
     /// <para>不接这条：经验真的加进了 Grain，但 DS 的玩家快照里 Exp 恒为 0，
     /// 客户端经验条永远停在登录值。</para>
     /// </summary>
-    public bool NotifyPlayerProgress(long shardId, long characterId, int level, long exp)
+    /// <param name="luck">幸运值（&lt; 0 = 不下发）。加点会改它，掉落掷骰读的就是这一格。</param>
+    public bool NotifyPlayerProgress(long shardId, long characterId, int level, long exp, float luck = -1f)
     {
         if (characterId <= 0) return false;
 
@@ -153,6 +154,7 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
                     CharacterId = characterId,
                     Level = level,
                     Exp = exp,
+                    Luck = luck,
                 });
 
             _ = client.SendAsync(frame).ContinueWith(

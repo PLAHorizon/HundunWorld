@@ -47,6 +47,7 @@ public static class CombatAttributeProfiles
     public static CombatProfile Build(
         AttributeAllocationData? allocation,
         CharacterAttributeEntity? row,
+        int level = 1,
         float baseDefense = 0f,
         float baseAttack = 0f,
         int element = 0,
@@ -60,6 +61,6 @@ public static class CombatAttributeProfiles
             for (int i = 0; i < extraSources.Length; i++) sources[i + 1] = extraSources[i];
         }
 
-        return CombatProfile.FromAllocation(allocation, baseDefense, baseAttack, element, extraAffinity, sources);
+        return CombatProfile.FromAllocation(allocation, level, baseDefense, baseAttack, element, extraAffinity, sources);
     }
 }

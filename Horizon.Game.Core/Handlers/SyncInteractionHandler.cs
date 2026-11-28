@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Horizon.Game.Core.Interfaces;
 using Horizon.Game.Core.World;
 using Horizon.Game.Message.Sync;
+using Horizon.Game.Message.Sync.Components;
 using Horizon.Orleans.Interface.World;
 using Microsoft.Extensions.Logging;
 using Orleans;
@@ -300,6 +301,243 @@ public sealed class SyncInteractionHandler : SyncPacketFlowHandlerBase
             ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             EchoClientTick = packet.ServerTick,
         };
+    }
+
+    // ===========================================================================
+    // v18：鼠标点击玩法（选中目标 / 点击寻路 / 世界物品宝箱交互）
+    // ===========================================================================
+
+    /// <summary>
+    /// v18：处理客户端上行的目标选中请求。
+    /// <para>
+    /// DS 权威会话转发 DS（由 DS 记录并 AOI 广播 <see cref="TargetStatePacket"/>）；
+    /// 转发成功后返回 null（结果包由 DS 下行，网关不再合成一份）。
+    /// Orleans 回退：记录到 <see cref="IZoneShardGrain.SetClientTargetAsync"/> 并广播。
+    /// </para>
+    /// </summary>
+    public async Task<SyncPacket?> HandleTargetSelectAsync(TargetSelectPacket packet)
+    {
+        if (packet.CharacterId == 0)
+        {
+            Logger.LogWarning("目标选中请求无效：CharacterId=0。TargetId={TargetId}", packet.TargetId);
+            return null;
+        }
+
+        var characterId = (long)packet.CharacterId;
+        if (!ValidateSessionBinding(characterId, "目标选中"))
+        {
+            return null;
+        }
+
+        if (!_rateLimiter.Allow(characterId))
+        {
+            Logger.LogWarning("目标选中请求触发速率限制。CharacterId={CharacterId}, TargetId={TargetId}", characterId, packet.TargetId);
+            return null;
+        }
+
+        if (DsDataPlane is { IsEnabled: true })
+        {
+            var shardId = ShardRouter.Resolve(characterId);
+            if (DsDataPlane.IsSessionDsAuthoritative(shardId, characterId)
+                && await TryRouteToDsAsync(packet, characterId))
+            {
+                return null;
+            }
+        }
+
+        try
+        {
+            var zoneShard = ClusterClient.GetGrain<IZoneShardGrain>(ShardRouter.Resolve(characterId));
+            await zoneShard.SetClientTargetAsync(packet.CharacterId, packet.TargetId, packet.TargetKind);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "目标选中下发失败。CharacterId={CharacterId}, TargetId={TargetId}", characterId, packet.TargetId);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// v18：处理客户端上行的点击寻路请求。
+    /// <para>DS 权威会话转发 DS（DS 用 MonsterNavGrid 算路后按会话回 <see cref="NavPathResultPacket"/>）；
+    /// Orleans 回退模式没有导航网格，直接回 <see cref="NavPathResultCode.Unavailable"/>，客户端退化为直线移动。</para>
+    /// </summary>
+    public async Task<SyncPacket?> HandleNavPathRequestAsync(NavPathRequestPacket packet)
+    {
+        if (packet.CharacterId == 0)
+        {
+            Logger.LogWarning("寻路请求无效：CharacterId=0。Dest=({X:F1},{Y:F1},{Z:F1})", packet.DestX, packet.DestY, packet.DestZ);
+            return new NavPathResultPacket
+            {
+                ClientTick = packet.ClientTick,
+                ResultCode = NavPathResultCode.Invalid,
+                ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            };
+        }
+
+        var characterId = (long)packet.CharacterId;
+        if (!ValidateSessionBinding(characterId, "寻路"))
+        {
+            return new NavPathResultPacket
+            {
+                ClientTick = packet.ClientTick,
+                ResultCode = NavPathResultCode.Invalid,
+                ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            };
+        }
+
+        if (!_rateLimiter.Allow(characterId))
+        {
+            Logger.LogWarning("寻路请求触发速率限制。CharacterId={CharacterId}", characterId);
+            return new NavPathResultPacket
+            {
+                ClientTick = packet.ClientTick,
+                ResultCode = NavPathResultCode.Unavailable,
+                ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            };
+        }
+
+        if (DsDataPlane is { IsEnabled: true })
+        {
+            var shardId = ShardRouter.Resolve(characterId);
+            if (DsDataPlane.IsSessionDsAuthoritative(shardId, characterId)
+                && await TryRouteToDsAsync(packet, characterId))
+            {
+                return null;
+            }
+        }
+
+        // Orleans 回退：没有导航网格，明确告知客户端走直线。
+        return new NavPathResultPacket
+        {
+            ClientTick = packet.ClientTick,
+            ResultCode = NavPathResultCode.Unavailable,
+            ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        };
+    }
+
+    /// <summary>
+    /// v18：处理客户端上行的世界物品/宝箱交互请求。
+    /// <para>DS 权威会话转发 DS（距离/冷却/归属校验与发放都在 DS 完成）；
+    /// Orleans 回退沿用 <see cref="IZoneShardGrain.HandleSceneObjectInteract"/> 写状态位。</para>
+    /// </summary>
+    public async Task<SyncPacket?> HandleWorldObjectInteractAsync(WorldObjectInteractPacket packet)
+    {
+        if (packet.CharacterId == 0 || packet.ObjectId == 0)
+        {
+            Logger.LogWarning("世界对象交互无效：CharacterId={CharacterId}, ObjectId={ObjectId}", packet.CharacterId, packet.ObjectId);
+            return new InputAckPacket
+            {
+                LastProcessedClientTick = 0,
+                ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                EchoClientTick = packet.ClientTick,
+            };
+        }
+
+        var characterId = (long)packet.CharacterId;
+        if (!ValidateSessionBinding(characterId, "世界对象交互"))
+        {
+            return new InputAckPacket
+            {
+                LastProcessedClientTick = 0,
+                ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                EchoClientTick = packet.ClientTick,
+            };
+        }
+
+        if (!_rateLimiter.Allow(characterId))
+        {
+            Logger.LogWarning("世界对象交互触发速率限制。CharacterId={CharacterId}, ObjectId={ObjectId}", characterId, packet.ObjectId);
+            return new InputAckPacket
+            {
+                LastProcessedClientTick = 0,
+                ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                EchoClientTick = packet.ClientTick,
+            };
+        }
+
+        if (DsDataPlane is { IsEnabled: true })
+        {
+            var shardId = ShardRouter.Resolve(characterId);
+            if (DsDataPlane.IsSessionDsAuthoritative(shardId, characterId)
+                && await TryRouteToDsAsync(packet, characterId))
+            {
+                return null;
+            }
+        }
+
+        bool accepted = false;
+        try
+        {
+            uint intentBits = packet.IntentBits != 0 ? packet.IntentBits : SceneObjectStateBits.Opened;
+            var zoneShard = ClusterClient.GetGrain<IZoneShardGrain>(ShardRouter.Resolve(characterId));
+            accepted = await zoneShard.HandleSceneObjectInteract(packet.CharacterId, packet.ObjectId, intentBits);
+            if (!accepted)
+            {
+                Logger.LogWarning("世界对象交互被拒绝。CharacterId={CharacterId}, ObjectId={ObjectId}", characterId, packet.ObjectId);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "世界对象交互下发失败。CharacterId={CharacterId}, ObjectId={ObjectId}", characterId, packet.ObjectId);
+        }
+
+        return new InputAckPacket
+        {
+            LastProcessedClientTick = accepted ? packet.ClientTick : 0,
+            ServerTick = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            EchoClientTick = packet.ClientTick,
+        };
+    }
+
+    /// <summary>
+    /// 打开地面掉落包裹：DS 权威会话转发给 DS（它在那边开启"打开后 10 分钟"计时并回槽位列表）；
+    /// 没有 DS 世界就没有包裹，回一条"已过期/不存在"让客户端当场收面板。
+    /// </summary>
+    public async Task<SyncPacket?> HandleLootBagOpenAsync(LootBagOpenRequestPacket packet)
+    {
+        if (packet.CharacterId == 0 || packet.BagEntityId == 0) return null;
+        var characterId = (long)packet.CharacterId;
+
+        if (DsDataPlane is { IsEnabled: true })
+        {
+            var shardId = ShardRouter.Resolve(characterId);
+            if (DsDataPlane.IsSessionDsAuthoritative(shardId, characterId)
+                && await TryRouteToDsAsync(packet, characterId))
+            {
+                // 清单由 DS 直接按会话下行，网关不重复合成一份。
+                return null;
+            }
+        }
+
+        return new LootBagContentsPacket
+        {
+            BagEntityId = packet.BagEntityId,
+            Status = 2,   // 不存在/已过期：这个会话不在 DS 世界里
+        };
+    }
+
+    /// <summary>
+    /// v18：会话绑定校验（与输入/交互路径同一口径；灰度开关控制）。
+    /// </summary>
+    private bool ValidateSessionBinding(long characterId, string what)
+    {
+        if (SessionBindingValidator is not { IsEnabled: true })
+        {
+            return true;
+        }
+
+        string connId = CurrentConnectionId;
+        if (string.IsNullOrEmpty(connId) || SessionBindingValidator.IsCharacterBoundToConnection(connId, characterId))
+        {
+            return true;
+        }
+
+        Logger.LogWarning(
+            "{What}会话绑定校验失败：characterId 与当前连接不一致。CharacterId={CharacterId}, ConnectionId={ConnectionId}",
+            what, characterId, connId);
+        return false;
     }
 
 }

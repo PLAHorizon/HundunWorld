@@ -28,6 +28,12 @@ namespace Horizon.Game.Message.Network
 
         /// <summary>触发型事件：放置一个球形触发区域。</summary>
         TriggerZone = 4,
+
+        /// <summary>v18：世界可拾取物品（TemplateId = 物品模板 ID）。</summary>
+        Item = 5,
+
+        /// <summary>v18：世界宝箱（TemplateId = 宝箱模板 ID，掉落表见 WorldObjectContent）。</summary>
+        Chest = 6,
     }
 
     /// <summary>脚本操作类型。</summary>
@@ -451,6 +457,9 @@ namespace Horizon.Game.Message.Network
         /// 与"世界编排"位分列：运营人员不必拥有生成怪物的能力，反之亦然。
         /// </summary>
         GmOps = 1u << 11,
+
+        /// <summary>v18：放置世界物品/宝箱（与生成怪物/NPC 分列，避免内容编排连带生成战斗实体）。</summary>
+        SpawnWorldObject = 1u << 12,
 
         /// <summary>玩法编排档：世界编排 + 查询（不含 GmOps）。</summary>
         WorldDirector = 0x7FF,

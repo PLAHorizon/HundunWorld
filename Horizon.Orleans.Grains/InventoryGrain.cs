@@ -17,7 +17,7 @@ namespace Horizon.Orleans.Grains
     /// <summary>
     /// 物品系统Grain实现 - 负责物品管理、背包操作
     /// </summary>
-    public class InventoryGrain : Grain, IInventoryGrain
+    public class InventoryGrain : Grain, IInventoryItemGrantGrain
     {
         /// <summary>
         /// 合法装备槽位上界。必须与客户端 <c>HundunWorld.Game.EquipmentSlot</c> 枚举的最大值一致
@@ -25,6 +25,18 @@ namespace Horizon.Orleans.Grains
         /// Face 槽时被服务端静默拒绝——面饰永远装不上；外观槽追加后同步抬到 15。
         /// </summary>
         public const int MaxEquippedSlot = 15;
+
+        /// <summary>行囊固定容量：540 格（客户端每页 12×5，共 9 页）。</summary>
+        public const int BaseCapacity = 540;
+
+        /// <summary>单件储物格的格数上限（模板 <c>container_slots</c> 的取值范围就是 0-36）。</summary>
+        public const int MaxContainerSlots = 36;
+
+        /// <summary>扩展储物格接口保留的槽位数；固定 540 格后不再增加总容量。</summary>
+        public const int MaxContainers = 4;
+
+        /// <summary>容量上限固定为 540 格，保证页面始终为 9 页。</summary>
+        public const int MaxCapacity = BaseCapacity;
 
         private readonly ILogger<InventoryGrain> _logger;
         private readonly IPersistentState<InventoryState> _inventoryState;
@@ -56,6 +68,27 @@ namespace Horizon.Orleans.Grains
             if (_inventoryState.State.EquippedItemDetails == null)
                 _inventoryState.State.EquippedItemDetails = new Dictionary<int, ItemInfo>();
 
+            // 容量迁移：旧档容量不足 540 格时一次抬到 540，避免界面显示空格子而服务端拒收。
+            // 已经扩到 540 格及以上的角色只会被收敛到固定上限，不会丢物品。
+            if (_inventoryState.State.Capacity < BaseCapacity)
+            {
+                _logger.LogInformation(
+                    "背包容量迁移：{Old} → {New}（基础容量），GrainKey={GrainKey}",
+                    _inventoryState.State.Capacity, BaseCapacity, this.GetPrimaryKey());
+                _inventoryState.State.Capacity = BaseCapacity;
+                await _inventoryState.WriteStateAsync();
+            }
+            else if (_inventoryState.State.Capacity > MaxCapacity)
+            {
+                // 反方向也要兜：脏数据（手改库/旧脚本）读出 9999 格时，界面会画出十页空格。
+                _logger.LogWarning(
+                    "背包容量超上限，收敛到 {Max}（原值 {Old}），GrainKey={GrainKey}",
+                    MaxCapacity, _inventoryState.State.Capacity, this.GetPrimaryKey());
+                _inventoryState.State.Capacity = MaxCapacity;
+                await _inventoryState.WriteStateAsync();
+            }
+
+                        _inventoryState.State.AlchemyOperations ??= new Dictionary<string, InventoryAlchemyJournal>();
             await base.OnActivateAsync(cancellationToken);
         }
 
@@ -64,6 +97,18 @@ namespace Horizon.Orleans.Grains
             try
             {
                 var state = _inventoryState.State;
+
+                // 清掉历史数据里的 Attributes（Dictionary<string, object>）：MemoryPack 序列化 object 值
+                // 会抛 "System.Object is not registered in this provider"，导致整包快照发不出去。
+                // 这些条目是旧版本写入的 max_stack，客户端本来就按缺省 99 兜底，清掉不丢有效信息。
+                foreach (var item in state.Items.Values)
+                {
+                    if (item.Attributes is { Count: > 0 })
+                    {
+                        item.Attributes.Clear();
+                    }
+                }
+
                 var info = new InventoryInfo
                 {
                     Items = state.Items.Values.ToList(),
@@ -107,62 +152,159 @@ namespace Horizon.Orleans.Grains
 
         public async Task<bool> AddItemAsync(int templateId, int quantity, int quality = 0)
         {
-            try
+            return await AddItemWithReceiptAsync(templateId, quantity, quality) != null;
+        }
+
+        public async Task<ItemInfo?> AddItemWithReceiptAsync(int templateId, int quantity, int quality = 0)
+        {
+            if (templateId <= 0 || quantity <= 0 || quality < 0) return null;
+            var state = _inventoryState.State;
+            if (state.Items.Count >= state.Capacity && !state.Items.Values.Any(i => i.TemplateId == templateId && i.Quality == quality))
+                return null;
+
+            var granted = AddItemCore(state, await ReadItemFactsAsync(templateId), templateId, quantity, quality);
+            await _inventoryState.WriteStateAsync();
+            return granted;
+        }
+
+        private static ItemInfo? AddItemCore(InventoryState state, ItemTemplateFacts facts, int templateId, int quantity, int quality)
+        {
+            if (templateId <= 0 || quantity <= 0 || quality < 0) return null;
+            var existing = state.Items.Values.FirstOrDefault(i => i.TemplateId == templateId && i.Quality == quality);
+            if (existing == null)
             {
-                var state = _inventoryState.State;
-
-                // 模板 ID 是物品唯一的身份来源（服务端没有运行时物品表可校验其存在性），
-                // 因此至少守住"必须是正数"：否则会凭空造出一件 TemplateId=0 的物品，
-                // 客户端按定义表回查时解析不到，表现为一个点不开的空格子。
-                if (templateId <= 0)
-                {
-                    _logger.LogWarning("添加物品模板 ID 无效: {TemplateId}", templateId);
-                    return false;
-                }
-
-                if (state.Items.Count >= state.Capacity)
-                {
-                    _logger.LogWarning("背包已满，无法添加物品: TemplateId={TemplateId}", templateId);
-                    return false;
-                }
-
-                if (quantity <= 0)
-                {
-                    _logger.LogWarning("添加物品数量无效: {Quantity}", quantity);
-                    return false;
-                }
-
-                // 尝试堆叠到现有物品
-                var existingItem = state.Items.Values
-                    .FirstOrDefault(i => i.TemplateId == templateId && i.Quality == quality);
-
-                if (existingItem != null)
-                {
-                    existingItem.Count += quantity;
-                    _logger.LogInformation("物品堆叠: ItemId={ItemId}, NewCount={Count}", existingItem.ItemId, existingItem.Count);
-                }
-                else
-                {
-                    var itemId = state.NextItemId++;
-                    var newItem = new ItemInfo
-                    {
-                        ItemId = itemId,
-                        TemplateId = templateId,
-                        Count = quantity,
-                        Quality = quality
-                    };
-                    state.Items[itemId] = newItem;
-                    _logger.LogInformation("添加新物品: ItemId={ItemId}, TemplateId={TemplateId}", itemId, templateId);
-                }
-
-                await _inventoryState.WriteStateAsync();
-                return true;
+                if (state.Items.Count >= state.Capacity) return null;
+                existing = new ItemInfo { ItemId = state.NextItemId++, TemplateId = templateId, Count = 0, Quality = quality };
+                state.Items[existing.ItemId] = existing;
             }
-            catch (Exception ex)
+            existing.Count += quantity;
+            MergeTemplateFacts(existing, facts);
+            return new ItemInfo
             {
-                _logger.LogError(ex, "添加物品失败: TemplateId={TemplateId}", templateId);
-                throw;
+                ItemId = existing.ItemId,
+                TemplateId = existing.TemplateId,
+                Count = quantity,
+                Quality = existing.Quality,
+                Name = existing.Name,
+                Description = existing.Description,
+                ItemType = existing.ItemType,
+                Level = existing.Level,
+                IsBound = existing.IsBound,
+                ExpireTime = existing.ExpireTime,
+                Gems = new List<int>(existing.Gems),
+                Attributes = new Dictionary<string, object>(existing.Attributes)
+            };
+        }
+
+        public async Task<bool> ConsumeAlchemyMaterialsAsync(string operationId, List<AlchemyMaterial> materials)
+        {
+            if (string.IsNullOrEmpty(operationId) || materials == null || materials.Count == 0) return false;
+            var state = _inventoryState.State;
+            if (state.AlchemyOperations.TryGetValue(operationId, out var existing))
+            {
+                if (existing.Consumed == null || existing.MaterialsRefunded) return false;
+                return existing.Consumed.Count == materials.Count && existing.Consumed
+                    .Zip(materials).All(pair => pair.First.ItemId == pair.Second.ItemId && pair.First.Count == pair.Second.Count);
             }
+            if (materials.Any(m => m == null || m.ItemId <= 0 || m.Count <= 0)) return false;
+
+            var needs = materials.GroupBy(m => m.ItemId).ToDictionary(g => g.Key, g => g.Sum(m => m.Count));
+            var takeByItem = new Dictionary<long, int>();
+            foreach (var need in needs)
+            {
+                var remaining = need.Value;
+                foreach (var entry in state.Items)
+                {
+                    if (remaining <= 0) break;
+                    if (entry.Value.TemplateId != need.Key || entry.Value.Count <= 0) continue;
+                    var take = Math.Min(remaining, entry.Value.Count);
+                    takeByItem[entry.Key] = take;
+                    remaining -= take;
+                }
+                if (remaining > 0) return false;
+            }
+
+            foreach (var take in takeByItem) TakeItemCore(state, take.Key, take.Value);
+            state.AlchemyOperations[operationId] = new InventoryAlchemyJournal
+            {
+                Consumed = materials.Select(m => new AlchemyMaterial
+                {
+                    ItemId = m.ItemId, Name = m.Name, Count = m.Count,
+                    Held = m.Held, Season = m.Season, IsFuel = m.IsFuel
+                }).ToList()
+            };
+            await _inventoryState.WriteStateAsync();
+            return true;
+        }
+
+        public async Task<bool> RefundAlchemyMaterialsAsync(string operationId)
+        {
+            if (string.IsNullOrEmpty(operationId)) return false;
+            var state = _inventoryState.State;
+            if (!state.AlchemyOperations.TryGetValue(operationId, out var journal) || journal.Consumed == null)
+                return false;
+            if (journal.MaterialsRefunded) return true;
+
+            var needs = journal.Consumed.GroupBy(m => m.ItemId).ToDictionary(g => g.Key, g => g.Sum(m => m.Count));
+            var facts = new Dictionary<int, ItemTemplateFacts>();
+            foreach (var need in needs)
+                facts[need.Key] = await ReadItemFactsAsync(need.Key);
+            var extraSlots = needs.Count(need => !state.Items.Values.Any(i => i.TemplateId == need.Key && i.Quality == 0));
+            if (state.Items.Count + extraSlots > state.Capacity) return false;
+
+            foreach (var need in needs)
+                AddItemCore(state, facts[need.Key], need.Key, need.Value, 0);
+            journal.MaterialsRefunded = true;
+            await _inventoryState.WriteStateAsync();
+            return true;
+        }
+
+        public async Task<ItemInfo?> GrantAlchemyItemAsync(string operationId, int templateId, int quality)
+        {
+            if (string.IsNullOrEmpty(operationId) || templateId <= 0 || quality < 0) return null;
+            var state = _inventoryState.State;
+            if (state.AlchemyOperations.TryGetValue(operationId, out var existing))
+                return existing.Granted?.TemplateId == templateId && existing.Granted.Quality == quality
+                    ? CloneReceipt(existing.Granted) : null;
+
+            var granted = AddItemCore(state, await ReadItemFactsAsync(templateId), templateId, 1, quality);
+            if (granted == null) return null;
+            state.AlchemyOperations[operationId] = new InventoryAlchemyJournal { Granted = granted };
+            await _inventoryState.WriteStateAsync();
+            return CloneReceipt(granted);
+        }
+
+        public async Task<bool> RefundAlchemyGrantAsync(string operationId)
+        {
+            if (string.IsNullOrEmpty(operationId)) return false;
+            var state = _inventoryState.State;
+            if (!state.AlchemyOperations.TryGetValue(operationId, out var journal) || journal.Granted == null)
+                return false;
+            if (journal.GrantRefunded) return true;
+
+            var receipt = journal.Granted;
+            if (!state.Items.TryGetValue(receipt.ItemId, out var item) || item.TemplateId != receipt.TemplateId || item.Count < receipt.Count)
+                return false;
+            TakeItemCore(state, receipt.ItemId, receipt.Count);
+            journal.GrantRefunded = true;
+            await _inventoryState.WriteStateAsync();
+            return true;
+        }
+
+        private static ItemInfo CloneReceipt(ItemInfo item) => new()
+        {
+            ItemId = item.ItemId, TemplateId = item.TemplateId, Count = item.Count, Quality = item.Quality,
+            Name = item.Name, Description = item.Description, ItemType = item.ItemType, Level = item.Level,
+            IsBound = item.IsBound, ExpireTime = item.ExpireTime, Gems = new List<int>(item.Gems),
+            Attributes = new Dictionary<string, object>(item.Attributes)
+        };
+
+        private static bool TakeItemCore(InventoryState state, long itemId, int quantity)
+        {
+            if (!state.Items.TryGetValue(itemId, out var item) || quantity <= 0 || item.Count < quantity) return false;
+            item.Count -= quantity;
+            if (item.Count == 0) state.Items.Remove(itemId);
+            return true;
         }
 
         public async Task<bool> RemoveItemAsync(long itemId, int quantity)
@@ -282,6 +424,15 @@ namespace Horizon.Orleans.Grains
 
                 response.Success = learned.Success;
                 response.Message = learned.Message;
+                // 修为随研读一并结算：数值由 SkillGrain 按经验两成算好带回，客户端据此更新顶部读数。
+                response.ConsumedCultivation = learned.ConsumedCultivation;
+                // 把"这一下其实是学会了技能"报给客户端：背包页只拿到 Success 时只能提示
+                // "物品使用成功"，玩家不知道技能已经入手，也不会去刷新武学页/技能盘。
+                if (learned.Success)
+                {
+                    response.LearnedSkillId = skillId;
+                    response.LearnedSkillName = learned.LearnedSkill?.SkillName ?? string.Empty;
+                }
                 if (learned.BookConsumed) await UseItemAsync(itemId, take);
 
                 // §14 的特殊材料：只有真习得成功才扣。扣减失败不回滚已成的习得——
@@ -351,6 +502,87 @@ namespace Horizon.Orleans.Grains
                 _logger.LogWarning(ex, "读物品模板失败，按号段旧口径处理。template={TemplateId}", templateId);
                 return (false, 0, null);
             }
+        }
+
+        /// <summary>
+        /// 物品模板的行囊事实（名称/描述/类型/堆叠/绑定）。
+        /// <c>Resolved=false</c> 表示模板表没查到这一行，其余字段无意义。
+        /// </summary>
+        private readonly record struct ItemTemplateFacts(
+            bool Resolved, string Name, string Description, int ItemType, int MaxStack, int BindType,
+            int InventoryType);
+
+        /// <summary>
+        /// 按模板 id 读一次行囊事实。模板表不可用时返回 <c>Resolved=false</c>，
+        /// 调用方据此保留"只有模板 id"的旧行为，绝不让发货因为查表失败而失败。
+        /// </summary>
+        private async Task<ItemTemplateFacts> ReadItemFactsAsync(int templateId)
+        {
+            if (_itemTemplateContext == null || templateId <= 0)
+            {
+                return default;
+            }
+
+            try
+            {
+                var rows = await _itemTemplateContext.QueryAsync(t => t.Id == templateId);
+                var row = rows?.FirstOrDefault();
+                if (row == null)
+                {
+                    return default;
+                }
+
+                return new ItemTemplateFacts(
+                    true,
+                    row.ItemName ?? string.Empty,
+                    row.Description ?? string.Empty,
+                    row.ItemType,
+                    row.MaxStack > 0 ? row.MaxStack : 1,
+                    row.BindType,
+                    row.InventoryType);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "读物品模板事实失败，物品将只有模板 id。template={TemplateId}", templateId);
+                return default;
+            }
+        }
+
+        /// <summary>
+        /// 把模板事实并进背包实例。<b>只补空、不覆盖</b>：
+        /// 物品可能是玩家改造过的（改名/已绑定），每次堆叠都拿模板值刷一遍会把玩家状态抹掉。
+        /// </summary>
+        private static void MergeTemplateFacts(ItemInfo item, ItemTemplateFacts facts)
+        {
+            if (item == null || !facts.Resolved)
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(item.Name))
+            {
+                item.Name = facts.Name;
+            }
+
+            if (string.IsNullOrEmpty(item.Description))
+            {
+                item.Description = facts.Description;
+            }
+
+            if (item.ItemType == 0)
+            {
+                item.ItemType = facts.ItemType;
+            }
+
+            // 拾取绑定（bind_type=1）：进包即锁。装备绑定/使用绑定要等对应动作触发，这里不预判。
+            if (facts.BindType == 1)
+            {
+                item.IsBound = true;
+            }
+
+            // 不再写 Attributes：它是 Dictionary<string, object>，MemoryPack 无法序列化 object 值
+            // （System.Object is not registered in this provider），一旦有值整包背包快照就序列化失败，
+            // 客户端收到 500 后行囊永远是空的。max_stack 走客户端缺省值（99），需要时再补专用字段。
         }
 
         /// <summary>解析 <c>{"kind":"favor","domain":n,"delta":m}</c>；格式不对就当作"没有这种效果"。</summary>
@@ -483,6 +715,21 @@ namespace Horizon.Orleans.Grains
             return remaining <= 0;
         }
 
+        /// <summary>按模板 id 跨堆叠统计持有数量（只读，不扣）。</summary>
+        public Task<int> CountByTemplateAsync(ulong characterId, int templateId)
+        {
+            var state = _inventoryState.State;
+            if (state.Items == null || templateId <= 0) return Task.FromResult(0);
+
+            int total = 0;
+            foreach (var entry in state.Items)
+            {
+                if (entry.Value == null || entry.Value.TemplateId != templateId) continue;
+                total += Math.Max(0, entry.Value.Count);
+            }
+            return Task.FromResult(total);
+        }
+
         public async Task<bool> UseItemAsync(long itemId, int quantity = 1)
         {
             try
@@ -561,7 +808,24 @@ namespace Horizon.Orleans.Grains
                     return false;
                 }
 
-                _inventoryState.State.Capacity += slots;
+                if (slots > MaxContainerSlots)
+                {
+                    // 单件储物格的格数（模板 container_slots 0-36）。超出的请求不是"多给几格"，
+                    // 而是客户端算错了/被改包 —— 拒收，别把容量算成一个没人设计过的数。
+                    _logger.LogWarning("单次扩展超过单件储物格上限: {Slots} > {Max}", slots, MaxContainerSlots);
+                    return false;
+                }
+
+                var state = _inventoryState.State;
+                int next = state.Capacity + slots;
+                if (next > MaxCapacity)
+                {
+                    _logger.LogWarning(
+                        "背包容量已达上限: {Current} + {Slots} > {Max}", state.Capacity, slots, MaxCapacity);
+                    return false;
+                }
+
+                state.Capacity = next;
                 await _inventoryState.WriteStateAsync();
 
                 _logger.LogInformation("背包扩展成功: NewCapacity={Capacity}", _inventoryState.State.Capacity);
@@ -582,6 +846,7 @@ namespace Horizon.Orleans.Grains
         /// 让客户端去维护"定义 ID ↔ 实例 ID"映射极易出错，故在服务端做一次解析。
         /// 同模板多件时取实例 ID 最小的一件，保证行为确定。
         /// </para>
+        /// <para><paramref name="slot"/> 传 -1 = 按模板部位自动选槽，见 <see cref="EquipItemAsync"/>。</para>
         /// </summary>
         public async Task<bool> EquipByTemplateAsync(int templateId, int slot)
         {
@@ -604,13 +869,46 @@ namespace Horizon.Orleans.Grains
             return await EquipItemAsync(resolved, slot);
         }
 
+        /// <summary>
+        /// 按物品模板解析"该穿到哪个槽位"。
+        /// <para>
+        /// 模板表 <c>inventory_type</c> 的口径是 <b>1..16 = 头/颈/…/外观，17 = 背包，0 = 不装备</b>，
+        /// 与客户端 <c>EquipmentSlot</c>（0..15）差 1，这里统一换成客户端编号。
+        /// </para>
+        /// <returns>
+        /// <c>Resolved=false</c>：模板表不可用/查不到（旧数据、单测降级），调用方保留"信任客户端槽位"的旧行为；
+        /// <c>Resolved=true, Slot&lt;0</c>：模板明确不是可穿戴装备（0/17），必须拒绝；
+        /// <c>Resolved=true, Slot>=0</c>：权威目标槽位。
+        /// </returns>
+        /// </summary>
+        private async Task<(bool Resolved, int Slot)> ResolveEquipSlotAsync(int templateId)
+        {
+            ItemTemplateFacts facts = await ReadItemFactsAsync(templateId);
+            if (!facts.Resolved)
+            {
+                return (false, -1);
+            }
+
+            // 1..16 → 0..15；0/17 与越界一律视为"不可装备"。
+            int slot = facts.InventoryType - 1;
+            return (true, slot >= 0 && slot <= MaxEquippedSlot ? slot : -1);
+        }
+
+        /// <summary>
+        /// 把背包实例穿到槽位。
+        /// <para>
+        /// <paramref name="slot"/> 传 <c>-1</c> 表示"由服务端按模板部位自动选槽"（客户端的默认用法）；
+        /// 传具体槽位时，若模板能解析出部位则必须一致（防止把药水穿到头部）。
+        /// 模板表不可用时退化为旧行为（信任客户端槽位），以免老数据/单测环境无法穿戴。
+        /// </para>
+        /// </summary>
         public async Task<bool> EquipItemAsync(long itemId, int slot)
         {
             try
             {
                 var state = _inventoryState.State;
 
-                if (slot < 0 || slot > MaxEquippedSlot)
+                if (slot < -1 || slot > MaxEquippedSlot)
                 {
                     _logger.LogWarning("装备槽位无效: Slot={Slot}", slot);
                     return false;
@@ -622,11 +920,32 @@ namespace Horizon.Orleans.Grains
                     return false;
                 }
 
+                // 槽位裁决：-1 = 自动；具体槽位必须与模板部位一致。
+                var (slotResolved, templateSlot) = await ResolveEquipSlotAsync(itemToEquip.TemplateId);
+                int targetSlot = slot;
+                if (targetSlot < 0)
+                {
+                    if (!slotResolved || templateSlot < 0)
+                    {
+                        _logger.LogWarning("物品不可装备: ItemId={ItemId}, TemplateId={TemplateId}",
+                            itemId, itemToEquip.TemplateId);
+                        return false;
+                    }
+
+                    targetSlot = templateSlot;
+                }
+                else if (slotResolved && templateSlot != targetSlot)
+                {
+                    _logger.LogWarning("槽位与装备部位不一致: ItemId={ItemId}, Slot={Slot}, TemplateSlot={TemplateSlot}",
+                        itemId, slot, templateSlot);
+                    return false;
+                }
+
                 // 换装：被换下的那件要按**原样**回到背包（含 Count/TemplateId 等），
                 // 只凭物品ID重建会得到 Count=1 的桩物品。
-                if (state.EquippedItems.TryGetValue(slot, out var replacedItemId))
+                if (state.EquippedItems.TryGetValue(targetSlot, out var replacedItemId))
                 {
-                    if (state.EquippedItemDetails.TryGetValue(slot, out var replacedDetail))
+                    if (state.EquippedItemDetails.TryGetValue(targetSlot, out var replacedDetail))
                     {
                         state.Items[replacedItemId] = replacedDetail;
                     }
@@ -634,17 +953,17 @@ namespace Horizon.Orleans.Grains
                     {
                         // 旧存档没有明细：至少保证物品不丢，退化为单件。
                         state.Items[replacedItemId] = new ItemInfo { ItemId = replacedItemId, Count = 1 };
-                        _logger.LogWarning("槽位 {Slot} 的旧装备缺少完整明细，按 1 件还原: ItemId={ItemId}", slot, replacedItemId);
+                        _logger.LogWarning("槽位 {Slot} 的旧装备缺少完整明细，按 1 件还原: ItemId={ItemId}", targetSlot, replacedItemId);
                     }
-                    state.EquippedItemDetails.Remove(slot);
+                    state.EquippedItemDetails.Remove(targetSlot);
                 }
 
                 state.Items.Remove(itemId);
-                state.EquippedItems[slot] = itemId;
-                state.EquippedItemDetails[slot] = itemToEquip;
+                state.EquippedItems[targetSlot] = itemId;
+                state.EquippedItemDetails[targetSlot] = itemToEquip;
 
                 await _inventoryState.WriteStateAsync();
-                _logger.LogInformation("装备物品成功: ItemId={ItemId}, Slot={Slot}", itemId, slot);
+                _logger.LogInformation("装备物品成功: ItemId={ItemId}, Slot={Slot}", itemId, targetSlot);
                 return true;
             }
             catch (Exception ex)

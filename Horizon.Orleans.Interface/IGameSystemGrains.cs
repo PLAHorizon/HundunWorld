@@ -35,6 +35,9 @@ namespace Horizon.Orleans.Interface
         /// </summary>
         Task<bool> ConsumeByTemplateAsync(ulong characterId, int templateId, int quantity);
 
+        /// <summary>按模板 id 跨堆叠统计持有数量（研习武学前的秘籍前置判定用）。</summary>
+        Task<int> CountByTemplateAsync(ulong characterId, int templateId);
+
         /// <summary>
         /// 物品操作
         /// </summary>
@@ -128,6 +131,15 @@ namespace Horizon.Orleans.Interface
         /// 返回操作后该装备的完整宝石数组（-1=空槽）。
         /// </summary>
         Task<(bool Success, string Message, List<int> Gems)> SocketGemAsync(long equipmentItemId, int gemSlot, int gemTemplateId);
+    }
+
+    public interface IInventoryItemGrantGrain : IInventoryGrain
+    {
+        Task<ItemInfo?> AddItemWithReceiptAsync(int templateId, int quantity, int quality = 0);
+        Task<bool> ConsumeAlchemyMaterialsAsync(string operationId, List<AlchemyMaterial> materials);
+        Task<bool> RefundAlchemyMaterialsAsync(string operationId);
+        Task<ItemInfo?> GrantAlchemyItemAsync(string operationId, int templateId, int quality);
+        Task<bool> RefundAlchemyGrantAsync(string operationId);
     }
 
     /// <summary>
@@ -345,16 +357,18 @@ namespace Horizon.Orleans.Interface
         /// </summary>
         /// <param name="recipeId">配方ID</param>
         /// <returns>是否成功学习</returns>
-        Task<bool> LearnAlchemyRecipeAsync(int recipeId);
+        Task<bool> LearnAlchemyRecipeAsync(AlchemyRecipe definition, string operationId);
 
-        /// <summary>
-        /// 执行炼丹
-        /// </summary>
-        /// <param name="recipeId">配方ID</param>
-        /// <param name="primaryElement">主要五行元素</param>
-        /// <param name="secondaryElement">辅助五行元素</param>
-        /// <returns>炼丹结果</returns>
-        Task<AlchemyResult> PerformAlchemyAsync(int recipeId, int primaryElement, int secondaryElement);
+        Task<AlchemyResult> PreviewAlchemyAsync(int recipeId, int primaryElement, int secondaryElement);
+
+        Task<AlchemyResult> PrepareAlchemyAsync(
+            string operationId, int recipeId, int primaryElement, int secondaryElement, Dictionary<long, int> held);
+
+        Task<AlchemyResult> CommitAlchemyAsync(string operationId, long outputInstanceId, int outputTemplateId);
+
+        Task<AlchemyResult?> GetAlchemyOperationAsync(string operationId);
+
+        Task<AlchemyResult> AbortAlchemyOperationAsync(string operationId, string message);
 
         /// <summary>
         /// 获取炼丹配方列表

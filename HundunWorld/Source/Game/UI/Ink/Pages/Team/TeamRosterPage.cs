@@ -17,8 +17,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
     {
         private const float ScreenEdge = 16f;
         private const float HeaderHeight = 64f;
-        private const float SidebarWidth = 196f;
-        private const float SidebarGap = 16f;
         private const float ContentTop = 88f;
         private const float LeftWidth = 420f;
         private const float PanelGap = 16f;
@@ -28,7 +26,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
         private InkTextBlock _title;
         private InkTextBlock _subtitle;
         private InkTextBlock _note;
-        private InkSidebarList _sidebar;
 
         private InkPanel _left;
         private InkTextBlock _createTitle;
@@ -66,7 +63,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             AutoFocus = false;
 
             BuildHeader();
-            BuildSidebar();
             BuildLeftPanel();
             BuildRightPanel();
 
@@ -107,13 +103,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _note = MakeText("创建/加入已接服务端；离开/踢人/转移待接入", InkTextStyle.Caption, InkWashTheme.TextFaint, 11f);
             _note.HorizontalAlignment = TextAlignment.Far;
             AddChild(_note);
-        }
-
-        private void BuildSidebar()
-        {
-            _sidebar = new InkSidebarList(InkPageDomIds.NavTeam);
-            _sidebar.NavigationRequested += id => NavigationRequested?.Invoke(id);
-            AddChild(_sidebar);
         }
 
         private void BuildLeftPanel()
@@ -377,10 +366,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _note.Location = new Float2(w - 560f, 24f);
             _note.Size = new Float2(540f, 18f);
 
-            _sidebar.Layout(ScreenEdge, ContentTop, SidebarWidth, h - ContentTop - ScreenEdge);
-
-            float contentX = ScreenEdge + SidebarWidth + SidebarGap;
-            float contentW = Mathf.Max(0f, w - contentX - ScreenEdge);
+            float contentX = ScreenEdge;
             float panelH = Mathf.Min(640f, h - ContentTop - 48f);
 
             _left.Location = new Float2(contentX, ContentTop);

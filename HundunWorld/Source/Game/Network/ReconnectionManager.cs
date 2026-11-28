@@ -157,6 +157,16 @@ namespace HundunWorld.Game.Network
         private volatile bool _reconnectAttemptInProgress;
         /// <summary>断线超时后标记为 true，阻止所有自动重连，直到用户主动触发。</summary>
         private volatile bool _disconnectTimedOut;
+
+        /// <summary>
+        /// 最后一次真正收到服务端应用层数据的时间。
+        /// TCP 建连成功（<see cref="MarkConnected"/>）不算——网关探查恒成功时，
+        /// 重连循环会把状态置为 Connected 但没有任何数据流动，只有本字段能识别"假连接"。
+        /// </summary>
+        private DateTime _lastServerDataTime = DateTime.UtcNow;
+
+        /// <summary>最后一次收到服务端数据的时间（供诊断与断线超时判定）。</summary>
+        public DateTime LastServerDataTime => _lastServerDataTime;
         private readonly Func<Task<bool>> _connectFunction;
         private readonly Func<Task> _disconnectFunction;
         /// <summary>本地网络检查函数（由 NetworkManager 注入 NetworkStateMonitor.IsNetworkAvailableAsync）。</summary>
@@ -213,6 +223,7 @@ namespace HundunWorld.Game.Network
         public void UpdateHeartbeat()
         {
             LastHeartbeatTime = DateTime.UtcNow;
+            _lastServerDataTime = DateTime.UtcNow; // 真实数据到达：这是唯一能证明连接可用的信号
             _consecutiveHeartbeatFailures = 0; // 收到数据 = 连接可用，重置计数
         
             // 收到服务端数据 = 连接真正可用，取消断线超时计时器
@@ -239,7 +250,18 @@ namespace HundunWorld.Game.Network
             // 永久停止守卫：探查失败后不再自动重连
             if (_disconnectTimedOut)
                 return;
-        
+
+            // 断线超时兜底（与超时计时器互为保险）：
+            // 只要超过阈值没有收到任何服务端数据，就直接判定断线超时并回退。
+            // 不能只依赖 StartDisconnectTimeout 的计时器：假重连循环会反复触发 HandleDisconnect
+            // 把计时器重启，超时时间被无限后移，玩家永远停留在失去服务端的场景里。
+            var sinceDataMs = (DateTime.UtcNow - _lastServerDataTime).TotalMilliseconds;
+            if (sinceDataMs >= DisconnectTimeoutMs)
+            {
+                TriggerDisconnectTimeout($"超过 {DisconnectTimeoutMs}ms 未收到服务端数据（实际 {sinceDataMs:F0}ms）");
+                return;
+            }
+
             var elapsed = (DateTime.UtcNow - LastHeartbeatTime).TotalMilliseconds;
             if (elapsed > HeartbeatTimeoutMs)
             {
@@ -370,10 +392,19 @@ namespace HundunWorld.Game.Network
         /// </summary>
         private void StartDisconnectTimeout()
         {
-            CancelDisconnectTimeout();
-
             if (DisconnectTimeoutMs <= 0)
                 return;
+
+            // 已有超时计时在跑 → 沿用原计时，绝不在重连循环里重启。
+            // 收到服务端数据时 UpdateHeartbeat 会取消计时器，因此"仍存在"等价于"期间没有任何数据"。
+            // 若在此重启，假重连循环每轮 HandleDisconnect 都会把超时后移，超时永远到不了。
+            if (_disconnectTimeoutCts != null)
+            {
+                Debug.Log("[ReconnectionManager] 断线超时计时已在运行，沿用原计时（不重启）");
+                return;
+            }
+
+            CancelDisconnectTimeout();
 
             _disconnectTimeoutCts = new CancellationTokenSource();
             var token = _disconnectTimeoutCts.Token;
@@ -385,23 +416,44 @@ namespace HundunWorld.Game.Network
                 {
                     await Task.Delay(DisconnectTimeoutMs, token);
 
-                    // 超时：停止所有自动重连
-                    _disconnectTimedOut = true;
-                    CancelDelayedReconnect();
-                    _reconnectCts?.Cancel();
-
-                    if (CurrentState != ReconnectState.Connected)
+                    // 超时判定以「多久没有收到服务端数据」为准，而不是只看 CurrentState。
+                    // 根因：Gateway 探查已禁用（ProbeGatewayAsync 恒返回 true），ReconnectionManager
+                    // 每次探查都会把状态置成 Connected，但实际没有任何 TCP 连接/数据流动。
+                    // 旧判定 `CurrentState != Connected` 因此永不成立 —— 断线超时不触发，
+                    // 玩家被永久留在原场景（服务端已离线却始终不退角选）。
+                    var sinceDataMs = (DateTime.UtcNow - _lastServerDataTime).TotalMilliseconds;
+                    if (CurrentState == ReconnectState.Connected && sinceDataMs < DisconnectTimeoutMs)
                     {
-                        Debug.LogWarning($"[ReconnectionManager] 断线超过 {DisconnectTimeoutMs}ms 仍未重连成功，停止自动重连，通知上层退回角色选择界面");
-                        ChangeState(ReconnectState.Failed);
-                        OnDisconnectTimeout?.Invoke();
+                        // 确实有数据流动，连接可用，不触发超时（正常情况下计时器已被 UpdateHeartbeat 取消）
+                        return;
                     }
+
+                    TriggerDisconnectTimeout($"断线超过 {DisconnectTimeoutMs}ms 仍未收到服务端数据（当前状态 {CurrentState}，已 {sinceDataMs:F0}ms 无数据）");
                 }
                 catch (TaskCanceledException)
                 {
                     // 计时器被取消（重连成功或主动取消），不触发超时
                 }
             }, token);
+        }
+
+        /// <summary>
+        /// 触发断线超时：停止所有自动重连并通知上层退回角色选择界面（幂等）。
+        /// 由超时计时器与心跳检查兜底两条路径共用。
+        /// </summary>
+        private void TriggerDisconnectTimeout(string reason)
+        {
+            if (_disconnectTimedOut)
+                return;
+
+            _disconnectTimedOut = true;
+            CancelDelayedReconnect();
+            _reconnectCts?.Cancel();
+            CancelDisconnectTimeout();
+
+            Debug.LogWarning($"[ReconnectionManager] {reason}，停止自动重连，通知上层退回角色选择界面");
+            ChangeState(ReconnectState.Failed);
+            OnDisconnectTimeout?.Invoke();
         }
 
         /// <summary>

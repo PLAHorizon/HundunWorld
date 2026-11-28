@@ -1,4 +1,4 @@
-﻿using Horizon.Game.Message.Enums;
+using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
 using MemoryPack;
 using Orleans;
@@ -145,7 +145,6 @@ namespace Horizon.Game.Message
     [MemoryPackUnion(129, typeof(Horizon.Game.Message.Network.ServerManagementMessage))]
     [MemoryPackUnion(130, typeof(Horizon.Game.Message.Network.PlayerManagementMessage))]
     [MemoryPackUnion(131, typeof(Horizon.Game.Message.Network.GameEventMessage))]
-    // 注意：tag 132 已退役（原消息类型删除，永久墓碑，勿复用——复用会使旧客户端按旧 schema 误解析）。
     [MemoryPackUnion(133, typeof(Horizon.Game.Message.Network.SectSkillInfo))]
     [MemoryPackUnion(134, typeof(Horizon.Game.Message.Network.SkillPrerequisites))]
     [MemoryPackUnion(135, typeof(Horizon.Game.Message.Network.GuildInfoMessage))]
@@ -276,6 +275,19 @@ namespace Horizon.Game.Message
     [MemoryPackUnion(259, typeof(Horizon.Game.Message.Network.PlanetRegionSnapshotResponse))]
     [MemoryPackUnion(260, typeof(Horizon.Game.Message.Network.PlanetRegionBindRequest))]
     [MemoryPackUnion(261, typeof(Horizon.Game.Message.Network.PlanetRegionBindResult))]
+    [MemoryPackUnion(262, typeof(Horizon.Game.Message.Network.PlanetLocalFrameReportMessage))]
+    [MemoryPackUnion(263, typeof(Horizon.Game.Message.Network.NpcTrainerListRequestMessage))]
+    [MemoryPackUnion(264, typeof(Horizon.Game.Message.Network.NpcTrainerListResultMessage))]
+    [MemoryPackUnion(265, typeof(Horizon.Game.Message.Network.PlayerSettingsSyncMessage))]
+    [MemoryPackUnion(266, typeof(Horizon.Game.Message.Network.AlchemyRequest))]
+        [MemoryPackUnion(267, typeof(Horizon.Game.Message.Network.AlchemyResponse))]
+        [MemoryPackUnion(268, typeof(Horizon.Game.Message.Network.AchievementListRequestMessage))]
+        [MemoryPackUnion(269, typeof(Horizon.Game.Message.Network.AchievementClaimRequestMessage))]
+        [MemoryPackUnion(270, typeof(Horizon.Game.Message.Network.AchievementClaimResponseMessage))]
+        [MemoryPackUnion(272, typeof(Horizon.Game.Message.Network.MountSyncMessage))]
+        [MemoryPackUnion(273, typeof(Horizon.Game.Message.Network.MarketOperationRequest))]
+        [MemoryPackUnion(274, typeof(Horizon.Game.Message.Network.MarketOperationResponse))]
+        [MemoryPackUnion(275, typeof(Horizon.Game.Message.Network.MapMarkerSyncMessage))]
     // </generated-union-block>
     public abstract partial class MessageUnion : INetworkMessage
     {

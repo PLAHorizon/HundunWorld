@@ -1,5 +1,6 @@
 using Horizon.Orleans.Grains;
 using Horizon.Game.Message.Network;
+using System.IO;
 
 namespace Horizon.Game.Gateway.Tests
 {
@@ -12,10 +13,32 @@ namespace Horizon.Game.Gateway.Tests
         #region InventoryState Tests - 背包状态
 
         [Fact]
-        public void InventoryState_DefaultCapacity_Is50()
+        public void InventoryState_DefaultCapacity_Is540()
         {
             var state = new InventoryState();
-            Assert.Equal(50, state.Capacity);
+            Assert.Equal(540, state.Capacity);
+        }
+
+        [Fact]
+        public void InventoryPagingContract_Is12By5Across9Pages()
+        {
+            var state = new InventoryState();
+            const int columns = 12;
+            const int rows = 5;
+            const int pageSize = columns * rows;
+
+            Assert.Equal(540, state.Capacity);
+            Assert.Equal(InventoryGrain.BaseCapacity, state.Capacity);
+            Assert.Equal(InventoryGrain.MaxCapacity, state.Capacity);
+            Assert.Equal(60, pageSize);
+            Assert.Equal(9, (state.Capacity + pageSize - 1) / pageSize);
+
+            var root = FindRepoRoot();
+            var page = File.ReadAllText(Path.Combine(root,
+                "HundunWorld", "Source", "Game", "UI", "Ink", "Pages", "Character", "CharacterPanelPage.cs"));
+            Assert.Contains("private const int InvCols = 12;", page);
+            Assert.Contains("private const int InvRows = 5;", page);
+            Assert.Contains("private const int InvPageSize = InvCols * InvRows;", page);
         }
 
         [Fact]
@@ -326,5 +349,14 @@ namespace Horizon.Game.Gateway.Tests
         }
 
         #endregion
+
+        private static string FindRepoRoot()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Horizon.sln")))
+                dir = dir.Parent;
+            Assert.True(dir != null, "找不到仓库根（Horizon.sln）");
+            return dir!.FullName;
+        }
     }
 }

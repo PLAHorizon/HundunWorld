@@ -227,6 +227,9 @@ namespace HundunWorld.Game.UI
                 // 自动隐藏 UI 的空闲计时（鼠标+角色位移都不动才算空闲）
                 TrackUiIdleActivity(deltaTime);
 
+                // 技能栏本地冷却按帧推进（技能栏在菜单页会被隐藏，不能依赖控件自己的 Update）。
+                ActionBarService.Instance.Tick(deltaTime);
+
                 // 菜单层盖住世界时，把 CommonUI 输入栈标成 Menu，世界交互提示随之隐藏。
                 SyncWorldInputGate();
 
@@ -315,89 +318,96 @@ namespace HundunWorld.Game.UI
                     }
                 }
 
-                // 1. 检测本地玩家从 null → 非 null 的状态翻转
-                if (!_localPlayerReady)
+                // Actor 重建会换组件实例；只按就绪标志判断会把新角色继续绑在旧组件上。
+                bool hasAttributes = TryGetLocalPlayerAttributes(out var currentAttributes);
+                if (hasAttributes &&
+                    (!_localPlayerReady || !ReferenceEquals(_cachedAttributes, currentAttributes)))
                 {
-                    if (TryGetLocalPlayerAttributes(out var attr))
+                    var attr = currentAttributes;
+                    _cachedAttributes = attr;
+                    _cachedSkills = null;
+                    _localPlayerReady = true;
+                    if (TryGetLocalPlayerSkills(out var skills))
+                        _cachedSkills = skills;
+                    FlaxEngine.Debug.Log("[MainUIManager] 本地玩家已就绪，下次导航到 combat-hud/nav-character-v2 时将自动绑定");
+
+                    if (HasSelfTestPhotoEntry())
+                        _selfTestPhotoDelay = 3f;
+
+                    // 属性加点：把登录时下发的服务端权威分配灌进刚就绪的组件。
+                    Services.AttributeAllocationService.Instance.ApplyToComponent();
+
+                    // 重绑 CombatHud（左上角角色信息），确保进入游戏时实时更新
+                    if (_activeCombatHudV2 != null)
                     {
-                        _cachedAttributes = attr;
-                        _localPlayerReady = true;
-                        if (TryGetLocalPlayerSkills(out var skills))
-                            _cachedSkills = skills;
-                        FlaxEngine.Debug.Log("[MainUIManager] 本地玩家已就绪，下次导航到 combat-hud/nav-character-v2 时将自动绑定");
-
-                        if (HasSelfTestPhotoEntry())
-                            _selfTestPhotoDelay = 3f;
-
-                        // 属性加点：把登录时下发的服务端权威分配灌进刚就绪的组件。
-                        Services.AttributeAllocationService.Instance.ApplyToComponent();
-
-                        // 重绑 CombatHud（左上角角色信息），确保进入游戏时实时更新
-                        if (_activeCombatHudV2 != null)
+                        try { _activeCombatHudV2.BindCharacter(attr); }
+                        catch (Exception bindEx) { FlaxEngine.Debug.LogError($"[MainUIManager] CombatHudV2 重绑失败: {bindEx.Message}"); }
+                    }
+                    if (_activeCombatHudTraditional != null)
+                    {
+                        try
                         {
-                            try { _activeCombatHudV2.BindCharacter(attr); }
-                            catch (Exception bindEx) { FlaxEngine.Debug.LogError($"[MainUIManager] CombatHudV2 重绑失败: {bindEx.Message}"); }
+                            _activeCombatHudTraditional.BindCharacter(attr);
                         }
-                        if (_activeCombatHudTraditional != null)
+                        catch (Exception bindEx) { FlaxEngine.Debug.LogError($"[MainUIManager] CombatHudTraditional 重绑失败: {bindEx.Message}"); }
+                    }
+                    if (_activeCombatHud != null)
+                    {
+                        try
                         {
-                            try
-                            {
-                                _activeCombatHudTraditional.BindCharacter(attr);
-                            }
-                            catch (Exception bindEx) { FlaxEngine.Debug.LogError($"[MainUIManager] CombatHudTraditional 重绑失败: {bindEx.Message}"); }
+                            _activeCombatHud.BindCharacter(attr);
+                            if (_cachedSkills != null) _activeCombatHud.BindSkills(_cachedSkills);
+                            FlaxEngine.Debug.Log("[MainUIManager] CombatHud 已重绑本地玩家数据");
                         }
-                        if (_activeCombatHud != null)
+                        catch (Exception bindEx)
                         {
-                            try
-                            {
-                                _activeCombatHud.BindCharacter(attr);
-                                if (_cachedSkills != null) _activeCombatHud.BindSkills(_cachedSkills);
-                                FlaxEngine.Debug.Log("[MainUIManager] CombatHud 已重绑本地玩家数据");
-                            }
-                            catch (Exception bindEx)
-                            {
-                                FlaxEngine.Debug.LogError($"[MainUIManager] CombatHud 重绑失败: {bindEx.Message}");
-                            }
-                        }
-
-                        // 新增页面延迟重绑：CombatHudTraditional / CharacterPanel / SkillTree
-                        if (_activeCombatHudTraditional != null)
-                        {
-                            try
-                            {
-                                _activeCombatHudTraditional.BindCharacter(attr);
-                                FlaxEngine.Debug.Log("[MainUIManager] CombatHudTraditional 已重绑本地玩家数据");
-                            }
-                            catch (Exception bindEx)
-                            {
-                                FlaxEngine.Debug.LogError($"[MainUIManager] CombatHudTraditional 重绑失败: {bindEx.Message}");
-                            }
-                        }
-                        if (_activeCharacterPanel != null)
-                        {
-                            try
-                            {
-                                _activeCharacterPanel.BindCharacter(attr);
-                                FlaxEngine.Debug.Log("[MainUIManager] CharacterPanel 已重绑本地玩家数据");
-                            }
-                            catch (Exception bindEx)
-                            {
-                                FlaxEngine.Debug.LogError($"[MainUIManager] CharacterPanel 重绑失败: {bindEx.Message}");
-                            }
-                        }
-                        if (_activeSkillTree != null)
-                        {
-                            try
-                            {
-                                _activeSkillTree.BindCharacter(attr);
-                                FlaxEngine.Debug.Log("[MainUIManager] SkillTree 已重绑本地玩家数据");
-                            }
-                            catch (Exception bindEx)
-                            {
-                                FlaxEngine.Debug.LogError($"[MainUIManager] SkillTree 重绑失败: {bindEx.Message}");
-                            }
+                            FlaxEngine.Debug.LogError($"[MainUIManager] CombatHud 重绑失败: {bindEx.Message}");
                         }
                     }
+
+                    // 新增页面延迟重绑：CombatHudTraditional / CharacterPanel / SkillTree
+                    if (_activeCombatHudTraditional != null)
+                    {
+                        try
+                        {
+                            _activeCombatHudTraditional.BindCharacter(attr);
+                            FlaxEngine.Debug.Log("[MainUIManager] CombatHudTraditional 已重绑本地玩家数据");
+                        }
+                        catch (Exception bindEx)
+                        {
+                            FlaxEngine.Debug.LogError($"[MainUIManager] CombatHudTraditional 重绑失败: {bindEx.Message}");
+                        }
+                    }
+                    if (_activeCharacterPanel != null)
+                    {
+                        try
+                        {
+                            _activeCharacterPanel.BindCharacter(attr);
+                            FlaxEngine.Debug.Log("[MainUIManager] CharacterPanel 已重绑本地玩家数据");
+                        }
+                        catch (Exception bindEx)
+                        {
+                            FlaxEngine.Debug.LogError($"[MainUIManager] CharacterPanel 重绑失败: {bindEx.Message}");
+                        }
+                    }
+                    if (_activeSkillTree != null)
+                    {
+                        try
+                        {
+                            _activeSkillTree.BindCharacter(attr);
+                            FlaxEngine.Debug.Log("[MainUIManager] SkillTree 已重绑本地玩家数据");
+                        }
+                        catch (Exception bindEx)
+                        {
+                            FlaxEngine.Debug.LogError($"[MainUIManager] SkillTree 重绑失败: {bindEx.Message}");
+                        }
+                    }
+                }
+                else if (!hasAttributes && (_localPlayerReady || _cachedAttributes != null))
+                {
+                    _cachedAttributes = null;
+                    _cachedSkills = null;
+                    _localPlayerReady = false;
                 }
 
                 // 1a. 底部技能栏：进世界才显示，并按当前角色载入 60 槽配置
@@ -431,6 +441,41 @@ namespace HundunWorld.Game.UI
                     NavigateToPage(InkPageDomIds.NavInventory);
                 }
 
+                // 2d. 快捷键 B：唤出「功能总览」——UI 根界面。已在该页时再按一次回战斗现场。
+                //     世界内任意菜单页都可唤出；文本框聚焦时让位给输入，弹层打开时不抢按键。
+                if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.B)
+                    && !IsOverlayOpen
+                    && !UIMouseCapture.IsTextInputFocused
+                    && !HundunWorld.Game.UI.Ink.ActionBar.ActionBarInputGate.IsTextEntryFocused()
+                    && GameSceneManager.IsInGameWorld)
+                {
+                    if (_inkPageRouter.CurrentPageDomId == InkPageDomIds.HubRoot)
+                        _inkPageRouter.NavigateToHud();
+                    else
+                        NavigateToPage(InkPageDomIds.HubRoot);
+                }
+
+                // 2e. 快捷键 M：世界地图开关。已在地图页再按一次即关闭并回来源页（栈空回战斗 HUD），
+                //     与地图页自带返回按钮走同一条 BackOneLevel 链路。弹层打开时让 Esc/返回先关一层，
+                //     文本框聚焦时让位给输入（避免吞掉角色名/聊天里的字母 m）。
+                if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.M)
+                    && GameSceneManager.IsInGameWorld
+                    && !UIMouseCapture.IsTextInputFocused
+                    && !HundunWorld.Game.UI.Ink.ActionBar.ActionBarInputGate.IsTextEntryFocused()
+                    && !IsOverlayOpen)
+                {
+                    if (_inkPageRouter.CurrentPageDomId == InkPageDomIds.NavWorldMap)
+                    {
+                        FlaxEngine.Debug.Log("[MainUIManager] 快捷键 M：关闭世界地图");
+                        NavigateToPage(InkPageDomIds.BackOneLevel);
+                    }
+                    else
+                    {
+                        FlaxEngine.Debug.Log("[MainUIManager] 快捷键 M：打开世界地图");
+                        NavigateToPage(InkPageDomIds.NavWorldMap);
+                    }
+                }
+
                 // 3. 快捷键 F9 打开 UI 画廊（Debug 菜单），便于查看所有 UI 页面
                 if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.F9))
                 {
@@ -455,30 +500,12 @@ namespace HundunWorld.Game.UI
                     FlaxEngine.Debug.Log($"[MainUIManager] 头顶名牌显示={_nameplateUserVisible}（快捷键 -）");
                 }
 
-                // 快捷键 Esc：一条优先级链——正在打字先退焦点；有弹层先关弹层；其余非 HUD 页面退一层
-                // （栈空回战斗 HUD）；停在战斗 HUD 上则打开系统菜单（Modal 叠加层，再按一次即关）。
-                // 页面内不再各自处理 Esc；自管返回的页面（创角流/加载/转场）按 OwnBack 标记豁免改派。
+                // 快捷键 Esc：唯一的处理点在 HandleEscapeKey——输入焦点 → 弹出框（Modal 弹层）→
+                // 页面内子弹层 → 系统菜单/退回游戏。页面不再各自处理 Esc（要处理的走 IInkEscapeInterceptor），
+                // 否则同一次按键会被中央与页面各处理一次，表现为"按一下退两层"。
                 if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.Escape))
                 {
-                    if (UIMouseCapture.IsTextInputFocused)
-                    {
-                        // 第一层只退焦点：在输入框里按 Esc 不该顺手把整页关掉。
-                        UIMouseCapture.ReleaseTextInputFocus();
-                    }
-                    else if (_inkPageRouter.HasOverlay)
-                    {
-                        _inkPageRouter.CloseOverlay();
-                    }
-                    else if (!IsOnCombatHudPage && !_inkPageRouter.CurrentPageOwnsBackKey)
-                    {
-                        // 走 Back()：有返回栈就回来源页，否则回战斗 HUD。
-                        // 自带返回入口的页面（如创角阶段流）自己处理 Esc，中央不改派。
-                        _inkPageRouter.Back();
-                    }
-                    else if (IsOnCombatHudPage)
-                    {
-                        NavigateToPage(InkPageDomIds.SystemMenu);
-                    }
+                    HandleEscapeKey();
                 }
 
                 // 暂停态跟着"系统菜单是否盖着"走。每帧对账一次：弹层可能被页面自己的关闭按钮、
@@ -877,6 +904,10 @@ namespace HundunWorld.Game.UI
                     _inkPageShell.Visible = true;
                     if (_inkCanvas?.GUI != null)
                         _inkCanvas.GUI.Visible = true;
+                    // 与 HideInkWashUI 成对：水墨 UI 显示期间才让它接收鼠标事件，
+                    // 避免在登录页/旧版 UI 场景里占着输入。
+                    if (_inkCanvas != null)
+                        _inkCanvas.ReceivesEvents = true;
 
                     // 复用已有外壳时，内容层还停在上次访问的页面上，需切到调用方期望的页面。
                     if (!string.IsNullOrEmpty(initialPageDomId))
@@ -1037,7 +1068,13 @@ namespace HundunWorld.Game.UI
 
             // 滚轮技能栏是战斗 HUD 的常驻件：菜单/整页界面会铺满设计空间，栏压在上面会盖住页面底部
             // （2026-10-29 设置页截图实测）。弹层仍算 HUD 场景——底页还是 HUD 时把栏留着。
+            // 武学页是例外：它是"选心法并按数字键入栏"的操作台，技能栏必须在本页可见且压在最上层。
+            bool skillTreeContext = _inkPageRouter?.CurrentPageDomId == InkPageDomIds.NavSkillTree;
+            // 数字键归属也按"当前页"每帧校准：页面被销毁/切换后绝不能让绑定模式残留，
+            // 否则回到战斗 HUD 时 1~0 全被吞掉（表现为"技能放不出来、也不走 CD"）。
+            ActionBarInputGate.HotkeyAssignmentMode = skillTreeContext;
             bool hudContext = IsHudPageDomId(_inkPageRouter?.CurrentPageDomId)
+                || skillTreeContext
                 || (IsOverlayOpen && IsHudPageDomId(_lastKnownDomId));
             // 自测触发过一次"恢复"后就不再自动隐藏，便于观察恢复后的稳定态
             bool autoHideOn = !_selfTestAutoHideRestored
@@ -1273,6 +1310,25 @@ namespace HundunWorld.Game.UI
                 uiCanvas.RenderMode = CanvasRenderMode.ScreenSpace;
             }
 
+            // 关键修复（水墨页面"点不动"）：ScreenSpace 的 UICanvas **默认 ReceivesEvents = false**，
+            // 只有显式打开，引擎才会把鼠标事件分给这个 Canvas。本 Canvas 是运行时新建/场景里复用的，
+            // 此前一直没打开过它，所以页面照常绘制、键盘快捷键（Space/N/Esc）也照常生效，
+            // 唯独真实鼠标点不进任何控件（注入式点击走的是控件直调，看不出这个差异）。
+            // 旧版 UI 的 Canvas 都显式写了 true（UIFactory.ConfigureCanvas / ConfirmDialog / KungfuSystemUI）。
+            if (uiCanvas != null)
+            {
+                if (!uiCanvas.ReceivesEvents)
+                {
+                    uiCanvas.ReceivesEvents = true;
+                    FlaxEngine.Debug.Log("[MainUIManager] Ink UICanvas 已开启 ReceivesEvents（修复鼠标无法命中水墨 UI）");
+                }
+
+                // 输入按 Canvas.Order 从上往下分发：旧版 CharacterUICanvas 用的是 1100，
+                // 水墨 Canvas 保持默认 0 会永远排在它下面，即使开了 ReceivesEvents 也抢不到鼠标。
+                if (uiCanvas.Order < 1300)
+                    uiCanvas.Order = 1300;
+            }
+
             // 关键修复：无论 UICanvas 是找到的还是新建的，都强制同步 GUI 尺寸为屏幕尺寸。
             // 否则使用旧 Canvas 时 GUI.Size 可能为 0，导致 StretchAll 子控件无法布局。
             if (uiCanvas?.GUI != null)
@@ -1314,6 +1370,8 @@ namespace HundunWorld.Game.UI
             _inkPageRouter.RegisterPage(InkPageDomIds.ChapterTransition, () => CreateChapterTransition(), InkPageFrame.SelfLitImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavQuests, () => CreateMenuQuests(), InkPageFrame.Immersive);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavShop, () => CreateMenuShop(), InkPageFrame.ImmersiveOwnBack);
+            // UI 根界面（快捷键 B 唤出）：功能总览，按成长/社交/系统分组编排全部功能页。
+            _inkPageRouter.RegisterPage(InkPageDomIds.HubRoot, () => CreateMenuHub(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.PopupItemAcquired, () => CreatePopupItemAcquired(), InkPageFrame.Modal);
             _inkPageRouter.RegisterPage(InkPageDomIds.PopupMessage, () => CreatePopupMessage(), InkPageFrame.Modal);
             // 奖励/成就解锁/升级这一族按设计源是浮层模态（yy-reward-system 的 reward-overlay + *-modal，
@@ -1389,7 +1447,8 @@ namespace HundunWorld.Game.UI
             _inkPageRouter.RegisterPage(InkPageDomIds.NavInventory, () => CreateCharacterPanelPage(), InkPageFrame.Immersive); // 背包已合并进角色面板
             _inkPageRouter.RegisterPage(InkPageDomIds.NavEquipmentEnhance, () => CreateEquipmentEnhancePage(), InkPageFrame.Immersive);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavCrafting, () => CreateCraftingPage(), InkPageFrame.Immersive);
-            _inkPageRouter.RegisterPage(InkPageDomIds.NavMountPet, () => CreateMountPetPage(), InkPageFrame.Immersive);
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavAlchemy, () => CreateAlchemyPage(), InkPageFrame.Immersive);
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavMountPet, () => CreateMountPetPage(), InkPageFrame.ImmersiveOwnBack);
 
             // === 任务与技能子系统（game-ui-system 设计方案要求的 4 个页面） ===
             // 任务入口合并：nav-quest-log 与 nav-quests 同页（以"任务"页 MenuQuestsPage 为基准），
@@ -1402,12 +1461,14 @@ namespace HundunWorld.Game.UI
             // === 社交与商城子系统（game-ui-system 设计方案要求的 7 个页面） ===
             _inkPageRouter.RegisterPage(InkPageDomIds.NavSocialGuild, () => CreateSocialGuildPage(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavFriends, () => CreateFriendsPage(), InkPageFrame.ImmersiveOwnBack);
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavCompanions, () => CreateCompanionsPage(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavSocialMail, () => CreateSocialMailPage(), InkPageFrame.Immersive);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavMentor, () => CreateMentorPage(), InkPageFrame.Immersive);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavLeaderboard, () => CreateLeaderboardPage(), InkPageFrame.Immersive);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavAchievement, () => CreateAchievementPage(), InkPageFrame.Immersive);
             // 商店入口合并：nav-social-shop（社交枢纽）指向 MenuShopPage，原 SocialShopPage 已随本次合并删除。
             _inkPageRouter.RegisterPage(InkPageDomIds.NavSocialShop, () => CreateMenuShop(), InkPageFrame.ImmersiveOwnBack);
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavTradeHouse, () => CreateTradeHousePage(), InkPageFrame.ImmersiveOwnBack);
 
             // NPC 对话菜单：模态浮层。点 NPC 时由交互层写入"这位能做什么"，这里只负责摆出来。
             _inkPageRouter.RegisterPage(InkPageDomIds.NavNpcGossip, () => CreateNpcGossip(), InkPageFrame.Modal);
@@ -1564,6 +1625,8 @@ namespace HundunWorld.Game.UI
                 FlaxEngine.Debug.LogWarning($"[MainUIManager] 水墨 UI 在场景 {scene} 被误隐藏，已恢复显示");
                 _inkPageShell.Visible = true;
                 if (_inkCanvas?.GUI != null) _inkCanvas.GUI.Visible = true;
+                // 自愈恢复也要重新拿回鼠标事件（HideInkWashUI 时是交出去的）。
+                if (_inkCanvas != null) _inkCanvas.ReceivesEvents = true;
                 if (_inkPageRouter != null)
                 {
                     if (expectedPage != null) _inkPageRouter.NavigateTo(expectedPage);
@@ -1628,6 +1691,11 @@ namespace HundunWorld.Game.UI
                 if (_inkCanvas?.GUI != null)
                 {
                     _inkCanvas.GUI.Visible = false;
+                }
+                // 隐藏期间交出鼠标事件，避免水墨 Canvas（Order 1300）在登录/旧版 UI 场景里抢输入。
+                if (_inkCanvas != null)
+                {
+                    _inkCanvas.ReceivesEvents = false;
                 }
                 FlaxEngine.Debug.Log("[MainUIManager] 水墨 UI 已隐藏（保留控件树）");
             }
@@ -1710,7 +1778,15 @@ namespace HundunWorld.Game.UI
         {
             try
             {
-                if (_cachedAttributes == null) return;
+                if (!TryGetLocalPlayerAttributes(out var currentAttributes)) return;
+
+                bool characterChanged = !ReferenceEquals(_cachedAttributes, currentAttributes);
+                _cachedAttributes = currentAttributes;
+                _localPlayerReady = true;
+                if (characterChanged)
+                    _cachedSkills = null;
+                if (_cachedSkills == null && TryGetLocalPlayerSkills(out var skills))
+                    _cachedSkills = skills;
 
                 // 根据最后已知 dom-id 判断页面类型并重绑
                 if (_lastKnownDomId == InkPageDomIds.CombatHud && _activeCombatHud != null)
@@ -2112,6 +2188,29 @@ namespace HundunWorld.Game.UI
             return page;
         }
 
+        private AlchemyPage CreateAlchemyPage()
+        {
+            var page = new AlchemyPage();
+            if (_inkPageShell?.ParticleSystem != null)
+                page.ParticleSystem = _inkPageShell.ParticleSystem;
+            return page;
+        }
+
+        /// <summary>交易行·九州商会（界面稿 AH）：搜索/挂单/购买全部走 MarketClientService。</summary>
+        private HundunWorld.Game.UI.Ink.Pages.Trade.TradeHousePage CreateTradeHousePage()
+        {
+            HundunWorld.Game.Network.MarketClientService.Instance.EnsureAttached();
+            var page = new HundunWorld.Game.UI.Ink.Pages.Trade.TradeHousePage();
+            if (_inkPageShell?.ParticleSystem != null)
+                page.ParticleSystem = _inkPageShell.ParticleSystem;
+            page.NavigationRequested += domId =>
+            {
+                try { NavigateToPage(domId); }
+                catch (Exception ex) { FlaxEngine.Debug.LogError($"[MainUIManager] TradeHouse 导航失败 ({domId}): {ex.Message}"); }
+            };
+            return page;
+        }
+
         /// <summary>
         /// 创建制造技艺页面（crafting.html）。
         /// </summary>
@@ -2137,11 +2236,11 @@ namespace HundunWorld.Game.UI
             return page;
         }
 
-        /// <summary>
-        /// 创建坐骑灵兽页面（mount-pet.html）。
-        /// </summary>
+        /// <summary>创建坐骑页面（界面稿U·踏雪行），坐骑名录与乘骑状态来自服务端。</summary>
         private MountPetPage CreateMountPetPage()
         {
+            HundunWorld.Game.Network.MountClientService.Instance.EnsureAttached();
+            HundunWorld.Game.Network.MountClientService.Instance.RequestSnapshot();
             var page = new MountPetPage();
             if (_inkPageShell?.ParticleSystem != null)
             {
@@ -2274,6 +2373,25 @@ namespace HundunWorld.Game.UI
             return page;
         }
 
+        private CompanionsPage CreateCompanionsPage()
+        {
+            var page = new CompanionsPage();
+            if (_inkPageShell?.ParticleSystem != null)
+                page.ParticleSystem = _inkPageShell.ParticleSystem;
+            page.NavigationRequested += domId =>
+            {
+                try { NavigateToPage(domId); }
+                catch (Exception ex) { FlaxEngine.Debug.LogError($"[MainUIManager] Companions 导航失败 ({domId}): {ex.Message}"); }
+            };
+            if (TryGetLocalPlayerAttributes(out var attr))
+            {
+                page.BindCharacter(attr);
+                _cachedAttributes = attr;
+                _localPlayerReady = true;
+            }
+            return page;
+        }
+
         /// <summary>
         /// 创建飞鸽传书页面（mail.html）。
         /// </summary>
@@ -2354,6 +2472,8 @@ namespace HundunWorld.Game.UI
         /// </summary>
         private AchievementPage CreateAchievementPage()
         {
+            HundunWorld.Game.Network.AchievementClientService.Instance.EnsureAttached();
+            HundunWorld.Game.Network.AchievementClientService.Instance.RequestList(force: true);
             var page = new AchievementPage();
             if (_inkPageShell?.ParticleSystem != null)
             {
@@ -2451,7 +2571,16 @@ namespace HundunWorld.Game.UI
         /// <returns>MenuQuestsPage 实例</returns>
         private MenuQuestsPage CreateMenuQuests()
         {
-            var page = new MenuQuestsPage();
+            return new MenuQuestsPage();
+        }
+
+        /// <summary>
+        /// 创建功能总览页（UI 根界面，B 键唤出）。
+        /// </summary>
+        /// <returns>MenuHubPage 实例</returns>
+        private MenuHubPage CreateMenuHub()
+        {
+            var page = new MenuHubPage();
             HookNavigationRequested(page);
             return page;
         }
@@ -2622,8 +2751,16 @@ namespace HundunWorld.Game.UI
         private SettingsPage CreateSettings()
         {
             var page = new SettingsPage();
-            // 设置页左栏/返回战斗/异兽图鉴/音效分类等出口依赖 NavigationRequested 事件
             HookNavigationRequested(page);
+            page.ReturnToGameRequested += () =>
+            {
+                if (_inkPageRouter != null && _inkPageRouter.CanGoBack)
+                    _inkPageRouter.Back();
+                else
+                    NavigateToPage(InkPageDomIds.BackHud);
+            };
+            page.SwitchCharacterRequested += ExitGameToCharacterSelection;
+            page.LogoutRequested += OnCcLogoutRequested;
             return page;
         }
 
@@ -2668,6 +2805,71 @@ namespace HundunWorld.Game.UI
             var gameState = HundunWorld.Game.Core.GameStateManager.Instance;
             if (gameState != null)
                 gameState.ChangeState(HundunWorld.Game.Core.GameState.CharacterSelect);
+        }
+
+        /// <summary>
+        /// Esc 的唯一处理点。优先级：输入焦点 → 弹出框（Modal 弹层）→ 页面内子弹层 → 系统菜单 / 退回游戏。
+        /// <para>
+        /// "退回游戏"＝直接回枢纽 HUD 并清空返回栈：玩家在任意菜单、子页、详情页里按 Esc 的预期是
+        /// 关掉界面回到场景，而不是在菜单树里逐层往上爬——逐层回退是外壳返回钮/页面返回钮的职责。
+        /// </para>
+        /// <para>
+        /// 选角/创角场景里没有"游戏"可回，沿用原语义：自管返回键的页面（创角阶段流 CcStagePage 自己吃 Esc）
+        /// 不改派，其余走 <see cref="InkPageRouter.Back"/>。加载页/章节转场是自动推进的过场，
+        /// Esc 直接吞掉，避免把"进世界/换场景"停在半路。
+        /// </para>
+        /// </summary>
+        private void HandleEscapeKey()
+        {
+            // 1. 正在打字：只退焦点。在输入框里按 Esc 不该顺手把整页关掉。
+            if (UIMouseCapture.IsTextInputFocused)
+            {
+                UIMouseCapture.ReleaseTextInputFocus();
+                return;
+            }
+
+            // 2. 弹出框（物品获得 / 留言 / 阵亡 / 系统菜单…）：关掉弹层，底页原样保留。
+            if (_inkPageRouter.HasOverlay)
+            {
+                _inkPageRouter.CloseOverlay();
+                return;
+            }
+
+            // 3. 页面内更小的弹层（交易行挂单、同游礼物…）：由页面自己决定要不要吃掉这次 Esc。
+            if (_inkPageRouter.TryConsumeEscapeOnCurrentPage())
+                return;
+
+            // 4. 已经停在战斗 HUD 上：打开系统菜单（再按一次会在第 2 步关掉）。
+            if (IsOnCombatHudPage)
+            {
+                NavigateToPage(InkPageDomIds.SystemMenu);
+                return;
+            }
+
+            // 5. 自动推进的过场不吃 Esc：把过场顶掉会让换场景/进世界停在半路。
+            if (IsSelfAdvancingInkPage(_inkPageRouter.CurrentPageDomId))
+                return;
+
+            // 6. 游戏内任意页面：一步退回游戏（枢纽 HUD，顺带清空返回栈）。
+            if (GameSceneManager.IsInGameWorld)
+            {
+                _inkPageRouter.NavigateToHud();
+                return;
+            }
+
+            // 7. 选角/创角场景（没有"游戏"可回）：自管返回键的页面不改派，其余回上一层。
+            if (!_inkPageRouter.CurrentPageOwnsBackKey)
+                _inkPageRouter.Back();
+        }
+
+        /// <summary>
+        /// 自动推进的过场页：加载页与章节转场靠自身 Update 往前走，Esc 不参与（与创角阶段流同理）。
+        /// </summary>
+        private static bool IsSelfAdvancingInkPage(string domId)
+        {
+            return domId == InkPageDomIds.Loading1
+                   || domId == InkPageDomIds.Loading2
+                   || domId == InkPageDomIds.ChapterTransition;
         }
 
         /// <summary>
@@ -3413,11 +3615,15 @@ namespace HundunWorld.Game.UI
             return page;
         }
 
-        /// <summary>给流程页统一注入左下角 ID 水印（参考图「ID: 0126998214」）。</summary>
+        /// <summary>
+        /// 给流程页统一注入左下角 ID 水印（参考图「ID: 0126998214」）。
+        /// 账号 ID 未就绪时占位十个 0，不留空白。
+        /// </summary>
         private static void ApplyCcWatermark(CcStagePage page)
         {
             var network = HundunWorldGame.Instance?.NetworkManager;
-            page.WatermarkText = network == null ? string.Empty : $"ID: {network.UserId:D10}";
+            ulong userId = network?.UserId ?? 0UL;
+            page.WatermarkText = userId > 0UL ? $"ID: {userId:D10}" : "ID: 0000000000";
         }
 
         /// <summary>选角页「创建角色」：重置本次会话，进入创角第一步。</summary>
@@ -3439,19 +3645,36 @@ namespace HundunWorld.Game.UI
         private async void OnCcEnterRequested(Horizon.Game.Message.Network.CharacterInfo info)
         {
             var manager = global::Game.UI.Character.CharacterManager.Instance;
-            if (manager == null || manager.IsProcessing)
+            if (manager == null)
             {
-                // 正在处理别的角色请求：别把这次自测吞掉，等下一轮再试。
+                UIHelper.ShowToast("角色服务尚未就绪，请稍后重试", ToastType.Warning);
+                return;
+            }
+
+            if (manager.IsProcessing)
+            {
+                // 上一条进入请求还在途（按需建连 / 切场景）。这里以前是静默 return，
+                // 玩家连点「进入游戏」看到的全是"没反应"，所以至少要把状态说出来。
                 _selfTestEnterWorldAttempts++;
                 if (_selfTestEnterWorldAttempts <= 8)
-                    AppendSelfTestReceipt($"enter-world busy#{_selfTestEnterWorldAttempts} mgrNull={manager == null}");
+                    AppendSelfTestReceipt($"enter-world busy#{_selfTestEnterWorldAttempts} mgrNull=False");
+                UIHelper.ShowToast("正在进入游戏，请稍候…", ToastType.Info);
                 return;
             }
 
             // 服务端随角色列表下发了外观 blob：先落到本地仓库，进世界后 MetaHumanCharacter 的读档路径才看得到。
             // Ink 流程不走 CharacterStateManager.SelectCharacter，这条采纳必须显式接（否则换设备仍回默认脸）。
-            HundunWorld.Game.Services.MetaHumanAppearanceService.Instance
-                .AdoptFromServer((long)info.CharacterId, info);
+            // 采纳失败不能带走整条进入流程：本方法是 async void，异常只会在上下文里静默终止，
+            // 表现同样是"点了没反应"。
+            try
+            {
+                HundunWorld.Game.Services.MetaHumanAppearanceService.Instance
+                    .AdoptFromServer((long)info.CharacterId, info);
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogWarning($"[MainUIManager] 采纳服务端外观失败（不影响进入游戏）: {ex.Message}");
+            }
 
             if (!manager.SelectCharacter(info))
             {

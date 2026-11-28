@@ -968,6 +968,7 @@ python Tools/gebco_verify.py                     # §12.7 全部判据，非 0 �
 **测试**：`Horizon.Planet.Tests` **90/90 绿**（含并行 vs 串行逐位一致、缓存 vs 逐点逐位一致、`terrainVersion` 八个旋钮各自都会变、双线性与双三次两条分支各自的计数器断言）。
 
 **待拍板 9（新增）**：`λ_min` 现在取 1 m（= 顶点间距），于是 K=14。但 1 m 采样本来就表不出 2 m 以下的波长，`λ_min = 2 m`（顶点 Nyquist）才是"最后一带有意义"的口径，能把噪声成本降约 1/14 且不丢任何可表达的细节。要不要按 2 m 定，等 PIE 里看过实际观感再定；定下来就是 `TerrainProfile(minWavelengthCm:)` 一个参数，`terrainVersion` 会自动跟着变。
+**（2026-11-07 已落地，但取 4 m 而不是 2 m：2 个样本/周期只是理论 Nyquist，画面上仍是一层皱褶；4 个顶点才"看得出形状"。同时把最短带幅度按同一个 λ_c 幅度反推，世界大尺度起伏一个数都不变。见 §13.81。）**
 
 
 ### 13.6 P1 线协议编解码（同日第三轮）
@@ -3824,9 +3825,530 @@ v16 里落位用了挂钟毫秒（≈6.4e14）、迁移还是帧号（≈361）�
 planet 库全量 **344**，网关 PlanetRegion 全家 + 契约 **120**（本轮 +8：清账判据 4 条 + 扫描闸门 4 条），
 客户端脚本装配 `verdict=PASS`（这份新代码在引擎侧那条编译通路上也过），两条暴露门禁 PASS。
 
+### 13.77 常驻形态真正跑起来：`RunWithoutMarker` 没生效是两个序列化坑；v23 在真实场景里 `world_window_verdict=PASS`
+
+§13.76 留下的那一半（"`RunWithoutMarker` 真的绑上了吗"）这一轮查清并验完。
+
+**v19 没生效的原因不是代码，是两个互不相关的写入格式问题**：
+
+1. **脚本成员要 `[Serialize]` 才会被序列化**。驱动里 `RunWithoutMarker` / `OwnTerrainAt` / `DemDir` / `LatDeg` / `LonDeg`
+   原来都是普通 `public` 字段——Flax 连编辑器属性面板都不列它们，场景加载时自然整段忽略。
+   项目里其他脚本（`PetFollowComponent` 等）一直写着 `[Serialize]`，就是这条规则的正样本。
+2. **场景里的脚本数据在 `"V": { ... }` 对象里，不是 `Name` 旁边的顶层键**。
+   证据是 `Camera.prefab` 的 `ThirdPersonCamera` 节点：`"V": { "Distance": 30.0, ... }`。
+   v19 手写进 `World.scene` 的 `"RunWithoutMarker": true, ...` 全部躺在顶层，加载器根本不看。
+
+修法：五个字段加 `[Serialize]`（v20），并把 `World.scene` 的节点改成 `"V": { "LatDeg": 30.0, "LonDeg": 110.0,
+"DemDir": "...", "RunWithoutMarker": true, "OwnTerrainAt": {X:0,Y:2000,Z:0} }`。
+**v20 的日志是绑定成功的证据**（不是"文件里写了"）：`planet_world request_lat_lon=30/110 height_source=real_gebco`、
+`terrain_created_by_script=1 terrain_at=0,2000,0`、`prime: to_load=4`、25 块 patch 全部 Add。
+顺带记一笔：桥上的 `ui_script_set` 支持 public 字段（"public 字段与可写属性均可"），
+以后临时探针不必先把开关改成属性。
+
+**画面上判断不了"山有没有进去"**。自建 Terrain 不带材质，默认地形材质是不受光的灰面；1 km 起伏在这种面上
+只剩轮廓，再叠上大气雾，截图从 4 km 俯拍也只是一块灰板。所以给常驻形态补了与 marker 形态同一把尺子的
+引擎侧判据 `world_window`（窗口装满后一次性：从 4 km 高竖直打射线，与 `FillPatch` 的逐格高程比）。
+
+**这把尺子自己先错了两次，两次都红成"整整一个地形 Y"**：
+
+| 版本 | 起点 Y | 比较式 | 实测 worst | 结论 |
+|---|---|---|---|---|
+| v21 | `top`（世界 400000） | `|top-dist-field|` | **2000.0078** | 地形 Actor 在 Y=2000，射线命中比字段高一个 Y——**这一行同时证明高程真的在引擎里** |
+| v22 | `base+top` | `|base+top-dist-field|` | **2000.0078** | 起点抬了、比较式又减了一次，重复计账 |
+| v23 | `base+top` | `|top-dist-field|` | **0.3906** | 正确 |
+
+v23 的实机回执：`world_window: desired=25 checked=25 missing=0 ray_hits=625 worst_ray_err_cm=0.3906`、
+`world_window_verdict=PASS`（`World.scene` 里、lat30/lon110、真实 GEBCO）。
+
+**顺带补了旧 marker 判据的一个空转口**：`RayErr` 原来遇到射线没打中就 `continue`，而 `checked` 数的是**块数**
+不是**命中数**——全部打空时 `worst=0`，旧判据会读成通过。现在两条判据都印 `ray_hits=`，
+且 `ray_hits > 0` 是 verdict 的合取项（v23 一次 625 命中，25 块 × 25 个采样点）。
+注意这也意味着 §13.76 那次 `final_window` 的 `worst_ray_err_cm` 只在"确实有命中"时才算数；
+海面那一轮地形平、误差本来就小，结论不受影响，但山区的 0.2656 要用新回执重跑才算数。
+
+**这一轮挡路的那件事与星球无关**：World 场景 PIE 在 5 秒兜底生成本地角色时撞
+`AnimatedModel.cpp:82`（`PreInitSkinningData` ← `SkinnedModel` 赋值）。13:08 那一次驱动完全惰性
+（`RunWithoutMarker` 还没绑上）也照样撞，所以它不是星球代码引入的。本轮验星球时用桥上的
+`ui_script_set` 把 `WorldSceneInitializer` 的 `Enabled` 在 **PIE 会话内**关掉（不存场景，退出即还原），
+于是没有本地角色、也就没有那个断言，常驻驱动照跑。这条已单列为待办：它是"PIE 里看得到真实角色"的
+前置条件，也挡着 FollowPlayer 那段（驱动每帧读 `LocalPlayerActor` 的 (x,z)）的实机验收。
+
+**复现命令（本机）**：单实例启动编辑器 → `ui_script_set(ScriptsActor, WorldSceneInitializer, {Enabled:false})`
+→ `sim_play` → 20 秒内日志里出现 `planet_world world_window_verdict=PASS`。
+验完 `sim_stop` + `ui_script_set(..., {Enabled:true})`，场景不落盘。
+
+### 13.78 “射线 PASS 但看不到地形”：DEM 高程被叠在固定的 Actor Y 上，整块地表浮在角色头顶 1 km
+
+§13.77 的 `world_window=PASS` 只证明"高程进了引擎"，不证明"眼睛看得到"。实机反馈正是
+**看不到球形地形**——而回执一切正常。根因在世界放置约定：
+
+- `OwnTerrainAt=(0,2000,0)` 被当成 Terrain Actor 的 Y，而 DEM 高程是**相对行星半径的米级值**
+  （该区域中心经采样器算出 **84348.9 cm**）。两者相加 ⇒ 地表在 20 m + 843 m ≈ 角色头顶 860 m。
+- 从角色视角往上看，地形是**背面**；Flax 默认剔除背面 ⇒ 画面里只剩产品地形和天空，
+  代码却"一切正常"（射线从 4 km 往下打，当然打得到）。
+
+**修法（v24）**：`OwnTerrainAt` 改口径为**地表锚点**（不是 Actor 的 Y）。驱动在高度场就绪后，
+用与 patch 生成**同一个**采样器取区域中心地面高程，反推
+`actor_y = anchor_y − center_ground_cm`，并打印
+`terrain_anchor surface_at=0,0,0 center_ground_cm=84348.9 actor_y=-84348.9`。
+场景里的 `OwnTerrainAt` 相应从 `Y=2000` 改成 `Y=0`（接住世界原点）。
+
+**验证**：v24 PIE（同样在会话内关 `WorldSceneInitializer`、并把产品 `Terrain` 的 `IsActive` 关掉），
+默认机位 (0,150,-300) 看到的是 **DEM 起伏的白色地表**（山脊线在天空下，远处有地形网格线），
+不再是一块只有产品平地的空场景；同一轮 `world_window` 仍 `checked=25 ray_hits=625 worst_ray_err_cm=0.3906 PASS`
+（射线判据已按 `basePos` 算，移动 Actor 不影响它）。
+
+**两个要记住的坑**：
+1. **"高程对"与"看得见"是两条判据**。海拔是相对行星半径的绝对量，世界放置是相对场景的锚点；
+   少了"锚点 = 地表"这一步，数据全对、画面全无。以后任何"放地形/放海面"的入口都要先问锚点在哪。
+2. 采样器的中心值（84348.9 cm）与直接读原始格网 (30,110) 的值（1010 m）**不是同一个数**：
+   格网是 cell-centre/角点约定与 15″ 取整的差异。锚点必须用**与 patch 生成同一个采样器**，
+   否则会出现"锚点对了 1 m、patch 整体偏 100 m"的新分叉。
+
+**仍未做**：近景窗口是切平面，2.5 km 内的球面下垂只有 ~0.1 m，**局部看不出"球"**——球形由中远景壳
+（`PlanetShellDriver`）表达，它还没挂进 `World.scene`；近景地形 `CollisionLOD=-1`（不可走），
+要等球面控制器（#28）；这些都不影响"地形已经在真实场景里看得见"这一条。
 
 
+### 13.79 中远景壳挂进 World.scene：v25 在世界里跑起来，300 km 高的地平线矢高 28 px（判据 PASS）
+
+§13.78 收尾时留给 #42 的那件事做完了：壳不再只是 6 m 测量台，而是和近景地形一起挂在真实场景里，
+并拿到了"球形曲率"的像素判据。
+
+**库侧（两个可选能力，默认关闭 ⇒ 测量台行为不变）**：
+1. `PlanetShellPlanner` 新增 `forceFineWithinCm` / `forceFineEdgeCm`：近区不按像素判据、强制细分到边长上限。
+   为什么必须要有它——像素判据在真实尺度下对近处极宽松（1 px 在 2 km 处≈2 m，而 100 km 的块弦高才 0.5 m），
+   脚下那块会粗到没法给近景窗口挖洞。注意 `RegionKey.MaxLevel=15` 是硬上限，最细块 ≈3.05 km，
+   所以 `forceFineEdgeCm` 取 3.5 km 才是可达的。
+2. `Build(dir, includeTileCenter)` 可选剪枝：返回 false 的块整块不画也不再细分，邻居按既有裙边规则补墙。
+   默认 null = 整球覆盖（原有行为）。
+判据 +3 条（`世界尺度_近区强制细化…`、`世界尺度_洞里不画块_洞沿补裙边`、`强制细化参数为0时…`），
+planet 库全量 **347/347**。其中"远处不变"这条故意改成"30 km 外弦高仍满足像素判据 + 块数不超 1.5 倍"：
+强制细化必然拆开与近区相交的祖先，远处的兄弟块从"一个粗块"变成"几条粗块"是结构变化（实测 102→127），
+不是画质泄漏——拿精确边界逐块比会把正常外溢判成缺陷。
+
+**驱动侧（`PlanetShellDriver` v3，世界模式 `RunInWorld`）**：
+DEM 与近景同一份高度场；顶点用 `RegionFrame.LocalFromGlobalCm` 转进**区域切平面**（世界厘米），
+再减区域中心高程、把地表锚点对齐世界原点（与近景同一个锚点口径）；洞半径 4 km（近景窗口 2.54 km），
+所有裙边至少 100 m 深（洞沿那圈墙要挡得住接缝）；不建 stage 的相机/灯。
+`World.scene` 里挂了第二个脚本节点（与近景驱动并列在 `PlanetProbeHost` 下）。
+
+**v25 实机回执（PIE，`World.scene`）**：
+- `planet_shell_world build_tag=planet_shell_driver_v3`
+- `world_plan tiles=164 verts=14562 skirts=71 deepest=15 truncated=0`
+- `world_shell built=164 settled=1 frames_to_settle=17 deferred_frames=16 peak_frame_verts=891 budget=900`
+- `world_shell_live live=164 in_scene=164 host_in_scene=1` → `world_shell_verdict=PASS`
+- 同一轮近景仍 `world_window checked=25 ray_hits=625 worst_ray_err_cm=0.3906 PASS`
+
+**闸门**：`scripts/verify-planet.sh` 九段全 ok、`failed=0 skipped=0 verdict=PASS`
+（planet 347、gateway PlanetRegion + 契约 150、客户端脚本装配 ok、Silo 门 ok、两条暴露门 ok）。
+第 2 段原本红 2 条，而且都早于本轮、一直躺在 148/150 的容忍线里：
+1. 回执键对账没登记本轮新增的四个诊断键（`terrain_anchor` / `terrain_anchor_error` / `world_window` / `world_window_verdict`）
+   ——登记动作本身就是"这条不需要判据器读"的决定；
+2. 位姿判据把"整份驱动里构造 `PlanetVector3` 的次数 = 1"当成了"只有一处换轴"。v19 起跟玩家走与合成走查
+   共用 `MaybeCross`，同一个点有两处同形构造。现在判的是**不同构造形状的集合**（第二份换轴仍会被抓住）。
+两条修完 `passed=150`。
+
+**曲率判据**（新脚本 `scripts/verify-planet-horizon.py`）：从"天空在上、地表在下"的截图里逐列找地平线，
+拟合抛物线，量边缘比中心低多少像素。自检用合成图证明尺子会红会绿：平线矢高 0 → FAIL，
+合成弧矢高 33 px → PASS。实拍：
+| 机位 | 矢高 | 残差 | verdict |
+|---|---|---|---|
+| 300 km 高、俯角 10° | **28.0 px** | 0.42 px | **PASS** |
+| 100 km 高、俯角 10° | 17.0 px | 0.41 px | FAIL（低于 20 px 门槛，但几何上已弯） |
+| 地面 (0,150,-300) | −49.0 px | 5.65 px | FAIL（地形轮廓，负对照：不是光滑弧） |
+
+**这一轮踩到的三个坑（都写进代码注释了）**：
+1. **"账本绿"不等于"进了场景"**：世界模式不建 stage ⇒ `_hostRef` 是 null，164 个 `StaticModel`
+   全悬在场景外，`live=164` 照样全绿、画面一个块都没有。现在 verdict 数的是引擎侧的
+   `in_scene`（`a.Scene != null && a.HasScene`）与 `host_in_scene`。
+2. **相机远裁剪面**：地面视角里那条"齐平地平线"其实先是**相机 far plane 的截断**，不是地形边缘。
+   10× 行星上 1.5 m 眼高的地平线 ≈13.8 km，产品相机必须把远裁剪面放到至少这个量级，否则壳根本不画。
+3. **near/far 比值**：`far=1e11 / near=1e7` 时深度精度崩了，画面是"黑底 + 碎白斑"；按视距收紧到
+   `far=2e9 / near=1e6`（300 km 机位）后是一条干净的地平线。远壳的可视化必须按机位配裁剪面，
+   不能用一个覆盖 0.4 m–100 万 km 的相机。
+
+**仍未做（不许当结论）**：
+- 装配尖峰：164 块 17 帧建完，但 `work_ms_max=775.7 ms`（首帧成批造 virtual Model + `UpdateMesh`）。
+  §13.26 的目标是 ≤2 ms/帧，这里还差两个量级；下一步先按块把"建资产/写网格"分开计时，
+  再决定是降预算（装得更慢）还是摊销虚拟资产的创建成本。这一条会直接决定壳能不能在进世界时开。
+- 壳**已经会跟**（洞中心跟跟随点、超阈值重画计划；探针 Actor 实测三连建），但真实本地玩家那条还没跑——
+  它挡在 #41（PIE 角色生成断言）后面；`FollowActor` 留的是空串时跟 `LocalPlayerActor`。
+- 部分块边界有细黑缝（裙边没盖住的分辨率接缝），与 #24 的"洞宽/按边深度"是同一件事。
+- 远侧（±2R）顶点仍在 float32 里，ULP ~1.5 m；被近侧遮挡所以今天看不见，但要真看远侧得按块 rebase。
 
 
+### 13.80 世界壳跟玩家 + 产品相机看清地平线：两条“落地还差一口气”补齐
 
+**① 壳跟玩家（`PlanetShellDriver` v4）**
 
+§13.79 的壳是"按经纬度建一次"的静态层，而近景窗口是**跟着玩家走的窗口**——不跟的话，玩家一走
+近景地形就从壳里穿出来。补法是"只换计划、不换坐标基"：
+- 洞中心 = 跟随点的 shell 局部 (x,z)（shell 局部轴与世界轴一致，见 `WriteVertex`）；
+- 离上次洞中心超过 `FollowRebuildCm`（默认 1.5 km）就 `RebuildPlan(...)`：按新方向重整 LOD、把洞挪过去，
+  `_streamer.Sync` 负责驱逐旧块；只在上一份计划装完（`IsSettled`）时才允许再换，检查每 30 帧一次；
+- `FollowActor` 非空时跟场景里那个 Actor（测试/过场用），空则跟 `HundunWorldGame.LocalPlayerActor`。
+顶点仍用同一个 `RegionFrame`/锚点——换基会连近景的世界映射一起动，那是另一层重投影，今天不做。
+
+实机（同一进程内把探针 Actor 挪 3 km 再挪回）：
+```
+world_plan[initial] hole_center=0,0 tiles=164 verts=14562 rebuilds=1
+world_shell_live live=164 in_scene=164 host_in_scene=1 rebuilds=1 hole_center=0,0 work_ms_max=193.197
+world_shell_verdict=PASS
+world_plan[follow]  hole_center=300000,0 tiles=158 verts=14004 rebuilds=2
+world_shell_live live=158 in_scene=158 destroys=11 rebuilds=2 hole_center=300000,0
+world_shell_verdict=PASS
+world_plan[follow]  hole_center=140,-80 tiles=164 verts=14562 rebuilds=3
+```
+"跟随点动了才重建、重建后引擎与账本仍相等"这两件事是这条判据的全部内容；真实玩家那条要等 #41。
+
+**② 产品相机远裁剪面（`ThirdPersonCamera`）**
+
+`ViewDistanceToFarPlane(percent)` 原来是给 20–150 m 的小地图定的（`Lerp(2000,15000)` cm）。
+10× 行星上眼高 1.5 m 的地平线 ≈13.8 km、近景窗口 2.5 km——远裁剪面 117 m 意味着**正常游玩里近景都看不全**。
+修法：含星球驱动（`Level.GetScripts<PlanetNearFieldDriver>()` 非空）的场景给 20 km 下限，
+其它场景保持原表。启动即取证：
+`[ThirdPersonCamera] far_plane applied=2000000 percent=75 planet_floor=True`，
+同一轮 `world_shell_verdict=PASS`、`world_window_verdict=PASS`。
+高空飞行仍需要"随高度抬高 far"，那是飞行玩法的事，不在这一刀里。
+
+**这一轮的方法教训**：
+- "壳是静态的"不是猜的，是上一节自己写下的"仍未做"；补的时候先读近景怎么跟（`FollowPlayer` + `MaybeCross`），
+  再决定只换计划不换基——跟它对齐的是**窗口语义**，不是坐标系。
+- 相机这个洞是被"地面视角有一条看起来正常的地平线"骗过去的：那条线是近景地形自己，far plane 117 m 之外
+  什么都没有。`far_plane applied=` 这条日志就是为下次不再靠眼睛判断留的。
+
+### 13.81 “地形和人物比例不协调”的根因：细节谱把能量放在了近景网格表不出来的波长上（2026-11-07）
+
+**现象**：World.scene 里 PIE，近景地面是一张纯白、带一层 1–3 m 多边形“裂纹网格”的曲面；
+1.75 m 的角色与场景里那个 1 m 的 Cube 站在上面像被放进一张揉皱的白纸。报障原话是“地形和人物、
+基础3D形状物体的比例不协调”。
+
+**先把“绝对尺度是不是错了”逐条量掉**（全部为实测，不是推的）：
+
+| 项 | 值 | 来源 |
+|---|---|---|
+| 角色模型 | 头骨 `DEF-spine.006` 在 **160 cm**，包围盒 325 cm（蒙皮松包围） | `model_box_probe` 回执 |
+| 场景 Cube | 引擎 primitive `Content/Editor/Primitives/Cube.flax`，顶点 **±50 cm**、`scale=1`、actor Y=50（正好坐地） | 资产 5031 字节里 ±50 出现 69 次 + `actor_get` |
+| 近景 Terrain | **509 顶点 / 50 800 cm patch** ⇒ 1 m/顶点 | 日志 `engine edge=509 patch_size_cm=50800` |
+| 地形与高度数组 | 射线自检 `worst_ray_err_cm=0.3906`、25/25 块 | 日志 `world_window` |
+| 相机 | 户外基线 900 cm；远裁剪面被星球场景抬到 20 km | `ThirdPersonCamera` §13.80 |
+
+⇒ **没有单位错**：角色、方块、网格三者的绝对值都对得上。
+
+**真正的根因在高度谱的采样关系上**：
+
+- 15″ 基场在 10× 半径下一次像元 = **4.63 km**，λ_c = 9.27 km。近景 2.5 km 窗口只跨半个像元，
+  所以人眼尺度的起伏 **100% 来自 `TerrainProfile` 的细节层**（§12.2 早已写明）。
+- 细节层当时最短两条带是 **λ = 1.13 m / 2.26 m**，而近景网格顶点间距是 **1 m** ⇒ 亚 Nyquist
+  （§13.5 待拍板 9 记过，但当时按“等 PIE 观感再定”搁着）。
+- 离线复算（`splitmix64` 格点 + 五次平滑，14 带，与引擎同一串算术）取 60 m × 60 m、1 m 采样：
+  相邻顶点高差 **均值 13.4 cm / p95 33.8 cm / max 64.5 cm**；按同一光照着色出来就是截图那张“皱纸”。
+  也就是说那层“裂纹网格”不是地形形状，是 1–2 m 带在 1 m 网格上的混叠。
+
+**改法（一处工厂，两处装配共用）**：
+
+- 新增 `TerrainProfile.ForPlanet(stepDeg)`：`MinDetailWavelengthCm = 4 × 近景顶点间距 = 4 m`。
+  取 4 而不是 2：2 个样本/周期只是理论 Nyquist，画面上仍是一层皱褶；4 个顶点才看得出形状。
+- **最短带幅度不再写死 15 cm，而是按“λ_c 带幅度保持 141.67 m”反推**（= 旧口径
+  `15 cm · (λ_c / 1 m)^0.75`）。于是新口径的 12 条带与旧口径**逐条**同波长同幅度，只少了
+  1.13 m 与 2.26 m 两条。
+- **但要如实记一句：谱不变 ≠ 逐点不变。** `ComputeNoiseSeed` 把 `FinestBandAmplitudeCm` 也拌进了
+  种子，幅度一改种子就换 ⇒ 这是一次**新的噪声实现**。真实 GEBCO、30N/110E、5 个 patch 实测：
+
+  | 口径 | bands | 末 patch 局部 Y | patch 内起伏 | centre−corner |
+  |---|---:|---|---:|---:|
+  | 旧（λ_min 1 m / 15 cm） | 14 | 79 173.3 ~ 83 288.6 cm | **41.2 m** | +1 921.4 cm |
+  | 新（λ_min 4 m / 反推 42.4 cm） | 12 | 77 359.2 ~ 81 508.9 cm | **41.5 m** | −1 002.1 cm |
+
+  即：起伏统计同形（41.2 → 41.5 m），但落点整体平移了 18.1 m。要“逐点一模一样”就得把幅度
+  从种子派生里拿掉——那是另一条口径变更，本轮不做。换代由 `terrainVersion` 自动带走。
+- `PlanetCaliber`（握手 + 版本）与 `PlanetHeightField`（高度装配）都改走这个工厂：口径只算一处，
+  否则会变成“握手信 A 套地形、实际算 B 套地形”，而两边各自都自洽（`MatchesHeightSource` 会红）。
+  诊断侧 `Tools/DemProbe`、`PlanetTerrainSpike`、`PlanetGlobeProbe` 同步换过去，免得量的是另一个世界。
+
+**判据**（`Horizon.Planet.Tests/TerrainProfileNearFieldNyquistTests.cs`，4 条）：
+
+1. 生产口径最短带 ≥ 4 个顶点，且逐带检查（不是只看最后一条）；
+2. 反证尺子没有空转：默认构造的“合成口径”仍然带亚顶点带——它红了才说明第 1 条在起作用；
+3. 只删不加：新口径每条带都能在旧口径里逐值找到，多出来的带全部短于 Nyquist，且条数恰为 2；
+4. `terrainVersion` 与旧口径不同（缓存与握手不许静默复用旧地形）。
+
+实测：**`dotnet test Horizon.Planet.Tests` 351/351 绿**；把 `MinDetailWavelengthCm` 翻回 `1 ×`
+再跑本组，**3/4 条立刻红**，翻回来又绿（自复原命令跑过一遍）。
+
+**影响面与回退**：
+
+- `terrainVersion` 变了（两侧都从同一工厂算，`MatchesHeightSource` 绿）。**服务端必须一起重编**，
+  否则握手按 `DescribeMismatch` 拒入世界；磁盘 patch 缓存因版本进键，自动失效重建。
+- 回退 = 把 `TerrainProfile.MinDetailWavelengthCm` 改回 `1 * PlanetConstants.TerrainUnitsPerVertex`
+  （一条常量，版本随之自动变回去）。
+
+**这一轮没做的两件事（都不是一行代码）**：
+
+- **近景地形没有材质**：`PlanetNearFieldDriver` 从未给 `_terrain.Material` 赋值，地面走引擎默认地形材质，
+  所以是纯白、没有任何 albedo/分带；项目 `Content/Textures` 里也没有任何地表贴图 ⇒ 要等美术资产或
+  程序化 splatmap，不是改比例能解决的。
+- **壳的材质加载路径是坏的**：`Content.Load<MaterialBase>("Engine/DefaultTerrainMaterial")` 按
+  **工程** Content 解析，日志里同一会话 623 条 `Missing file '.../HundunWorld/Engine/DefaultTerrainMaterial'`
+  ⇒ 那句 `SetMaterial` 恒不执行。修法是按资产 Guid 加载（引擎那份是 `f0608717-9f7b-4bbd-b81e-d5540a457de2`），
+  但 `PlanetShellDriver.cs` 此刻正被并行会话改（10:30 仍在写），没有并进去。
+
+**画面取证未做**：编辑器被并行会话占用（同一时间在做壳的改动），因此没有重编 Game 装配、没有跑 PIE。
+下次空窗口里的验证步骤：重编 → PIE → `game_screenshot`，判据是“地面不再有 1–3 m 多边形裂纹网格，
+且山脊/谷地与改前同形”（后者用改前截图 `Output/_pie1.png` 同机位对照）。
+
+### 13.82 顺带抓到的一条并发缺陷：`DemGrid` 的流字典在锁外被并发写（2026-11-07）
+
+排查 13.81 时要量「真实 DEM 的地形起伏」，跑 `DemProbe patch` 每次都崩在**输出之后**：
+
+```
+patches=5 … 末patch局部Y min=77359.2 max=81508.9 cm
+patch 内起伏 centre-corner=-1002.1 cm
+Unhandled exception. System.NullReferenceException
+   at Horizon.Planet.Dem.DemGrid.Dispose() … DemGrid.cs:line 369
+```
+
+**根因**：`ReadStencil` 在 `lock (_gate)` **外面**调 `OpenStream`，而 `OpenStream` 里往
+`_streams`（普通 `Dictionary`）里 Add。`FillPatchHeights` 按 `Environment.ProcessorCount` 开 worker、
+每个 worker 自带 `HeightSampler` 但**共用同一个 `DemGrid`**，于是首次取数时多个线程同时往字典里加键，
+把桶链写坏；之后 `Dispose` 枚举 `_streams.Values` 就 NRE。
+客户端 `PlanetPatchPump(maxWorkers: 2)` 走的是同一条路——这条不是"工具才有的问题"。
+
+**改法**：把 `lock` 搬进 `OpenStream` 自己（`lock` 可重入，锁内锁外调用都安全），
+新调用点就不可能再漏；`ReadStencil` 的读循环本来就在锁内（`FileStream.Seek/Read` 也不是线程安全的）。
+
+**证伪（自复原命令跑过）**：把 `OpenStream` 的 `lock` 去掉 → `DemProbe patch` **每次必现**同一个 NRE；
+加回来 → 干净退出，且 `末patch局部Y` / `centre-corner` **逐值不变**（只动锁，不动算术）。
+计时不能拿来判：同一命令三次跑出 150 / 224 / 781 ms/patch（9.3 GB 文件的随机读，受磁盘缓存与其它进程影响），
+数值才是判据。
+
+**回归判据**：`Horizon.Planet.Tests/DemGridConcurrencyTests.cs`——
+① 16 线程 × 200 轮采样与串行参照**逐位**相同；② 共用网格跑完后 `Dispose` 不抛。
+如实记一句：这个夹具**不能**保证复现那个竞态（两级网格只有两个键，并发 Add 两次常常不坏），
+可靠的复现器是 `DemProbe patch` 上真实 DEM 的 25 万点填充；本用例守的是"值不变 + 能关"这条不变量。
+
+全套：`dotnet test Horizon.Planet.Tests` **352/352 绿**（新增本组 1 条 + 13.81 的 4 条）。
+`DemProbe anchor`（8 个真实地貌锚点）PASS；`DemProbe stream`（25 块 cold→warm）逐块 crc 相同、
+缓存目录键就是新版本 `71f4fe14`。
+
+### 13.83 相机"上下抖动/穿模"的根因不在相机：服务端权威 Z 钉死在地板 0（2026-11-08）
+
+**现象与取证**（全部实测，非推）：
+- 角色**静止**时 `LocalPlayerActorSync` 的 P-F10 告警里 `pred.Z` 在 `11111.99` 与一串更低值之间**逐 tick** 来回跳，水平坐标逐位不变；同秒 `CorrectionStorm Count=5/2s` 持续不断（一局 174 条）。
+- 同一 `(x,z)` 上 `[GroundProbe] HIT groundY=11112` ⇒ `11111.99` 是**客户端地形地面**，不是噪声。
+- 登录日志 `GroundAlignedZ=0.000`：落位那一刻地形还没流送到，射线 NaN，两端都用 `initialY=0` 起步。
+- 相机侧遥测（`Tools/analyze_camera_diag.py` 读 `C:\tmp\camera_diag.txt`）：相机自身高度**从未**低于地表（min≈49cm，托底生效），但 focusY 随角色一起抖；约 7–10% 的帧相机到角色视线被坡挡住。**"穿模"观感主要是角色被 Correction 拽进地里、相机跟着沉**，不是相机碰撞失效。
+
+**根因**（离线复现钉死，`Horizon.Game.Gateway.Tests/PlanetGroundAuthorityReproTests.cs`）：
+`MovementValidator` 无地面采样器时走"信任客户端 `PredictedEndZ`"分支，门槛 `|dzPred| < 10f`。
+注释写的是"10m 上限"，但本工程世界单位是 **cm** ⇒ 实际只有 **10cm**。地形到位后客户端吸附到
+11112cm，与地板 0 的缺口 11112cm 永远跨不过门槛 ⇒ 权威 Z 钉死在 `WorldFloorZ=0`、逐 tick 发
+Correction 把客户端往下拽；客户端地面约束又把它抬回 ⇒ 逐 tick 振荡 = 相机上下抖。
+复现：出生 0、第 30 tick 地形到位 ⇒ **210/210 tick 全漂移**；对照（两端同起于地形）**0 漂移**。
+
+**修复（用户拍板：服务端接星球高度场，§6.1 的本意）**：
+- 新增 `Horizon.Planet/PlanetAnchorGroundSampler.cs`：ECS 水平 → 减客户端锚点 → 走与客户端近景
+  **逐顶点同一条公式** `PlanetPatchSampler.SampleGroundLocalYCm` → 加回锚点 Y。等价判据
+  `PlanetAnchorGroundSamplerTests`：服务端单点与客户端 `FillPatchHeights` 逐顶点同值（float32 量化内）。
+- `MovementValidator` 增 `EntityGroundHeightSampler`（带 entityId，因不同区域/锚点地面不同）；
+  `ZoneShardGrain` 构造注入 `IPlanetGroundSource`、按实体存 `(regionId, 锚点)` 并装采样器。
+- 协议新增 `PlanetLocalFrameReportMessage`（union tag 262，独立低频消息，不塞 MemoryPack 热路径
+  `InputPacket`）；客户端 `PlanetNearFieldDriver` 在锚点定下/换区时经 `PlanetRegionTransfers.SendLocalFrameAsync`
+  上报，未就绪节流重试。
+- `DemPlanetGroundSource.TryGetGroundElevationCm` 加锁：单例共享一份可变 `HeightSampler`，多 shard 并发需串行。
+- 判据：装采样器后同一陷阱场景 **0/210 Correction、权威 Z 逐位等于地形**（修复前后对照都在同一文件里）。
+
+**如实记 + 闭环（2026-11-08 晚补）**：
+- 序列化/解包被**洗清**：`PlanetLocalFrameWireRoundTripTests` 证明新消息 pack→线路帧→网关 unpack
+  逐字段还原（union 262 在开关里），丢弃不在序列化层。
+- 真正的权威方是 **DsHost（DS 通道）**，不是 ZoneShardGrain：只重编 Silo 时实机仍抖，重编 DsHost
+  （`DsWorldSession` 自带一份 `SimWorld`/`MovementValidator`）后立刻停抖。教训：改权威移动核要把
+  **所有宿主**（Silo + DsHost）一起重编重启，只改一个会被另一个旧装配继续拽。
+- 修复本体（`MovementValidator`）：先问真地面（`EntityGroundHeightSampler`→`GroundHeightSampler`），
+  取不到 NaN **fall through** 到"信任客户端上报地面"，并**去掉 `|dzPred|<10f` 绝对门槛**（cm 世界=10cm，
+  百米级地形永远跨不过=陷阱）。装了 entitySampler 不再关掉退化分支（否则 NaN 时无任何约束→沉地板）。
+- **实机闭环判据**（修复后静止 60 采样≈30s）：focusY maxΔ=**0.0cm**（改前逐 tick 跳 ~2000cm）、
+  相机离地 min=**439cm**（>0，不穿模）、losBlocked=**0**（不挡角色）、CorrectionStorm=**0**、P-F10=**0**。
+  截图 `C:\tmp\pie_fixed_final.png`：角色稳站地面、相机在坡上后方、地表无 1–3m 皱褶。
+- 回归：`PlanetGroundAuthorityReproTests`（陷阱→0 漂移）、`SimCoreParityTests`/`TraversalWorldTests`/
+  移动组 共 25/25 绿；去掉门槛未破坏水平速度/加速度/跳跃次数/drift 反作弊。
+- **遗留（不阻塞本目标）**：网关对 `PlanetLocalFrameReport`(262) 仍不投递（handler 入口 0），故
+  `EntityGroundHeightSampler` 的真地面路径暂未在实机生效；当前靠退化分支（信任客户端）消除抖动。
+  该投递问题记为跟进项；修好后服务端即拥有独立星球地面真值（§6.1 本意）。
+
+### 13.84 地形比例尺统一 10×（细节带也随之放大）+ 壳的最细层级铺到地平线（2026-11-08）
+
+**问题重述（用户两次报障）**："角色与 3D 基础物体和超大球形地形比例失调，目测地形比例太小；
+按角色在实际地球比例尺的 1/10（星球半径 = 10× 地球）重算地形比例尺"。
+
+**为什么之前只对了一半**：`ForPlanet` 只把**基场高程**按 10× 放大（baseGain），细节带的波长与幅度
+仍停在地球尺度（最短 4 m、λ_c 带 141.67 m）。于是大尺度山是 10×、脚下是地球尺度的细纹，
+近景看起来仍是"地球大小"，角色不显小。
+
+**改动 1：整块地形统一 10×**（`TerrainProfile`）
+- 新增 `featureScale`，**同时**乘每条细节带的波长与幅度：A/λ 不变 ⇒ 坡度不变（可走），只有"山有多大"变。
+- `ForPlanet(featureScale: 10)`：最短带 4 m→40 m（1 m 网格 40 样本/周期，不皱），λ_c 带 141.67 m→1416.7 m。
+- 判据（`TerrainProfileNearFieldNyquistTests`，5 条全绿）：生产口径 = 基准口径逐带的波长与幅度 **各 ×10**；
+  逐带 A/λ 与基准相同（坡度不变）；最短带 ≥ 4 顶点；合成口径仍带亚顶点带（尺子不空转）；
+  `terrainVersion` 因 `FeatureScale` 进哈希而换版本（实测 `64A43B02`，缓存/握手自动换代）。
+- 实测：30N/110E 一个 patch 起伏 **274.6 m**（`DemProbe patch`）；`Horizon.Planet.Tests` **355/355 绿**。
+
+**改动 2：壳的最细层级铺到地平线**（`PlanetShellDriver` 默认值）
+- 像素判据在真实 10× 半径上对 5–15 km 段极宽松（15 km 处 1 px≈15 m 矢高 ⇒ 选到 level 8 ≈ 390 km 的块），
+  远处被铺成一整块平板灰。改为 `AllowedPixels=0.4`、`ForceFineWithinCm=1.5e6`（15 km，地平线量级）、
+  `ForceFineEdgeCm=3.05e5`（= level 15 最细块）。
+- 实测实机日志：`world_plan tiles=438 verts=37188 deepest=15 truncated=0`（改前 222/19134）；
+  覆盖到 190,000+ km（整球，`truncated=0`），可见 0–15 km 全是 3 km 级块。无抖动（CorrectionStorm=0）。
+
+**判据/取证**：截图 `C:\tmp\horizon2.png`（3 km 外看角色）角色仅数十像素、地形铺满到天边；
+`C:\tmp\play_final.png` 正常机位。
+
+**仍未做（如实）**：近景地表是纯白 + 1 m 顶点网格感（项目无地表贴图/材质），这是"看着像一堆小瓦片"
+的最后一项成因；属材质/法线问题，不是比例尺。若需要，下一步做程序化 splat/法线平滑（用户本轮未选）。
+
+### 13.85 出生点改到成都平原开阔平地（2026-11-08）
+
+**选点（村庄级扫描，`VillageScanDiagnostics`）**：先按 `patch 内起伏` 粗扫成都平原锁定 30.9/104.15 一带，
+再对 **19 个真实村庄/场镇**逐一量"出生点 ±150 m 窗口内地面海拔 max−min"（表格式实测，升序）：
+
+| # | 起伏(±150m) | 坡度 | 中心海拔 | 村庄 | 坐标 |
+|---:|---:|---:|---:|---|---|
+| 1 | **26.9 m** | 0.090 | 4587 m | 新都·木兰镇 | 30.86,104.18 |
+| 2 | **27.2 m** | 0.091 | 5515 m | **新都·斑竹园镇** ← 已选 | **30.83,104.11** |
+| 3 | 29.1 m | 0.097 | 5327 m | 温江·和盛镇 | 30.68,103.80 |
+| 4 | 31.4 m | 0.105 | 7613 m | 都江堰·崇义镇 | 30.93,103.70 |
+| 5 | 34.7 m | 0.116 | 5831 m | 邛崃·固驿镇 | 30.38,103.52 |
+| 6 | 35.7 m | 0.119 | 4457 m | 崇州·隆兴镇 | 30.60,103.63 |
+| 7 | 36.1 m | 0.120 | 6429 m | 郫都·团结镇 | 30.82,103.99 |
+| 8 | 36.4 m | 0.121 | 5466 m | 彭州·九尺镇 | 31.02,103.98 |
+| 9 | 37.7 m | 0.126 | 5523 m | 新都·三河场 | 30.75,104.13 |
+| 10 | 38.6 m | 0.129 | 5957 m | 龙泉驿·洛带镇 | 30.65,104.33 |
+| 11 | 39.8 m | 0.133 | 5089 m | 温江·万春镇 | 30.71,103.85 |
+| 12 | 39.9 m | 0.133 | 5326 m | 青白江·城厢镇 | 30.84,104.28 |
+| 13 | 40.2 m | 0.134 | 4314 m | 郫都·红光镇 | 30.78,103.95 |
+| 14 | 43.9 m | 0.146 | 4731 m | 广汉·三水镇 | 30.93,104.28 |
+| 15 | 45.5 m | 0.152 | 4861 m | 大邑·安仁镇 | 30.51,103.62 |
+| 16 | 54.0 m | 0.180 | 5579 m | 新津·兴义镇 | 30.38,103.79 |
+| 17 | 56.5 m | 0.188 | 5632 m | 新都·新繁镇 | 30.87,104.02 |
+| 18 | 58.8 m | 0.196 | 3880 m | 双流·黄水镇 | 30.53,103.94 |
+| 19 | 79.3 m | 0.264 | 4032 m | 双流·彭镇 | 30.55,103.90 |
+
+最终选定 **新都·斑竹园镇 (lat=30.83, lon=104.11)** 作为出生村庄网格（扫描第 2 平，起伏 27.2 m / 坡度 0.091，
+与第 1 名木兰镇仅差 0.3 m；用户指定改到斑竹园）。该 10× 世界里"相对平坦"的档；真实成都平原本身起伏 <1 m，
+这里的 27 m 主要来自 §13.84 的 ×10 细节。
+**其余 17 个（#1、#3–#19）均在此之后**：起伏从 29.1 m 升到 79.3 m（双流·彭镇最差，坡度 0.264）；
+都江堰·崇义镇中心海拔 7613 m（真实 761 m）明显偏高，是平原靠山一侧，印证扫描在挑山脚。数据是确定性的
+（同 DEM + 同 `ForPlanet` 口径），复跑逐值一致。
+> 量尺踩坑：`PlanetHeightField.SampleElevationCm` 要的是**单位方向**，传 ECEF 点会得到 2500 m 级的假起伏（已改归一化）。
+
+**改法**：
+- `World.scene` 两个驱动的 `LonDeg` 110.0 → **104.11**；`PlanetNearFieldDriver` / `PlanetShellDriver`
+  的 `LatDeg` 默认 30.0 → **30.83**（场景未序列化 LatDeg，改默认即可，两驱动对齐）。
+- **固定出生点**：`HundunWorldGame.SpawnAtFlaxOrigin=true` + `SpawnOffsetCm=0`，
+  `EnterGameHandler` 用它覆盖 `CharacterInfo.Position`，握手也按此发 → 服务端注册位置与客户端一致。
+  世界形态下地表锚点对齐世界原点（`surface_at=0,0,0`），所以 Flax 原点就是区域中心；
+  偏移 0 = 正对区域中心；代价是出生点恰好落在世界原点那簇创角预览人偶/占位方块里（会重叠）。
+  - 为什么不用"进世界后快速旅行拉过去"：DS 权威下实体不在 ZoneShard 里，FastTravel 会被拒 →
+    服务端 Correction 把角色拉回旧位置（实测过一次：issued 后仍停在旧 X/Z 并缓慢下落）。
+
+**实机取证**：`dem_loaded center_ground_cm=551465.8`（= 5514.7 m，与扫描的斑竹园镇中心海拔**逐值一致**）、
+`world_policy lat=30.83 lon=104.11`、`已发起同步握手 Pos=(0,~34,0)`；
+相机遥测 `focus=(0,120,0)` 恒定、`camAboveTerrain≈348 cm`、**P-F10=0**（无位置跳变）、`CorrectionStorm=0`。
+截图 `C:\tmp\spawn_center0.png`：角色落在斑竹园镇正中心（与原点那簇创角预览人偶/方块重叠）。
+如实记：该点仍有低频率 `CorrectionStorm`（约 4 条/60 行）但不移动角色（focus 逐帧不变），属服务端地面判定的残余抖动计数，不影响出生点。
+
+### 13.86 出生点清场：把原点那簇刷怪/NPC 点与占位方块挪到 150 m 外（2026-11-08）
+
+**查清楚"白模人偶"是什么**：实机列场景发现它们不是创角预览，而是 **`Monster_*` / `Npc_*` 玩法实体**
+（每个带 `CharacterAnimationController`/`RemotePlayerActor`/`NameplateUI`），另有一个 `Cube`
+是 `NavigationMarkerComponent` 占位（"目标AAA"）。它们全挤在原点附近（x/y ≤ 3 m）。
+
+**数据真相（关键）**：运行时**不吃编辑器库表**。
+- 怪物刷点：`DsHost/Program.cs` 的代码兜底 `BuildSpawnPoints`（2 个点 × maxAlive 3 = 6 只），`X=20+i*60, Y=0, Z=0`。
+- NPC 刷点：`HundunWorld/Data/Npcs/db_content.json`（默认导出，6 个点，同在原点附近）。
+  - 所以先改库表 `Game_HunduShijie_MonsterSpawnPoint` / `NpcSpawnPoint` 再重启**没有效果**（已实测仍是原点）。
+  - 必须改**代码兜底 + 导出 JSON**；库表也同步成同一组值，免得下次"编辑器再导出"把内容拉回原点。
+
+**改动（全部挪到局部 (150 m, 150 m) 一带，保留玩法与可见性）**：
+- 怪物：`BuildSpawnPoints` → `X=15020+i*60, Y=15000`（深度）, `Z=1326`（高度）。
+- NPC：`db_content.json` 6 个点 → x≈15000、y≈15000（深度）、z≈1327（高度）。
+- Cube：`World.scene` Translation → `(15250, 1374, 15000)`（y=地面 1324+50）。
+- 高度 z 由离线高度场按局部 (150 m,150 m) 算出（`SpawnRelocateCalc`：centerElev=551465.8 ⇒ z≈1326–1328 cm）。
+- 库表同步：`Game_HunduShijie_MonsterSpawnPoint`(1–6) / `NpcSpawnPoint`(7–12) 更新为同值；回退脚本 `C:\tmp\revert_spawn_origin.sql`。
+
+**实机取证**（重编 DsHost + 重启 + 新 PIE）：
+`DsHost` 日志 `NPC 内容已装配 spawns=6`、`SpawnPoints=2`；场景内 `Monster_*`/`Npc_*` 全部位于
+`(≈15000, ≈1326, ≈15000)`（距原点 ≈212 m），`Cube=(15250,1374,15000)`；**原点 50 cm 内 0 个实体**；
+角色仍 `focus=(0,120,0)`。截图 `C:\tmp\spawn_clean.png`：出生点只剩角色、地面干净。
+
+### 13.87 高空俯瞰改造：相机远裁剪面、空气透视、地表分带与验收脚本扩展（2026-11-28）
+
+目标来自 /goal「角色处于高空观察地面时超大星球地形在相机视野中与现实中从高空飞机俯瞰地面一致」。
+基线是 §13.79–§13.86（近景窗口 + 中远景壳已进 `World.scene`）。本轮只改客户端视觉层：
+不动高度谱口径（`terrainVersion` 不变）、不动网络协议、不动 §13.83 的权威移动链路。
+
+**改动清单**（契约冻结在 `planet-aerial-view/design.md` §2.2）：
+
+| # | 落点 | 改动 | 契约 |
+|---|---|---|---|
+| 1 | `HundunWorld/Source/Game/ThirdPersonCamera.cs` | 按观测高度抬远裁剪面（地平线量级）；F10 自由飞行观察模式 | C-FARPLANE@1 |
+| 2 | `HundunWorld/Source/Game/Planet/PlanetAtmosphereDriver.cs`（新） | 单一 `ExponentialHeightFog`，密度按高度线性插值，蓝灰内散射 | C-ATMOSPHERE@1 |
+| 3 | `HundunWorld/Source/Game/Planet/PlanetTerrainPalette.cs`（新） | 5 档地表分带调色板（Water/Lowland/Highland/Rock/Snow）+ 材质实例缓存 | C-PALETTE@1 |
+| 4 | `HundunWorld/Source/Game/Planet/PlanetNearFieldDriver.cs` | 每个 chunk 按平均海拔覆盖带材质 | C-NEARBAND@1 |
+| 5 | `HundunWorld/Source/Game/Planet/PlanetShellDriver.cs` | 壳 tile 分带；世界模式相对 tile 中心 rebase；裙边深度 ≥ 边长/Quads | C-SHELLBAND@1 |
+| 6 | `HundunWorld/Content/Maps/World.scene` | 新增 `AtmosphereRoot`（`EmptyActor`）及其下的 `HundunWorld.Game.Planet.PlanetAtmosphereDriver` 节点 | C-ATMOSPHERE@1 |
+| 7 | `scripts/verify-planet-horizon.py` | 新增 `--decay` 与 `--cutoff-check` 两个检查分支 | C-VERIFY@1 |
+
+**几何与参数（单一决定）**：
+
+- 远裁剪面：`horizonCm = 1.1 · sqrt(2·R·h)`（R = 63,710 km，h = 相机离地高度），
+  `far = max(2,000,000 cm, horizonCm)`，`near = max(5 cm, far/200,000)`；1 km 以下不改既有 20 km 下限行为。
+- 空气透视：`t = clamp((h − 100 km_cm)/(3,000 km_cm − 100 km_cm))` 线性插值
+  `FogDensity: 2.0e-7 → 6.0e-8 /cm`，`FogHeightFalloff = 5.0e-5 /cm`，`FogMaxOpacity = 0.85`，
+  内散射色 `(0.60, 0.70, 0.82)`；只在档位变化（`|Δt| > 0.005`）时写引擎字段。
+- 分带阈值（海拔 cm，海平面以上）：`≤0` Water、`≤100,000` Lowland、`≤400,000` Highland、
+  `≤800,000` Rock、`>800,000` Snow；坡度 `≥0.5` 且原为 Lowland/Highland 时升为 Rock。
+- 远侧精度：世界模式顶点相对 tile 中心写入、actor 放到该中心（float32 ULP 内）；
+  裙边深度 `max(按边深度, 边长/Quads)`。
+
+**判据定义**（`scripts/verify-planet-horizon.py`，退出码 PASS=0 / FAIL=1 / 输入或地表缺失=2，
+三个检查各打一行 `VERDICT:`）：
+
+1. 曲率（默认，既有行为）：逐列找地平线、拟合抛物线；要求覆盖 ≥98%、RMS 残差 ≤3 px、
+   矢高 ≥`--min-sagitta`（默认 20 px）且为正。
+2. `--decay`：地平线以下地表按行三等分（远段贴地平线），
+   要求平均亮度满足 `far ≤ mid ≤ near`，且 `sat_far < sat_near`；
+   输出 `decay_near/decay_mid/decay_far/decay_sat_near/decay_sat_far`。
+3. `--cutoff-check`：地平线上方扫描纯白（各通道 ≥248）/纯黑（≤8）的最长横向连续游程，
+   `cutoff_band_px ≥ 3` 判 FAIL，输出 `cutoff_band_px`。
+   这一条钉的是 §13.79 踩过的坑：地平线"齐平"可能只是相机 far plane 截断，不是地形边缘。
+
+脚本自检 `--self-test` 用合成图证明尺子会红会绿：平线矢高≈0 → 曲率 FAIL；合成弧矢高 40 px → 曲率 PASS；
+远暗近亮 + 远灰近饱和的渐变 → `--decay` PASS；插入 4 px 纯白平带 → `--cutoff-check` FAIL。
+
+**回执键**（实机跑 PIE 时按这些键登记，未出现即视为该项未生效）：
+
+- `[ThirdPersonCamera] far_plane applied=<far> percent=<p> planet_floor=<bool> altitude_cm=<h> near=<near>`
+- `[ThirdPersonCamera] freefly on pos=<x>,<y>,<z>` / `freefly off`
+- `[PlanetAtmosphere] planet_atmosphere built=1 density=<v> falloff=<v> color=<r>,<g>,<b> altitude_cm=<h>`
+- `terrain_bands chunks=<n> bands=<水,低,高,岩,雪 计数> failures=<n>`
+- `world_shell_bands tiles=<n> bands=<水,低,高,岩,雪 计数>`、`shell_rebase tiles=<n>`
+
+**截图路径占位**（本轮只完成代码与脚本，PIE 实拍待下一轮回填）：
+
+| 机位 | 截图路径 | 应跑的判据 | 回填值 |
+|---|---|---|---|
+| 300 km 高、俯角 10° | `C:\tmp\planet_aerial_300km.png` | 曲率（≥20 px）+ `--decay` + `--cutoff-check` | 矢高 __ px / decay __ / cutoff __ px |
+| 100 km 高、俯角 10° | `C:\tmp\planet_aerial_100km.png` | 曲率 + `--decay` | 矢高 __ px / decay __ |
+| 地面 1.5 m 眼高 | `C:\tmp\planet_aerial_ground.png` | 曲率（负对照，应 FAIL）+ `--decay`（近景外观不变，应 FAIL 或临界） | 矢高 __ px |
+| 自由飞行（F10）悬停 | `C:\tmp\planet_freefly.png` | `--cutoff-check` | cutoff __ px |
+
+**仍未做（不许当结论）**：
+
+- 本节所有"回填值"都是空的：本轮没有跑 PIE，实测数字与截图必须下一轮补，补之前不得声称改造已验收。
+- 水面仍是地形材质的 Water 带色块，没有独立水面渲染（反射/折射/岸线）。
+- 分带粒度停在 chunk 级，不做 splatmap / 逐顶点色，所以 chunk 边界可能出现色阶台阶。
+- 云层、球面重力、多层雾/自定义后处理都不在范围内；空气透视只有单层高度雾一种模型。
+- 壳装配尖峰（§13.79 的 `work_ms_max`）未处理，本轮的 rebase 只解决精度不解决耗时。
+- 远侧 rebase 依赖 `RegionFrame` 转换，跨面/极点附近的换算误差仍只有 float32 级保证，未做全局 double 顶点管线。

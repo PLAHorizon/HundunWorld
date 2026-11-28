@@ -92,7 +92,10 @@ public class PlanetHeightFieldTests : IDisposable
         var dir = Unit(0.3, -0.55, 0.78);
         Assert.True(field.TryGetGroundElevationCm(dir * Radius, out double onSurface));
         Assert.True(field.TryGetGroundElevationCm(dir * (Radius + 500_000), out double above));
-        Assert.Equal(onSurface, above);
+        // 两个半径下的方向归一化差 1 ULP，基场高程按 PlanetRadiusToEarthRadiusRatio（10×）放大后
+        // 这层噪声也被放大，但仍在 0.01 cm 内；判据要的是"海拔只由方向决定"，不是逐位相同。
+        Assert.True(System.Math.Abs(onSurface - above) < 0.01,
+                    $"同方向不同半径的海拔差 {onSurface - above:E3} cm 超过 0.01 cm");
     }
 
     [Fact]

@@ -10,8 +10,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
 {
     /// <summary>
     /// 活动页面（dom-id: nav-activities）。
-    /// 逐条落地设计稿 hundun-yy-ui/pages/menu-activities.html：
-    /// 左侧导航栏（240px，Logo / 七个导航项 / 版本页脚）→ 顶部信息栏（60px）→
+    /// 逐条落地设计稿 hundun-yy-ui/pages/menu-activities.html（全局左侧导航已迁至功能总览页）：
+    /// 顶部信息栏（60px）→
     /// 精选活动横幅 → 内容分栏（左栏活动列表：标签栏 + 六个活动条目；右栏活动详情面板）。
     /// 颜色与字体一律取自 <see cref="InkWashTheme"/> 设计 Token（无硬编码色值），
     /// 导航出口经 <see cref="NavigationRequested"/> 交由 <see cref="InkPageRouter"/> 统一处理。
@@ -21,9 +21,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         // ==================================================================
         // 布局常量（对应设计稿参考分辨率）
         // ==================================================================
-
-        /// <summary>左侧导航宽度（设计 240px）</summary>
-        private const float SidebarWidth = 240f;
 
         /// <summary>顶部信息栏高度（设计 60px）</summary>
         private const float TopBarHeight = 60f;
@@ -52,11 +49,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         /// <summary>左栏（活动列表）占内容宽度比例（设计 flex: 0 0 60%）</summary>
         private const float ListColumnRatio = 0.60f;
 
-        /// <summary>左侧导航项高度（设计 padding 16px 32px + 20px 图标）</summary>
-
-        /// <summary>导航项左侧激活竖线宽度（设计 border-left: 3px）</summary>
-        private const float NavActiveBarWidth = 3f;
-
         /// <summary>详情面板内边距（设计 .detail-panel-content padding --ink-space-5）</summary>
         private const float DetailPadding = 24f;
 
@@ -73,9 +65,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         // 设计稿文案常量
         // ==================================================================
 
-        private const string BrandTitleText = "混沌世界";
-        private const string BrandSubText = "HUNDUN WORLD";
-        private const string SidebarFooterText = "v1.2.0 · 江湖公测";
         private const string BannerLabelText = "精选活动 · FEATURED";
         private const string BannerTitleText = "江湖盛会";
         private const string BannerSubtitleText = "限时活动 · 武林大会（活动系统未接入，以下为目录样例）";
@@ -359,15 +348,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
 
         private Float2 _screenSize;
 
-        // 左侧导航
-        private InkPanel _leftNav;
-        private Label _logoText;
-        private Label _logoSub;
-        private InkDivider _logoDivider;
-        private InkSidebarList _sidebarList;
-        private InkDivider _navFooterDivider;
-        private Label _navFooterText;
-
         // 主区域 / 顶部信息栏
         private InkPanel _mainArea;
         private InkPanel _topBar;
@@ -461,7 +441,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             try
             {
                 BuildBackground();
-                BuildLeftNav();
                 BuildMainArea();
                 BuildTopBar();
                 BuildFeaturedBanner();
@@ -549,34 +528,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         {
             // 背景层/暗角由外壳统一提供（本页为沉浸式全屏页），页面不再自绘：
             // 原实现（含 DrawBaseFill=true 的不透明底）与外壳层叠加会得到双份墨底 + 双层暗角。
-        }
-
-        // ==================================================================
-        // 左侧导航
-        // ==================================================================
-
-        /// <summary>构建左侧导航栏：品牌 Logo、七个导航项、版本页脚。</summary>
-        private void BuildLeftNav()
-        {
-            _leftNav = new InkPanel
-            {
-                BackgroundColor = InkWashTheme.BaseDefault,
-                Parent = this,
-            };
-
-            _logoText = NewLabel(_leftNav, BrandTitleText, InkWashTheme.FontRole.Display, 22f, InkWashTheme.GoldBright, TextAlignment.Center);
-            _logoSub = NewLabel(_leftNav, BrandSubText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.PaperDark, TextAlignment.Center);
-            _logoDivider = new InkDivider { Parent = _leftNav };
-
-            // 侧边栏导航：共用控件渲染 InkSidebarNav 的完整清单（分组 + 超出可滚动）
-            _sidebarList = new InkSidebarList(InkPageDomIds.NavActivities)
-            {
-                Parent = _leftNav,
-            };
-            _sidebarList.NavigationRequested += target => NavigationRequested?.Invoke(target);
-
-            _navFooterDivider = new InkDivider { Parent = _leftNav };
-            _navFooterText = NewLabel(_leftNav, SidebarFooterText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextTertiary, TextAlignment.Center);
         }
 
         // ==================================================================
@@ -850,10 +801,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             if (h <= 0f)
                 h = UILayout.RefHeight;
 
-            LayoutSidebar(h);
-
-            float mainW = Mathf.Max(360f, w - SidebarWidth);
-            Place(_mainArea, SidebarWidth, 0f, mainW, h);
+            float mainW = Mathf.Max(360f, w);
+            Place(_mainArea, 0f, 0f, mainW, h);
             LayoutTopBar(mainW);
 
             float contentTop = TopBarHeight + ContentPadding;
@@ -862,23 +811,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
 
             LayoutFeaturedBanner(mainW, contentTop);
             LayoutContentSplit(mainW, contentTop + BannerHeight + SectionGap, contentHeight - BannerHeight - SectionGap);
-        }
-
-        /// <summary>左侧导航栏布局。</summary>
-        private void LayoutSidebar(float height)
-        {
-            Place(_leftNav, 0f, 0f, SidebarWidth, height);
-
-            Place(_logoText, 0f, 32f, SidebarWidth, 28f);
-            Place(_logoSub, 0f, 60f, SidebarWidth, 18f);
-            Place(_logoDivider, 16f, 92f, SidebarWidth - 32f, 1f);
-
-            float navTop = 104f;
-            _sidebarList.Layout(0f, navTop, SidebarWidth, Mathf.Max(0f, height - navTop - 76f));
-
-            float footerTop = height - 64f;
-            Place(_navFooterDivider, 16f, footerTop, SidebarWidth - 32f, 1f);
-            Place(_navFooterText, 0f, footerTop + 12f, SidebarWidth, 18f);
         }
 
         /// <summary>顶部信息栏布局。</summary>
@@ -1151,7 +1083,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         // 事件出口
         // ==================================================================
 
-        /// <summary>左侧导航项点击 → 标准导航请求。</summary>
         /// <summary>返回战斗 HUD（设计隐藏出口 back-hud）。</summary>
         private void OnBackClicked()
         {
@@ -1214,10 +1145,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         // 私有辅助控件
         // ==================================================================
 
-        /// <summary>
-        /// 左侧导航项（对应 .nav-item）：
-        /// 图标 + 文案，active 态绘制左侧 3px 鎏金竖线与微金底，hover 态提亮。
-        /// </summary>
         /// <summary>
         /// 标签栏单项（对应 .tab-item）：文案 + 计数徽章，激活态绘制底部 2px 鎏金下划线。
         /// </summary>

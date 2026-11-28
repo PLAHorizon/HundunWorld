@@ -258,6 +258,16 @@ namespace Horizon.Model.GameModel
         [Column("content_version", TypeName = "int")]
         [Comment("内容版本")]
         public int ContentVersion { get; set; }
+
+        /// <summary>0 普通锻造，1 炼丹。清单、服务位与协议按此分流。</summary>
+        [Column("craft_kind", TypeName = "tinyint")]
+        [Comment("制作类别 0锻造 1炼丹")]
+        public byte CraftKind { get; set; }
+
+        /// <summary>炼丹专属描述、阶位、五行、基础成功率、熟练度与功效。</summary>
+        [Column("alchemy_metadata_json", TypeName = "nvarchar(max)")]
+        [Comment("炼丹元数据 JSON")]
+        public string AlchemyMetadataJson { get; set; } = "";
     }
 
     /// <summary>哪个 NPC 教哪张配方（多对多，带各自的学费）。</summary>

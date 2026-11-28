@@ -127,7 +127,8 @@ namespace HundunWorld.Game.Services
                     RefreshToken = data.RefreshToken ?? string.Empty,
                     ImAuthToken = data.ImAuthToken ?? string.Empty,
                     ExpiresIn = data.ExpiresIn,
-                    UserId = data.UserId
+                    UserId = data.UserId,
+                    AccountFlags = data.AccountFlags
                 };
             }
             catch (HttpRequestException ex)
@@ -370,6 +371,10 @@ namespace HundunWorld.Game.Services
 
             [JsonPropertyName("userId")]
             public ulong UserId { get; set; }
+
+            /// <summary>账号能力位（服务端下发的无状态中性标记，客户端只读）。</summary>
+            [JsonPropertyName("accountFlags")]
+            public int AccountFlags { get; set; }
         }
 
     }
@@ -383,5 +388,8 @@ namespace HundunWorld.Game.Services
         public string ImAuthToken { get; set; } = string.Empty;
         public long ExpiresIn { get; set; }
         public ulong UserId { get; set; }
+
+        /// <summary>账号能力位（服务端下发的无状态中性标记）。</summary>
+        public int AccountFlags { get; set; }
     }
 }

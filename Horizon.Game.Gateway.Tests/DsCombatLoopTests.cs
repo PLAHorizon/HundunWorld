@@ -163,8 +163,9 @@ public class DsCombatLoopTests
     public void Attack_OutOfRange_DoesNotDamage()
     {
         var world = NewWorld();
-        // 玩家站在 30 米外（远超 3 米普攻射程）
-        AddPlayerFacingMonster(world, x: -30f);
+        // 玩家站在 30 米外（远超 3 米普攻射程）。
+        // 世界坐标是厘米（与 Flax 同口径），射程字段是米：30 米 = 3000 世界单位。
+        AddPlayerFacingMonster(world, x: -3000f);
         world.Tick();
 
         var monsterId = FirstMonsterId();

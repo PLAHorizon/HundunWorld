@@ -18,7 +18,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
     /// 外观页实现 —— 对应设计稿 <c>hundun-yy-ui/pages/menu-appearance.html</c>（dom-id: nav-appearance）。
     /// <para>页面结构（1920×1080 设计坐标系，整体缩放由 <see cref="InkPageShell"/> 内容层承担）：</para>
     /// <list type="bullet">
-    ///   <item>左侧 240px 导航栏：混沌世界 Logo + 角色 / 江湖 / 系统 三组导航项（「外观」为当前激活项）</item>
     ///   <item>顶部 60px 角色信息条：返回战斗 + 头像「无」+ 无名侠 / Lv.42 / 逍遥派 + 铜钱 12,450 / 银两 328</item>
     ///   <item>主区左 45%：外观预览（竖排标题「外观预览」+ 人物剪影 + 左旋 / 右旋 / 放大 / 缩小 / 重置视角 工具条）</item>
     ///   <item>主区右 55%：分类页签（头饰 / 服装 / 披风 / 武器外观 / 坐骑）+ 3×2 套装卡片 + 染色区（主色 / 辅色 / 点缀 三行各 8 色 + 重置 / 应用染色）</item>
@@ -125,49 +124,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// <summary>染色各行默认选中索引（设计稿 dye-primary-1 / dye-secondary-2 / dye-accent-3）</summary>
         private static readonly int[] DyeDefaultIndexes = { 0, 1, 2 };
 
-        /// <summary>左侧导航分组标题</summary>
-        private static readonly string[] NavGroupTitles = { "角色", "江湖", "系统" };
-
-        /// <summary>左侧导航各项文案（设计稿三组，顺序与设计稿一致）</summary>
-        private static readonly string[][] NavGroupLabels =
-        {
-            new[] { "角色", "装备", "外观", "备战", "门派", "个人信息", "时间" },
-            new[] { "任务", "博物志", "武林录", "营生", "组队", "邮箱", "商店" },
-            new[] { "设置" }
-        };
-
-        /// <summary>左侧导航跳转目标（与 <see cref="InkPageDomIds"/> 对齐）</summary>
-        private static readonly string[][] NavGroupTargets =
-        {
-            new[]
-            {
-                InkPageDomIds.NavCharacterV2, InkPageDomIds.NavEquipment, InkPageDomIds.NavAppearance,
-                InkPageDomIds.NavBattlePrep, InkPageDomIds.NavSect, InkPageDomIds.NavPersonalInfo,
-                InkPageDomIds.NavTime
-            },
-            new[]
-            {
-                InkPageDomIds.NavQuests, InkPageDomIds.NavBestiary, InkPageDomIds.NavMartialRecord,
-                InkPageDomIds.NavLivelihood, InkPageDomIds.NavTeam, InkPageDomIds.NavMail,
-                InkPageDomIds.NavShop
-            },
-            new[] { InkPageDomIds.NavSettings }
-        };
-
-        /// <summary>左侧导航禁用项（设计稿 nav-item-disabled：商店、设置）</summary>
-        private static readonly bool[][] NavGroupDisabled =
-        {
-            new[] { false, false, false, false, false, false, false },
-            new[] { false, false, false, false, false, false, true },
-            new[] { true }
-        };
-
         // ==================================================================
         // 布局常量 —— 与设计稿像素值一一对应
         // ==================================================================
-
-        /// <summary>左侧导航栏宽度（设计稿 w-[240px]）</summary>
-        private const float SidebarWidth = 240f;
 
         /// <summary>顶部角色信息条高度（设计稿 h-[60px]）</summary>
         private const float TopHeaderHeight = 60f;
@@ -214,19 +173,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// <summary>预览工具条高度</summary>
         private const float PreviewToolbarHeight = 48f;
 
-        /// <summary>左侧导航项高度（设计稿 h-[40px]）</summary>
-        private const float NavItemHeight = 40f;
-
         // ==================================================================
         // 控件字段
         // ==================================================================
 
         private Float2 _screenSize;
-
-        private InkPanelSolid _sidebar;
-        private Label _sidebarLogo;
-        private InkDivider _sidebarLogoDivider;
-        private readonly List<SidebarRow> _sidebarRows = new List<SidebarRow>();
 
         private Panel _mainArea;
         private Panel _topHeader;
@@ -315,7 +266,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
             try
             {
                 BuildBackground();
-                BuildSidebar();
                 BuildMainArea();
                 BuildTopHeader();
                 BuildPreviewPanel();
@@ -368,97 +318,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         }
 
         // ==================================================================
-        // 左侧导航栏
+        // 主区 / 顶部角色信息条
         // ==================================================================
 
         /// <summary>
-        /// 构建左侧导航栏：Logo + 三组导航（角色 / 江湖 / 系统），「外观」为激活项，商店与设置禁用。
-        /// </summary>
-        private void BuildSidebar()
-        {
-            _sidebar = new InkPanelSolid
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Radius = InkWashTheme.RadiusNone,
-                Parent = this
-            };
-
-            _sidebarLogo = new Label
-            {
-                Text = "混沌世界",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 20f),
-                TextColor = InkWashTheme.GoldPrimary,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _sidebar
-            };
-
-            _sidebarLogoDivider = new InkDivider
-            {
-                Height = 1f,
-                Parent = _sidebar
-            };
-
-            for (int g = 0; g < NavGroupTitles.Length; g++)
-            {
-                if (g > 0)
-                {
-                    _sidebarRows.Add(new SidebarRow
-                    {
-                        Kind = SidebarRowKind.Divider,
-                        Element = new InkDivider { Height = 1f, Parent = _sidebar },
-                        GapBefore = InkWashTheme.Space4,
-                        Step = InkWashTheme.Space4 + 1f
-                    });
-                }
-
-                _sidebarRows.Add(new SidebarRow
-                {
-                    Kind = SidebarRowKind.GroupTitle,
-                    Element = new Label
-                    {
-                        Text = NavGroupTitles[g],
-                        Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                        TextColor = InkWashTheme.TextTertiary,
-                        HorizontalAlignment = TextAlignment.Near,
-                        VerticalAlignment = TextAlignment.Center,
-                        Parent = _sidebar
-                    },
-                    GapBefore = g == 0 ? 0f : InkWashTheme.Space2,
-                    Step = 24f
-                });
-
-                string[] labels = NavGroupLabels[g];
-                string[] targets = NavGroupTargets[g];
-                bool[] disabled = NavGroupDisabled[g];
-                for (int i = 0; i < labels.Length; i++)
-                {
-                    bool isActive = targets[i] == InkPageDomIds.NavAppearance;
-                    SidebarNavItem item = new SidebarNavItem(labels[i], isActive, disabled[i])
-                    {
-                        Parent = _sidebar
-                    };
-
-                    if (!isActive && !disabled[i])
-                    {
-                        string target = targets[i];
-                        item.Clicked += () => OnNavigationItemClicked(target);
-                    }
-
-                    _sidebarRows.Add(new SidebarRow
-                    {
-                        Kind = SidebarRowKind.NavItem,
-                        Element = item,
-                        GapBefore = 0f,
-                        Step = NavItemHeight + InkWashTheme.Space1
-                    });
-                }
-            }
-        }
-
-        /// <summary>
-        /// 左侧导航项点击处理：经 <see cref="NavigationRequested"/> 交由路由器跳转。
+        /// 导航跳转请求处理：经 <see cref="NavigationRequested"/> 交由路由器跳转。
         /// </summary>
         /// <param name="domId">目标页面 dom-id</param>
         private void OnNavigationItemClicked(string domId)
@@ -473,12 +337,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
             }
         }
 
-        // ==================================================================
-        // 主区 / 顶部角色信息条
-        // ==================================================================
-
         /// <summary>
-        /// 构建主内容容器（位于左侧导航栏右侧）。
+        /// 构建主内容容器（铺满整个窗口）。
         /// </summary>
         private void BuildMainArea()
         {
@@ -1290,12 +1150,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 return;
             }
 
-            ApplySidebarLayout(sh);
-
-            float areaWidth = sw - SidebarWidth;
+            float areaWidth = sw;
             if (_mainArea != null)
             {
-                _mainArea.Location = new Float2(SidebarWidth, 0f);
+                _mainArea.Location = Float2.Zero;
                 _mainArea.Size = new Float2(areaWidth, sh);
             }
 
@@ -1307,62 +1165,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
 
             ApplyTopHeaderLayout(areaWidth);
             ApplyContentLayout(areaWidth, sh);
-        }
-
-        /// <summary>
-        /// 左侧导航栏布局：Logo 条 + 按行依次排布分组标题 / 分隔线 / 导航项。
-        /// </summary>
-        /// <param name="sh">屏幕高度</param>
-        private void ApplySidebarLayout(float sh)
-        {
-            if (_sidebar != null)
-            {
-                _sidebar.Location = Float2.Zero;
-                _sidebar.Size = new Float2(SidebarWidth, sh);
-            }
-
-            if (_sidebarLogo != null)
-            {
-                _sidebarLogo.Location = Float2.Zero;
-                _sidebarLogo.Size = new Float2(SidebarWidth, TopHeaderHeight);
-            }
-
-            if (_sidebarLogoDivider != null)
-            {
-                _sidebarLogoDivider.Location = new Float2(0f, TopHeaderHeight - 1f);
-                _sidebarLogoDivider.Size = new Float2(SidebarWidth, 1f);
-            }
-
-            float rowY = TopHeaderHeight + InkWashTheme.Space4;
-            for (int i = 0; i < _sidebarRows.Count; i++)
-            {
-                SidebarRow row = _sidebarRows[i];
-                if (row == null || row.Element == null)
-                {
-                    continue;
-                }
-
-                rowY += row.GapBefore;
-                switch (row.Kind)
-                {
-                    case SidebarRowKind.NavItem:
-                        row.Element.Location = new Float2(InkWashTheme.Space3, rowY);
-                        row.Element.Size = new Float2(SidebarWidth - InkWashTheme.Space3 * 2f, NavItemHeight);
-                        break;
-
-                    case SidebarRowKind.Divider:
-                        row.Element.Location = new Float2(InkWashTheme.Space4, rowY);
-                        row.Element.Size = new Float2(SidebarWidth - InkWashTheme.Space4 * 2f, 1f);
-                        break;
-
-                    default:
-                        row.Element.Location = new Float2(InkWashTheme.Space4, rowY);
-                        row.Element.Size = new Float2(SidebarWidth - InkWashTheme.Space4 * 2f, 18f);
-                        break;
-                }
-
-                rowY += row.Step;
-            }
         }
 
         /// <summary>
@@ -1778,182 +1580,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
             }
         }
 
-        /// <summary>左侧导航行类型。</summary>
-        private enum SidebarRowKind
-        {
-            /// <summary>分组标题（角色 / 江湖 / 系统）</summary>
-            GroupTitle,
-
-            /// <summary>分组分隔线</summary>
-            Divider,
-
-            /// <summary>导航项</summary>
-            NavItem
-        }
-
-        /// <summary>
-        /// 左侧导航行的布局描述（按行顺序统一排布，避免硬编码 Y 坐标）。
-        /// </summary>
-        private sealed class SidebarRow
-        {
-            /// <summary>行类型</summary>
-            public SidebarRowKind Kind;
-
-            /// <summary>行控件</summary>
-            public Control Element;
-
-            /// <summary>放置前额外下移距离</summary>
-            public float GapBefore;
-
-            /// <summary>放置后下移距离</summary>
-            public float Step;
-        }
-
-        /// <summary>
-        /// 左侧导航项 —— 对应设计稿 <c>.nav-item</c> / <c>.nav-item-active</c> / <c>.nav-item-disabled</c>。
-        /// 激活态绘制 2px 金竖线 + 微金底 + 品牌金文字；悬停态微金底；禁用态三级色文字。
-        /// 自带点击事件，供页面经 <see cref="NavigationRequested"/> 转发跳转。
-        /// </summary>
-        private sealed class SidebarNavItem : ContainerControl
-        {
-            /// <summary>激活态底色（rgba(200,168,88,0.12)）</summary>
-            private static readonly Color ActiveBackground = new Color(
-                InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
-                InkWashTheme.GoldPrimary.B, 0.12f);
-
-            /// <summary>悬停态底色（rgba(200,168,88,0.06)）</summary>
-            private static readonly Color HoverBackground = new Color(
-                InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
-                InkWashTheme.GoldPrimary.B, 0.06f);
-
-            /// <summary>激活态左竖线宽度（设计稿 2px）</summary>
-            private const float ActiveBarWidth = 2f;
-
-            private readonly bool _active;
-            private readonly bool _disabled;
-            private readonly Label _label;
-            private bool _hovered;
-
-            /// <summary>导航项点击事件。</summary>
-            public event Action Clicked;
-
-            /// <summary>
-            /// 构造函数。
-            /// </summary>
-            /// <param name="text">导航项文案</param>
-            /// <param name="active">是否为当前页激活项</param>
-            /// <param name="disabled">是否禁用（设计稿 nav-item-disabled）</param>
-            public SidebarNavItem(string text, bool active, bool disabled)
-            {
-                _active = active;
-                _disabled = disabled;
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-                AutoFocus = false;
-                Enabled = !disabled;
-
-                _label = new Label
-                {
-                    Text = text,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 14f),
-                    TextColor = disabled
-                        ? InkWashTheme.TextTertiary
-                        : (active ? InkWashTheme.GoldBright : InkWashTheme.PaperAged),
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-            }
-
-            /// <inheritdoc />
-            protected override void OnSizeChanged()
-            {
-                base.OnSizeChanged();
-
-                if (_label != null)
-                {
-                    _label.Location = new Float2(InkWashTheme.Space3, 0f);
-                    _label.Size = new Float2(Mathf.Max(0f, Width - InkWashTheme.Space3), Height);
-                }
-            }
-
-            /// <inheritdoc />
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                if (_disabled)
-                {
-                    return;
-                }
-
-                _hovered = true;
-                if (_label != null && !_active)
-                {
-                    _label.TextColor = InkWashTheme.PaperBright;
-                }
-            }
-
-            /// <inheritdoc />
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                _hovered = false;
-
-                if (_label != null && !_active && !_disabled)
-                {
-                    _label.TextColor = InkWashTheme.PaperAged;
-                }
-            }
-
-            /// <inheritdoc />
-            public override bool OnMouseDown(Float2 location, MouseButton button)
-            {
-                base.OnMouseDown(location, button);
-                if (button != MouseButton.Left || _disabled)
-                {
-                    return false;
-                }
-
-                Clicked?.Invoke();
-                return true;
-            }
-
-            /// <inheritdoc />
-            public override void Draw()
-            {
-                if (Width <= 0f || Height <= 0f)
-                {
-                    return;
-                }
-
-                var bounds = new Rectangle(0f, 0f, Width, Height);
-
-                if (_active)
-                {
-                    InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, ActiveBackground);
-                }
-                else if (_hovered && !_disabled)
-                {
-                    InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, HoverBackground);
-                }
-
-                var savedBackground = BackgroundColor;
-                BackgroundColor = Color.Transparent;
-                base.Draw();
-                BackgroundColor = savedBackground;
-
-                if (_active)
-                {
-                    Render2D.FillRectangle(
-                        new Rectangle(0f, 0f, ActiveBarWidth, Height),
-                        InkWashTheme.GoldPrimary);
-                }
-            }
-        }
-
         /// <summary>
         /// 圆形色点 —— 对应设计稿 <c>.dye-dot</c> / <c>.dye-dot-selected</c>（28px 圆形 + 2px 描边 + 选中金色光环）。
-        /// 同时复用于顶部信息条的铜钱 / 银两色点（<see cref="Enabled"/> = false 即为纯展示）。
+        /// 同时复用于顶部信息条的铜钱 / 银两色点（<c>Enabled = false</c> 即为纯展示）。
         /// </summary>
         private sealed class InkColorDot : Control
         {

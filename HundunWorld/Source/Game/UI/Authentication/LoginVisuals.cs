@@ -398,7 +398,180 @@ namespace HundunWorld.Game.UI.Authentication
     }
 
     // =====================================================================
-    // 底线输入下划线：常态 Ink200，聚焦渐变为 Primary400 并加粗
+    // 描边输入框：纸白底 + 青灰边 + 聚焦柔光 + 账号/密码线性图标
+    // =====================================================================
+    public enum LoginFieldIcon
+    {
+        Account,
+        Password
+    }
+
+    public class LoginInputField : ContainerControl
+    {
+        private Control _watch;
+        private float _focusK;
+        private float _hoverK;
+        private readonly LoginFieldIcon _icon;
+
+        public LoginInputField()
+            : this(LoginFieldIcon.Account)
+        {
+        }
+
+        public LoginInputField(LoginFieldIcon icon)
+        {
+            _icon = icon;
+            BackgroundColor = Color.Transparent;
+            ClipChildren = false;
+            AutoFocus = false;
+        }
+
+        public void Watch(Control target) => _watch = target;
+
+        public override void Update(float deltaTime)
+        {
+            base.Update(deltaTime);
+            bool focused = _watch != null && (_watch.IsFocused || _watch.ContainsFocus);
+            float step = deltaTime * 9f;
+            _focusK += Mathf.Clamp((focused ? 1f : 0f) - _focusK, -step, step);
+            _hoverK += Mathf.Clamp((IsMouseOver ? 1f : 0f) - _hoverK, -step, step);
+        }
+
+        public override void DrawSelf()
+        {
+            base.DrawSelf();
+            if (Width <= 0f || Height <= 0f)
+                return;
+
+            var rect = new Rectangle(Float2.Zero, Size);
+            var bg = Color.Lerp(LoginInkTokens.FieldBg, LoginInkTokens.FieldBgHover, _hoverK);
+            bg = Color.Lerp(bg, LoginInkTokens.FieldBgFocus, _focusK);
+            LoginVisuals.FillRoundedRectUniform(rect, LoginInkTokens.RadiusMd, bg);
+
+            if (_focusK > 0.01f)
+            {
+                var glowRect = new Rectangle(-2f, -2f, Width + 4f, Height + 4f);
+                InkRenderHelper.DrawRoundedRectangle(glowRect, LoginInkTokens.RadiusMd + 2f,
+                    LoginVisuals.ScaleAlpha(LoginInkTokens.FieldFocusGlow, _focusK), 3f);
+            }
+
+            var border = Color.Lerp(LoginInkTokens.FieldBorder, LoginInkTokens.FieldBorderHover, _hoverK);
+            border = Color.Lerp(border, LoginInkTokens.FieldBorderFocus, _focusK);
+            InkRenderHelper.DrawRoundedRectangle(rect, LoginInkTokens.RadiusMd, border,
+                Mathf.Lerp(1.35f, 2f, _focusK));
+
+            var iconColor = Color.Lerp(LoginInkTokens.Primary600, LoginInkTokens.Primary700, _focusK);
+            if (_icon == LoginFieldIcon.Account)
+                DrawAccountIcon(iconColor);
+            else
+                DrawLockIcon(iconColor);
+        }
+
+        private void DrawAccountIcon(Color color)
+        {
+            float cx = 23f;
+            float cy = Height * 0.5f;
+            InkRenderHelper.FillCircle(new Float2(cx, cy - 6f), 4f, color);
+
+            const int segments = 18;
+            float radius = 8f;
+            var previous = new Float2(cx + radius, cy + 9f);
+            for (int i = 1; i <= segments; i++)
+            {
+                float a = Mathf.Pi + Mathf.Pi * i / segments;
+                var point = new Float2(cx + Mathf.Cos(a) * radius, cy + 9f + Mathf.Sin(a) * radius);
+                Render2D.DrawLine(previous, point, color, 1.6f);
+                previous = point;
+            }
+        }
+
+        private void DrawLockIcon(Color color)
+        {
+            const float cx = 23f;
+            float cy = Height * 0.5f;
+            var body = new Rectangle(cx - 8f, cy - 1f, 16f, 13f);
+            InkRenderHelper.DrawRoundedRectangle(body, 2.5f, color, 1.5f);
+
+            const int segments = 14;
+            float radius = 5.5f;
+            var previous = new Float2(cx - radius, cy - 1f);
+            for (int i = 1; i <= segments; i++)
+            {
+                float a = Mathf.Pi + Mathf.Pi * i / segments;
+                var point = new Float2(cx + Mathf.Cos(a) * radius, cy - 1f + Mathf.Sin(a) * radius);
+                Render2D.DrawLine(previous, point, color, 1.5f);
+                previous = point;
+            }
+            Render2D.FillRectangle(new Rectangle(cx - 1f, cy + 4f, 2f, 4f), color);
+        }
+    }
+
+    // =====================================================================
+    // 密码显隐按钮：自绘眼睛/闭眼图标，悬停与显示密码态有轻量底色
+    // =====================================================================
+    public class LoginPasswordToggleButton : Button
+    {
+        private float _hoverK;
+        private bool _revealed;
+
+        public bool IsRevealed
+        {
+            get => _revealed;
+            set => _revealed = value;
+        }
+
+        public LoginPasswordToggleButton()
+        {
+            Text = string.Empty;
+            BackgroundColor = Color.Transparent;
+            BorderColor = Color.Transparent;
+            TextColor = Color.Transparent;
+            AutoFocus = true;
+        }
+
+        public override void Update(float deltaTime)
+        {
+            base.Update(deltaTime);
+            float step = deltaTime * 12f;
+            _hoverK += Mathf.Clamp((IsMouseOver ? 1f : 0f) - _hoverK, -step, step);
+        }
+
+        public override void DrawSelf()
+        {
+            if (Width <= 0f || Height <= 0f)
+                return;
+
+            float activeK = Mathf.Max(_hoverK, _revealed ? 0.72f : 0f);
+            var bgTarget = _revealed ? LoginInkTokens.IconButtonBgActive : LoginInkTokens.IconButtonBgHover;
+            var bg = Color.Lerp(Color.Transparent, bgTarget, activeK);
+            LoginVisuals.FillRoundedRectUniform(new Rectangle(Float2.Zero, Size),
+                LoginInkTokens.RadiusSm, bg);
+
+            var color = Color.Lerp(LoginInkTokens.Primary600, LoginInkTokens.Primary700, activeK);
+            var center = new Float2(Width * 0.5f, Height * 0.5f);
+            const int segments = 24;
+            var previous = new Float2(center.X + 10f, center.Y);
+            for (int i = 1; i <= segments; i++)
+            {
+                float a = Mathf.TwoPi * i / segments;
+                var point = new Float2(center.X + Mathf.Cos(a) * 10f, center.Y + Mathf.Sin(a) * 6f);
+                Render2D.DrawLine(previous, point, color, 1.4f);
+                previous = point;
+            }
+            InkRenderHelper.FillCircle(center, _revealed ? 2.2f : 2.8f, color);
+
+            if (_revealed)
+                Render2D.DrawLine(new Float2(center.X - 10f, center.Y + 9f),
+                    new Float2(center.X + 10f, center.Y - 9f), color, 1.5f);
+
+            if (IsFocused || ContainsFocus)
+                InkRenderHelper.DrawRoundedRectangle(new Rectangle(1f, 1f, Width - 2f, Height - 2f),
+                    LoginInkTokens.RadiusSm, LoginInkTokens.Primary400, 1f);
+        }
+    }
+
+    // =====================================================================
+    // 底线输入下划线：保留给既有 Prefab，新登录表单使用描边输入框
     // =====================================================================
     /// <summary>输入框底线下划线，随关联输入框聚焦状态平滑高亮。</summary>
     public class LoginUnderline : ContainerControl

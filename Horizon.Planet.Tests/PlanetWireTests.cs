@@ -368,7 +368,7 @@ public class PlanetWireTests
                 grid0[r, c] = 100;
         using var dem = TempDem.Create(45.0, (0, grid0));
         var manifest = dem.Load();
-        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, 15.0 / 3600.0);
+        var profile = TerrainProfile.ForPlanet(15.0 / 3600.0);   // 生产口径：握手里的版本号必须是线上那一套
         uint version = profile.ComputeTerrainVersion(manifest.ContentSeed, manifest.Format);
 
         var handshake = new PlanetHandshake

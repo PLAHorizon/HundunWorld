@@ -1,6 +1,9 @@
+using System;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Horizon.Game.GengDi.Core.Controls;
 using Horizon.Game.GengDi.Core.Services;
+using Horizon.Game.GengDi.Core.Services.Database;
 
 namespace Horizon.Game.GengDi.Core.ViewModels
 {
@@ -122,11 +125,29 @@ namespace Horizon.Game.GengDi.Core.ViewModels
                 {
                     // 注册成功，自动登录并导航到主页面
                     App.CurrentUser = user;
+
+                    // 注册即登录：把新账号写入「记住登录信息」。
+                    // 否则退出登录后登录页仍会回填上一次记住的旧账号，
+                    // 新注册的通行证号在客户端里就“消失”了（用户也无从得知服务端分配的号码）。
+                    var passportId = string.IsNullOrWhiteSpace(user.PassportId) ? Username : user.PassportId;
+                    await LocalPassportStore.SavePassportAsync(passportId, Password, rememberPassword: true);
+
                     NavigateToMain();
+
+                    // 通行证号是服务端分配的、与注册时填写的昵称不同，必须明确告知用户。
+                    if (!string.IsNullOrWhiteSpace(passportId)
+                        && !string.Equals(passportId, Username, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ToastService.Instance.Success($"注册成功，您的通行证号：{passportId}（已自动填入登录框）", 6000);
+                    }
+
+                    ErrorMessage = string.Empty;
                 }
                 else
                 {
-                    ErrorMessage = "用户名或邮箱已存在";
+                    ErrorMessage = string.IsNullOrWhiteSpace(_accountService.LastErrorMessage)
+                        ? "用户名或邮箱已存在"
+                        : _accountService.LastErrorMessage;
                 }
             }
             catch (System.Exception ex)

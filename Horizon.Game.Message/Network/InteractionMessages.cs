@@ -301,6 +301,18 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(9)]
         [Id(9)]
         public ServiceType ServiceType { get; set; } = ServiceType.Social;
+
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public long FirstMetTime { get; set; }
+
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public int CoopCount { get; set; }
+
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public string LastCompanionPlace { get; set; } = "";
     }
 
     /// <summary>
@@ -640,6 +652,7 @@ namespace Horizon.Game.Message.Network
         Kick = 3,
         Transfer = 4,
         Disband = 5,
+        Query = 6,
     }
 
     /// <summary>
@@ -1914,6 +1927,18 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(10)]
         [Id(10)]
         public ServiceType ServiceType { get; set; } = ServiceType.Social;
+
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public string RequestId { get; set; } = "";
+
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public long ExpireTime { get; set; }
+
+        [MemoryPackOrder(13)]
+        [Id(13)]
+        public TeamInfo TeamInfo { get; set; }
     }
 
     #endregion
@@ -1997,7 +2022,12 @@ namespace Horizon.Game.Message.Network
     #region 快捷键配置消息
 
     /// <summary>
-    /// 快捷键配置消息
+    /// 底部技能盘（热键栏）配置消息。既是<b>保存上行</b>，也是<b>登录恢复的查询</b>：
+    /// <see cref="SnapshotRequest"/> 为 true 时服务端只回权威快照，不写状态。
+    /// <para>
+    /// 为什么复用这条消息而不是新开一对：它本来就是"技能栏槽位 → 绑定内容"的协议载体，
+    /// 只是此前只有测试引用、没有任何生产者/消费者。扩展字段向后兼容（旧发法不带新字段即为空槽）。
+    /// </para>
     /// </summary>
     [MemoryPackable]
     [GenerateSerializer]
@@ -2012,7 +2042,7 @@ namespace Horizon.Game.Message.Network
         public ulong CharacterId { get; set; }
 
         /// <summary>
-        /// 快捷键绑定列表
+        /// 快捷键绑定列表（全量快照，不是增量）。
         /// </summary>
         [MemoryPackOrder(1)]
         [Id(1)]
@@ -2024,35 +2054,76 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(3)]
         [Id(3)]
         public ServiceType ServiceType { get; set; } = ServiceType.Game;
+
+        /// <summary>
+        /// true = 只读请求（登录恢复）；false = 全量保存。服务端两条路径都回填权威快照。
+        /// </summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public bool SnapshotRequest { get; set; }
+
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public bool Success { get; set; }
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public string Message { get; set; } = "";
     }
 
     /// <summary>
-    /// 快捷键绑定信息
+    /// 快捷键绑定信息 = 技能盘一个格子的绑定。
     /// </summary>
     [MemoryPackable]
     [GenerateSerializer]
     public partial class HotkeyBinding
     {
         /// <summary>
-        /// 技能栏槽位索引（0-9）
+        /// 技能盘格位下标：<c>row * 10 + column</c>（6 行 × 10 列，0..59）。
         /// </summary>
         [MemoryPackOrder(0)]
         [Id(0)]
         public int SlotIndex { get; set; }
 
-        /// <summary>
-        /// 绑定的按键名称
-        /// </summary>
+        /// <summary>绑定按键名（客户端自用；数字键 1-0 由列号决定，服务端不解释）。</summary>
         [MemoryPackOrder(1)]
         [Id(1)]
         public string KeyName { get; set; } = "";
 
         /// <summary>
-        /// 绑定的技能ID
+        /// 绑定的技能ID（<see cref="Kind"/> 为技能时有效；= 施法上行的 SkillId）。
         /// </summary>
         [MemoryPackOrder(2)]
         [Id(2)]
         public int SkillId { get; set; }
+
+        /// <summary>绑定类型：0 空槽 / 1 技能 / 2 物品（与客户端 <c>HotbarSlotKind</c> 同值）。</summary>
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public int Kind { get; set; }
+
+        /// <summary>物品实例 id（背包条目键；物品槽使用凭据）。</summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public long ItemInstanceId { get; set; }
+
+        /// <summary>物品模板 id（显示/兜底识别）。</summary>
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public int ItemTemplateId { get; set; }
+
+        /// <summary>
+        /// 显示名。保存时由客户端带上：登录恢复不必等背包/目录同步就能画出格子；
+        /// 服务端只做长度夹取，不据此做任何裁决。
+        /// </summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public string Name { get; set; } = "";
+
+        /// <summary>图标字形（技能图标或名字首字；同样只用于显示兜底）。</summary>
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public string Glyph { get; set; } = "";
     }
 
     #endregion
@@ -3026,6 +3097,10 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public ServiceType ServiceType { get; set; } = ServiceType.Social;
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public Guid RequestId { get; set; }
     }
 
     /// <summary>
@@ -3491,6 +3566,26 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(5)]
         [Id(5)]
         public string SellerName { get; set; } = "";
+
+        /// <summary>物品分类（1=神兵 2=心法 3=丹药 4=材料）。</summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public int Category { get; set; }
+
+        /// <summary>品质档位（与 ItemInfo.Quality 同口径）。</summary>
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public int Quality { get; set; }
+
+        /// <summary>上架时间戳（Unix 毫秒）。</summary>
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public long ListTimeMs { get; set; }
+
+        /// <summary>服务端物品说明（空串表示目录未提供）。</summary>
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public string Description { get; set; } = "";
     }
 
     /// <summary>
@@ -4367,6 +4462,89 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(4)]
         [Id(4)]
         public ServiceType ServiceType { get; set; } = ServiceType.Game;
+
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public bool Success { get; set; }
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public string Message { get; set; } = "";
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public ulong CharacterId { get; set; }
+
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public long RequestId { get; set; }
+    }
+
+    [MemoryPackable]
+    [GenerateSerializer]
+    [NetworkMessage(268, Enums.ServiceType.Game)]
+    public partial class AchievementListRequestMessage : MessageUnion, INetworkMessage
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public ulong CharacterId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public MessageType Type { get; set; } = MessageType.AchievementListRequest;
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public ServiceType ServiceType { get; set; } = ServiceType.Game;
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public long RequestId { get; set; }
+    }
+
+    [MemoryPackable]
+    [GenerateSerializer]
+    [NetworkMessage(269, Enums.ServiceType.Game)]
+    public partial class AchievementClaimRequestMessage : MessageUnion, INetworkMessage
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public ulong CharacterId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int AchievementId { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public MessageType Type { get; set; } = MessageType.AchievementClaimRequest;
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public ServiceType ServiceType { get; set; } = ServiceType.Game;
+    }
+
+    [MemoryPackable]
+    [GenerateSerializer]
+    [NetworkMessage(270, Enums.ServiceType.Game)]
+    public partial class AchievementClaimResponseMessage : MessageUnion, INetworkMessage
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int AchievementId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public bool Success { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public string Message { get; set; } = "";
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public MessageType Type { get; set; } = MessageType.AchievementClaimResponse;
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public ServiceType ServiceType { get; set; } = ServiceType.Game;
     }
 
     /// <summary>
@@ -4424,6 +4602,42 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public bool IsUnlocked { get; set; }
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public string Description { get; set; } = "";
+
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public long UnlockTimestamp { get; set; }
+
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public bool RewardClaimed { get; set; }
+
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public Dictionary<string, int> Rewards { get; set; } = new();
+
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public int DisplayGroup { get; set; }
+
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public string DisplaySubGroup { get; set; } = "";
+
+        [MemoryPackOrder(13)]
+        [Id(13)]
+        public int Quality { get; set; }
+
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public bool IsHidden { get; set; }
+
+        [MemoryPackOrder(15)]
+        [Id(15)]
+        public string ConditionText { get; set; } = "";
     }
 
     /// <summary>

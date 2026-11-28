@@ -364,6 +364,7 @@ namespace Horizon.Game.Core.Security
             (uint)ScriptPermissionFlags.BypassDist => "BypassDist(0x100, 超距)",
             (uint)ScriptPermissionFlags.Query => "Query(0x400, 查询)",
             (uint)ScriptPermissionFlags.GmOps => "GmOps(0x800, GM运维)",
+            (uint)ScriptPermissionFlags.SpawnWorldObject => "SpawnWorldObject(0x1000, 放置世界物品/宝箱)",
             _ => $"0x{required:X8}",
         };
 
@@ -386,6 +387,8 @@ namespace Horizon.Game.Core.Security
                 // （形态由服务端目录决定，见那里）。
                 ScriptedKind.Event => (uint)ScriptPermissionFlags.SpawnEvent,
                 ScriptedKind.TriggerZone => (uint)ScriptPermissionFlags.PlaceTrigger,
+                // v18：世界物品/宝箱（掉落表在 WorldObjectContent；物品模板由目录白名单解析）。
+                ScriptedKind.Item or ScriptedKind.Chest => (uint)ScriptPermissionFlags.SpawnWorldObject,
                 _ => uint.MaxValue, // 未知类别：要求"全位"，实际不可能满足 → 拒绝
             },
             _ => uint.MaxValue,
@@ -457,6 +460,19 @@ namespace Horizon.Game.Core.Security
 
                 return NpcTemplateCatalog.TryFindByName(key!, out var n2)
                        && Assign(out templateId, n2.TemplateId);
+            }
+
+            // v18：世界物品/宝箱目录（数值模板 ID + 名字白名单；条目见 WorldObjectContent）。
+            if (kind == ScriptedKind.Item || kind == ScriptedKind.Chest)
+            {
+                var objectKind = kind == ScriptedKind.Chest
+                    ? Horizon.Game.Message.Sync.WorldObjectKind.Chest
+                    : Horizon.Game.Message.Sync.WorldObjectKind.Item;
+
+                if (int.TryParse(key, out var byIdObject))
+                    return Horizon.Game.Sim.World.WorldObjectContent.TryGetRegistered(objectKind, byIdObject, out templateId);
+
+                return Horizon.Game.Sim.World.WorldObjectContent.TryFindByName(objectKind, key!, out templateId);
             }
 
             // 其余类别尚未登记目录：不给未登记内容开门。

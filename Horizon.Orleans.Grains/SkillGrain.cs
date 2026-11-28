@@ -274,7 +274,30 @@ namespace Horizon.Orleans.Grains
                 return spent;
             }
 
-            var learned = await CommitLearnAsync(template, info);
+            // 修为：研习要耗"当前经验两成"折算的修为。门槛与掷签都过了才扣；
+            // 修为不足时不吃书、不提交——先去攒经验，不该为一次没做成的研习罚一本秘籍。
+            long cultivation = CultivationRules.CultivationOf(info?.Experience ?? 0L);
+            if (cultivation <= 0)
+                return FailedLearn("修为不足：需先积累经验，经验的两成方可折算为修为");
+
+            var character = await CharacterAsync(characterId);
+            var spend = await character.SpendExperienceAsync(cultivation);
+            if (!spend.Success)
+                return FailedLearn(string.IsNullOrEmpty(spend.Message) ? "修为不足" : spend.Message);
+
+            LearnSkillResponse learned;
+            try
+            {
+                learned = await CommitLearnAsync(template, info);
+            }
+            catch
+            {
+                // 提交失败就把修为原路退回，别让异常变成扣费。
+                await character.AddExpAsync(cultivation);
+                throw;
+            }
+
+            learned.ConsumedCultivation = cultivation;
             AttachMaterialDemand(learned, template);
             return learned;
         }
@@ -302,7 +325,17 @@ namespace Horizon.Orleans.Grains
             _logger.LogInformation("习得技能: SkillId={SkillId}, Name={Name}, Level={Level}",
                 template.Id, template.SkillName, info?.Level ?? 0);
 
-            return new LearnSkillResponse { Success = true, Message = $"习得《{template.SkillName}》" };
+            // 回执必须带"学到的这一式"：研读秘籍走的是背包使用上行，消费方要靠这一格
+            // 判断"这次使用其实是学会了技能"（否则界面只会显示"物品使用成功"）。
+            // BookConsumed 必须为 true：研读成功即消耗一本，否则书永远留在背包里
+            // （InventoryGrain 只在 BookConsumed 为 true 时才扣——这是「使用秘籍后数量不减少」的根因）。
+            return new LearnSkillResponse
+            {
+                Success = true,
+                Message = $"习得《{template.SkillName}》",
+                LearnedSkill = BuildSkillInfo(template),
+                BookConsumed = true,
+            };
         }
 
         private static LearnSkillResponse FailedLearn(string message) => new() { Success = false, Message = message };
@@ -461,10 +494,16 @@ namespace Horizon.Orleans.Grains
 
             try
             {
+                await EnsureReferenceDataAsync();
                 var query = await _skillTemplateContext.QueryAsync(t => t.Id > 0);
                 foreach (var t in query.OrderBy(t => t.Id))
                 {
-                    response.Templates.Add(SkillCatalogMapper.ToEntry(t));
+                    var entry = SkillCatalogMapper.ToEntry(t);
+                    // 登记过秘籍的式只能研读：客户端据此把按钮从「参悟」分流成「研读《书名》」。
+                    // 与 DirectLearnBlocker 用同一个判据（秘籍表里有这一行），两处不会各说各话。
+                    if (_books != null && _books.ContainsKey(t.Id))
+                        entry.BookItemId = InventoryGrain.BookItemTemplateBase + t.Id;
+                    response.Templates.Add(entry);
                 }
 
                 response.Learned = _skillState.State.LearnedSkills?.Values.ToList()

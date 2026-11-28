@@ -544,6 +544,217 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(22)]
         [Id(22)]
         public string PetBonusIssues { get; set; } = "";
+
+        // ── 以下 23+ 为 2026-11-19 追加：面板/HUD 的动态属性表现 ──
+        //
+        // 前 22 个字段是"服务端战斗画像 + 宠物归因"，攻防血上限/五行三行已够受击裁决与
+        // 面板标量使用，但 UI 还缺**当前血蓝**与**攻速/命中/暴击/破防**的表现量：
+        //   - 血条上限有 MaxHealth，却没有"当前血"，只能靠进场快照 + Damage 增量拼；
+        //   - 蓝条完全没有服务端来源（客户端一直是 0/100 占位）；
+        //   - 暴击/命中/攻速此前只有客户端硬编码示例值，与加点/装备脱节。
+        // 这些量一律走服务端 AttributeDerivation.Derive 的权威派生口径下发，
+        // UI 只读不臆造，保证"加一点 → 面板/HUD 立刻变"和战斗结算用同一份数字。
+        // 追加字段沿用递增 Id/MemoryPackOrder，旧端读到多出来的尾部字段会忽略，字节兼容。
+
+        /// <summary>当前气血（HUD 血条填充值，与 MaxHealth 配套）。</summary>
+        [MemoryPackOrder(23)]
+        [Id(23)]
+        public float CurrentHealth { get; set; }
+
+        /// <summary>当前内力/真气（HUD 蓝条填充值）。</summary>
+        [MemoryPackOrder(24)]
+        [Id(24)]
+        public float CurrentEnergy { get; set; }
+
+        /// <summary>攻击速度（次/秒），服务端权威派生。</summary>
+        [MemoryPackOrder(25)]
+        [Id(25)]
+        public float AttackSpeed { get; set; }
+
+        /// <summary>命中率（比例制，0.968 = 96.8%），服务端权威派生。</summary>
+        [MemoryPackOrder(26)]
+        [Id(26)]
+        public float HitRate { get; set; }
+
+        /// <summary>暴击率（比例制，0.001 = 0.1%），服务端权威派生。</summary>
+        [MemoryPackOrder(27)]
+        [Id(27)]
+        public float CritRate { get; set; }
+
+        /// <summary>暴击伤害倍率（1.5 = 150%），服务端权威派生。</summary>
+        [MemoryPackOrder(28)]
+        [Id(28)]
+        public float CritDamage { get; set; }
+
+        /// <summary>闪避率（比例制），服务端权威派生。</summary>
+        [MemoryPackOrder(29)]
+        [Id(29)]
+        public float DodgeRate { get; set; }
+
+        /// <summary>通用破防（非五行层），服务端权威派生。</summary>
+        [MemoryPackOrder(30)]
+        [Id(30)]
+        public float Penetration { get; set; }
+
+        /// <summary>每秒气血恢复，服务端权威派生。</summary>
+        [MemoryPackOrder(31)]
+        [Id(31)]
+        public float HealthRegen { get; set; }
+
+        /// <summary>每秒内力恢复，服务端权威派生。</summary>
+        [MemoryPackOrder(32)]
+        [Id(32)]
+        public float EnergyRegen { get; set; }
+
+        /// <summary>
+        /// 幸运值（10 ~ 100）。v2 口径：只吃 <b>智力 + 木 + 水</b> 三项总值，
+        /// 白板由角色 Id 稳定随机落在 10~35，三项和超过 9999 后渐近 100。
+        /// 同时按 <c>实际爆率 = 原始爆率 + 幸运 × 0.01%</c> 影响掉落。
+        /// </summary>
+        [MemoryPackOrder(33)]
+        [Id(33)]
+        public float Luck { get; set; }
+
+        // ── 以下 34 为 2026-11-19 追加：这份画像所基于的加点分配 ──
+
+        /// <summary>
+        /// 本画像计算时使用的九项加点分配（服务端权威）。
+        /// <para>
+        /// <b>为什么画像必须自带分配</b>：加点面板的"派生属性实时预览"口径是
+        /// <c>快照值 + [Derive(草稿) − Derive(快照对应的分配)]</c>。客户端如果拿本地缓存的
+        /// Allocation 当基准，一旦提交成功，缓存立刻变成新值而快照还是旧的 ——
+        /// 基准被提前挪走、增量归零，预览当场退回加之前，表现为"确认后气血/防御又不变了"。
+        /// 随消息带回基准，客户端就没有"猜基准"这一步。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(34)]
+        [Id(34)]
+        public AttributeAllocationData? Allocation { get; set; }
+
+        // ── 以下 35 为 2026-11-19 追加：成长率 ──
+
+        /// <summary>
+        /// 成长率（v2）：<b>1.0000 ~ 9.0000</b> 的等级幂曲线，中项（Lv150）3.512。
+        /// <para>
+        /// <c>1 + 8 × ((Level − 1) / 299)^1.663</c>。只跟等级走，与加点无关 ——
+        /// 同级的两个角色成长率相同，不会出现"满级没加点 = 0%"这种反直觉读数。
+        /// 纯展示量，<b>不参与战斗结算</b>，但必须由服务端下发，避免两端各算一套。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(35)]
+        [Id(35)]
+        public float GrowthRate { get; set; }
+
+        // ── 以下 36+ 为 2026-11-19 追加：等级与四维/五行总值 ──
+        //
+        // 过去协议只下发"加点分配"，四维/五行的总值由两端各自拿资质表做加法。八轮联动 bug
+        // （面板 88 智力、服务端按 10 派生；加点后预览基准错位；命中溢出）都源于这一步"各算一套"。
+        // 现在服务端直接下发总值与等级，客户端只负责显示与本地预览增量。
+
+        /// <summary>角色等级（面板显示、客户端预览的等级成长都需要它）。</summary>
+        [MemoryPackOrder(36)]
+        [Id(36)]
+        public int Level { get; set; }
+
+        /// <summary>力量总值（出生资质 + 权威加点）。</summary>
+        [MemoryPackOrder(37)]
+        [Id(37)]
+        public int StrengthTotal { get; set; }
+
+        /// <summary>根骨 / 体质总值。</summary>
+        [MemoryPackOrder(38)]
+        [Id(38)]
+        public int ConstitutionTotal { get; set; }
+
+        /// <summary>智力总值。</summary>
+        [MemoryPackOrder(39)]
+        [Id(39)]
+        public int IntelligenceTotal { get; set; }
+
+        /// <summary>敏捷总值。</summary>
+        [MemoryPackOrder(40)]
+        [Id(40)]
+        public int AgilityTotal { get; set; }
+
+        /// <summary>金属性总值。</summary>
+        [MemoryPackOrder(41)]
+        [Id(41)]
+        public int MetalTotal { get; set; }
+
+        /// <summary>木属性总值。</summary>
+        [MemoryPackOrder(42)]
+        [Id(42)]
+        public int WoodTotal { get; set; }
+
+        /// <summary>水属性总值。</summary>
+        [MemoryPackOrder(43)]
+        [Id(43)]
+        public int WaterTotal { get; set; }
+
+        /// <summary>火属性总值。</summary>
+        [MemoryPackOrder(44)]
+        [Id(44)]
+        public int FireTotal { get; set; }
+
+        /// <summary>土属性总值。</summary>
+        [MemoryPackOrder(45)]
+        [Id(45)]
+        public int EarthTotal { get; set; }
+
+        // ── 46+ 追加（2026-11-20）：经验余量随权威画像下发 ──
+        // 等级已有 Level(36)；经验此前完全没有下发通道，HUD 的通栏经验条与"距升级"只能停在进场值，
+        // 登录后涨经验（GM/任务/杀怪）客户端看不到。这里补经验余量与当级需求，配合 Level 一起收敛。
+
+        /// <summary>当前等级内的经验余量（升级会扣除当级所需，不跨级累加）。</summary>
+        [MemoryPackOrder(46)]
+        [Id(46)]
+        public long Experience { get; set; }
+
+        /// <summary>升到下一级所需经验；满级为 0（客户端据此显示满级而不是除零）。</summary>
+        [MemoryPackOrder(47)]
+        [Id(47)]
+        public long ExpToNext { get; set; }
+
+        // ── 48+ 追加（2026-11-21）：加点池随等级下发 ──
+        //
+        // 加点池 = 等级 × 5，只随等级变化，而等级只在进场包里出现过一次（之后靠画像刷新）。
+        // 不下发这两格，客户端加点面板的"可用潜力点"会一直停在进场/上次加点时的旧池 ——
+        // 升级了却看不到新点数（本次修复的 bug）。由服务端按同一份 Allocation 计算，客户端只读。
+
+        /// <summary>加点池上限（等级 × 每级点数）。</summary>
+        [MemoryPackOrder(48)]
+        [Id(48)]
+        public int AllocationPointsTotal { get; set; }
+
+        /// <summary>剩余可分配点数（池 − 九项已分配之和）。</summary>
+        [MemoryPackOrder(49)]
+        [Id(49)]
+        public int AllocationAvailablePoints { get; set; }
+
+        // ── 50+ 追加（2026-11-25）：白板属性（等级成长 + 出生资质，不含加点、不含装备） ──
+        //
+        // 面板要在总值后用括号标注"白板 X"，并随升级自动更新。白板只由等级与出生资质决定，
+        // 客户端没有资质表也没有服务端派生常数，必须由服务端算好下发（与战斗结算同一份口径）。
+
+        /// <summary>白板攻击力（AttackBaseline + 等级成长 + 出生资质，不含加点/装备）。</summary>
+        [MemoryPackOrder(50)]
+        [Id(50)]
+        public float WhiteAttack { get; set; }
+
+        /// <summary>白板防御力（DefenseBaseline + 等级成长 + 出生资质，不含加点/装备）。</summary>
+        [MemoryPackOrder(51)]
+        [Id(51)]
+        public float WhiteDefense { get; set; }
+
+        /// <summary>白板气血上限（HealthBaseline + 等级成长 + 出生资质，不含加点/装备）。</summary>
+        [MemoryPackOrder(52)]
+        [Id(52)]
+        public float WhiteMaxHealth { get; set; }
+
+        /// <summary>白板内力上限（EnergyBaseline + 等级成长 + 出生资质，不含加点/装备）。</summary>
+        [MemoryPackOrder(53)]
+        [Id(53)]
+        public float WhiteMaxEnergy { get; set; }
     }
 
     #endregion

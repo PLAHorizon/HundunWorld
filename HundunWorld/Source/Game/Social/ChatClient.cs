@@ -1,10 +1,12 @@
 using FlaxEngine;
 using Game.Character.Attributes;
 using Horizon.Game.Message.Network;
+using HundunWorld.Game.Network;
 using ManagedHundunWorld.Network.Handlers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace HundunWorld.Game.Chat
 {
@@ -37,14 +39,58 @@ namespace HundunWorld.Game.Chat
 
         private const int MaxPerChannel = 200;
 
+        /// <summary>GM 指令前缀：服务端 <c>GmCommandPolicy.TryParseCommand</c> 只认 <c>/gm</c>（或 <c>gm </c>）开头。</summary>
+        private const string GmCommandPrefix = "/gm";
+
+        /// <summary>
+        /// 「系统」频道 = GM 指令通道的本地帮助（与服务端 <c>GmCommandGrain.ExecuteAuthorizedCommandAsync</c>
+        /// 可执行的指令对齐；授权类指令刻意不在聊天通道开放，故不列出）。
+        /// </summary>
+        private static readonly string[] GmHelpLines =
+        {
+            "GM 指令用法（在「系统」频道发送）：",
+            "/gm announce <内容> —— 全服公告",
+            "/gm gold <角色ID> <数量> [原因] —— 加金币",
+            "/gm exp <角色ID> <经验> [原因] —— 加经验",
+            "/gm item <角色ID> <模板ID> <数量> [品质] —— 发物品",
+            "/gm comp <角色ID> <金币> [原因] —— 发放补偿",
+            "/gm mail <角色ID> <标题> <内容> —— 发送邮件",
+            "/gm tp <角色ID> <x> <y> <z> —— 传送角色",
+            "/gm spawn mob <模板ID> <等级> <最大数量> <半径> —— 常驻刷怪点",
+            "/gm spawn npc <模板ID> [数量] —— 常驻NPC",
+            "/gm ban <角色ID> <原因> —— 封禁",
+            "/gm unban <角色ID> —— 解封",
+        };
+
         private readonly object _gate = new object();
         private readonly Dictionary<ChatChannel, List<ChatLine>> _byChannel = new Dictionary<ChatChannel, List<ChatLine>>();
         private readonly Dictionary<ChatChannel, int> _unread = new Dictionary<ChatChannel, int>();
         private readonly HashSet<ChatChannel> _muted = new HashSet<ChatChannel>();
         private ChatMessageHandler _handler;
+        private NetworkManager _networkManager;
+        private ulong _pendingPrivatePeer;
+        private long _pendingPrivateSendTicks;
+
+        /// <summary>登录响应下发的账号能力位（无状态中性标记，只影响本地 UI 取舍）。</summary>
+        private int _accountFlags;
+
+        /// <summary>
+        /// 当前账号是否具备管理侧特权（登录时由服务端下发的 <see cref="LoginResponse.AccountFlags"/> 决定）。
+        /// 未登录或普通账号恒为 false：管理指令入口与其提示都不可见。
+        /// </summary>
+        public bool HasPrivilegedAccess => (_accountFlags & LoginResponse.FlagElevated) != 0;
+
+        /// <summary>登录/登出时同步账号能力位（0 = 普通账号）。</summary>
+        public void SetAccountFlags(int flags)
+        {
+            _accountFlags = flags;
+        }
 
         /// <summary>新增一条消息（网络线程触发，订阅者自行切线程）。</summary>
         public event Action<ChatLine> MessageAdded;
+
+        /// <summary>传输失败或服务端返回错误时通知 UI；不等同于消息已送达。</summary>
+        public event Action<string> SendFailed;
 
         private ChatClient() { }
 
@@ -52,6 +98,14 @@ namespace HundunWorld.Game.Chat
         public void EnsureAttached()
         {
             var nm = HundunWorldGame.Instance?.NetworkManager;
+            if (!ReferenceEquals(nm, _networkManager))
+            {
+                if (_networkManager != null)
+                    _networkManager.ConnectionError -= OnNetworkError;
+                _networkManager = nm;
+                if (_networkManager != null)
+                    _networkManager.ConnectionError += OnNetworkError;
+            }
             var handler = nm?.GetHandler<ChatMessageHandler>();
             if (handler == null || ReferenceEquals(handler, _handler))
                 return;
@@ -156,10 +210,57 @@ namespace HundunWorld.Game.Chat
             if (nm == null || string.IsNullOrWhiteSpace(content))
                 return false;
 
-            // 以 / 开头的是脚本指令：交给 WorldScriptClient 上行，不能当聊天正文发出去。
             var trimmed = content.Trim();
-            if (trimmed.Length > 1 && trimmed[0] == '/')
+
+            // 中文输入法全角模式会把 /gm 打成 ／ｇｍ（全角斜杠/字母/数字/空格），
+            // 命令识别和上行都会失效：看起来是命令时先折叠成全角→半角；
+            // 普通聊天的全角标点保持原样。
+            if (trimmed.Length > 0 && (trimmed[0] == '/' || trimmed[0] == '\uFF0F'))
+                trimmed = NormalizeCommandText(trimmed);
+
+            // 普通账号：管理指令在客户端就不成立——按普通聊天只回显到本机，不上行、不广播，
+            // 也不显示任何指令提示（登录时由服务端下发的能力位判定）。
+            if (!HasPrivilegedAccess && HasGmPrefix(trimmed))
+            {
+                EchoLocalChat(channel, trimmed, targetId);
+                return true;
+            }
+
+            // 「系统」频道 = GM 指令专用通道（对应服务端 ChatHandler.HandleGmSystemCommandAsync）：
+            // /gm 前缀直送网关；其他 / 指令仍交给脚本客户端（/spawn、/grant 等原本就能在系统频道使用）；
+            // 非 / 内容本地拦截 —— 服务端会把系统频道里无法解析的内容按「非 GM 尝试」
+            // 记违规并静默吞没（连发送者都收不到回执）。
+            if (channel == ChatChannel.System)
+            {
+                if (!HasGmPrefix(trimmed))
+                {
+                    if (trimmed.Length > 1 && trimmed[0] == '/')
+                        return WorldScriptClient.Instance.TryHandleCommand(trimmed);
+
+                    AddLocalSystem(HasPrivilegedAccess
+                        ? "系统频道仅用于 GM 指令（以 /gm 开头），普通发言请切换频道。"
+                        : "系统频道不支持普通发言，请切换频道。");
+                    return false;
+                }
+
+                // /gm、/gm help、/gm ?、/gm 帮助：本地展开指令清单，不上行。
+                if (IsGmHelpRequest(trimmed))
+                {
+                    ShowGmHelp();
+                    return true;
+                }
+            }
+            // 其他频道输入 /gm：GM 指令只走系统频道，本地提示，避免误当脚本指令或普通聊天上行。
+            else if (HasGmPrefix(trimmed))
+            {
+                AddLocalSystem("GM 指令请在「系统」频道发送。");
+                return false;
+            }
+            // 以 / 开头的是脚本指令：交给 WorldScriptClient 上行，不能当聊天正文发出去。
+            else if (trimmed.Length > 1 && trimmed[0] == '/')
+            {
                 return WorldScriptClient.Instance.TryHandleCommand(trimmed);
+            }
 
             var req = new ChatSendMessage
             {
@@ -171,8 +272,87 @@ namespace HundunWorld.Game.Chat
                 Timestamp = DateTime.UtcNow.Ticks,
                 ClientMsgId = Guid.NewGuid().ToString("N"),
             };
-            _ = nm.SendAsync(req);
+            if (channel == ChatChannel.Private)
+            {
+                lock (_gate)
+                {
+                    _pendingPrivatePeer = targetId;
+                    _pendingPrivateSendTicks = DateTime.UtcNow.Ticks;
+                }
+            }
+            _ = ReportSendResultAsync(nm.SendAsync(req));
             return true;
+        }
+
+        private async Task ReportSendResultAsync(Task<bool> sendTask)
+        {
+            bool delivered;
+            try
+            {
+                delivered = await sendTask;
+            }
+            catch (Exception ex)
+            {
+                delivered = false;
+                FlaxEngine.Debug.LogWarning("[ChatClient] 消息发送异常: " + ex.Message);
+            }
+            if (!delivered)
+                SendFailed?.Invoke("网络未连接或发送未完成");
+        }
+
+        private void OnNetworkError(string error)
+        {
+            bool pending;
+            lock (_gate)
+            {
+                pending = _pendingPrivatePeer != 0UL &&
+                    DateTime.UtcNow.Ticks - _pendingPrivateSendTicks <= TimeSpan.FromSeconds(10).Ticks;
+                _pendingPrivatePeer = 0UL;
+            }
+            if (pending)
+                SendFailed?.Invoke(error);
+        }
+
+        /// <summary>
+        /// 把全角 ASCII（U+FF01–U+FF5E）与全角空格（U+3000）折叠成半角。
+        /// 只用于命令文本：中文输入法全角模式下的 <c>／ｇｍ　ｅｘｐ　７１</c> 等价于 <c>/gm exp 71</c>。
+        /// </summary>
+        private static string NormalizeCommandText(string text)
+        {
+            var chars = text.ToCharArray();
+            for (int i = 0; i < chars.Length; i++)
+            {
+                char c = chars[i];
+                if (c == '\u3000')
+                    chars[i] = ' ';
+                else if (c >= '\uFF01' && c <= '\uFF5E')
+                    chars[i] = (char)(c - 0xFEE0);
+            }
+
+            return new string(chars);
+        }
+
+        /// <summary>是否为 <c>/gm</c> 前缀（要求其后是空白或结尾，<c>/gmfoo</c> 不算）。</summary>
+        private static bool HasGmPrefix(string text)        {
+            if (!text.StartsWith(GmCommandPrefix, StringComparison.OrdinalIgnoreCase))
+                return false;
+            return text.Length == GmCommandPrefix.Length || char.IsWhiteSpace(text[GmCommandPrefix.Length]);
+        }
+
+        /// <summary><c>/gm</c>、<c>/gm help</c>、<c>/gm ?</c>、<c>/gm 帮助</c>：请求本地帮助。</summary>
+        private static bool IsGmHelpRequest(string trimmed)
+        {
+            var rest = trimmed.Substring(GmCommandPrefix.Length).Trim();
+            return rest.Length == 0
+                || string.Equals(rest, "help", StringComparison.OrdinalIgnoreCase)
+                || rest == "?"
+                || rest == "帮助";
+        }
+
+        private void ShowGmHelp()
+        {
+            foreach (var line in GmHelpLines)
+                AddLocalSystem(line);
         }
 
         /// <summary>请求某频道历史（密聊需传对端 <paramref name="peerId"/>）。</summary>
@@ -208,30 +388,49 @@ namespace HundunWorld.Game.Chat
             return "我";
         }
 
-        private void OnChatMessage(ChatMessage m) => Add(new ChatLine
+        private void OnChatMessage(ChatMessage m)
         {
-            Channel = m.ChannelType,
-            MessageId = ParseId(m.MessageId),
-            SenderId = m.SenderId,
-            SenderName = m.SenderName,
-            ReceiverId = m.ReceiverId,
-            Content = m.Content,
-            Timestamp = m.Timestamp,
-            IsSystem = m.IsSystemMessage,
-        });
+            ClearPendingPrivateEcho(m.SenderId, m.ReceiverId);
+            Add(new ChatLine
+            {
+                Channel = m.ChannelType,
+                MessageId = ParseId(m.MessageId),
+                SenderId = m.SenderId,
+                SenderName = m.SenderName,
+                ReceiverId = m.ReceiverId,
+                Content = m.Content,
+                Timestamp = m.Timestamp,
+                IsSystem = m.IsSystemMessage,
+            });
+        }
 
-        private void OnChatNotify(ChatNotifyMessage n) => Add(new ChatLine
+        private void ClearPendingPrivateEcho(ulong senderId, ulong receiverId)
         {
-            Channel = n.Channel,
-            MessageId = ParseId(n.ChatMessageId),
-            SenderId = n.SenderId,
-            SenderName = n.SenderName,
-            SenderLevel = n.SenderLevel,
-            ReceiverId = n.ReceiverId,
-            Content = n.Content,
-            Timestamp = n.Timestamp,
-            IsSystem = n.IsSystemMessage,
-        });
+            var me = HundunWorldGame.Instance?.PlayerId ?? 0UL;
+            if (senderId != me || receiverId == 0UL) return;
+            lock (_gate)
+            {
+                if (_pendingPrivatePeer == receiverId)
+                    _pendingPrivatePeer = 0UL;
+            }
+        }
+
+        private void OnChatNotify(ChatNotifyMessage n)
+        {
+            ClearPendingPrivateEcho(n.SenderId, n.ReceiverId);
+            Add(new ChatLine
+            {
+                Channel = n.Channel,
+                MessageId = ParseId(n.ChatMessageId),
+                SenderId = n.SenderId,
+                SenderName = n.SenderName,
+                SenderLevel = n.SenderLevel,
+                ReceiverId = n.ReceiverId,
+                Content = n.Content,
+                Timestamp = n.Timestamp,
+                IsSystem = n.IsSystemMessage,
+            });
+        }
 
         /// <summary>历史合并完成（页面据此结束"加载更早"状态并刷新）。</summary>
         public event Action HistoryMerged;
@@ -247,6 +446,25 @@ namespace HundunWorld.Game.Chat
                 Content = text,
                 Timestamp = DateTime.UtcNow.Ticks,
                 IsSystem = true,
+            });
+        }
+
+        /// <summary>
+        /// 把输入按普通聊天只回显到本机：不上行、不广播。
+        /// 普通账号输入管理指令时走这里，界面上就是一条自己发出的普通聊天。
+        /// </summary>
+        private void EchoLocalChat(ChatChannel channel, string content, ulong targetId)
+        {
+            var game = HundunWorldGame.Instance;
+            Add(new ChatLine
+            {
+                Channel = channel,
+                SenderId = game?.PlayerId ?? 0UL,
+                SenderName = ResolveLocalName(),
+                ReceiverId = targetId,
+                Content = content,
+                Timestamp = DateTime.UtcNow.Ticks,
+                IsSystem = false,
             });
         }
 

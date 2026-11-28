@@ -44,6 +44,9 @@ public enum NpcServiceBits : uint
 
     /// <summary>制作设施（铁砧/药炉一类：站在这里才能做）。</summary>
     CraftStation = 1u << 6,
+
+    /// <summary>炼丹设施（百草炉）。与普通制作设施分位，清单与协议也分开。</summary>
+    AlchemyStation = 1u << 7,
 }
 
 /// <summary>服务入口的隐藏理由。<b>每条拒绝都要回这一个枚举</b>，不许有的分支给 0、有的给文案（记忆 [同族拒绝分支要回同一套对账字段]）。</summary>
@@ -148,6 +151,7 @@ public static class NpcServiceCore
         NpcServiceBits.Vendor,
         NpcServiceBits.Trainer,
         NpcServiceBits.CraftTrainer,
+        NpcServiceBits.AlchemyStation,
         NpcServiceBits.CraftStation,
         NpcServiceBits.Gossip,
     };
@@ -181,6 +185,8 @@ public static class NpcServiceCore
             // 设施本身是个物理对象，玩家知道/不知道配方都进得去这个窗口（WoW 的铁砧就是如此）：
             // 开了位就可见，"能做什么"交给 NpcCraftCore 判。
             NpcServiceBits.CraftStation => NpcServiceHiddenReason.Visible,
+
+            NpcServiceBits.AlchemyStation => NpcServiceHiddenReason.Visible,
 
             // 对话永远跟着位走——它是其他入口的壳。
             NpcServiceBits.Gossip => NpcServiceHiddenReason.Visible,

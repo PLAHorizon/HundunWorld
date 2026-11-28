@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Horizon.Game.Core.Handlers;
 using Horizon.Game.Core.Sim.Server;
+using Horizon.Game.Message;
+using Horizon.Game.Message.Network;
 using Xunit;
 
 namespace Horizon.Game.Gateway.Tests;
@@ -59,6 +62,42 @@ public class OrleansGameplayWiringTests
             Calls.Add((characterId, monsterTemplateId, count));
             return Task.FromResult(ReturnValue);
         }
+    }
+
+    private sealed class FakeAchievementWriter : IAchievementProgressWriter
+    {
+        public List<(ulong CharacterId, int Count)> Calls { get; } = new();
+        public bool ThrowOnCall { get; set; }
+
+        public Task<IReadOnlyCollection<AchievementUnlockNotifyMessage>> AdvanceKillAsync(
+            ulong characterId, int count, CancellationToken cancellationToken = default)
+        {
+            Calls.Add((characterId, count));
+            if (ThrowOnCall) throw new InvalidOperationException("achievement unavailable");
+            return Task.FromResult<IReadOnlyCollection<AchievementUnlockNotifyMessage>>(new[]
+            {
+                new AchievementUnlockNotifyMessage { AchievementId = 1001, AchievementName = "初出茅庐", Points = 10 },
+            });
+        }
+    }
+
+    private sealed class FakePushService : IPlayerPushService
+    {
+        public List<(AchievementUnlockNotifyMessage Message, ulong Target)> Calls { get; } = new();
+
+        public Task<IReadOnlyCollection<ulong>> GetOnlineCharacterIdsAsync()
+            => Task.FromResult<IReadOnlyCollection<ulong>>(Array.Empty<ulong>());
+
+        public Task PushAsync<T>(T message, IReadOnlyCollection<ulong> targetCharacterIds)
+            where T : MessageUnion, INetworkMessage
+        {
+            if (message is AchievementUnlockNotifyMessage achievement)
+                foreach (var target in targetCharacterIds) Calls.Add((achievement, target));
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> DisconnectCharacterAsync(ulong characterId, string reason)
+            => Task.FromResult(false);
     }
 
     private static LootTableSnapshot Table(int id, params LootEntrySnapshot[] entries)
@@ -253,6 +292,43 @@ public class OrleansGameplayWiringTests
         Assert.Equal(100, call.TemplateId);
         Assert.Equal(1, call.Count);
         Assert.Equal(1, sink.QuestObjectiveAdvances);
+    }
+
+    [Fact]
+    public async Task KillEvent_AdvancesAchievementAndPushesUnlockToKiller()
+    {
+        var achievements = new FakeAchievementWriter();
+        var push = new FakePushService();
+        await using var sink = new OrleansGameplayEventSink(null, null, achievements: achievements, pushService: push);
+
+        sink.Publish(new DsGameplayEvent
+        {
+            Kind = DsGameplayEventKind.Kill,
+            ActorCharacterId = 2001,
+            MonsterTemplateId = 100,
+            ServerTick = 42,
+        });
+        await sink.DrainAsync(TimeSpan.FromSeconds(3));
+
+        Assert.Equal((2001UL, 1), Assert.Single(achievements.Calls));
+        var notification = Assert.Single(push.Calls);
+        Assert.Equal(2001UL, notification.Target);
+        Assert.Equal(1001, notification.Message.AchievementId);
+        Assert.Equal("初出茅庐", notification.Message.AchievementName);
+    }
+
+    [Fact]
+    public async Task KillEvent_AchievementFailureDoesNotBreakKillProcessing()
+    {
+        var achievements = new FakeAchievementWriter { ThrowOnCall = true };
+        await using var sink = new OrleansGameplayEventSink(null, null, achievements: achievements);
+
+        sink.Publish(new DsGameplayEvent { Kind = DsGameplayEventKind.Kill, ActorCharacterId = 2001, MonsterTemplateId = 100 });
+        await sink.DrainAsync(TimeSpan.FromSeconds(3));
+
+        Assert.Single(achievements.Calls);
+        Assert.Equal(1, sink.ProcessedCount);
+        Assert.Equal(0, sink.FailedCount);
     }
 
     // ---------------- 跨层事件：掉落 → 背包 ----------------

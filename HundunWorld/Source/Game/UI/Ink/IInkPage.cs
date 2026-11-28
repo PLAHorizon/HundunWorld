@@ -18,6 +18,25 @@ namespace HundunWorld.Game.UI.Ink
     }
 
     /// <summary>
+    /// 页面内子弹层的 Esc 归属：页面自己先看一眼，吃掉就返回 true。
+    /// <para>
+    /// Esc 语义已收口到中央（<c>MainUIManager</c>）：任意页面按 Esc 一律"退回游戏"。
+    /// 但页面内部还有更小的弹层（交易行挂单面板、同游礼物面板…），此时 Esc 应先关这一层，
+    /// 而不是把整个页面连同弹层一起退回世界。页面实现本接口即可插在中央链路里，
+    /// 位于"关 Modal 弹层"之后、"退回游戏"之前。
+    /// </para>
+    /// <para>
+    /// 除实现本接口外，页面**不得**再自行轮询 <c>KeyboardKeys.Escape</c>——
+    /// 那会和中央链路同帧各处理一次，表现为"按一下退两层"。
+    /// </para>
+    /// </summary>
+    public interface IInkEscapeInterceptor
+    {
+        /// <summary>尝试消费本次 Esc。返回 true 表示页面内弹层已关闭，中央不再退回游戏。</summary>
+        bool TryConsumeEscape();
+    }
+
+    /// <summary>
     /// 会发起页面跳转的 Ink 页面。页面声明 <see cref="NavigationRequested"/> 后必须实现本接口，
     /// <c>MainUIManager</c> 才能以**编译期**订阅把它接到路由器上。
     /// <para>

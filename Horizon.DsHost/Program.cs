@@ -144,6 +144,9 @@ public static class Program
             AoiChunkSize = options.AoiChunkSize,
             AoiRadiusChunks = options.AoiRadiusChunks,
             MaxSessionsPerDs = options.MaxSessions,
+            // 内容实时通道复用 Orleans 那台 Redis：编辑器发布 → DS ≤2 秒热装载。
+            // 没配 Orleans 时不启用，行为与接入前逐字相同（内容仍按启动参数装载）。
+            ContentBusConnectionString = options.OrleansConnectionString ?? string.Empty,
         };
 
         if (hostOptions.SpawnPoints.Count > 0)
@@ -174,15 +177,10 @@ public static class Program
                 // ⚠️ 必须带超时：Orleans 客户端在集群不可达时会做多轮内部重试
                 //    （实测约 4s 才放弃）。DS 的实时服务**不依赖** Orleans
                 //    （掉落表只是静态配置），没理由为它拖慢启动。
-                //    超时后走 catch 分支回退内置掉落表，DS 照常就绪。
-                var connectTask = ConnectOrleansAsync(options, Log);
-                var completed = await Task.WhenAny(connectTask, Task.Delay(OrleansConnectTimeoutMs))
-                    .ConfigureAwait(false);
-                if (completed != connectTask)
-                {
-                    throw new TimeoutException($"连接 Orleans 超过 {OrleansConnectTimeoutMs}ms 未完成");
-                }
-                clusterClient = await connectTask.ConfigureAwait(false);
+                //    超时后走 catch 分支回退内置掉落表，DS 照常就绪，
+                //    再由 RetryOrleansConnectionAsync 在后台补齐（GM 覆盖点依赖它）。
+                using var connectCts = new CancellationTokenSource(OrleansConnectTimeoutMs);
+                clusterClient = await ConnectOrleansAsync(options, Log, connectCts.Token).ConfigureAwait(false);
 
                 var lootProvider = new OrleansLootProvider(
                     new OrleansLootTableConfigSource(clusterClient),
@@ -202,13 +200,63 @@ public static class Program
             {
                 // 这是**预期内**的 fail-soft 路径（Orleans 是可选增强），故用"信息"而非"错误"表述：
                 // 掉落在两种模式下语义明确（内置表必掉 1 件 + 30% 追加），不存在静默错数据。
-                Log($"Orleans 不可达（{ex.GetType().Name}: {ex.Message}）；回退内置确定性掉落表，DS 实时服务不受影响。");
+                // 但 GM 常驻刷怪点**不是**可选项：覆盖层只从 Orleans 拉，连不上就等于
+                // "/gm spawn 返回成功、世界里不刷怪"。所以失败后由后台重试补齐连接。
+                string reason = ex is OperationCanceledException
+                    ? $"连接 Orleans 超过 {OrleansConnectTimeoutMs}ms 未完成"
+                    : $"{ex.GetType().Name}: {ex.Message}";
+                Log($"Orleans 不可达（{reason}）；回退内置确定性掉落表，DS 实时服务不受影响（稍后后台重试接入）。");
                 clusterClient = null;
             }
         }
         else
         {
             Log("未配置 --orleans-silo：使用内置确定性掉落表（掉落不由 LootTableGrain 驱动）。");
+        }
+
+        // GM 常驻刷怪点覆盖层：从 IWorldOverlayGrain 拉取本 DS 承载的每个 shard 的持久点，
+        // 合并进 hostOptions.OverlaySpawnPoints（Runner 构造时与静态点一起注入 DsWorldSession）。
+        // fail-soft：Orleans 不可达时仅跳过覆盖层，静态刷怪点与实时服务不受影响。
+        if (clusterClient != null)
+        {
+            try
+            {
+                foreach (long shardId in options.ShardIds)
+                {
+                    var overlay = clusterClient.GetGrain<Horizon.Orleans.Interface.World.IWorldOverlayGrain>(shardId);
+                    var points = await overlay.GetEnabledPointsAsync().ConfigureAwait(false);
+                    foreach (var pt in points)
+                    {
+                        // NPC（Kind=2）走怪物管线的敌对型当前缺属性三件套，DS 侧会跳过；
+                        // 这里原样注入，由 DsWorldSession 按既有规则过滤（不在这里重复判断）。
+                        bool isNpc = pt.Kind == 2;
+                        hostOptions.OverlaySpawnPoints.Add(new Horizon.Game.Sim.SpawnPointConfig
+                        {
+                            SpawnPointId = pt.SpawnPointId,
+                            ShardId = shardId,
+                            MonsterTemplateId = pt.TemplateId,
+                            LevelOverride = pt.Level,
+                            MaxAlive = isNpc ? 1 : Math.Clamp(pt.MaxAlive, 1, 64),
+                            X = pt.X, Y = pt.Y, Z = pt.Z,
+                            WanderRadius = isNpc ? 0f : Math.Clamp(pt.WanderRadiusMeters, 0f, 200f),
+                            AggroRadius = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.AggroRadius,
+                            LeashRadius = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.LeashRadius,
+                            RespawnDelaySeconds = Horizon.Game.Sim.SpawnPointConfig.Default.RespawnDelaySeconds,
+                            SlotSpacing = Horizon.Game.Sim.SpawnPointConfig.Default.SlotSpacing,
+                            MaxHp = Horizon.Game.Sim.SpawnPointConfig.Default.MaxHp,
+                            AttackPower = Horizon.Game.Sim.SpawnPointConfig.Default.AttackPower,
+                            MoveSpeed = Horizon.Game.Sim.SpawnPointConfig.Default.MoveSpeed,
+                        });
+                    }
+                }
+                if (hostOptions.OverlaySpawnPoints.Count > 0)
+                    Log($"GM 常驻刷怪点已装载 {hostOptions.OverlaySpawnPoints.Count} 个（覆盖 shard {string.Join(',', options.ShardIds)}）。");
+            }
+            catch (Exception ex)
+            {
+                Log($"GM 常驻刷怪点装载失败（覆盖层跳过）: {ex.GetType().Name}: {ex.Message}");
+                hostOptions.OverlaySpawnPoints.Clear();
+            }
         }
 
         await using var uplink = new DsUplinkClient(uplinkOptions, Log);
@@ -230,7 +278,7 @@ public static class Program
         hostOptions.MaxScriptedTriggerZoneTtlSeconds = scriptedOptions.MaxTriggerTtlSeconds;
         Horizon.Game.Core.Security.ScriptedSpawnDiagnostics.LogStartup(Log, "DS(验签)", scriptedOptions);
 
-        await using var runner = new DsHostRunner(hostOptions, uplink, Log);
+        await using var runner = new DsHostRunner(hostOptions, uplink, Log, clusterClient: clusterClient);
 
         // 会话结束：网关在客户端断线时经同一条上行连接下发通知，DS 据此回收玩家实体。
         // 不接线的话 DS 会永久保留已断线的玩家并持续广播快照给死会话。
@@ -255,6 +303,13 @@ public static class Program
         AppDomain.CurrentDomain.ProcessExit += (_, _) => shutdown.Cancel();
 
         await runner.StartAsync(shutdown.Token).ConfigureAwait(false);
+
+        // 启动期 Orleans 没连上时，后台补齐：GM 常驻刷怪点覆盖层只经 Orleans 下发，
+        // 缺这条补偿路径就会表现成“GM 指令成功、世界无怪”（见 RetryOrleansConnectionAsync 注释）。
+        if (!string.IsNullOrWhiteSpace(options.OrleansConnectionString) && clusterClient == null)
+        {
+            _ = RetryOrleansConnectionAsync(options, runner, Log, shutdown.Token);
+        }
 
         // 控制面：连接网关 → 注册 → 周期心跳。与 tick 循环解耦（网络抖动不应阻塞模拟）。
         var controlTask = RunControlPlaneAsync(uplink, uplinkOptions, Log, shutdown.Token, runner);
@@ -410,7 +465,7 @@ public static class Program
     /// （改为要求 <c>IServiceCollection/IConfiguration</c>，实测编译报 CS7036）。
     /// </para>
     /// </summary>
-    private static async Task<IClusterClient> ConnectOrleansAsync(ParsedArgs options, Action<string> log)
+    private static async Task<IClusterClient> ConnectOrleansAsync(ParsedArgs options, Action<string> log, CancellationToken cancellationToken)
     {
         var redisOptions = ConfigurationOptions.Parse(options.OrleansConnectionString!);
 
@@ -449,10 +504,68 @@ public static class Program
         });
 
         _orleansHost = builder.Build();
-        await _orleansHost.StartAsync().ConfigureAwait(false);
+        try
+        {
+            // 带取消：超时路径下必须把半启动的 Host 释放掉，否则它会继续在后台建连，
+            // 下一次重试再 new 一个 Host 就成了两条互不相认的客户端。
+            await _orleansHost.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _orleansHost.Dispose();
+            _orleansHost = null;
+            throw;
+        }
 
         log($"已连接 Orleans 集群（ClusterId={options.ClusterId}）。");
         return _orleansHost.Services.GetRequiredService<IClusterClient>();
+    }
+
+    /// <summary>
+    /// 后台重试接入 Orleans（启动期连接失败后的补偿）。
+    /// <para>
+    /// 为什么必须有这条路径：DS 与 Silo 通常由同一个调试会话拉起，DS 启动比 Silo 就绪早几秒，
+    /// 首连必然超时。此后 <c>DsHostRunner</c> 拿不到 <see cref="IClusterClient"/>，
+    /// GM 常驻刷怪点的覆盖层刷新就整段跳过——`/gm spawn mob ...` 返回"指令已执行"、
+    /// 审计也是 Result=1，但世界里不会出现任何怪，且没有一条错误日志。
+    /// </para>
+    /// <para>退避 2s 起、上限 30s；成功后把客户端交给 Runner，下一拍拉取覆盖点即可生效。</para>
+    /// </summary>
+    private static async Task RetryOrleansConnectionAsync(
+        ParsedArgs options, DsHostRunner runner, Action<string> log, CancellationToken cancellationToken)
+    {
+        int delayMs = 2000;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            try
+            {
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                // 单次尝试给比启动期更宽裕的预算：Silo 重激活/Redis 抖动时首连往往要 5~10s。
+                attempt.CancelAfter(OrleansConnectTimeoutMs * 3);
+                var client = await ConnectOrleansAsync(options, log, attempt.Token).ConfigureAwait(false);
+                runner.AttachClusterClient(client);
+                log("Orleans 已延迟接入：GM 常驻刷怪点覆盖层开始生效（启动期集群未就绪的补偿路径）。");
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                log($"Orleans 延迟接入失败（{ex.GetType().Name}: {ex.Message}），{delayMs}ms 后重试。");
+                delayMs = Math.Min(delayMs * 2, 30000);
+            }
+        }
     }
 
     /// <summary>
@@ -492,9 +605,9 @@ public static class Program
             var cfg = SpawnPointConfig.Default;
             cfg.SpawnPointId = i + 1;
             cfg.ShardId = options.ShardIds.Length > 0 ? options.ShardIds[0] : 0;
-            cfg.X = 20f + i * 60f;
-            cfg.Y = 0f;
-            cfg.Z = 0f;
+            cfg.X = 15020f + i * 60f;   // 挪到出生点外 ~150m（与刷 NPC 簇同处，避免叠在出生点上）
+            cfg.Y = 15000f;             // 深度（Flax Z）
+            cfg.Z = 1326f;              // 高度（Flax Y，簇中心实测地面）
             cfg.MaxAlive = 3;
             cfg.MonsterTemplateId = 1 + (i % 5);
             list.Add(cfg);

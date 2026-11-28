@@ -15,8 +15,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
     {
         private const float ScreenEdge = 16f;
         private const float HeaderHeight = 64f;
-        private const float SidebarWidth = 196f;
-        private const float SidebarGap = 16f;
         private const float ContentTop = 88f;
         private const float RowHeight = 68f;
         private const float RowGap = 10f;
@@ -43,7 +41,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
         private InkTextBlock _title;
         private InkTextBlock _subtitle;
         private InkTextBlock _note;
-        private InkSidebarList _sidebar;
         private InkPanel[] _rowPanels;
         private InkButton[] _rowButtons;
         private InkTextBlock[] _rowTitles;
@@ -66,7 +63,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
                 _values[i] = GameConfigurationService.Instance.GetRoadSignSetting(Rows[i].Key);
 
             BuildHeader();
-            BuildSidebar();
             BuildRows();
             ApplyLayout();
             FlaxEngine.Debug.Log("[UI-REFORGE] SettingsRoadSignPage built");
@@ -93,13 +89,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
             _note = MakeText("路牌系统尚未接入 · 以下开关仅保存偏好", InkTextStyle.Caption, InkWashTheme.TextFaint, 11f);
             _note.HorizontalAlignment = TextAlignment.Far;
             AddChild(_note);
-        }
-
-        private void BuildSidebar()
-        {
-            _sidebar = new InkSidebarList(InkPageDomIds.NavSettings);
-            _sidebar.NavigationRequested += id => NavigationRequested?.Invoke(id);
-            AddChild(_sidebar);
         }
 
         private void BuildRows()
@@ -189,7 +178,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
             if (_back == null) return;
 
             float w = Width > 0f ? Width : 1920f;
-            float h = Height > 0f ? Height : 1080f;
 
             _back.Location = new Float2(ScreenEdge, ScreenEdge);
             _title.Location = new Float2(64f, 8f);
@@ -199,10 +187,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
             _note.Location = new Float2(w - 560f, 24f);
             _note.Size = new Float2(540f, 18f);
 
-            _sidebar.Layout(ScreenEdge, ContentTop, SidebarWidth, h - ContentTop - ScreenEdge);
-
-            float contentX = ScreenEdge + SidebarWidth + SidebarGap;
-            float contentW = Mathf.Max(0f, w - contentX - ScreenEdge);
+            float contentX = ScreenEdge;
+            float contentW = Mathf.Max(0f, w - ScreenEdge * 2f);
             float rowW = Mathf.Min(900f, contentW);
             float top = ContentTop;
 

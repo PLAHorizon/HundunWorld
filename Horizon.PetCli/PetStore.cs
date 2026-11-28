@@ -98,6 +98,33 @@ public sealed class PetStore : IPetReferenceIndex, IDisposable
 
     // ---------------- 读 ----------------
 
+    /// <summary>
+    /// 资源字段候选（编辑器「模型键 / 预制体路径 / 基色键 / 待机状态」下拉的数据源）：
+    /// 库里已经填过的非空取值。<b>以库为权威，不扫描美术目录</b>；空库时返回空数组，编辑器仍可手填。
+    /// </summary>
+    public Dictionary<string, string[]> AssetCatalog()
+    {
+        return new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["modelKeys"] = AssetValues(_db.PetTemplates.AsNoTracking().Select(t => t.ModelKey)),
+            ["prefabPaths"] = AssetValues(_db.PetTemplates.AsNoTracking().Select(t => t.PrefabPath)),
+            ["baseColorKeys"] = AssetValues(_db.PetTemplates.AsNoTracking().Select(t => t.BaseColorKey)),
+            ["standStates"] = AssetValues(_db.PetTemplates.AsNoTracking().Select(t => t.StandState)),
+        };
+    }
+
+    /// <summary>去空白、去空串、去重并按序排好。分步 ToList 是为了不把 Trim 的排序语义押在 SQL 翻译上。</summary>
+    private static string[] AssetValues(IQueryable<string?> source)
+        => source.Where(v => v != null && v != string.Empty)
+            .Select(v => v!)
+            .Distinct()
+            .ToList()
+            .Select(v => v.Trim())
+            .Where(v => v.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(v => v, StringComparer.Ordinal)
+            .ToArray();
+
     /// <summary>列表（含号段推断出的稀有度档，供编辑器分组显示）。</summary>
     public List<PetListRow> List()
     {

@@ -191,8 +191,36 @@ namespace Horizon.Game.GengDi.Core.Services
 
             SetSession(registerResult.Data);
 
+            // 服务端注册接口会在响应里回传新分配的通行证号（LoginResultDto.PassportId）。
+            // 通行证号由服务端 ID 池分配，并不是注册表单里填写的昵称 / 用户名；
+            // 必须以服务端返回值为准，否则本地记录（以及退出登录后登录框回填的账号）
+            // 会退化成昵称，用户既找不到也登不进刚注册的账号。
+            var passportIdFromServer = FirstNonEmpty(
+                registerResult.Data.PassportId,
+                TryExtractClaimFromToken(registerResult.Data.AccessToken, "passportid"));
+
             var profile = await TryGetCurrentUserAsync().ConfigureAwait(false);
-            var registeredUser = UpsertAuthenticatedUser(profile, profile?.PassportId ?? displayName, password, normalizedEmail, displayName);
+
+            if (profile != null)
+            {
+                if (string.IsNullOrWhiteSpace(profile.PassportId))
+                {
+                    profile.PassportId = passportIdFromServer;
+                }
+
+                // 注册响应里没有 Guid 形态的 UserId，需要从令牌补一份，
+                // 否则本地记录的 UserId 会在每次失败兜底时被随机改写。
+                if (profile.UserId == Guid.Empty)
+                {
+                    var userIdFromToken = TryExtractUserIdFromToken(registerResult.Data.AccessToken);
+                    if (userIdFromToken != Guid.Empty)
+                    {
+                        profile.UserId = userIdFromToken.Value;
+                    }
+                }
+            }
+
+            var registeredUser = UpsertAuthenticatedUser(profile, passportIdFromServer, password, normalizedEmail, displayName);
             SetCurrentPassportId(registeredUser.PassportId ?? string.Empty);
             return registeredUser;
         }
@@ -584,9 +612,9 @@ namespace Horizon.Game.GengDi.Core.Services
 
         private User UpsertAuthenticatedUser(RemoteUserEnvelope profile, string fallbackPassportId, string password, string fallbackEmail, string preferredUsername)
         {
-            var passportId = !string.IsNullOrWhiteSpace(profile?.PassportId)
-                ? profile.PassportId
-                : fallbackPassportId;
+            // 优先级：调用方已知的通行证号（登录输入的账号 / 注册接口返回值） > 资料接口返回值。
+            // 资料接口失败时若退化成昵称，会让本地记录指向一个无法用于登录的账号。
+            var passportId = FirstNonEmpty(fallbackPassportId, profile?.PassportId);
 
             var email = !string.IsNullOrWhiteSpace(profile?.Email)
                 ? profile.Email
@@ -617,7 +645,16 @@ namespace Horizon.Game.GengDi.Core.Services
             }
 
             user.PassportId = passportId;
-            user.UserId = (profile != null && profile.UserId != Guid.Empty) ? profile.UserId : Guid.NewGuid();
+            // 服务端返回的 UserId 优先；拿不到时保留本地既有值，避免把已有账号的
+            // UserId 反复改写成新的随机 Guid（会导致角色 / 订单等按 UserId 关联的数据“丢失”）。
+            if (profile != null && profile.UserId != Guid.Empty)
+            {
+                user.UserId = profile.UserId;
+            }
+            else if (user.UserId == Guid.Empty)
+            {
+                user.UserId = Guid.NewGuid();
+            }
 
             // Preserve a custom username the user has already set locally.
             // Only accept the server-supplied NickName when the local record has no custom username
@@ -1059,12 +1096,26 @@ namespace Horizon.Game.GengDi.Core.Services
         /// </summary>
         private static Guid? TryExtractUserIdFromToken(string accessToken)
         {
-            if (string.IsNullOrWhiteSpace(accessToken))
-                return null;
+            var userIdStr = TryExtractClaimFromToken(accessToken, "userid");
+            if (!string.IsNullOrWhiteSpace(userIdStr) && Guid.TryParse(userIdStr, out var userId))
+            {
+                return userId;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// 从 JWT AccessToken 中提取指定字符串声明（不验证签名，仅解码 payload）。
+        /// </summary>
+        private static string TryExtractClaimFromToken(string accessToken, string claimName)
+        {
+            if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(claimName))
+                return string.Empty;
 
             var parts = accessToken.Split('.');
             if (parts.Length < 2)
-                return null;
+                return string.Empty;
 
             try
             {
@@ -1073,35 +1124,32 @@ namespace Horizon.Game.GengDi.Core.Services
                 var padded = payload.Replace('-', '+').Replace('_', '/');
                 var padCount = 4 - padded.Length % 4;
                 if (padCount < 4) padded += new string('=', padCount);
-                
+
                 var bytes = Convert.FromBase64String(padded);
                 var json = Encoding.UTF8.GetString(bytes);
-                
-                // 简单解析 JSON 提取 UserId 字段值
-                // JWT payload 格式: {"passportid":"xxx","userid":"guid-string",...}
-                var userIdKey = "\"userid\"";
-                var idx = json.IndexOf(userIdKey, StringComparison.OrdinalIgnoreCase);
-                if (idx < 0)
-                    return null;
 
-                var valueStart = json.IndexOf('"', idx + userIdKey.Length + 1);
+                // 简单解析 JSON 提取目标字段值
+                // JWT payload 格式: {"passportid":"xxx","userid":"guid-string",...}
+                var claimKey = "\"" + claimName + "\"";
+                var idx = json.IndexOf(claimKey, StringComparison.OrdinalIgnoreCase);
+                if (idx < 0)
+                    return string.Empty;
+
+                var valueStart = json.IndexOf('"', idx + claimKey.Length + 1);
                 if (valueStart < 0)
-                    return null;
-                
+                    return string.Empty;
+
                 var valueEnd = json.IndexOf('"', valueStart + 1);
                 if (valueEnd < 0)
-                    return null;
+                    return string.Empty;
 
-                var userIdStr = json.Substring(valueStart + 1, valueEnd - valueStart - 1);
-                if (Guid.TryParse(userIdStr, out var userId))
-                    return userId;
+                return json.Substring(valueStart + 1, valueEnd - valueStart - 1);
             }
             catch
             {
-                // 解码失败时静默返回 null
+                // 解码失败时静默返回空串
+                return string.Empty;
             }
-
-            return null;
         }
 
         private sealed class ApiResultEnvelope<T>
@@ -1119,6 +1167,12 @@ namespace Horizon.Game.GengDi.Core.Services
             public long ExpiresIn { get; set; }
             public DateTime ExpiresTime { get; set; }
             public string ImAuthToken { get; set; }
+
+            /// <summary>
+            /// 服务端分配的通行证号。注册接口（Account/register）必定回传，
+            /// 用于客户端展示并作为下次登录的账号。
+            /// </summary>
+            public string PassportId { get; set; }
         }
 
         private sealed class RemoteUserEnvelope

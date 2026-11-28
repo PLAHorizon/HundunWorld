@@ -665,43 +665,20 @@ namespace HundunWorld.Game.UI.StyleSystem
 
         #region 字体系统
 
-        /// <summary>
-        /// 字体角色枚举，对应水墨主题的四类排版用途。
-        /// </summary>
         public enum FontRole
         {
-            /// <summary>展示字体 — 毛笔书法（马善政体），用于标题/加载页</summary>
             Display,
-
-            /// <summary>标题字体 — 思源宋体，用于面板标题/章节</summary>
             Heading,
-
-            /// <summary>正文字体 — 思源黑体，用于正文/按钮/列表</summary>
             Body,
-
-            /// <summary>数字字体 — DIN，用于数值/计数</summary>
-            Number
+            Number,
+            Prose
         }
 
-        // 字体路径说明：
-        // 原计划使用 Content/InkWash/Fonts/ 下的马善政体/思源宋体/思源黑体/DIN，
-        // 但该目录与字体资产尚未导入。为避免 "Missing file" 错误导致 UI 无法渲染文字，
-        // 当前临时复用 Content/Fonts/ 下已有的字体（必须带 .flax 后缀）：
-        //   - Source_Han_Serif_SC_Light_Light.flax：思源宋体（覆盖 Display/Heading/Body）
-        //   - Inconsolata-Regular.flax：等宽字体（覆盖 Number）
-        // 待水墨字体资产导入后，恢复原路径即可。
-
-        /// <summary>展示字体资产路径（临时使用思源宋体）</summary>
-        public const string FontAssetPathDisplay = "Content/Fonts/Source_Han_Serif_SC_Light_Light.flax";
-
-        /// <summary>标题字体资产路径（思源宋体）</summary>
-        public const string FontAssetPathHeading = "Content/Fonts/Source_Han_Serif_SC_Light_Light.flax";
-
-        /// <summary>正文字体资产路径（临时使用思源宋体）</summary>
-        public const string FontAssetPathBody = "Content/Fonts/Source_Han_Serif_SC_Light_Light.flax";
-
-        /// <summary>数字字体资产路径（Inconsolata 等宽字体）</summary>
-        public const string FontAssetPathNumber = "Content/Fonts/Inconsolata-Regular.flax";
+        public const string FontAssetPathDisplay = "Content/Fonts/NotoSerifSC-Bold.flax";
+        public const string FontAssetPathHeading = "Content/Fonts/NotoSerifSC-Bold.flax";
+        public const string FontAssetPathBody = "Content/Fonts/NotoSansSC-Regular.flax";
+        public const string FontAssetPathNumber = "Content/Fonts/Inter-Bold.flax";
+        public const string FontAssetPathProse = "Content/Fonts/NotoSerifSC-Regular.flax";
 
         /// <summary>FlaxEngine 内置默认字体资产路径（降级兜底用）</summary>
         private const string EngineDefaultFontPath = "Content/Fonts/Source_Han_Serif_SC_Light_Light.flax";
@@ -717,6 +694,9 @@ namespace HundunWorld.Game.UI.StyleSystem
 
         /// <summary>数字字体资产（运行时由 <see cref="InitializeFonts"/> 赋值，初始为 null）</summary>
         public static FontAsset FontNumber;
+
+        /// <summary>宋体正文资产（运行时由 <see cref="InitializeFonts"/> 赋值，初始为 null）</summary>
+        public static FontAsset FontProse;
 
         /// <summary>引擎默认字体缓存（降级兜底，避免反复加载）</summary>
         private static FontAsset _engineDefaultFont;
@@ -744,8 +724,7 @@ namespace HundunWorld.Game.UI.StyleSystem
 
             try
             {
-                // 优先使用思源宋体作为兜底（确定存在且为中文字体）
-                var font = Content.LoadAsync<FontAsset>(FontAssetPathHeading);
+                var font = Content.LoadAsync<FontAsset>(EngineDefaultFontPath);
                 if (font != null)
                 {
                     font.WaitForLoaded(5000.0);
@@ -765,7 +744,7 @@ namespace HundunWorld.Game.UI.StyleSystem
         }
 
         /// <summary>
-        /// 从 <c>Content/InkWash/Fonts/</c> 路径加载全部水墨字体资产。
+        /// 从 Content/Fonts/ 路径加载全部水墨字体资产。
         /// 任意字体加载失败时记录日志但不抛异常，缺失字体会通过 <see cref="GetFont"/> 降级处理。
         /// </summary>
         public static void InitializeFonts()
@@ -774,6 +753,7 @@ namespace HundunWorld.Game.UI.StyleSystem
             FontHeading = LoadFontAsset(FontAssetPathHeading, nameof(FontHeading));
             FontBody = LoadFontAsset(FontAssetPathBody, nameof(FontBody));
             FontNumber = LoadFontAsset(FontAssetPathNumber, nameof(FontNumber));
+            FontProse = LoadFontAsset(FontAssetPathProse, nameof(FontProse));
         }
 
         /// <summary>
@@ -830,6 +810,7 @@ namespace HundunWorld.Game.UI.StyleSystem
                 FontRole.Heading => FontHeading,
                 FontRole.Body => FontBody,
                 FontRole.Number => FontNumber,
+                FontRole.Prose => FontProse,
                 _ => FontBody
             };
             if (IsFontReady(result))

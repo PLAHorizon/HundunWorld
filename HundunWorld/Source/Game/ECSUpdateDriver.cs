@@ -142,6 +142,14 @@ namespace HundunWorld.Game
                 HundunWorldGamePlugin.Instance != null &&
                 HundunWorldGame.Instance.ECSManager != null)
             {
+                // 退出世界挂起态（断线回退/切场景中）：立刻停止 Arch tick 与同步上行。
+                // 此时玩法场景正在卸载、Actor 已被引擎销毁，继续 tick 会让同步系统
+                // 在已释放的场景/Actor 上补建或读写，是操作过的客户端回退时崩溃的直接来源。
+                if (HundunWorldGame.Instance.IsWorldSuspended)
+                {
+                    return;
+                }
+
                 try
                 {
                     // 在Flax主线程上更新ECS系统

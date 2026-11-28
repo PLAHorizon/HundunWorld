@@ -218,7 +218,7 @@ public class GmCommandGrainScriptAuthorityTests
         foreach (var entry in harness.Persisted.AuditLog) rebuilt.State.AuditLog.Add(entry);
         foreach (var pair in harness.Persisted.Operators) rebuilt.State.Operators[pair.Key] = pair.Value;
 
-        var entries = await rebuilt.Grain.QueryScriptAuditAsync(OperatorId, 20);
+        var entries = await rebuilt.Grain.QueryScriptAuditAsync(OperatorId, 20, OperatorId);
         Assert.Contains(entries, e => e.OperationType == "GrantScript");
     }
 
@@ -231,7 +231,7 @@ public class GmCommandGrainScriptAuthorityTests
         // 一次与脚本无关的 GM 操作（封禁）不应混进 /audit 的脚本文案里。
         await harness.Grain.BanCharacterAsync(OperatorId, "测试封禁", null, AdminId);
 
-        var entries = await harness.Grain.QueryScriptAuditAsync(OperatorId, 20);
+        var entries = await harness.Grain.QueryScriptAuditAsync(OperatorId, 20, OperatorId);
         Assert.DoesNotContain(entries, e => e.OperationType == "BanCharacter");
     }
 

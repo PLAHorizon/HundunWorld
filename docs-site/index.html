@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="ink">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>混沌世界 · 技术资料库</title>
+<meta name="description" content="HundunWorld（混沌世界）解决方案技术资料库：初期构思、架构设计思想、网络同步、玩法数值、服务端与客户端全景、星球地形与工程实践。">
+<meta name="theme-color" content="#0a0c11">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23c0392b'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle' fill='%23f6ece0' font-family='serif'%3E%E6%B7%B7%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="reading-bar"><div class="reading-bar__fill" id="readingFill"></div></div>
+
+<header class="topbar">
+  <button class="icon-btn menu-btn" id="menuBtn" aria-label="展开目录" title="展开目录">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+  </button>
+
+  <a class="brand" href="#/" aria-label="返回首页">
+    <span class="seal">混</span>
+    <span class="brand-text">
+      <strong>混沌世界</strong>
+      <small>HUNDUNWORLD · 技术资料库</small>
+    </span>
+  </a>
+
+  <button class="search-trigger" id="searchTrigger" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <span>搜索文档、模块、协议…</span>
+    <kbd>Ctrl</kbd><kbd>K</kbd>
+  </button>
+
+  <div class="topbar-actions">
+    <span class="build-meta" id="buildMeta"></span>
+    <button class="icon-btn" id="themeBtn" type="button" aria-label="切换主题" title="切换明暗主题">
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </button>
+    <button class="icon-btn" id="printBtn" type="button" aria-label="打印" title="打印 / 导出 PDF">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17h10v4H7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><rect x="4" y="9" width="16" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-inner">
+      <div class="sidebar-head">
+        <span class="sidebar-title">章节目录</span>
+        <button class="icon-btn sm" id="closeMenuBtn" aria-label="收起目录">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <nav id="nav"></nav>
+      <div class="sidebar-foot">
+        <span>成阳网络 · 混沌世界</span>
+        <a href="../README.md">仓库 README</a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="scrim" id="scrim" hidden></div>
+
+  <main class="main" id="main">
+    <article class="article" id="article"></article>
+    <nav class="pager" id="pager"></nav>
+    <footer class="site-foot">
+      <p>本资料库由 <code>docs-site/build.py</code> 从仓库文档自动汇编；正文口径以代码为准。</p>
+      <p>HundunWorld · 混沌世界 · 武侠题材分布式 MMORPG · .NET 10 / Orleans / Flax</p>
+    </footer>
+  </main>
+
+  <aside class="toc" id="toc">
+    <div class="toc-inner">
+      <div class="toc-title">本页目录</div>
+      <div class="toc-list" id="tocList"></div>
+    </div>
+  </aside>
+</div>
+
+<div class="search-overlay" id="searchOverlay" hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文档">
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input id="searchInput" type="search" placeholder="输入关键词，如「快照」「AOI」「五行」「DLL」…" autocomplete="off" spellcheck="false">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="search-results" id="searchResults"></div>
+    <div class="search-hint">↑ ↓ 选择 · Enter 打开 · Ctrl/⌘ + K 唤出</div>
+  </div>
+</div>
+
+<script src="data/library.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

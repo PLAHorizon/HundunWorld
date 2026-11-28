@@ -60,7 +60,7 @@ public sealed class PlanetHeightField : IDisposable
         try
         {
             var grid = new DemGrid(manifest);
-            var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+            var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
             var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
             var sampler = new HeightSampler(grid, hybrid);
             field = new PlanetHeightField(manifest, grid, sampler, caliber);
@@ -162,7 +162,13 @@ public sealed class DemPlanetGroundSource : IPlanetGroundSource, IDisposable
     {
         var field = EnsureLoaded();
         elevationCm = 0;
-        return field is not null && field.TryGetGroundElevationCm(in globalCm, out elevationCm);
+        if (field is null) return false;
+        // HeightSampler 的窗口缓存可变、非线程安全；本来源是单例、被多个 shard grain 并发调用，
+        // 采样必须串行化（lock 可重入，EnsureLoaded 内层锁同把钥匙不会死锁）。
+        lock (_gate)
+        {
+            return field.TryGetGroundElevationCm(in globalCm, out elevationCm);
+        }
     }
 
     private PlanetHeightField? EnsureLoaded()

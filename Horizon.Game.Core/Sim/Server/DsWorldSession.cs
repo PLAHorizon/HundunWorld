@@ -24,6 +24,23 @@ public sealed class DsWorldSessionOptions
     /// </summary>
     public bool DeferCorpseLootToAuthority { get; set; }
 
+    /// <summary>
+    /// 击杀时在尸体旁生成一个**独立的地面包裹实体**（掉落不直接入包、也不扣在尸体上）。
+    /// <para>默认开启：客户端点开包裹后可逐件拾取；未打开的包裹 20 分钟后自动入包，
+    /// 打开后的包裹 10 分钟后连同剩余物品一起消失（见 <see cref="LootBagUnopenedSeconds"/> /
+    /// <see cref="LootBagOpenedSeconds"/>）。关掉它则回到"击杀即入包"或旧尸体拾取链路。</para>
+    /// </summary>
+    public bool SpawnLootBagOnKill { get; set; } = true;
+
+    /// <summary>包裹**从未打开**时的存活秒数（到期把剩余物品自动存入归属者背包）。默认 20 分钟。</summary>
+    public float LootBagUnopenedSeconds { get; set; } = 1200f;
+
+    /// <summary>包裹**被打开后**的存活秒数（到期连同剩余物品一起消失）。默认 10 分钟。</summary>
+    public float LootBagOpenedSeconds { get; set; } = 600f;
+
+    /// <summary>包裹的拾取距离（米）。</summary>
+    public float LootBagPickupDistanceMeters { get; set; } = 5.5f;
+
     /// <summary>快照广播间隔（tick）。3 → 20Hz，与 Orleans <c>ZoneShardGrain</c> 的
     /// <c>SnapshotBroadcastIntervalTicks</c> 保持一致（MMORPG 工业标准；60Hz 全速广播会
     /// 让单 tick 超帧预算）。</summary>
@@ -162,6 +179,17 @@ public sealed class DsPlayer
     /// </summary>
     public long LastQueuedClientTick { get; set; }
 
+    /// <summary>
+    /// 快速旅行造成的漂移判据分界线（客户端 tick）。
+    /// <para>
+    /// 传送是一次性的权威位置替换：<c>ClientTick</c> 不大于此值的输入都产生于传送之前，
+    /// 它们上报的"预测终点"属于旧位置。若照旧拿去和权威位置比，漂移会瞬间超过阈值 →
+    /// 下发的修正包正好把刚落地的人拽回原处（现场表现："跳一段距离又回到原地"）。
+    /// 因此把这些帧的预测终点钉到权威位置（与"被封腿"分支同一处理）。
+    /// </para>
+    /// </summary>
+    public long FastTravelBarrierClientTick { get; set; }
+
     /// <summary>当前生命值。</summary>
     public int Hp { get; set; }
 
@@ -204,6 +232,22 @@ public sealed class DsPlayer
     /// <para>越界值由 <c>FactionCore</c> 判为 UnknownFaction 并拒绝参战，这里不做静默归零。</para>
     /// </summary>
     public int Faction { get; set; }
+
+    /// <summary>
+    /// 角色幸运值（10~100；0 = 网关没下发/旧客户端）。
+    /// <para>
+    /// 只用于击杀掉落掷骰时的爆率加成（1 点幸运 = 1 bps = 0.01% 加法），
+    /// 不参与战斗结算。数值口径的唯一出处是 <c>AttributeDerivation.LuckFromSum</c>，
+    /// DS 只负责"照着用"，不自己算。
+    /// </para>
+    /// </summary>
+    public float Luck { get; set; }
+
+    /// <summary>
+    /// 业务层下发的逐玩家权威战斗属性（<c>CharacterGrain</c> 的角色表攻防/生命/暴击/闪避）。
+    /// <para>null = 未接线（沿用 <see cref="DsWorldSessionOptions"/> 的全局默认，行为与改造前逐值一致）。</para>
+    /// </summary>
+    public DsCharacterStats? CombatStats { get; set; }
 
     /// <summary>上次已随快照广播出去的昵称/称号（v13 变更检测基线；null = 从未广播）。</summary>
     private string? _sentNickname;
@@ -606,6 +650,117 @@ public sealed class DsInitialSpawnSnapshot
 }
 
 /// <summary>
+/// DS 权威世界对象（v18：可拾取物品 / 宝箱）。
+/// <para>坐标内部存 ECS（Z-up，米），下发时换回 Flax Y-up；ObjectId 使用独立高位域，不与实体 ID 相交。</para>
+/// </summary>
+public sealed class DsWorldObject
+{
+    /// <summary>世界对象 ID（对客户端下发的 ObjectId）。</summary>
+    public ulong ObjectId { get; init; }
+
+    /// <summary>对象种类。</summary>
+    public WorldObjectKind Kind { get; init; }
+
+    /// <summary>内容模板 ID（物品模板 / 宝箱模板）。</summary>
+    public int TemplateId { get; init; }
+
+    /// <summary>ECS X（左右）。</summary>
+    public float X { get; set; }
+
+    /// <summary>ECS Y（前后）。</summary>
+    public float Y { get; set; }
+
+    /// <summary>ECS Z（上下）。</summary>
+    public float Z { get; set; }
+
+    /// <summary>朝向（弧度）。</summary>
+    public float Yaw { get; set; }
+
+    /// <summary>状态位（<see cref="SceneObjectStateBits"/>）。</summary>
+    public uint StateBits { get; set; }
+
+    /// <summary>当前归属角色 ID（0 = 无归属）。</summary>
+    public ulong OwnerCharacterId { get; set; }
+
+    /// <summary>冷却结束 tick（0 = 无冷却）。</summary>
+    public long CooldownEndTick { get; set; }
+
+    /// <summary>到期移除 tick（0 = 常驻）。</summary>
+    public long ExpireTick { get; set; }
+}
+
+/// <summary>
+/// DS 权威侧的**地面掉落包裹**（击杀产物；独立于怪物实体，怪物照常刷新）。
+/// <para>槽序与 <c>MonsterCorpseLootState</c> 一致（普通件 → 条件件 → 金币），
+/// 因为客户端拾取走的是同一条 <c>CorpseLootTakeRequest</c> 通路，槽号必须一一对应。</para>
+/// </summary>
+public sealed class DsLootBag
+{
+    /// <summary>包裹实体 ID（下发给客户端的 ObjectId）。</summary>
+    public ulong BagId { get; init; }
+
+    /// <summary>ECS X（左右）/ Y（前后）/ Z（上下），下发时换轴。</summary>
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Z { get; set; }
+
+    /// <summary>朝向（弧度）。</summary>
+    public float Yaw { get; set; }
+
+    /// <summary>所属怪物模板（诊断/表现用）。</summary>
+    public int TemplateId { get; init; }
+
+    /// <summary>归属角色 ID（最后一击者；0 = 无归属）。</summary>
+    public ulong OwnerCharacterId { get; init; }
+
+    /// <summary>生成 tick。</summary>
+    public long CreatedTick { get; init; }
+
+    /// <summary>到期 tick（未打开 = 生成 + 20 分钟；打开后 = 打开时刻 + 10 分钟）。</summary>
+    public long ExpireTick { get; set; }
+
+    /// <summary>是否被打开过（决定到期是"自动入包"还是"直接消失"）。</summary>
+    public bool Opened { get; set; }
+
+    /// <summary>包裹内槽位（Taken 由拾取回执同步）。</summary>
+    public List<DsLootBagSlot> Slots { get; } = new();
+
+    /// <summary>是否还有未取走的槽。</summary>
+    public bool HasRemaining
+    {
+        get
+        {
+            for (var i = 0; i < Slots.Count; i++)
+                if (!Slots[i].Taken) return true;
+            return false;
+        }
+    }
+
+    /// <summary>未取走的件数（按槽计）。</summary>
+    public int RemainingCount
+    {
+        get
+        {
+            var n = 0;
+            for (var i = 0; i < Slots.Count; i++)
+                if (!Slots[i].Taken) n++;
+            return n;
+        }
+    }
+}
+
+/// <summary>地面包裹的一个槽位。</summary>
+public sealed class DsLootBagSlot
+{
+    public int ItemId { get; init; }
+    public int Count { get; init; }
+    public int ConditionKind { get; init; }
+    public int QuestId { get; init; }
+    public int Money { get; init; }
+    public bool Taken { get; set; }
+}
+
+/// <summary>
 /// DS 权威世界会话（MMORPG 开发计划 P3/M3）—— 无头 DS 宿主的**心脏**。
 /// <para>
 /// 职责：持有本 shard 的玩家与怪物权威状态，按 60Hz 推进模拟，按 20Hz 产出可下发快照，
@@ -649,6 +804,17 @@ public sealed class DsWorldSession
     /// <summary>实体类型：地面掉落物 / 可拾取物品。</summary>
     public const int EntityTypeItem = (int)Horizon.Game.Message.Network.NetworkEntityType.Item;
 
+    /// <summary>
+    /// 米 → 世界单位（厘米）的换算系数。
+    /// <para>
+    /// 本工程世界坐标与 Flax 一致是**厘米**（角色胶囊 180、MoveSpeed 500cm/s、内容里的刷怪点也在同一套坐标系里），
+    /// 而技能表、<see cref="DsWorldSessionOptions.PlayerAttackRange"/> 等"射程"字段写的是**米**。
+    /// 所有拿"米"与坐标比较的判据都必须先过这一格，否则 8 米会被当成 8 厘米，
+    /// 贴脸施法也判 OutOfRange（实测 DS 计数"战斗超射程=16、命中=0"，就是技能打不掉怪血的原因）。
+    /// </para>
+    /// </summary>
+    public const float WorldUnitsPerMeter = 100f;
+
     private readonly DsWorldSessionOptions _options;
 
     /// <summary>
@@ -677,6 +843,26 @@ public sealed class DsWorldSession
     private readonly Dictionary<ulong, DsMonster> _monstersById = new();
     private readonly Dictionary<ulong, long> _sessionByEntityId = new();
 
+    // v18：世界物品/宝箱（ObjectId 独立高位域，避免与实体 ID 相交）。
+    private readonly Dictionary<ulong, DsWorldObject> _worldObjectsById = new();
+    private ulong _nextWorldObjectId = 0x4000_0000_0000_0001UL;
+
+    // 击杀掉落的地面包裹（独立高位域 0xB0…，与实体 ID、世界对象 ID 都不相交）。
+    private readonly Dictionary<ulong, DsLootBag> _lootBags = new();
+    private ulong _nextLootBagId = 0xB000_0000_0000_0001UL;
+
+    /// <summary>v18：玩家当前选中目标（key: characterId）。</summary>
+    private readonly Dictionary<ulong, (ulong targetId, byte targetKind)> _clientTargets = new();
+
+    /// <summary>v18：玩家点击寻路的复用路径缓冲（格索引；避免每请求分配）。</summary>
+    private readonly int[] _navPathCells = new int[MonsterPathCore.MaxPathCells];
+
+    /// <summary>世界对象交互半径（米）。</summary>
+    private const float WorldObjectInteractRadiusMeters = 4f;
+
+    /// <summary>世界对象交互冷却（tick，300 ≈ 5 秒 @ 60Hz）。</summary>
+    private const long WorldObjectCooldownTicks = 300;
+
     /// <summary>
     /// 待补发"首包强制 Spawn"的会话（会话加入 / 重复握手（重连）/ 重连恢复时登记；
     /// 在下一个快照节拍各自收到一份专属全量强制 Spawn 快照后清空）。
@@ -687,6 +873,21 @@ public sealed class DsWorldSession
     /// </para>
     /// </summary>
     private readonly HashSet<long> _pendingInitialSpawnSessions = new();
+
+    /// <summary>
+    /// 逐玩家权威战斗属性的来源（生产由 <c>DsHostRunner</c> 注入 <see cref="OrleansCharacterStatsSource"/>）。
+    /// null = 未接线：不拉取、不改变任何既有行为。
+    /// </summary>
+    private IDsCharacterStatsSource? _statsSource;
+
+    /// <summary>
+    /// 待落地的属性变更队列。属性可能来自任意线程（Orleans 客户端回调），
+    /// 而世界状态只能在 tick 线程改——入队、Tick 首部统一落地（与脚本指令同一纪律）。
+    /// </summary>
+    private readonly Queue<(long SessionId, DsCharacterStats Stats)> _pendingCharacterStats = new();
+
+    /// <summary>属性队列硬顶（防御性：来源异常刷屏时不得把上行队列撑爆）。</summary>
+    private const int MaxPendingCharacterStats = 4096;
 
     /// <summary>
     /// 待全广播的离线实体 ID（<see cref="RemovePlayer"/> 登记，下一 tick 产出 Despawn 广播）。
@@ -740,11 +941,20 @@ public sealed class DsWorldSession
     /// </summary>
     internal const float NpcIdleWanderRadiusMeters = 6f;
 
+    /// <summary>移动友好 NPC 向网关刷新交互坐标的节拍间隔（60Hz 下 2Hz）。</summary>
+    private const int NpcPositionReportIntervalTicks = 30;
+
     /// <summary>
     /// 脚本生成点 → 巡逻路线 id。内容 NPC 的线来自 <c>NpcContent.Path</c>，
     /// 而 <c>ResolvePatrolRouteId</c> 只认怪物内容，所以生成时把路线 id 记在这里，解析时先查它。
     /// </summary>
     private readonly Dictionary<int, int> _scriptPointRouteId = new Dictionary<int, int>();
+
+    /// <summary>
+    /// 内容 NPC 刷点号 → 运行期（负）刷点号。实时重载时按它回收旧 NPC，
+    /// 否则每次发布都会在世界里叠出一份重复的 NPC（玩家看到两个同名商人）。
+    /// </summary>
+    private readonly Dictionary<int, int> _npcContentPointRuntimeId = new Dictionary<int, int>();
 
     /// <summary>脚本生成点 → 显式等级覆盖（刷点表的 <c>level_override</c>）。0/缺省 = 用模板等级。</summary>
     private readonly Dictionary<int, int> _scriptPointLevelOverride = new Dictionary<int, int>();
@@ -815,6 +1025,33 @@ public sealed class DsWorldSession
     public long RejectedHandshakeCount { get; private set; }
 
     /// <summary>配置刷怪点（按 SpawnPointId 升序内部排序，保证确定性）。</summary>
+    /// <summary>
+    /// 增量合并刷怪点（运行期 GM 常驻覆盖点刷新用）：只添加尚未存在的 ID，
+    /// 不动已有点的槽位/实体，避免 ConfigureSpawnPoints 的 clear 重建打乱在场的怪。
+    /// </summary>
+    /// <returns>本次新增的点数。</returns>
+    public int UpsertSpawnPoints(IReadOnlyList<SpawnPointConfig> points)
+    {
+        if (points is null) return 0;
+        int added = 0;
+        for (int i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            if (p.MaxAlive <= 0 || p.SpawnPointId == 0) continue;
+            // 只有 GM 覆盖点负号段才走增量（与脚本点 -serial 段不重叠；静态点为正，启动已注入）。
+            if (p.SpawnPointId > -1_000_000) continue;
+            if (_spawnSlots.ContainsKey(p.SpawnPointId)) continue;   // 已存在 → 跳过，不改动在场的怪
+            _spawnPoints.Add(p);
+            if (p.LevelOverride > 0)
+                _scriptPointLevelOverride[p.SpawnPointId] = p.LevelOverride;
+            _spawnSlots[p.SpawnPointId] = SpawnDirectorCore.CreateSlots(p.MaxAlive);
+            added++;
+        }
+        if (added > 0)
+            _spawnPoints.Sort((a, b) => a.SpawnPointId.CompareTo(b.SpawnPointId));
+        return added;
+    }
+
     public void ConfigureSpawnPoints(IReadOnlyList<SpawnPointConfig> points)
     {
         _spawnPoints.Clear();
@@ -825,7 +1062,17 @@ public sealed class DsWorldSession
         {
             var p = points[i];
             if (p.MaxAlive <= 0) continue;
-            if (p.SpawnPointId <= 0) continue; // 0 与"无实体"哨兵冲突，拒绝
+            // 只拒绝 0（与"无实体"哨兵冲突）；负数 ID 是脚本/常驻覆盖点的专用域，
+            // 必须放行，否则 GM 常驻刷怪点会被这里静默丢掉。
+            if (p.SpawnPointId == 0) continue;
+
+            // GM 常驻刷怪点的等级覆盖：登记进与脚本点共用的字典，
+            // ResolveEffectiveLevel 会在生成时优先取这里（一点定终身，不掷区间）。
+            if (p.LevelOverride > 0)
+                _scriptPointLevelOverride[p.SpawnPointId] = p.LevelOverride;
+            else
+                _scriptPointLevelOverride.Remove(p.SpawnPointId);
+
             _spawnPoints.Add(p);
         }
 
@@ -836,6 +1083,124 @@ public sealed class DsWorldSession
         {
             _spawnSlots[p.SpawnPointId] = SpawnDirectorCore.CreateSlots(p.MaxAlive);
         }
+    }
+
+    /// <summary>
+    /// 内容热更：用最新内容包重建的刷怪点集合替换本会话的**内容点**（正号段）。
+    /// <para>
+    /// 三条判据，缺一条都会让「编辑器里改了」与「世界里变了」对不上：
+    /// <list type="bullet">
+    /// <item>负号段一律不碰：GM 常驻点与脚本点属于运行期编排，不是内容包的产物；</item>
+    /// <item>配置逐字段相同就<b>保持在场实体</b>：策划改一只怪不该让全图怪重刷；</item>
+    /// <item>新增/改动/消失的点回收在场实体，由调度器按新配置重生成——否则"挪了刷怪点"
+    /// 会表现为怪还站在原地，而那看起来与"改没保存"同形。</item>
+    /// </list>
+    /// </para>
+    /// <para><b>只在 tick 线程调用</b>（与 <see cref="RunSingleTickAsync"/> 同一线程），世界不是线程安全的。</para>
+    /// </summary>
+    /// <returns>(新增, 配置变更重建, 移除)。</returns>
+    public (int Added, int Updated, int Removed) ReconcileContentSpawnPoints(IReadOnlyList<SpawnPointConfig> points)
+    {
+        var desired = new System.Collections.Generic.Dictionary<int, SpawnPointConfig>();
+        if (points != null)
+        {
+            for (var i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                if (p.SpawnPointId <= 0 || p.MaxAlive <= 0) continue;   // 正号段才是内容点
+                desired[p.SpawnPointId] = p;
+            }
+        }
+
+        int updated = 0, removed = 0;
+
+        // ① 移除：新内容里已经没有的点。
+        for (var i = _spawnPoints.Count - 1; i >= 0; i--)
+        {
+            var existing = _spawnPoints[i];
+            if (existing.SpawnPointId <= 0) continue;
+            if (desired.ContainsKey(existing.SpawnPointId)) continue;
+            UnregisterScriptedPoint(existing.SpawnPointId);
+            _scriptPointLevelOverride.Remove(existing.SpawnPointId);
+            removed++;
+        }
+
+        // ② 重建：同号但配置变了的点（先回收在场实体，再由下面 ③ 装新配置）。
+        for (var i = _spawnPoints.Count - 1; i >= 0; i--)
+        {
+            var existing = _spawnPoints[i];
+            if (existing.SpawnPointId <= 0) continue;
+            if (!desired.TryGetValue(existing.SpawnPointId, out var next)) continue;
+            if (SpawnPointConfigEquals(in existing, in next)) continue;
+            UnregisterScriptedPoint(existing.SpawnPointId);
+            _scriptPointLevelOverride.Remove(existing.SpawnPointId);
+            updated++;
+        }
+
+        // ③ 装入：缺失的（含刚被 ② 回收的）按新配置补齐。
+        var added = 0;
+        foreach (var pair in desired)
+        {
+            if (_spawnSlots.ContainsKey(pair.Key)) continue;
+            var p = pair.Value;
+            if (p.LevelOverride > 0) _scriptPointLevelOverride[p.SpawnPointId] = p.LevelOverride;
+            _spawnPoints.Add(p);
+            _spawnSlots[p.SpawnPointId] = SpawnDirectorCore.CreateSlots(p.MaxAlive);
+            added++;
+        }
+
+        if (added > 0 || updated > 0 || removed > 0)
+        {
+            // 保持"按 SpawnPointId 升序"不变量：它决定生成顺序 → 决定实体 ID 与快照顺序。
+            _spawnPoints.Sort(static (a, b) => a.SpawnPointId.CompareTo(b.SpawnPointId));
+        }
+
+        return (added, updated, removed);
+    }
+
+    /// <summary>刷怪点配置逐字段比较（内容热更判"这个点要不要重建"的唯一判据）。</summary>
+    private static bool SpawnPointConfigEquals(in SpawnPointConfig a, in SpawnPointConfig b)
+    {
+        return a.SpawnPointId == b.SpawnPointId
+               && a.ShardId == b.ShardId
+               && a.X == b.X && a.Y == b.Y && a.Z == b.Z && a.Yaw == b.Yaw
+               && a.MonsterTemplateId == b.MonsterTemplateId
+               && a.LevelOverride == b.LevelOverride
+               && a.MaxAlive == b.MaxAlive
+               && a.RespawnDelaySeconds == b.RespawnDelaySeconds
+               && a.SlotSpacing == b.SlotSpacing
+               && a.WanderRadius == b.WanderRadius
+               && a.AggroRadius == b.AggroRadius
+               && a.LeashRadius == b.LeashRadius
+               && a.MaxHp == b.MaxHp
+               && a.AttackPower == b.AttackPower
+               && a.MoveSpeed == b.MoveSpeed
+               && a.RunSpeed == b.RunSpeed;
+    }
+
+    /// <summary>
+    /// 内容热更：按最新 NPC 内容包重建全部内容 NPC 刷点。
+    /// <para>
+    /// 为什么是"全量重建"而不是逐点对账：一个 NPC 生成时把模板里的档位/速度/警戒半径
+    /// 全部烘进了 <see cref="SpawnPointConfig"/>，模板任何一格改动都要重新烘一遍；
+    /// NPC 数量是个位数，重建代价可以忽略，而漏掉一格的表现是"改了 AI 档位但 NPC 没变"。
+    /// </para>
+    /// <para>与 <see cref="ReconcileContentSpawnPoints"/> 同一纪律：只在 tick 线程调用。</para>
+    /// </summary>
+    /// <returns>(移除的旧点, 新生成, 分片不符跳过, 模板缺失跳过)。</returns>
+    public (int Removed, int Spawned, int SkippedShard, int SkippedUnknown) ReconcileNpcContentSpawns()
+    {
+        var removed = 0;
+        foreach (var pair in _npcContentPointRuntimeId)
+        {
+            UnregisterScriptedPoint(pair.Value);
+            removed++;
+        }
+
+        _npcContentPointRuntimeId.Clear();
+
+        var (spawned, _, wrongShard, unknown) = ApplyNpcContentSpawns();
+        return (removed, spawned, wrongShard, unknown);
     }
 
     /// <summary>
@@ -930,6 +1295,7 @@ public sealed class DsWorldSession
                 {
                     // Spawned 记"总生成数"，hostile 记"其中敌对型"——两个计数各答一个问题；
                     // 只加一个会让日志出现"已生成 1（其中敌对型 1）"这种自相矛盾。
+                    _npcContentPointRuntimeId[point.SpawnPointId] = hostileId;
                     spawned++;
                     hostile++;
                 }
@@ -958,7 +1324,11 @@ public sealed class DsWorldSession
                 respawnSecondsOverride: point.RespawnSeconds,
                 yawOverride: ResolveNpcSpawnYaw(point),
                 levelOverride: point.LevelOverride > 0 || config.LevelVariance > 0 ? point.ResolveLevel(config) : 0);
-            if (id != 0) spawned++;
+            if (id != 0)
+            {
+                _npcContentPointRuntimeId[point.SpawnPointId] = id;
+                spawned++;
+            }
         }
 
         return (spawned, hostile, wrongShard, unknown);
@@ -982,8 +1352,9 @@ public sealed class DsWorldSession
     /// <param name="y">初始 Y。</param>
     /// <param name="z">初始 Z。</param>
     /// <param name="reason">失败原因。</param>
+    /// <param name="luck">角色幸运值（网关权威下发；0 = 未知，掉落不吃加成）。</param>
     public bool AddPlayer(long sessionId, ulong characterId, float x, float y, float z, out string reason,
-        string nickname = "", int level = 0, string title = "", int faction = 0)
+        string nickname = "", int level = 0, string title = "", int faction = 0, float luck = 0f)
     {
         reason = string.Empty;
 
@@ -1031,7 +1402,13 @@ public sealed class DsWorldSession
                 if (!string.IsNullOrEmpty(nickname)) existing.Nickname = nickname;
                 if (level > 0) existing.Level = level;
                 if (!string.IsNullOrEmpty(title)) existing.Title = title;
+                // 幸运 0 = 未下发，不覆盖已有值（与上面三格同一口径）。
+                if (luck > 0f) existing.Luck = luck;
                 _pendingInitialSpawnSessions.Add(sessionId);
+                // v18：重连同样补发世界物品/宝箱（客户端已重建本地世界）。
+                SendWorldObjectsToSession(sessionId);
+                // 重连也重新拉一次属性：期间可能升级/换装，旧快照不能当权威。
+                if (_statsSource != null) _ = RequestCharacterStatsAsync(sessionId, characterId);
                 return true;
             }
             RemovePlayer(sessionId);
@@ -1045,9 +1422,11 @@ public sealed class DsWorldSession
             Hp = _options.PlayerDefaultMaxHp,
             MaxHp = _options.PlayerDefaultMaxHp,
             Nickname = nickname ?? "",
-            Level = level,
+            // 等级缺省按 1 下发：0 会被客户端名牌读成"没有等级"，而新号合法等级就是 1。
+            Level = level > 0 ? level : 1,
             Title = title ?? "",
             Faction = faction,
+            Luck = luck > 0f ? luck : 0f,
             // 去重水位初始为 -1：客户端首帧的 ClientTick 可能为 0，
             // 若从 0 起算会把**第一帧输入**误判为重复而丢弃（角色"起步不动"）。
             LastQueuedClientTick = -1L,
@@ -1061,6 +1440,9 @@ public sealed class DsWorldSession
         _sessionByEntityId[characterId] = sessionId;
         _simWorld.AddOrUpdateEntity(characterId, x, y, z, _options.PlayerMaxSpeed);
 
+        // v18：补发当前世界物品/宝箱（晚加入者必须一次看到全部；否则早期生成的对象对他不可见）。
+        SendWorldObjectsToSession(sessionId);
+
         // AOI：根据初始位置订阅周围 chunk（仅开关开启时）。跨 chunk 边界的重订阅在 Tick 中维护。
         if (_options.EnableAoiFilter)
         {
@@ -1070,6 +1452,9 @@ public sealed class DsWorldSession
 
         // 新会话：登记首包强制 Spawn（下一快照节拍补发全场/可见集 Spawn，修复晚加入不可见）。
         _pendingInitialSpawnSessions.Add(sessionId);
+
+        // 进入世界即拉一次权威战斗属性（来源未接线时是空操作；落地在下一 Tick 首部）。
+        if (_statsSource != null) _ = RequestCharacterStatsAsync(sessionId, characterId);
         return true;
     }
 
@@ -1079,7 +1464,11 @@ public sealed class DsWorldSession
     /// ——"怪杀了、grain 里经验涨了，玩家屏幕上的经验条纹丝不动"。</para>
     /// </summary>
     /// <returns>true = 找到该玩家会话并已写入。</returns>
-    public bool ApplyPlayerProgress(long characterId, int level, long exp)
+    /// <param name="luck">
+    /// 幸运值（-1 = 不下发）。加点会改幸运（智力 + 木 + 水），而 DS 手里的那一格是握手时抄的，
+    /// 不推这一格的话"打完点加完属性、回城继续刷"仍按旧幸运掷骰，直到下次登录才对上。
+    /// </param>
+    public bool ApplyPlayerProgress(long characterId, int level, long exp, float luck = -1f)
     {
         if (characterId <= 0 || !_sessionByEntityId.TryGetValue((ulong)characterId, out var sessionId)
             || !_playersBySession.TryGetValue(sessionId, out var player))
@@ -1087,7 +1476,148 @@ public sealed class DsWorldSession
 
         if (level > 0) player.Level = level;
         if (exp >= 0) player.Exp = exp;
+        if (luck >= 0f) player.Luck = luck;
         return true;
+    }
+
+    // ===== 逐玩家权威战斗属性（攻方数值来源） =====
+
+    /// <summary>注入属性来源；null = 断开（回到全局默认，行为与改造前一致）。</summary>
+    public void AttachStatsSource(IDsCharacterStatsSource? source)
+    {
+        _statsSource = source;
+    }
+
+    /// <summary>累计成功拉取并落地的属性次数（诊断：0 = 接线没通）。</summary>
+    public long StatsFetchedCount { get; private set; }
+
+    /// <summary>累计拉取失败次数（来源返回 null / 抛异常）。</summary>
+    public long StatsFetchFailedCount { get; private set; }
+
+    /// <summary>待 Tick 落地的属性条数。</summary>
+    public int PendingStatsCount => _pendingCharacterStats.Count;
+
+    /// <summary>因队列满被丢弃的属性条数（来源异常刷屏时的可见证据）。</summary>
+    public long DroppedStatsCount { get; private set; }
+
+    /// <summary>
+    /// 异步拉取某会话的战斗属性并入队（下一次 <see cref="Tick"/> 首部落地）。
+    /// <para>
+    /// 无来源直接返回 false 且不计数（"没接线"不是失败）；来源抖动/查不到一律吞掉并计数——
+    /// 战斗世界不能因为角色服务抖动而停摆，也绝不编造一份默认属性顶上去。
+    /// </para>
+    /// </summary>
+    public async Task<bool> RequestCharacterStatsAsync(long sessionId, ulong characterId)
+    {
+        var source = _statsSource;
+        if (source is null) return false;
+
+        try
+        {
+            var stats = await source.TryGetStatsAsync(characterId);
+            if (stats is null)
+            {
+                StatsFetchFailedCount++;
+                return false;
+            }
+
+            StatsFetchedCount++;
+            QueueCharacterStats(sessionId, stats.Value);
+            return true;
+        }
+        catch
+        {
+            // 业务层抖动绝不上抛：DS 实时世界照常跑，计数供诊断。
+            StatsFetchFailedCount++;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 为当前所有在线会话重新拉一次战斗属性（Orleans 客户端晚接入 / 角色升级换装后的对齐用）。
+    /// 来源未接线时直接返回 0。
+    /// </summary>
+    public async Task<int> RequestStatsForAllPlayersAsync()
+    {
+        if (_statsSource is null) return 0;
+
+        // 先快照再 await：字典由 tick 线程维护，拉取期间可能有玩家离开。
+        var players = new List<DsPlayer>(_playersBySession.Values);
+        int ok = 0;
+        for (int i = 0; i < players.Count; i++)
+        {
+            if (await RequestCharacterStatsAsync(players[i].SessionId, players[i].CharacterId)) ok++;
+        }
+        return ok;
+    }
+
+    /// <summary>
+    /// 把战斗属性入队（下一次 Tick 首部落地）。同一会话一帧内多次入队按顺序应用，最后一条生效。
+    /// <para>返回 false 仅表示队列满被丢弃（会话未知不算失败：落地时才判，测试与重连竞态都依赖这一点）。</para>
+    /// </summary>
+    public bool QueueCharacterStats(long sessionId, DsCharacterStats stats)
+    {
+        if (_pendingCharacterStats.Count >= MaxPendingCharacterStats)
+        {
+            DroppedStatsCount++;
+            return false;
+        }
+
+        _pendingCharacterStats.Enqueue((sessionId, stats));
+        return true;
+    }
+
+    /// <summary>
+    /// 立即把战斗属性写到某会话（tick 线程入口；<see cref="QueueCharacterStats"/> 的同步版本）。
+    /// 会话不存在返回 false（不抛、不改变任何状态）。
+    /// </summary>
+    public bool ApplyCharacterStats(long sessionId, DsCharacterStats stats)
+    {
+        if (!_playersBySession.TryGetValue(sessionId, out var player)) return false;
+        ApplyCharacterStatsTo(player, in stats);
+        return true;
+    }
+
+    /// <summary>Tick 首部：把队列里的属性全部落地（确定性：入队序 = 应用序）。</summary>
+    private void DrainPendingStats()
+    {
+        while (_pendingCharacterStats.Count > 0)
+        {
+            var (sessionId, stats) = _pendingCharacterStats.Dequeue();
+            if (_playersBySession.TryGetValue(sessionId, out var player))
+                ApplyCharacterStatsTo(player, in stats);
+        }
+    }
+
+    private static void ApplyCharacterStatsTo(DsPlayer player, in DsCharacterStats stats)
+    {
+        // 生命上限：进场时玩家是"满血默认值"，换成权威上限时也要按满血落，
+        // 否则 1 万血的号会以 100/10000 进场（被怪一碰就死）。
+        if (stats.MaxHp > 0)
+        {
+            var wasFull = player.Hp >= player.MaxHp;
+            player.MaxHp = stats.MaxHp;
+            player.Hp = stats.CurrentHp > 0
+                ? Math.Min(stats.CurrentHp, stats.MaxHp)
+                : (wasFull ? stats.MaxHp : Math.Min(player.Hp, stats.MaxHp));
+        }
+        else if (stats.CurrentHp > 0)
+        {
+            player.Hp = Math.Min(stats.CurrentHp, player.MaxHp);
+        }
+
+        if (stats.Level > 0) player.Level = stats.Level;
+        if (stats.Exp >= 0) player.Exp = stats.Exp;
+
+        // 攻击力为 0 的行按"未提供"处理：0 攻会让这一号彻底打不动怪（比不接线更糟）。
+        var merged = player.CombatStats ?? default;
+        if (stats.AttackPower > 0f) merged.AttackPower = stats.AttackPower;
+        merged.Defense = stats.Defense;
+        merged.CritRate = stats.CritRate;
+        merged.DodgeRate = stats.DodgeRate;
+        if (stats.AttackRange > 0f) merged.AttackRange = stats.AttackRange;
+        if (stats.FacingCosThreshold > 0f) merged.FacingCosThreshold = stats.FacingCosThreshold;
+        player.CombatStats = merged;
     }
 
     /// <summary>移除玩家会话（断线/离线）。</summary>
@@ -1180,6 +1710,30 @@ public sealed class DsWorldSession
         // 并把预测终点钉在他**当前**位置上，否则反作弊校验会因为"声明跑了 5 米却只走了 0 米"当场纠偏。
         var submittedInput = input;
         var slowScale = 1f;
+
+        // 快速旅行分界线内的输入：产生于传送之前，预测终点落在旧位置。
+        // 直接用它会命中"瞬移/漂移"判据并下发修正包，把刚传送到的新位置拽回原处
+        // （现场表现："跳一段距离又回到原地并卡在半空"）。这里把预测终点钉到权威位置，
+        // 与下面"被封腿"分支同一处理：位移不采信，但 tick 水位照常推进。
+        if (player.FastTravelBarrierClientTick > 0 && input.ClientTick <= player.FastTravelBarrierClientTick)
+        {
+            var atTeleport = _simWorld.GetEntity(player.EntityId);
+            submittedInput = new InputPacket
+            {
+                CharacterId = input.CharacterId,
+                ClientTick = input.ClientTick,
+                InputBits = input.InputBits,
+                LookYaw = input.LookYaw,
+                LookPitch = input.LookPitch,
+                MoveX = input.MoveX,
+                MoveY = input.MoveY,
+                PredictedEndX = atTeleport?.X ?? input.PredictedEndX,
+                PredictedEndY = atTeleport?.Y ?? input.PredictedEndY,
+                PredictedEndZ = atTeleport?.Z ?? input.PredictedEndZ,
+                MaxSpeed = input.MaxSpeed,
+            };
+        }
+
         if (player.Statuses != null && player.StatusCount > 0)
             slowScale = MonsterStatusCore.SpeedScale(player.Statuses, player.StatusCount);
         if (PlayerMovementBlocked(player))
@@ -1306,6 +1860,78 @@ public sealed class DsWorldSession
     public int TraversalResultPacketsQueued { get; private set; }
 
     /// <summary>
+    /// 处理客户端的快速旅行（地图传送点）请求：把权威位置一次性对齐到目标点。
+    /// <para>
+    /// 为什么必须由 DS 做而不是让客户端自己改预测位置：客户端改完 pred 之后，
+    /// 权威位置仍在原处，下一 tick 的 <c>MovementValidator</c> 会把这次位移判成瞬移
+    /// （位移远超 <c>TeleportDistanceThreshold</c>）并下发修正包，玩家表现为
+    /// "跳一下又被拽回原地"。所以传送的位置变更只能由权威侧写，客户端只是同一份数据的镜像。
+    /// </para>
+    /// <para>
+    /// 与 <see cref="HandleTraversalRequestFromClient"/> 同一纪律：裁决当场回执
+    /// （<see cref="FastTravelResultPacket"/>），不让客户端干等；拒绝时回权威现值，
+    /// 客户端据此把预测位置回正（否则它会停在自己猜的落点上）。
+    /// </para>
+    /// </summary>
+    /// <param name="sessionId">网关会话 ID。</param>
+    /// <param name="request">客户端请求（Flax Y-up 坐标）。</param>
+    public bool HandleFastTravelFromClient(long sessionId, Horizon.Game.Message.Sync.FastTravelRequestPacket request)
+    {
+        var result = new Horizon.Game.Message.Sync.FastTravelResultPacket
+        {
+            CharacterId = request.CharacterId,
+            ClientTick = request.ClientTick,
+            ServerTick = _tick,
+        };
+
+        if (!_playersBySession.TryGetValue(sessionId, out var player))
+        {
+            // 没握手的会话：没有权威实体，谈不上传送。回权威现值（这里无处可取 → 回请求坐标），
+            // 让客户端按"未受理"处理而不是停在半空等超时。
+            result.Accepted = false;
+            result.X = request.X;
+            result.Y = request.Y;
+            result.Z = request.Z;
+            result.Yaw = request.Yaw;
+            FastTravelRequestsRejected++;
+            _events.Add((new[] { sessionId }, result));
+            return false;
+        }
+
+        // 客户端传 Flax 坐标（X 左右 / Y 上下 / Z 前后），SimWorld 用 ECS 坐标（X 左右 / Y 前后 / Z 上下）。
+        var ecsX = request.X;
+        var ecsY = request.Z;   // Flax Z → ECS Y
+        var ecsZ = request.Y;   // Flax Y → ECS Z
+
+        // TeleportTo = 写权威位置 + 清 PendingInputs + 重置 Prev/ReportedEnd 基线。
+        // 少了任一项都会立刻被漂移校验打回：留着 PendingInputs 会按"传送前"的输入把
+        // 玩家在新位置继续走回去；不重置 ReportedEnd 则下一帧就判成瞬移。
+        _simWorld.TeleportTo(player.EntityId, ecsX, ecsY, ecsZ, request.Yaw);
+
+        // 传送前的在途输入（网关→DS 队列里还没消费的帧）上报的预测终点属于旧位置，
+        // 用它们量漂移会立刻纠偏把玩家拽回去。划一条 tick 分界线，SubmitInput 侧据此
+        // 把这些帧的预测终点钉到权威位置（与"被封腿"分支同一处理）。
+        player.FastTravelBarrierClientTick = Math.Max(player.FastTravelBarrierClientTick, request.ClientTick);
+
+        var entity = _simWorld.GetEntity(player.EntityId);
+        result.Accepted = true;
+        result.X = entity?.X ?? ecsX;   // ECS X == Flax X
+        result.Y = entity?.Z ?? ecsZ;   // ECS Z → Flax Y
+        result.Z = entity?.Y ?? ecsY;   // ECS Y → Flax Z
+        result.Yaw = entity?.Yaw ?? request.Yaw;
+
+        _events.Add((new[] { sessionId }, result));
+        FastTravelRequestsAccepted++;
+        return true;
+    }
+
+    /// <summary>受理的快速旅行请求数。</summary>
+    public int FastTravelRequestsAccepted { get; private set; }
+
+    /// <summary>拒绝的快速旅行请求数（与受理成对记账）。</summary>
+    public int FastTravelRequestsRejected { get; private set; }
+
+    /// <summary>
     /// 按会话取权威实体的只读视图（诊断/验收：确认翻越曲线真的在推进权威位置）。
     /// 未知会话返回 null。
     /// </summary>
@@ -1321,6 +1947,9 @@ public sealed class DsWorldSession
         _tick++;
         var dt = 1f / _options.TicksPerSecond;
 
+        // 属性落地必须排在所有读取方（刷怪/战斗/快照）之前：本拍之后的伤害与快照都该用新数值。
+        DrainPendingStats();
+
         // 注意：**不要**在这里清空事件缓冲。
         // SubmitCombatAction 是在两次 Tick 之间被调用的，它产生的事件必须搭上"下一班车"
         // 被下发出去；若在 Tick 开头清空，这些事件会被静默吞掉（玩家看到怪掉血却没收到伤害包）。
@@ -1333,6 +1962,8 @@ public sealed class DsWorldSession
         // 先收尸才能让"Despawn 老尸体"和"Spawn 新怪"稳定落在不同 tick。
         TickCorpses();
         ExpirePendingCorpseLoot();
+        // 包裹到期：未打开的自动入包、打开后的连同剩余物品消失；取空的立刻销毁。
+        TickLootBags();
         var spawnedMonsters = TickSpawnDirector();
         TickScriptReceipts();
         TickScriptedExpiry();
@@ -1438,6 +2069,9 @@ public sealed class DsWorldSession
 
             _pendingDespawnEntityIds.Clear();
         }
+
+        // v18：世界物品/宝箱的 TTL 到期清理（在结果组装前把 Removed 事件排进下行队列）。
+        TickWorldObjects();
 
         var result = new DsTickResult
         {
@@ -1651,6 +2285,49 @@ public sealed class DsWorldSession
     /// 客户端只负责表现。这是"战斗权威"的核心——客户端上报的伤害值一概不采信。
     /// </para>
     /// </summary>
+    /// <summary>
+    /// 动作的实际作用距离：技能用自己的射程（客户端随包上报，夹在 1..60 米防坏包），
+    /// 普攻/嘲讽/打断继续用近战距离——此前一律拿近战 3 米判，长手技能永远"够不着"。
+    /// </summary>
+    private float ResolveActionRange(CombatActionPacket action, DsPlayer player)
+    {
+        // 单位换算是这两条判定唯一的权威：客户端/内容里的射程写的是**米**（普攻 3、技能表 8/15/25），
+        // 而 DS 世界坐标与 Flax 一致是**厘米**。不换算时 8 米会被当成 8 厘米比较，
+        // 贴脸施法也判 OutOfRange——实测 DS 计数"战斗超射程=16、命中=0"，正是"技能打不掉怪血"的根因。
+        float meters;
+        if (action.ActionKind == CombatActionKind.SkillCast && action.AttackRange > 0f)
+        {
+            meters = Math.Clamp(action.AttackRange, 0.5f, 60f);
+        }
+        else
+        {
+            // 逐玩家远程普攻（来源给了 >0 的射程就用它；<=0 = 沿用会话默认）。
+            var perPlayer = player.CombatStats?.AttackRange ?? 0f;
+            meters = perPlayer > 0f ? perPlayer : _options.PlayerAttackRange;
+        }
+
+        return meters > 0f ? meters * WorldUnitsPerMeter : 0f;
+    }
+
+    /// <summary>本次动作的正面扇区阈值：逐玩家属性 >0 时优先，否则会话默认。</summary>
+    private float ResolveFacingThreshold(DsPlayer player)
+    {
+        var perPlayer = player.CombatStats?.FacingCosThreshold ?? 0f;
+        return perPlayer > 0f ? perPlayer : _options.FacingCosThreshold;
+    }
+
+    /// <summary>
+    /// 技能伤害系数（1 = 与普攻同系数）。客户端随包上报技能表里的阶梯倍率（已由技能目录下行校正），
+    /// 服务端仍夹在 [0.1, 10] 内——坏包不能借此放全屏秒杀。
+    /// <para>0/缺失 = 1.0：老客户端与普攻都不改变原有数值。</para>
+    /// </summary>
+    private static float ResolveSkillMultiplier(CombatActionPacket action)
+    {
+        if (action.ActionKind != CombatActionKind.SkillCast) return 1f;
+        if (action.SkillMultiplierBps <= 0) return 1f;
+        return Math.Clamp(action.SkillMultiplierBps / 10000f, 0.1f, 10f);
+    }
+
     /// <param name="sessionId">发起者会话。</param>
     /// <param name="action">客户端动作包。</param>
     /// <returns>结算结果；未结算时 <see cref="CombatResolution.Outcome"/> 说明原因。</returns>
@@ -1732,15 +2409,18 @@ public sealed class DsWorldSession
             AttackerId = attackerEntityId,
             TargetId = targetEntityId,
             SkillId = action.SkillId,
-            SkillRawDamage = action.ActionKind == CombatActionKind.SkillCast ? _options.PlayerAttackPower : 0f,
+            // 技能伤害 = 角色攻击力 × 技能倍率（角色攻击力来自逐玩家权威属性，见 BuildPlayerStats）。
+            // 此前这里塞的是全局常量 PlayerAttackPower（10），既不含角色攻击力、也没有技能倍率。
+            SkillMultiplier = ResolveSkillMultiplier(action),
+            SkillRawDamage = 0f,
             ServerTick = _tick,
             AttackerX = attackerPos?.X ?? player.SpawnX,
             AttackerY = attackerPos?.Y ?? player.SpawnY,
             AttackerYaw = action.AttackerYaw,
             TargetX = monster.Ai.X,
             TargetY = monster.Ai.Y,
-            AttackRange = _options.PlayerAttackRange,
-            FacingCosThreshold = _options.FacingCosThreshold,
+            AttackRange = ResolveActionRange(action, player),
+            FacingCosThreshold = ResolveFacingThreshold(player),
         };
 
         var resolution = CombatCore.Resolve(request, attackerStats, targetStats);
@@ -1821,15 +2501,17 @@ public sealed class DsWorldSession
             AttackerId = attacker.EntityId,
             TargetId = target.EntityId,
             SkillId = action.SkillId,
-            SkillRawDamage = action.ActionKind == CombatActionKind.SkillCast ? _options.PlayerAttackPower : 0f,
+            // PvP 与打怪同一口径：角色攻击力 × 技能倍率。
+            SkillMultiplier = ResolveSkillMultiplier(action),
+            SkillRawDamage = 0f,
             ServerTick = _tick,
             AttackerX = attackerPos?.X ?? attacker.SpawnX,
             AttackerY = attackerPos?.Y ?? attacker.SpawnY,
             AttackerYaw = action.AttackerYaw,
             TargetX = targetPos?.X ?? target.SpawnX,
             TargetY = targetPos?.Y ?? target.SpawnY,
-            AttackRange = _options.PlayerAttackRange,
-            FacingCosThreshold = _options.FacingCosThreshold,
+            AttackRange = ResolveActionRange(action, attacker),
+            FacingCosThreshold = ResolveFacingThreshold(attacker),
         };
 
         var resolution = CombatCore.Resolve(request, BuildPlayerStats(attacker), BuildPlayerStats(target));
@@ -1910,16 +2592,44 @@ public sealed class DsWorldSession
     }
 
     /// <summary>把玩家数值投影为战斗内核入参。</summary>
-    private CombatantStats BuildPlayerStats(DsPlayer player) => new CombatantStats    {
-        Hp = player.Hp,
-        MaxHp = player.MaxHp,
-        AttackPower = _options.PlayerAttackPower,
-        Defense = _options.PlayerDefense,
-        Element = 0,
-        DodgeRate = _options.PlayerDodgeRate,
-        CritRate = _options.PlayerCritRate,
-        CritMultiplier = CombatCore.DefaultCritMultiplier,
-    };
+    private CombatantStats BuildPlayerStats(DsPlayer player)
+    {
+        // 攻方数值的唯一口径：业务层下发的逐玩家属性优先，未接线（CombatStats=null）才退全局默认。
+        // 此前恒取全局 AttackPower=10，导致"角色面板攻上万、打怪个位数"，技能伤害与角色攻击力无关。
+        var stats = player.CombatStats;
+        return new CombatantStats
+        {
+            Hp = player.Hp,
+            MaxHp = player.MaxHp,
+            // 0 攻按"未提供"回退默认：宁可打回改造前的数，也不能让玩家彻底打不动怪。
+            AttackPower = stats is { AttackPower: > 0f } s ? s.AttackPower : _options.PlayerAttackPower,
+            Defense = stats?.Defense ?? _options.PlayerDefense,
+            Element = 0,
+            DodgeRate = stats?.DodgeRate ?? _options.PlayerDodgeRate,
+            CritRate = stats?.CritRate ?? _options.PlayerCritRate,
+            CritMultiplier = CombatCore.DefaultCritMultiplier,
+        };
+    }
+
+    /// <summary>
+    /// 怪物血量上限的唯一出口：出生初始血、战斗上限、快照下发三处都走这里。
+    /// 内容缺失时点位那份 <see cref="SpawnPointConfig.Default"/>.MaxHp 只是占位，
+    /// 血量唯一可信来源是等级公式（HpBase + HpPerLevel × 等级）。
+    /// </summary>
+    private int ResolveMonsterMaxHp(DsMonster monster)
+    {
+        var level = MonsterLevelOf(monster);
+        var pointCfg = FindConfigForSpawnPoint(monster.SpawnPointId);
+        if (MonsterContent.TryGetConfig(monster.TemplateId, out var content) && content != null)
+        {
+            var cfg = BuildAiConfigFromContent(content, pointCfg, level);
+            return cfg.MaxHp > 0
+                ? cfg.MaxHp
+                : MonsterStatsCore.Compute(MonsterStatsConfig.Default, level, cfg.Rank).MaxHp;
+        }
+
+        return MonsterStatsCore.Compute(MonsterStatsConfig.Default, level, pointCfg.Rank).MaxHp;
+    }
 
     /// <summary>把怪物数值投影为战斗内核入参。</summary>
     private CombatantStats BuildMonsterStats(DsMonster monster)
@@ -1929,13 +2639,25 @@ public sealed class DsWorldSession
         // （等级区间现在逐只掷，见 MonsterLevelCore.Roll）。
         // 不这么做的话，"等级 7 的那只"会拿着装配期按基准等级算的血量——两套账，玩家看得见的是
         // "同一营地的两只同级怪血差一大截"或反过来"等级牌变了而血没变"。
+        var level = MonsterLevelOf(monster);
+        var hasContent = false;
         if (MonsterContent.TryGetConfig(monster.TemplateId, out var contentCfg) && contentCfg != null)
-            cfg = BuildAiConfigFromContent(contentCfg, cfg, MonsterLevelOf(monster));
+        {
+            cfg = BuildAiConfigFromContent(contentCfg, cfg, level);
+            hasContent = true;
+        }
+
+        // 只有"装配了内容且内容确实配了血量"才用 cfg.MaxHp。内容缺失时点位那份只是占位（默认 100），
+        // 拿它短路等级公式会让等级 300 的怪顶着 100 血；内容配了 <=0 同样按公式兜底，
+        // 绝不让活怪以 0 血出生（客户端头顶血条空、CombatCore 先判 TargetDead）。
+        var maxHp = hasContent && cfg.MaxHp > 0
+            ? cfg.MaxHp
+            : MonsterStatsCore.Compute(MonsterStatsConfig.Default, level, cfg.Rank).MaxHp;
 
         return new CombatantStats
         {
             Hp = monster.Ai.Hp,
-            MaxHp = cfg.MaxHp,
+            MaxHp = maxHp,
             AttackPower = cfg.AttackPower,
             Defense = 0f,
             Element = 0,
@@ -2208,7 +2930,9 @@ public sealed class DsWorldSession
         if (result.Status != CorpseLootTakeStatus.Taken || result.Slot == null) return result.Status;
 
         var monster = _monstersById.TryGetValue(corpseEntityId, out var m) ? m : null;
-        EmitCorpseLootGrant(player.CharacterId, corpseEntityId, monster != null ? monster.TemplateId : 0, result.Slot);
+        EmitCorpseLootGrant(player.CharacterId, corpseEntityId,
+            monster != null ? monster.TemplateId : (_lootBags.TryGetValue(corpseEntityId, out var bag) ? bag.TemplateId : 0),
+            result.SlotIndex, result.Slot);
         return CorpseLootTakeStatus.Taken;
     }
 
@@ -2217,12 +2941,20 @@ public sealed class DsWorldSession
     /// <para>存储路径与上行协议路径**共用这一处**：两条各写一遍的话，其中一条迟早漏掉一个档，
     /// 而症状只是"某种东西取了不掉"——不报错、不计数。</para>
     /// </summary>
-    private void EmitCorpseLootGrant(ulong takerCharacterId, ulong corpseEntityId, int templateId, in CorpseLootSlotDto slot)
+    private void EmitCorpseLootGrant(ulong takerCharacterId, ulong corpseEntityId, int templateId, int slotIndex,
+                                     in CorpseLootSlotDto slot)
     {
         MonsterCorpseLootTaken++;
         // "还剩几件"只在 DS 这一侧记：权威侧的位图跨进程拿不到，而提示要在窗口到期那一拍决定发不发。
         if (_monstersById.TryGetValue(corpseEntityId, out var corpseMonster) && corpseMonster != null)
             corpseMonster.CorpseLootSlotsTaken++;
+        // 地面包裹：把这一槽标成已取走（槽位由权威回执带回）。取空后的销毁由 TickLootBags 下一拍执行
+        // （一个 tick 内），这样"拾取成功"与"包裹消失"不会在同一个枚举里互相踩。
+        if (_lootBags.TryGetValue(corpseEntityId, out var bag) && bag != null)
+        {
+            if (slotIndex >= 0 && slotIndex < bag.Slots.Count) bag.Slots[slotIndex].Taken = true;
+            LootBagSlotsTaken++;
+        }
         if (slot.Money > 0)
         {
             _gameplayEvents.Add(new DsGameplayEvent
@@ -2300,7 +3032,17 @@ public sealed class DsWorldSession
             return CorpseLootTakeStatus.UnknownCorpse;
         }
         float distance = float.MaxValue;
-        if (_monstersById.TryGetValue(corpseEntityId, out var monster) && monster != null)
+        if (_lootBags.TryGetValue(corpseEntityId, out var bag) && bag != null)
+        {
+            // 地面包裹：距离按包裹自己的坐标量（它不在 _monstersById 里）。
+            var pos = _simWorld.GetEntity(player.EntityId);
+            var px = pos?.X ?? player.SpawnX;
+            var py = pos?.Y ?? player.SpawnY;
+            var dx = bag.X - px;
+            var dy = bag.Y - py;
+            distance = MathF.Sqrt(dx * dx + dy * dy);
+        }
+        else if (_monstersById.TryGetValue(corpseEntityId, out var monster) && monster != null)
         {
             var pos = _simWorld.GetEntity(player.EntityId);
             var px = pos?.X ?? player.SpawnX;
@@ -2376,6 +3118,68 @@ public sealed class DsWorldSession
             return false;
         }
         var monster = _monstersById.TryGetValue(request.CorpseEntityId, out var m) ? m : null;
+        var bag = _lootBags.TryGetValue(request.CorpseEntityId, out var b) ? b : null;
+
+        // 地面包裹：归属（最后一击者）、剩余、窗口、距离四条都在这一处判——
+        // 与旧尸体链路同一口径，但窗口与距离取包裹自己的配置。
+        if (bag != null)
+        {
+            if (bag.OwnerCharacterId != 0UL && bag.OwnerCharacterId != player.CharacterId)
+            {
+                CorpseLootRejectedNotYours++;
+                denial = new DsCorpseLootResult
+                {
+                    RequestId = request.RequestId,
+                    Status = (byte)CorpseLootTakeStatus.NotYours,
+                };
+                return false;
+            }
+            if (!bag.HasRemaining)
+            {
+                denial = new DsCorpseLootResult
+                {
+                    RequestId = request.RequestId,
+                    Status = (byte)CorpseLootTakeStatus.Empty,
+                };
+                return false;
+            }
+            if (bag.ExpireTick > 0 && _tick >= bag.ExpireTick)
+            {
+                denial = new DsCorpseLootResult
+                {
+                    RequestId = request.RequestId,
+                    Status = (byte)CorpseLootTakeStatus.Expired,
+                };
+                return false;
+            }
+            if (request.DistanceMeters > _options.LootBagPickupDistanceMeters)
+            {
+                denial = new DsCorpseLootResult
+                {
+                    RequestId = request.RequestId,
+                    Status = (byte)CorpseLootTakeStatus.TooFar,
+                };
+                return false;
+            }
+            _pendingCorpseLoot[request.RequestId] = new PendingCorpseLoot
+            {
+                CharacterId = player.CharacterId,
+                CorpseEntityId = request.CorpseEntityId,
+                TemplateId = bag.TemplateId,
+                SlotIndex = request.SlotIndex,
+                RequestedTick = _tick,
+            };
+            forward = new DsCorpseLootForward
+            {
+                SessionId = request.SessionId,
+                CorpseEntityId = request.CorpseEntityId,
+                SlotIndex = request.SlotIndex,
+                RequestId = request.RequestId,
+                ServerTick = _tick,
+                TakerCharacterId = player.CharacterId,
+            };
+            return true;
+        }
 
         // 资格先于窗口/距离：对没有资格的人回答"太远了"，等于告诉他走近一点就能拿。
         if (monster != null && !MonsterCorpseCore.IsAllowedLooter(monster.CorpseLootContributors, player.CharacterId))
@@ -2461,10 +3265,10 @@ public sealed class DsWorldSession
             QuestId = result.QuestId,
             Money = result.Money,
         };
-        EmitCorpseLootGrant(pending.CharacterId, pending.CorpseEntityId, pending.TemplateId, slot);
-        // 结果直接按会话下行：回执走网关再绕一圈只会多一处可能丢的地方。
-        // 请求可能是「取下一件」（槽号 -1）：回执里的槽号才是给客户端看的那个。
+        // 请求可能是「取下一件」（槽号 -1）：回执里的槽号才是实际取走的那个。
         var takenIndex = result.SlotIndex >= 0 ? result.SlotIndex : pending.SlotIndex;
+        EmitCorpseLootGrant(pending.CharacterId, pending.CorpseEntityId, pending.TemplateId, takenIndex, slot);
+        // 结果直接按会话下行：回执走网关再绕一圈只会多一处可能丢的地方。
         QueueCorpseLootResultPacket(pending.CharacterId, pending.CorpseEntityId, takenIndex, result, slot);
         return true;
     }
@@ -2535,6 +3339,25 @@ public sealed class DsWorldSession
     }
 
     /// <summary>
+    /// 击杀者幸运 → 基点（1 点幸运 = 1 bps = 0.01%，加法叠到每件掉落的原始机会值上）。
+    /// <para>
+    /// 未知会话 / 未下发（0）一律返回 0 = 不吃加成，与接入前逐值一致——
+    /// 拿"没数据"当"幸运下限 10"会凭空给所有人加 0.1% 爆率，等于把一次接线失误
+    /// 伪装成一个数值调整。上限按 100（<c>AttributeDerivation.LuckMax</c>）夹取。
+    /// </para>
+    /// </summary>
+    private int KillerLuckBps(long sessionId)
+    {
+        if (sessionId <= 0 || !_playersBySession.TryGetValue(sessionId, out var player)) return 0;
+        var luck = player.Luck;
+        if (luck <= 0f) return 0;
+        var bps = (int)MathF.Round(luck);
+        if (bps <= 0) return 0;
+        var cap = (int)Horizon.Game.Core.Combat.AttributeDerivation.LuckMax;
+        return bps > cap ? cap : bps;
+    }
+
+    /// <summary>
     /// 怪物死亡：广播死亡事件 → 掉落掷骰 → 生成跨层玩法事件 → 摘除实体并排定重生。
     /// </summary>
     private void HandleMonsterDeath(DsMonster monster, ulong killerEntityId, ulong killerCharacterId)
@@ -2576,7 +3399,10 @@ public sealed class DsWorldSession
         IReadOnlyList<DsLootDrop> drops;
         if (useContentLoot)
         {
-            contentRoll = MonsterLootCore.Roll(bindings!, killerCharacterId, monster.TemplateId, _tick);
+            // 幸运加成走击杀者会话：握手带下来的那一格（加点后会经 PlayerProgress 更新）。
+            // 口径 = 1 点幸运 1 bps（0.01%），加法叠在每件的机会值上，内核负责归一化与等概率档保护。
+            contentRoll = MonsterLootCore.Roll(
+                bindings!, killerCharacterId, monster.TemplateId, _tick, KillerLuckBps(killerSessionId));
             var list = new List<DsLootDrop>(contentRoll.Drops.Count);
             for (var i = 0; i < contentRoll.Drops.Count; i++)
             {
@@ -2599,7 +3425,15 @@ public sealed class DsWorldSession
         // 存储没注入（客户端拾取入口就绪前的生产现状）时照旧即时发放——否则掉落会抣在一个没人能取的地方。
         var respawnAtForLoot = MonsterAiCore.ComputeRespawnTick(_tick, _options.TicksPerSecond, cfg.RespawnDelaySeconds);
         var plannedCorpse = ComputeCorpseExpiries(monster.TemplateId, _tick, respawnAtForLoot, allowCorpseLinger: true);
-        var deferLootToCorpse = (_options.DeferCorpseLootToAuthority || _corpseLootStore != null)
+
+        // 独立地面包裹：只要这次击杀真的掷出了东西、且有归属者，就生成一个包裹实体。
+        // 它不占用尸体、不与怪物重生冲突（怪物照常刷新），生命周期见 SpawnLootBag / TickLootBags。
+        var useLootBag = _options.SpawnLootBagOnKill
+                         && contentRoll != null
+                         && HasLootContent(contentRoll)
+                         && killerCharacterId != 0UL;
+        var deferLootToCorpse = !useLootBag
+                                 && (_options.DeferCorpseLootToAuthority || _corpseLootStore != null)
                                  && contentRoll != null && plannedCorpse.LootExpiry > _tick;
 
         // 2.5) 击杀经验：按贡献者逐个算（灰名断供、随玩家等级反比例衰减都发生在内核里）。
@@ -2696,8 +3530,127 @@ public sealed class DsWorldSession
 
         // 4) 摘除实体 + 排定重生（与 MarkMonsterDead 走同一条确定性路径）。
         monster.Runtime?.ResetForRespawn();
-        MarkMonsterDead(monster.EntityId, _tick);
+        // 掉落归包裹所有时，尸体不再承担拾取窗口（否则同一份掉落会有两个来源）。
+        MarkMonsterDead(monster.EntityId, _tick, allowCorpseLoot: !useLootBag);
         if (deferLootToCorpse) RegisterCorpseLoot(monster, contentRoll!, killerCharacterId);
+        else if (useLootBag) SpawnLootBag(monster, contentRoll!, killerCharacterId);
+    }
+
+    /// <summary>这次击杀掷出的东西里是否有任何一件值得生成包裹。</summary>
+    private static bool HasLootContent(MonsterLootRollResult roll)
+        => roll.Drops.Count > 0 || roll.ConditionalDrops.Count > 0 || roll.Money > 0;
+
+    /// <summary>
+    /// 击杀时在怪物脚下生成一个独立的地面包裹实体，并把它的槽位登记给权威侧（Orleans）。
+    /// <para>槽序与尸体拾取完全一致（普通件 → 条件件 → 金币）：客户端拾取沿用
+    /// <c>CorpseLootTakeRequest</c>，槽号必须一一对应。</para>
+    /// </summary>
+    private void SpawnLootBag(DsMonster monster, MonsterLootRollResult roll, ulong killerCharacterId)
+    {
+        var bagId = _nextLootBagId++;
+        var ttlTicks = (long)(_options.LootBagUnopenedSeconds * _options.TicksPerSecond);
+        var bag = new DsLootBag
+        {
+            BagId = bagId,
+            X = monster.Ai.X,
+            Y = monster.Ai.Y,
+            Z = monster.Ai.Z,
+            Yaw = monster.Ai.Yaw,
+            TemplateId = monster.TemplateId,
+            OwnerCharacterId = killerCharacterId,
+            CreatedTick = _tick,
+            ExpireTick = ttlTicks > 0 ? _tick + ttlTicks : 0,
+        };
+        for (var i = 0; i < roll.Drops.Count; i++)
+        {
+            var d = roll.Drops[i];
+            bag.Slots.Add(new DsLootBagSlot
+            {
+                ItemId = d.ItemId, Count = d.Count, ConditionKind = d.ConditionKind, QuestId = d.QuestId,
+            });
+        }
+        for (var i = 0; i < roll.ConditionalDrops.Count; i++)
+        {
+            var d = roll.ConditionalDrops[i];
+            bag.Slots.Add(new DsLootBagSlot
+            {
+                ItemId = d.ItemId, Count = d.Count, ConditionKind = d.ConditionKind, QuestId = d.QuestId,
+            });
+        }
+        if (roll.Money > 0)
+            bag.Slots.Add(new DsLootBagSlot { ItemId = 0, Count = 1, Money = roll.Money });
+
+        _lootBags[bagId] = bag;
+        LootBagsSpawned++;
+
+        // 权威侧登记：键用包裹 ID，槽位与"谁能取"一次带齐。
+        // 归属按 2026-11-28 拍板：**最后一击者**独得；未打开到期时也只自动存入他一个人的背包。
+        var registration = new DsCorpseLootRegister
+        {
+            CorpseEntityId = bagId,
+            ExpireTick = bag.ExpireTick,
+            PickupDistanceMeters = _options.LootBagPickupDistanceMeters,
+            Slots = new CorpseLootSlotWire[bag.Slots.Count],
+            Contributors = killerCharacterId != 0UL ? new[] { killerCharacterId } : Array.Empty<ulong>(),
+        };
+        for (var i = 0; i < bag.Slots.Count; i++)
+        {
+            var s = bag.Slots[i];
+            registration.Slots[i] = new CorpseLootSlotWire
+            {
+                ItemId = s.ItemId, Count = s.Count, ConditionKind = s.ConditionKind, QuestId = s.QuestId, Money = s.Money,
+            };
+        }
+        _pendingCorpseLootRegistrations.Add(registration);
+        if (_corpseLootStore != null)
+        {
+            var local = new CorpseLootRegistration
+            {
+                CorpseEntityId = bagId,
+                ExpireTick = bag.ExpireTick,
+                PickupDistanceMeters = _options.LootBagPickupDistanceMeters,
+            };
+            for (var i = 0; i < bag.Slots.Count; i++)
+            {
+                var s = bag.Slots[i];
+                local.Slots.Add(new CorpseLootSlotDto
+                {
+                    ItemId = s.ItemId, Count = s.Count, ConditionKind = s.ConditionKind, QuestId = s.QuestId, Money = s.Money,
+                });
+            }
+            if (killerCharacterId != 0UL) local.Contributors.Add(killerCharacterId);
+            _ = _corpseLootStore.RegisterAsync(local);
+        }
+
+        BroadcastLootBagState(bag, removed: false);
+    }
+
+    /// <summary>包裹状态的全广播（生成 / 移除）。</summary>
+    private void BroadcastLootBagState(DsLootBag bag, bool removed)
+    {
+        var audience = GetSessionIds();
+        if (audience.Count == 0) return;
+        _events.Add((audience.ToArray(), BuildLootBagStatePacket(bag, removed)));
+    }
+
+    /// <summary>构造包裹状态包（ECS → Flax 换轴）。</summary>
+    private WorldObjectStatePacket BuildLootBagStatePacket(DsLootBag bag, bool removed)
+    {
+        return new WorldObjectStatePacket
+        {
+            ObjectId = bag.BagId,
+            ObjectKind = WorldObjectKind.LootBag,
+            TemplateId = bag.TemplateId,
+            StateBits = bag.Opened ? SceneObjectStateBits.Opened : 0u,
+            OwnerCharacterId = bag.OwnerCharacterId,
+            Removed = removed,
+            HasTransform = true,
+            X = bag.X,
+            Y = bag.Z,
+            Z = bag.Y,
+            Yaw = bag.Yaw,
+            ServerTick = _tick,
+        };
     }
 
     /// <summary>发贡献者经验事件（参与上限与优先级排序都在 <see cref="MonsterXpCore"/> 里）。</summary>
@@ -2868,7 +3821,12 @@ public sealed class DsWorldSession
                         SpawnY = spawn.Y,
                         SpawnZ = spawn.Z,
                         State = MonsterAiState.Idle,
-                        Hp = spawnStatsCfg.MaxHp,
+                        // 同上：没有内容/点位血量时按默认公式兜底，绝不让活怪以 0 血出生。
+                        // 点位那份 MaxHp 在内容缺失时只是占位（默认 100），必须一并排除，
+                        // 否则等级 300 的怪会带着 100 血出生。
+                        Hp = spawnContentCfg != null && spawnStatsCfg.MaxHp > 0
+                            ? spawnStatsCfg.MaxHp
+                            : MonsterStatsCore.Compute(MonsterStatsConfig.Default, spawnLevel, spawnStatsCfg.Rank).MaxHp,
                         AttackCooldownRemaining = 0f,
                         StateElapsedSeconds = 0f,
                         // 巡逻方向由槽位奇偶决定（纯确定性，无随机源）。
@@ -3102,6 +4060,15 @@ public sealed class DsWorldSession
             // 所以这里就是唯一的写点（v2 那边由 result.HealedToFull 走同一件事）。
             if (decision.HealedToFull && decision.HpAfterHeal > 0) self.Hp = decision.HpAfterHeal;
             monster.Ai = self;
+
+            // 网关用这份坐标裁决对话/商店距离；友好 NPC 会巡游，不能只报出生点。
+            if (monster.ScriptedKind == (int)Horizon.Game.Message.Network.ScriptedKind.Npc
+                && decision.Moved
+                && _tick % NpcPositionReportIntervalTicks == 0)
+            {
+                QueueEntityDescriptor(monster.EntityId, monster.SpawnPointId, monster.TemplateId,
+                    monster.ScriptedKind, self.X, self.Y, self.Z, removed: false);
+            }
 
             // 进战喊话：v1 与 v2 都从这一行走（两条通路的战斗态在这里已经落定），
             // 所以这一格不再需要"只有开了能力位的怪才喊"那种作用域裂缝。
@@ -4682,7 +5649,7 @@ public sealed class DsWorldSession
                 State = new EntityStateAuthComponent
                 {
                     Health = monster.Ai.Hp,
-                    MaxHealth = cfg.MaxHp,
+                    MaxHealth = ResolveMonsterMaxHp(monster),
                     // 尸体的"已经死了"必须自己带在状态位上：以前怪一死就直接 Despawn，
                     // 客户端只需要"Actor 没了"这一种信息；现在尸体会继续出现在快照里，
                     // 只给 Health=0 的话客户端分不清"残血"和"尸体"，名牌、动画、可选中都全错。
@@ -5262,7 +6229,7 @@ public sealed class DsWorldSession
             State = new EntityStateAuthComponent
             {
                 Health = monster.Ai.Hp,
-                MaxHealth = cfg.MaxHp,
+                MaxHealth = ResolveMonsterMaxHp(monster),
                 // 与共享路径同一个状态位：本方法是 **AOI 分组路径**和**晚加入者补发**唯一的写方，
                 // 漏在这里等于开着 AOI 的玩家永远看不到"这是一具尸体"。
                 StateBits = MonsterStateBitsOf(monster, _tick),
@@ -5458,6 +6425,18 @@ public sealed class DsWorldSession
             ApplyScriptCommand(_scriptScratch[i]);
     }
 
+    /// <summary>
+    /// v18：脚本指令生成世界物品/宝箱（不进刷怪点/AI 管线，直接建世界对象并全广播状态）。
+    /// </summary>
+    private void SpawnScriptedWorldObject(Horizon.Game.Message.Network.ScriptGrantToken token)
+    {
+        var kind = token.Kind == Horizon.Game.Message.Network.ScriptedKind.Chest
+            ? WorldObjectKind.Chest
+            : WorldObjectKind.Item;
+
+        SpawnWorldObject(kind, token.TemplateId, token.X, token.Y, token.Z, 0f, token.TtlSeconds);
+    }
+
     private void ApplyScriptCommand(Horizon.Game.Message.Network.ScriptGrantToken token)
     {
         switch (token.Op)
@@ -5470,6 +6449,12 @@ public sealed class DsWorldSession
             case Horizon.Game.Message.Network.ScriptOp.Spawn
                 when token.Kind == Horizon.Game.Message.Network.ScriptedKind.Event:
                 FireWorldEvent(token);
+                break;
+
+            case Horizon.Game.Message.Network.ScriptOp.Spawn
+                when token.Kind == Horizon.Game.Message.Network.ScriptedKind.Item
+                  || token.Kind == Horizon.Game.Message.Network.ScriptedKind.Chest:
+                SpawnScriptedWorldObject(token);
                 break;
 
             case Horizon.Game.Message.Network.ScriptOp.Spawn:
@@ -6093,7 +7078,12 @@ public sealed class DsWorldSession
     /// false = 立刻摘除，不给尸体窗口。显式 Despawn 与脚本 TTL 到期必须走这条：
     /// 操作者说"把它移走"之后还留一具尸体在地上，是把自己的指令打了折扣。
     /// </param>
-    public bool MarkMonsterDead(ulong entityId, long serverTick, bool allowCorpseLinger = true)
+    /// <param name="allowCorpseLoot">
+    /// false = 尸体不承担拾取窗口（掉落已经由独立地面包裹接管）。只影响拾取位，
+    /// 尸体本身的停留时间仍由 <paramref name="allowCorpseLinger"/> 决定。
+    /// </param>
+    public bool MarkMonsterDead(ulong entityId, long serverTick, bool allowCorpseLinger = true,
+                                bool allowCorpseLoot = true)
     {
         if (!_monstersById.TryGetValue(entityId, out var monster)) return false;
 
@@ -6120,7 +7110,7 @@ public sealed class DsWorldSession
         // 取 0 = 当场消失 = 本功能之前的逐字行为，既有金轨迹与断言不受影响）。
         var planned = ComputeCorpseExpiries(monster.TemplateId, serverTick, self.RespawnAtTick, allowCorpseLinger);
         var corpseExpiry = planned.CorpseExpiry;
-        monster.CorpseLootExpireAtTick = planned.LootExpiry > serverTick ? planned.LootExpiry : 0;
+        monster.CorpseLootExpireAtTick = allowCorpseLoot && planned.LootExpiry > serverTick ? planned.LootExpiry : 0;
         monster.PickupDistanceMeters = planned.PickupDistance;
         if (corpseExpiry > serverTick)
         {
@@ -6280,9 +7270,10 @@ public sealed class DsWorldSession
             SpawnPointId = spawnPointId,
             TemplateId = templateId,
             ScriptedKind = (byte)Math.Clamp(scriptedKind, 0, byte.MaxValue),
+            // 世界状态是 ECS Z-up；描述符与客户端快照一样，协议坐标为 Flax Y-up。
             X = x,
-            Y = y,
-            Z = z,
+            Y = z,
+            Z = y,
             Removed = removed,
             CorpseInteractable = corpseInteractable,
         });
@@ -6314,13 +7305,523 @@ public sealed class DsWorldSession
                 TemplateId = m.TemplateId,
                 ScriptedKind = (byte)Math.Clamp(m.ScriptedKind, 0, byte.MaxValue),
                 X = ai.X,
-                Y = ai.Y,
-                Z = ai.Z,
+                Y = ai.Z,
+                Z = ai.Y,
                 Removed = false,
             });
         }
 
         return list;
+    }
+
+    // ===========================================================================
+    // v18：鼠标点击玩法（世界物品/宝箱、选中目标、点击寻路）
+    // ===========================================================================
+
+    /// <summary>
+    /// v18：生成一个世界对象（物品/宝箱）并全广播初始状态。
+    /// </summary>
+    /// <param name="kind">对象种类。</param>
+    /// <param name="templateId">内容模板 ID。</param>
+    /// <param name="flaxX">Flax X（左右）。</param>
+    /// <param name="flaxY">Flax Y（上下）。</param>
+    /// <param name="flaxZ">Flax Z（前后）。</param>
+    /// <param name="yaw">朝向（弧度）。</param>
+    /// <param name="ttlSeconds">存活秒数（0 = 常驻）。</param>
+    /// <returns>世界对象 ID。</returns>
+    public ulong SpawnWorldObject(WorldObjectKind kind, int templateId, float flaxX, float flaxY, float flaxZ,
+                                  float yaw = 0f, int ttlSeconds = 0)
+    {
+        var objectId = _nextWorldObjectId++;
+        var obj = new DsWorldObject
+        {
+            ObjectId = objectId,
+            Kind = kind,
+            TemplateId = templateId,
+            // Flax Y-up → ECS Z-up：ecsX=flaxX, ecsY=flaxZ, ecsZ=flaxY
+            X = flaxX,
+            Y = flaxZ,
+            Z = flaxY,
+            Yaw = yaw,
+            ExpireTick = ttlSeconds > 0 ? _tick + (long)ttlSeconds * _options.TicksPerSecond : 0,
+        };
+        _worldObjectsById[objectId] = obj;
+        BroadcastWorldObjectState(obj, removed: false);
+        return objectId;
+    }
+
+    /// <summary>v18：读取世界对象（测试/诊断）。</summary>
+    public bool TryGetWorldObject(ulong objectId, out DsWorldObject worldObject)
+    {
+        return _worldObjectsById.TryGetValue(objectId, out worldObject!);
+    }
+
+    /// <summary>
+    /// v18：处理客户端的世界物品/宝箱交互请求。
+    /// <para>距离以 DS 权威坐标量；归属/冷却/已开启三道校验；通过后发放掉落（走 <see cref="DsGameplayEventKind.Loot"/>）
+    /// 并全广播新状态（物品取走后移除，宝箱保留 Opened 状态）。</para>
+    /// </summary>
+    public void HandleWorldObjectInteractFromClient(long sessionId, ulong objectId, WorldObjectKind kind,
+                                                    uint intentBits, long clientTick)
+    {
+        if (!_playersBySession.TryGetValue(sessionId, out var player) || player == null || player.IsDead)
+        {
+            return;
+        }
+        if (!_worldObjectsById.TryGetValue(objectId, out var obj))
+        {
+            return;
+        }
+        if (obj.CooldownEndTick > _tick)
+        {
+            return;
+        }
+        if (obj.OwnerCharacterId != 0 && obj.OwnerCharacterId != player.CharacterId)
+        {
+            return;
+        }
+        if ((obj.StateBits & SceneObjectStateBits.Opened) != 0)
+        {
+            return;
+        }
+
+        var pos = _simWorld.GetEntity(player.EntityId);
+        float px = pos?.X ?? player.SpawnX;
+        float py = pos?.Y ?? player.SpawnY;
+        float dx = obj.X - px;
+        float dy = obj.Y - py;
+        if (MathF.Sqrt(dx * dx + dy * dy) > WorldObjectInteractRadiusMeters)
+        {
+            return;
+        }
+
+        obj.StateBits |= SceneObjectStateBits.Opened;
+        obj.OwnerCharacterId = player.CharacterId;
+        obj.CooldownEndTick = _tick + WorldObjectCooldownTicks;
+
+        // 发放掉落：沿用 DS → 网关 → Orleans 的 Loot 事件通道（幂等键含 ItemId/Count，多件不会互相吞掉）。
+        var loot = Horizon.Game.Sim.World.WorldObjectContent.ResolveLoot(obj.Kind, obj.TemplateId);
+        for (var i = 0; i < loot.Count; i++)
+        {
+            _gameplayEvents.Add(new DsGameplayEvent
+            {
+                Kind = DsGameplayEventKind.Loot,
+                ShardId = _options.ShardId,
+                ServerTick = _tick,
+                ActorCharacterId = player.CharacterId,
+                ItemId = loot[i].ItemId,
+                ItemCount = loot[i].Count,
+            });
+        }
+
+        bool remove = obj.Kind == WorldObjectKind.Item;
+        if (remove)
+        {
+            _worldObjectsById.Remove(objectId);
+        }
+        BroadcastWorldObjectState(obj, removed: remove);
+    }
+
+    /// <summary>v18：读取玩家当前选中目标（测试/诊断）。</summary>
+    public bool TryGetClientTarget(ulong characterId, out ulong targetId, out byte targetKind)
+    {
+        if (_clientTargets.TryGetValue(characterId, out var entry))
+        {
+            targetId = entry.targetId;
+            targetKind = entry.targetKind;
+            return true;
+        }
+        targetId = 0;
+        targetKind = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// v18：处理客户端的目标选中请求。目标必须存在于本机会话/怪物表；
+    /// 通过后全广播 <see cref="TargetStatePacket"/>（含取消选中）。
+    /// </summary>
+    public void HandleClientTargetSelect(long sessionId, ulong targetId, byte targetKind)
+    {
+        if (!_playersBySession.TryGetValue(sessionId, out var player) || player == null)
+        {
+            return;
+        }
+
+        if (targetId != 0 && !_monstersById.ContainsKey(targetId) && _simWorld.GetEntity(targetId) == null)
+        {
+            return;
+        }
+
+        if (targetId == 0)
+        {
+            _clientTargets.Remove(player.CharacterId);
+        }
+        else
+        {
+            _clientTargets[player.CharacterId] = (targetId, targetKind);
+        }
+
+        var audience = GetSessionIds();
+        if (audience.Count == 0)
+        {
+            return;
+        }
+
+        _events.Add((audience.ToArray(), new TargetStatePacket
+        {
+            CharacterId = player.CharacterId,
+            TargetId = targetId,
+            TargetKind = targetKind,
+            ServerTick = _tick,
+        }));
+    }
+
+    /// <summary>
+    /// v18：处理客户端点击寻路请求（服务端网格 A*）。
+    /// <para>请求坐标为 Flax Y-up；网格在 ECS XY 平面（ecsX=flaxX, ecsY=flaxZ）。
+    /// 网格未装入时回 Direct（客户端退化为直线移动）。</para>
+    /// </summary>
+    public void HandleClientNavPathRequest(long sessionId, NavPathRequestPacket request)
+    {
+        if (!_playersBySession.TryGetValue(sessionId, out var player) || player == null)
+        {
+            return;
+        }
+
+        var result = new NavPathResultPacket
+        {
+            ClientTick = request.ClientTick,
+            ServerTick = _tick,
+        };
+
+        if (!_navGrid.IsValid || _navScratch == null)
+        {
+            result.ResultCode = NavPathResultCode.Direct;
+            result.Waypoints = new[] { request.DestX, request.DestY, request.DestZ };
+        }
+        else
+        {
+            var pos = _simWorld.GetEntity(player.EntityId);
+            float sx = pos?.X ?? player.SpawnX;
+            float sy = pos?.Y ?? player.SpawnY;
+
+            var outcome = MonsterPathCore.FindPath(in _navGrid, _navScratch, sx, sy,
+                request.DestX, request.DestZ, _navPathCells, out var pathLength);
+
+            switch (outcome)
+            {
+                case MonsterPathResult.Invalid:
+                case MonsterPathResult.Unreachable:
+                    result.ResultCode = NavPathResultCode.NoPath;
+                    break;
+
+                case MonsterPathResult.Direct:
+                    result.ResultCode = NavPathResultCode.Direct;
+                    result.Waypoints = new[] { request.DestX, request.DestY, request.DestZ };
+                    break;
+
+                default:
+                {
+                    int count = Math.Min(pathLength, NavPathResultPacket.MaxWaypointValues / 3);
+                    var points = new float[count * 3];
+                    for (var i = 0; i < count; i++)
+                    {
+                        MonsterPathCore.CellToWorld(in _navGrid, _navPathCells[i], out var ecsX, out var ecsY);
+                        points[i * 3] = ecsX;              // Flax X
+                        points[i * 3 + 1] = request.DestY; // 高度沿用点击点（网格不含高度）
+                        points[i * 3 + 2] = ecsY;          // Flax Z
+                    }
+                    result.ResultCode = NavPathResultCode.Ok;
+                    result.Waypoints = points;
+                    break;
+                }
+            }
+        }
+
+        _events.Add((new[] { sessionId }, result));
+    }
+
+    /// <summary>v18：世界对象 TTL 到期清理（每 tick 一次，数量少时零分配）。</summary>
+    private void TickWorldObjects()
+    {
+        if (_worldObjectsById.Count == 0)
+        {
+            return;
+        }
+
+        List<ulong>? expired = null;
+        foreach (var kv in _worldObjectsById)
+        {
+            if (kv.Value.ExpireTick > 0 && _tick >= kv.Value.ExpireTick)
+            {
+                (expired ??= new List<ulong>()).Add(kv.Key);
+            }
+        }
+
+        if (expired == null)
+        {
+            return;
+        }
+
+        expired.Sort();
+        for (var i = 0; i < expired.Count; i++)
+        {
+            if (!_worldObjectsById.TryGetValue(expired[i], out var obj))
+            {
+                continue;
+            }
+            _worldObjectsById.Remove(expired[i]);
+            BroadcastWorldObjectState(obj, removed: true);
+        }
+    }
+
+    /// <summary>v18：向单个会话补发当前全部世界对象（晚加入/重连）。</summary>
+    private void SendWorldObjectsToSession(long sessionId)
+    {
+        if (_worldObjectsById.Count > 0)
+        {
+            var ids = new List<ulong>(_worldObjectsById.Keys);
+            ids.Sort(); // 固定顺序，保证同一世界状态字节序稳定
+            for (var i = 0; i < ids.Count; i++)
+            {
+                if (_worldObjectsById.TryGetValue(ids[i], out var obj))
+                {
+                    _events.Add((new[] { sessionId }, BuildWorldObjectStatePacket(obj, removed: false)));
+                }
+            }
+        }
+
+        // 地面包裹与普通世界对象同一条补发纪律：晚加入/重连的玩家也要看得见地上的包裹。
+        if (_lootBags.Count > 0)
+        {
+            var bagIds = new List<ulong>(_lootBags.Keys);
+            bagIds.Sort();
+            for (var i = 0; i < bagIds.Count; i++)
+            {
+                if (_lootBags.TryGetValue(bagIds[i], out var bag) && bag.HasRemaining)
+                    _events.Add((new[] { sessionId }, BuildLootBagStatePacket(bag, removed: false)));
+            }
+        }
+    }
+
+    // ===================================================================
+    // 击杀掉落：地面包裹（打开 → 逐件拾取 → 取空/超时销毁）
+    // ===================================================================
+
+    /// <summary>包裹生命周期推进（每 tick）：取空立刻销毁；到期时未打开的自动入包、打开过的直接消失。</summary>
+    private void TickLootBags()
+    {
+        if (_lootBags.Count == 0) return;
+
+        List<ulong>? empty = null;
+        List<ulong>? expired = null;
+        foreach (var kv in _lootBags)
+        {
+            var bag = kv.Value;
+            if (!bag.HasRemaining)
+            {
+                (empty ??= new List<ulong>()).Add(kv.Key);
+                continue;
+            }
+            if (bag.ExpireTick > 0 && _tick >= bag.ExpireTick)
+                (expired ??= new List<ulong>()).Add(kv.Key);
+        }
+
+        if (empty != null)
+        {
+            empty.Sort();
+            for (var i = 0; i < empty.Count; i++)
+            {
+                if (_lootBags.TryGetValue(empty[i], out var bag)) RemoveLootBag(bag);
+            }
+        }
+
+        if (expired != null)
+        {
+            expired.Sort();
+            for (var i = 0; i < expired.Count; i++)
+            {
+                if (!_lootBags.TryGetValue(expired[i], out var bag)) continue;
+                // 从未打开：剩余物品按归属自动存入背包；打开过：直接连同剩余物品消失。
+                if (!bag.Opened) AutoStoreLootBag(bag);
+                RemoveLootBag(bag);
+            }
+        }
+    }
+
+    /// <summary>把未打开包裹的全部剩余槽发给归属者（背包满的那部分由业务层丢弃，即"随包裹一起消失"）。</summary>
+    private void AutoStoreLootBag(DsLootBag bag)
+    {
+        if (bag.OwnerCharacterId == 0UL) return;
+        LootBagsAutoStored++;
+        for (var i = 0; i < bag.Slots.Count; i++)
+        {
+            var s = bag.Slots[i];
+            if (s.Taken) continue;
+            s.Taken = true;
+            EmitCorpseLootGrant(bag.OwnerCharacterId, bag.BagId, bag.TemplateId, i, new CorpseLootSlotDto
+            {
+                ItemId = s.ItemId,
+                Count = s.Count,
+                ConditionKind = s.ConditionKind,
+                QuestId = s.QuestId,
+                Money = s.Money,
+            });
+        }
+    }
+
+    /// <summary>销毁一个包裹：全广播移除、释放权威侧登记。</summary>
+    private void RemoveLootBag(DsLootBag bag)
+    {
+        if (!_lootBags.Remove(bag.BagId)) return;
+        BroadcastLootBagState(bag, removed: true);
+        // 关掉正在看着这个包裹的客户端面板（否则它会停在一个已不存在的地面对象上）。
+        var audience = GetSessionIds();
+        if (audience.Count > 0)
+        {
+            _events.Add((audience.ToArray(), new LootBagContentsPacket
+            {
+                BagEntityId = bag.BagId,
+                Status = 2,   // 已过期/不存在
+            }));
+        }
+        _corpseLootStore?.RemoveAsync(bag.BagId);
+        _pendingCorpseLootGone.Add(new DsCorpseLootGone { CorpseEntityId = bag.BagId });
+    }
+
+    /// <summary>
+    /// 客户端请求打开地面包裹（会开启"打开后 10 分钟"计时），回一份槽位列表。
+    /// <para>状态码：0=可以打开，1=不是你的，2=不存在/已过期，3=太远，4=已空。</para>
+    /// </summary>
+    public void HandleLootBagOpenFromClient(long sessionId, ulong bagId)
+    {
+        if (!_playersBySession.TryGetValue(sessionId, out var player) || player == null || player.IsDead)
+        {
+            QueueLootBagContents(sessionId, bagId, null, 2);
+            return;
+        }
+        if (!_lootBags.TryGetValue(bagId, out var bag))
+        {
+            QueueLootBagContents(sessionId, bagId, null, 2);
+            return;
+        }
+        if (bag.OwnerCharacterId != 0UL && bag.OwnerCharacterId != player.CharacterId)
+        {
+            QueueLootBagContents(sessionId, bagId, bag, 1);
+            return;
+        }
+        if (bag.ExpireTick > 0 && _tick >= bag.ExpireTick)
+        {
+            QueueLootBagContents(sessionId, bagId, null, 2);
+            return;
+        }
+
+        var pos = _simWorld.GetEntity(player.EntityId);
+        var px = pos?.X ?? player.SpawnX;
+        var py = pos?.Y ?? player.SpawnY;
+        var dx = bag.X - px;
+        var dy = bag.Y - py;
+        if (MathF.Sqrt(dx * dx + dy * dy) > _options.LootBagPickupDistanceMeters)
+        {
+            QueueLootBagContents(sessionId, bagId, bag, 3);
+            return;
+        }
+        if (!bag.HasRemaining)
+        {
+            QueueLootBagContents(sessionId, bagId, bag, 4);
+            return;
+        }
+
+        if (!bag.Opened)
+        {
+            bag.Opened = true;
+            var ttl = (long)(_options.LootBagOpenedSeconds * _options.TicksPerSecond);
+            bag.ExpireTick = ttl > 0 ? _tick + ttl : 0;
+            LootBagsOpened++;
+        }
+        QueueLootBagContents(sessionId, bagId, bag, 0);
+    }
+
+    private void QueueLootBagContents(long sessionId, ulong bagId, DsLootBag? bag, byte status)
+    {
+        if (sessionId == 0L) return;
+        _events.Add((new[] { sessionId }, BuildLootBagContentsPacket(bag, bagId, status)));
+    }
+
+    private LootBagContentsPacket BuildLootBagContentsPacket(DsLootBag? bag, ulong bagId, byte status)
+    {
+        var packet = new LootBagContentsPacket
+        {
+            BagEntityId = bagId,
+            Status = status,
+        };
+        if (bag == null) return packet;
+
+        packet.OwnerCharacterId = bag.OwnerCharacterId;
+        var remainTicks = bag.ExpireTick > 0 ? bag.ExpireTick - _tick : 0;
+        var tps = Math.Max(1, _options.TicksPerSecond);
+        packet.RemainSeconds = (int)Math.Max(0, (remainTicks + tps - 1) / tps);
+        packet.Slots = new LootBagSlotInfo[bag.Slots.Count];
+        for (var i = 0; i < bag.Slots.Count; i++)
+        {
+            var s = bag.Slots[i];
+            packet.Slots[i] = new LootBagSlotInfo
+            {
+                ItemId = s.ItemId,
+                Count = s.Count,
+                Money = s.Money,
+                Taken = s.Taken,
+            };
+        }
+        return packet;
+    }
+
+    /// <summary>生成过的包裹总数（诊断）。</summary>
+    public int LootBagsSpawned { get; private set; }
+
+    /// <summary>被打开过的包裹数（诊断）。</summary>
+    public int LootBagsOpened { get; private set; }
+
+    /// <summary>到期未打开、已自动存入归属者背包的包裹数（诊断）。</summary>
+    public int LootBagsAutoStored { get; private set; }
+
+    /// <summary>从包裹里取走的槽位数（诊断）。</summary>
+    public int LootBagSlotsTaken { get; private set; }
+
+    /// <summary>读取一个地面包裹（测试/诊断）。</summary>
+    public bool TryGetLootBag(ulong bagId, out DsLootBag bag)
+        => _lootBags.TryGetValue(bagId, out bag!);
+
+    /// <summary>v18：全广播世界对象状态（ECS → Flax 换轴）。</summary>
+    private void BroadcastWorldObjectState(DsWorldObject obj, bool removed)
+    {
+        var audience = GetSessionIds();
+        if (audience.Count == 0)
+        {
+            return;
+        }
+
+        _events.Add((audience.ToArray(), BuildWorldObjectStatePacket(obj, removed)));
+    }
+
+    /// <summary>v18：构造世界对象状态包（ECS → Flax 换轴）。</summary>
+    private WorldObjectStatePacket BuildWorldObjectStatePacket(DsWorldObject obj, bool removed)
+    {
+        return new WorldObjectStatePacket
+        {
+            ObjectId = obj.ObjectId,
+            ObjectKind = obj.Kind,
+            TemplateId = obj.TemplateId,
+            StateBits = obj.StateBits,
+            OwnerCharacterId = obj.OwnerCharacterId,
+            Removed = removed,
+            HasTransform = true,
+            X = obj.X,
+            Y = obj.Z,
+            Z = obj.Y,
+            Yaw = obj.Yaw,
+            ServerTick = _tick,
+        };
     }
 
     /// <summary>读取怪物权威状态（测试/诊断）。</summary>

@@ -40,4 +40,45 @@ public partial class GmScriptAuthorityState
     [MemoryPackOrder(1)]
     [Id(1)]
     public List<Horizon.Orleans.Interface.World.GmAuditEntry> AuditLog { get; set; } = new();
+
+    /// <summary>
+    /// 通行证 GM 安全违规热计数（PassportId → 计数状态）。
+    /// <para>
+    /// 熔断判定（连续 3 次 / 5 分钟内 5 次）读这份热计数；权威记录在 SQL 的
+    /// <c>GmSecurityViolation</c> 表。热层丢失时回查权威表重建（见 GmCommandGrain）。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(2)]
+    [Id(2)]
+    public Dictionary<string, Horizon.Orleans.Interface.World.GmViolationCounter> ViolationCounters { get; set; } = new();
+
+    /// <summary>
+    /// 通行证 GM 能力缓存（PassportId → 聚合快照）。
+    /// <para>
+    /// GM 标记的权威层是 Basic 库 <c>Basic_Sys_User</c>；这里只做读缓存，降低每条 GM 指令的查库开销。
+    /// 授予/撤销/熔断写穿本缓存，登录时强制刷新；条目带 TTL，超时后回库重读。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(3)]
+    [Id(3)]
+    public Dictionary<string, Horizon.Orleans.Interface.World.GmPassportGmCacheEntry> PassportGmCache { get; set; } = new();
+
+    /// <summary>
+    /// 角色封禁记录（characterId → 封禁信息）。
+    /// <para>
+    /// 必须进持久层：进程内字典在 Grain 去激活或 Silo 重启后消失，封禁随之失效。
+    /// 进游戏时由 <c>CharacterGrain.EnterGameAsync</c> 读取本表拦截。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(4)]
+    [Id(4)]
+    public Dictionary<long, Horizon.Orleans.Interface.World.GmBanRecord> Bans { get; set; } = new();
+
+    /// <summary>
+    /// 系统频道 GM 指令限流热状态（PassportId → 窗口时间戳）。
+    /// <para>只做频率护栏，不参与安全违规计数/熔断。</para>
+    /// </summary>
+    [MemoryPackOrder(5)]
+    [Id(5)]
+    public Dictionary<string, Horizon.Orleans.Interface.World.GmChatRateLimitState> ChatRateLimits { get; set; } = new();
 }

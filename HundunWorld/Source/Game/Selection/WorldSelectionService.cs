@@ -92,6 +92,40 @@ namespace HundunWorld.Game.Selection
         public SelectableEntityTag Selected { get; private set; }
 
         /// <summary>
+        /// 取选中目标的服务端属性（头顶名牌与顶部目标框共用的唯一取数口）。
+        /// <para>
+        /// <b>优先用同步系统登记的那个 Actor</b>：昵称/等级/血量是
+        /// <see cref="FlaxActorSyncSystem"/> 每帧从网络状态搬上来的，而它只认自己
+        /// <c>_entityIdToActor</c> 里的那一只；选中标记却可能挂在一个更早创建、
+        /// 已不在该表里的 Actor 上。直接对标记所在的 Actor <c>GetScript</c> 会拿到 null，
+        /// 调用方一旦再"兜底 AddScript"，就会给整只怪装上一份默认值
+        /// （昵称"无名侠"、血 1000/1000），目标框与名牌会被这份假数据一起带偏。
+        /// </para>
+        /// <para>拿不到就返回 null，由调用方隐藏字段：显示空缺好过显示一个编造的数字。</para>
+        /// </summary>
+        public static CharacterAttributesComponent ResolveTargetAttributes(SelectableEntityTag tag)
+        {
+            if (ReferenceEquals(tag, null))
+                return null;
+
+            // 标记所在的 Actor 优先：头顶名牌读的就是它，目标框与名牌必须同源。
+            var attrs = tag.Actor != null ? tag.Actor.GetScript<CharacterAttributesComponent>() : null;
+            if (attrs != null)
+                return attrs;
+
+            // 标记挂在旧/重复 Actor 上时，退到同步系统每帧维护的那一只（用 Flax 的 == 判存活）。
+            var sync = FlaxActorSyncSystem.Instance;
+            if (sync != null && tag.EntityId != 0UL
+                && sync.TryGetEntityActor(tag.EntityId, out var synced)
+                && synced != null && synced.IsActive)
+            {
+                return synced.GetScript<CharacterAttributesComponent>();
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// 最近一次点选命中的候选栈（同屏重叠目标），由 <see cref="SelectionCandidateList"/> 直接读取渲染；
         /// 长度 ≤ 1 时列表自行收起。
         /// </summary>
@@ -140,6 +174,11 @@ namespace HundunWorld.Game.Selection
 
         public override void OnUpdate()
         {
+            // 击杀掉落包裹：主线程推进视觉浮动/投影标签/面板倒计时（网络线程只入队）。
+            HundunWorld.Game.Combat.LootBagClient.Tick(Time.DeltaTime);
+            // 击杀经验「+999」七彩浮字：推进上升与淡出。
+            HundunWorld.Game.Combat.ExperienceFloatingText.Tick(Time.DeltaTime);
+
             // 拾取回执与到期提示（CORPSE-LOOT-PATCH）：连接线程置标记、主线程弹提示。
             var lootResult = System.Threading.Interlocked.Exchange(ref _pendingLootResult, null);
             if (lootResult != null)
@@ -201,7 +240,12 @@ namespace HundunWorld.Game.Selection
                 bool isClick = _leftClickPending && !_leftClickDragged && !IsCursorBlockedByUi();
                 _leftClickPending = false;
                 if (isClick)
+                {
+                    // 点中地面包裹 → 打开战利品面板；不把它当成"选中世界实体"的一次点击。
+                    if (HundunWorld.Game.Combat.LootBagClient.TryClickAtCursor(camera))
+                        return;
                     TrySelectAtCursor(camera);
+                }
             }
 
             // Shift+Tab 正向循环、Ctrl+Shift+Tab 反向；Tab 单键留给相机 LockOn，不在此抢。
@@ -246,17 +290,50 @@ namespace HundunWorld.Game.Selection
         }
 
         /// <summary>
-        /// 与当前选中对象交互：向服务端发一次裁决请求。返回 false = 现在没什么可交互。
+        /// 与眼前的可交互对象交互：没有选中目标时自动取最近的一名，再向服务端发一次裁决请求。
+        /// 返回 false = 现在没什么可交互。
         /// <para>
         /// <b>客户端只出 <see cref="SelectableEntityTag.EntityId"/></b>：它是不是真的 NPC、
         /// 玩家够不够近、该推进哪条任务目标，全部由服务端按 DS 上行的实体身份注册表判定
         /// （<c>docs/QUEST_SYSTEM_DESIGN.md</c> §11）。本地 <c>Kind</c> 只决定"要不要发这一枪"，
         /// 绝不参与完成判定——网络种类与 DS 种类是两套来源，判据只能有一份。
         /// </para>
+        /// <para>
+        /// <b>为什么要自动取最近的目标</b>：G 在玩家心里是"跟眼前这个人说话"，不是"跟上一秒点中的
+        /// 那个东西说话"。只剩"选中非空"这一个条件时，走到 NPC 面前直接按 G 就是一片静默——键与链路
+        /// 都是好的，缺的只是那份选中，而玩家无从知道（这正是"按 G 打不开 NPC 菜单"的现场）。
+        /// </para>
+        /// <para>
+        /// <b>选中是粘住的，所以"选中了别的东西"也要回退</b>：<see cref="Selected"/> 只在玩家改选或目标
+        /// 消失时才变。先打过一只怪（左键点选）再走到 NPC 面前按 G，若只判"有没有选中"，就会拿着那只
+        /// 怪物走到后面的种类过滤直接 <c>return false</c>——没有菜单、没有提示，与键坏了同形。
+        /// 因此这里判的是"当前选中能不能交谈"，而不是"有没有选中"。
+        /// </para>
         /// </summary>
         public bool TryInteractSelected()
         {
             var tag = Selected;
+            // 没有选中 / 选中对象已经不能再交互（纯场景对象、Actor 已销毁）/ 选中了不能交谈的东西
+            // （活怪、远程玩家）：就地找最近的一位，而不是静默地把这次按键吞掉。
+            if (!IsLiveInteractTarget(tag) || !IsSpeakable(tag))
+            {
+                tag = PickNearestInteractable();
+                if (ReferenceEquals(tag, null))
+                {
+                    // 网络实体注册表里没有可交谈对象：再试一把不走网络的那类 NPC
+                    // （NarrativePro 群体：村中铁匠等）。玩家眼前明明站着人，不能只报"没有"。
+                    if (TryTapNarrativeProInteractable(HundunWorldGame.Instance?.LocalPlayerActor)) return true;
+
+                    // 附近确实没东西可谈：说一句。静默会让"附近没东西"与"键坏了"长得一模一样。
+                    UIHelper.ShowToast("附近没有可以交谈的对象", ToastType.Warning);
+                    return false;
+                }
+                // 选中它：脚下光圈与 HUD 目标框跟着走，玩家能看见"我在跟谁说话"。
+                Select(tag);
+                // 这条日志专门给"按 G 没反应"的现场用：能一眼分清"改取了别人"与"附近没东西"。
+                Debug.Log($"[交互] G 改取最近目标: {tag.Kind}/{tag.EntityId}（{tag.DisplayName}）");
+            }
+
             // 判存活要用 ReferenceEquals：Actor 被 Destroy 后 Flax 的 == 已视作 null，
             // 用 == 当守卫会漏掉"刚被销毁的选中对象"，这里就多发一枪到服务端去。
             if (ReferenceEquals(tag, null)) return false;
@@ -277,16 +354,26 @@ namespace HundunWorld.Game.Selection
                 && tag.Kind != SelectableKind.Item
                 && tag.Kind != SelectableKind.GatherNode) return false;
 
-            if (!Network.QuestClientService.Instance.ReportInteract(tag.EntityId))
-            {
-                UIHelper.ShowToast("还没连上服务端，稍后再试", ToastType.Warning);
-                return false;
-            }
+            // 刻意**不在本地设距离门**：这段链路只负责"把本地目录里的能做什么摆出来"，
+            // 买不买得到、任务推得动推不动全由服务端按自己的坐标判（拒绝时回 too_far，
+            // 由 ShowInteractionToast 念成"离得太远"）。加一道客户端距离门的后果是：
+            // 网络实体的 Y 与客户端地面不一致时（实测差 ≈1323cm，NPC/怪物浮在地面上方），
+            // 3D 距离永远超标，玩家站在 NPC 面前按 G 也只会得到一句"离得太远"，
+            // 而菜单根本不该被这条往返挡住——这正是"按 G 打不开 NPC 菜单"的现场。
+            var interacted = Network.QuestClientService.Instance.ReportInteract(tag.EntityId);
 
             // 服务位一律走"服务端下发优先、目录兜底"的同一入口：目录是导出快照，
             // 运营在编辑器里刚给 NPC 加上的服务只可能体现在服务端位图里。
             bool Serves(uint bit) => NpcStanceCatalog.HasServiceOrFallback(
                 tag.NpcServiceFlags, bit, tag.TemplateId, tag.ModelKey);
+            // 这位 NPC 名下的所有服务位：用来在"一个都开不了"时给一句人话，而不是静默返回。
+            bool anyService = Serves(NpcStanceCatalog.ServiceGossip)
+                              || Serves(NpcStanceCatalog.ServiceQuestGiver)
+                              || Serves(NpcStanceCatalog.ServiceVendor)
+                              || Serves(NpcStanceCatalog.ServiceTrainer)
+                              || Serves(NpcStanceCatalog.ServiceCraftTrainer)
+                              || Serves(NpcStanceCatalog.ServiceCraftStation)
+                              || Serves(NpcStanceCatalog.ServiceAlchemyStation);
 
             // 换目标先清训练师绑定：旧绑定只对"刚才那个 NPC"有效，留着会让下一次学习被服务端按距离拒掉。
             if (tag.Kind == SelectableKind.Npc
@@ -301,6 +388,12 @@ namespace HundunWorld.Game.Selection
             if (tag.Kind == SelectableKind.Npc)
             {
                 var menu = NpcStanceCatalog.GetGossipOptions(tag.TemplateId);
+                // 内容表没给这只 NPC 配台词、但它确实挂了"可对话"服务位：摆一个最小菜单。
+                // 否则下面四个"按服务位开窗"的分支全不命中，G 得到的是彻底的静默——
+                // 玩家分不清"他不理我"和"键坏了"。
+                if (menu.Length == 0 && Serves(NpcStanceCatalog.ServiceGossip))
+                    menu = GossipOnlyMenu;
+
                 if (menu.Length > 0)
                 {
                     var attrs = HundunWorldGame.Instance?.LocalPlayerActor?
@@ -310,11 +403,19 @@ namespace HundunWorld.Game.Selection
                         attrs != null ? attrs.Level : 0, menu);
                     HundunWorld.Game.UI.MainUIManager.Instance?.NavigateToInkPage(
                         HundunWorld.Game.UI.Ink.InkPageDomIds.NavNpcGossip);
+                    if (!interacted)
+                        UIHelper.ShowToast("还没连上服务端，任务进度稍后同步", ToastType.Warning);
                     return true;
                 }
             }
 
             // 没有菜单的 NPC（以及物品/采集点）：维持"直接打开唯一相关页"的旧语义。
+            // 这些窗口的内容全由服务端给，这一枪没发出去就没有东西可摆——说一句，不空开。
+            if (!interacted)
+            {
+                UIHelper.ShowToast("还没连上服务端，稍后再试", ToastType.Warning);
+                return false;
+            }
 
             // NPC 是训练师时把技能页按"收费模式"打开（教学行与学费全在服务端）。
             if (tag.Kind == SelectableKind.Npc && Serves(NpcStanceCatalog.ServiceTrainer))
@@ -331,9 +432,14 @@ namespace HundunWorld.Game.Selection
                 Network.QuestClientService.Instance.RequestList(tag.EntityId);
             }
 
-            // NPC 教配方 / 是制作设施时，拉取"这里能做什么"并打开制作页。
-            // 清单由服务端算（训练行 + 设施配方的并集），客户端不维护写死的配方表。
-            if (tag.Kind == SelectableKind.Npc
+            // 百草炉与普通锻造是两条设施通路；有炼丹位时只开炼丹页，避免同一个 NPC 连开两个制作窗口。
+            if (tag.Kind == SelectableKind.Npc && Serves(NpcStanceCatalog.ServiceAlchemyStation))
+            {
+                Network.AlchemyClientService.Instance.RequestList(tag.EntityId);
+                HundunWorld.Game.UI.MainUIManager.Instance?.NavigateToInkPage(
+                    HundunWorld.Game.UI.Ink.InkPageDomIds.NavAlchemy);
+            }
+            else if (tag.Kind == SelectableKind.Npc
                 && (Serves(NpcStanceCatalog.ServiceCraftTrainer)
                     || Serves(NpcStanceCatalog.ServiceCraftStation)))
             {
@@ -352,7 +458,199 @@ namespace HundunWorld.Game.Selection
                     HundunWorld.Game.UI.Ink.InkPageDomIds.NavSocialShop);
             }
 
+            // 一个服务位都没有的 NPC（例如敌对山贼）：按设计不弹菜单，但也不能一声不吭——
+            // 否则玩家面对"人就在眼前"与"键坏了"完全无法区分。
+            if (tag.Kind == SelectableKind.Npc && !anyService)
+                UIHelper.ShowToast("他不想与你交谈", ToastType.Info);
+
             return true;
+        }
+
+        /// <summary>按 G 自动就近交互的搜索半径（厘米）：与服务端 <c>QuestInteractionAuthority.DefaultRadius</c> 同值。</summary>
+        private const float NearestInteractRadius = 800f;
+
+        /// <summary>
+        /// 客户端群体 NPC（NarrativePro）的 G 交互半径（厘米）。
+        /// 比准星交互的 10 米略宽：G 是"找眼前这个人说话"，不该要求先用准星精确瞄准。
+        /// </summary>
+        private const float NarrativeNpcInteractRadius = 1500f;
+
+        /// <summary>
+        /// 交互判定用的水平距离（忽略 Y）。
+        /// <para>
+        /// 网络实体的 Y 来自服务端高度，与客户端地面并不在同一基准（实测高 ≈1323cm，
+        /// NPC/怪物因此浮在地面上方）。拿 3D 距离判"够不够近"，站在 NPC 正下方的玩家
+        /// 会永远被判成十几米开外——交互的语义是"走到谁跟前"，高度差不该参与；
+        /// 权威距离仍由服务端按自己的坐标复核。
+        /// </para>
+        /// </summary>
+        private static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            float dx = a.X - b.X;
+            float dz = a.Z - b.Z;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>
+        /// "只有可对话服务位、内容表没配台词"的 NPC 用的一行菜单（种类 0 = 文本）。
+        /// 与 <c>NpcGossipPage</c> 的合成规则同源：没配 <c>text</c> 就显示成"闲谈两句"。
+        /// </summary>
+        private static readonly NpcStanceCatalog.GossipOption[] GossipOnlyMenu =
+        {
+            new NpcStanceCatalog.GossipOption { Kind = 0, Seq = 0 },
+        };
+
+        /// <summary>
+        /// 与**不走网络实体注册表**的 NPC 交互（NarrativePro 群体：村中铁匠、匪徒哨探等）。
+        /// <para>
+        /// 这类 NPC 由客户端群体生成器摆出来，只挂 <c>NPCInteractable</c>，没有
+        /// <see cref="SelectableEntityTag"/>，因此 G 若只查选中注册表就永远碰不到它们——
+        /// 玩家眼前明明站着一个人，按 G 却只得到"附近没有"。
+        /// </para>
+        /// <para>
+        /// 走的是与按 T（<c>NarrativePlayerController.InteractKey</c>）完全相同的入口：
+        /// 准星注视目标 + 短按（BeginInteract → ReleaseInteract），不绕过任何可达性判据
+        /// （距离、存活、槽位都在组件自己的 <c>CanInteract</c>/<c>Interact</c> 里）。
+        /// </para>
+        /// <para>
+        /// 准星没盯住时（镜头略高、身体不在射线中、距离比准星交互的 10 米略远）再就近取一名
+        /// 群体 NPC：G 的语义是"跟眼前这个人说话"，不该要求玩家先用准星精确瞄准。
+        /// </para>
+        /// </summary>
+        /// <param name="playerActor">本地玩家 Actor（取朝向与距离）。</param>
+        private static bool TryTapNarrativeProInteractable(Actor playerActor)
+        {
+            var interaction = NarrativePro.Interaction.PlayerInteractionComponent.LocalPlayerInteraction;
+            if (interaction == null || !interaction.IsActive()) return false;
+
+            var viewed = interaction.ViewedInteractable;
+            if (viewed != null && viewed.Actor != null)
+            {
+                Tap(interaction, viewed, viewed.Actor.Name);
+                return true;
+            }
+
+            if (playerActor == null) return false;
+
+            var spawner = NarrativePro.Spawners.NPCCrowdSpawner.Instance;
+            var npcs = spawner?.SpawnedNpcs;
+            if (npcs == null || npcs.Count == 0) return false;
+
+            var forward = playerActor.Transform.Forward;
+            NarrativePro.AI.NPCInteractable best = null;
+            var bestDistance = float.MaxValue;
+
+            for (var i = 0; i < npcs.Count; i++)
+            {
+                var actor = npcs[i];
+                if (actor == null || !actor.IsActive) continue;
+
+                var npc = actor.GetScript<NarrativePro.AI.NPCInteractable>();
+                if (npc == null || !npc.Enabled) continue;
+
+                // 背后的人不该被 G 到：与"跟眼前这个人说话"的方向感一致。
+                var toNpc = actor.Position - playerActor.Position;
+                if (Vector3.Dot(toNpc, forward) <= 0f) continue;
+
+                var distance = FlatDistance(actor.Position, playerActor.Position);
+                if (distance > NarrativeNpcInteractRadius || distance >= bestDistance) continue;
+
+                best = npc;
+                bestDistance = distance;
+            }
+
+            if (best == null) return false;
+
+            // 先把交互组件自己的节流计时压到当前时刻：BeginInteract 内部有一次补检，
+            // 补检会把刚设的注视目标按准星结果覆盖掉（人群 NPC 常常不在准星正中）。
+            interaction.LastInteractionCheckTime = Time.GameTime;
+            interaction.SetViewedInteractable(best);
+            Tap(interaction, best, best.Actor?.Name);
+            return true;
+        }
+
+        /// <summary>短按一次交互键：BeginInteract 起计时、ReleaseInteract 在长按窗口内立即完成。</summary>
+        private static void Tap(NarrativePro.Interaction.PlayerInteractionComponent interaction,
+            NarrativePro.Interaction.NarrativeInteractableComponent target, string targetName)
+        {
+            interaction.BeginInteract();
+            interaction.ReleaseInteract();
+            Debug.Log($"[交互] G 触发客户端 NPC 交互: {targetName}");
+        }
+
+        /// <summary>
+        /// 这份选中是不是"按 G 能对它有反应"的对象：NPC / 物品 / 采集点，以及可拾取的尸体。
+        /// <para>
+        /// 与"有没有选中"是两件事。选中是粘住的，先是怪物/远程玩家时按 G 不该把按键吞掉，
+        /// 而应改去跟眼前真正能说话的那个人交互。
+        /// </para>
+        /// </summary>
+        private static bool IsSpeakable(SelectableEntityTag tag)
+        {
+            if (ReferenceEquals(tag, null)) return false;
+            if (tag.Kind == SelectableKind.Npc
+                || tag.Kind == SelectableKind.Item
+                || tag.Kind == SelectableKind.GatherNode) return true;
+            return tag.Kind == SelectableKind.Monster && tag.CorpseInteractable;
+        }
+
+        /// <summary>
+        /// 这份选中还值不值得为它发一枪。纯场景对象（EntityId=0）与已销毁的 Actor 都不算：
+        /// 前者服务端只会回 <c>unknown_entity</c>，后者连判定用的坐标都没有。
+        /// </summary>
+        private static bool IsLiveInteractTarget(SelectableEntityTag tag)
+        {
+            if (ReferenceEquals(tag, null)) return false;
+            if (tag.EntityId == 0UL) return false;
+            var actor = tag.Actor;
+            return !ReferenceEquals(actor, null) && actor.IsActive;
+        }
+
+        /// <summary>
+        /// 取玩家身边最近的可交谈对象（NPC / 物品 / 采集点 / 可拾取尸体），同距离先取"人"。
+        /// <para>
+        /// 只读 <see cref="SelectableEntityTag.Active"/> 这份注册表：它本来就是"附近有哪些可选中
+        /// 对象"的唯一入口，逐帧全场景扫描（<c>Level.GetActors</c>）不该为一次按键付钱。
+        /// 半径与服务端交互半径同值，免得"能选中的"和"能交谈的"变成两个数。
+        /// </para>
+        /// </summary>
+        private SelectableEntityTag PickNearestInteractable()
+        {
+            var origin = PlayerAnchorPosition();
+            SelectableEntityTag best = null;
+            var bestRank = int.MaxValue;
+            var bestDistance = float.MaxValue;
+
+            for (var i = 0; i < SelectableEntityTag.Active.Count; i++)
+            {
+                var candidate = SelectableEntityTag.Active[i];
+                if (!IsLiveInteractTarget(candidate)) continue;
+                // 尸体在选中框架里是"不可选中"的（Selectable=false），但它头顶就写着"按 G 拾取"——
+                // 站在尸体旁按 G 必须真能取，否则那句提示在说谎。
+                bool lootableCorpse = candidate.Kind == SelectableKind.Monster && candidate.CorpseInteractable;
+                if (!candidate.Selectable && !lootableCorpse) continue;
+                if (!IsSpeakable(candidate)) continue;
+
+                var distance = FlatDistance(candidate.Actor.Position, origin);
+                if (distance > NearestInteractRadius) continue;
+
+                // 站在货摊边按 G，玩家想说话的是摊主，不是地上的那件货：先按种类、再按距离。
+                // 尸体排在采集点/物品之前：它有时限，晚一步就取不到了。
+                var rank = candidate.Kind switch
+                {
+                    SelectableKind.Npc => 0,
+                    SelectableKind.Monster => 1,
+                    SelectableKind.GatherNode => 2,
+                    _ => 3,
+                };
+                if (rank > bestRank || (rank == bestRank && distance >= bestDistance)) continue;
+
+                best = candidate;
+                bestRank = rank;
+                bestDistance = distance;
+            }
+
+            return best;
         }
 
         /// <summary>

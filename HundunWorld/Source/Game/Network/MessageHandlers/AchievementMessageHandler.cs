@@ -17,7 +17,8 @@ namespace ManagedHundunWorld.Network.Handlers
         public override List<MessageType> MessageTypes => new List<MessageType>
         {
             MessageType.AchievementUnlockNotify,
-            MessageType.AchievementListResponse
+            MessageType.AchievementListResponse,
+            MessageType.AchievementClaimResponse
         };
 
         public override ServiceType ServiceType => ServiceType.Game;
@@ -31,6 +32,8 @@ namespace ManagedHundunWorld.Network.Handlers
         /// 成就列表更新事件
         /// </summary>
         public event Action<AchievementListResponseMessage> AchievementListReceived;
+
+        public event Action<AchievementClaimResponseMessage> AchievementClaimResponded;
 
         public AchievementMessageHandler() : base(MessageType.AchievementUnlockNotify)
         {
@@ -52,6 +55,10 @@ namespace ManagedHundunWorld.Network.Handlers
 
                 case AchievementListResponseMessage achievementList:
                     HandleAchievementList(achievementList);
+                    break;
+
+                case AchievementClaimResponseMessage claim:
+                    AchievementClaimResponded?.Invoke(claim);
                     break;
 
                 default:

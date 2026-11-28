@@ -192,6 +192,8 @@ public sealed class NpcRecipeSnapshotDto
     public int StationNpcId { get; set; }
     public int SkillReq { get; set; }
     public byte LearnSourceKind { get; set; } = 1;
+    public byte CraftKind { get; set; }
+    public Horizon.Game.Sim.Npcs.NpcAlchemyMetadata? Alchemy { get; set; }
 
     /// <summary>材料清单（导出口负责把表里的 JSON 解析成这一份；<b>解析失败要进 Problems</b>）。</summary>
     public List<NpcMaterialNeedDto> Materials { get; set; } = new();
@@ -206,6 +208,9 @@ public sealed class NpcMaterialNeedDto
 {
     public int ItemId { get; set; }
     public int Count { get; set; }
+    public string Name { get; set; } = "";
+    public string Season { get; set; } = "";
+    public bool IsFuel { get; set; }
 }
 
 public sealed class NpcGossipRowDto
@@ -419,6 +424,26 @@ public static class NpcContentLoader
             return null;
         }
 
+        var snapshot = NpcContentSnapshot.FromJson(json);
+        if (snapshot is null)
+        {
+            error = "json_invalid";
+            return null;
+        }
+
+        var (bundle, receipt) = Build(snapshot);
+        NpcContent.Install(bundle);
+        return receipt;
+    }
+
+    /// <summary>
+    /// 从 JSON 文本装入（实时通道用）。
+    /// <para>与 <see cref="LoadFile"/> 共用 <see cref="Build"/> 与 <c>NpcContent.Install</c>：
+    /// 装配判据只有一份，"文件装进来的 NPC"与"总线推过来的 NPC"才不会表现不同。</para>
+    /// </summary>
+    public static NpcContentLoadReceipt? LoadJson(string json, out string error)
+    {
+        error = string.Empty;
         var snapshot = NpcContentSnapshot.FromJson(json);
         if (snapshot is null)
         {
@@ -710,10 +735,19 @@ public static class NpcContentLoader
             if (r.Materials.Count == 0) problems.Add($"recipe_no_materials:{r.RecipeId}");
 
             var mats = new NpcMaterialNeed[r.Materials.Count];
-            for (var m = 0; m < mats.Length; m++) mats[m] = new NpcMaterialNeed(r.Materials[m].ItemId, r.Materials[m].Count);
+            for (var m = 0; m < mats.Length; m++)
+            {
+                var row = r.Materials[m];
+                mats[m] = new NpcMaterialNeed(row.ItemId, row.Count, row.Name, row.Season, row.IsFuel);
+            }
 
             var curve = new NpcCraftChanceCurve(r.QualityGapCaps.ToArray(), r.QualityChanceBps.ToArray());
-            if (!curve.IsUsable) problems.Add($"recipe_bad_curve:{r.RecipeId}");
+            if (r.CraftKind == Horizon.Game.Sim.Npcs.NpcCraftKind.Forging && !curve.IsUsable)
+                problems.Add($"recipe_bad_curve:{r.RecipeId}");
+            if (r.CraftKind == Horizon.Game.Sim.Npcs.NpcCraftKind.Alchemy && (r.Alchemy == null || !r.Alchemy.IsUsable))
+                problems.Add($"recipe_bad_alchemy:{r.RecipeId}");
+            if (r.CraftKind is not (Horizon.Game.Sim.Npcs.NpcCraftKind.Forging or Horizon.Game.Sim.Npcs.NpcCraftKind.Alchemy))
+                problems.Add($"recipe_bad_kind:{r.RecipeId}");
 
             bundle.Recipes[r.RecipeId] = new NpcCraftRecipeSnapshot
             {
@@ -724,6 +758,8 @@ public static class NpcContentLoader
                 StationNpcId = r.StationNpcId,
                 SkillReq = r.SkillReq,
                 LearnSourceKind = r.LearnSourceKind,
+                CraftKind = r.CraftKind,
+                Alchemy = r.Alchemy,
                 Materials = mats,
                 Curve = curve,
             };

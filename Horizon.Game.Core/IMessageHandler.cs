@@ -101,11 +101,37 @@ public abstract class MessageHandlerBase : IMessageHandler
             else
                 ok = await inventory.EquipItemAsync(itemId, slot);
 
-            if (ok) InvalidateCombatProfile(characterId);
+            // 必须 await：客户端收到"装备成功"后马上会拉画像快照，
+            // 若这里仍是 fire-and-forget，读请求可能先到、读到穿装前的缓存——
+            // 表现就是"装备了但攻击/防御没变"（要等下一次事件才刷新）。
+            if (ok) await RefreshCombatProfileAsync(characterId);
 
             return ok
                 ? (true, unequip ? "卸下成功" : "装备成功")
                 : (false, unequip ? "卸下失败：槽位为空或背包已满" : "装备失败：物品不存在或槽位无效");
+        }
+
+        /// <summary>
+        /// 让角色侧的权威战斗画像失效并<b>立即重算</b>（含装备生命折入血池上限）。
+        /// <para>
+        /// 穿戴/卸下用这一条而不是 fire-and-forget 的失效：调用方需要"返回后画像已是新值"的顺序保证。
+        /// 失败只记 warning —— 画像下一击/下一次刷新仍会自愈，不该因为一次缓存操作把穿戴判成失败。
+        /// </para>
+        /// </summary>
+        protected async Task RefreshCombatProfileAsync(ulong characterId)
+        {
+            if (characterId == 0UL) return;
+
+            try
+            {
+                await OrleansClient.GetGrain<Horizon.Orleans.Interface.ICharacterGrain>((long)characterId)
+                    .RefreshCombatProfileAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex,
+                    "角色 {CharacterId} 战斗画像重算失败（下一击由 CombatGrain 的 TTL 兜底）。", characterId);
+            }
         }
 
         /// <summary>

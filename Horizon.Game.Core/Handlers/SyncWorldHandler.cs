@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Horizon.Game.Core.Interfaces;
 using Horizon.Game.Core.World;
 using Horizon.Game.Message.Sync;
+using Horizon.Orleans.Interface;
 using Horizon.Orleans.Interface.World;
 using Microsoft.Extensions.Logging;
 using Orleans;
@@ -22,6 +23,9 @@ public sealed class SyncWorldHandler : SyncPacketFlowHandlerBase
 
     /// <summary>阶段 4.3 — 跨 Shard 边界双重订阅的空间分片解析器（null 兜底 = 禁用，仅订阅主 Shard）。</summary>
     private readonly IShardRegionResolver _regionResolver;
+
+    /// <summary>客户端位置落库次数（用于低频诊断日志节流）。</summary>
+    private long _clientPositionWriteCount;
 
     public SyncWorldHandler(
         ILogger<MessageHandlerBase> logger,
@@ -92,6 +96,54 @@ public sealed class SyncWorldHandler : SyncPacketFlowHandlerBase
         // 位置驱动订阅：客户端填充了位置信息时，只传位置给 grain（24 字节），
         // grain 侧自动计算 AOI 差异。替代传输 ~26000 个 chunk key（~208KB）的双 RPC 路径。
         // 向后兼容：旧客户端不填充位置（HasPosition=false），回退到 chunk 数组路径。
+        //
+        // 【离线位置的真相源 2026-11-15】客户端上报的位置就是"玩家真正站的那一点"。
+        // 为什么不能依赖既有两条路径：
+        //   1) ZoneShardGrain.TickAsync 的定期归档 —— DS 通道下实体不在 _simulatedEntities 里
+        //      （网关日志："实体 66 不在 ZoneShardGrain 中，但该会话由 UE5 DS 承载权威"），完全不生效；
+        //   2) DsPositionWritebackService 的每几秒写回 —— 它写的是 **DS 自己的模拟位置**，
+        //      而 DS 跑的是另一套地形/移动，实测与客户端相差数十米到两百米
+        //      （退出时客户端 (-75.5,-4.3)，DS 认为在 (-5.1,-89.0)；另一次客户端 (-39.8,-243.7)，DS 仍是 (-108.9,14.9)）。
+        // 两条都不可信，所以直接把客户端上报值落进 CharacterGrain 的持久化缓存，
+        // 并让 CharacterGrain 在窗口期内拒绝 DS 写回覆盖（见 UpdateLastPositionFromClientAsync）。
+        //
+        // 判据用 "HasPosition 或 坐标非零" 双重条件：协议注释本就写明"非零时走位置驱动"，
+        // 这样即使 HasPosition 因编解码原因解成 false，位置落库路径依然成立。
+        bool hasClientPosition = update.HasPosition
+                                 || update.PositionX != 0f
+                                 || update.PositionZ != 0f;
+
+        if (hasClientPosition)
+        {
+            try
+            {
+                // 协议 Flax Y-up (X=左右, Y=上下, Z=前后) → 缓存契约 ECS Z-up：ecsX=X, ecsY=Z, ecsZ=Y。
+                // yaw 传 NaN：订阅更新包里没有朝向字段，交由 CharacterGrain 保留上一次的值。
+                await ClusterClient.GetGrain<ICharacterGrain>(characterId)
+                    .UpdateLastPositionFromClientAsync(
+                        update.PositionX, update.PositionZ, update.PositionY, float.NaN)
+                    .ConfigureAwait(false);
+
+                // 低频诊断：客户端 1Hz 上报，逐条打会把文件刷爆；首条 + 每 120 条约 2 分钟一条。
+                // 用 Warning 而非 Information：File sink 对 MessageHandlerBase 的 Information 实测没落盘。
+                long n = System.Threading.Interlocked.Increment(ref _clientPositionWriteCount);
+                if (n <= 3 || n % 120 == 0)
+                {
+                    Logger.LogWarning(
+                        "HandleSubscriptionUpdate: 角色 {CharacterId} 客户端位置已落库（第 {Count} 次）" +
+                        "ECS({EX:F2},{EY:F2},{EZ:F2}) HasPosition={HasPos}",
+                        characterId, n, update.PositionX, update.PositionZ, update.PositionY,
+                        update.HasPosition);
+                }
+            }
+            catch (Exception posEx)
+            {
+                // 位置缓存写入失败不能影响 AOI 订阅主流程（否则玩家会看不见周围实体）。
+                Logger.LogWarning(posEx,
+                    "HandleSubscriptionUpdate: 角色 {CharacterId} 客户端位置落库失败（不影响 AOI）", characterId);
+            }
+        }
+
         if (update.HasPosition)
         {
             // 阶段 4.3：跨 Shard 边界双重订阅。

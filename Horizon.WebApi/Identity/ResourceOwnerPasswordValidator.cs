@@ -37,40 +37,86 @@ namespace Horizon.WebApi.Identity
 
         public async Task ValidateAsync(ResourceOwnerPasswordValidationContext context)
         {
-            PassportInfoDto user = default(PassportInfoDto);
-            var client = await OrleansConnectClient();
+            AuthenticationResultDto auth = null;
+            Exception authException = null;
             try
             {
-
+                var client = await OrleansConnectClient();
                 IPassportGrain passport = client.GetGrain<IPassportGrain>(Guid.NewGuid());
-                user = await passport.AuthenticationAsync(new LoginDto
+                auth = await passport.AuthenticateAsync(new LoginDto
                 {
                     PassportId = context.UserName,
                     Password = Convert.ToBase64String(Encoding.UTF8.GetBytes(context.Password)),
-                    AppId = long.Parse(context.Request.Raw.Get(0)),
-                    AppType = (AppType)int.Parse(context.Request.Raw.Get(1)),
-                    PassportType = (PassportType)int.Parse(context.Request.Raw.Get(2)),
-                    VerifyCode = context.Request.Raw.Get(3),
-                    Phone = context.Request.Raw.Get(4),
-                    Email = context.Request.Raw.Get(5),
+                    // 修复：Raw 是参数集合，必须按参数名读取。
+                    // 原实现 Get(0..5) 按顺序取值，第 0 位实际是 grant_type（值为 password），
+                    // 导致 long.Parse("password") 抛 FormatException，登录被误报为用户名或密码错误。
+                    AppId = ParseLong(context.Request.Raw.Get("appId"), 1),
+                    AppType = (AppType)ParseInt(context.Request.Raw.Get("appType"), 0),
+                    PassportType = (PassportType)ParseInt(context.Request.Raw.Get("passportType"), 0),
+                    VerifyCode = context.Request.Raw.Get("verifyCode") ?? string.Empty,
+                    Phone = context.Request.Raw.Get("phone") ?? string.Empty,
+                    Email = context.Request.Raw.Get("email") ?? string.Empty,
                 });
-
             }
             catch (Exception ex)
             {
-                // 修复（BUG）：原空 catch 吞掉所有异常，把基础设施故障也伪装成"用户名或密码错误"，
-                // 掩盖真实错误。改为记录异常（仍返回 INVALID_USER 给客户端，不泄露内部细节）。
-                _logger.LogError(ex, "Passport 认证异常: PassportId={PassportId}", context.UserName);
+                // 拿到 Grain 结果之外的故障（集群/网络/序列化），单独记为服务端异常，
+                // 不再伪装成「用户名或密码错误」。
+                authException = ex;
+                _logger.LogError(ex, "Passport 认证调用异常: PassportId={PassportId}", context.UserName);
             }
 
-            if (user != null)
+            if (auth != null && auth.IsSuccess && auth.PassportInfo != null)
+            {
                 context.Result = new GrantValidationResult(
-                                         subject: user.PassportId,
+                                         subject: auth.PassportInfo.PassportId,
                                          authenticationMethod: "custom",
-                                         claims: GetClaims(user));
-            else
-                context.Result = new CustomGrantValidationResult(ErrorCodes.INVALID_USER, "用户名或密码错误");
+                                         claims: GetClaims(auth.PassportInfo));
+                return;
+            }
 
+            var (error, message) = ResolveFailure(auth, authException);
+            _logger.LogWarning("登录失败: PassportId={PassportId}, ErrorCode={ErrorCode}, Error={Error}, Message={Message}, Detail={Detail}",
+                context.UserName, auth?.ErrorCode, error, message, auth?.ErrorDetail);
+            context.Result = new CustomGrantValidationResult(error, message);
+        }
+
+        /// <summary>
+        /// 把认证失败原因映射成对外的错误码与提示文案。
+        /// 只有 <see cref="AuthenticationErrorCodes.InvalidCredentials"/> 才允许提示「用户名或密码错误」。
+        /// </summary>
+        private static (string error, string message) ResolveFailure(AuthenticationResultDto auth, Exception exception)
+        {
+            if (auth != null && !auth.IsSuccess)
+            {
+                switch (auth.ErrorCode)
+                {
+                    case AuthenticationErrorCodes.AccountDisabled:
+                        return (ErrorCodes.ACCOUNT_DISABLED, auth.ErrorMessage ?? "账号已被禁用，请联系客服");
+                    case AuthenticationErrorCodes.TooManyAttempts:
+                        return (ErrorCodes.TOO_MANY_ATTEMPTS, auth.ErrorMessage ?? "登录失败次数过多，请稍后再试");
+                    case AuthenticationErrorCodes.ServerError:
+                        return (ErrorCodes.SERVER_ERROR, auth.ErrorMessage ?? "服务端处理登录失败，请稍后重试");
+                    case AuthenticationErrorCodes.InvalidCredentials:
+                    default:
+                        return (ErrorCodes.INVALID_USER, auth.ErrorMessage ?? "用户名或密码错误");
+                }
+            }
+
+            if (exception != null)
+                return (ErrorCodes.SERVER_ERROR, "服务端认证服务调用失败，请稍后重试（详见服务端日志）");
+
+            return (ErrorCodes.SERVER_ERROR, "服务端未返回有效认证结果，请稍后重试（详见服务端日志）");
+        }
+
+        private static long ParseLong(string value, long fallback)
+        {
+            return long.TryParse(value, out var parsed) ? parsed : fallback;
+        }
+
+        private static int ParseInt(string value, int fallback)
+        {
+            return int.TryParse(value, out var parsed) ? parsed : fallback;
         }
 
         private IEnumerable<Claim> GetClaims(PassportInfoDto dto)

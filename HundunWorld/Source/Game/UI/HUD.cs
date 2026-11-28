@@ -62,14 +62,17 @@ namespace Game.UI
                     State = NotificationState.Pending
                 };
 
-                if (_initialized && _activeNotifications.Count < MaxVisibleNotifications)
+                if (_initialized && _notificationContainer != null
+                    && _activeNotifications.Count < MaxVisibleNotifications)
                 {
                     ShowNotificationImmediate(entry);
                 }
-                else if (!_initialized)
+                else if (!_initialized || _notificationContainer == null)
                 {
-                    FlaxEngine.Debug.LogWarning("[HUD] 通知系统尚未初始化，消息已加入队列等待显示");
-                    _pendingQueue.Enqueue(entry);
+                    // 通知层没有任何初始化方（HUD.Initialize 全仓零调用），消息会永远躺在队列里，
+                    // 玩家点按钮看不到任何反馈——这正是"点击研习武学无效"的观感来源。
+                    // 转投常驻 Toast（自带 UI 画布，跨场景可用），保证每条业务提示都能上屏。
+                    UIHelper.ShowToast(message, ToastType.Info);
                 }
                 else
                 {

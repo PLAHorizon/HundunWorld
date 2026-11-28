@@ -85,7 +85,7 @@ namespace HundunWorld.Game.Planet
             if (!string.IsNullOrEmpty(demDir) && Directory.Exists(demDir) && DemManifest.TryLoad(demDir, out var manifest, out _))
             {
                 grid = new DemGrid(manifest);
-                var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+                var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
                 hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
                 terrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, hybrid);
                 Say("height_source=real_gebco");

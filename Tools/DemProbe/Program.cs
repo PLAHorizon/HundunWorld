@@ -154,7 +154,7 @@ internal static class Program
         int patches = args.Length > 4 ? int.Parse(args[4], CultureInfo.InvariantCulture) : 1;
 
         using var grid = new DemGrid(manifest);
-        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+        var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
         var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
         var sampler = new HeightSampler(grid, hybrid);
         var terrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, hybrid);
@@ -215,7 +215,7 @@ internal static class Program
         string cacheRoot = Path.Combine(cacheParent, "probe_" + Guid.NewGuid().ToString("N"));
 
         using var grid = new DemGrid(manifest);
-        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+        var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
         var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
         var sampler = new HeightSampler(grid, hybrid);
         var terrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, hybrid);
@@ -469,7 +469,7 @@ internal static class Program
             return 2;
         }
         using var grid = new DemGrid(manifest);
-        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+        var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
         var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
         var terrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, hybrid);
 
@@ -530,7 +530,7 @@ internal static class Program
         if (workerCounts.Count == 0) workerCounts.AddRange(new[] { 1, 2, 4 });
 
         using var grid = new DemGrid(manifest);
-        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+        var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
         var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
         var template = new HeightSampler(grid, hybrid);
         var terrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, hybrid);

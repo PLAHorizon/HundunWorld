@@ -65,6 +65,7 @@ public static class Program
             {
                 "help" or "--help" or "-h" => Run(verb, true, HelpText(), null),
                 "catalog" => RunCatalog(),
+                "assets" => RunAssets(),
                 "get" => RunGet(rest),
                 "validate" => RunValidate(rest),
                 "save" => RunSave(rest),
@@ -84,6 +85,7 @@ public static class Program
                 "quest-chain" => RunQuestChain(rest),
                 "export-content" => RunExportContent(rest),
                 "export-visuals" => RunExportVisuals(rest),
+                "runtime-status" => RunRuntimeStatus(),
                 _ => Run(verb, false, "未知动词：" + verb + "（跑 help 看用法）", null),
             };
         }
@@ -96,14 +98,15 @@ public static class Program
 
     private static string HelpText() =>
         "NPC 编辑器 CLI。动词："
-        + "catalog | get <id> | validate - | save - --expect-version <n> | publish <id> | retire <id> | "
+        + "catalog | assets | get <id> | validate - | save - --expect-version <n> | publish <id> | retire <id> | "
         + "allocate-id --segment service|hostile | "
         + "preview-indicator - --player <lvl> [--accepted] [--done] [--gate-fail] [--turnin-elsewhere] | "
         + "preview-vendor - [--gold <n>] | preview-train - [--gold <n>] | preview-craft - [--have item:count,...] [--skill <n>] | "
         + "preview-xp --npc-level <n> --player-level <n> [--pvp] [--rank <0-4>] | "
         + "preview-schedule - [--t <seconds>] | preview-gossip - [--player <lvl>] | "
         + "preview-services - [--player <lvl>] [--turnin n] [--offer n] [--progress n] [--locked n] | "
-        + "preview-drop - | preview-route - [--route-index <n>] [--speed <m/s>] | quest-chain <npcId> | export-content --out <path> [--drafts]";
+        + "preview-drop - | preview-route - [--route-index <n>] [--speed <m/s>] | quest-chain <npcId> | export-content --out <path> [--drafts] | "
+        + "runtime-status（已发布版本 vs 运行中实例的装载回执）";
 
     private static int Run(string verb, bool ok, string message, object? data, string[]? warnings = null)
     {
@@ -242,6 +245,32 @@ public static class Program
         }).ToArray();
 
         return Run("catalog", true, $"共 {data.Length} 个已登记 NPC（静态表兜底）", data, warnings.ToArray());
+    }
+
+    /// <summary>
+    /// 资源字段候选：库里已经填过的模型键 / 预制体 GUID。
+    /// <para>
+    /// 编辑器的「模型 key / 预制体 GUID」改用下拉选择，选项就来自这里——
+    /// 不再让人手打 guid；库为空时如实报错，编辑器退回手填。
+    /// </para>
+    /// </summary>
+    private static int RunAssets()
+    {
+        if (!TryOpenStore(out var store, out var openError)) return Run("assets", false, openError, null);
+
+        using (store)
+        {
+            try
+            {
+                var data = store!.AssetCatalog();
+                var total = data.Values.Sum(values => values.Length);
+                return Run("assets", true, $"资源候选 {total} 条（库中已用过的值）", data);
+            }
+            catch (Exception ex)
+            {
+                return Run("assets", false, "读资源候选失败：" + ex.GetBaseException().Message, null);
+            }
+        }
     }
 
     /// <summary>号段（设计文档 §1.3）：1–299999 存量、400000–499999 服务型、500000–599999 敌对型。</summary>
@@ -383,7 +412,15 @@ public static class Program
         using (store)
         {
             var result = store!.SetPublishState(npcId, state);
-            return Run(verb, result.Ok, result.Message, new { npcId, published = state == 1, writtenRows = result.WrittenRows });
+            var push = PushRuntime(store, verb);
+            return Run(verb, result.Ok, result.Message, new
+            {
+                npcId,
+                published = state == 1,
+                writtenRows = result.WrittenRows,
+                runtimeRevision = push.Revision,
+                runtimeDetail = push.Detail,
+            }, push.Warnings.ToArray());
         }
     }
 
@@ -1001,8 +1038,68 @@ public static class Program
                 skipped = snapshot.Skipped.ToArray(),
             };
 
+            // 导出即发布：与 publish 走同一条总线，运行中的 DS 才会跟着变。
+            var push = PushSnapshot(snapshot, "export-content");
+
             // 有问题仍然写文件（可能是"缺美术"这类已知状态），但 ok=false 让调用方必须看见。
-            return Run("export-content", receipt.ProblemCount == 0, receipt.Describe(), data, snapshot.Skipped.ToArray());
+            return Run("export-content", receipt.ProblemCount == 0, receipt.Describe(), data,
+                snapshot.Skipped.ToArray().Concat(push.Warnings).ToArray());
+        }
+    }
+
+    // ---------------- 实时通道（编辑器发布 → 运行中 DS ≤2 秒装载） ----------------
+
+    /// <summary>当前发布版本与运行中实例的回执（编辑器发布后用它回答"生效了没有"）。</summary>
+    private static int RunRuntimeStatus()
+    {
+        var line = ContentBus.DescribeRuntime(Horizon.Game.Sim.Content.ContentDomains.Npc);
+        return Run("runtime-status", true, line, new
+        {
+            domain = Horizon.Game.Sim.Content.ContentDomains.Npc,
+            publishedRevision = ContentBus.ReadRevision(Horizon.Game.Sim.Content.ContentDomains.Npc),
+            summary = line,
+        });
+    }
+
+    /// <summary>把库里已发布的 NPC 内容整包推到实时通道。</summary>
+    private static (int Revision, string Detail, List<string> Warnings) PushRuntime(NpcStore store, string verb)
+    {
+        try
+        {
+            var snapshot = store.LoadSnapshot(publishedOnly: true);
+            return PushSnapshot(snapshot, verb);
+        }
+        catch (Exception ex)
+        {
+            return (0, "实时通道发布异常", new List<string> { "实时通道发布异常：" + ex.GetBaseException().Message });
+        }
+    }
+
+    private static (int Revision, string Detail, List<string> Warnings) PushSnapshot(
+        Horizon.Game.Core.Sim.Server.NpcContentSnapshot snapshot,
+        string verb)
+    {
+        var warnings = new List<string>();
+        try
+        {
+            var receipt = ContentBus.Publish(
+                Horizon.Game.Sim.Content.ContentDomains.Npc,
+                snapshot.ToJson(),
+                "Horizon.NpcCli",
+                verb,
+                new Dictionary<string, int>
+                {
+                    ["templates"] = snapshot.Templates.Count,
+                    ["spawnPoints"] = snapshot.SpawnPoints.Count,
+                });
+
+            if (!receipt.Ok) warnings.Add(receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Npc));
+            return (receipt.Revision, receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Npc), warnings);
+        }
+        catch (Exception ex)
+        {
+            warnings.Add("实时通道发布异常：" + ex.GetBaseException().Message);
+            return (0, "实时通道发布异常", warnings);
         }
     }
 }

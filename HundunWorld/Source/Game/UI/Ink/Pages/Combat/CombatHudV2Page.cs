@@ -624,7 +624,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             _targetPanel.Visible = true;
 
-            var attrs = selected.Actor.GetScript<CharacterAttributesComponent>();
+            // 与头顶名牌/传统 HUD 同一取数口：同步系统登记的那个 Actor 上才有真实昵称/等级/血量；
+            // 取不到就留空，不再拿一份默认值冒充（曾出现"无名侠 / 1000/1000"）。
+            var attrs = HundunWorld.Game.Selection.WorldSelectionService.ResolveTargetAttributes(selected);
             string name = !string.IsNullOrEmpty(attrs?.Nickname) ? attrs.Nickname
                           : (!string.IsNullOrEmpty(selected.DisplayName) ? selected.DisplayName : selected.Actor.Name);
 
@@ -633,7 +635,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             if (_targetAvatarLabel != null && !string.IsNullOrEmpty(name))
                 _targetAvatarLabel.Text = name.Substring(0, 1);
             if (_targetLevelLabel != null)
-                _targetLevelLabel.Text = selected.Level > 0 ? $"Lv. {selected.Level}" : string.Empty;
+            {
+                int level = attrs != null && attrs.Level > 0 ? attrs.Level : selected.Level;
+                _targetLevelLabel.Text = level > 0 ? $"Lv. {level}" : string.Empty;
+            }
 
             if (_targetQualityTag != null)
             {

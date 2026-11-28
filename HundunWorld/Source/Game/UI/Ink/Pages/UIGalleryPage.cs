@@ -9,11 +9,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
     /// <summary>
     /// UI 浏览器（Debug 菜单）页面。
     /// 用于串联和查看所有已实现的 UI 页面，便于验证实际效果。
-    /// 采用两栏布局：
-    /// <list type="bullet">
-    ///   <item>左侧分类导航栏（240px）：按类别分组显示所有页面入口</item>
-    ///   <item>右侧主区域：顶部信息栏 + 页面网格（4列响应式）</item>
-    /// </list>
+    /// 结构：顶部信息栏 + 页面卡片网格（4 列响应式），铺满整个窗口。
     /// 点击页面卡片触发 <see cref="NavigationRequested"/> 事件，由路由器执行跳转。
     /// </summary>
     public class UIGalleryPage : ContainerControl, IInkPage, IInkNavigationSource
@@ -22,7 +18,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
         // 布局常量
         // =======================================================================
 
-        private const float SidebarWidth = 240f;
         private const float TopHeaderHeight = 60f;
         private const float PageMargin = 20f;
         private const float CardGap = 16f;
@@ -33,21 +28,16 @@ namespace HundunWorld.Game.UI.Ink.Pages
         // 子控件引用
         // =======================================================================
 
-        private InkPanel _sidebar;
-        private InkTextBlock _sidebarTitle;
         private InkPanel _mainArea;
         private InkPanel _topHeader;
         private InkButton _backButton;
         private InkTextBlock _headerTitle;
 
-        private InkPanel _contentScroll;
+        private Panel _contentScroll;
         private InkPanel _contentContainer;
 
         private readonly List<GalleryCategory> _categories = new();
         private readonly List<GalleryCard> _allCards = new();
-
-        private string _activeCategory = "全部";
-        private readonly List<GalleryCard> _visibleCards = new();
 
         private Float2 _screenSize;
 
@@ -83,11 +73,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
             try
             {
                 InitCategoryData();
-                BuildSidebar();
                 BuildMainArea();
                 BuildTopHeader();
                 BuildContentScroll();
-                RefreshVisibleCards();
+                BuildCards();
 
                 ApplyLayout();
             }
@@ -284,7 +273,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 foreach (var item in category.Items)
                 {
-                    item.Category = category.Name;
                     _allCards.Add(new GalleryCard(item));
                 }
             }
@@ -293,81 +281,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
         // ===================================================================
         // 构建方法
         // =======================================================================
-
-        private void BuildSidebar()
-        {
-            _sidebar = new InkPanel
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
-            };
-            AddChild(_sidebar);
-
-            _sidebarTitle = new InkTextBlock(InkTextStyle.Heading)
-            {
-                Text = "UI 浏览器",
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(PageMargin, PageMargin),
-                Size = new Float2(SidebarWidth - PageMargin * 2f, 28f),
-                TextColor = InkWashTheme.GoldBright,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 18f),
-            };
-            _sidebar.AddChild(_sidebarTitle);
-
-            InkTextBlock subTitle = new InkTextBlock(InkTextStyle.Caption)
-            {
-                Text = "UI Gallery · Debug",
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(PageMargin, PageMargin + 32f),
-                Size = new Float2(SidebarWidth - PageMargin * 2f, 16f),
-                TextColor = InkWashTheme.PaperDark,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-            };
-            _sidebar.AddChild(subTitle);
-
-            InkPanel divider = new InkPanel
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(PageMargin, PageMargin + 60f),
-                Size = new Float2(SidebarWidth - PageMargin * 2f, 1f),
-                BackgroundColor = InkWashTheme.GoldDeep,
-            };
-            _sidebar.AddChild(divider);
-
-            // "全部" 分类按钮
-            float navY = PageMargin + 80f;
-            InkButton allBtn = new InkButton
-            {
-                Text = "全部",
-                Variant = _activeCategory == "全部" ? InkButtonVariant.Primary : InkButtonVariant.Ghost,
-                ButtonSize = InkButtonSize.Md,
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(PageMargin, navY),
-                Size = new Float2(SidebarWidth - PageMargin * 2f, 36f),
-            };
-            allBtn.ButtonClicked += (btn) => SetActiveCategory("全部");
-            _sidebar.AddChild(allBtn);
-
-            // 各分类按钮
-            for (int i = 0; i < _categories.Count; i++)
-            {
-                var category = _categories[i];
-                float y = navY + 44f + i * 44f;
-
-                InkButton catBtn = new InkButton
-                {
-                    Text = category.Name,
-                    Variant = _activeCategory == category.Name ? InkButtonVariant.Primary : InkButtonVariant.Ghost,
-                    ButtonSize = InkButtonSize.Md,
-                    AnchorPreset = AnchorPresets.TopLeft,
-                    Location = new Float2(PageMargin, y),
-                    Size = new Float2(SidebarWidth - PageMargin * 2f, 36f),
-                };
-                string catName = category.Name;
-                catBtn.ButtonClicked += (btn) => SetActiveCategory(catName);
-                _sidebar.AddChild(catBtn);
-            }
-        }
 
         private void BuildMainArea()
         {
@@ -426,10 +339,12 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         private void BuildContentScroll()
         {
-            _contentScroll = new InkPanel
+            _contentScroll = new Panel
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = Color.Transparent,
+                ClipChildren = true,
+                ScrollBars = ScrollBars.Vertical,
             };
             _mainArea.AddChild(_contentScroll);
 
@@ -442,72 +357,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
         }
 
         // ===================================================================
-        // 分类切换与卡片渲染
+        // 卡片渲染
         // =======================================================================
 
-        private void SetActiveCategory(string categoryName)
-        {
-            if (_activeCategory == categoryName) return;
-            _activeCategory = categoryName;
-
-            // 更新侧边栏按钮样式（重建侧边栏按钮）
-            try
-            {
-                // 简单策略：销毁并重建侧边栏按钮区域
-                // 由于侧边栏结构简单，重建成本低
-                for (int i = _sidebar.ChildrenCount - 1; i >= 0; i--)
-                {
-                    var child = _sidebar.GetChild(i);
-                    if (child is InkButton)
-                    {
-                        _sidebar.RemoveChild(child);
-                        child.Dispose();
-                    }
-                }
-
-                // 重新构建分类按钮
-                float navY = PageMargin + 80f;
-                InkButton allBtn = new InkButton
-                {
-                    Text = "全部",
-                    Variant = _activeCategory == "全部" ? InkButtonVariant.Primary : InkButtonVariant.Ghost,
-                    ButtonSize = InkButtonSize.Md,
-                    AnchorPreset = AnchorPresets.TopLeft,
-                    Location = new Float2(PageMargin, navY),
-                    Size = new Float2(SidebarWidth - PageMargin * 2f, 36f),
-                };
-                allBtn.ButtonClicked += (btn) => SetActiveCategory("全部");
-                _sidebar.AddChild(allBtn);
-
-                for (int i = 0; i < _categories.Count; i++)
-                {
-                    var category = _categories[i];
-                    float y = navY + 44f + i * 44f;
-
-                    InkButton catBtn = new InkButton
-                    {
-                        Text = category.Name,
-                        Variant = _activeCategory == category.Name ? InkButtonVariant.Primary : InkButtonVariant.Ghost,
-                        ButtonSize = InkButtonSize.Md,
-                        AnchorPreset = AnchorPresets.TopLeft,
-                        Location = new Float2(PageMargin, y),
-                        Size = new Float2(SidebarWidth - PageMargin * 2f, 36f),
-                    };
-                    string catName = category.Name;
-                    catBtn.ButtonClicked += (btn) => SetActiveCategory(catName);
-                    _sidebar.AddChild(catBtn);
-                }
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[UIGalleryPage] 切换分类失败: {ex.Message}");
-            }
-
-            RefreshVisibleCards();
-            ApplyLayout();
-        }
-
-        private void RefreshVisibleCards()
+        private void BuildCards()
         {
             // 清理旧的卡片
             for (int i = _contentContainer.ChildrenCount - 1; i >= 0; i--)
@@ -516,19 +369,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 _contentContainer.RemoveChild(child);
                 child.Dispose();
             }
-            _visibleCards.Clear();
 
-            // 筛选当前分类的卡片
+            // 展示全部页面卡片
             foreach (var card in _allCards)
-            {
-                if (_activeCategory == "全部" || card.Item.Category == _activeCategory)
-                {
-                    _visibleCards.Add(card);
-                }
-            }
-
-            // 创建卡片控件
-            foreach (var card in _visibleCards)
             {
                 CreateCardControl(card);
             }
@@ -645,28 +488,22 @@ namespace HundunWorld.Game.UI.Ink.Pages
             float sw = _screenSize.X;
             float sh = _screenSize.Y;
 
-            if (_sidebar != null)
-            {
-                _sidebar.Location = new Float2(0, 0);
-                _sidebar.Size = new Float2(SidebarWidth, sh);
-            }
-
             if (_mainArea != null)
             {
-                _mainArea.Location = new Float2(SidebarWidth, 0);
-                _mainArea.Size = new Float2(sw - SidebarWidth, sh);
+                _mainArea.Location = Float2.Zero;
+                _mainArea.Size = new Float2(sw, sh);
             }
 
             if (_topHeader != null)
             {
                 _topHeader.Location = new Float2(0, 0);
-                _topHeader.Size = new Float2(sw - SidebarWidth, TopHeaderHeight);
+                _topHeader.Size = new Float2(sw, TopHeaderHeight);
             }
 
             if (_contentScroll != null)
             {
                 _contentScroll.Location = new Float2(0, TopHeaderHeight);
-                _contentScroll.Size = new Float2(sw - SidebarWidth, sh - TopHeaderHeight);
+                _contentScroll.Size = new Float2(sw, sh - TopHeaderHeight);
             }
 
             if (_contentContainer != null)
@@ -676,12 +513,12 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 _contentContainer.Location = new Float2(containerX, containerY);
 
                 // 响应式网格：根据宽度计算列数
-                float availableWidth = sw - SidebarWidth - PageMargin * 2f;
+                float availableWidth = sw - PageMargin * 2f;
                 int cols = Math.Max(1, (int)((availableWidth + CardGap) / (CardWidth + CardGap)));
                 cols = Math.Min(cols, 6); // 最多 6 列
 
                 // 布局卡片
-                for (int i = 0; i < _visibleCards.Count; i++)
+                for (int i = 0; i < _allCards.Count; i++)
                 {
                     int row = i / cols;
                     int col = i % cols;
@@ -696,7 +533,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 }
 
                 // 计算容器总大小
-                int totalRows = (_visibleCards.Count + cols - 1) / cols;
+                int totalRows = (_allCards.Count + cols - 1) / cols;
                 float containerWidth = cols * (CardWidth + CardGap) - CardGap;
                 float containerHeight = totalRows * (CardHeight + CardGap) - CardGap;
                 _contentContainer.Size = new Float2(
@@ -741,7 +578,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
             public string DomId { get; }
             public string Description { get; }
             public Color Color { get; }
-            public string Category { get; set; }
 
             public GalleryItem(string displayName, string domId, string description, Color color)
             {

@@ -61,7 +61,7 @@ namespace HundunWorld.Game.Inventory
         public string SetName = "";
 
         public bool IsEquippable => Kind == ItemKind.Equipment && EquipSlot.HasValue;
-        public bool IsUsable => Kind == ItemKind.Consumable;
+        public bool IsUsable => Kind == ItemKind.Consumable || Kind == ItemKind.Book;
         public bool IsGem => Kind == ItemKind.Gem;
         public bool IsBook => Kind == ItemKind.Book;
     }

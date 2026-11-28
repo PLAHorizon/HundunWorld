@@ -572,7 +572,9 @@ namespace Horizon.Game.Gateway
                             // (long)characterId）。不接就等于"钱只进 DS 的计票"，所以这里必须显式接上。
                             currency: new Horizon.Game.Core.Sim.Server.OrleansCurrencyWriter(clusterClient),
                             // 击杀经验落库后把权威累计值推回 DS（客户端经验条的数据源）。
-                            progress: sp.GetService<Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier>());
+                            progress: sp.GetService<Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier>(),
+                            achievements: new Horizon.Game.Core.Sim.Server.OrleansAchievementProgressWriter(clusterClient),
+                            pushService: sp.GetService<Horizon.Game.Core.Handlers.IPlayerPushService>());
                     });
                     services.AddSingleton<Horizon.Game.Core.Sim.Server.IDsGameplayEventSink>(sp =>
                         sp.GetRequiredService<Horizon.Game.Core.Sim.Server.OrleansGameplayEventSink>());
@@ -685,6 +687,17 @@ namespace Horizon.Game.Gateway
                         var redisConnection = provider.GetRequiredService<RedisConnection>();
                         var logger = provider.GetService<ILogger<RedisCharacterPositionStore>>();
                         return new RedisCharacterPositionStore(redisConnection, logger);
+                    });
+
+                    // ===== 玩家自建地图标记（Redis 永久存储，无 TTL） =====
+                    // Key: character:mapmarkers:{characterId} → Hash（field=markerId，value=标记 JSON）。
+                    // 标记是纯客户端表现数据（不参与权威模拟），所以由网关处理器直接读写 Redis，
+                    // 不进 Grain、也不进 DS —— 这样"随时改、随时删、换区不掉"都不需要额外的会话状态。
+                    services.AddSingleton<Horizon.Game.Core.Map.IMapMarkerStore>(provider =>
+                    {
+                        var redisConnection = provider.GetRequiredService<RedisConnection>();
+                        var logger = provider.GetService<ILogger<RedisMapMarkerStore>>();
+                        return new RedisMapMarkerStore(redisConnection, logger);
                     });
 
                     // 注册网络服务

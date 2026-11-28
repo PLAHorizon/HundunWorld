@@ -114,6 +114,15 @@
                             <TextBlock Text="音乐" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button Classes="TitleBarNavItem"
+                            Tag="Library"
+                            uiw:AppWindow.AllowInteractionInTitleBar="True"
+                            Command="{Binding NavigateToLibraryCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ui:IconSourceElement IconSource="{StaticResource LibraryBookIcon}" Width="16" Height="16" />
+                            <TextBlock Text="藏书阁" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <!-- 更多菜单 -->
                     <Button Classes="TitleBarNavItem"
                             uiw:AppWindow.AllowInteractionInTitleBar="True">
@@ -133,6 +142,10 @@
                                                    Command="{Binding NavigateToFlowerOrderCenterCommand}" />
                                 <ui:MenuFlyoutItem Text="商家管理" IconSource="{StaticResource StoreIcon}"
                                                    Command="{Binding NavigateToFlowerMerchantCommand}" />
+                                <ui:MenuFlyoutItem Text="藏书阁" IconSource="{StaticResource LibraryBookIcon}"
+                                                   Command="{Binding NavigateToLibraryCommand}" />
+                                <ui:MenuFlyoutItem Text="我的藏书" IconSource="{StaticResource BookmarkIcon}"
+                                                   Command="{Binding NavigateToLibraryCollectionCommand}" />
                                 <ui:MenuFlyoutItem Text="Excel 工具" IconSource="{StaticResource SettingsIcon}"
                                                    Command="{Binding NavigateToExcelProcessorCommand}" />
                                 <ui:MenuFlyoutItem Text="个人设置" IconSource="{StaticResource ProfileIcon}"
@@ -285,6 +298,13 @@
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <ui:IconSourceElement IconSource="{StaticResource SettingsIcon}" Width="14" Height="14" />
                                 <TextBlock Text="设置" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border Width="1" Height="16" Margin="4 0" Background="{DynamicResource GdBorderBrush}" />
+                        <Button Classes="SubNavItem" Tag="Library" Command="{Binding NavigateToLibraryCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:IconSourceElement IconSource="{StaticResource LibraryBookIcon}" Width="14" Height="14" />
+                                <TextBlock Text="藏书阁" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Border Width="1" Height="16" Margin="4 0" Background="{DynamicResource GdBorderBrush}" />

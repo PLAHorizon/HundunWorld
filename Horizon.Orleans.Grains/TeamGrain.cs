@@ -34,11 +34,13 @@ namespace Horizon.Orleans.Grains
         {
             _logger.LogInformation("TeamGrain {GrainKey} activating.", this.GetPrimaryKey());
 
-            if (_teamState.State.Members == null)
-                _teamState.State.Members = new Dictionary<Guid, TeamMemberState>();
+            _teamState.State.Members ??= new Dictionary<Guid, TeamMemberState>();
+            _teamState.State.Invites ??= new Dictionary<Guid, TeamInviteState>();
 
             await base.OnActivateAsync(cancellationToken);
         }
+
+        public Task<long> GetTeamStateVersionAsync() => Task.FromResult(_teamState.State.StateVersion);
 
         public async Task<bool> CreateTeamAsync(Guid leaderId, string teamName, string teamGoal)
         {
@@ -68,6 +70,12 @@ namespace Horizon.Orleans.Grains
                 if (goal.Length > MaxTeamGoalLength)
                 {
                     goal = goal[..MaxTeamGoalLength];
+                }
+
+                if (!await GrainFactory.GetGrain<ISocialGrain>(leaderId).TryClaimTeamAsync(this.GetPrimaryKey()))
+                {
+                    _logger.LogWarning("玩家已在其他队伍: LeaderId={LeaderId}", leaderId);
+                    return false;
                 }
 
                 state.TeamName = teamName.Trim();
@@ -123,6 +131,12 @@ namespace Horizon.Orleans.Grains
                     return false;
                 }
 
+                if (!await GrainFactory.GetGrain<ISocialGrain>(playerId).TryClaimTeamAsync(this.GetPrimaryKey()))
+                {
+                    _logger.LogWarning("玩家已在其他队伍: PlayerId={PlayerId}", playerId);
+                    return false;
+                }
+
                 var newMember = new TeamMemberState
                 {
                     MemberId = playerId,
@@ -166,6 +180,7 @@ namespace Horizon.Orleans.Grains
                 state.Members.Remove(memberId);
                 state.StateVersion++;
                 await _teamState.WriteStateAsync();
+                await GrainFactory.GetGrain<ISocialGrain>(memberId).ReleaseTeamAsync(this.GetPrimaryKey());
 
                 _logger.LogInformation("离开队伍: MemberId={MemberId}", memberId);
                 return true;
@@ -212,6 +227,7 @@ namespace Horizon.Orleans.Grains
                 state.Members.Remove(targetId);
                 state.StateVersion++;
                 await _teamState.WriteStateAsync();
+                await GrainFactory.GetGrain<ISocialGrain>(targetId).ReleaseTeamAsync(this.GetPrimaryKey());
 
                 _logger.LogInformation("踢出队员: TargetId={TargetId}", targetId);
                 return true;
@@ -319,24 +335,29 @@ namespace Horizon.Orleans.Grains
             var members = new List<TeamMemberInfo>();
             foreach (var m in state.Members.Values)
             {
-                var characterId = (long)GuidToUInt64(m.MemberId);
-                bool isOnline = false;
+                var characterId = GuidToUInt64(m.MemberId);
+                var member = new TeamMemberInfo
+                {
+                    CharacterId = characterId,
+                    IsLeader = m.IsLeader,
+                };
                 try
                 {
-                    var characterGrain = GrainFactory.GetGrain<ICharacterGrain>(characterId);
-                    isOnline = await characterGrain.IsOnlineAsync();
+                    var characterGrain = GrainFactory.GetGrain<ICharacterGrain>((long)characterId);
+                    member.IsOnline = await characterGrain.IsOnlineAsync();
+                    var profile = await characterGrain.GetCharacterInfoAsync(null);
+                    if (profile != null)
+                    {
+                        member.CharacterName = profile.CharacterName ?? string.Empty;
+                        member.Level = profile.Level;
+                        member.Profession = profile.Profession.ToString();
+                    }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogDebug(ex, "查询成员在线状态失败: MemberId={MemberId}", m.MemberId);
+                    _logger.LogDebug(ex, "查询成员资料失败: MemberId={MemberId}", m.MemberId);
                 }
-
-                members.Add(new TeamMemberInfo
-                {
-                    CharacterId = GuidToUInt64(m.MemberId),
-                    IsLeader = m.IsLeader,
-                    IsOnline = isOnline
-                });
+                members.Add(member);
             }
             return members;
         }
@@ -359,15 +380,19 @@ namespace Horizon.Orleans.Grains
                     return false;
                 }
 
+                var memberIds = state.Members.Keys.ToArray();
                 state.IsCreated = false;
                 state.Members.Clear();
                 state.TeamName = "";
                 state.TeamGoal = "";
                 state.LeaderId = Guid.Empty;
                 state.CurrentDungeonId = null;
+                state.Invites.Clear();
                 state.StateVersion++;
 
                 await _teamState.WriteStateAsync();
+                foreach (var memberId in memberIds)
+                    await GrainFactory.GetGrain<ISocialGrain>(memberId).ReleaseTeamAsync(this.GetPrimaryKey());
 
                 _logger.LogInformation("解散队伍成功");
                 return true;
@@ -461,6 +486,7 @@ namespace Horizon.Orleans.Grains
                 state.CurrentDungeonId = dungeonId;
                 state.StateVersion++;
                 await _teamState.WriteStateAsync();
+                await RecordCompanionExperienceAsync(enteredMembers, dungeonName);
 
                 _logger.LogInformation("组队进入副本成功: DungeonId={DungeonId}, Members={MemberCount}, TemplateId={TemplateId}",
                     dungeonId, enteredMembers.Count, dungeonTemplateId);
@@ -482,10 +508,140 @@ namespace Horizon.Orleans.Grains
             }
         }
 
-        public Task<long> GetTeamStateVersionAsync()
+        public async Task<TeamInviteMessage> CreateInviteAsync(Guid inviterId, Guid inviteeId)
         {
-            return Task.FromResult(_teamState.State.StateVersion);
+            var state = _teamState.State;
+            var response = new TeamInviteMessage
+            {
+                Action = TeamInviteAction.Invite,
+                InviterId = GuidToUInt64(inviterId),
+                InviteeId = GuidToUInt64(inviteeId),
+                TeamId = GuidToUInt64(this.GetPrimaryKey()),
+            };
+            if (!state.IsCreated || state.LeaderId != inviterId || inviterId == inviteeId || state.Members.ContainsKey(inviteeId) ||
+                state.Members.Count >= state.MaxMembers || state.Invites.Values.Any(i => i.InviteeId == inviteeId && i.ExpireTime > Now))
+            {
+                response.ResultMessage = "邀请失败：队伍、队长或成员状态无效";
+                return response;
+            }
+
+            var inviteeSocial = GrainFactory.GetGrain<ISocialGrain>(inviteeId);
+            if (await inviteeSocial.GetCurrentTeamIdAsync() != null)
+            {
+                response.ResultMessage = "对方已在队伍中";
+                return response;
+            }
+            var inviterSocial = GrainFactory.GetGrain<ISocialGrain>(inviterId);
+            var friends = await inviterSocial.GetFriendsAsync();
+            var friend = friends.FirstOrDefault(f => f.FriendId == response.InviteeId);
+            if (friend == null || !friend.IsOnline)
+            {
+                response.ResultMessage = "只能邀请在线好友同游";
+                return response;
+            }
+
+            RemoveExpiredInvites(state);
+            var invite = new TeamInviteState
+            {
+                InviteId = Guid.NewGuid(),
+                InviterId = inviterId,
+                InviteeId = inviteeId,
+                ExpireTime = Now + 120_000,
+            };
+            state.Invites[invite.InviteId] = invite;
+            await _teamState.WriteStateAsync();
+            response = await BuildInviteMessageAsync(invite);
+            response.Success = true;
+            response.ResultMessage = "同游邀请已发送";
+            return response;
         }
+
+        public async Task<TeamInviteMessage> ConsumeInviteAsync(Guid inviteId, Guid actorId, bool accept)
+        {
+            var state = _teamState.State;
+            RemoveExpiredInvites(state);
+            if (!state.Invites.TryGetValue(inviteId, out var invite))
+                return InviteFailure("邀请不存在或已过期", TeamInviteAction.Accept);
+
+            var isInviter = invite.InviterId == actorId;
+            var isInvitee = invite.InviteeId == actorId;
+            if ((!accept && !isInviter && !isInvitee) || (accept && !isInvitee) || invite.ExpireTime <= Now)
+                return InviteFailure("无权处理该邀请", accept ? TeamInviteAction.Accept : TeamInviteAction.Decline);
+
+            if (accept)
+            {
+                if (!state.IsCreated || state.LeaderId != invite.InviterId || state.Members.Count >= state.MaxMembers ||
+                    state.Members.ContainsKey(invite.InviteeId))
+                    return InviteFailure("队伍状态已变化，无法接受邀请", TeamInviteAction.Accept);
+                if (!await GrainFactory.GetGrain<ISocialGrain>(invite.InviteeId).TryClaimTeamAsync(this.GetPrimaryKey()) ||
+                    !await JoinTeamAsync(invite.InviteeId))
+                {
+                    await GrainFactory.GetGrain<ISocialGrain>(invite.InviteeId).ReleaseTeamAsync(this.GetPrimaryKey());
+                    return InviteFailure("接受失败：你已在其他队伍或队伍已满", TeamInviteAction.Accept);
+                }
+            }
+
+            state.Invites.Remove(inviteId);
+            await _teamState.WriteStateAsync();
+            var response = await BuildInviteMessageAsync(invite);
+            response.Action = accept ? TeamInviteAction.Accept : (isInviter ? TeamInviteAction.Cancel : TeamInviteAction.Decline);
+            response.Success = true;
+            response.ResultMessage = accept ? "已加入队伍" : (isInviter ? "已取消邀请" : "已拒绝邀请");
+            if (accept) response.TeamInfo = await GetTeamInfoAsync();
+            return response;
+        }
+
+        private TeamInviteMessage InviteFailure(string message, TeamInviteAction action)
+        {
+            return new TeamInviteMessage { Action = action, Success = false, ResultMessage = message };
+        }
+
+        private async Task<TeamInviteMessage> BuildInviteMessageAsync(TeamInviteState invite)
+        {
+            var message = new TeamInviteMessage
+            {
+                Action = TeamInviteAction.Invite,
+                InviterId = GuidToUInt64(invite.InviterId),
+                InviteeId = GuidToUInt64(invite.InviteeId),
+                TeamId = GuidToUInt64(this.GetPrimaryKey()),
+                RequestId = invite.InviteId.ToString(),
+                ExpireTime = invite.ExpireTime,
+            };
+            try
+            {
+                var inviter = await GrainFactory.GetGrain<ICharacterGrain>((long)message.InviterId).GetCharacterInfoAsync(null);
+                var invitee = await GrainFactory.GetGrain<ICharacterGrain>((long)message.InviteeId).GetCharacterInfoAsync(null);
+                message.InviterName = inviter?.CharacterName ?? string.Empty;
+                message.InviterLevel = inviter?.Level ?? 0;
+                message.InviteeName = invitee?.CharacterName ?? string.Empty;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "补全邀请资料失败: InviteId={InviteId}", invite.InviteId);
+            }
+            return message;
+        }
+
+        private void RemoveExpiredInvites(TeamState state)
+        {
+            foreach (var id in state.Invites.Where(i => i.Value.ExpireTime <= Now).Select(i => i.Key).ToArray())
+                state.Invites.Remove(id);
+        }
+
+        private async Task RecordCompanionExperienceAsync(List<Guid> members, string place)
+        {
+            foreach (var member in members)
+            {
+                var social = GrainFactory.GetGrain<ISocialGrain>(member);
+                foreach (var peer in members.Where(peer => peer != member))
+                {
+                    try { await social.RecordCompanionExperienceAsync(peer, place); }
+                    catch (Exception ex) { _logger.LogDebug(ex, "记录同游经历失败: MemberId={MemberId}, PeerId={PeerId}", member, peer); }
+                }
+            }
+        }
+
+        private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
         /// <summary>
         /// 将Guid确定性转换为ulong（使用前8个字节）

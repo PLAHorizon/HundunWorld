@@ -656,6 +656,10 @@ namespace HundunWorld.Game.UI
             // 有意常驻 RootScene（0 号场景）：toast 是全局共享 UI，跨场景可用。
             // 显式传场景而非依赖"无父级默认落 Scenes[0]"的隐式行为。
             FlaxEngine.Level.SpawnActor(canvas, FlaxEngine.Level.GetScene(0));
+            // 层级压过水墨 Canvas（MainUIManager 里 InkWashUICanvas 用 1300）：
+            // 否则选角/创角这类自铺满屏的页面会把 toast 盖住，"正在连接服务器…"这类反馈就看不见了。
+            // 本 Canvas 不开 ReceivesEvents，只画不抢输入。
+            canvas.Order = 2000;
             var manager = new Components.ToastManager();
             if (canvas.GUI != null)
                 canvas.GUI.AddChild(manager);

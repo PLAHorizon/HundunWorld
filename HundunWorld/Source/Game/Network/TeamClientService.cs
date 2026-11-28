@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using FlaxEngine;
+using Horizon.Game.Message;
 using Horizon.Game.Message.Network;
 using ManagedHundunWorld.Network.Handlers;
 
@@ -18,14 +22,33 @@ namespace HundunWorld.Game.Network
         private TeamInfo _team;
         private bool _receivedOnce;
         private int _revision;
+        private int _noticeRevision;
         private string _lastNotice = string.Empty;
         private TeamMessageHandler _handler;
+        private readonly List<TeamInviteMessage> _invites = new List<TeamInviteMessage>();
+        private ulong _pendingInviteeId;
 
         private TeamClientService() { }
 
         public int Revision { get { lock (_gate) return _revision; } }
+        public int NoticeRevision { get { lock (_gate) return _noticeRevision; } }
         public string LastNotice { get { lock (_gate) return _lastNotice; } }
         public bool HasServerData { get { lock (_gate) return _receivedOnce; } }
+
+        public event Action<TeamInviteMessage> InviteReceived;
+        public event Action<TeamInviteMessage> InviteResolved;
+
+        public TeamInviteMessage[] PendingInvites
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    return _invites.Where(i => i.ExpireTime == 0 || i.ExpireTime > now).ToArray();
+                }
+            }
+        }
 
         public TeamInfo CurrentTeam
         {
@@ -47,11 +70,84 @@ namespace HundunWorld.Game.Network
             {
                 _handler.TeamOperationResolved -= OnResolved;
                 _handler.TeamUpdated -= OnUpdated;
+                _handler.TeamInviteReceived -= OnInvite;
+                _handler.TeamInviteResolved -= OnInviteResolved;
             }
 
             _handler = handler;
             _handler.TeamOperationResolved += OnResolved;
             _handler.TeamUpdated += OnUpdated;
+            _handler.TeamInviteReceived += OnInvite;
+            _handler.TeamInviteResolved += OnInviteResolved;
+            RefreshCurrentTeam();
+        }
+
+        public bool RefreshCurrentTeam()
+        {
+            var game = HundunWorldGame.Instance;
+            if (game?.NetworkManager == null || game.PlayerId == 0UL) return false;
+            return Send(new CreateTeamRequest
+            {
+                Operation = TeamOperation.Query,
+                LeaderId = game.PlayerId,
+            });
+        }
+
+        public bool InviteFriend(ulong friendId)
+        {
+            var game = HundunWorldGame.Instance;
+            if (game?.NetworkManager == null || game.PlayerId == 0UL || friendId == 0UL || friendId == game.PlayerId)
+                return Notify("邀请目标无效");
+            EnsureAttached();
+            if (HasTeam) return SendInvite(friendId);
+
+            _pendingInviteeId = friendId;
+            return CreateTeam("同游小队", "携手闯荡");
+        }
+
+        private bool SendInvite(ulong friendId)
+        {
+            var team = CurrentTeam;
+            var game = HundunWorldGame.Instance;
+            if (team == null || team.TeamId == 0UL || game?.NetworkManager == null)
+                return Notify("尚未建立队伍，无法邀请");
+            return Send(new TeamInviteMessage
+            {
+                Action = TeamInviteAction.Invite,
+                InviterId = game.PlayerId,
+                InviteeId = friendId,
+                TeamId = team.TeamId,
+            });
+        }
+
+        public bool RespondToInvite(TeamInviteMessage invite, bool accept)
+        {
+            var game = HundunWorldGame.Instance;
+            if (game?.NetworkManager == null || invite == null || string.IsNullOrEmpty(invite.RequestId) ||
+                invite.InviteeId != game.PlayerId) return Notify("邀请已失效");
+            return Send(new TeamInviteMessage
+            {
+                Action = accept ? TeamInviteAction.Accept : TeamInviteAction.Decline,
+                InviterId = invite.InviterId,
+                InviteeId = invite.InviteeId,
+                TeamId = invite.TeamId,
+                RequestId = invite.RequestId,
+            });
+        }
+
+        public bool CancelInvite(TeamInviteMessage invite)
+        {
+            var game = HundunWorldGame.Instance;
+            if (game?.NetworkManager == null || invite == null || string.IsNullOrEmpty(invite.RequestId))
+                return Notify("邀请已失效");
+            return Send(new TeamInviteMessage
+            {
+                Action = TeamInviteAction.Cancel,
+                InviterId = invite.InviterId,
+                InviteeId = invite.InviteeId,
+                TeamId = invite.TeamId,
+                RequestId = invite.RequestId,
+            });
         }
 
         public bool CreateTeam(string teamName, string teamGoal)
@@ -141,13 +237,28 @@ namespace HundunWorld.Game.Network
             });
         }
 
-        private bool Send(CreateTeamRequest request)
+        private bool Send<T>(T request) where T : MessageUnion, INetworkMessage
         {
             var nm = HundunWorldGame.Instance?.NetworkManager;
             if (nm == null) return Notify("网络未连接");
             EnsureAttached();
-            _ = nm.SendAsync(request);
+            _ = ReportSendResultAsync(nm.SendAsync(request));
             return true;
+        }
+
+        private async Task ReportSendResultAsync(Task<bool> sendTask)
+        {
+            bool delivered;
+            try
+            {
+                delivered = await sendTask;
+            }
+            catch
+            {
+                delivered = false;
+            }
+            if (!delivered)
+                Notify("组队请求发送失败，请检查网络连接");
         }
 
         private void OnResolved(CreateTeamResponse response)
@@ -162,7 +273,8 @@ namespace HundunWorld.Game.Network
                     {
                         case TeamOperation.Leave:
                         case TeamOperation.Disband:
-                            _team = null;
+                        case TeamOperation.Query:
+                            _team = response.TeamInfo;
                             break;
                         default:
                             if (response.TeamInfo != null && response.TeamInfo.TeamId != 0UL)
@@ -172,10 +284,52 @@ namespace HundunWorld.Game.Network
                     _receivedOnce = true;
                 }
 
-                _lastNotice = response.Message ?? (response.Success ? "操作成功" : "操作失败");
+                if (response.Operation != TeamOperation.Query || !response.Success)
+                {
+                    _lastNotice = response.Message ?? (response.Success ? "操作成功" : "操作失败");
+                    _noticeRevision++;
+                }
                 _revision++;
             }
             Debug.Log("[TeamClientService] " + _lastNotice);
+            if (response.Operation == TeamOperation.Create)
+            {
+                if (response.Success && _pendingInviteeId != 0UL)
+                {
+                    var friendId = _pendingInviteeId;
+                    _pendingInviteeId = 0UL;
+                    SendInvite(friendId);
+                }
+                else if (!response.Success)
+                {
+                    _pendingInviteeId = 0UL;
+                }
+            }
+        }
+
+        private void OnInvite(TeamInviteMessage invite)
+        {
+            if (invite == null || string.IsNullOrEmpty(invite.RequestId)) return;
+            lock (_gate)
+            {
+                _invites.RemoveAll(i => i.RequestId == invite.RequestId);
+                _invites.Add(invite);
+                _revision++;
+            }
+            InviteReceived?.Invoke(invite);
+        }
+
+        private void OnInviteResolved(TeamInviteMessage invite)
+        {
+            if (invite == null) return;
+            lock (_gate)
+            {
+                if (!string.IsNullOrEmpty(invite.RequestId)) _invites.RemoveAll(i => i.RequestId == invite.RequestId);
+                _lastNotice = invite.ResultMessage ?? "邀请已处理";
+                _revision++;
+                _noticeRevision++;
+            }
+            InviteResolved?.Invoke(invite);
         }
 
         private void OnUpdated(TeamInfo info)
@@ -191,7 +345,12 @@ namespace HundunWorld.Game.Network
 
         private bool Notify(string message)
         {
-            lock (_gate) _lastNotice = message ?? string.Empty;
+            lock (_gate)
+            {
+                _lastNotice = message ?? string.Empty;
+                _revision++;
+                _noticeRevision++;
+            }
             Debug.Log("[TeamClientService] " + message);
             return false;
         }

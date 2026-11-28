@@ -76,5 +76,24 @@ namespace Horizon.Game.Gateway.Services
                 }
             }
         }
+        /// <inheritdoc />
+        public async Task<bool> DisconnectCharacterAsync(ulong characterId, string reason)
+        {
+            var conn = _connections.GetConnectionByCharacterId((long)characterId);
+            if (conn == null)
+                return false;
+
+            try
+            {
+                await conn.CloseAsync(reason);
+                _logger.LogWarning("[PlayerPushService] 已断开角色 {CharacterId} 的连接：{Reason}", characterId, reason);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "[PlayerPushService] 断开角色 {CharacterId} 连接失败", characterId);
+                return false;
+            }
+        }
     }
 }

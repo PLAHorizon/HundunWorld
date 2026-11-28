@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="Horizon.Game.GengDi.Core.Controls.NewsVideoPlayer">
+
+    <UserControl.Styles>
+        <Style Selector="Button.GdVideoOverlay">
+            <Setter Property="Background" Value="#B3000000" />
+            <Setter Property="BorderBrush" Value="#66FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9999" />
+            <Setter Property="Width" Value="54" />
+            <Setter Property="Height" Value="54" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.GdVideoOverlay:pointerover">
+            <Setter Property="Background" Value="#E62962FF" />
+            <Setter Property="BorderBrush" Value="#FFFFFFFF" />
+        </Style>
+        <Style Selector="Button.GdVideoBar">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.GdVideoBar:pointerover">
+            <Setter Property="Background" Value="{DynamicResource GdMutedBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border x:Name="Root"
+            Background="#0A0E17"
+            BorderBrush="{DynamicResource GdBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource GdRadiusMd}"
+            ClipToBounds="True"
+            MinHeight="220">
+        <Grid RowDefinitions="*,Auto">
+
+            <!-- 画面区：VideoView 是原生子窗口，控制条必须排在它下方，避免被遮挡 -->
+            <Grid Grid.Row="0">
+                <Image x:Name="PosterImage"
+                       Stretch="UniformToFill"
+                       IsVisible="True" />
+
+                <ContentControl x:Name="VideoHost"
+                                IsVisible="False"
+                                HorizontalContentAlignment="Stretch"
+                                VerticalContentAlignment="Stretch" />
+
+                <Button x:Name="PlayOverlay"
+                        Classes="GdVideoOverlay"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Click="OnPlayClicked"
+                        ToolTip.Tip="播放视频">
+                    <ui:SymbolIcon Symbol="Play" FontSize="20" Foreground="#FFFFFFFF" />
+                </Button>
+
+                <Border x:Name="DurationBadge"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Margin="10"
+                        Background="#B3000000"
+                        CornerRadius="4"
+                        Padding="7 2">
+                    <TextBlock x:Name="DurationText"
+                               Text="00:00"
+                               FontSize="11"
+                               FontFamily="{DynamicResource GdFontMono}"
+                               Foreground="#FFFFFFFF" />
+                </Border>
+
+                <Border x:Name="MessageBar"
+                        IsVisible="False"
+                        VerticalAlignment="Bottom"
+                        Background="#D91A1F2E"
+                        Padding="12 8">
+                    <TextBlock x:Name="MessageText"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource GdForegroundBrush}" />
+                </Border>
+            </Grid>
+
+            <!-- 控制条：独立一行，落在原生视频窗口之外，不会被遮挡 -->
+            <Border x:Name="ControlBar"
+                    Grid.Row="1"
+                    IsVisible="False"
+                    Background="{DynamicResource GdCardBrush}"
+                    BorderBrush="{DynamicResource GdBorderBrush}"
+                    BorderThickness="0 1 0 0"
+                    Padding="10 8">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                    <Button x:Name="PlayPauseButton"
+                            Grid.Column="0"
+                            Classes="GdVideoBar"
+                            Click="OnPlayPauseClicked"
+                            ToolTip.Tip="播放 / 暂停">
+                        <ui:SymbolIcon x:Name="PlayPauseIcon"
+                                       Symbol="Pause"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource GdForegroundBrush}" />
+                    </Button>
+
+                    <ProgressBar x:Name="Progress"
+                                 Grid.Column="1"
+                                 Minimum="0"
+                                 Maximum="1"
+                                 Height="4"
+                                 VerticalAlignment="Center"
+                                 Foreground="{DynamicResource GdPrimaryBrush}"
+                                 Background="{DynamicResource GdSecondaryBrush}" />
+
+                    <TextBlock x:Name="TimeText"
+                               Grid.Column="2"
+                               Text="00:00 / 00:00"
+                               FontSize="10.5"
+                               VerticalAlignment="Center"
+                               FontFamily="{DynamicResource GdFontMono}"
+                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+
+                    <Button Grid.Column="3"
+                            Classes="GdVideoBar"
+                            Click="OnCloseClicked"
+                            ToolTip.Tip="关闭视频">
+                        <ui:SymbolIcon Symbol="Cancel" FontSize="12"
+                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    </Button>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

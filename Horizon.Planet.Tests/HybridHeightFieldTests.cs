@@ -28,10 +28,23 @@ public class HybridHeightFieldTests
         return g;
     }
 
+    /// <summary>
+    /// 合成口径。<b>平原闸门默认关闭</b>（<c>plainSlopeLow: 0</c>）：本文件的 DEM 夹具只有 4×8 个格，
+    /// 一个"格"是 45°（格宽 5×10⁷ m），就算每格抬 3 万米坡度也只有 6×10⁻⁴，
+    /// 开着闸门这些用例的细节会恒为 0，测不到它们本来要测的东西（混合场代数/水下规则/位置纯度）。
+    /// 闸门本身由 <c>DetailGate_*</c> 那组用例单独钉。
+    /// </summary>
     private static TerrainProfile Profile(double gain = 1.0, double finestAmp = 15.0, double hurst = 0.75,
-                                          bool underWater = false, bool catmull = true, double intertidalCm = 1500.0) =>
+                                          bool underWater = false, bool catmull = true, double intertidalCm = 1500.0,
+                                          double plainSlopeLow = 0,
+                                          double roughSlopeHigh = TerrainProfile.DefaultRoughSlopeHigh) =>
         new(PlanetConstants.PlanetRadiusCm, RealStepDeg, gain, PlanetConstants.TerrainUnitsPerVertex,
-            finestAmp, hurst, underWater, catmull, intertidalCm);
+            finestAmp, hurst, underWater, catmull, intertidalCm,
+            plainSlopeLow: plainSlopeLow, roughSlopeHigh: roughSlopeHigh);
+
+    /// <summary>生产口径的坡度阈值（闸门开着）。</summary>
+    private static TerrainProfile ProfileGated() =>
+        new(PlanetConstants.PlanetRadiusCm, RealStepDeg);
 
     // ---------- Catmull-Rom ----------
 
@@ -187,6 +200,8 @@ public class HybridHeightFieldTests
             ["detailUnderWater"] = Profile(underWater: true).ComputeTerrainVersion(hash, 2026),
             ["catmullRom"] = Profile(catmull: false).ComputeTerrainVersion(hash, 2026),
             ["intertidal"] = Profile(intertidalCm: 2500.0).ComputeTerrainVersion(hash, 2026),
+            ["plainSlopeLow"] = Profile(plainSlopeLow: 0.002).ComputeTerrainVersion(hash, 2026),
+            ["roughSlopeHigh"] = Profile(roughSlopeHigh: 0.08).ComputeTerrainVersion(hash, 2026),
             ["basefieldVersion"] = Profile().ComputeTerrainVersion(hash, 2027),
             ["basefieldHash"] = Profile().ComputeTerrainVersion(hash + 1, 2026),
         };
@@ -243,6 +258,80 @@ public class HybridHeightFieldTests
         {
             Assert.Equal(baseCm + detail, total, 9);
         }
+    }
+
+    // ---------- 平原闸门（细节幅度随基场坡度） ----------
+
+    /// <summary>
+    /// 造一列"东西向每格抬升 deltaMeters 米"的 4×4 抽头（行主序，与 DemGrid.SampleBicubicCmAt 同址）。
+    /// </summary>
+    private static short[] RampTaps(double deltaMeters, double baseMeters = 500)
+    {
+        var taps = new short[16];
+        for (int iy = 0; iy < 4; iy++)
+            for (int ix = 0; ix < 4; ix++)
+                taps[iy * 4 + ix] = (short)Math.Round(baseMeters + ix * deltaMeters);
+        return taps;
+    }
+
+    [Fact]
+    public void DetailGate_ZeroOnFlatPlain_OneOnMountain_SmoothInBetween()
+    {
+        using var dem = TempDem.Create(45.0, (0, Constant(100)));
+        using var grid = new DemGrid(dem.Load());
+        var hybrid = new HybridHeightSource(grid, ProfileGated(), 0x77L, 2026);
+        double cellCm = ProfileGated().CellWavelengthCm;
+        Assert.InRange(cellCm / 100000.0, 4.62, 4.64);      // 15″ 在 10× 星球上 = 4.63 km
+
+        // 完全平的 16 格：坡度必须是 0（基函数导数和恒为 0，不会凭空造出坡度）
+        short[] flat = RampTaps(0);
+        Assert.Equal(0.0, hybrid.SlopeFromTaps(flat, 0.37, 0.62, 1.0), 12);
+        Assert.Equal(0.0, hybrid.GateFromSlope(0.0), 12);
+
+        // 每格抬 delta → 坡度 = delta(m) × 100 / cellCm。delta 必须是整米：
+        // 抽头是 short，带小数的坡会被取整成"5,4,5"这种非均匀序列，Catmull-Rom 的导数就不是中点差分了。
+        double SlopeOf(double deltaMeters) => hybrid.SlopeFromTaps(RampTaps(deltaMeters), 0.5, 0.5, 1.0);
+        Assert.Equal(5.0 * 100.0 / cellCm, SlopeOf(5), 12);       // 5 m/格 ≈ 0.108%
+
+        double plain = hybrid.GateFromSlope(0.001);        // 千分之一，成都平原量级 → 全关
+        double mid = hybrid.GateFromSlope(0.02);           // 2%，丘陵
+        double mountain = hybrid.GateFromSlope(0.20);      // 20%，山地
+        Assert.Equal(0.0, plain, 12);
+        Assert.True(mid > 0.01 && mid < 0.99, $"过渡区应当是中间值，实得 {mid:F3}");
+        Assert.Equal(1.0, mountain, 12);
+
+        // 单调不减 + 端点连续（不是阶跃）
+        double prev = -1;
+        for (double s = 0; s <= 0.06; s += 0.001)
+        {
+            double g = hybrid.GateFromSlope(s);
+            Assert.True(g >= prev - 1e-12, "闸门必须随坡度单调不减");
+            prev = g;
+        }
+    }
+
+    [Fact]
+    public void DetailGate_ShutsOffDetailOnRealPlainSlope()
+    {
+        using var dem = TempDem.Create(45.0, (0, Constant(100)));
+        using var grid = new DemGrid(dem.Load());
+        var hybrid = new HybridHeightSource(grid, ProfileGated(), 0x99L, 2026);
+
+        // 成都平原出生点的实测坡度 0.126%（.dbg/terrain-relief-probe.cs 用真实 GEBCO 算出来的）
+        Assert.Equal(0.0, hybrid.GateFromSlope(0.00126), 12);
+
+        PlanetVector3 world = Geodetic.DirectionFromLatLon(30.69191 * Math.PI / 180.0, 104.05270 * Math.PI / 180.0)
+                            * PlanetConstants.PlanetRadiusCm;
+        Assert.Equal(0.0, hybrid.SampleDetailCm(world), 9);     // 细节层在平原上必须是 0，不是"小一点"
+    }
+
+    [Fact]
+    public void DetailGate_OffWhenProfileDisablesIt()
+    {
+        using var dem = TempDem.Create(45.0, (0, Constant(100)));
+        using var grid = new DemGrid(dem.Load());
+        var hybrid = new HybridHeightSource(grid, Profile(plainSlopeLow: 0), 0x99L, 2026);   // 合成口径：闸门关闭
+        Assert.Equal(1.0, hybrid.GateFromSlope(0.0), 12);
     }
 
     [Fact]

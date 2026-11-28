@@ -82,103 +82,48 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.ObjectPool">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.ObjectPool.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.Logging.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyInjection.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyInjection.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.Options">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Options.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.Primitives">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Primitives.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyModel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyModel.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Microsoft.DotNet.PlatformAbstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="System.IO.Hashing">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\System.IO.Hashing.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="Orleans.Serialization">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.dll</HintPath>
+      <HintPath>..\Output\Windows\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Arch">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="TouchSocket">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="TouchSocket.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="MemoryPack.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\MemoryPack.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="K4os.Compression.LZ4">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\K4os.Compression.LZ4.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.Core.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Collections.Pooled">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Collections.Pooled.dll</HintPath>
+      <HintPath>..\Output\Windows\Collections.Pooled.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Schedulers">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Schedulers.dll</HintPath>
+      <HintPath>..\Output\Windows\Schedulers.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Arch.LowLevel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.LowLevel.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.LowLevel.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="CommunityToolkit.HighPerformance">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\CommunityToolkit.HighPerformance.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
-    <Reference Include="Orleans.Serialization.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.Abstractions.dll</HintPath>
+      <HintPath>..\Output\Windows\CommunityToolkit.HighPerformance.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="LiteDB">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\LiteDB.dll</HintPath>
+      <HintPath>..\Output\Windows\LiteDB.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -239,103 +184,48 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.ObjectPool">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.ObjectPool.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.Logging.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyInjection.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyInjection.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.Options">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Options.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.Primitives">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Primitives.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyModel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyModel.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Microsoft.DotNet.PlatformAbstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="System.IO.Hashing">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\System.IO.Hashing.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="Orleans.Serialization">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.dll</HintPath>
+      <HintPath>..\Output\Windows\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Arch">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="TouchSocket">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="TouchSocket.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="MemoryPack.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\MemoryPack.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="K4os.Compression.LZ4">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\K4os.Compression.LZ4.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.Core.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Collections.Pooled">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Collections.Pooled.dll</HintPath>
+      <HintPath>..\Output\Windows\Collections.Pooled.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Schedulers">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Schedulers.dll</HintPath>
+      <HintPath>..\Output\Windows\Schedulers.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Arch.LowLevel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.LowLevel.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.LowLevel.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="CommunityToolkit.HighPerformance">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\CommunityToolkit.HighPerformance.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
-    <Reference Include="Orleans.Serialization.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.Abstractions.dll</HintPath>
+      <HintPath>..\Output\Windows\CommunityToolkit.HighPerformance.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="LiteDB">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\LiteDB.dll</HintPath>
+      <HintPath>..\Output\Windows\LiteDB.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -396,103 +286,48 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.ObjectPool">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.ObjectPool.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.Logging.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyInjection.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyInjection.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.Options">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Options.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.Primitives">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Primitives.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyModel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyModel.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="Microsoft.DotNet.PlatformAbstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="System.IO.Hashing">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\System.IO.Hashing.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="Orleans.Serialization">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.dll</HintPath>
+      <HintPath>..\Output\Windows\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="Arch">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="TouchSocket">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="TouchSocket.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="MemoryPack.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\MemoryPack.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="K4os.Compression.LZ4">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\K4os.Compression.LZ4.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.Core.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="Collections.Pooled">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Collections.Pooled.dll</HintPath>
+      <HintPath>..\Output\Windows\Collections.Pooled.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="Schedulers">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Schedulers.dll</HintPath>
+      <HintPath>..\Output\Windows\Schedulers.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="Arch.LowLevel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.LowLevel.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.LowLevel.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="CommunityToolkit.HighPerformance">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\CommunityToolkit.HighPerformance.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
-    <Reference Include="Orleans.Serialization.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.Abstractions.dll</HintPath>
+      <HintPath>..\Output\Windows\CommunityToolkit.HighPerformance.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="LiteDB">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\LiteDB.dll</HintPath>
+      <HintPath>..\Output\Windows\LiteDB.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -553,103 +388,48 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.ObjectPool">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.ObjectPool.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.Logging.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyInjection.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyInjection.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.Options">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Options.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.Primitives">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Primitives.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyModel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyModel.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Microsoft.DotNet.PlatformAbstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="System.IO.Hashing">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\System.IO.Hashing.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="Orleans.Serialization">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.dll</HintPath>
+      <HintPath>..\Output\Windows\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Arch">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="TouchSocket">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="TouchSocket.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="MemoryPack.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\MemoryPack.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="K4os.Compression.LZ4">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\K4os.Compression.LZ4.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.Core.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Collections.Pooled">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Collections.Pooled.dll</HintPath>
+      <HintPath>..\Output\Windows\Collections.Pooled.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Schedulers">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Schedulers.dll</HintPath>
+      <HintPath>..\Output\Windows\Schedulers.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Arch.LowLevel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.LowLevel.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.LowLevel.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="CommunityToolkit.HighPerformance">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\CommunityToolkit.HighPerformance.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
-    <Reference Include="Orleans.Serialization.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.Abstractions.dll</HintPath>
+      <HintPath>..\Output\Windows\CommunityToolkit.HighPerformance.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="LiteDB">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\LiteDB.dll</HintPath>
+      <HintPath>..\Output\Windows\LiteDB.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -710,103 +490,48 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.ObjectPool">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.ObjectPool.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.Logging.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyInjection.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyInjection.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.Options">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Options.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.Primitives">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Primitives.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyModel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyModel.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="Microsoft.DotNet.PlatformAbstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="System.IO.Hashing">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\System.IO.Hashing.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="Orleans.Serialization">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.dll</HintPath>
+      <HintPath>..\Output\Windows\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="Arch">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="TouchSocket">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="TouchSocket.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="MemoryPack.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\MemoryPack.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="K4os.Compression.LZ4">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\K4os.Compression.LZ4.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.Core.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="Collections.Pooled">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Collections.Pooled.dll</HintPath>
+      <HintPath>..\Output\Windows\Collections.Pooled.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="Schedulers">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Schedulers.dll</HintPath>
+      <HintPath>..\Output\Windows\Schedulers.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="Arch.LowLevel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.LowLevel.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.LowLevel.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="CommunityToolkit.HighPerformance">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\CommunityToolkit.HighPerformance.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
-    <Reference Include="Orleans.Serialization.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.Abstractions.dll</HintPath>
+      <HintPath>..\Output\Windows\CommunityToolkit.HighPerformance.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="LiteDB">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\LiteDB.dll</HintPath>
+      <HintPath>..\Output\Windows\LiteDB.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -867,103 +592,48 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.ObjectPool">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.ObjectPool.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.Logging.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyInjection.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyInjection.Abstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.Options">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Options.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.Primitives">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.Primitives.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="Microsoft.Extensions.DependencyModel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.Extensions.DependencyModel.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Microsoft.DotNet.PlatformAbstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="System.IO.Hashing">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\System.IO.Hashing.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="Orleans.Serialization">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.dll</HintPath>
+      <HintPath>..\Output\Windows\Microsoft.DotNet.PlatformAbstractions.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Arch">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="TouchSocket">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="TouchSocket.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\TouchSocket.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="MemoryPack.Core">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\MemoryPack.Core.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="K4os.Compression.LZ4">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\K4os.Compression.LZ4.dll</HintPath>
+      <HintPath>..\Output\Windows\TouchSocket.Core.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Collections.Pooled">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Collections.Pooled.dll</HintPath>
+      <HintPath>..\Output\Windows\Collections.Pooled.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Schedulers">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Schedulers.dll</HintPath>
+      <HintPath>..\Output\Windows\Schedulers.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Arch.LowLevel">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Arch.LowLevel.dll</HintPath>
+      <HintPath>..\Output\Windows\Arch.LowLevel.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="CommunityToolkit.HighPerformance">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\CommunityToolkit.HighPerformance.dll</HintPath>
-    </Reference>
-  </ItemGroup>
-  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
-    <Reference Include="Orleans.Serialization.Abstractions">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Orleans.Serialization.Abstractions.dll</HintPath>
+      <HintPath>..\Output\Windows\CommunityToolkit.HighPerformance.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="LiteDB">
-      <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\LiteDB.dll</HintPath>
+      <HintPath>..\Output\Windows\LiteDB.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -1038,7 +708,7 @@
       <HintPath>..\..\Horizon.DsHost\bin\Debug\net10.0\Horizon.DsHost.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.Sim">
-      <HintPath>..\..\Horizon.DsHost\bin\Debug\net10.0\Horizon.Game.Sim.dll</HintPath>
+      <HintPath>..\Output\Windows\Horizon.Game.Sim.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.World">
       <HintPath>..\..\Horizon.DsHost\bin\Debug\net10.0\Horizon.Game.World.dll</HintPath>

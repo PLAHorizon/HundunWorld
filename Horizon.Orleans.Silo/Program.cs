@@ -718,6 +718,18 @@ namespace Horizon.Orleans.Silo
                 return new RedisCharacterPositionStore(redisConnection, logger);
             });
 
+            // ===== Shard 路由（GmCommandGrain 的 spawn / tp 依赖）=====
+            // 修复 BUG：此前只有网关注册了 IShardRouter，Silo 侧没注册。GmCommandGrain 的构造参数是可选的，
+            // 于是它静默拿到 null，`/gm spawn mob ...` 与 `/gm tp ...` 一律失败（"ShardRouter 未注入"），
+            // 却不影响 Silo 启动——只在 GM 审计表里留一行 Result=4，非常难发现。
+            // 解析口径必须与网关一致：ShardCount 默认 1（单分片 → shardId=0，与 DS 默认 ShardIds=[0] 对齐）。
+            // 调高分片数时网关与 Silo 必须同时改，否则 GM 刷的怪会落到没人承载的分片上。
+            services.AddSingleton<Horizon.Game.Core.World.IShardRouter>(_ =>
+                new Horizon.Game.Core.World.ZoneBasedShardRouter(
+                    _config?.GetValue<int?>("ShardConfiguration:ShardCount")
+                    ?? _config?.GetValue<int?>("Gateway:ShardCount")
+                    ?? 1));
+
             // ===== 宠物反哺读数门 =====
             // CharacterGrain 的构造参数是可选的（null = 宠物栏不取数），所以这里漏注册不会编译失败、
             // 也不会报错，只会让面板那几列静默恒 0 —— 与"玩家没有出战宠"同形。

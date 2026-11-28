@@ -118,11 +118,20 @@ public sealed class DsDataPlaneHost : IAsyncDisposable
     /// <summary>收到的客户端拾取请求数。</summary>
     public long CorpseLootRequestsSeen { get; private set; }
 
+    /// <summary>v18：收到的世界物品/宝箱交互请求数。</summary>
+    public long WorldObjectInteractionsSeen { get; private set; }
+
+    /// <summary>收到的"打开地面包裹"请求数。</summary>
+    public long LootBagOpenRequestsSeen { get; private set; }
+
     /// <summary>当场拒掉的拾取请求数（窗口/距离/会话不过）。</summary>
     public long CorpseLootRejected { get; private set; }
 
     /// <summary>收到的翻越请求数（与后续受理/拒绝成对；只有这一格增长说明裁决没跑）。</summary>
     public long TraversalRequestsSeen { get; private set; }
+
+    /// <summary>收到的快速旅行请求数（与 <c>FastTravelRequestsAccepted/Rejected</c> 成对）。</summary>
+    public long FastTravelRequestsSeen { get; private set; }
 
     /// <summary>每个会话最后一次被受理的战斗上行 tick（由 tick 线程独占访问）。</summary>
     private readonly Dictionary<long, long> CombatActionLastTick = new();
@@ -261,6 +270,18 @@ public sealed class DsDataPlaneHost : IAsyncDisposable
                     case Horizon.Game.Message.Sync.TraversalRequestPacket tp:
                         boundCharacterIds.Add((int)tp.CharacterId);
                         break;
+                    case Horizon.Game.Message.Sync.FastTravelRequestPacket ft:
+                        boundCharacterIds.Add((int)ft.CharacterId);
+                        break;
+                    case Horizon.Game.Message.Sync.TargetSelectPacket ts:
+                        boundCharacterIds.Add((int)ts.CharacterId);
+                        break;
+                    case Horizon.Game.Message.Sync.NavPathRequestPacket np:
+                        boundCharacterIds.Add((int)np.CharacterId);
+                        break;
+                    case Horizon.Game.Message.Sync.WorldObjectInteractPacket wo:
+                        boundCharacterIds.Add((int)wo.CharacterId);
+                        break;
                     case ReconnectResumePacket rp:
                         boundCharacterIds.Add((int)rp.LocalCharacterId);
                         break;
@@ -329,7 +350,7 @@ public sealed class DsDataPlaneHost : IAsyncDisposable
 
                 if (!_world.AddPlayer(sessionId, characterId, ecsX, ecsY, ecsZ, out var reason,
                         nickname: handshake.Nickname, level: handshake.Level, title: handshake.Title,
-                        faction: handshake.Faction))
+                        faction: handshake.Faction, luck: handshake.Luck))
                 {
                     _log?.Invoke($"DsDataPlaneHost：握手被拒。CharacterId={characterId} Reason={reason}");
                 }
@@ -373,6 +394,53 @@ public sealed class DsDataPlaneHost : IAsyncDisposable
                 var sessionId = (long)traversal.CharacterId;
                 TraversalRequestsSeen++;
                 _world.HandleTraversalRequestFromClient(sessionId, traversal);
+                return;
+            }
+
+            case Horizon.Game.Message.Sync.FastTravelRequestPacket fastTravel:
+            {
+                // 快速旅行：权威位置的**一次性替换**只能在这里做。客户端先改了本地预测，
+                // 若权威侧不跟着对齐，下一 tick 就会被判成瞬移并纠偏回原处
+                // （现场表现："跳一段距离又回到原地上空"）。结果包由会话下行回执。
+                var sessionId = (long)fastTravel.CharacterId;
+                FastTravelRequestsSeen++;
+                var applied = _world.HandleFastTravelFromClient(sessionId, fastTravel);
+                if (!applied)
+                {
+                    _log?.Invoke($"[DataPlane] 快速旅行未受理。CharacterId={fastTravel.CharacterId}, " +
+                                 $"Poi={fastTravel.PoiTag}, 这台 DS 当前玩家数 {_world.PlayerCount}" +
+                                 "（会话没到过这台 DS：查是不是另一台 DS 也注册了同一个 shard）");
+                }
+                return;
+            }
+
+            // v18：鼠标点击玩法（选中目标 / 点击寻路 / 世界物品宝箱交互）
+            case Horizon.Game.Message.Sync.TargetSelectPacket targetSelect:
+            {
+                _world.HandleClientTargetSelect((long)targetSelect.CharacterId,
+                    targetSelect.TargetId, targetSelect.TargetKind);
+                return;
+            }
+
+            case Horizon.Game.Message.Sync.NavPathRequestPacket navPath:
+            {
+                _world.HandleClientNavPathRequest((long)navPath.CharacterId, navPath);
+                return;
+            }
+
+            case Horizon.Game.Message.Sync.WorldObjectInteractPacket worldObject:
+            {
+                WorldObjectInteractionsSeen++;
+                _world.HandleWorldObjectInteractFromClient((long)worldObject.CharacterId,
+                    worldObject.ObjectId, worldObject.ObjectKind, worldObject.IntentBits, worldObject.ClientTick);
+                return;
+            }
+
+            case Horizon.Game.Message.Sync.LootBagOpenRequestPacket bagOpen:
+            {
+                // 打开地面包裹：归属/距离/窗口由世界判，回执（槽位列表）直接排进该会话下行。
+                LootBagOpenRequestsSeen++;
+                _world.HandleLootBagOpenFromClient((long)bagOpen.CharacterId, bagOpen.BagEntityId);
                 return;
             }
 

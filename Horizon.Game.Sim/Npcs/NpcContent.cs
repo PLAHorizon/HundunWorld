@@ -186,11 +186,35 @@ public sealed class NpcCraftRecipeSnapshot
     public int StationNpcId;
     public int SkillReq;
     public byte LearnSourceKind;
+    public byte CraftKind;
+    public NpcAlchemyMetadata? Alchemy;
     public NpcMaterialNeed[] Materials = Array.Empty<NpcMaterialNeed>();
     public NpcCraftChanceCurve Curve;
 
     /// <summary>曲线表是否整（不整的配方必须在装配回执里被念出来，不能"做不出但不报错"）。</summary>
     public bool CurveUsable => Curve.IsUsable;
+}
+
+public static class NpcCraftKind
+{
+    public const byte Forging = 0;
+    public const byte Alchemy = 1;
+}
+
+public sealed class NpcAlchemyMetadata
+{
+    public string Description { get; set; } = "";
+    public string Tier { get; set; } = "";
+    public int RequiredPrimaryElement { get; set; }
+    public int RequiredSecondaryElement { get; set; }
+    public float BaseSuccessRate { get; set; } = 0.7f;
+    public float BaseProficiencyGain { get; set; } = 1f;
+    public float MinProficiency { get; set; }
+    public long LearnCostGold { get; set; }
+    public List<string> EffectLines { get; set; } = new();
+
+    public bool IsUsable => BaseSuccessRate is > 0f and <= 1f &&
+        BaseProficiencyGain >= 0f && MinProficiency >= 0f;
 }
 
 /// <summary>NPC 模板的注入来源（与 <c>IMonsterTemplateSource</c> 同形，让目录类只有一个可替换的读法）。</summary>

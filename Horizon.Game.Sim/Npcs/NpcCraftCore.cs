@@ -7,10 +7,13 @@ namespace Horizon.Game.Sim.Npcs;
 /// <param name="ItemId">物品模板 id。<b>非正数按坏需求拒绝</b>（与商人行的同一条纪律：0 会撞成"第一件物品"）。</param>
 /// <param name="NeedCount">需要几件。≤0 是坏数据：一份"要 0 件"的需求会在材料普查里静默通过，
 /// 让一个永远不缺料的配方看起来正常。</param>
-public readonly struct NpcMaterialNeed(int itemId, int needCount)
+public readonly struct NpcMaterialNeed(int itemId, int needCount, string name = "", string season = "", bool isFuel = false)
 {
     public readonly int ItemId = itemId;
     public readonly int NeedCount = needCount;
+    public readonly string Name = name;
+    public readonly string Season = season;
+    public readonly bool IsFuel = isFuel;
 
     public readonly bool IsUsable => ItemId > 0 && NeedCount > 0;
 }

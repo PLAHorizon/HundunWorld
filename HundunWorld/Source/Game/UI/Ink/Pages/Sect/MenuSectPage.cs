@@ -16,11 +16,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
         private Panel _backgroundLayer;
         private Panel _vignette;
 
-        private Panel _sidebar;
-        private Label _sidebarLogo;
-        private Label _sidebarLogoSub;
-        private InkSidebarList _sidebarList;
-
         private Panel _mainArea;
         private Panel _topHeader;
         private InkButton _backButton;
@@ -68,7 +63,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
         private Label _historyRulesTitle;
         private List<Label> _historyRules;
 
-        private const float SidebarWidth = 240f;
         private const float TopHeaderHeight = 60f;
         private const float PanelPadding = 20f;
         private const float SectListRatio = 0.3f;
@@ -166,7 +160,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             try
             {
                 BuildAtmosphere();
-                BuildSidebar();
                 BuildMainArea();
                 BuildTopHeader();
                 BuildPageTitle();
@@ -201,38 +194,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 BackgroundColor = new Color(InkWashTheme.BaseDefault.R, InkWashTheme.BaseDefault.G, InkWashTheme.BaseDefault.B, 0.4f),
                 Parent = this
             };
-        }
-
-        private void BuildSidebar()
-        {
-            _sidebar = new Panel
-            {
-                BackgroundColor = InkWashTheme.BaseDefault,
-                Parent = this
-            };
-
-            _sidebarLogo = new Label
-            {
-                Text = "混沌世界",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f),
-                TextColor = InkWashTheme.GoldBright,
-                Parent = _sidebar
-            };
-
-            _sidebarLogoSub = new Label
-            {
-                Text = "江湖公测",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.PaperAged,
-                Parent = _sidebar
-            };
-
-            // 侧边栏导航：共用控件渲染 InkSidebarNav 的完整清单（分组 + 超出可滚动）。
-            _sidebarList = new InkSidebarList(InkPageDomIds.NavSect)
-            {
-                Parent = _sidebar,
-            };
-            _sidebarList.NavigationRequested += OnNavClicked;
         }
 
         private void BuildMainArea()
@@ -719,39 +680,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             float sw = _screenSize.X;
             float sh = _screenSize.Y;
 
-            if (_sidebar != null)
-            {
-                _sidebar.Location = Float2.Zero;
-                _sidebar.Size = new Float2(SidebarWidth, sh);
-            }
-
-            float sidebarLogoY = (TopHeaderHeight - 33f) * 0.5f;
-            if (_sidebarLogo != null)
-            {
-                _sidebarLogo.Location = new Float2(20f, sidebarLogoY);
-                // 品牌改成「混沌世界」（4 字）后 20px Display 约 96px 宽：宽度与副标起点都要跟着放大，
-                // 否则品牌被裁成两字、副标压在它身上。
-                _sidebarLogo.Size = new Float2(100f, 33f);
-            }
-            if (_sidebarLogoSub != null)
-            {
-                _sidebarLogoSub.Location = new Float2(20f + 100f + 8f, sidebarLogoY + 15f);
-                _sidebarLogoSub.Size = new Float2(90f, 16f);
-            }
-
-            _sidebarList.Layout(0f, TopHeaderHeight + 16f, SidebarWidth,
-                Mathf.Max(0f, sh - TopHeaderHeight - 16f));
-
             if (_mainArea != null)
             {
-                _mainArea.Location = new Float2(SidebarWidth, 0f);
-                _mainArea.Size = new Float2(sw - SidebarWidth, sh);
+                _mainArea.Location = Float2.Zero;
+                _mainArea.Size = new Float2(sw, sh);
             }
 
             if (_topHeader != null)
             {
                 _topHeader.Location = Float2.Zero;
-                _topHeader.Size = new Float2(sw - SidebarWidth, TopHeaderHeight);
+                _topHeader.Size = new Float2(sw, TopHeaderHeight);
             }
 
             float headerX = 20f;
@@ -779,7 +717,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 _playerSectLabel.Location = new Float2(headerX + 170f, headerCenterY - 16f);
             }
 
-            float rightX = (sw - SidebarWidth) - 180f;
+            float rightX = sw - 180f;
             if (_goldLabel != null)
             {
                 _goldLabel.Location = new Float2(rightX, headerCenterY - 16f);
@@ -803,8 +741,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             }
             contentY += 50f;
 
-            float listW = (sw - SidebarWidth - 32f * 2f) * SectListRatio;
-            float detailW = (sw - SidebarWidth - 32f * 2f) * SectDetailRatio;
+            float listW = (sw - 32f * 2f) * SectListRatio;
+            float detailW = (sw - 32f * 2f) * SectDetailRatio;
             float listX = 32f;
             float detailX = listX + listW + 20f;
             float contentH = sh - contentY - 32f;
@@ -1083,11 +1021,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
 
         private void RefreshAllData()
         {
-        }
-
-        private void OnNavClicked(string path)
-        {
-            NavigationRequested?.Invoke(path);
         }
 
         private void OnBackToHud()

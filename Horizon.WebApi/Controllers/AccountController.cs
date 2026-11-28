@@ -26,6 +26,8 @@ using Horizon.Core.Abstract.Enums;
 using Horizon.Core;
 using Horizon.WebApi.Configs;
 using Horizon.Orleans.Interface;
+using Horizon.Orleans.Interface.World;
+using Horizon.Game.Message.Network;
 using Horizon.Core.Security;
 
 namespace Horizon.WebApi.Controllers
@@ -78,9 +80,16 @@ namespace Horizon.WebApi.Controllers
                 return result;
             }
 
-            var httpClient = httpClientFactory.CreateClient();
+            var httpClient = httpClientFactory.CreateClient(StartupExtenstion.InternalHttpClientName);
 
             var disco = await discoverCache.GetAsync();
+            var discoError = ResolveDiscoveryError(disco);
+            if (discoError != null)
+            {
+                result.IsSuccess = false;
+                result.ErrorMessage = discoError;
+                return result;
+            }
 
             var tokenResponse = await httpClient.RequestPasswordTokenAsync(new PasswordTokenRequest
             {
@@ -103,11 +112,15 @@ namespace Horizon.WebApi.Controllers
                 Scope = $"{Config.OfflineAccess} {Config.Scope}"
             });
 
-            //有错误
+            // 有错误：IdentityModel 可能仅返回 Error，或者 ErrorDescription 为空；
+            // 需要兼容这类情况，避免客户端收到空错误消息后兜底成“服务端未返回有效登录信息”。
             if (tokenResponse.IsError)
             {
-                result.ErrorMessage = tokenResponse.ErrorDescription;
-                result.IsSuccess = (tokenResponse.Exception == null && tokenResponse.ErrorType != ResponseErrorType.Exception);
+                result.ErrorMessage = tokenResponse.ErrorDescription
+                    ?? tokenResponse.Error
+                    ?? tokenResponse.Exception?.Message
+                    ?? "认证失败，用户名或密码错误";
+                result.IsSuccess = false;
             }
             else
             {
@@ -117,11 +130,13 @@ namespace Horizon.WebApi.Controllers
 
                 // 获取用户ID（用于后续角色列表等操作）
                 ulong userId = 0;
+                // 账号能力位（中性标记）：只决定客户端是否显示管理侧入口，不参与鉴权。
+                int accountFlags = 0;
                 try
                 {
                     var orleansClient = await OrleansConnectClient();
                     var passportGrain = orleansClient.GetGrain<IPassportGrain>(Guid.NewGuid());
-                    var passportInfo = await passportGrain.AuthenticationAsync(new LoginDto
+                    var auth = await passportGrain.AuthenticateAsync(new LoginDto
                     {
                         PassportId = dto.PassportId,
                         Password = Convert.ToBase64String(Encoding.UTF8.GetBytes(dto.Password ?? string.Empty)),
@@ -132,14 +147,43 @@ namespace Horizon.WebApi.Controllers
                         Phone = dto.Phone ?? string.Empty,
                         Email = dto.Email ?? string.Empty,
                     });
-                    if (passportInfo != null)
+
+                    if (auth != null && auth.IsSuccess)
                     {
-                        userId = (ulong)passportInfo.UserId;
+                        // AppType 非游戏端时服务端本来就没有 UserId（返回 0），属正常情况
+                        userId = (ulong)(auth.PassportInfo?.UserId ?? 0);
+
+                        // 读取通行证能力（走 GM Grain 的只读缓存，不新增鉴权路径）；
+                        // 查询失败按无特权处理，登录本身不因此失败。
+                        try
+                        {
+                            var gmGrain = orleansClient.GetGrain<IGmCommandGrain>(0L);
+                            var gmStatus = await gmGrain.GetPassportGmStatusAsync(dto.PassportId);
+                            if (gmStatus != null && gmStatus.IsGm && !gmStatus.IsRevoked)
+                                accountFlags |= LoginResponse.FlagElevated;
+                        }
+                        catch (Exception gmEx)
+                        {
+                            _logger.LogWarning(gmEx, "读取账号能力位失败（按无特权处理）: PassportId={PassportId}", dto.PassportId);
+                        }
+                    }
+                    else
+                    {
+                        // 令牌已签发但取不到用户信息：这是服务端故障（账号记录缺失/数据库异常），
+                        // 不能假装成功返回 userId=0，否则客户端会拿着 0 继续跑并报更难懂的错。
+                        _logger.LogError("登录已签发令牌但获取用户信息失败: PassportId={PassportId}, ErrorCode={ErrorCode}, Detail={Detail}",
+                            dto.PassportId, auth?.ErrorCode, auth?.ErrorDetail);
+                        result.IsSuccess = false;
+                        result.ErrorMessage = auth?.ErrorMessage ?? "服务端获取用户信息失败，请稍后重试";
+                        return result;
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "登录时获取UserId失败: PassportId={PassportId}", dto.PassportId);
+                    _logger.LogError(ex, "登录时获取用户信息异常: PassportId={PassportId}", dto.PassportId);
+                    result.IsSuccess = false;
+                    result.ErrorMessage = "服务端获取用户信息失败，请稍后重试（详见服务端日志）";
+                    return result;
                 }
 
                 result.Data = new LoginResultDto
@@ -150,6 +194,8 @@ namespace Horizon.WebApi.Controllers
                     ExpiresTime = DateTime.Now.AddSeconds(tokenResponse.ExpiresIn),
                     ImAuthToken = imAuthToken,
                     UserId = userId,
+                    PassportId = dto.PassportId,
+                    AccountFlags = accountFlags,
                 };
                 result.IsSuccess = true;
             }
@@ -170,9 +216,16 @@ namespace Horizon.WebApi.Controllers
         {
             ResultVM<LoginResultDto> result = new ResultVM<LoginResultDto>();
 
-            var httpClient = httpClientFactory.CreateClient();
+            var httpClient = httpClientFactory.CreateClient(StartupExtenstion.InternalHttpClientName);
 
             var disco = await discoverCache.GetAsync();
+            var discoError = ResolveDiscoveryError(disco);
+            if (discoError != null)
+            {
+                result.IsSuccess = false;
+                result.ErrorMessage = discoError;
+                return result;
+            }
             var tokenResponse = await httpClient.RequestRefreshTokenAsync(new RefreshTokenRequest
             {
                 Address = disco.TokenEndpoint,
@@ -184,8 +237,10 @@ namespace Horizon.WebApi.Controllers
             //有错误
             if (tokenResponse.IsError)
             {
-                result.ErrorMessage = tokenResponse.ErrorDescription;
-                result.IsSuccess = (tokenResponse.Exception == null && tokenResponse.ErrorType != ResponseErrorType.Exception);
+                // 认证失败一律返回 IsSuccess=false；协议错误（如密码错误）不能标记为成功，
+                // 否则客户端会因 Data 为空而落到「服务端未返回有效登录信息」的兜底文案。
+                result.IsSuccess = false;
+                result.ErrorMessage = ResolveTokenErrorMessage(tokenResponse, "认证失败");
             }
             else
             {
@@ -247,9 +302,16 @@ namespace Horizon.WebApi.Controllers
                 return result;
             }
 
-            var httpClient = httpClientFactory.CreateClient();
+            var httpClient = httpClientFactory.CreateClient(StartupExtenstion.InternalHttpClientName);
 
             var disco = await discoverCache.GetAsync();
+            var discoError = ResolveDiscoveryError(disco);
+            if (discoError != null)
+            {
+                result.IsSuccess = false;
+                result.ErrorMessage = discoError;
+                return result;
+            }
 
             var tokenResponse = await httpClient.RequestPasswordTokenAsync(new PasswordTokenRequest
             {
@@ -274,8 +336,10 @@ namespace Horizon.WebApi.Controllers
             //有错误
             if (tokenResponse.IsError)
             {
-                result.ErrorMessage = tokenResponse.ErrorDescription;
-                result.IsSuccess = (tokenResponse.Exception == null && tokenResponse.ErrorType != ResponseErrorType.Exception);
+                // 认证失败一律返回 IsSuccess=false；协议错误（如密码错误）不能标记为成功，
+                // 否则客户端会因 Data 为空而落到「服务端未返回有效登录信息」的兜底文案。
+                result.IsSuccess = false;
+                result.ErrorMessage = ResolveTokenErrorMessage(tokenResponse, "认证失败");
             }
             else
             {
@@ -463,6 +527,61 @@ namespace Horizon.WebApi.Controllers
                 _logger.LogError(ex, "获取共享IM鉴权令牌失败: PassportId={PassportId}", passportId);
                 return string.Empty;
             }
+        }
+        private static string ResolveDiscoveryError(DiscoveryDocumentResponse discovery)
+        {
+            if (discovery == null)
+            {
+                return "IdentityServer 发现文档为空";
+            }
+
+            if (discovery.IsError)
+            {
+                var detail = discovery.Error;
+                if (string.IsNullOrWhiteSpace(detail) && discovery.Exception != null)
+                {
+                    detail = discovery.Exception.Message;
+                }
+
+                return $"IdentityServer 发现失败：{(string.IsNullOrWhiteSpace(detail) ? "未知错误" : detail)}";
+            }
+
+            if (string.IsNullOrWhiteSpace(discovery.TokenEndpoint))
+            {
+                return "IdentityServer 发现文档缺少 token_endpoint";
+            }
+
+            return null;
+        }
+
+        private static string ResolveTokenErrorMessage(TokenResponse response, string fallback)
+        {
+            if (response == null)
+            {
+                return fallback;
+            }
+
+            if (!string.IsNullOrWhiteSpace(response.ErrorDescription))
+            {
+                return response.ErrorDescription;
+            }
+
+            if (response.Error == "invalid_grant")
+            {
+                return "用户名或密码错误";
+            }
+
+            if (!string.IsNullOrWhiteSpace(response.Error))
+            {
+                return response.Error;
+            }
+
+            if (response.Exception != null)
+            {
+                return "认证服务暂不可用，请检查 IdentityServer 与 Orleans 是否已启动";
+            }
+
+            return fallback;
         }
     }
 }

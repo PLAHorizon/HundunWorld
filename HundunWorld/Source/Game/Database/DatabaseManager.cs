@@ -1,4 +1,5 @@
 using FlaxEngine;
+using Game.Security;
 using System;
 using System.Threading.Tasks;
 using System.Collections.Generic;
@@ -694,21 +695,44 @@ namespace Game.Database
         /// <returns></returns>
         public static async Task SetPassport(PassportInfo passport)
         {
+            if (passport == null)
+                return;
+
             DeletedAll<PassportInfo>(LiteDatabaseKind.Game);
+
+            // 只在「落盘副本」上加密：不能改调用方手里的对象，
+            // 否则 AuthenticationManager.Instance.Passport.Password 会变成密文，注册等流程会带错值。
+            var persisted = new PassportInfo
+            {
+                PassportId = passport.PassportId,
+                Password = LocalSecretProtector.Protect(passport.Password),
+                UserId = passport.UserId,
+                IsCurrentPassport = passport.IsCurrentPassport,
+                Token = passport.Token,
+                RememberPassword = passport.RememberPassword
+            };
+
             var character = Add(
                 liteDatabaseKind: LiteDatabaseKind.Game,
-                passport);
+                persisted);
 
 
         }
         /// <summary>
         ///获取最近已登录的通行证
+        /// <para>返回的 Password 已解密为明文（内存中使用），磁盘上始终是密文。</para>
         /// </summary>
         /// <returns></returns>
         public static async Task<PassportInfo> GetPassport()
         {
 
-            return await Task.FromResult(FirstOrDefault<PassportInfo>(liteDatabaseKind: LiteDatabaseKind.Game));
+            var passport = await Task.FromResult(FirstOrDefault<PassportInfo>(liteDatabaseKind: LiteDatabaseKind.Game));
+            if (passport != null)
+            {
+                // 自动兼容旧存档：历史值是 Base64（等同明文），解密器会还原并让下次保存升级为密文
+                passport.Password = LocalSecretProtector.Unprotect(passport.Password);
+            }
+            return passport;
         }
         #endregion
     }

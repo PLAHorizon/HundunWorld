@@ -653,6 +653,20 @@ public static class MonsterContentLoader
             return receipt;
         }
 
+        return LoadJson(json, path);
+    }
+
+    /// <summary>
+    /// 从 JSON 文本装入（实时通道用：内容走 Redis 总线，落地过程不经过临时文件）。
+    /// <para>
+    /// 与 <see cref="LoadFile"/> 是同一套判据、同一个 <c>MonsterContent.Install</c>：
+    /// 若这里另写一份装配，"文件导入的包"与"总线推送的包"会在世界里表现不同，
+    /// 而这种差异只会在热更那一刻出现——正是最难复现的那类。
+    /// </para>
+    /// </summary>
+    public static MonsterContentLoadReceipt LoadJson(string json, string source)
+    {
+        var receipt = new MonsterContentLoadReceipt { Path = source ?? string.Empty };
         var snapshot = MonsterContentSnapshot.FromJson(json);
         if (snapshot == null)
         {

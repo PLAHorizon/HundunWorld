@@ -173,20 +173,22 @@ namespace HundunWorld.Game.Inventory
             var itemClass = ReadInt(item, "itemClass", -1);
             var inventoryType = ReadInt(item, "inventoryType", 0);
 
+            var isWuxingFavorToken = templateId >= 910011 && templateId <= 910015;
+
             // 防御：装备类没有部位就**不要覆盖**硬编码目录。导出器已经会挡，
             // 但手工改过的表/旧版本导出的表仍可能带进来——一条坏记录会让那件装备穿不上。
-            if ((itemClass == 0 || itemClass == 1 || itemClass == 2) && inventoryType <= 0)
+            if ((itemClass == 0 || itemClass == 1 || itemClass == 2) && !isWuxingFavorToken && inventoryType <= 0)
                 return null;
             if (itemClass == 8) return null;   // 背包槽位是硬编码的，不接
 
             // 宝石按**号段**识别（库里 item_type 是 3=消耗品，与丹药同类，只看大类会认错）。
             var isGem = templateId >= 60001 && templateId <= 69999;
-            // 910000..919999 是五行灵材/信物：库里 item_type 可能是装备类，但语义是材料。
-            var isWuxingMaterial = templateId >= 910000 && templateId <= 919999;
+            // 910000..919999 是五行灵材/信物；其中 910011..910015 是可直接使用的五行信物。
+            var isWuxingMaterial = templateId >= 910000 && templateId <= 919999 && !isWuxingFavorToken;
             var isAppearance = inventoryType == 16;
             var isBook = itemClass == 6;
-            var isEquip = itemClass == 0 || itemClass == 1 || itemClass == 2;
-            var isConsumable = itemClass == 3 && !isGem;
+            var isEquip = (itemClass == 0 || itemClass == 1 || itemClass == 2) && !isWuxingFavorToken;
+            var isConsumable = (itemClass == 3 && !isGem) || isWuxingFavorToken;
             var isMaterial = (itemClass == 4 && !isAppearance) || isWuxingMaterial;
             var isQuest = itemClass == 5;
             var isRecipe = itemClass == 7;
@@ -214,7 +216,8 @@ namespace HundunWorld.Game.Inventory
                     : ItemKind.Unknown,
                 Quality = Clamp(ReadInt(item, "quality", 0), 0, 6),
                 EquipSlot = ToEquipSlot(inventoryType),
-                TypeName = isWuxingMaterial ? "灵材/信物"
+                TypeName = isWuxingFavorToken ? "五行信物"
+                    : isWuxingMaterial ? "灵材/信物"
                     : TypeNameForItem(isAppearance, isGem, isConsumable, isMaterial, isQuest, isRecipe,
                         inventoryType, itemClass),
                 GemSlots = 0,

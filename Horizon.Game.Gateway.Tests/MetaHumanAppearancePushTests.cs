@@ -150,5 +150,8 @@ public class MetaHumanAppearancePushTests
             Pushes.Add((message, targetCharacterIds.ToList()));
             return Task.CompletedTask;
         }
+
+        public Task<bool> DisconnectCharacterAsync(ulong characterId, string reason)
+            => Task.FromResult(false);
     }
 }

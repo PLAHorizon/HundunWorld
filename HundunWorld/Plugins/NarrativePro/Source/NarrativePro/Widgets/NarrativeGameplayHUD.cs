@@ -11,6 +11,24 @@ using NarrativePro.UnrealFramework;
 namespace NarrativePro.Widgets
 {
     /// <summary>
+    /// 只画不接鼠标的宿主层容器。
+    /// <para>
+    /// 玩法 HUD 会建几个**铺满全屏、背景全透明**的宿主层（通知 / 重大通知 / 准星 / 交互提示）。
+    /// 这类层如果参与命中测试，就会把它们下面的一切 UI 点击全吃掉——表现是
+    /// "界面明明画得出来，鼠标却点不动任何按钮"（水墨页面踩过：选角页「进入游戏」完全点不动）。
+    /// UE5 里这些层是 <c>ESlateVisibility::SelfHitTestInvisible</c>；Flax 没有对应枚举，
+    /// 这里用 <see cref="Control.ContainsPoint"/> 恒 false 等价实现：自身不进命中链，绘制照常。
+    /// </para>
+    /// </summary>
+    public sealed class NarrativeHitTestInvisibleRoot : ContainerControl
+    {
+        public override bool ContainsPoint(ref Float2 location, bool precise = false)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// 游戏玩法 HUD。移植自 UE5 NarrativeArsenal: <c>Widgets/NarrativeGameplayHUD.h/.cpp</c>
     /// （<c>UNarrativeGameplayHUD : UCommonUserWidget</c> —— 分层 UI 容器、菜单打开与通知显示）。
     /// <para>
@@ -194,17 +212,17 @@ namespace NarrativePro.Widgets
 
             // Flax 的 Control 没有名字：层标识保存在 HUD 自身的记账字段里（对应 UE5 的控件命名，
             // 激活栈的按名查找走 NarrativeActivatableWidgetContainer.Name / FindStackByName）
-            _notificationRoot = new ContainerControl
+            _notificationRoot = new NarrativeHitTestInvisibleRoot
             {
                 AnchorPreset = AnchorPresets.TopLeft,
             };
             _notificationRootName = "NarrativeNotificationLayer";
-            _majorNotificationRoot = new ContainerControl
+            _majorNotificationRoot = new NarrativeHitTestInvisibleRoot
             {
                 AnchorPreset = AnchorPresets.TopLeft,
             };
             _majorNotificationRootName = "NarrativeMajorNotificationLayer";
-            _crosshairRoot = new ContainerControl
+            _crosshairRoot = new NarrativeHitTestInvisibleRoot
             {
                 AnchorPreset = AnchorPresets.TopLeft,
             };
@@ -212,7 +230,7 @@ namespace NarrativePro.Widgets
             // 交互提示：目标名 + 「[交互键] 动词 按住进度」。挂进 HUD 自身的根层，
             // 因此 SetHUDHidden 的记账（ApplyHiddenState）与 UI 栈屏蔽（NarrativeInputRouter
             // .bGameInputBlocked，菜单打开即屏蔽）都会自然作用到它，无需再造一套平行 UI。
-            _interactPromptRoot = new ContainerControl
+            _interactPromptRoot = new NarrativeHitTestInvisibleRoot
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Visible = false,

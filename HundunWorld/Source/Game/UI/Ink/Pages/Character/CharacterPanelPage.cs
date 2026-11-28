@@ -18,7 +18,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
     /// 顶部标题栏 + 左侧 3D 模型展示区（13 个浮动装备槽）+ 右侧可滚动属性面板（8 个卡片）。
     /// 严格遵循水墨主题 Token，禁止硬编码色值。
     /// </summary>
-    public class CharacterPanelPage : ContainerControl, IInkPage, IInkNavigationSource
+    public class CharacterPanelPage : ContainerControl, IInkPage, IInkNavigationSource, IInkEscapeInterceptor
     {
         // ===== 布局常量（对应设计方案像素值，1920x1080 参考） =====
         private const float TopBarHeight = 52f;
@@ -30,6 +30,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private const float CardGap = 12f;
         private const float CardPad = 14f;
         private const float CardPadSm = 12f;
+
+        // 物品详情弹窗（浮层）：宽度固定、高度按内容算；标题栏与关闭钮尺寸也在这里定
+        private const float DetailCardW = 520f;
+        private const float DetailHeaderH = 46f;
+        private const float DetailHeaderPad = 20f;
+        private const float DetailCloseSize = 26f;
 
         public event Action<string> NavigationRequested;
 
@@ -81,8 +87,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private InvCell[] _invCells;
         private CellData[] _invCellData;
 
-        // 背包分页：每页 8×5=40 格，容量由服务端快照决定（基础 108 格，扩展背包会加容量）
-        private const int InvCols = 8;
+        // 背包分页：每页 12×5=60 格，固定 540 格，共 9 页。
+        private const int InvCols = 12;
         private const int InvRows = 5;
         private const int InvPageSize = InvCols * InvRows;
         private int _invPage;
@@ -94,6 +100,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private InvFilterChip[] _invFilterChips;
         private ContainerControl _invCapFill;
         private Label _invCountLabel;
+        private Label[] _currencyValueLabels;
         // 物品详情
         private DetailIconBox _invDetailIcon;
         private Label _invDetailName;
@@ -115,6 +122,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private Label _invStatusLabel;
         private ContainerControl _invGemTitle;
         private ContainerControl _invGemRowHost;
+
+        // 物品详情弹窗的版式骨架：整列（detail 容器）+ 分区标题/区块 + 底部操作行。
+        // 这些引用只在 LayoutItemDetailBody 里用——宝石槽有/无会让整列高度变一次，
+        // 固定坐标排不出"没有宝石槽就把空档收掉"的效果（原先卡片固定 744 高，
+        // 无宝石时套装框与按钮之间空出 ~100px 死区）。
+        private ContainerControl _invDetailBody;
+        private Label _invDetailSubtitle;
+        private ContainerControl _invBaseTitle;
+        private ContainerControl _invDescTitle;
+        private ContainerControl _invSetTitle;
+        private ContainerControl _invSetBox;
+        private ContainerControl _invActionsHairline;
+        /// <summary>图标/名称/标签/元信息/耐久条这一段的结束 y（与物品无关，构造期算一次）。</summary>
+        private float _invBodyTopY;
 
         // 宝石选择窗（点宝石槽弹出；列出背包里全部宝石 + 空槽时可选"卸下"）
         private ContainerControl _gemPickerOverlay;
@@ -182,6 +203,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             BuildItemDetailPopup();   // 物品详情弹窗浮层（根节点上层，独立于卡片流）
             if (_slotTooltip != null) AddChild(_slotTooltip);   // Tooltip 挂页面根节点（最上层绘制，不被左右栏裁剪）
             BuildGemPickerPopup();    // 宝石选择窗（最顶层，压在详情弹窗之上）
+            RefreshCurrencyView();
 
             // 权威背包/装备快照驱动 UI：页面由路由器缓存、进程内单实例，构造期订阅一次即可。
             PlayerInventoryService.Instance.Changed += RefreshInventoryView;
@@ -256,6 +278,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 var c = _boundCharacter;
                 if (c == null) return;
 
+                // 等级只在绑定时写过一次；GM 加经验/任务升级后服务端只推画像，
+                // 不在这里刷新，面板标题会一直停在下拉时的旧等级。
+                if (_levelLabel != null)
+                    _levelLabel.Text = "Lv." + c.Level.ToString();
+
                 // 基础属性卡：攻/防=物法合计；五行三项按"金/木/水/火/土"逐行列出（见 ElementRows）；
                 // 命中/闪避至今没有任何数据来源，保持"-"。
                 if (_baseStatValueLabels != null && _baseStatValueLabels.Length == BaseStatDefs.Length)
@@ -273,12 +300,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     // 攻/防用组件的显示口径：画像到了就用服务端那份通用攻防，没到才用本地镜像。
                     // 不要在这里手写 PhysicalAttack + MagicAttack——服务端的 AttackPower 已含加点攻击，
                     // 相加会把同一层算两遍。
-                    SetStat(BaseStat.Attack, FormatStat(c.AttackForDisplay));
-                    SetStat(BaseStat.Defense, FormatStat(c.DefenseForDisplay));
+                    SetStat(BaseStat.Attack, WithWhite(FormatStat(c.AttackForDisplay), c.WhiteAttack));
+                    SetStat(BaseStat.Defense, WithWhite(FormatStat(c.DefenseForDisplay), c.WhiteDefense));
                     SetStat(BaseStat.CritRate, $"{c.CritRatePercent:0.##}%");
                     SetStat(BaseStat.CritDamage, $"+{c.CritDamageBonusPercent:0.##}%");
-                    SetStat(BaseStat.Health, FormatStat(c.MaxHealth));
-                    SetStat(BaseStat.Energy, FormatStat(c.MaxEnergy));
+                    SetStat(BaseStat.Health, WithWhite(FormatStat(c.MaxHealth), c.WhiteMaxHealth));
+                    SetStat(BaseStat.Energy, WithWhite(FormatStat(c.MaxEnergy), c.WhiteMaxEnergy));
                     SetStat(BaseStat.ElementAttack, ElementRows(attackRows));
                     SetStat(BaseStat.ElementDefense, ElementRows(defenseRows));
                     SetStat(BaseStat.Penetration, ElementRows(penetrationRows));
@@ -332,6 +359,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private static string FormatStat(float v)
             => v >= 1000f ? v.ToString("N0") : v.ToString("0.#");
+
+        /// <summary>
+        /// 总值后括号标注白板值（等级成长 + 出生资质，不含加点/装备）：<c>182.5(白68.5)</c>。
+        /// 白板未下发（0）时只显示总值，不摆一个假的 0。
+        /// </summary>
+        private static string WithWhite(string value, float white)
+            => white > 0f ? $"{value}(白{FormatStat(white)})" : value;
 
         /// <summary>
         /// 宠物加成那一栏的文案。四种状态必须长得不一样，否则玩家与运营都分不清"没数据"和"没宠"：
@@ -504,7 +538,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             var c = _boundCharacter;
             if (c == null) { UIHelper.ShowToast("角色数据未就绪", ToastType.Info); return; }
             if (_allocSubmitting) return;
-            if (_allocPending[row] + PendingTotal() > 0 || c.AllocationPointsAvailable > PendingTotal())
+
+            // 约束口径：可用点数 − 本次已预览总数 > 0 才能再加。
+            // 旧条件 `_allocPending[row] + PendingTotal() > 0 || ...` 在第一点之后恒为真，
+            // 能把预览一路加到超过点池；提交后被服务端整单拒绝（表现为"加完点应用无效"）。
+            if (PendingTotal() < c.AllocationPointsAvailable)
                 _allocPending[row]++;
             else
                 UIHelper.ShowToast("没有可用的自由点", ToastType.Warning);
@@ -530,6 +568,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             if (_allocSubmitting) return;
             int pending = PendingTotal();
             if (pending == 0) { UIHelper.ShowToast("没有待确认的加点", ToastType.Info); return; }
+
+            // 防抖兜底：预览期间若有权威画像下行把点池收回（重置/降级），预览量可能超池。
+            // 这里先拦下，免得把注定被服务端拒绝的请求发出去。
+            if (pending > c.AllocationPointsAvailable)
+            {
+                UIHelper.ShowToast(
+                    $"可用点数不足：还差 {pending - c.AllocationPointsAvailable} 点",
+                    ToastType.Warning);
+                return;
+            }
 
             var alloc = c.Allocation;
             var desired = new int[AllocationRowDefs.Length];
@@ -581,7 +629,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             int pending = PendingTotal();
             if (_allocSummaryLabel != null)
                 _allocSummaryLabel.Text = c == null ? "-"
-                    : $"{c.AllocationPointsAvailable - pending} / {c.AllocationPointsTotal}";
+                    : $"{c.AllocationPointsAvailable - pending} / {c.AllocationPointsTotal}（已加点 {c.Allocation.Spent}）";
             if (_allocSpentLabels == null || c == null) return;
 
             var alloc = c.Allocation;
@@ -601,6 +649,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 // Control.Enabled=false 只屏蔽交互、不影响渲染（Flax GUI 语义）
                 _allocConfirmBtn.Enabled = pending > 0 && !_allocSubmitting;
             }
+
+            // 预览点用尽后禁掉全部「＋」，避免继续点击把预览加到超过点池；
+            // 「－」只在该行有本次预览量时可用（撤回已提交加点走「重置」）。
+            bool canAddMore = !_allocSubmitting && pending < c.AllocationPointsAvailable;
+            for (int i = 0; i < _allocPlusButtons.Count; i++)
+                _allocPlusButtons[i].Enabled = canAddMore;
+            for (int i = 0; i < _allocMinusButtons.Count && i < _allocPending.Length; i++)
+                _allocMinusButtons[i].Enabled = !_allocSubmitting && _allocPending[i] > 0;
         }
 
         public void RefreshLayout()
@@ -757,7 +813,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             // 属性合并卡双栏：右栏（属性加点）随卡片宽度贴右缘；两子列与行尾控件在父尺寸已知后显式重排
             if (_attrRightCol != null && _attrRightCol.Parent != null)
             {
-                float rw = _attrRightCol.Parent.Width - 320f - CardPad * 2f;
+                float rw = _attrRightCol.Parent.Width - 365f - CardPad * 2f;
                 if (rw < 470f) rw = 470f;
                 _attrRightCol.Location = new Float2(_attrRightCol.Parent.Width - CardPad - rw, _attrRightCol.Location.Y);
                 _attrRightCol.Size = new Float2(rw, _attrRightCol.Height);
@@ -1282,8 +1338,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         // ===================================================================
 
         /// <summary>
-        /// 按当前页构建 8x5 格子数据。容量取服务端快照（未收到时用 <see cref="PlayerInventoryService.BaseCapacity"/> 108），
-        /// 物品按页切片、不再截断；扩展背包增加的容量同样体现在页数里。
+        /// 按当前页构建 12x5 格子数据。固定使用 <see cref="PlayerInventoryService.BaseCapacity"/> 540 格，
+        /// 物品按页切片、不再截断，共 9 页。
         /// </summary>
         private void InitInvCellData(int page = 0)
         {
@@ -1344,7 +1400,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private bool _invPagingLogged;
 
-        /// <summary>扩展背包槽右侧的容量说明：容量高于基础 108 时显示扩容格数。</summary>
+        /// <summary>扩展背包槽右侧的容量说明：固定 540 格，高于基础容量时才显示扩容格数。</summary>
         private void UpdateBagCapacityLabel(int capacity)
         {
             if (_bagCapLabel == null)
@@ -1397,14 +1453,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             }
         }
 
-        /// <summary>行囊卡片：搜索/分类筛选 + 8x5 物品网格（品质六态）+ 容量页脚 + 货币栏。</summary>
+        /// <summary>行囊卡片：搜索/分类筛选 + 12x5 物品网格（品质六态）+ 容量页脚 + 货币栏。</summary>
         private ContainerControl BuildInventoryCard()
         {
             const float cellSize = 64f;
             const float cellGap = 12f;
             const int cols = InvCols;
             const int rows = InvRows;
-            float gridW = cellSize * cols + cellGap * (cols - 1);   // 596
+            float gridW = cellSize * cols + cellGap * (cols - 1);   // 904
             float gridH = cellSize * rows + cellGap * (rows - 1);   // 368
             const float footerH = 44f;
             const float currencyH = 40f;
@@ -1494,7 +1550,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             bagRow.AddChild(_bagCapLabel);
             UpdateBagCapacityLabel(EffectiveCapacity());
 
-            // 网格容器（596 宽，水平居中）：8x5 格子 + 容量页脚
+            // 网格容器（904 宽，水平居中）：12x5 格子 + 容量页脚
             _invGridBox = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -1564,7 +1620,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             };
             capTrack.AddChild(_invCapFill);
 
-            // 分页控件：‹ 页码 ›（108 格 → 3 页，不再截断物品）
+            // 分页控件：‹ 页码 ›（540 格 → 9 页，不再截断物品）
             var prevPageButton = new InkButton
             {
                 Text = "<",
@@ -1618,6 +1674,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 ("金", "金锭", "—", InkWashTheme.GoldPrimary),
                 ("宝", "元宝", "—", InkWashTheme.GoldBright),
             };
+            _currencyValueLabels = new Label[currDefs.Length];
             float itemW = (gridW - 3f) / 4f;
             float currX = 0f;
             for (int i = 0; i < currDefs.Length; i++)
@@ -1627,8 +1684,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     d.iconColor, 15f, InkWashTheme.FontRole.Body, TextAlignment.Center));
                 currencyRow.AddChild(MakeLabel(d.label, currX + 24f, 0f, 40f, currencyH,
                     InkWashTheme.TextSecondary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Near));
-                currencyRow.AddChild(MakeLabel(d.val, currX + 66f, 0f, itemW - 70f, currencyH,
-                    InkWashTheme.PaperBright, 14f, InkWashTheme.FontRole.Number, TextAlignment.Far));
+                _currencyValueLabels[i] = MakeLabel(d.val, currX + 66f, 0f, itemW - 70f, currencyH,
+                    InkWashTheme.PaperBright, 14f, InkWashTheme.FontRole.Number, TextAlignment.Far);
+                currencyRow.AddChild(_currencyValueLabels[i]);
                 currX += itemW;
                 if (i < currDefs.Length - 1)
                 {
@@ -1644,6 +1702,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             }
 
             return card;
+        }
+
+        private void RefreshCurrencyView()
+        {
+            if (_currencyValueLabels == null || _currencyValueLabels.Length == 0) return;
+
+            var service = PlayerInventoryService.Instance;
+            _currencyValueLabels[0].Text = service.HasServerData
+                ? service.Gold.ToString("N0")
+                : "—";
+            // 钱包目前只登记金币；其余三格保留占位，避免把未实现的货币伪装成零余额。
+            for (int i = 1; i < _currencyValueLabels.Length; i++)
+                _currencyValueLabels[i].Text = "—";
         }
 
         /// <summary>发丝线（BorderFaint）。</summary>
@@ -1690,25 +1761,36 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             return c;
         }
 
-        /// <summary>物品详情卡片（合并自 InventoryPage）：大图标 + 名称标签 + 元信息 + 属性 + 套装 + 宝石槽 + 操作。</summary>
+        /// <summary>
+        /// 物品详情卡片（合并自 InventoryPage）：大图标 + 名称标签 + 元信息 + 属性 + 套装 + 宝石槽 + 操作。
+        /// <para>
+        /// 版式分两段：图标→耐久条这一截与选中的物品无关，构造期排一次定下 <see cref="_invBodyTopY"/>；
+        /// 基础属性/说明/套装/宝石槽/操作行由 <see cref="LayoutItemDetailBody"/> 每次填充时重排。
+        /// 宝石槽只在"装备且有孔"时出现，出现与否直接决定卡片高度——原先卡片固定 744 高，
+        /// 没有宝石槽的物品就会在套装框和按钮之间空出约 100px 的死区。
+        /// </para>
+        /// </summary>
         private ContainerControl BuildItemDetailCard()
         {
             const float detailW = 460f;
             const float pad = 20f;
             float innerW = detailW - pad * 2f;  // 420
             float cx = pad;
-            const float contentH = 744f;
-            float cardH = CardPad + 26f + contentH + CardPad;
-            var card = MakeCard(cardH);
-            AddCardHeader(card, "物品详情", "ITEM DETAIL", CardPad);
+
+            // 高度先给个壳：真实高度由 LayoutItemDetailBody 按内容收回/撑开
+            var card = MakeCard(320f);
+            _itemDetailCard = card;
+            card.Size = new Float2(DetailCardW, card.Height);
+            BuildItemDetailHeader(card);
 
             var detail = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(CardPad, CardPad + 26f),
-                Size = new Float2(detailW, contentH),
+                Location = new Float2(CardPad, DetailHeaderH + CardPad),
+                Size = new Float2(detailW, 320f),
                 BackgroundColor = Color.Transparent,
             };
+            _invDetailBody = detail;
             _centeredControls.Add(detail);
             card.AddChild(detail);
             detail.AddChild(new InvRoundedBox(
@@ -1725,7 +1807,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 Size = new Float2(120f, 120f),
             };
             detail.AddChild(_invDetailIcon);
-            dy += 120f + 2f + 14f;
+            dy += 120f + 2f + 12f;
 
             // 名称 24px 楷书（品质色）
             _invDetailName = MakeLabel("玄铁剑", cx, dy, innerW, 30f,
@@ -1807,9 +1889,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             duraTrack.AddChild(_invDuraFill);
             dy += 4f + 14f;
 
-            // 基础属性 / 说明（动态内容，切换选中物品时由 PopulateInvDetail 重建）
-            detail.AddChild(MakeInvSectionTitle("基础属性", cx, dy, innerW));
-            dy += 20f + 4f + 8f;
+            // 以下分区不在此定 y：交给 LayoutItemDetailBody 按"宝石槽有没有"重排。
+            _invBodyTopY = dy;
+
+            // 基础属性（动态内容，切换选中物品时由 PopulateInvDetail 重建）
+            _invBaseTitle = MakeInvSectionTitle("基础属性", cx, dy, innerW);
+            detail.AddChild(_invBaseTitle);
             _invBaseAttrHost = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -1818,10 +1903,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 BackgroundColor = Color.Transparent,
             };
             detail.AddChild(_invBaseAttrHost);
-            dy += _invBaseAttrHost.Height;
 
-            detail.AddChild(MakeInvSectionTitle("说明", cx, dy, innerW));
-            dy += 20f + 4f + 8f;
+            // 说明
+            _invDescTitle = MakeInvSectionTitle("说明", cx, dy, innerW);
+            detail.AddChild(_invDescTitle);
             _invDescHost = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -1830,11 +1915,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 BackgroundColor = Color.Transparent,
             };
             detail.AddChild(_invDescHost);
-            dy += 44f + 8f;
 
             // 套装效果
-            detail.AddChild(MakeInvSectionTitle("套装效果", cx, dy, innerW));
-            dy += 20f + 4f + 8f;
+            _invSetTitle = MakeInvSectionTitle("套装效果", cx, dy, innerW);
+            detail.AddChild(_invSetTitle);
             var setBox = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -1842,6 +1926,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 Size = new Float2(innerW, 60f),
                 BackgroundColor = Color.Transparent,
             };
+            _invSetBox = setBox;
             detail.AddChild(setBox);
             setBox.AddChild(new InvRoundedBox(
                 WithAlpha(InkWashTheme.GoldPrimary, 0.06f),
@@ -1855,12 +1940,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             _invSetDescLabel = MakeLabel("", 12f, 32f, innerW - 24f, 18f,
                 InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near);
             setBox.AddChild(_invSetDescLabel);
-            dy += 60f + 12f;
 
             // 宝石槽（动态：孔数=装备品质规则，内容=服务端权威 ItemInfo.Gems）
             _invGemTitle = MakeInvSectionTitle("宝石槽", cx, dy, innerW);
             detail.AddChild(_invGemTitle);
-            dy += 20f + 4f + 8f;
             _invGemRowHost = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -1869,11 +1952,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 BackgroundColor = Color.Transparent,
             };
             detail.AddChild(_invGemRowHost);
-            dy += 32f + 12f;
 
             // 操作按钮行（使用/装备/丢弃）
-            detail.AddChild(MakeFaintHairline(cx, dy, innerW));
-            dy += 1f + 12f;
+            _invActionsHairline = MakeFaintHairline(cx, dy, innerW);
+            detail.AddChild(_invActionsHairline);
             float btnW = (innerW - 24f) / 3f;
             _invUseBtn = new InkButton
             {
@@ -1918,7 +2000,121 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Center);
             detail.AddChild(_invStatusLabel);
 
+            // 首屏先按"没有宝石槽"排一次；真正的高度在首次 PopulateInvDetail 时按物品再算
+            LayoutItemDetailBody(showGems: false);
             return card;
+        }
+
+        /// <summary>
+        /// 物品详情弹窗的标题栏：中文标题 + 英文小标 + 右上关闭钮 + 一条分隔发丝线。
+        /// <para>
+        /// 关闭钮用自绘的圆形按钮，不用 Ghost 变体的 InkButton——后者会带一圈弱色边框，
+        /// 且右对齐的英文小标会从按钮底下穿过去（截图里的"ITEM DETAIL 后面拖一条横线"）。
+        /// 小标的可用宽度已经扣掉关闭钮占位，两者不再重叠。
+        /// </para>
+        /// </summary>
+        private void BuildItemDetailHeader(ContainerControl card)
+        {
+            float titleY = (DetailHeaderH - 20f) * 0.5f;
+            card.AddChild(MakeLabel("物品详情", DetailHeaderPad, titleY, 180f, 20f,
+                InkWashTheme.GoldPrimary, 15f, InkWashTheme.FontRole.Display, TextAlignment.Near));
+
+            // 英文小标右对齐，右边界停在关闭钮左侧 8px
+            float subW = DetailCardW - DetailHeaderPad * 2f - DetailCloseSize - 8f;
+            _invDetailSubtitle = MakeLabel("ITEM DETAIL", DetailHeaderPad, titleY + 3f, subW, 14f,
+                InkWashTheme.TextTertiary, 10f, InkWashTheme.FontRole.Body, TextAlignment.Far);
+            card.AddChild(_invDetailSubtitle);
+
+            var close = new InvDetailCloseButton
+            {
+                AnchorPreset = AnchorPresets.TopRight,
+                Location = new Float2(-(DetailCloseSize + DetailHeaderPad), (DetailHeaderH - DetailCloseSize) * 0.5f),
+                Size = new Float2(DetailCloseSize, DetailCloseSize),
+            };
+            close.Clicked += HideItemDetailPopup;
+            card.AddChild(close);
+
+            card.AddChild(MakeHairline(DetailHeaderPad, DetailHeaderH, DetailCardW - DetailHeaderPad * 2f));
+        }
+
+        /// <summary>
+        /// 重排详情列并按内容收回卡片高度。
+        /// <para>
+        /// 顺序固定：基础属性 → 说明 → 套装 → 宝石槽（可选）→ 分隔线 → 操作行 → 回执行。
+        /// 宝石槽只在"装备且有孔"时占位，其余物品这一整段 44px 会被省掉，
+        /// 操作行自然上移贴住套装框，不会在中间留一条空带。
+        /// </para>
+        /// </summary>
+        private void LayoutItemDetailBody(bool showGems)
+        {
+            if (_invDetailBody == null || _itemDetailCard == null) return;
+
+            float y = _invBodyTopY;
+
+            PlaceDetailSection(_invBaseTitle, ref y);
+            PlaceDetailBlock(_invBaseAttrHost, 10f, ref y);
+
+            PlaceDetailSection(_invDescTitle, ref y);
+            PlaceDetailBlock(_invDescHost, 10f, ref y);
+
+            PlaceDetailSection(_invSetTitle, ref y);
+            PlaceDetailBlock(_invSetBox, 12f, ref y);
+
+            if (showGems)
+            {
+                PlaceDetailSection(_invGemTitle, ref y);
+                PlaceDetailBlock(_invGemRowHost, 12f, ref y);
+            }
+
+            y += 2f;
+            PlaceDetailBlock(_invActionsHairline, 12f, ref y);
+
+            float rowH = _invUseBtn != null ? _invUseBtn.Height : 44f;
+            if (_invUseBtn != null) _invUseBtn.Location = new Float2(_invUseBtn.Location.X, y);
+            if (_invEquipBtn != null) _invEquipBtn.Location = new Float2(_invEquipBtn.Location.X, y);
+            if (_invDropBtn != null) _invDropBtn.Location = new Float2(_invDropBtn.Location.X, y);
+            y += rowH + 8f;
+
+            if (_invStatusLabel != null)
+            {
+                _invStatusLabel.Location = new Float2(_invStatusLabel.Location.X, y);
+                y += _invStatusLabel.Height;
+            }
+
+            y += 20f;   // 底内边距
+
+            _invDetailBody.Size = new Float2(_invDetailBody.Size.X, y);
+            _itemDetailCard.Size = new Float2(DetailCardW, DetailHeaderH + CardPad + y + CardPad);
+
+            if (_detailOverlay != null && _detailOverlay.Visible)
+                CenterItemDetailPopup();
+        }
+
+        /// <summary>摆一个分区标题（自带 24 高 + 下划发丝线），并把 y 推过标题行。</summary>
+        private static void PlaceDetailSection(ContainerControl section, ref float y)
+        {
+            if (section == null) return;
+            section.Location = new Float2(section.Location.X, y);
+            y += section.Height + 8f;
+        }
+
+        /// <summary>摆一个内容块，并把 y 推过它的高度 + 与下一段的间距。</summary>
+        private static void PlaceDetailBlock(Control block, float gapAfter, ref float y)
+        {
+            if (block == null) return;
+            block.Location = new Float2(block.Location.X, y);
+            y += block.Height + gapAfter;
+        }
+
+        /// <summary>把详情弹窗居中（以页面当前尺寸计算）；卡片高度变化后要重调一次。</summary>
+        private void CenterItemDetailPopup()
+        {
+            if (_itemDetailCard == null) return;
+            float pw = Width > 0f ? Width : 1920f;
+            float ph = Height > 0f ? Height : 1080f;
+            _itemDetailCard.Location = new Float2(
+                (pw - _itemDetailCard.Width) * 0.5f,
+                Mathf.Max((ph - _itemDetailCard.Height) * 0.5f, 12f));
         }
 
         // ===================================================================
@@ -1955,22 +2151,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
             if (_itemDetailCard != null)
             {
-                // 弹窗宽度固定（不再随右栏），位置由 ShowItemDetailPopup 居中计算
-                _itemDetailCard.Size = new Float2(520f, _itemDetailCard.Height);
-
-                // 右上角关闭按钮（TopRight 锚点，与卡片宽度解耦）
-                var closeButton = new InkButton
-                {
-                    Variant = InkButtonVariant.Ghost,
-                    ButtonSize = InkButtonSize.Sm,
-                    Text = "×",
-                    AnchorPreset = AnchorPresets.TopRight,
-                    Location = new Float2(-12f, 10f),
-                    Size = new Float2(30f, 30f),
-                };
-                closeButton.Clicked += HideItemDetailPopup;
-                _itemDetailCard.AddChild(closeButton);
-
+                // 弹窗宽度固定（不随右栏），高度已由 LayoutItemDetailBody 按内容定；这里只补一次居中
+                _itemDetailCard.Size = new Float2(DetailCardW, _itemDetailCard.Height);
+                CenterItemDetailPopup();
                 _detailOverlay.AddChild(_itemDetailCard);
             }
         }
@@ -1980,12 +2163,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         {
             if (_detailOverlay == null || _itemDetailCard == null) return;
             _detailOverlay.Visible = true;
-
-            float pw = Width > 0f ? Width : 1920f;
-            float ph = Height > 0f ? Height : 1080f;
-            _itemDetailCard.Location = new Float2(
-                (pw - _itemDetailCard.Width) * 0.5f,
-                Mathf.Max((ph - _itemDetailCard.Height) * 0.5f, 12f));
+            CenterItemDetailPopup();
         }
 
         /// <summary>隐藏物品详情弹窗。</summary>
@@ -1993,6 +2171,27 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         {
             if (_detailOverlay != null)
                 _detailOverlay.Visible = false;
+        }
+
+        /// <summary>
+        /// 弹窗开着时接管 Esc：只关弹窗，不把整个行囊页退回游戏。
+        /// <para>
+        /// 中央 Esc 链路（MainUIManager.HandleEscapeKey）的第 3 环就是这里——
+        /// 之前没有实现这套接口，弹窗只能点右上角 ×（或点遮罩）关掉，
+        /// 按 Esc 会直接连人带页退回世界，弹窗等于没有键盘出口。
+        /// </para>
+        /// </summary>
+        public bool TryConsumeEscape()
+        {
+            // 宝石选择浮层压在最上面：先关它
+            if (_gemPickerOverlay != null && _gemPickerOverlay.Visible)
+            {
+                CloseGemPicker();
+                return true;
+            }
+            if (_detailOverlay == null || !_detailOverlay.Visible) return false;
+            HideItemDetailPopup();
+            return true;
         }
 
         /// <summary>弹窗遮罩：半透明暗底，点击任意处关闭。</summary>
@@ -2236,6 +2435,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             bool show = data.HasItem && def != null && def.Kind == ItemKind.Equipment && def.GemSlots > 0;
             if (_invGemTitle != null) _invGemTitle.Visible = show;
             _invGemRowHost.Visible = show;
+
+            // 宝石槽占位与否会改变整列高度：重排一次，让操作行贴住上一段（不留空档）。
+            LayoutItemDetailBody(show);
             if (!show) return;
 
             _invGemRowHost.DisposeChildren();
@@ -2436,6 +2638,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         {
             try
             {
+                RefreshCurrencyView();
                 if (_invCells == null || _invCellData == null) return;
 
                 long previousSelectedId = _invSelected >= 0 && _invSelected < _invCellData.Length
@@ -2478,13 +2681,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             }
         }
 
-        /// <summary>基础背包固定 108 格起；服务端下发更大容量（扩展背包/扩容）时按服务端走。</summary>
-        private static int EffectiveCapacity()
-        {
-            var service = PlayerInventoryService.Instance;
-            return Mathf.Max(PlayerInventoryService.BaseCapacity,
-                service.HasServerData ? service.Capacity : 0);
-        }
+        /// <summary>基础背包固定 540 格（12×5×9），页面与容量条使用同一口径。</summary>
+        private static int EffectiveCapacity() => PlayerInventoryService.BaseCapacity;
 
         private void UpdateCapacityFooter()
         {
@@ -2646,24 +2844,26 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(CardPad, secY),
-                Size = new Float2(300f, leftH),
+                Size = new Float2(345f, leftH),
                 BackgroundColor = Color.Transparent,
             };
             card.AddChild(_attrLeftCol);
-            _attrLeftCol.AddChild(MakeInvSectionTitle("基础属性", 0f, 0f, 290f));
+            _attrLeftCol.AddChild(MakeInvSectionTitle("基础属性", 0f, 0f, 335f));
 
             _baseStatValueLabels = new Label[BaseStatDefs.Length];
             for (int i = 0; i < BaseStatDefs.Length; i++)
             {
                 int col = i / baseRows;
                 int row = i % baseRows;
-                float x = col * 150f;
+                float x = col * 175f;
                 float y = 26f + row * leftRowH;
-                _attrLeftCol.AddChild(MakeLabel(BaseStatDefs[i].Name, x, y, 66f, leftRowH,
+                _attrLeftCol.AddChild(MakeLabel(BaseStatDefs[i].Name, x, y, 62f, leftRowH,
                     InkWashTheme.TextSecondary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Near));
-                _baseStatValueLabels[(int)BaseStatDefs[i].Key] = MakeLabel("-", x + 68f, y, 80f, leftRowH,
+                // 值标签要给"总值(白X)"留宽：12px 数字 + 中文括号在 80px 内会被截断，
+                // 收到 10px、106px（一列 175px 仍放得下）。
+                _baseStatValueLabels[(int)BaseStatDefs[i].Key] = MakeLabel("-", x + 64f, y, 106f, leftRowH,
                     BaseStatDefs[i].Gold ? InkWashTheme.GoldBright : InkWashTheme.TextDefault,
-                    12f, InkWashTheme.FontRole.Number, TextAlignment.Near);
+                    10f, InkWashTheme.FontRole.Number, TextAlignment.Near);
                 _attrLeftCol.AddChild(_baseStatValueLabels[(int)BaseStatDefs[i].Key]);
             }
 
@@ -2681,16 +2881,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             _attrRightCol = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(320f, secY),
+                Location = new Float2(365f, secY),
                 Size = new Float2(500f, rightH),
                 BackgroundColor = Color.Transparent,
             };
             card.AddChild(_attrRightCol);
             _attrRightCol.AddChild(MakeInvSectionTitle("属性加点", 0f, 0f, 480f));
 
-            _attrRightCol.AddChild(MakeLabel("自由可用点", 0f, 26f, 80f, 22f,
+            _attrRightCol.AddChild(MakeLabel("可加点数", 0f, 26f, 72f, 22f,
                 InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
-            _allocSummaryLabel = MakeLabel("-", 84f, 26f, 300f, 22f,
+            _allocSummaryLabel = MakeLabel("-", 76f, 26f, 340f, 22f,
                 InkWashTheme.GoldPrimary, 13f, InkWashTheme.FontRole.Number, TextAlignment.Near);
             _attrRightCol.AddChild(_allocSummaryLabel);
             _attrRightCol.AddChild(MakeFaintHairline(0f, 50f, 480f));
@@ -3704,6 +3904,75 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             /// <summary>服务端背包实例 ID（请求携带；快照重拉后用于保持选中）。</summary>
             public long ServerItemId;
             public ItemKind Kind;
+        }
+
+        /// <summary>
+        /// 物品详情弹窗的关闭钮：自绘圆环 + 两道斜线叉。
+        /// <para>
+        /// 不用 Ghost 变体的 <see cref="InkButton"/>：那个变体自带一圈弱色边框，
+        /// 在这个只有 26px 的小方钮上会跟标题栏的英文小标挤成一条"莫名横线"。
+        /// 平时低调（只有弱金环），悬停时整钮微金底 + 金环 + 金色叉，点击关弹窗。
+        /// </para>
+        /// </summary>
+        internal class InvDetailCloseButton : Control
+        {
+            public event Action Clicked;
+
+            private bool _hover;
+
+            public InvDetailCloseButton()
+            {
+                AutoFocus = false;
+            }
+
+            public override void Draw()
+            {
+                base.Draw();
+                if (!Visible) return;
+
+                Color gold = InkWashTheme.GoldPrimary;
+                var rect = new Rectangle(new Float2(0.5f, 0.5f), new Float2(Size.X - 1f, Size.Y - 1f));
+                float radius = rect.Size.Y * 0.5f;
+
+                if (_hover)
+                {
+                    InkRenderHelper.FillRoundedRectangle(rect, radius, WithAlpha(gold, 0.14f));
+                    InkRenderHelper.DrawRoundedRectangle(rect, radius, WithAlpha(gold, 0.55f), 1f);
+                }
+                else
+                {
+                    InkRenderHelper.DrawRoundedRectangle(rect, radius, WithAlpha(gold, 0.18f), 1f);
+                }
+
+                Color stroke = _hover ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary;
+                float inset = 8f;
+                var a = new Float2(inset, inset);
+                var b = new Float2(Size.X - inset, Size.Y - inset);
+                Render2D.DrawLine(a, b, stroke, 1.4f);
+                Render2D.DrawLine(new Float2(b.X, a.Y), new Float2(a.X, b.Y), stroke, 1.4f);
+            }
+
+            public override void OnMouseEnter(Float2 location)
+            {
+                _hover = true;
+                base.OnMouseEnter(location);
+            }
+
+            public override void OnMouseLeave()
+            {
+                _hover = false;
+                base.OnMouseLeave();
+            }
+
+            public override bool OnMouseUp(Float2 location, MouseButton button)
+            {
+                if (button == MouseButton.Left && ContainsPoint(ref location))
+                {
+                    try { Clicked?.Invoke(); } catch { }
+                    return true;
+                }
+                return base.OnMouseUp(location, button);
+            }
         }
 
         /// <summary>自绘圆角背景 + 边框（StretchAll 填充父容器）。</summary>

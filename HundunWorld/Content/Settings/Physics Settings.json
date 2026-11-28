@@ -19,7 +19,7 @@
 	"EnableSubstepping": false,
 	"SubstepDeltaTime": 0.008333334,
 	"MaxSubsteps": 5,
-	"SupportCookingAtRuntime": false,
+	"SupportCookingAtRuntime": true,
 	"LayerMasks": [
 		4294967295,
 		4294967295,

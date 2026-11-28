@@ -37,7 +37,7 @@ public sealed class LootTableGrain : Grain, ILootTableGrain
         return Task.CompletedTask;
     }
 
-    public Task<LootDropResult[]> RollLootAsync(long killerId, float luckBonus = 0f)
+    public Task<LootDropResult[]> RollLootAsync(long killerId, float luck = 0f)
     {
         if (_config == null || _config.Entries.Length == 0)
             return Task.FromResult(Array.Empty<LootDropResult>());
@@ -75,10 +75,14 @@ public sealed class LootTableGrain : Grain, ILootTableGrain
         }
 
         // 常规掉落
+        // 幸运按**加法**进爆率：实际 = 原始 + 幸运 × 0.01%（1 点幸运 = 1 bps）。
+        // 旧实现是 DropRate × (1 + luckBonus)，会随原始爆率放大（1% 的表加 5%、50% 的表加 250%），
+        // 常见物品被刷爆而高品质物品几乎没变化 —— 与"提高高品质物品爆率"的诉求正好相反。
+        var luckBonus = Horizon.Game.Core.Combat.AttributeDerivation.LuckDropBonus(luck);
         var gotRare = false;
         foreach (var entry in _config.Entries)
         {
-            var adjustedRate = Math.Clamp(entry.DropRate * (1f + luckBonus), 0f, 1f);
+            var adjustedRate = Math.Clamp(entry.DropRate + luckBonus, 0f, 1f);
             if (_random.NextSingle() < adjustedRate)
             {
                 results.Add(new LootDropResult

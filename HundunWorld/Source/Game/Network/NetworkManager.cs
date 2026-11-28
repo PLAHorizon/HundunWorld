@@ -202,29 +202,44 @@ namespace HundunWorld.Game.Network
             _messageAdapter = new HorizonMessageAdapter();
 
             // 初始化重连管理器，提供连接函数和断开函数。
-            // 修复（客户端无限发送连接请求）：
-            // 原实现 _connectFunction = ProbeGatewayAsync + ConnectAsync，探查成功后建立完整 TCP 连接，
-            // 但客户端未在游戏内（无角色登录），不会发送任何游戏数据，
-            // 服务端首包超时（5s）关闭连接 → OnClientDisconnected → HandleDisconnect → 重新探查 → 无限循环。
-            // 修复：_connectFunction 仅做 RST 探查（不建立持久连接），探查成功即表示"网关可达"，
-            // ReconnectionManager 收到 true 后停止循环。真正的持久连接仅在用户主动进入游戏时
-            // 通过 ConnectOnDemandAsync 建立。
+            // 修复（服务端离线后停留在原场景 + 假重连）：
+            // 原实现无论是否在游戏中，都只做"网关可达性探查"且探查已禁用为恒 true，
+            // 于是 ReconnectionManager 每次探查都判定"重连成功"，断线超时永远不触发，
+            // 玩家被永久留在已经失去服务端的游戏场景里。
+            // 现在：已有角色（已进入游戏世界）时必须真正重建 TCP 连接；
+            // 仅在登录/选角界面（CharacterId == 0）保持"仅探查即停止循环"的原有语义，
+            // 避免未进入游戏时无限建连（服务端首包超时会反复关闭连接）。
             _reconnectionManager = new ReconnectionManager(
                 connectFunction: async () =>
                 {
                     if (_currentGateway == null)
                         return false;
 
-                    // 已连接且在线 → 无需探查
+                    // 已连接且在线 → 无需重连
                     if (_connectionStatus == ConnectionStatus.Connected && _client != null && _client.Online)
                     {
                         EnhancedLogging.LogInfo("[ReconnectConnectFunction] 连接已在线，跳过探查");
                         return true;
                     }
 
-                    // 仅做 RST 探查，不建立持久连接。
+                    // 游戏内断线重连：必须真正建立 TCP 连接，否则重连只是"状态上的成功"。
+                    if (CharacterId > 0)
+                    {
+                        // 状态与实际 TCP 不一致时先归位，避免 ConnectAsync 把幽灵连接当成"已有连接"直接复用。
+                        if (_connectionStatus == ConnectionStatus.Connected && (_client == null || !_client.Online))
+                        {
+                            UpdateConnectionStatus(ConnectionStatus.Disconnected);
+                        }
+
+                        EnhancedLogging.LogInfo("[ReconnectConnectFunction] 游戏内重连：开始重建 TCP 连接");
+                        var connected = await ConnectAsync(_currentGateway.IP, _currentGateway.Port);
+                        var reallyOnline = connected && _client != null && _client.Online;
+                        EnhancedLogging.LogInfo($"[ReconnectConnectFunction] 游戏内重连结果: TCP已建立={reallyOnline}");
+                        return reallyOnline;
+                    }
+
+                    // 未进入游戏（登录/选角界面）：仅做可达性判定，不建立持久连接。
                     // 探查成功 = 网关可达，ReconnectionManager 停止循环，等待用户主动进入游戏。
-                    // 探查失败 = 网关不可达，ReconnectionManager 继续退避重试。
                     var reachable = await ProbeGatewayAsync(_currentGateway.IP, _currentGateway.Port);
                     if (reachable)
                     {

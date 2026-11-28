@@ -14,18 +14,18 @@ namespace HundunAgent.Tools
     /// 运行态 UI 输入注入：把鼠标事件直接打进 PIE 里那块屏幕空间画布的控件树。
     /// <para>
     /// 存在的理由：桥接以前只能读（ui_tree）不能点，于是"拖滑杆到底有没有效"这类验证只能靠人。
-    /// 这里走引擎自己的派发路径（CanvasRootControl → 子控件递归 → 未处理的冒泡），
-    /// 与真实鼠标唯一的差别是鼠标捕获不经过 OS：因此 down 之后的 move/up 由本工具按
-    /// "按下时命中的那个控件"补发（<see cref="_pressed"/>），这正是引擎捕获时的路由目标。
+    /// 按下事件交给命中测试找到的最深控件，并记录真正消费事件的控件作为捕获目标；
+    /// move/up 跟随该控件，未消费时才回落到根控件。
     /// </para>
     /// <para>
-    /// 坐标用**画布像素**（与 ui_tree 里的 runtimeTree bounds 同一套，屏幕空间画布等于窗口像素）。
+    /// 坐标用**画布像素**（与 ui_tree 里的 runtimeTree bounds 同一套）；调用控件事件前转换成窗口坐标。
     /// </para>
     /// </summary>
     public static class UiInputTools
     {
         /// <summary>按下时命中的控件（捕获期间 move/up 都发给它）。</summary>
         private static Control _pressed;
+        private static Float2 _windowOrigin;
 
         /// <summary>预览头骨骼的直接写入基线（按骨骼名记第一次读到的矩阵，reset 时还原）。</summary>
         private static readonly Dictionary<string, Matrix> _boneBaseline = new Dictionary<string, Matrix>();
@@ -46,8 +46,8 @@ namespace HundunAgent.Tools
             ToolRegistry.Register(new AgentToolDescriptor
             {
                 Name = "ui_input",
-                Description = "向运行态 UI 注入鼠标：action=down|up|move|click|drag|wheel。click/drag 会自己补 down/up；drag 在 (x,y) 按下、线性移动到 (toX,toY) 再抬起。返回每次按下/拖动命中的控件类型。",
-                InputSchemaJson = "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"toX\":{\"type\":\"number\"},\"toY\":{\"type\":\"number\"},\"steps\":{\"type\":\"integer\",\"description\":\"drag 的中间移动步数，默认 8\"},\"button\":{\"type\":\"string\",\"description\":\"left|right|middle，默认 left\"},\"delta\":{\"type\":\"number\",\"description\":\"wheel 的滚动量，默认 1\"}}}",
+                Description = "向运行态 UI 注入输入：action=down|up|move|click|drag|wheel|key。click/drag 会自己补 down/up；drag 在 (x,y) 按下、线性移动到 (toX,toY) 再抬起。key 接受 Escape/Space/方向键等 KeyboardKeys 名称。返回命中控件与事件是否被消费。",
+                InputSchemaJson = "{\"type\":\"object\",\"properties\":{\"action\":{\"type\":\"string\"},\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"toX\":{\"type\":\"number\"},\"toY\":{\"type\":\"number\"},\"steps\":{\"type\":\"integer\",\"description\":\"drag 的中间移动步数，默认 8\"},\"button\":{\"type\":\"string\",\"description\":\"left|right|middle，默认 left\"},\"delta\":{\"type\":\"number\",\"description\":\"wheel 的滚动量，默认 1\"},\"key\":{\"type\":\"string\",\"description\":\"action=key 时使用，如 Escape/Space/F1\"}}}",
                 Execute = UiInputAsync
             });
 
@@ -624,7 +624,9 @@ namespace HundunAgent.Tools
         {
             return MainThread.InvokeAsync<object>(() =>
             {
-                UICanvas canvas = ResolveCanvas(EditorUtils.GetString(args, "canvas"));
+                UICanvas canvas = ResolveCanvasAtPoint(
+                    new Float2(EditorUtils.GetNum(args, "x", -1f), EditorUtils.GetNum(args, "y", -1f)),
+                    EditorUtils.GetString(args, "canvas"));
                 CanvasRootControl root = canvas.GUI;
                 Float2 point = new Float2(EditorUtils.GetNum(args, "x", -1f), EditorUtils.GetNum(args, "y", -1f));
                 Control hit;
@@ -665,16 +667,27 @@ namespace HundunAgent.Tools
                 int steps = Mathf.Max(1, EditorUtils.GetInt(args, "steps", 8));
                 float delta = EditorUtils.GetNum(args, "delta", 1f);
 
-                UICanvas canvas = ResolveCanvas(EditorUtils.GetString(args, "canvas"));
+                UICanvas canvas = ResolveCanvasAtPoint(new Float2(x, y), EditorUtils.GetString(args, "canvas"));
                 CanvasRootControl root = canvas.GUI;
 
                 string hitType = "-";
+                bool downHandled = false;
+                bool upHandled = false;
+                Float2 downLocal = Float2.Zero;
+                Float2 upLocal = Float2.Zero;
+                bool downInside = false;
+                bool upInside = false;
+                bool hitDownHandled = false;
+                bool rootDownHandled = false;
+                bool hitUpHandled = false;
+                bool rootUpHandled = false;
                 Float2 point = new Float2(x, y);
 
                 switch (action)
                 {
                     case "down":
-                        hitType = Press(root, point, button);
+                        hitType = Press(root, point, button, out downHandled, out downLocal, out downInside,
+                            out hitDownHandled, out rootDownHandled);
                         break;
 
                     case "move":
@@ -682,28 +695,65 @@ namespace HundunAgent.Tools
                         break;
 
                     case "up":
-                        Release(point, button);
+                        hitType = Release(root, point, button, out upHandled, out upLocal, out upInside,
+                            out hitUpHandled, out rootUpHandled);
                         break;
 
                     case "wheel":
-                        root.OnMouseWheel(point, delta);
+                    {
+                        Control hit;
+                        root.RayCast(ref point, out hit);
+                        Float2 local = hit == null ? Float2.Zero : hit.PointFromWindow(root.PointToWindow(point));
+                        upHandled = hit != null && hit.OnMouseWheel(local, delta);
+                        if (!upHandled)
+                            upHandled = root.OnMouseWheel(point, delta);
+                        hitType = (upHandled ? hit ?? root : hit)?.GetType().Name ?? "<none>";
+                        if (upHandled)
+                        {
+                            downLocal = local;
+                            downInside = hit == null || hit.ContainsPoint(ref local);
+                        }
                         break;
+                    }
+
+                    case "key":
+                    {
+                        string keyName = EditorUtils.GetString(args, "key", "");
+                        if (string.IsNullOrWhiteSpace(keyName))
+                            throw new ArgumentException("action=key 需要 key");
+                        if (keyName.Equals("Esc", StringComparison.OrdinalIgnoreCase))
+                            keyName = "Escape";
+                        else if (keyName.Equals("Space", StringComparison.OrdinalIgnoreCase))
+                            keyName = "Spacebar";
+                        if (!Enum.TryParse(keyName, true, out KeyboardKeys key))
+                            throw new ArgumentException("无法识别的 KeyboardKeys: " + keyName);
+                        Control focused = root.FocusedControl ?? root;
+                        downHandled = focused.OnKeyDown(key);
+                        if (!downHandled && focused != root)
+                            downHandled = root.OnKeyDown(key);
+                        hitType = downHandled ? focused.GetType().Name : "<none>";
+                        break;
+                    }
 
                     case "click":
-                        hitType = Press(root, point, button);
-                        Release(point, button);
+                        hitType = Press(root, point, button, out downHandled, out downLocal, out downInside,
+                            out hitDownHandled, out rootDownHandled);
+                        Release(root, point, button, out upHandled, out upLocal, out upInside,
+                            out hitUpHandled, out rootUpHandled);
                         break;
 
                     case "drag":
                     default:
-                        hitType = Press(root, point, button);
+                        hitType = Press(root, point, button, out downHandled, out downLocal, out downInside,
+                            out hitDownHandled, out rootDownHandled);
                         for (int i = 1; i <= steps; i++)
                         {
                             float t = (float)i / steps;
                             MoveTo(new Float2(Mathf.Lerp(x, toX, t), Mathf.Lerp(y, toY, t)));
                         }
 
-                        Release(new Float2(toX, toY), button);
+                        Release(root, new Float2(toX, toY), button, out upHandled, out upLocal, out upInside,
+                            out hitUpHandled, out rootUpHandled);
                         break;
                 }
 
@@ -714,16 +764,22 @@ namespace HundunAgent.Tools
                     from = new { x, y },
                     to = new { x = toX, y = toY },
                     hit = hitType,
+                    downHandled,
+                    upHandled,
+                    downLocal = new { x = downLocal.X, y = downLocal.Y },
+                    upLocal = new { x = upLocal.X, y = upLocal.Y },
+                    downInside,
+                    upInside,
+                    hitDownHandled,
+                    rootDownHandled,
+                    hitUpHandled,
+                    rootUpHandled,
                     pressedLeft = _pressed != null
                 };
             });
         }
 
-        /// <summary>按下：先按引擎同一套命中判定找出真实目标（回报用），再交给根控件按正常路径派发。</summary>
-        /// <summary>
-        /// 向 TextBox 注入文本：OS 键盘（SendKeys）在 PIE 里依赖窗口焦点，实测常丢键；
-        /// 这里直接调用控件的 OnCharInput，与真实输入同一入口，且回执能读到最终 Text 作为判据。
-        /// </summary>
+        /// <summary>向 TextBox 注入文本：直接走 OnCharInput，绕开 PIE 里不稳的 OS 键盘焦点。</summary>
         private static Task<object> UiTextInputAsync(JsonElement args)
         {
             string typeName = EditorUtils.GetString(args, "type", "TextBox");
@@ -765,16 +821,24 @@ namespace HundunAgent.Tools
             });
         }
 
-        private static string Press(CanvasRootControl root, Float2 point, MouseButton button)
+        /// <summary>按下：交给命中测试找到的最深控件，并捕获真正处理事件的控件。</summary>
+        private static string Press(CanvasRootControl root, Float2 point, MouseButton button, out bool handled,
+            out Float2 local, out bool inside, out bool hitHandled, out bool rootHandled)
         {
             Control hit;
             root.RayCast(ref point, out hit);
-            _pressed = hit;
-            root.OnMouseDown(point, button);
+            _windowOrigin = root.PointToWindow(Float2.Zero);
+
+            local = hit == null ? Float2.Zero : hit.PointFromWindow(root.PointToWindow(point));
+            inside = hit != null && hit.ContainsPoint(ref local);
+            hitHandled = hit != null && hit.OnMouseDown(local, button);
+            rootHandled = !hitHandled && root.OnMouseDown(point, button);
+            _pressed = hitHandled ? hit : (rootHandled ? root : null);
+            handled = hitHandled || rootHandled;
             return hit == null ? "<none>" : hit.GetType().Name;
         }
 
-        /// <summary>移动：捕获期间只发给按下时命中的那个控件（等价于引擎的 _trackingControl 路由）。</summary>
+        /// <summary>移动：捕获期间只发给实际处理按下事件的控件。</summary>
         private static void MoveTo(Float2 point)
         {
             if (_pressed == null)
@@ -782,22 +846,103 @@ namespace HundunAgent.Tools
                 return;
             }
 
-            _pressed.OnMouseMove(_pressed.PointFromWindow(point));
+            if (_pressed is CanvasRootControl root)
+            {
+                root.OnMouseMove(point);
+                return;
+            }
+
+            _pressed.OnMouseMove(_pressed.PointFromWindow(_windowOrigin + point));
         }
 
-        private static void Release(Float2 point, MouseButton button)
+        private static string Release(CanvasRootControl root, Float2 point, MouseButton button, out bool handled,
+            out Float2 local, out bool inside, out bool hitHandled, out bool rootHandled)
         {
-            if (_pressed != null)
+            handled = false;
+            local = Float2.Zero;
+            inside = false;
+            hitHandled = false;
+            rootHandled = false;
+            if (_pressed == null)
+                return "<none>";
+
+            Control target = _pressed;
+            _pressed = null;
+            local = target.PointFromWindow(root.PointToWindow(point));
+            inside = target.ContainsPoint(ref local);
+            hitHandled = target.OnMouseUp(local, button);
+            rootHandled = !hitHandled && target != root && root.OnMouseUp(point, button);
+            handled = hitHandled || rootHandled;
+            return target.GetType().Name;
+        }
+
+        private static UICanvas ResolveCanvasAtPoint(Float2 point, string wantedName)
+        {
+            for (int i = 0; i < Level.ScenesCount; i++)
             {
-                _pressed.OnMouseUp(_pressed.PointFromWindow(point), button);
-                _pressed = null;
+                Scene scene = Level.GetScene(i);
+                if (scene == null)
+                {
+                    continue;
+                }
+
+                UICanvas found = FindCanvasAtPoint(scene, point, wantedName);
+                if (found != null)
+                {
+                    _canvas = found;
+                    return found;
+                }
             }
+
+            return ResolveCanvas(wantedName);
+        }
+
+        private static UICanvas FindCanvasAtPoint(Actor actor, Float2 point, string wantedName)
+        {
+            if (actor == null)
+            {
+                return null;
+            }
+
+            UICanvas canvas = actor as UICanvas;
+            if (canvas == null)
+            {
+                canvas = actor.GetScript<UICanvas>();
+            }
+            if (canvas != null && canvas.ReceivesEvents
+                && (string.IsNullOrEmpty(wantedName) || (actor.Name != null && actor.Name.Contains(wantedName))))
+            {
+                Float2 hitPoint = point;
+                Control hit;
+                if (canvas.GUI != null && canvas.GUI.RayCast(ref hitPoint, out hit) && hit != null)
+                {
+                    return canvas;
+                }
+            }
+
+            Actor[] children = actor.Children;
+            if (children == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < children.Length; i++)
+            {
+                UICanvas found = FindCanvasAtPoint(children[i], point, wantedName);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>取一块屏幕空间画布（优先名字匹配）；PIE 里通常只有一块承接事件。</summary>
         private static UICanvas ResolveCanvas(string wantedName)
         {
-            if (_canvas != null && string.IsNullOrEmpty(wantedName))
+            if (_canvas != null && string.IsNullOrEmpty(wantedName)
+                && _canvas.ReceivesEvents && HasVisibleContent(_canvas.GUI))
             {
                 return _canvas;
             }
@@ -828,6 +973,27 @@ namespace HundunAgent.Tools
             throw new InvalidOperationException("场景里没有可接收事件的 UICanvas（是否已进入 PIE？）");
         }
 
+        private static bool HasVisibleContent(Control control)
+        {
+            if (control == null || !control.Visible)
+            {
+                return false;
+            }
+
+            if (control is ContainerControl container)
+            {
+                for (int i = 0; i < container.ChildrenCount; i++)
+                {
+                    if (HasVisibleContent(container.GetChild(i)))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return control.Enabled;
+        }
+
         private static UICanvas FindCanvas(Actor actor, string wantedName, ref UICanvas fallback)
         {
             if (actor == null)
@@ -844,14 +1010,15 @@ namespace HundunAgent.Tools
             }
             if (canvas != null && canvas.ReceivesEvents)
             {
+                bool hasVisibleContent = HasVisibleContent(canvas.GUI);
                 bool nameOk = string.IsNullOrEmpty(wantedName)
                               || (actor.Name != null && actor.Name.Contains(wantedName));
-                if (nameOk)
+                if (nameOk && hasVisibleContent)
                 {
                     return canvas;
                 }
 
-                if (fallback == null)
+                if (fallback == null && hasVisibleContent)
                 {
                     fallback = canvas;
                 }

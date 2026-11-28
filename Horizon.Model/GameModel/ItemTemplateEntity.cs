@@ -41,7 +41,7 @@ namespace Horizon.Model.GameModel
         /// 物品类型
         /// </summary>
         [Column("item_type", TypeName = "int", Order = 4), TableDescription(TypeName = "int", Name = "item_type", Order = "4", Description = "物品类型")]
-        [Comment("物品类型 0-武器 1-防具 2-饰品 3-消耗品 4-材料 5-任务物品 6-秘籍 7-配方 8-宝箱")]
+        [Comment("物品类型 0-武器 1-防具 2-饰品 3-消耗品 4-材料 5-任务物品 6-秘籍 7-配方 8-宝箱 9-风物")]
         public int ItemType { get; set; }
         
         /// <summary>

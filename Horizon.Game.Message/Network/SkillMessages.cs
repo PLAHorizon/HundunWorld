@@ -109,6 +109,36 @@ namespace Horizon.Game.Message.Network
     }
 
     /// <summary>
+    /// 修为研习的经济口径（客户端显示与服务端结算共用同一份）。
+    /// <para>
+    /// 研习一式不消耗秘籍，而是消耗<b>修为</b>：修为由角色当前经验值的 20% 折算而来，
+    /// 每研习一次即扣掉这份修为（等价于扣掉当前经验的两成）。经验在 300 级封顶后不再展示，
+    /// 但仍会继续累积，因此照样能折算成修为继续研习。
+    /// </para>
+    /// </summary>
+    public static class CultivationRules
+    {
+        /// <summary>研习通道（<see cref="LearnSkillRequest.LearnMethod"/> 的取值）。</summary>
+        public const int LearnMethod = 3;
+
+        /// <summary>修为折算比例：当前经验值的百分比。</summary>
+        public const int ConvertPercent = 20;
+
+        /// <summary>
+        /// 秘籍模板 id 段起点：秘籍 id = 本值 + 它所教的技能 id。
+        /// 与服务端 <c>InventoryGrain.BookItemTemplateBase</c>、客户端 <c>ItemCatalog.BookIdBase</c> 同值。
+        /// </summary>
+        public const int SkillBookTemplateBase = 800000;
+
+        /// <summary>当前经验可折算的修为；经验非正时返回 0（没有修为，研习不放行）。</summary>
+        public static long CultivationOf(long experience)
+            => experience <= 0 ? 0 : experience / (100 / ConvertPercent);
+
+        /// <summary>一式对应的秘籍模板 id（800000 + 技能 id）。</summary>
+        public static int BookTemplateIdOf(int skillId) => SkillBookTemplateBase + skillId;
+    }
+
+    /// <summary>
     /// 学习技能请求
     /// </summary>
     [MemoryPackable]
@@ -131,7 +161,7 @@ namespace Horizon.Game.Message.Network
         public int SkillId { get; set; }
 
         /// <summary>
-        /// 学习方式（0=普通学习，1=金币学习，2=道具学习）
+        /// 学习方式（0=普通学习，1=金币学习，2=道具学习，3=修为研习，见 <see cref="CultivationRules.LearnMethod"/>）
         /// </summary>
         [MemoryPackOrder(2)]
         [Id(2)]
@@ -221,6 +251,14 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(9)]
         [Id(9)]
         public List<int> MaterialCounts { get; set; } = new();
+
+        /// <summary>
+        /// 本次研习实际扣掉的修为（0 = 没扣）。由 <c>SkillGrain</c> 在门槛与掷签都通过之后
+        /// 按"当前经验两成"结算，客户端据此更新顶部修为读数。
+        /// </summary>
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public long ConsumedCultivation { get; set; }
 
         [MemoryPackOrder(5)]
         [Id(5)]
@@ -943,6 +981,17 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(18)]
         [Id(18)]
         public string LearnCostJson { get; set; } = "";
+
+        /// <summary>
+        /// 对应秘籍的物品模板 id（= <c>800000 + 技能 id</c>；0 = 这一式没有登记秘籍）。
+        /// <para>
+        /// 客户端据此把"参悟心法"分流成"研读《书名》"：登记过秘籍的式<b>只能</b>从背包读，
+        /// 直接参悟会被服务端拒回。不下发这一格，玩家就只能在被拒之后才知道该去翻包。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(19)]
+        [Id(19)]
+        public int BookItemId { get; set; }
     }
 
     /// <summary>
@@ -1074,6 +1123,121 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(7)]
         [Id(7)]
         public ServiceType ServiceType { get; set; } = ServiceType.Game;
+    }
+
+    #endregion
+
+    #region NPC 训练师（技能学习通道之三）
+
+    /// <summary>
+    /// 训练师货架查询：客户端带着正在交互的 NPC 运行时实体 id 来问"你能教我什么"。
+    /// <para>
+    /// 服务端按与任务交互/商人同一条权威路径解析 NPC（距离、身份、训练服务位），
+    /// 学费与教学材料来自训练师行；客户端不可能自己编一份可学清单。
+    /// </para>
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    [NetworkMessage(263, Enums.ServiceType.Combat)]
+    public partial class NpcTrainerListRequestMessage : MessageUnion, INetworkMessage
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public ulong CharacterId { get; set; }
+
+        /// <summary>正在交互的 NPC 运行时实体 id。</summary>
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public ulong EntityId { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public MessageType Type { get; set; } = MessageType.NpcTrainerList;
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public ServiceType ServiceType { get; set; } = ServiceType.Combat;
+    }
+
+    /// <summary>训练师可教的一式（含服务端装配的学费/材料与已学状态）。</summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class TrainerSkillEntry
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int SkillId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public string SkillName { get; set; } = "";
+
+        /// <summary>学费（金币；0 = 免学费）。</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public long CostGold { get; set; }
+
+        /// <summary>教学材料模板 id（0 = 不需要）。</summary>
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public int CostItemId { get; set; }
+
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public int CostItemCount { get; set; }
+
+        /// <summary>该角色是否已习得（已学的行仍下发，客户端置灰显示）。</summary>
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public bool Learned { get; set; }
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public int Level { get; set; }
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public int MaxLevel { get; set; }
+    }
+
+    /// <summary>训练师货架下行。<c>Success=false</c> 时 <see cref="Message"/> 即拒绝原因。</summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    [NetworkMessage(264, Enums.ServiceType.Combat)]
+    public partial class NpcTrainerListResultMessage : MessageUnion, INetworkMessage
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public ulong CharacterId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public ulong EntityId { get; set; }
+
+        /// <summary>解析出的 NPC 模板 id（失败时为 0）。</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public int NpcTemplateId { get; set; }
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public bool Success { get; set; }
+
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public string Message { get; set; } = "";
+
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public List<TrainerSkillEntry> Skills { get; set; } = new();
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public MessageType Type { get; set; } = MessageType.NpcTrainerListResult;
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public ServiceType ServiceType { get; set; } = ServiceType.Combat;
     }
 
     #endregion

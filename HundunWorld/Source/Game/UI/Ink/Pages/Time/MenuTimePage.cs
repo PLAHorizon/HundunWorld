@@ -17,7 +17,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Timing
 
         private Float2 _screenSize;
 
-        private InkPanel _leftNav;
         private InkPanel _topBar;
         private InkButton _backButton;
         private ContainerControl _playerAvatar;
@@ -89,7 +88,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Timing
             try
             {
                 BuildAtmosphere();
-                BuildLeftNav();
                 BuildTopBar();
                 BuildDialSection();
                 BuildPanelSection();
@@ -112,105 +110,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Timing
         {
             // 全局墨底背景层与暗角晕影由外壳统一提供（本页为沉浸式全屏页），页面不再自绘：
             // 原实现与外壳层叠加会得到双份墨底 + 双层暗角。
-        }
-
-        private void BuildLeftNav()
-        {
-            _leftNav = new InkPanel
-            {
-                Width = 240f,
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseTertiary,
-                Parent = this
-            };
-
-            var navTitle = new InkVerticalTitle
-            {
-                Text = "时辰",
-                FontSize = 22f,
-                Width = 30f,
-                Height = 100f,
-                Location = new Float2(105f, 16f),
-                Parent = _leftNav
-            };
-
-            var divider = new InkDivider
-            {
-                Width = 240f,
-                Height = 1f,
-                Location = new Float2(0f, 128f),
-                Parent = _leftNav
-            };
-
-            string[] navItems = { "角色", "装备", "外观", "备战", "门派", "个人信息", "时间", "任务", "博物志", "武林录", "营生", "组队", "邮箱", "商店", "设置" };
-            int[] disabledIndices = { 7, 8, 9, 10, 11, 12, 13, 14 };
-
-            // 左栏导航即设计链路：角色→装备→外观→备战→门派→个人信息→时间(自身)。
-            // 索引 7+ 为禁用项（disabledIndices），不接线。
-            string[] navTargets =
-            {
-                InkPageDomIds.NavCharacterV2,
-                InkPageDomIds.NavEquipment,
-                InkPageDomIds.NavAppearance,
-                InkPageDomIds.NavBattlePrep,
-                InkPageDomIds.NavSect,
-                InkPageDomIds.NavPersonalInfo,
-                InkPageDomIds.NavTime,
-            };
-
-            float y = 140f;
-            for (int i = 0; i < navItems.Length; i++)
-            {
-                var navItem = new InkButton
-                {
-                    Width = 240f,
-                    Height = 40f,
-                    Text = navItems[i],
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(0f, y),
-                    Parent = _leftNav
-                };
-
-                if (i == 6)
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.BackgroundColor = InkWashTheme.GoldPrimary * 0.1f;
-                    navItem.TextColor = InkWashTheme.GoldBright;
-                }
-                else if (disabledIndices.Contains(i))
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.TextColor = InkWashTheme.TextDisabled;
-                    navItem.Enabled = false;
-                }
-                else
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.TextColor = InkWashTheme.PaperBright;
-                }
-
-                // 左栏项直达对应菜单（禁用项 Enabled=false，点击不触发）。
-                if (i < navTargets.Length)
-                {
-                    int navIndex = i;
-                    navItem.Clicked += () => NavigationRequested?.Invoke(navTargets[navIndex]);
-                }
-
-                y += 40f;
-
-                if (i == 6 || i == 13)
-                {
-                    var div = new InkDivider
-                    {
-                        Width = 240f,
-                        Height = 1f,
-                        Location = new Float2(0f, y),
-                        Parent = _leftNav
-                    };
-                    y += 8f;
-                }
-            }
         }
 
         private void BuildTopBar()
@@ -644,16 +543,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Timing
             float sw = _screenSize.X;
             float sh = _screenSize.Y;
 
-            if (_leftNav != null)
-            {
-                _leftNav.Size = new Float2(240f, sh);
-                _leftNav.Location = new Float2(0f, 0f);
-            }
-
             if (_topBar != null)
             {
-                _topBar.Size = new Float2(sw - 240f, 60f);
-                _topBar.Location = new Float2(240f, 0f);
+                _topBar.Size = new Float2(sw, 60f);
+                _topBar.Location = new Float2(0f, 0f);
             }
 
             if (_backButton != null)
@@ -674,15 +567,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Timing
             if (_questButton != null)
                 _questButton.Location = new Float2(410f, 16f);
             if (_currencyCoinLabel != null)
-                _currencyCoinLabel.Location = new Float2(sw - 240f - 250f, 20f);
+                _currencyCoinLabel.Location = new Float2(sw - 250f, 20f);
             if (_currencyIngotLabel != null)
-                _currencyIngotLabel.Location = new Float2(sw - 240f - 120f, 20f);
+                _currencyIngotLabel.Location = new Float2(sw - 120f, 20f);
 
-            float dialWidth = (sw - 240f) * 0.55f;
+            float dialWidth = sw * 0.55f;
             if (_dialSection != null)
             {
                 _dialSection.Size = new Float2(dialWidth, sh - 92f);
-                _dialSection.Location = new Float2(240f, 60f);
+                _dialSection.Location = new Float2(0f, 60f);
             }
 
             if (_dialTitle != null)
@@ -704,11 +597,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Timing
             if (_legendLabel3 != null)
                 _legendLabel3.Location = new Float2((dialWidth - 200f) * 0.5f + 100f, sh - 92f - 40f);
 
-            float panelWidth = (sw - 240f) * 0.45f;
+            float panelWidth = sw * 0.45f;
             if (_panelSection != null)
             {
                 _panelSection.Size = new Float2(panelWidth, sh - 92f);
-                _panelSection.Location = new Float2(240f + dialWidth, 60f);
+                _panelSection.Location = new Float2(dialWidth, 60f);
             }
 
             float padding = 24f;

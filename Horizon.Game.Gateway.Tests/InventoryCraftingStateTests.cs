@@ -18,7 +18,7 @@ namespace Horizon.Game.Gateway.Tests
             var state = new InventoryState();
             Assert.NotNull(state.Items);
             Assert.Empty(state.Items);
-            Assert.Equal(50, state.Capacity);
+            Assert.Equal(540, state.Capacity);
             Assert.Equal(1, state.NextItemId);
             Assert.NotNull(state.EquippedItems);
             Assert.Empty(state.EquippedItems);

@@ -32,8 +32,11 @@ namespace HundunWorld.Game.Network.MessageHandlers
         // 真实现在网关的 SkillHandler（ServiceType.Combat），与 LearnSkill 同一条通道。
         public override ServiceType ServiceType => ServiceType.Combat;
 
-        /// <summary>本次会话是否已有一次精研在飞；回包到达前不再重复发。</summary>
-        public static bool InFlight { get; private set; }
+        private const float InFlightTimeoutSeconds = 10f;
+        private static float _inFlightUntil;
+
+        /// <summary>本次会话是否已有一次精研在飞；回包超时后允许重新发起。</summary>
+        public static bool InFlight => Time.GameTime < _inFlightUntil;
 
         public SkillUpgradeHandler() : base(MessageType.UpgradeSkill)
         {
@@ -46,16 +49,25 @@ namespace HundunWorld.Game.Network.MessageHandlers
             if (networkManager == null || !networkManager.CanSendMessage())
                 return false;
 
-            InFlight = true;
-            var sent = await networkManager.SendAsync(new UpgradeSkillRequest
+            _inFlightUntil = Time.GameTime + InFlightTimeoutSeconds;
+            bool sent;
+            try
             {
-                CharacterId = characterId,
-                SkillId = skillId,
-                UpgradeMethod = 0,
-                ServiceType = ServiceType.Combat,
-            });
+                sent = await networkManager.SendAsync(new UpgradeSkillRequest
+                {
+                    CharacterId = characterId,
+                    SkillId = skillId,
+                    UpgradeMethod = 0,
+                    ServiceType = ServiceType.Combat,
+                });
+            }
+            catch
+            {
+                _inFlightUntil = 0f;
+                throw;
+            }
             // 没发出去就不会有回包，得自己清掉在飞标记，否则按钮永久锁死。
-            if (!sent) InFlight = false;
+            if (!sent) _inFlightUntil = 0f;
             return sent;
         }
 
@@ -64,7 +76,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
             if (message.Body is not UpgradeSkillResponse response)
                 return Task.CompletedTask;
 
-            InFlight = false;
+            _inFlightUntil = 0f;
 
             var player = HundunWorldGame.Instance;
             if (player == null) return Task.CompletedTask;
@@ -74,8 +86,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
                 // 等级以服务端为准：重拉目录，让树页、技能栏、演化门槛同时看到新的一重。
                 _ = SkillCatalogSyncHandler.RequestAsync(player.PlayerId);
                 var cfg = SkillDatabase.GetSkill(response.UpgradedSkill?.SkillId ?? 0);
-                int level = SkillCatalogService.Instance.LevelOf(cfg?.SkillId ?? 0);
-                Hud.ShowNotification($"《{(cfg != null ? cfg.SkillName : "此式")}》精研至第 {level} 重",
+                Hud.ShowNotification($"《{(cfg != null ? cfg.SkillName : "此式")}》精研成功，正在同步新重数",
                     2.0f, InkWashTheme.JadeBright);
             }
             else

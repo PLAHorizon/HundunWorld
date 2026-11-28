@@ -60,23 +60,53 @@ namespace HundunWorld.Game.UI.StyleSystem
 
         #region 语义状态色（login.html --state-*）
 
-        public static readonly Color StateError = C(0xB8, 0x54, 0x50);   // #B85450
-        public static readonly Color StateSuccess = C(0x5E, 0x8B, 0x5E); // #5E8B5E 状态点/成功
-        public static readonly Color StateWarning = C(0xC4, 0x9B, 0x5E); // #C49B5E
-        public static readonly Color StateInfo = C(0x4A, 0x7C, 0x7E);    // #4A7C7E
+        public static readonly Color StateError = C(0xA3, 0x3B, 0x36);   // #A33B36
+        public static readonly Color StateSuccess = C(0x35, 0x66, 0x3A); // #35663A 状态点/成功
+        public static readonly Color StateWarning = C(0x87, 0x56, 0x1C); // #87561C
+        public static readonly Color StateInfo = C(0x35, 0x6B, 0x6D);    // #356B6D
 
         #endregion
 
-        #region 毛玻璃卡片（login.html .hd-login-card）
+        #region 毛玻璃卡片与表单控件（login.html .hd-login-card / .hd-login-input）
 
-        /// <summary>卡片底：rgba(245,246,244,0.60) — 提高毛玻璃透出度</summary>
-        public static readonly Color CardBg = C(0xF5, 0xF6, 0xF4, 0.60f);
+        /// <summary>卡片底：高纸白占比，确保复杂山水背景上的文字始终清晰。</summary>
+        public static readonly Color CardBg = C(0xF5, 0xF6, 0xF4, 0.88f);
 
-        /// <summary>卡片描边：rgba(255,255,255,0.34) — 细淡描边，避免边框过粗</summary>
-        public static readonly Color CardBorder = C(0xFF, 0xFF, 0xFF, 0.34f);
+        /// <summary>卡片描边：细亮边 + 足够存在感，避免毛玻璃卡片糊进背景。</summary>
+        public static readonly Color CardBorder = C(0xFF, 0xFF, 0xFF, 0.58f);
 
-        /// <summary>卡片投影：rgba(28,33,40,0.20) — 加深以强化悬浮层次</summary>
-        public static readonly Color CardShadow = C(0x1C, 0x21, 0x28, 0.20f);
+        /// <summary>卡片投影：控制泛色，保留悬浮层次又不显脏。</summary>
+        public static readonly Color CardShadow = C(0x1C, 0x21, 0x28, 0.16f);
+
+        /// <summary>输入框常态底色：接近不透明白，避免山水透出干扰文字。</summary>
+        public static readonly Color FieldBg = C(0xFF, 0xFF, 0xFF, 0.94f);
+
+        /// <summary>输入框悬停底色。</summary>
+        public static readonly Color FieldBgHover = C(0xFF, 0xFF, 0xFF, 0.98f);
+
+        /// <summary>输入框聚焦底色。</summary>
+        public static readonly Color FieldBgFocus = C(0xFF, 0xFF, 0xFF, 1f);
+
+        /// <summary>输入框常态描边：任何背景下都能辨认输入区域。</summary>
+        public static readonly Color FieldBorder = C(0x78, 0x93, 0x95, 0.96f);
+
+        /// <summary>输入框悬停描边。</summary>
+        public static readonly Color FieldBorderHover = Primary400;
+
+        /// <summary>输入框聚焦描边。</summary>
+        public static readonly Color FieldBorderFocus = Primary600;
+
+        /// <summary>输入框聚焦外发光。</summary>
+        public static readonly Color FieldFocusGlow = C(0x5F, 0x94, 0x96, 0.22f);
+
+        /// <summary>输入文字选中块。</summary>
+        public static readonly Color FieldSelection = C(0xAD, 0xCC, 0xCC, 0.62f);
+
+        /// <summary>密码显隐按钮悬停底色。</summary>
+        public static readonly Color IconButtonBgHover = C(0xD6, 0xE5, 0xE5, 0.72f);
+
+        /// <summary>密码显隐按钮按下/显示密码态底色。</summary>
+        public static readonly Color IconButtonBgActive = C(0xAD, 0xCC, 0xCC, 0.52f);
 
         /// <summary>品牌区遮罩渐变顶：rgba(245,246,244,0.30)</summary>
         public static readonly Color OverlayTop = C(0xF5, 0xF6, 0xF4, 0.30f);
@@ -113,25 +143,26 @@ namespace HundunWorld.Game.UI.StyleSystem
         #region 字号阶梯（login.html 排版工具类，精确还原，允许登录页专属大字号）
 
         public const float FontDisplay = 48f;   // hd-display 游戏名
-        public const float FontHeadingLg = 28f; // hd-heading-lg 欢迎归来
+        public const float FontHeadingLg = 30f; // 欢迎标题，强化视觉层级
         public const float FontHeadingMd = 20f; // hd-heading-md
         public const float FontBodyLg = 16f;    // hd-body-lg 诗句/输入文字
-        public const float FontBody = 14f;      // hd-body 复选/按钮文字
-        public const float FontBodySm = 12f;    // hd-body-sm 标签/副文案/链接/页脚
+        public const float FontBody = 14f;      // hd-body 复选文字
+        public const float FontButton = 15f;    // 主操作按钮
+        public const float FontBodySm = 13f;    // 标签/副文案/链接/页脚
 
         #endregion
 
         #region 卡片/控件尺寸（login.html 具体像素）
 
-        public const float CardMaxWidth = 400f;     // hd-login-card max-width
-        public const float CardPadX = 36f;          // padding:32px 36px
-        public const float CardPadY = 32f;
-        public const float InputHeight = 48f;       // 底线输入：padding 12 + 行高
-        public const float InputGap = 24f;          // 字段间距 margin-top:24
-        public const float OptionsGap = 24f;        // 复选项间距
+        public const float CardMaxWidth = 420f;     // 略放宽卡片，给描边输入框更舒适的呼吸感
+        public const float CardPadX = 36f;
+        public const float CardPadY = 36f;
+        public const float InputHeight = 48f;
+        public const float InputGap = 18f;
+        public const float OptionsGap = 24f;
         public const float CheckboxSize = 18f;
-        public const float ButtonHeight = 50f;      // padding:14 上 22 行高
-        public const float ButtonMarginTop = 28f;
+        public const float ButtonHeight = 50f;
+        public const float ButtonMarginTop = 26f;
         public const float SealSize = 48f;          // hd-seal 48x48
         public const float InkStrokeWidth = 120f;   // hd-ink-stroke
         public const float InkStrokeHeight = 3f;

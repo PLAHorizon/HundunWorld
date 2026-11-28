@@ -179,15 +179,68 @@ public sealed class DemGrid : IHeightSource, IDisposable
     /// <summary>Catmull-Rom 基函数：和恒为 1，且对线性与三次场都能精确复现。</summary>
     public static double[] CatmullRomWeights(double t)
     {
+        var w = new double[4];
+        CatmullRomWeights(t, w);
+        return w;
+    }
+
+    /// <summary>同上，但不分配（逐顶点热路径用它）。</summary>
+    public static void CatmullRomWeights(double t, Span<double> w)
+    {
         double t2 = t * t;
         double t3 = t2 * t;
-        return new[]
+        w[0] = -0.5 * t3 + t2 - 0.5 * t;
+        w[1] = 1.5 * t3 - 2.5 * t2 + 1.0;
+        w[2] = -1.5 * t3 + 2.0 * t2 + 0.5 * t;
+        w[3] = 0.5 * t3 - 0.5 * t2;
+    }
+
+    /// <summary>
+    /// Catmull-Rom 基函数的一阶导数（对参数 t），参数与顺序同 <see cref="CatmullRomWeights(double, Span{double})"/>。
+    /// <para>四个权重之和恒为 1 ⇒ 四个导数之和恒为 0，所以对常数场求梯度必然得 0，
+    /// 平原上不会因为"基函数不归一"而凭空造出坡度。</para>
+    /// </summary>
+    public static void CatmullRomTangents(double t, Span<double> w)
+    {
+        double t2 = t * t;
+        w[0] = -1.5 * t2 + 2.0 * t - 0.5;
+        w[1] = 4.5 * t2 - 5.0 * t;
+        w[2] = -4.5 * t2 + 4.0 * t + 0.5;
+        w[3] = 1.5 * t2 - t;
+    }
+
+    /// <summary>
+    /// 把 <see cref="SampleBicubicCmAt"/> 用的那 4×4 抽头按<b>同一套取址</b>读出来（行主序 16 项）。
+    /// <para>存在的理由：细节层的"平原闸门"要基场在该点的坡度，而坡度必须是<b>位置连续</b>的量。
+    /// 拿块状统计（5×5 的极差）当闸门会在格边界上跳变，表现为每 4.63 km 一条台阶；
+    /// 双三次的解析梯度既连续又免费（抽头本来就要读）。两条采样路径（缓存快路 / DemGrid 原路）
+    /// 都必须喂同址同序的 16 个数进来，否则坡度会安静地差一点，而那只表现为"某片地形的细节多少不一样"。</para>
+    /// </summary>
+    public bool TryReadBicubicTaps(int level, double latRadians, double lonRadians,
+                                   Span<short> taps, out double fx, out double fy)
+    {
+        fx = fy = 0;
+        if (taps.Length < 16) throw new ArgumentException("抽头缓冲必须至少 16 项", nameof(taps));
+        if (!TryMap(level, latRadians, lonRadians, out var info, out long row0, out long col0, out fx, out fy))
+            return false;
+
+        int top = (int)Math.Clamp(row0 - 1, 0, info.Rows - 1);
+        int bottom = (int)Math.Clamp(row0 + 2, 0, info.Rows - 1);
+        short[] block = ReadStencil(level, top, col0 - 1, bottom - top + 1, 4);
+        for (int iy = 0; iy < 4; iy++)
         {
-            -0.5 * t3 + t2 - 0.5 * t,
-            1.5 * t3 - 2.5 * t2 + 1.0,
-            -1.5 * t3 + 2.0 * t2 + 0.5 * t,
-            0.5 * t3 - 0.5 * t2,
-        };
+            long row = row0 - 1 + iy;
+            if (row < 0) row = 0;
+            if (row >= info.Rows) row = info.Rows - 1;
+            int tapRow = (int)row - top;
+            for (int ix = 0; ix < 4; ix++)
+            {
+                short v = block[tapRow * 4 + ix];
+                if (v == _manifest.Nodata) return false;
+                taps[iy * 4 + ix] = v;
+            }
+        }
+        return true;
     }
 
     /// <summary>
@@ -253,7 +306,7 @@ public sealed class DemGrid : IHeightSource, IDisposable
 
         var data = new short[rows * cols];
         var buffer = new byte[cols * 2];
-        var stream = OpenStream(info);
+        var stream = OpenStream(info);          // OpenStream 自己持锁：并发 Add 会把 _streams 写坏
         lock (_gate)
         {
             for (int r = 0; r < rows; r++)
@@ -339,13 +392,23 @@ public sealed class DemGrid : IHeightSource, IDisposable
         return data;
     }
 
+    /// <summary>
+    /// 打开（或复用）某一级的文件流。<b>自己持 <see cref="_gate"/></b>，所以调用方在锁内、锁外调都一样
+    /// （<c>lock</c> 可重入）。为什么必须自己锁：`_streams` 是普通 Dictionary，而近景 patch 是按 worker
+    /// 并行的、共用同一个 DemGrid。此前 <see cref="ReadStencil"/> 在锁外调这里，并发 Add 把桶链写坏，
+    /// 之后 Dispose 枚举就 NRE —— DemProbe <c>patch</c> 每次必现（客户端 PlanetPatchPump 的 worker 同一条路）。
+    /// 把锁放进函数里，新调用点就不可能再漏。
+    /// </summary>
     private FileStream OpenStream(DemLevel info)
     {
-        if (_streams.TryGetValue(info.Level, out var existing)) return existing;
-        string path = Path.Combine(_manifest.RootDirectory, info.File);
-        var created = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.RandomAccess);
-        _streams[info.Level] = created;
-        return created;
+        lock (_gate)
+        {
+            if (_streams.TryGetValue(info.Level, out var existing)) return existing;
+            string path = Path.Combine(_manifest.RootDirectory, info.File);
+            var created = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.RandomAccess);
+            _streams[info.Level] = created;
+            return created;
+        }
     }
 
     private void EvictIfNeeded()

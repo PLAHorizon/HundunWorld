@@ -15,10 +15,25 @@ namespace Horizon.Orleans.Interface
     {
         /// <summary>
         /// 用户登录认证。
+        /// <para>
+        /// 兼容保留：失败一律返回 null，无法区分「密码错误」与「服务端异常」。
+        /// 需要区分失败原因（尤其要给人看提示）的新代码请用 <see cref="AuthenticateAsync"/>。
+        /// </para>
         /// </summary>
         /// <param name="loginDto">包含登录凭据的数据传输对象。</param>
-        /// <returns>认证成功则返回通行证信息，否则根据具体实现可能抛出异常或返回特定错误代码的对象。</returns>
+        /// <returns>认证成功返回通行证信息，失败返回 null。</returns>
         Task<PassportInfoDto> AuthenticationAsync(LoginDto loginDto);
+
+        /// <summary>
+        /// 用户登录认证（带失败原因）。
+        /// </summary>
+        /// <param name="loginDto">包含登录凭据的数据传输对象。</param>
+        /// <returns>
+        /// 认证结果：成功时 <c>IsSuccess=true</c> 且带通行证信息；失败时带
+        /// <c>ErrorCode</c>（见 Horizon.Share.Commones.AuthenticationErrorCodes）
+        /// 与可直接展示的 <c>ErrorMessage</c>。
+        /// </returns>
+        Task<AuthenticationResultDto> AuthenticateAsync(LoginDto loginDto);
 
         /// <summary>
         /// 微信用户登录认证。
@@ -113,5 +128,12 @@ namespace Horizon.Orleans.Interface
         /// <param name="serverId">服务器ID</param>
         /// <returns>游戏用户ID，失败时返回 0</returns>
         Task<long> BuildGameUserAsync(string passportId, int gameId, int areaId, int serverId);
+
+        /// <summary>
+        /// 按通行证 + 游戏 ID <b>只读</b>查询已存在的游戏用户 ID。
+        /// 不存在或仓储不可用时返回 0；<b>不会创建</b>任何记录。
+        /// 用于网关在进游戏时把令牌中的 PassportId 换算成角色归属校验所需的游戏用户 ID。
+        /// </summary>
+        Task<long> GetGameUserIdAsync(string passportId, int gameId);
     }
 }

@@ -406,6 +406,15 @@ namespace HundunWorld.Game.Combat.Effects
         }
 
         /// <summary>
+        /// 清空所有目标的活跃效果（退出世界/结束会话时调用）。
+        /// 效果按实体 ID 记账，跨会话保留会让旧怪物/旧角色的 DoT/HoT 落到新实体上。
+        /// </summary>
+        public void ClearAll()
+        {
+            _activeEffects.Clear();
+        }
+
+        /// <summary>
         /// 清除目标的所有效果
         /// </summary>
         public void ClearAllEffects(ulong targetId)

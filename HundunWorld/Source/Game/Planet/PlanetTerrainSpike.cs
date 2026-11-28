@@ -906,7 +906,7 @@ namespace HundunWorld.Game.Planet
             float patchSize = terrain.PatchSize;
 
             using var grid = new DemGrid(manifest);
-            var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+            var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
             var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
             var sampler = new HeightSampler(grid, hybrid);
             var planetTerrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, hybrid);

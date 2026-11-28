@@ -64,16 +64,18 @@ public static class Program
             return verb switch
             {
                 "help" or "--help" or "-h" => Run(verb, true,
-                    "宠物物种 CLI：catalog | list | get <id> | validate - | save - | publish <id> | retire <id> | delete <id> | "
+                    "宠物物种 CLI：catalog | assets | list | get <id> | validate - | save - | publish <id> | retire <id> | delete <id> | "
                     + "draft save|list|get|delete | preview-stats --species S --level L [--growth B] [--sweep] | "
                     + "preview-learn --species S --skill K --seed N [--owned id,id] | "
                     + "preview-merge --mode fuse|breed --a <id> --b <id> --seed N | "
                     + "preview-bonus --species S --level L [--possessed] [--ownerAttack N --ownerHp N --ownerDefense N --ownerHit N] | preview-capture --species S --seed N | "
                     + "preview-bond --loyalty L --happiness H --lifespan P | "
                     + "export-content --out <path> | export-visuals --out <path> | instance list [--species S] | "
-                    + "instance add --species S --owner <角色id> [--level L] [--seed N] [--state owned|battling|possessed|following|stable] [--skill 技能id:等级] [--force]", null),
+                    + "instance add --species S --owner <角色id> [--level L] [--seed N] [--state owned|battling|possessed|following|stable] [--skill 技能id:等级] [--force] | "
+                    + "runtime-status", null),
 
                 "catalog" => RunCatalog(),
+                "assets" => RunAssets(),
                 "list" => RunList(),
                 "get" => RunGet(rest),
                 "validate" => RunValidate(rest),
@@ -91,6 +93,7 @@ public static class Program
                 "export-content" => RunExportContent(rest),
                 "export-visuals" => RunExportVisuals(rest),
                 "instance" => RunInstance(rest),
+                "runtime-status" => RunRuntimeStatus(),
                 _ => Run(verb, false, "未知动词：" + verb + "（跑 help 看用法）", null),
             };
         }
@@ -185,6 +188,29 @@ public static class Program
         };
 
         return Run("catalog", true, "号段与内核默认值（不依赖数据库）", data);
+    }
+
+    /// <summary>
+    /// 资源字段候选：库里已经填过的模型键 / 预制体路径 / 基色键 / 待机状态。
+    /// <para>编辑器的这几格改成「下拉选择」，选项来自这里；库为空时如实报错，编辑器退回手填。</para>
+    /// </summary>
+    private static int RunAssets()
+    {
+        if (!TryOpenStore(out var store, out var error)) return Run("assets", false, error, null);
+
+        using (store)
+        {
+            try
+            {
+                var data = store!.AssetCatalog();
+                var total = data.Values.Sum(values => values.Length);
+                return Run("assets", true, $"资源候选 {total} 条（库中已用过的值）", data);
+            }
+            catch (Exception ex)
+            {
+                return Run("assets", false, "读资源候选失败：" + ex.GetBaseException().Message, null);
+            }
+        }
     }
 
     private static Dictionary<string, object?> Segment(string label, PetRarityTier tier, int lo, int hi)
@@ -600,8 +626,14 @@ public static class Program
         using (store)
         {
             var result = store!.SetPublishState(speciesId, publishState);
+            var push = PushRuntime(store, verb);
             return Run(verb, result.Ok, result.Message,
-                new Dictionary<string, object?> { ["writtenRows"] = result.WrittenRows });
+                new Dictionary<string, object?>
+                {
+                    ["writtenRows"] = result.WrittenRows,
+                    ["runtimeRevision"] = push.Revision,
+                    ["runtimeDetail"] = push.Detail,
+                }, push.Warnings);
         }
     }
 
@@ -612,8 +644,13 @@ public static class Program
         using (store)
         {
             var result = store!.Delete(speciesId);
+            var push = PushRuntime(store, "delete");
             return Run("delete", result.Ok, result.Message,
-                new Dictionary<string, object?> { ["writtenRows"] = result.WrittenRows });
+                new Dictionary<string, object?>
+                {
+                    ["writtenRows"] = result.WrittenRows,
+                    ["runtimeRevision"] = push.Revision,
+                }, push.Warnings);
         }
     }
 
@@ -682,9 +719,63 @@ public static class Program
 
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
             File.WriteAllText(path, json, new UTF8Encoding(false));
+
+            // 导出即发布：与 publish 走同一条总线，运行中的 DS 才会跟着变。
+            var push = PushRuntime(store, "export-content");
+
             return Run("export-content", published > 0,
                 published > 0 ? $"导出 {published} 个已发布物种" : "没有任何已发布物种可导出",
-                new Dictionary<string, object?> { ["path"] = path, ["count"] = published });
+                new Dictionary<string, object?>
+                {
+                    ["path"] = path, ["count"] = published, ["runtimeRevision"] = push.Revision,
+                }, push.Warnings);
+        }
+    }
+
+    // ---------------- 实时通道（编辑器发布 → 运行中 DS ≤2 秒装载） ----------------
+
+    /// <summary>当前发布版本与运行中实例的回执（编辑器发布后用它回答"生效了没有"）。</summary>
+    private static int RunRuntimeStatus()
+    {
+        var line = ContentBus.DescribeRuntime(Horizon.Game.Sim.Content.ContentDomains.Pet);
+        return Run("runtime-status", true, line, new Dictionary<string, object?>
+        {
+            ["domain"] = Horizon.Game.Sim.Content.ContentDomains.Pet,
+            ["publishedRevision"] = ContentBus.ReadRevision(Horizon.Game.Sim.Content.ContentDomains.Pet),
+            ["summary"] = line,
+        });
+    }
+
+    /// <summary>把库里已发布的宠物物种整包推到实时通道（与 <c>export-content</c> 同一份产物）。</summary>
+    private static (int Revision, string Detail, List<string> Warnings) PushRuntime(PetStore store, string verb)
+    {
+        var warnings = new List<string>();
+        try
+        {
+            var bundle = store.BuildPublishedBundle(out var published);
+            var json = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["contentRevision"] = bundle.ContentRevision,
+                ["exportedAt"] = DateTimeOffset.UtcNow.ToString("O"),
+                ["speciesCount"] = bundle.Species.Count,
+                ["publishedCount"] = published,
+                ["species"] = bundle.Species.Values.OrderBy(t => t.SpeciesId).ToList(),
+            }, OutputOptions);
+
+            var receipt = ContentBus.Publish(
+                Horizon.Game.Sim.Content.ContentDomains.Pet,
+                json,
+                "Horizon.PetCli",
+                verb,
+                new Dictionary<string, int> { ["species"] = bundle.Species.Count });
+
+            if (!receipt.Ok) warnings.Add(receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Pet));
+            return (receipt.Revision, receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Pet), warnings);
+        }
+        catch (Exception ex)
+        {
+            warnings.Add("实时通道发布异常：" + ex.GetBaseException().Message);
+            return (0, "实时通道发布异常", warnings);
         }
     }
 

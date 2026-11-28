@@ -22,6 +22,13 @@ namespace ManagedHundunWorld.Network.Handlers
 
         /// <summary>尸体拾取回执（CORPSE-LOOT-PATCH）：取到与没取到都走这条，理由在 Status 里。</summary>
         public event Action<CorpseLootTakeResultPacket> CorpseLootResultReceived;
+
+        /// <summary>世界对象状态（宝箱/物品/地面掉落包裹的生成与移除）。</summary>
+        public event Action<WorldObjectStatePacket> WorldObjectStateReceived;
+
+        /// <summary>地面包裹的物品列表（打开成功后由服务端下发）。</summary>
+        public event Action<LootBagContentsPacket> LootBagContentsReceived;
+
         public event Action<WorldChunkDiffPacket> ChunkDiffReceived;
 
         /// <summary>P1.3：服务器拒绝握手（协议版本过低），客户端应触发强制更新流程。</summary>
@@ -35,6 +42,12 @@ namespace ManagedHundunWorld.Network.Handlers
 
         /// <summary>v17：翻越计划裁决结果（受理继续本地预测；拒绝则取消并回正）。</summary>
         public event Action<TraversalResultPacket> TraversalResultReceived;
+
+        /// <summary>
+        /// v20：快速旅行裁决结果。受理时本地预测不用动（权威坐标与之一致）；
+        /// 拒绝时订阅方要按回执里的权威坐标把预测位置回正。
+        /// </summary>
+        public event Action<FastTravelResultPacket> FastTravelResultReceived;
 
         // 修复（静置断线后输入断流 — "无法移动 + 闪跳回原地"根因之一）：
         // 服务端 HandleReconnectAsync 对可恢复决策（ResumeIncremental/ResendFullChunks）返回 HandshakePacket
@@ -126,6 +139,12 @@ namespace ManagedHundunWorld.Network.Handlers
                 case CorpseLootTakeResultPacket lootResult:   // CORPSE-LOOT-PATCH
                     CorpseLootResultReceived?.Invoke(lootResult);
                     break;
+                case WorldObjectStatePacket worldObjectState:
+                    WorldObjectStateReceived?.Invoke(worldObjectState);
+                    break;
+                case LootBagContentsPacket bagContents:
+                    LootBagContentsReceived?.Invoke(bagContents);
+                    break;
                 case WorldChunkDiffPacket chunkDiff:
                     ChunkDiffReceived?.Invoke(chunkDiff);
                     break;
@@ -179,6 +198,10 @@ namespace ManagedHundunWorld.Network.Handlers
                 case TraversalResultPacket traversalResult:
                     // v17：翻越裁决。受理时本地预测已经在跑；拒绝时由订阅方取消并结束动画。
                     TraversalResultReceived?.Invoke(traversalResult);
+                    break;
+                case FastTravelResultPacket fastTravelResult:
+                    // v20：快速旅行裁决。受理时无需动作；拒绝时订阅方按权威坐标回正。
+                    FastTravelResultReceived?.Invoke(fastTravelResult);
                     break;
                 default:
                     // [Phase C2] 记录未知 Kind 包计数

@@ -30,6 +30,8 @@ public sealed class CurrencyState
 
     /// <summary>货币类型 → 累计消耗。</summary>
     [Id(2)] public Dictionary<int, long> TotalSpent { get; set; } = new();
+
+    [Id(3)] public Dictionary<string, WalletMutation> Operations { get; set; } = new();
 }
 
 /// <summary>
@@ -44,7 +46,7 @@ public sealed class CurrencyState
 /// 一次失败请求就产生一次存储写入，会把"没扣"这件事变得不可证明。
 /// </para>
 /// </summary>
-public sealed class CurrencyGrain : Grain, ICurrencyGrain
+public sealed class CurrencyGrain : Grain, ICurrencyOperationGrain
 {
     private readonly ILogger<CurrencyGrain> _logger;
     private readonly IPersistentState<CurrencyState> _state;
@@ -70,6 +72,7 @@ public sealed class CurrencyGrain : Grain, ICurrencyGrain
         _state.State.Balances ??= new Dictionary<int, long>();
         _state.State.TotalEarned ??= new Dictionary<int, long>();
         _state.State.TotalSpent ??= new Dictionary<int, long>();
+        _state.State.Operations ??= new Dictionary<string, WalletMutation>();
         return base.OnActivateAsync(cancellationToken);
     }
 
@@ -82,12 +85,23 @@ public sealed class CurrencyGrain : Grain, ICurrencyGrain
     public Task<WalletMutation> SpendAsync(int currencyType, long amount, string sink)
         => ApplyAsync(currencyType, amount, sink, spend: true);
 
-    public Task<WalletMutation> AddAsync(int currencyType, long amount, string source)
+    public Task<WalletMutation> SpendWithOperationAsync(int currencyType, long amount, string label, string operationId)
+            => ApplyAsync(currencyType, amount, label, spend: true, operationId);
+
+        public Task<WalletMutation> AddWithOperationAsync(int currencyType, long amount, string label, string operationId)
+            => ApplyAsync(currencyType, amount, label, spend: false, operationId);
+
+        public Task<WalletMutation> AddAsync(int currencyType, long amount, string source)
         => ApplyAsync(currencyType, amount, source, spend: false);
 
-    private async Task<WalletMutation> ApplyAsync(int currencyType, long amount, string label, bool spend)
+    private async Task<WalletMutation> ApplyAsync(int currencyType, long amount, string label, bool spend, string? operationId = null)
     {
         label ??= string.Empty;
+        if (!string.IsNullOrEmpty(operationId) && _state.State.Operations.TryGetValue(operationId, out var prior))
+        {
+            prior.Duplicate = true;
+            return prior;
+        }
 
         if (!WalletCurrency.IsRegistered(currencyType))
         {
@@ -126,6 +140,13 @@ public sealed class CurrencyGrain : Grain, ICurrencyGrain
             _state.State.TotalEarned[currencyType] = earned + amount;
         }
 
+        var mutation = new WalletMutation
+        {
+            Ok = true, CurrencyType = currencyType, Amount = amount,
+            BalanceBefore = op.BalanceBefore, BalanceAfter = op.BalanceAfter,
+            Reject = (int)WalletReject.None, Label = label,
+        };
+        if (!string.IsNullOrEmpty(operationId)) _state.State.Operations[operationId] = mutation;
         await _state.WriteStateAsync();
 
         // 逐笔流水：只追加、写失败不反悔已落库的钱包（但必须留日志，否则"少一笔"永远查不出）。
@@ -135,12 +156,7 @@ public sealed class CurrencyGrain : Grain, ICurrencyGrain
         // 但也不能静默——失败要留日志，否则"通胀报表少了一笔"永远查不出来。
         await NotifyEconomyMonitorAsync(currencyType, amount, label, spend);
 
-        return new WalletMutation
-        {
-            Ok = true, CurrencyType = currencyType, Amount = amount,
-            BalanceBefore = op.BalanceBefore, BalanceAfter = op.BalanceAfter,
-            Reject = (int)WalletReject.None, Label = label,
-        };
+        return mutation;
     }
 
     /// <summary>

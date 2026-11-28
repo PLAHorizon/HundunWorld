@@ -114,6 +114,9 @@ namespace Horizon.Entities
         public DbSet<PetInstanceEntity> PetInstances { get; set; }
         public DbSet<PetInstanceEventEntity> PetInstanceEvents { get; set; }
 
+        public DbSet<MountTemplateEntity> MountTemplates { get; set; }
+        public DbSet<MountRosterEntity> MountRosters { get; set; }
+
         // NPC 编辑器（设计文档 §3）。十二张表同样必须在**两个上下文**里都登记，理由与上面八张一致。
         public DbSet<NpcTemplateEntity> NpcTemplates { get; set; }
         public DbSet<NpcSpawnPointEntity> NpcSpawnPoints { get; set; }
@@ -162,6 +165,10 @@ namespace Horizon.Entities
         public DbSet<Horizon.Model.CrossServer.CrossServerPlayer> CrossServerPlayers { get; set; }
         // GM 脚本化世界生成授权（设计时间上下文，供 migrations script 生成建表语句）
         public DbSet<Horizon.Model.GameModel.GmScriptGrantEntity> GmScriptGrants { get; set; }
+        // GM 指令执行审计 / 安全策略违规（永久落库）
+        public DbSet<Horizon.Model.GameModel.GmCommandAuditEntity> GmCommandAudits { get; set; }
+        public DbSet<Horizon.Model.GameModel.GmSecurityViolationEntity> GmSecurityViolations { get; set; }
+        public DbSet<Horizon.Model.GameModel.GmWorldSpawnPointEntity> GmWorldSpawnPoints { get; set; }
 
         // World Sync
         public DbSet<ChunkStateEntity> ChunkStates { get; set; }
@@ -175,6 +182,7 @@ namespace Horizon.Entities
         {
             base.OnModelCreating(modelBuilder);
             GameEntityIndexConfiguration.ConfigureIndexes(modelBuilder);
+            modelBuilder.ApplyConfiguration(new MountRosterEntityConfiguration());
         }
 
 
@@ -267,6 +275,9 @@ namespace Horizon.Entities
         public DbSet<PetInstanceEntity> PetInstances { get; set; }
         public DbSet<PetInstanceEventEntity> PetInstanceEvents { get; set; }
 
+        public DbSet<MountTemplateEntity> MountTemplates { get; set; }
+        public DbSet<MountRosterEntity> MountRosters { get; set; }
+
         // NPC 编辑器（设计文档 §3）。十二张表同样必须在**两个上下文**里都登记，理由与上面八张一致。
         public DbSet<NpcTemplateEntity> NpcTemplates { get; set; }
         public DbSet<NpcSpawnPointEntity> NpcSpawnPoints { get; set; }
@@ -315,6 +326,10 @@ namespace Horizon.Entities
         public DbSet<Horizon.Model.CrossServer.CrossServerPlayer> CrossServerPlayers { get; set; }
         // GM 脚本化世界生成授权（设计方案 §4.4：SQLServer 权威层）
         public DbSet<Horizon.Model.GameModel.GmScriptGrantEntity> GmScriptGrants { get; set; }
+        // GM 指令执行审计 / 安全策略违规（永久落库）
+        public DbSet<Horizon.Model.GameModel.GmCommandAuditEntity> GmCommandAudits { get; set; }
+        public DbSet<Horizon.Model.GameModel.GmSecurityViolationEntity> GmSecurityViolations { get; set; }
+        public DbSet<Horizon.Model.GameModel.GmWorldSpawnPointEntity> GmWorldSpawnPoints { get; set; }
 
         // World Sync
         public DbSet<ChunkStateEntity> ChunkStates { get; set; }
@@ -327,6 +342,7 @@ namespace Horizon.Entities
         {
             base.OnModelCreating(modelBuilder);
             GameEntityIndexConfiguration.ConfigureIndexes(modelBuilder);
+            modelBuilder.ApplyConfiguration(new MountRosterEntityConfiguration());
         }
 
 
@@ -409,6 +425,27 @@ namespace Horizon.Entities
                 // 对齐 DDL: created_at DEFAULT SYSUTCDATETIME()
                 entity.Property(e => e.CreatedAt)
                       .HasDefaultValueSql("SYSUTCDATETIME()");
+            });
+
+            // GM 指令审计（按通行证+时间倒查，供合规核查）
+            modelBuilder.Entity<Horizon.Model.GameModel.GmCommandAuditEntity>(entity =>
+            {
+                entity.HasIndex(e => new { e.PassportId, e.CreateTime }).HasDatabaseName("IX_GmCommandAudit_Passport_Time");
+                entity.HasIndex(e => e.CreateTime).HasDatabaseName("IX_GmCommandAudit_Time");
+                entity.HasIndex(e => e.OperationId).HasDatabaseName("IX_GmCommandAudit_OperationId");
+            });
+
+            // GM 安全违规（熔断判定：按通行证+时间窗口计数）
+            modelBuilder.Entity<Horizon.Model.GameModel.GmSecurityViolationEntity>(entity =>
+            {
+                entity.HasIndex(e => new { e.PassportId, e.CreateTime }).HasDatabaseName("IX_GmViolation_Passport_Time");
+                entity.HasIndex(e => e.CreateTime).HasDatabaseName("IX_GmViolation_Time");
+            });
+            // GM 常驻刷怪点（按分片拉取覆盖层）
+            modelBuilder.Entity<Horizon.Model.GameModel.GmWorldSpawnPointEntity>(entity =>
+            {
+                entity.HasIndex(e => e.ShardId).HasDatabaseName("IX_GmWorldSpawnPoint_ShardId");
+                entity.HasIndex(e => e.SpawnPointId).HasDatabaseName("IX_GmWorldSpawnPoint_SpawnPointId");
             });
         }
     }

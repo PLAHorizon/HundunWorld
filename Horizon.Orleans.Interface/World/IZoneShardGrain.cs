@@ -247,6 +247,21 @@ public interface IZoneShardGrain : IGrainWithIntegerKey
     Task<bool> RequestFastTravelAsync(ulong entityId, float x, float y, float z, float yawRadians);
 
     /// <summary>
+    /// 客户端上报"星球局部原点在 Flax 世界的锚点 + 当前区域号"，供服务端权威地面采样重建
+    /// Flax 世界 ↔ 星球 ECEF 的映射（见 <c>PlanetAnchorGroundSampler</c>）。
+    /// <para>为什么需要：服务端没有 Flax 物理，权威地面只能靠星球高度场；而高度场按 ECEF 取数，
+    /// SimWorld 的坐标却是客户端 Flax 世界厘米。两者只差一个平移（轴序一致），这个平移就是锚点，
+    /// 只有客户端知道（它由场景里地形 Actor 的摆放决定）。落位与换区时各报一次。</para>
+    /// <para>未上报前服务端保持原有 WorldFloorZ 兜底（不判地面），上报后权威地面与客户端射线同公式。</para>
+    /// </summary>
+    /// <param name="entityId">玩家实体 Id</param>
+    /// <param name="regionId">客户端当前星球区域 Id（RegionKey.ToId）</param>
+    /// <param name="anchorX">锚点 Flax X（厘米，左右）</param>
+    /// <param name="anchorY">锚点 Flax Y（厘米，上下）</param>
+    /// <param name="anchorZ">锚点 Flax Z（厘米，前后）</param>
+    Task SetPlanetLocalFrameAsync(ulong entityId, long regionId, float anchorX, float anchorY, float anchorZ);
+
+    /// <summary>
     /// Task C.4：注册场景对象到本分片（初始化时由上层调用，填充内部状态表）。
     /// </summary>
     /// <param name="objectId">场景对象 ID。</param>
@@ -286,6 +301,15 @@ public interface IZoneShardGrain : IGrainWithIntegerKey
     /// <param name="entityId">实体网络 ID。</param>
     /// <returns>true 表示该实体已注册。</returns>
     Task<bool> HasEntityAsync(ulong entityId);
+
+    /// <summary>
+    /// v18：记录玩家当前选中的目标并广播 <c>TargetStatePacket</c>（AOI 内其他玩家可见）。
+    /// <para>targetId=0 表示取消选中；非 0 时校验目标实体存在，不存在则忽略（不改写旧值）。</para>
+    /// </summary>
+    /// <param name="characterId">选中者角色 ID。</param>
+    /// <param name="targetId">目标实体 ID（0 = 取消）。</param>
+    /// <param name="targetKind">目标种类（<c>NetworkEntityType</c> 数值，仅诊断）。</param>
+    Task SetClientTargetAsync(ulong characterId, ulong targetId, byte targetKind);
 }
 
 /// <summary>扇出结果：一个 session 收到哪些 diff（按原 <c>diffs</c> 数组下标表示）。</summary>

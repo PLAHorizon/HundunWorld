@@ -80,9 +80,9 @@
                                Foreground="{DynamicResource GdMutedForegroundBrush}"
                                Margin="0 0 0 28" />
 
-                    <!-- 用户名 -->
+                    <!-- 昵称 -->
                     <StackPanel Spacing="8" Margin="0 0 0 18">
-                        <TextBlock Text="用户名" FontSize="13" FontWeight="Medium"
+                        <TextBlock Text="昵称" FontSize="13" FontWeight="Medium"
                                    Foreground="{DynamicResource GdForegroundBrush}" />
                         <Border Background="{DynamicResource GdMutedBrush}"
                                 CornerRadius="{DynamicResource GdRadiusMd}"
@@ -93,11 +93,15 @@
                                                       Width="18" Height="18" Margin="0 0 10 0"
                                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
                                 <TextBox Grid.Column="1" Text="{Binding Username}"
-                                         Watermark="请输入用户名"
+                                         Watermark="请输入昵称"
                                          Background="Transparent" BorderThickness="0"
                                          Foreground="{DynamicResource GdForegroundBrush}" FontSize="14" />
                             </Grid>
                         </Border>
+                        <!-- 登录账号是服务端分配的通行证号（并非昵称），提前说明避免注册后找不到账号 -->
+                        <TextBlock Text="登录账号为系统分配的通行证号，注册成功后会显示并自动填入登录框。"
+                                   FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
                     </StackPanel>
 
                     <!-- 邮箱 -->

@@ -5,6 +5,9 @@ using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
+using System.Collections.Generic;
+using HundunWorld.Game.Network;
+using Horizon.Game.Message.Network;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Social
 {
@@ -28,6 +31,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private Label _pointsValue;
         private InkButton _filterBtn;
         private InkButton _closeBtn;
+        private Label _syncLabel;
+        private AchievementSummary[] _achievements = Array.Empty<AchievementSummary>();
+        private int _selectedId;
+        private int _selectedGroup;
+        private string _selectedSubGroup = "";
+        private int _dataRevision = -1;
+        private double _nextRequestAt;
 
         private Panel _tree;
         private Label _treeHeadTitle;
@@ -53,12 +63,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private Label _detailStatus;
         private Label _detailDesc;
         private ContainerControl _condSection;
+        private ContainerControl _condItemsHost;
         private Label _condTitle;
         private Label _condCount;
         private ConditionItem[] _condItems;
         private InkBar _condBar;
         private Label _condPct;
         private ContainerControl _rewardSection;
+        private ContainerControl _rewardItemsHost;
         private Label _rewardTitle;
         private Label _rewardTag;
         private RewardItem[] _rewardItems;
@@ -145,10 +157,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             };
             header.AddChild(_subtitleLabel);
 
-            // 成就服务未接入：卡片名称/详情是目录样例，进度一律"尚未解锁"，这里在标题行明示
-            var sampleNote = new Label
+            _syncLabel = new Label
             {
-                Text = "成就服务尚未接入 · 卡片与详情为目录示例",
+                Text = "正在同步成就…",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 TextColor = InkWashTheme.TextTertiary,
                 HorizontalAlignment = TextAlignment.Near,
@@ -158,7 +169,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Size = new Float2(420f, 16f),
                 BackgroundColor = Color.Transparent,
             };
-            header.AddChild(sampleNote);
+            header.AddChild(_syncLabel);
 
             float overallX = 260f;
             _overallLabel = new Label
@@ -330,6 +341,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     Location = new Float2(8f, catY),
                     Size = new Float2(TreeWidth - 16f, 56f),
                     CatName = catNames[i],
+                    Group = i,
                     CatCount = catCounts[i],
                     CatProgress = catProgs[i],
                     IsExpanded = isFirst,
@@ -438,18 +450,26 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             footRight.AddChild(footVal2);
             _treeFoot.AddChild(footRight);
 
-            AddChild(_tree);
+            _tree.AddChild(_treeFoot);
         }
 
-        /// <summary>
-        /// 左侧分类点击：成就目录没有按分类的数据（全部卡片都是"江湖历练 · 战斗"），
-        /// 所以这里只把面包屑切到所选分类，不假装过滤。
-        /// </summary>
         private void OnCategorySelected(string name)
         {
-            if (string.IsNullOrEmpty(name) || _breadcrumb == null) return;
-            _breadcrumb.Text = $"江湖历练  ◆  {name}";
+            if (string.IsNullOrEmpty(name)) return;
+            var separators = new[] { " ◆ " };
+            var parts = name.Split(separators, StringSplitOptions.None);
+            _selectedGroup = Mathf.Clamp(int.Parse(parts[0]), 0, 5);
+            _selectedSubGroup = parts.Length > 1 ? parts[1] : "";
+            if (_selectedId != 0 && !MatchesFilter(FindAchievement(_selectedId)))
+                _selectedId = 0;
+            _breadcrumb.Text = parts.Length > 1
+                ? CategoryNames[_selectedGroup] + "  ◆  " + _selectedSubGroup
+                : CategoryNames[_selectedGroup];
+            RebuildCards();
         }
+
+        private static readonly string[] CategoryNames =
+            { "江湖历练", "武学修为", "装备收集", "生活技艺", "门派贡献", "特殊成就" };
 
         private void BuildGridSection()
         {
@@ -505,53 +525,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 ClipChildren = false,
             };
 
-            _cards = new AchievementCard[12];
-            string[] cardNames = {
-                "初出茅庐", "百战之将", "武林盟主", "嗜血修罗",
-                "剑气长江", "一击必杀", "不动如山", "连斩之鬼",
-                "团战先锋", "龙战于野", "枪出如龙", "战神降临"
-            };
-            string[] cardDescs = {
-                "完成你的第一场战斗", "累计胜利一百场战斗", "击败十大门派掌门，问鼎武林", "单场战斗击杀五十名敌人",
-                "暂无描述", "造成十万点单次伤害", "累计格挡一千次攻击", "暂无描述",
-                "参与五十场帮派战役", "击败五位世界首领", "暂无描述", "暂无描述"
-            };
-            InkWashTheme.InkQuality[] qualities = {
-                InkWashTheme.InkQuality.Common, InkWashTheme.InkQuality.Epic, InkWashTheme.InkQuality.Legendary, InkWashTheme.InkQuality.Rare,
-                InkWashTheme.InkQuality.Common, InkWashTheme.InkQuality.Rare, InkWashTheme.InkQuality.Uncommon, InkWashTheme.InkQuality.Common,
-                InkWashTheme.InkQuality.Uncommon, InkWashTheme.InkQuality.Epic, InkWashTheme.InkQuality.Legendary, InkWashTheme.InkQuality.Legendary,
-            };
-            int[] states = { 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 };
-            float[] progs = { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f };
-            // 没有成就进度数据：不再显示假的解锁日期/百分比
-            string[] progTexts = {
-                "尚未解锁", "尚未解锁", "尚未解锁", "尚未解锁",
-                "尚未解锁", "尚未解锁", "尚未解锁", "尚未解锁",
-                "尚未解锁", "尚未解锁", "尚未解锁", "隐藏成就 · 条件未知"
-            };
-
-            for (int i = 0; i < 12; i++)
-            {
-                int col = i % 4;
-                int row = i / 4;
-                var card = new AchievementCard
-                {
-                    AnchorPreset = AnchorPresets.TopLeft,
-                    Location = new Float2(20f + col * (CardWidth + CardGap), 16f + row * (CardHeight + CardGap)),
-                    Size = new Float2(CardWidth, CardHeight),
-                    CardName = cardNames[i],
-                    CardDesc = cardDescs[i],
-                    CardQuality = qualities[i],
-                    CardState = states[i],
-                    CardProgress = progs[i],
-                    CardProgressText = progTexts[i],
-                    IsHidden = (i == 11),
-                    IsSelected = false,
-                };
-                card.Clicked += OnCardClicked;
-                _cards[i] = card;
-                _gridScroll.AddChild(card);
-            }
+            _cards = Array.Empty<AchievementCard>();
 
             _gridEmptyHint = new Label
             {
@@ -576,47 +550,221 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         /// 按状态筛选卡片：0=全部、1=已解锁、2=进行中、3=未解锁（与卡片 <c>CardState</c> 0/1/2 对应）。
         /// 没有命中时显示一行空态提示，别让网格整片空白。
         /// </summary>
-        private void ApplyStateFilter(int chipIndex)
+        private void ApplyStateFilter(int chipIndex) => RebuildCards();
+
+        private bool MatchesFilter(AchievementSummary achievement)
         {
-            if (_cards == null) return;
-
-            int visible = 0;
-            for (int i = 0; i < _cards.Length; i++)
-            {
-                var card = _cards[i];
-                if (card == null) continue;
-
-                bool show = chipIndex <= 0 || card.CardState == chipIndex - 1;
-                card.Visible = show;
-                if (show) visible++;
-            }
-
-            if (_gridEmptyHint == null) return;
-            _gridEmptyHint.Visible = visible == 0;
+            if (achievement == null || achievement.DisplayGroup != _selectedGroup) return false;
+            if (!string.IsNullOrEmpty(_selectedSubGroup)
+                && achievement.DisplaySubGroup != _selectedSubGroup) return false;
+            if (achievement.IsHidden && !achievement.IsUnlocked) return false;
+            var chip = _filterBar?.SelectedIndex ?? 0;
+            if (chip == 1) return achievement.IsUnlocked;
+            if (chip == 2) return !achievement.IsUnlocked && achievement.CurrentProgress > 0;
+            if (chip == 3) return !achievement.IsUnlocked && achievement.CurrentProgress <= 0;
+            return true;
         }
 
-        /// <summary>
-        /// 卡片点击：把所选成就的名称/状态/描述写进右侧详情，并切换选中态。
-        /// 成就服务尚未接入，进度一律沿用卡片上的「尚未解锁 / 隐藏成就」文案。
-        /// </summary>
-        private void OnCardClicked(string name)
+        private AchievementSummary FindAchievement(int id)
         {
-            if (_cards == null || string.IsNullOrEmpty(name)) return;
+            foreach (var achievement in _achievements)
+                if (achievement.AchievementId == id) return achievement;
+            return null;
+        }
 
-            AchievementCard picked = null;
-            foreach (var card in _cards)
+        private void RebuildCards()
+        {
+            if (_gridScroll == null || _gridEmptyHint == null) return;
+            foreach (var child in _gridScroll.Children)
+                if (child is AchievementCard) child.Dispose();
+            var visible = new List<AchievementCard>();
+            foreach (var achievement in _achievements)
             {
-                if (card == null) continue;
-                bool hit = card.CardName == name;
-                card.IsSelected = hit;
-                if (hit) picked = card;
+                if (!MatchesFilter(achievement)) continue;
+                var progress = achievement.TargetProgress > 0
+                    ? (float)achievement.CurrentProgress / achievement.TargetProgress : 0f;
+                var card = new AchievementCard
+                {
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Location = new Float2(20f + (visible.Count % 4) * (CardWidth + CardGap),
+                        16f + (visible.Count / 4) * (CardHeight + CardGap)),
+                    Size = new Float2(CardWidth, CardHeight),
+                    CardName = achievement.Name,
+                    CardDesc = achievement.IsHidden && !achievement.IsUnlocked
+                        ? "隐藏成就 · 条件未知" : achievement.Description,
+                    CardQuality = (InkWashTheme.InkQuality)Mathf.Clamp(achievement.Quality, 0, 4),
+                    CardState = achievement.IsUnlocked ? 0 : achievement.CurrentProgress > 0 ? 1 : 2,
+                    CardProgress = progress,
+                    CardProgressText = achievement.IsUnlocked
+                        ? (achievement.RewardClaimed ? "奖励已领取" : "已解锁 · 可领奖")
+                        : achievement.CurrentProgress > 0
+                            ? $"{achievement.CurrentProgress} / {achievement.TargetProgress}"
+                            : "尚未解锁",
+                    IsHidden = achievement.IsHidden && !achievement.IsUnlocked,
+                    IsSelected = achievement.AchievementId == _selectedId,
+                    DataTag = achievement.AchievementId,
+                };
+                card.Clicked += OnCardClicked;
+                visible.Add(card);
+                _gridScroll.AddChild(card);
             }
-            if (picked == null) return;
+            _cards = visible.ToArray();
+            _gridEmptyHint.Visible = visible.Count == 0;
+            if (visible.Count == 0 && !AchievementClientService.Instance.HasServerData)
+                _gridEmptyHint.Text = "正在同步成就…";
+            else if (visible.Count == 0)
+                _gridEmptyHint.Text = "暂无符合条件的成就";
+        }
 
-            if (_detailName != null) _detailName.Text = picked.CardName;
-            if (_detailStatus != null) _detailStatus.Text = picked.CardProgressText;
-            if (_detailDesc != null)
-                _detailDesc.Text = string.IsNullOrEmpty(picked.CardDesc) ? "暂无描述" : picked.CardDesc;
+        private void OnCardClicked(int achievementId)
+        {
+            _selectedId = achievementId;
+            foreach (var card in _cards)
+                if (card != null) card.IsSelected = card.DataTag == achievementId;
+            RefreshDetail();
+        }
+
+        private void RefreshDetail()
+        {
+            var achievement = FindAchievement(_selectedId);
+            if (achievement == null)
+            {
+                _detailName.Text = "请选择成就";
+                _detailTier.Text = "江湖百艺录";
+                _detailPoints.Text = "";
+                _detailStatus.Text = "";
+                _detailDesc.Text = "从左侧选择一项成就查看条件与奖励。";
+                _condCount.Text = "";
+                _condBar.Value = 0f;
+                _condPct.Text = "";
+                _condItemsHost.DisposeChildren();
+                _rewardItemsHost.DisposeChildren();
+                _rewardTag.Text = "";
+                _claimButton.Enabled = false;
+                _claimNote.Text = "";
+                return;
+            }
+
+            _detailName.Text = achievement.Name;
+            _detailTier.Text = TierName(achievement.Quality) + "成就";
+            _detailTier.TextColor = InkWashTheme.QualityTextColor((InkWashTheme.InkQuality)Mathf.Clamp(achievement.Quality, 0, 4));
+            _detailPoints.Text = $"成就点 +{achievement.Points}";
+            _detailStatus.Text = achievement.IsUnlocked ? "已解锁" : achievement.CurrentProgress > 0 ? "进行中" : "未解锁";
+            _detailDesc.Text = string.IsNullOrEmpty(achievement.Description) ? "隐藏成就，继续历练江湖。" : achievement.Description;
+            var progress = achievement.TargetProgress > 0 ? (float)achievement.CurrentProgress / achievement.TargetProgress : 0f;
+            _condCount.Text = $"{achievement.CurrentProgress} / {achievement.TargetProgress}";
+            _condBar.Value = progress;
+            _condPct.Text = $"{(int)(progress * 100f)}%";
+            _condItemsHost.DisposeChildren();
+            _condItems = new ConditionItem[1];
+            _condItems[0] = new ConditionItem
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(16f, 0f),
+                Size = new Float2(DetailWidth - 32f, 20f),
+                CondText = achievement.ConditionText,
+                IsDone = achievement.IsUnlocked,
+            };
+            _condItemsHost.AddChild(_condItems[0]);
+
+            _rewardItemsHost.DisposeChildren();
+            var rewards = new List<(string Label, string Value, bool Title)>();
+            if (achievement.Rewards != null)
+            {
+                if (achievement.Rewards.TryGetValue("exp", out var exp) && exp > 0)
+                    rewards.Add(("经验", "+" + exp.ToString("N0"), false));
+                if (achievement.Rewards.TryGetValue("gold", out var gold) && gold > 0)
+                    rewards.Add(("银两", "+" + gold.ToString("N0"), false));
+            }
+            if (rewards.Count == 0) rewards.Add(("奖励", "暂无", false));
+            _rewardItems = new RewardItem[rewards.Count];
+            for (var i = 0; i < rewards.Count; i++)
+            {
+                _rewardItems[i] = new RewardItem
+                {
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Location = new Float2(16f, i * 34f),
+                    Size = new Float2(DetailWidth - 32f, 30f),
+                    RewardLabel = rewards[i].Label,
+                    RewardValue = rewards[i].Value,
+                    IsTitle = rewards[i].Title,
+                };
+                _rewardItemsHost.AddChild(_rewardItems[i]);
+            }
+            _rewardTag.Text = achievement.RewardClaimed ? "已领取" : "未领取";
+            _claimButton.Enabled = achievement.IsUnlocked && !achievement.RewardClaimed;
+            _claimButton.Text = achievement.RewardClaimed ? "奖励已领取" : "领取奖励";
+            _claimNote.Text = achievement.RewardClaimed ? "奖励已发放到角色"
+                : achievement.IsUnlocked ? "奖励由服务端权威发放" : "完成全部条件后可领取";
+        }
+
+        private static string TierName(int quality) => quality switch
+        {
+            1 => "优秀", 2 => "精良", 3 => "史诗", 4 => "传说", _ => "普通",
+        };
+
+        private void RefreshData()
+        {
+            var service = AchievementClientService.Instance;
+            _achievements = service.GetAchievements();
+            _overallCount.Text = $"{service.UnlockedCount} / {_achievements.Length}";
+            var overall = _achievements.Length > 0 ? (float)service.UnlockedCount / _achievements.Length : 0f;
+            _overallPct.Text = $"{(int)(overall * 100f)}%";
+            _overallBar.Value = overall;
+            _pointsValue.Text = service.TotalPoints.ToString("N0");
+            _syncLabel.Text = service.HasServerData
+                ? (string.IsNullOrEmpty(service.LastNotice) ? "已与服务端同步" : service.LastNotice)
+                : "正在同步成就…";
+
+            var totals = new int[6];
+            var unlocked = new int[6];
+            var subTotals = new Dictionary<string, int>();
+            var subUnlocked = new Dictionary<string, int>();
+            foreach (var achievement in _achievements)
+            {
+                if (achievement.DisplayGroup < 0 || achievement.DisplayGroup >= 6) continue;
+                totals[achievement.DisplayGroup]++;
+                if (achievement.IsUnlocked) unlocked[achievement.DisplayGroup]++;
+                var key = achievement.DisplayGroup + ":" + achievement.DisplaySubGroup;
+                subTotals[key] = subTotals.TryGetValue(key, out var total) ? total + 1 : 1;
+                if (achievement.IsUnlocked)
+                    subUnlocked[key] = subUnlocked.TryGetValue(key, out var done) ? done + 1 : 1;
+            }
+            for (var i = 0; i < _catItems.Length; i++)
+            {
+                _catItems[i].CatCount = $"{unlocked[i]}/{totals[i]}";
+                _catItems[i].CatProgress = totals[i] > 0 ? (float)unlocked[i] / totals[i] : 0f;
+            }
+            string SubCount(string name)
+            {
+                var key = "0:" + name;
+                subTotals.TryGetValue(key, out var total);
+                subUnlocked.TryGetValue(key, out var done);
+                return done + "/" + total;
+            }
+            _catItems[0].SetSubCount("战斗", SubCount("战斗"));
+            _catItems[0].SetSubCount("探索", SubCount("探索"));
+            _catItems[0].SetSubCount("社交", SubCount("社交"));
+            if (_selectedId != 0 && FindAchievement(_selectedId) == null) _selectedId = 0;
+            RebuildCards();
+            RefreshDetail();
+        }
+
+        public override void Update(float deltaTime)
+        {
+            base.Update(deltaTime);
+            var service = AchievementClientService.Instance;
+            service.EnsureAttached();
+            if (_dataRevision != service.Revision)
+            {
+                _dataRevision = service.Revision;
+                RefreshData();
+            }
+            if (Time.TimeSinceStartup >= _nextRequestAt)
+            {
+                _nextRequestAt = Time.TimeSinceStartup + 8d;
+                service.RequestList();
+            }
         }
 
         private void BuildDetail()
@@ -769,27 +917,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             };
             _condSection.AddChild(_condCount);
 
-            string[] condTexts = {
-                "击败少林方丈 · 玄慈", "击败武当掌门 · 冲虚", "击败峨眉掌门 · 灭绝",
-                "击败丐帮帮主 · 乔峰", "击败华山掌门 · 岳不群", "击败昆仑掌门 · 何太冲",
-                "击败点苍掌门 · 柳青", "击败崆峒掌门 · 飞龙子", "击败青城掌门 · 余沧海",
-                "击败蜀山掌门 · 剑圣"
-            };
-            _condItems = new ConditionItem[10];
-            for (int i = 0; i < 10; i++)
+            _condItemsHost = new ContainerControl
             {
-                bool done = i < 7;
-                var ci = new ConditionItem
-                {
-                    AnchorPreset = AnchorPresets.TopLeft,
-                    Location = new Float2(16f, 26f + i * 22f),
-                    Size = new Float2(DetailWidth - 32f, 20f),
-                    CondText = condTexts[i],
-                    IsDone = done,
-                };
-                _condItems[i] = ci;
-                _condSection.AddChild(ci);
-            }
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(0f, 26f),
+                Size = new Float2(DetailWidth, 220f),
+                BackgroundColor = Color.Transparent,
+                ClipChildren = false,
+            };
+            _condSection.AddChild(_condItemsHost);
 
             _condBar = new InkBar
             {
@@ -851,24 +987,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             };
             _rewardSection.AddChild(_rewardTag);
 
-            string[] rewardLabels = { "经验", "银两", "称号", "道具" };
-            string[] rewardValues = { "+50,000", "+10,000", "武林至尊", "盟主令 ×1" };
-            _rewardItems = new RewardItem[4];
-            for (int i = 0; i < 4; i++)
+            _rewardItemsHost = new ContainerControl
             {
-                bool isTitle = i == 2;
-                var ri = new RewardItem
-                {
-                    AnchorPreset = AnchorPresets.TopLeft,
-                    Location = new Float2(16f, 26f + i * 34f),
-                    Size = new Float2(DetailWidth - 32f, 30f),
-                    RewardLabel = rewardLabels[i],
-                    RewardValue = rewardValues[i],
-                    IsTitle = isTitle,
-                };
-                _rewardItems[i] = ri;
-                _rewardSection.AddChild(ri);
-            }
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(0f, 26f),
+                Size = new Float2(DetailWidth, 140f),
+                BackgroundColor = Color.Transparent,
+                ClipChildren = false,
+            };
+            _rewardSection.AddChild(_rewardItemsHost);
             _detailScroll.AddChild(_rewardSection);
 
             _detail.AddChild(_detailScroll);
@@ -907,6 +1034,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             };
             _detailFoot.AddChild(_claimNote);
             _detail.AddChild(_detailFoot);
+            RefreshDetail();
 
             AddChild(_detail);
         }
@@ -920,9 +1048,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private void OnClaimClicked(Button source)
         {
             EmitGoldAtButton(source);
-            // 成就奖励没有服务端领取接口：原来只是"重新打开本页"，点了等于没反应
-            HundunWorld.Game.UI.UIHelper.ShowToast("成就奖励领取尚未接入服务端",
-                HundunWorld.Game.UI.ToastType.Info);
+            if (_selectedId <= 0 || !AchievementClientService.Instance.ClaimReward(_selectedId))
+                HundunWorld.Game.UI.UIHelper.ShowToast("暂时无法领取奖励", HundunWorld.Game.UI.ToastType.Info);
         }
 
         private void EmitGoldAtButton(Control button)
@@ -1019,7 +1146,29 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             private Label _countLabel;
             private InkBar _progBar;
             private ContainerControl _subContainer;
+            private readonly Dictionary<string, Label> _subCounts = new Dictionary<string, Label>();
+            private int _group;
             private bool _expanded;
+
+            public int Group
+            {
+                get => _group;
+                set
+                {
+                    _group = value;
+                    foreach (var child in _subContainer.Children)
+                        if (child is ClickableContainer clickable && clickable.DataTag != null)
+                        {
+                            var split = clickable.DataTag.IndexOf(" ◆ ", StringComparison.Ordinal);
+                            if (split >= 0) clickable.DataTag = value + clickable.DataTag.Substring(split);
+                        }
+                }
+            }
+
+            public void SetSubCount(string name, string count)
+            {
+                if (_subCounts.TryGetValue(name, out var label)) label.Text = count;
+            }
 
             public string CatName
             {
@@ -1104,14 +1253,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
             public void AddSubItem(string name, string count)
             {
-                var sub = new ContainerControl
+                var sub = new ClickableContainer
                 {
                     AnchorPreset = AnchorPresets.TopLeft,
                     Location = new Float2(0f, _subContainer.ChildrenCount * 22f),
                     Size = new Float2(200f, 20f),
                     BackgroundColor = Color.Transparent,
                     ClipChildren = false,
+                    DataTag = _group.ToString() + " ◆ " + name,
                 };
+                sub.Clicked += Selected;
                 var dot = new Label
                 {
                     Text = "●",
@@ -1151,14 +1302,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     BackgroundColor = Color.Transparent,
                 };
                 sub.AddChild(countLbl);
+                _subCounts[name] = countLbl;
                 _subContainer.AddChild(sub);
                 _subContainer.Visible = _expanded;
             }
 
             public override bool OnMouseUp(Float2 location, MouseButton button)
             {
-                if (button == MouseButton.Left)
-                    Selected?.Invoke(_nameLabel?.Text ?? "");
+                if (button == MouseButton.Left && location.Y <= 32f)
+                    Selected?.Invoke(_group.ToString());
                 return base.OnMouseUp(location, button);
             }
         }
@@ -1232,8 +1384,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 set { _hidden = value; }
             }
 
-            public event Action<string> Clicked;
-            public string DataTag => _nameLabel?.Text ?? "";
+            public event Action<int> Clicked;
+            public int DataTag { get; set; }
 
             public AchievementCard()
             {

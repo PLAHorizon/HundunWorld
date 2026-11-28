@@ -113,8 +113,24 @@ namespace HundunWorld.Game.Combat
                 }, $"施放 {skillId} → {targetId}");
             }
 
+            var cfg = HundunWorld.Game.Combat.Skills.SkillDatabase.GetSkill(skillId);
+
+            // 朝向必须指向目标：技能栏的按键/点击入口拿不到目标坐标，以前就退回"角色当前朝向"，
+            // 只要怪不在正前方就被 DS 的 120° 正面扇区判 OutOfArc —— 表现正是"放技能什么都不发生"。
+            // 普攻那条一直有 YawTowards；这里补上同一件事。
+            float? yaw = targetYaw;
+            if (yaw == null)
+            {
+                var targetActor = HundunWorld.Game.HundunWorldGame.FindWorldActorByEntityId(targetId);
+                yaw = YawTowards(targetActor?.Position);
+            }
+
             ReportToDsWorld(casterId, targetId, skillId,
-                Horizon.Game.Message.Sync.CombatActionKind.SkillCast, targetYaw);
+                Horizon.Game.Message.Sync.CombatActionKind.SkillCast, yaw,
+                skillRange: cfg?.Range ?? 0f,
+                // 技能伤害倍率随包上报：DS 侧用"角色攻击力 × 0.5 × 本倍率"结算。
+                // 0/缺失 = 1.0；服务端仍会夹在 [0.1,10]，坏包不能借此秒杀。
+                skillMultiplier: cfg != null && cfg.DamageMultiplier > 0f ? cfg.DamageMultiplier : 0f);
         }
 
         /// <summary>
@@ -128,7 +144,8 @@ namespace HundunWorld.Game.Combat
         /// Orleans 侧只受理有 CharacterGrain 的角色。发错边的那一半会被当场判 Invalid。</para>
         /// </summary>
         private static void ReportToDsWorld(ulong attackerId, ulong targetId, int skillId,
-            Horizon.Game.Message.Sync.CombatActionKind kind, float? targetYaw = null)
+            Horizon.Game.Message.Sync.CombatActionKind kind, float? targetYaw = null, float skillRange = 0f,
+            float skillMultiplier = 0f)
         {
             var guardSender = HundunWorldGame.Instance?.GuardSyncSender;
             if (guardSender == null) return;   // 没走 DS 同步通道（离线/本地演练）时这条就是空操作
@@ -138,6 +155,12 @@ namespace HundunWorld.Game.Combat
                 AttackerId = attackerId,
                 TargetId = targetId,
                 SkillId = kind == Horizon.Game.Message.Sync.CombatActionKind.SkillCast ? skillId : 0,
+                // 技能射程随包上报（仅技能动作用；普攻/嘲讽/打断为 0，服务端仍按近战距离）。
+                AttackRange = kind == Horizon.Game.Message.Sync.CombatActionKind.SkillCast ? skillRange : 0f,
+                // 技能倍率（基点）：DS 用"角色攻击力 × 0.5 × 倍率"结算，0 = 未填按 1.0。
+                SkillMultiplierBps = kind == Horizon.Game.Message.Sync.CombatActionKind.SkillCast && skillMultiplier > 0f
+                    ? (int)Math.Round(skillMultiplier * 10000f)
+                    : 0,
                 // 权威节拍由服务端的 tick 决定，这个字段 DS 不参与结算；
                 // 与 InputPacket 不同，战斗动作不需要客户端预测回滚。
                 ClientTick = 0,
@@ -197,6 +220,21 @@ namespace HundunWorld.Game.Combat
                 CharacterId = localCharacterId,
                 CorpseEntityId = corpseEntityId,
                 SlotIndex = slotIndex,
+            };
+            _ = guardSender.SendLocalAsync(packet, localCharacterId);
+        }
+
+        /// <summary>
+        /// 打开地面掉落包裹：请求槽位列表，并由服务端开启"打开后 10 分钟"计时。
+        /// </summary>
+        public static void ReportLootBagOpen(ulong localCharacterId, ulong bagEntityId)
+        {
+            var guardSender = HundunWorldGame.Instance?.GuardSyncSender;
+            if (guardSender == null || localCharacterId == 0UL || bagEntityId == 0UL) return;
+            var packet = new Horizon.Game.Message.Sync.LootBagOpenRequestPacket
+            {
+                CharacterId = localCharacterId,
+                BagEntityId = bagEntityId,
             };
             _ = guardSender.SendLocalAsync(packet, localCharacterId);
         }

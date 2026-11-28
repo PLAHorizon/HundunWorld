@@ -1,0 +1,1921 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>耕地 · 中国典籍藏书 UI 设计</title>
+<style>
+/* ============================================================
+   耕地（Horizon.Game.GengDi）— 中国典籍藏书模块 UI 设计稿
+   设计系统：Assets/Styles/GdTheme.axaml + GdControls.axaml
+   Dark mode 为主体验；Light mode 同步适配
+   画布：1440 × 900（与 MainWindow 默认尺寸一致）
+   ============================================================ */
+
+/* ---------- 品牌与状态 token（与 GdTheme 零偏差） ---------- */
+:root {
+  --gd-brand-50:#e8f0ff; --gd-brand-100:#c5d8ff; --gd-brand-200:#8fb4ff;
+  --gd-brand-300:#5a90ff; --gd-brand-400:#3a78ff; --gd-brand-500:#2962ff;
+  --gd-brand-600:#1f4fd6; --gd-brand-700:#1a40ad; --gd-brand-800:#163380; --gd-brand-900:#122659;
+  --gd-success:#26a69a; --gd-warning:#ff9800; --gd-error:#ef5350; --gd-info:#2962ff;
+  --gd-success-surface:rgba(38,166,154,.12);
+  --gd-warning-surface:rgba(255,152,0,.12);
+  --gd-error-surface:rgba(239,83,80,.12);
+  --gd-info-surface:rgba(41,98,255,.12);
+  --gd-radius-sm:4px; --gd-radius-md:8px; --gd-radius-lg:12px; --gd-radius-xl:18px; --gd-radius-full:9999px;
+  --gd-font-sans:"Inter","Noto Sans SC",ui-sans-serif,system-ui,"Microsoft YaHei",sans-serif;
+  --gd-font-mono:"JetBrains Mono","Cascadia Code",ui-monospace,monospace;
+  --gd-font-serif:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif;
+
+  /* ---------- 浅色模式（Light） ---------- */
+  --gd-background:#f8f9fb; --gd-foreground:#1a1f2e;
+  --gd-card:#ffffff; --gd-popover:#ffffff;
+  --gd-primary:#2962ff; --gd-primary-foreground:#ffffff;
+  --gd-secondary:#f0f2f5; --gd-secondary-foreground:#1a1f2e;
+  --gd-muted:#f0f2f5; --gd-muted-foreground:#6b7280;
+  --gd-border:#e0e3e8;
+  --gd-foreground-muted:rgba(26,31,46,.60);
+  --gd-border-subtle:rgba(197,202,211,.55);
+  --gd-overlay:rgba(0,0,0,.5);
+
+  /* ---------- 典藏书封色（拟新增 token，仅用于无图降级封面） ---------- */
+  --gd-book-indigo-a:#2a5cff; --gd-book-indigo-b:#1f4fd6; --gd-book-indigo-c:#122659;
+  --gd-book-jade-a:#39a58f;   --gd-book-jade-b:#2e8a76;   --gd-book-jade-c:#123a33;
+  --gd-book-cinnabar-a:#c9574f; --gd-book-cinnabar-b:#a33d38; --gd-book-cinnabar-c:#3a1513;
+  --gd-book-ochre-a:#c58a35;  --gd-book-ochre-b:#9a6722;  --gd-book-ochre-c:#3b2a11;
+  --gd-book-slate-a:#5a6478;  --gd-book-slate-b:#3a4256;  --gd-book-slate-c:#141924;
+  --gd-book-plum-a:#8f5a7d;   --gd-book-plum-b:#6f3f5f;   --gd-book-plum-c:#2a1724;
+
+  /* ---------- 纸色阅读面（阅读页专用，可选） ---------- */
+  --gd-paper:#f3eee3; --gd-paper-ink:#2a2622;
+
+  /* ---------- 设计板（非客户端 UI） ---------- */
+  --board-bg:#07090e; --board-fg:#e8ebf2; --board-muted:#8b93a6;
+  --board-panel:rgba(255,255,255,.04); --board-border:rgba(255,255,255,.08);
+}
+
+html.dark {
+  --gd-background:#0a0e17; --gd-foreground:#e0e6ed;
+  --gd-card:#131722; --gd-popover:#1a1f2e;
+  --gd-secondary:#2a2e39; --gd-secondary-foreground:#e0e6ed;
+  --gd-muted:#1a1f2e; --gd-muted-foreground:#787b86;
+  --gd-border:#2a2e39;
+  --gd-foreground-muted:rgba(224,230,237,.60);
+  --gd-border-subtle:rgba(42,46,57,.55);
+  --board-bg:#07090e; --board-fg:#e8ebf2; --board-muted:#8b93a6;
+  --board-panel:rgba(255,255,255,.04); --board-border:rgba(255,255,255,.08);
+}
+
+html:not(.dark) {
+  --board-bg:#eef1f6; --board-fg:#161b26; --board-muted:#5f6676;
+  --board-panel:#ffffff; --board-border:rgba(17,24,39,.10);
+}
+
+* { box-sizing: border-box; }
+html, body { margin:0; padding:0; }
+body {
+  background:var(--board-bg);
+  color:var(--board-fg);
+  font-family:var(--gd-font-sans);
+  -webkit-font-smoothing:antialiased;
+  transition:background .2s ease, color .2s ease;
+}
+a { color:inherit; text-decoration:none; }
+button { font-family:inherit; }
+.ico { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.75;
+       stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.ico.sm { width:14px; height:14px; }
+.ico.xs { width:12px; height:12px; }
+
+/* ============================================================
+   评审板外壳
+   ============================================================ */
+.board-head { position:sticky; top:0; z-index:20; padding:22px 32px 16px;
+  background:color-mix(in srgb, var(--board-bg) 84%, transparent);
+  backdrop-filter:blur(14px); border-bottom:1px solid var(--board-border); }
+.board-head-row { max-width:1440px; margin:0 auto; display:flex; align-items:flex-start; gap:24px; }
+.board-eyebrow { font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+  color:var(--gd-brand-300); font-weight:600; margin-bottom:10px; }
+.board-title { font-size:28px; line-height:1.15; font-weight:650; letter-spacing:-.01em; margin:0; }
+.board-title em { font-style:normal; color:var(--gd-brand-300); }
+.board-sub { margin:10px 0 0; font-size:13px; line-height:1.7; color:var(--board-muted); max-width:760px; }
+.board-meta { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.meta-chip { font-size:11.5px; padding:4px 9px; border-radius:6px; border:1px solid var(--board-border);
+  color:var(--board-muted); background:var(--board-panel); }
+.board-tools { margin-left:auto; display:flex; flex-direction:column; align-items:flex-end; gap:10px; flex:none; }
+.seg { display:inline-flex; align-items:center; padding:2px; border-radius:8px;
+  border:1px solid var(--board-border); background:var(--board-panel); }
+.seg button, .seg a { border:0; background:transparent; color:var(--board-muted); font-size:12px;
+  padding:6px 11px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+.seg button.active { background:var(--gd-primary); color:#fff; }
+html:not(.dark) .seg button.active { color:#fff; }
+.tool-label { font-size:11px; color:var(--board-muted); margin-right:2px; }
+.screen-nav { max-width:1440px; margin:14px auto 0; display:flex; gap:6px; flex-wrap:wrap; }
+.screen-nav a { font-size:12px; color:var(--board-muted); padding:7px 12px; border-radius:7px;
+  border:1px solid var(--board-border); background:var(--board-panel); display:flex; gap:8px; align-items:center; }
+.screen-nav a:hover { color:var(--board-fg); border-color:var(--gd-brand-500); }
+.screen-nav a .idx { font-family:var(--gd-font-mono); font-size:10px; color:var(--gd-brand-300); }
+
+.board-main { max-width:1440px; margin:0 auto; padding:26px 32px 80px; }
+.screen { margin:0 0 54px; scroll-margin-top:150px; }
+.screen-cap { display:flex; align-items:flex-start; gap:14px; margin:0 0 14px; }
+.screen-cap .num { font-family:var(--gd-font-mono); font-size:11px; color:var(--gd-brand-300);
+  border:1px solid var(--board-border); border-radius:6px; padding:5px 7px; background:var(--board-panel); }
+.screen-cap h2 { font-size:18px; font-weight:600; margin:0 0 5px; }
+.screen-cap p { margin:0; font-size:12.5px; line-height:1.7; color:var(--board-muted); max-width:900px; }
+.screen-cap .tag { margin-left:auto; flex:none; font-size:11.5px; color:var(--gd-brand-300);
+  border:1px solid rgba(41,98,255,.35); background:rgba(41,98,255,.10); padding:6px 10px; border-radius:6px; }
+
+/* 客户端窗口外框 */
+.app {
+  position:relative; display:flex; flex-direction:column;
+  width:100%; min-width:1180px; height:900px; overflow:hidden;
+  border:1px solid var(--board-border); border-radius:14px;
+  background:var(--gd-background); color:var(--gd-foreground);
+  box-shadow:0 30px 70px rgba(0,0,0,.38);
+  font-size:13px; line-height:1.5;
+}
+
+/* ============================================================
+   客户端框架：顶栏 / 副导航（对齐 MainView.axaml）
+   ============================================================ */
+.topbar { height:56px; flex:none; display:flex; align-items:center; gap:6px; padding:0 20px;
+  background:var(--gd-card); border-bottom:1px solid var(--gd-border); }
+.brand { display:flex; align-items:center; gap:10px; padding:6px; border-radius:8px; }
+.brand-mark { width:32px; height:32px; border-radius:8px; display:grid; place-items:center;
+  background:linear-gradient(135deg,var(--gd-brand-500),var(--gd-brand-700)); color:#fff; }
+.brand-name { font-size:15px; font-weight:600; white-space:nowrap; }
+.nav-history { display:flex; gap:2px; margin-left:2px; }
+.icon-btn { width:34px; height:34px; display:grid; place-items:center; border:0; border-radius:8px;
+  background:transparent; color:var(--gd-foreground); cursor:pointer; }
+.icon-btn:hover { background:var(--gd-muted); color:var(--gd-primary); }
+.topnav { display:flex; align-items:center; gap:4px; margin-left:8px; min-width:0; }
+.topnav-item { display:flex; align-items:center; gap:6px; padding:7px 14px; border-radius:8px;
+  font-size:14px; font-weight:500; color:var(--gd-muted-foreground); white-space:nowrap; cursor:pointer;
+  transition:background .15s,color .15s; }
+.topnav-item:hover { background:var(--gd-muted); color:var(--gd-foreground); }
+.topnav-item.active { color:var(--gd-primary); background:var(--gd-info-surface); }
+.topbar-actions { margin-left:auto; display:flex; align-items:center; gap:8px; flex:none; }
+.topbar-divider { width:1px; height:24px; background:var(--gd-border); margin:0 4px; }
+.user-pill { display:flex; align-items:center; gap:8px; padding:5px 12px 5px 5px;
+  border-radius:18px; background:var(--gd-muted); }
+.avatar { width:26px; height:26px; border-radius:13px; background:var(--gd-primary); color:#fff;
+  display:grid; place-items:center; font-size:11px; font-weight:600; }
+.user-name { font-size:12px; font-weight:500; line-height:1.2; }
+.user-id { font-family:var(--gd-font-mono); font-size:10px; color:var(--gd-muted-foreground); line-height:1.3; }
+.bell-wrap { position:relative; }
+.bell-dot { position:absolute; top:-2px; right:-2px; width:8px; height:8px; border-radius:4px;
+  background:var(--gd-error); border:2px solid var(--gd-card); }
+
+.subnav { height:44px; flex:none; display:flex; align-items:center; gap:2px; padding:0 20px;
+  background:var(--gd-card); border-bottom:1px solid var(--gd-border); overflow-x:auto; scrollbar-width:none;
+  mask-image:linear-gradient(to right,#000 calc(100% - 26px),transparent); }
+.subnav::-webkit-scrollbar { display:none; }
+.subnav-item { display:flex; align-items:center; gap:6px; padding:8px 12px; border-radius:8px;
+  font-size:12.5px; font-weight:500; color:var(--gd-muted-foreground); white-space:nowrap; cursor:pointer;
+  transition:background .15s,color .15s; flex:none; }
+.subnav-item:hover { background:var(--gd-muted); color:var(--gd-foreground); }
+.subnav-item.active { color:var(--gd-primary); background:var(--gd-info-surface); }
+.subnav-sep { width:1px; height:16px; background:var(--gd-border); margin:0 4px; flex:none; }
+.subnav-badge { min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--gd-error);
+  color:#fff; font-size:10px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; }
+
+/* ============================================================
+   页面骨架（GalleryPage 轻量模板）
+   ============================================================ */
+.page { flex:1; min-height:0; display:flex; flex-direction:column; background:var(--gd-background); }
+.page-head { flex:none; display:flex; align-items:flex-start; gap:24px; padding:20px 24px;
+  border-bottom:1px solid var(--gd-border); }
+.page-head-copy { min-width:0; max-width:820px; }
+.page-title { font-size:22px; font-weight:600; margin:0; line-height:1.25; }
+.page-subtitle { margin-top:4px; font-size:13px; color:var(--gd-primary); }
+.page-desc { margin-top:6px; font-size:13px; color:var(--gd-muted-foreground); line-height:1.65; }
+.page-actions { margin-left:auto; display:flex; align-items:center; gap:10px; flex:none; }
+.search { display:flex; align-items:center; gap:8px; width:280px; height:34px; padding:0 10px;
+  border:1px solid var(--gd-border); border-radius:8px; background:var(--gd-background);
+  color:var(--gd-muted-foreground); font-size:12.5px; }
+.search input { border:0; outline:0; background:transparent; color:var(--gd-foreground);
+  font-family:inherit; font-size:12.5px; width:100%; }
+.search input::placeholder { color:var(--gd-muted-foreground); }
+.kbd { font-family:var(--gd-font-mono); font-size:10px; border:1px solid var(--gd-border);
+  border-radius:4px; padding:1px 4px; color:var(--gd-muted-foreground); white-space:nowrap; }
+.page-content { flex:1; min-height:0; overflow-y:auto; padding:16px 24px 24px; }
+.page-content::-webkit-scrollbar, .reading::-webkit-scrollbar, .toc::-webkit-scrollbar,
+.notes-rail::-webkit-scrollbar { width:8px; }
+.page-content::-webkit-scrollbar-thumb, .reading::-webkit-scrollbar-thumb,
+.toc::-webkit-scrollbar-thumb, .notes-rail::-webkit-scrollbar-thumb {
+  background:var(--gd-border); border-radius:4px; }
+
+/* ============================================================
+   通用控件（复用 GdControls 的视觉规则）
+   ============================================================ */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  border-radius:8px; border:1px solid transparent; font-size:13px; font-weight:500;
+  padding:8px 16px; cursor:pointer; white-space:nowrap; transition:background .15s,color .15s,border-color .15s; }
+.btn.primary { background:var(--gd-primary); color:var(--gd-primary-foreground); }
+.btn.primary:hover { background:var(--gd-brand-400); }
+.btn.ghost { background:transparent; color:var(--gd-muted-foreground); border-color:var(--gd-border); }
+.btn.ghost:hover { color:var(--gd-foreground); border-color:var(--gd-primary); }
+.btn.sm { padding:6px 10px; font-size:12px; }
+.btn.full { width:100%; }
+.btn.icon { width:32px; height:32px; padding:0; }
+.pill { padding:6px 14px; border-radius:18px; border:1px solid var(--gd-border); background:transparent;
+  color:var(--gd-muted-foreground); font-size:13px; font-weight:500; cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s; }
+.pill:hover { color:var(--gd-foreground); border-color:var(--gd-primary); }
+.pill.active { background:var(--gd-primary); border-color:var(--gd-primary); color:#fff; }
+.badge { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:4px;
+  font-size:12px; font-weight:500; white-space:nowrap; }
+.badge.success { background:var(--gd-success-surface); color:var(--gd-success); }
+.badge.warning { background:var(--gd-warning-surface); color:var(--gd-warning); }
+.badge.error { background:var(--gd-error-surface); color:var(--gd-error); }
+.badge.info { background:var(--gd-info-surface); color:var(--gd-info); }
+.chip { display:inline-flex; align-items:center; padding:2px 8px; border-radius:4px;
+  background:var(--gd-secondary); color:var(--gd-secondary-foreground); font-size:11px; font-weight:500; }
+.chip.ghost { background:transparent; border:1px solid var(--gd-border); color:var(--gd-muted-foreground); }
+.link { color:var(--gd-primary); font-size:12px; cursor:pointer; }
+.link:hover { text-decoration:underline; }
+.divider { height:1px; background:var(--gd-border); margin:12px 0; }
+.bar { height:4px; border-radius:9999px; background:var(--gd-muted); overflow:hidden; }
+.bar i { display:block; height:100%; border-radius:9999px; background:var(--gd-primary); }
+
+/* ============================================================
+   书封（无图降级：渐变 + 竖排衬线书名 + 内嵌书框 + 藏书印）
+   ============================================================ */
+.book-cover { position:relative; flex:none; overflow:hidden; border-radius:6px;
+  box-shadow:0 6px 18px rgba(0,0,0,.28); color:#f3f1e7; }
+.book-cover::before { content:""; position:absolute; inset:0;
+  background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.045) 0 1px,transparent 1px 5px);
+  pointer-events:none; }
+.book-cover::after { content:""; position:absolute; inset:5px; border:1px solid rgba(255,255,255,.16);
+  border-radius:3px; pointer-events:none; }
+.cover-indigo { background:linear-gradient(155deg,var(--gd-book-indigo-a) 0%,var(--gd-book-indigo-b) 40%,var(--gd-book-indigo-c) 100%); }
+.cover-jade { background:linear-gradient(155deg,var(--gd-book-jade-a) 0%,var(--gd-book-jade-b) 40%,var(--gd-book-jade-c) 100%); }
+.cover-cinnabar { background:linear-gradient(155deg,var(--gd-book-cinnabar-a) 0%,var(--gd-book-cinnabar-b) 40%,var(--gd-book-cinnabar-c) 100%); }
+.cover-ochre { background:linear-gradient(155deg,var(--gd-book-ochre-a) 0%,var(--gd-book-ochre-b) 40%,var(--gd-book-ochre-c) 100%); }
+.cover-slate { background:linear-gradient(155deg,var(--gd-book-slate-a) 0%,var(--gd-book-slate-b) 40%,var(--gd-book-slate-c) 100%); }
+.cover-plum { background:linear-gradient(155deg,var(--gd-book-plum-a) 0%,var(--gd-book-plum-b) 40%,var(--gd-book-plum-c) 100%); }
+.cover-title { position:absolute; top:12px; right:12px; writing-mode:vertical-rl; letter-spacing:.26em;
+  font-family:var(--gd-font-serif); font-weight:600; font-size:15px; line-height:1.25;
+  text-shadow:0 1px 2px rgba(0,0,0,.25); }
+.cover-author { position:absolute; bottom:12px; left:10px; writing-mode:vertical-rl; font-size:8.5px;
+  letter-spacing:.18em; color:rgba(243,241,231,.68); }
+.seal { position:absolute; bottom:9px; right:9px; width:18px; height:18px; border:1px solid rgba(255,214,200,.72);
+  border-radius:2px; display:grid; place-items:center; font-family:var(--gd-font-serif); font-size:8px;
+  color:rgba(255,214,200,.92); background:rgba(120,26,20,.28); letter-spacing:0; }
+.book-cover.sm { width:84px; height:112px; }
+.book-cover.sm .cover-title { font-size:13px; top:9px; right:9px; letter-spacing:.2em; }
+.book-cover.sm .seal { width:14px; height:14px; font-size:7px; bottom:7px; right:7px; }
+.book-cover.sm .cover-author { display:none; }
+.book-cover.xs { width:40px; height:54px; border-radius:4px; }
+.book-cover.xs .cover-title { font-size:9px; top:5px; right:5px; letter-spacing:.08em; }
+.book-cover.xs .seal, .book-cover.xs .cover-author { display:none; }
+.book-cover.lg { width:168px; height:224px; border-radius:8px; }
+.book-cover.lg::after { inset:8px; }
+.book-cover.lg .cover-title { top:18px; right:18px; font-size:24px; letter-spacing:.32em; }
+.book-cover.lg .cover-author { bottom:18px; left:14px; font-size:10px; }
+.book-cover.lg .seal { width:24px; height:24px; font-size:10px; bottom:14px; right:14px; }
+
+/* ============================================================
+   屏幕 01 · 藏书阁
+   ============================================================ */
+.library-layout { display:grid; grid-template-columns:220px minmax(0,1fr); gap:20px; align-items:start; }
+.rail { display:flex; flex-direction:column; gap:16px; }
+.rail-card { background:var(--gd-card); border:1px solid var(--gd-border); border-radius:8px; padding:12px; }
+.rail-head { display:flex; align-items:center; gap:8px; padding:4px 6px 10px; margin-bottom:6px;
+  border-bottom:1px solid var(--gd-border); }
+.rail-head strong { font-size:13px; font-weight:600; }
+.rail-head .link { margin-left:auto; }
+.rail-sub { font-size:11px; font-weight:600; color:var(--gd-muted-foreground); letter-spacing:.06em;
+  margin:12px 6px 6px; }
+.rail-item { display:flex; align-items:center; gap:8px; padding:7px 8px; border-radius:8px;
+  font-size:13px; color:var(--gd-muted-foreground); cursor:pointer; }
+.rail-item:hover { background:var(--gd-muted); color:var(--gd-foreground); }
+.rail-item.active { background:var(--gd-info-surface); color:var(--gd-primary); }
+.rail-item .count { margin-left:auto; font-family:var(--gd-font-mono); font-size:11.5px;
+  color:var(--gd-muted-foreground); }
+.rail-item.active .count { color:var(--gd-primary); }
+.cat-dot { width:6px; height:6px; border-radius:2px; flex:none; }
+.rail-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; padding:4px 2px 10px; }
+.rail-stats .num { display:block; font-size:20px; font-weight:600; line-height:1.2; }
+.rail-stats .lbl { display:block; font-size:10.5px; color:var(--gd-muted-foreground); margin-top:2px; }
+.recent { display:flex; align-items:center; gap:9px; padding:7px 6px; border-radius:8px; cursor:pointer; }
+.recent:hover { background:var(--gd-muted); }
+.recent-title { font-size:12px; font-weight:500; line-height:1.3; }
+.recent-sub { font-size:10.5px; color:var(--gd-muted-foreground); margin-top:2px;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:104px; }
+.recent .pct { margin-left:auto; font-family:var(--gd-font-mono); font-size:10.5px;
+  color:var(--gd-muted-foreground); }
+.rail-card .bar { margin-top:8px; }
+
+.hero { position:relative; overflow:hidden; display:grid; grid-template-columns:minmax(0,1fr) 168px;
+  gap:24px; align-items:center; padding:20px 24px; margin-bottom:16px; border-radius:12px;
+  border:1px solid var(--gd-border);
+  background:linear-gradient(120deg,rgba(41,98,255,.16) 0%,rgba(38,166,154,.09) 62%,rgba(19,23,34,0) 100%); }
+html:not(.dark) .hero { background:linear-gradient(120deg,rgba(41,98,255,.10) 0%,rgba(38,166,154,.07) 62%,rgba(255,255,255,0) 100%); }
+.hero::before { content:"農"; position:absolute; right:196px; top:-34px; font-family:var(--gd-font-serif);
+  font-size:176px; line-height:1; color:var(--gd-foreground); opacity:.045; pointer-events:none; }
+.hero-copy { min-width:0; position:relative; z-index:1; }
+.eyebrow { font-size:11.5px; font-weight:600; font-style:italic; color:var(--gd-primary);
+  letter-spacing:.06em; margin-bottom:6px; }
+.eyebrow .sep { color:var(--gd-muted-foreground); font-style:normal; margin:0 5px; }
+.hero-title { font-family:var(--gd-font-serif); font-size:27px; font-weight:600; letter-spacing:.12em;
+  line-height:1.25; margin:0 0 4px; }
+.hero-meta { font-size:12px; color:var(--gd-muted-foreground); }
+.hero-desc { margin:8px 0 10px; font-size:12.5px; line-height:1.7; color:var(--gd-foreground-muted);
+  max-width:560px; }
+.hero-tags { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+.hero-actions { display:flex; align-items:center; gap:8px; }
+.hero-cover { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:7px; }
+.cover-note { font-size:10px; color:var(--gd-muted-foreground); letter-spacing:.04em; }
+
+.toolbar { display:flex; align-items:center; gap:8px; margin:0 0 14px; }
+.toolbar .spacer { flex:1; }
+.pills { display:flex; align-items:center; gap:6px; }
+.sort { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--gd-muted-foreground);
+  cursor:pointer; padding:4px 6px; border-radius:6px; }
+.sort:hover { color:var(--gd-foreground); background:var(--gd-muted); }
+.view-toggle { display:inline-flex; border:1px solid var(--gd-border); border-radius:6px; overflow:hidden; }
+.view-toggle span { width:28px; height:26px; display:grid; place-items:center; color:var(--gd-muted-foreground); }
+.view-toggle span.active { background:var(--gd-muted); color:var(--gd-primary); }
+
+.book-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; }
+.book-card { display:grid; grid-template-columns:84px minmax(0,1fr); gap:14px; padding:14px;
+  background:var(--gd-card); border:1px solid var(--gd-border); border-radius:12px; cursor:pointer;
+  transition:border-color .15s, transform .15s, box-shadow .15s; }
+.book-card:hover { border-color:var(--gd-border-subtle); transform:translateY(-1px);
+  box-shadow:0 8px 20px rgba(0,0,0,.18); }
+.book-main { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.book-title-row { display:flex; align-items:center; gap:8px; min-width:0; }
+.book-title { font-family:var(--gd-font-serif); font-size:16.5px; font-weight:600; letter-spacing:.04em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.book-meta { font-size:11.5px; color:var(--gd-muted-foreground);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.book-desc { margin:1px 0 0; font-size:11.8px; line-height:1.6; color:var(--gd-foreground-muted);
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.book-foot { margin-top:auto; display:flex; align-items:center; gap:8px; }
+.book-foot .pct { font-family:var(--gd-font-mono); font-size:10.5px; color:var(--gd-muted-foreground); }
+.book-foot .bar { flex:1; min-width:36px; }
+.book-foot .unread { font-size:11px; color:var(--gd-muted-foreground); }
+.book-foot .go { margin-left:auto; color:var(--gd-muted-foreground); }
+.list-footer { display:flex; align-items:center; gap:12px; margin-top:16px; padding-top:14px;
+  border-top:1px solid var(--gd-border); font-size:12px; color:var(--gd-muted-foreground); }
+.list-footer .spacer { flex:1; }
+
+/* ============================================================
+   屏幕 02 · 典籍详情
+   ============================================================ */
+.detail-layout { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:20px; align-items:start; }
+.detail-main { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.detail-hero { display:grid; grid-template-columns:168px minmax(0,1fr); gap:20px; padding:20px;
+  background:var(--gd-card); border:1px solid var(--gd-border); border-radius:12px; }
+.detail-cover-wrap { display:flex; flex-direction:column; gap:8px; align-items:center; }
+.detail-cover-wrap .cover-note { text-align:center; line-height:1.5; }
+.detail-info { min-width:0; display:flex; flex-direction:column; gap:7px; }
+.detail-title { font-family:var(--gd-font-serif); font-size:25px; font-weight:600; letter-spacing:.12em;
+  margin:0; line-height:1.2; }
+.detail-meta { font-size:12px; color:var(--gd-muted-foreground); }
+.detail-tags { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.detail-summary { margin:4px 0 0; font-size:12.5px; line-height:1.75; color:var(--gd-foreground-muted); }
+.detail-facts { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:8px;
+  padding-top:12px; border-top:1px solid var(--gd-border); }
+.fact .k { font-size:10.5px; color:var(--gd-muted-foreground); }
+.fact .v { margin-top:2px; font-size:12.5px; font-weight:600; }
+.fact .v.mono { font-family:var(--gd-font-mono); }
+.tabs { display:flex; align-items:center; gap:2px; padding:0 4px; border-bottom:1px solid var(--gd-border); }
+.tab { padding:10px 14px; font-size:13px; color:var(--gd-muted-foreground); cursor:pointer;
+  border-bottom:2px solid transparent; margin-bottom:-1px; }
+.tab:hover { color:var(--gd-foreground); }
+.tab.active { color:var(--gd-foreground); border-bottom-color:var(--gd-primary); font-weight:500; }
+.tab .n { font-family:var(--gd-font-mono); font-size:10.5px; color:var(--gd-muted-foreground); margin-left:4px; }
+.chapter-panel { background:var(--gd-card); border:1px solid var(--gd-border); border-radius:12px; padding:16px; }
+.chapter-head { display:flex; align-items:center; gap:8px; padding:0 2px 12px;
+  border-bottom:1px solid var(--gd-border); }
+.chapter-head strong { font-size:14px; font-weight:600; }
+.chapter-head .meta { font-size:11.5px; color:var(--gd-muted-foreground); }
+.chapter-head .spacer { flex:1; }
+.chapter-grid { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; margin-top:4px; }
+.chapter-row { display:flex; align-items:center; gap:10px; padding:9px 8px; border-radius:8px;
+  border-bottom:1px solid var(--gd-border); cursor:pointer; }
+.chapter-row:nth-last-child(-n+2) { border-bottom-color:transparent; }
+.chapter-row:hover { background:var(--gd-muted); }
+.chapter-row.active { background:var(--gd-info-surface); box-shadow:inset 3px 0 0 var(--gd-primary);
+  border-radius:0 8px 8px 0; }
+.chapter-row .idx { font-family:var(--gd-font-mono); font-size:10.5px; color:var(--gd-muted-foreground);
+  width:16px; flex:none; }
+.chapter-row .name { font-size:13px; font-weight:500; white-space:nowrap; }
+.chapter-row .dur { margin-left:auto; font-family:var(--gd-font-mono); font-size:10.5px;
+  color:var(--gd-muted-foreground); flex:none; }
+.chapter-row .chev { color:var(--gd-muted-foreground); flex:none; }
+.quote-preview { padding:16px 18px; background:var(--gd-card); border:1px solid var(--gd-border);
+  border-radius:12px; }
+.quote-preview .label { font-size:11px; font-weight:600; color:var(--gd-muted-foreground);
+  letter-spacing:.06em; margin-bottom:8px; }
+.quote-line { font-family:var(--gd-font-serif); font-size:15px; line-height:1.75; letter-spacing:.04em; }
+.quote-src { margin-top:6px; font-size:11px; color:var(--gd-muted-foreground); }
+.detail-side { display:flex; flex-direction:column; gap:16px; }
+.side-card { background:var(--gd-card); border:1px solid var(--gd-border); border-radius:12px; padding:16px; }
+.side-head { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+.side-head strong { font-size:13px; font-weight:600; }
+.side-head .link { margin-left:auto; }
+.progress-big { display:flex; align-items:flex-end; gap:6px; margin-bottom:8px; }
+.progress-big .num { font-family:var(--gd-font-mono); font-size:26px; font-weight:600; line-height:1; }
+.progress-big .unit { font-size:11px; color:var(--gd-muted-foreground); margin-bottom:2px; }
+.progress-meta { display:flex; justify-content:space-between; font-size:11px;
+  color:var(--gd-muted-foreground); margin-top:6px; }
+.current-chapter { margin:12px 0; padding:10px 12px; border-radius:8px; background:var(--gd-muted);
+  font-size:12px; line-height:1.5; }
+.current-chapter .k { font-size:10.5px; color:var(--gd-muted-foreground); }
+.current-chapter .v { margin-top:2px; font-weight:500; }
+.side-note { margin-top:10px; font-size:11px; color:var(--gd-muted-foreground); text-align:center; }
+.quote-card .big-quote { font-family:var(--gd-font-serif); font-size:42px; line-height:.7; color:var(--gd-primary);
+  opacity:.55; margin-bottom:6px; }
+.quote-card .quote-line { font-size:14px; }
+.quote-actions { display:flex; gap:8px; margin-top:12px; }
+.version-row { display:flex; gap:12px; padding:7px 0; border-bottom:1px solid var(--gd-border); font-size:12px; }
+.version-row:last-child { border-bottom:0; padding-bottom:0; }
+.version-row .k { width:52px; flex:none; color:var(--gd-muted-foreground); }
+.version-row .v { color:var(--gd-foreground); }
+.related { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--gd-border);
+  cursor:pointer; }
+.related:last-child { border-bottom:0; padding-bottom:0; }
+.related:hover .rel-title { color:var(--gd-primary); }
+.related .rel-title { font-size:12.5px; font-weight:500; font-family:var(--gd-font-serif); }
+.related .rel-meta { font-size:10.5px; color:var(--gd-muted-foreground); margin-top:2px; }
+.related .chev { margin-left:auto; color:var(--gd-muted-foreground); }
+
+/* ============================================================
+   屏幕 03 · 静读
+   ============================================================ */
+.reader-toolbar { height:48px; flex:none; display:flex; align-items:center; gap:10px; padding:0 16px;
+  background:var(--gd-card); border-bottom:1px solid var(--gd-border); }
+.reader-crumb { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--gd-muted-foreground); }
+.reader-center { font-size:12.5px; color:var(--gd-muted-foreground); margin-left:auto; }
+.reader-center strong { color:var(--gd-foreground); font-weight:500; }
+.reader-tools { display:flex; align-items:center; gap:6px; margin-left:auto; }
+.tool-btn { height:28px; min-width:28px; padding:0 8px; border:1px solid transparent; border-radius:6px;
+  background:transparent; color:var(--gd-muted-foreground); font-size:12px; display:inline-flex;
+  align-items:center; justify-content:center; gap:4px; cursor:pointer; }
+.tool-btn:hover { background:var(--gd-muted); color:var(--gd-foreground); }
+.tool-btn.mono { font-family:var(--gd-font-mono); font-size:11px; }
+.tool-seg { display:inline-flex; border:1px solid var(--gd-border); border-radius:6px; overflow:hidden; }
+.tool-seg button { height:26px; padding:0 9px; border:0; background:transparent; color:var(--gd-muted-foreground);
+  font-size:11.5px; cursor:pointer; }
+.tool-seg button.active { background:var(--gd-info-surface); color:var(--gd-primary); }
+.tool-sep { width:1px; height:20px; background:var(--gd-border); margin:0 4px; flex:none; }
+.reader-body { flex:1; min-height:0; display:grid; grid-template-columns:240px minmax(0,1fr) 300px; }
+.toc { min-height:0; overflow-y:auto; padding:14px 10px 20px; background:var(--gd-card);
+  border-right:1px solid var(--gd-border); }
+.toc-book { font-family:var(--gd-font-serif); font-size:15px; font-weight:600; letter-spacing:.12em;
+  padding:4px 10px 10px; border-bottom:1px solid var(--gd-border); margin-bottom:8px; }
+.toc-vol { font-size:10.5px; font-weight:600; letter-spacing:.08em; color:var(--gd-muted-foreground);
+  padding:8px 10px 6px; }
+.toc-item { display:flex; align-items:center; gap:6px; padding:7px 10px; border-radius:8px;
+  font-size:12px; color:var(--gd-muted-foreground); cursor:pointer; }
+.toc-item:hover { background:var(--gd-muted); color:var(--gd-foreground); }
+.toc-item.active { background:var(--gd-info-surface); color:var(--gd-primary); font-weight:500;
+  box-shadow:inset 2px 0 0 var(--gd-primary); border-radius:0 8px 8px 0; }
+.toc-item .mark { margin-left:auto; font-size:10px; color:var(--gd-success); }
+.toc-foot { margin-top:14px; padding:10px 10px 0; border-top:1px solid var(--gd-border);
+  font-size:10.5px; color:var(--gd-muted-foreground); }
+.toc-foot .bar { margin-top:8px; }
+.reading { min-height:0; overflow-y:auto; padding:30px 44px 56px; background:var(--gd-background);
+  --reading-fg:var(--gd-foreground); --reading-muted:var(--gd-foreground-muted); }
+.paper-column { max-width:680px; margin:0 auto; }
+.reader-crumb-line { display:flex; align-items:center; gap:6px; font-size:11px;
+  color:var(--gd-muted-foreground); margin-bottom:18px; }
+.reader-crumb-line .sep { opacity:.6; }
+.chapter-title { font-family:var(--gd-font-serif); font-size:30px; font-weight:600; letter-spacing:.16em;
+  line-height:1.3; margin:0 0 8px; color:var(--reading-fg); }
+.chapter-meta { font-size:11.5px; color:var(--reading-muted); }
+.chapter-rule { height:1px; background:var(--gd-border); margin:20px 0 22px; position:relative; }
+.chapter-rule::after { content:""; position:absolute; left:0; top:0; width:44px; height:1px;
+  background:var(--gd-primary); }
+.classic-text p { font-family:var(--gd-font-serif); font-size:17.5px; line-height:1.95; text-indent:2em;
+  margin:0 0 18px; color:var(--reading-fg); letter-spacing:.02em; }
+.anno { color:var(--gd-primary); font-size:12px; font-family:var(--gd-font-sans); vertical-align:super;
+  margin-left:2px; }
+.translation { position:relative; margin:2px 0 20px; padding:13px 16px 13px 18px; border-radius:0 8px 8px 0;
+  background:var(--gd-muted); border-left:3px solid var(--gd-primary); }
+.translation .trans-label { font-size:10.5px; font-weight:600; letter-spacing:.08em; color:var(--gd-primary);
+  margin-bottom:5px; }
+.translation p { margin:0; font-size:12.8px; line-height:1.8; color:var(--reading-muted); text-indent:0; }
+.quote-block { margin:22px 0; padding:14px 0 14px 18px; border-left:3px solid var(--gd-primary);
+  font-family:var(--gd-font-serif); font-size:18px; line-height:1.85; letter-spacing:.03em;
+  color:var(--reading-fg); }
+.quote-block span { display:block; margin-top:6px; font-family:var(--gd-font-sans); font-size:11px;
+  color:var(--reading-muted); letter-spacing:0; }
+.footnotes { margin-top:26px; padding-top:16px; border-top:1px solid var(--gd-border); }
+.footnotes .label { font-size:11px; font-weight:600; color:var(--reading-muted); margin-bottom:8px; }
+.footnotes p { margin:0 0 6px; font-size:11.5px; line-height:1.7; color:var(--reading-muted); }
+.chapter-nav { display:flex; justify-content:space-between; margin-top:28px; }
+.reader-foot { height:36px; flex:none; display:flex; align-items:center; gap:12px; padding:0 20px;
+  background:var(--gd-card); border-top:1px solid var(--gd-border); font-size:11px;
+  color:var(--gd-muted-foreground); }
+.reader-foot .bar { width:150px; }
+.notes-rail { min-height:0; overflow-y:auto; background:var(--gd-card); border-left:1px solid var(--gd-border);
+  padding:14px 16px 20px; }
+.notes-head { display:flex; align-items:center; gap:8px; padding-bottom:12px;
+  border-bottom:1px solid var(--gd-border); margin-bottom:12px; }
+.notes-head strong { font-size:13px; font-weight:600; }
+.notes-head .seg { margin-left:auto; border:1px solid var(--gd-border); padding:2px; border-radius:6px; }
+.notes-head .seg button { border:0; background:transparent; color:var(--gd-muted-foreground); font-size:11px;
+  padding:4px 7px; border-radius:4px; cursor:pointer; }
+.notes-head .seg button.active { background:var(--gd-info-surface); color:var(--gd-primary); }
+.note-card { padding:12px; border-radius:8px; background:var(--gd-muted); margin-bottom:10px; }
+.note-card .mark-line { font-family:var(--gd-font-serif); font-size:12.5px; line-height:1.6;
+  padding-left:9px; border-left:2px solid var(--gd-primary); color:var(--gd-foreground); }
+.note-card .note-body { margin-top:8px; font-size:11.5px; line-height:1.7; color:var(--gd-foreground-muted); }
+.note-card .note-meta { margin-top:7px; font-size:10px; color:var(--gd-muted-foreground); }
+.notes-rail .btn { margin-top:4px; }
+.notes-tip { margin-top:12px; text-align:center; font-size:10.5px; color:var(--gd-muted-foreground); }
+.reader-paper .reading { background:var(--gd-paper); --reading-fg:var(--gd-paper-ink);
+  --reading-muted:rgba(42,38,34,.66); }
+.reader-paper .reading .chapter-rule,
+.reader-paper .reading .footnotes { border-color:rgba(42,38,34,.18); }
+.reader-paper .reading .chapter-rule { background:rgba(42,38,34,.18); }
+.reader-paper .reading .translation { background:rgba(42,38,34,.06); }
+.reader-paper .reading .footnotes { border-top-color:rgba(42,38,34,.18); }
+.reader-paper .reading .page-title,
+.reader-paper .reading .chapter-title { color:var(--gd-paper-ink); }
+.reader-paper .reading .btn.ghost { color:rgba(42,38,34,.7); border-color:rgba(42,38,34,.22); }
+
+/* ============================================================
+   屏幕 04 · 我的藏书
+   ============================================================ */
+.collection-toolbar { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+.collection-toolbar .spacer { flex:1; }
+.collection-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:16px; }
+.metric { padding:14px 16px; border-radius:8px; background:var(--gd-card);
+  border:1px solid var(--gd-border); }
+.metric .label { display:flex; align-items:center; gap:6px; font-size:11.5px;
+  color:var(--gd-muted-foreground); }
+.metric .value { margin-top:6px; font-size:24px; font-weight:600; line-height:1.2; }
+.metric .value .unit { font-size:11px; font-weight:500; color:var(--gd-muted-foreground);
+  margin-left:2px; }
+.metric .foot { margin-top:3px; font-size:10.5px; color:var(--gd-muted-foreground); }
+.collection-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:16px; }
+.collection-card { display:grid; grid-template-columns:72px minmax(0,1fr); gap:13px; padding:13px;
+  background:var(--gd-card); border:1px solid var(--gd-border); border-radius:12px; cursor:pointer;
+  transition:border-color .15s, transform .15s; }
+.collection-card:hover { border-color:var(--gd-border-subtle); transform:translateY(-1px); }
+.collection-cover { width:72px; height:96px; }
+.collection-main { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.collection-title { font-family:var(--gd-font-serif); font-size:15px; font-weight:600;
+  letter-spacing:.04em; }
+.collection-meta { font-size:10.8px; color:var(--gd-muted-foreground); }
+.collection-state { display:flex; align-items:center; gap:6px; margin-top:2px; }
+.collection-state .pct { margin-left:auto; font-family:var(--gd-font-mono); font-size:10.5px;
+  color:var(--gd-muted-foreground); }
+.collection-foot { margin-top:auto; display:flex; align-items:center; gap:8px; }
+.collection-foot .last { font-size:10.5px; color:var(--gd-muted-foreground); }
+.collection-foot .link { margin-left:auto; }
+
+/* ============================================================
+   设计说明（每屏下方）
+   ============================================================ */
+.notes { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:14px; }
+.note-item { padding:14px 16px; border-radius:10px; background:var(--board-panel);
+  border:1px solid var(--board-border); }
+.note-item .n-label { font-size:10.5px; font-weight:600; letter-spacing:.08em; color:var(--gd-brand-300);
+  margin-bottom:6px; }
+.note-item p { margin:0; font-size:11.8px; line-height:1.75; color:var(--board-muted); }
+.note-item p strong { color:var(--board-fg); font-weight:600; }
+
+/* ============================================================
+   设计规范区
+   ============================================================ */
+.spec { scroll-margin-top:150px; padding-top:6px; }
+.spec h2 { font-size:20px; margin:0 0 6px; }
+.spec > p { margin:0 0 20px; font-size:12.5px; color:var(--board-muted); line-height:1.7; }
+.spec-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
+.spec-card { padding:18px 20px; border-radius:12px; background:var(--board-panel);
+  border:1px solid var(--board-border); }
+.spec-card h3 { margin:0 0 12px; font-size:14px; font-weight:600; display:flex; align-items:center; gap:8px; }
+.spec-card h3 .dot { width:6px; height:6px; border-radius:3px; background:var(--gd-primary); }
+.spec-card ul { margin:0; padding-left:16px; }
+.spec-card li { font-size:12px; line-height:1.85; color:var(--board-muted); margin-bottom:4px; }
+.spec-card li strong { color:var(--board-fg); font-weight:600; }
+.spec-card code { font-family:var(--gd-font-mono); font-size:11px; padding:1px 5px; border-radius:4px;
+  background:rgba(41,98,255,.12); color:var(--gd-brand-300); }
+html:not(.dark) .spec-card code { color:var(--gd-brand-600); }
+.token-row { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--board-border); }
+.token-row:last-child { border-bottom:0; }
+.token-swatch { width:18px; height:18px; border-radius:4px; flex:none; border:1px solid rgba(255,255,255,.12); }
+.token-name { font-family:var(--gd-font-mono); font-size:11.5px; }
+.token-value { margin-left:auto; font-family:var(--gd-font-mono); font-size:11px; color:var(--board-muted); }
+.spec-note { display:flex; gap:10px; padding:12px 14px; border-radius:8px; background:rgba(255,152,0,.08);
+  border:1px solid rgba(255,152,0,.22); margin-top:16px; font-size:11.8px; line-height:1.7;
+  color:var(--board-muted); }
+.spec-note strong { color:var(--gd-warning); }
+.spec-table { width:100%; border-collapse:collapse; margin-top:4px; }
+.spec-table th, .spec-table td { text-align:left; font-size:11.8px; padding:7px 8px;
+  border-bottom:1px solid var(--board-border); vertical-align:top; }
+.spec-table th { color:var(--board-muted); font-weight:600; }
+.spec-table td { color:var(--board-muted); line-height:1.6; }
+.spec-table td strong { color:var(--board-fg); }
+.phase-row { display:flex; gap:10px; padding:8px 0; border-bottom:1px solid var(--board-border); }
+.phase-row:last-child { border-bottom:0; }
+.phase-tag { flex:none; font-family:var(--gd-font-mono); font-size:10.5px; padding:2px 7px; border-radius:4px;
+  background:rgba(41,98,255,.12); color:var(--gd-brand-300); align-self:flex-start; margin-top:1px; }
+.phase-row p { margin:0; font-size:11.8px; line-height:1.7; color:var(--board-muted); }
+.phase-row p strong { color:var(--board-fg); }
+.foot { margin-top:40px; padding-top:18px; border-top:1px solid var(--board-border);
+  display:flex; justify-content:space-between; font-size:11px; color:var(--board-muted); }
+
+@media (max-width:1200px) {
+  .board-head, .board-main { padding-left:18px; padding-right:18px; }
+  .screen-cap .tag { display:none; }
+  .spec-grid { grid-template-columns:1fr; }
+  .notes { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ SVG 图标库（lucide 风格线性图标） ============ -->
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+  <symbol id="i-sprout" viewBox="0 0 24 24">
+    <path d="M7 20h10"/><path d="M12 20v-7"/>
+    <path d="M12 13c0-3.5-2.5-6-6-6-1.5 0-3 .5-4 1.5C2.5 11 5 13 8 13h4Z"/>
+    <path d="M12 13c0-3.5 2.5-6 6-6 1.5 0 3 .5 4 1.5C21.5 11 19 13 16 13h-4Z"/>
+  </symbol>
+  <symbol id="i-gamepad" viewBox="0 0 24 24">
+    <path d="M6 11h4M8 9v4"/><circle cx="16" cy="10" r="1"/><circle cx="18" cy="12" r="1"/>
+    <path d="M18 6H6a4 4 0 0 0-4 4v4a4 4 0 0 0 4 4h12a4 4 0 0 0 4-4v-4a4 4 0 0 0-4-4Z"/>
+  </symbol>
+  <symbol id="i-news" viewBox="0 0 24 24">
+    <path d="M4 5h13v14H6a2 2 0 0 1-2-2V5Z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/>
+    <path d="M7 8h7M7 12h7M7 16h4"/>
+  </symbol>
+  <symbol id="i-flower" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="2.5"/>
+    <path d="M12 9.5c0-3 1.5-4.5 3-4.5s2.5 1.5 2 3c-.4 1.4-2 2.5-5 4"/>
+    <path d="M12 14.5c0 3-1.5 4.5-3 4.5s-2.5-1.5-2-3c.4-1.4 2-2.5 5-4"/>
+    <path d="M9.5 12c-3 0-4.5-1.5-4.5-3s1.5-2.5 3-2c1.4.4 2.5 2 4 5"/>
+    <path d="M14.5 12c3 0 4.5 1.5 4.5 3s-1.5 2.5-3 2c-1.4-.4-2.5-2-4-5"/>
+  </symbol>
+  <symbol id="i-music" viewBox="0 0 24 24">
+    <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+  </symbol>
+  <symbol id="i-more" viewBox="0 0 24 24">
+    <circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>
+  </symbol>
+  <symbol id="i-book" viewBox="0 0 24 24">
+    <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/>
+    <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>
+  </symbol>
+  <symbol id="i-library" viewBox="0 0 24 24">
+    <path d="M4 4v16M9 4v16M14 5v15M19 6v14"/><path d="M2 20h20"/>
+  </symbol>
+  <symbol id="i-search" viewBox="0 0 24 24">
+    <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+  </symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24">
+    <path d="M6 8a6 6 0 0 1 12 0c0 6 2 8 2 8H4s2-2 2-8"/>
+    <path d="M10.5 21a2 2 0 0 0 3 0"/>
+  </symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24">
+    <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+  </symbol>
+  <symbol id="i-user" viewBox="0 0 24 24">
+    <circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/>
+  </symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m9 6-6 6 6 6"/><path d="M3 12h18"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="m15 6 6 6-6 6"/><path d="M3 12h18"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+  <symbol id="i-playlist" viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="m18 13 3 2-3 2z"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/><path d="M2 18h4M18 18h4"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><path d="M6 6h16l-2 9H8L6 3H3"/><circle cx="9" cy="19" r="1.5"/><circle cx="18" cy="19" r="1.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 14h8M8 18h5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 9 5 3h14l2 6"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/><path d="M3 9c0 2 2 3 4.5 3S12 11 12 9c0 2 2 3 4.5 3S21 11 21 9"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 5h14M8 12h14M8 19h14"/><path d="M3 5h.01M3 12h.01M3 19h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 6h16M12 6v14M8 20h8"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M7 7H4v6h5V9c0-3-1-4-4-4"/><path d="M17 7h-3v6h5V9c0-3-1-4-4-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+</svg>
+
+<header class="board-head">
+  <div class="board-head-row">
+    <div>
+      <div class="board-eyebrow">耕地 · Horizon.Game.GengDi · UI 增量设计</div>
+      <h1 class="board-title">中国典籍藏书 <em>· 藏书阁</em></h1>
+      <p class="board-sub">
+        依据 GdTheme / GdControls 现有设计系统增补内容模块：沿用品牌蓝、暗色终端骨架、卡片与胶囊控件，
+        仅新增「衬线阅读字体 + 书封降级色 + 纸色阅读面」三类受控 token；不改变任何现有页面。
+      </p>
+      <div class="board-meta">
+        <span class="meta-chip">画布 1440 × 900</span>
+        <span class="meta-chip">深色模式为主体验</span>
+        <span class="meta-chip">复用 GdCard / GdPill / GdBadge / GdNavItem</span>
+        <span class="meta-chip">新增 4 个页面 · 1 个导航入口</span>
+      </div>
+    </div>
+    <div class="board-tools">
+      <div class="seg" id="themeSwitch">
+        <span class="tool-label">客户端主题</span>
+        <button data-theme="dark" class="active">墨色</button>
+        <button data-theme="light">浅色</button>
+      </div>
+      <div class="seg" id="paperSwitch">
+        <span class="tool-label">阅读面</span>
+        <button data-paper="ink" class="active">墨色</button>
+        <button data-paper="paper">纸色</button>
+      </div>
+    </div>
+  </div>
+  <nav class="screen-nav">
+    <a href="#screen-1"><span class="idx">01</span> 藏书阁</a>
+    <a href="#screen-2"><span class="idx">02</span> 典籍详情</a>
+    <a href="#screen-3"><span class="idx">03</span> 静读</a>
+    <a href="#screen-4"><span class="idx">04</span> 我的藏书</a>
+    <a href="#spec"><span class="idx">05</span> 规范与落地</a>
+  </nav>
+</header>
+
+<main class="board-main">
+
+  <!-- ============================================================
+       屏幕 01 · 藏书阁
+       ============================================================ -->
+  <section class="screen" id="screen-1">
+    <div class="screen-cap">
+      <span class="num">01</span>
+      <div>
+        <h2>藏书阁 · 典籍总览</h2>
+        <p>左分类 + 右内容：节气荐读、分类筛选与典籍卡片在同一屏完成「发现 → 筛选 → 进入阅读」。所有卡片信息密度与花卉行情页保持一致。</p>
+      </div>
+      <span class="tag">新增主导航「藏书阁」</span>
+    </div>
+
+    <div class="app">
+      <!-- 顶栏 -->
+      <div class="topbar">
+        <div class="brand">
+          <div class="brand-mark"><svg class="ico" style="width:18px;height:18px"><use href="#i-sprout"/></svg></div>
+          <span class="brand-name">耕地</span>
+        </div>
+        <div class="nav-history">
+          <button class="icon-btn"><svg class="ico"><use href="#i-back"/></svg></button>
+          <button class="icon-btn" style="opacity:.45"><svg class="ico"><use href="#i-forward"/></svg></button>
+        </div>
+        <nav class="topnav">
+          <a class="topnav-item"><svg class="ico"><use href="#i-gamepad"/></svg>游戏</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-news"/></svg>新闻</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-flower"/></svg>花卉市场</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-music"/></svg>音乐</a>
+          <a class="topnav-item active"><svg class="ico"><use href="#i-book"/></svg>藏书阁</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-more"/></svg>更多</a>
+        </nav>
+        <div class="topbar-actions">
+          <button class="icon-btn bell-wrap"><svg class="ico"><use href="#i-bell"/></svg><span class="bell-dot"></span></button>
+          <button class="icon-btn"><svg class="ico"><use href="#i-moon"/></svg></button>
+          <span class="topbar-divider"></span>
+          <div class="user-pill">
+            <div class="avatar">青</div>
+            <div>
+              <div class="user-name">青禾</div>
+              <div class="user-id">GD-0231</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 副导航：新增内容分组（藏书阁 / 我的藏书） -->
+      <div class="subnav">
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-dashboard"/></svg>总览</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-library"/></svg>全部游戏</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-download"/></svg>下载</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-settings"/></svg>设置</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item active"><svg class="ico sm"><use href="#i-book"/></svg>藏书阁</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-compass"/></svg>发现</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-playlist"/></svg>歌单</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-search"/></svg>搜索</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-gauge"/></svg>行情仪表盘</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-store"/></svg>市场</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-sprout"/></svg>种植建议</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-cart"/></svg>购物车<span class="subnav-badge">3</span></a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-file"/></svg>订单</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-bell"/></svg>预警<span class="subnav-badge">5</span></a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-star"/></svg>AI助手</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-chart"/></svg>数据大屏</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-store"/></svg>商家</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-pin"/></svg>收货地址</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-user"/></svg>个人中心</a>
+      </div>
+
+      <div class="page">
+        <div class="page-head">
+          <div class="page-head-copy">
+            <h1 class="page-title">中国典籍藏书</h1>
+            <div class="page-subtitle">Horizon.Game.GengDi.Library</div>
+            <p class="page-desc">经史子集 · 农桑医典 · 名句典藏。底本、书签与阅读进度保存在本地设备。</p>
+          </div>
+          <div class="page-actions">
+            <div class="search">
+              <svg class="ico sm"><use href="#i-search"/></svg>
+              <input placeholder="搜索书名、作者或名句">
+              <span class="kbd">Ctrl K</span>
+            </div>
+            <button class="btn ghost"><svg class="ico sm"><use href="#i-list"/></svg>管理藏书</button>
+          </div>
+        </div>
+
+        <div class="page-content">
+          <div class="library-layout">
+            <!-- 左栏：分类 + 我的藏书 -->
+            <aside class="rail">
+              <div class="rail-card">
+                <div class="rail-head"><strong>典籍分类</strong><svg class="ico sm" style="color:var(--gd-muted-foreground)"><use href="#i-chev-down"/></svg></div>
+                <div class="rail-item active"><span class="cat-dot" style="background:var(--gd-brand-500)"></span>全部典籍<span class="count">68</span></div>
+                <div class="rail-item"><span class="cat-dot" style="background:var(--gd-book-indigo-a)"></span>经部<span class="count">12</span></div>
+                <div class="rail-item"><span class="cat-dot" style="background:var(--gd-book-cinnabar-a)"></span>史部<span class="count">10</span></div>
+                <div class="rail-item"><span class="cat-dot" style="background:var(--gd-book-jade-a)"></span>子部<span class="count">18</span></div>
+                <div class="rail-item"><span class="cat-dot" style="background:var(--gd-book-plum-a)"></span>集部<span class="count">14</span></div>
+                <div class="rail-item"><span class="cat-dot" style="background:var(--gd-book-ochre-a)"></span>农书<span class="count">8</span></div>
+                <div class="rail-item"><span class="cat-dot" style="background:var(--gd-book-slate-a)"></span>医典<span class="count">4</span></div>
+                <div class="rail-item"><span class="cat-dot" style="background:var(--gd-book-cinnabar-b)"></span>兵书<span class="count">2</span></div>
+              </div>
+
+              <div class="rail-card">
+                <div class="rail-head"><strong>我的藏书</strong><span class="link">查看全部</span></div>
+                <div class="rail-stats">
+                  <div><span class="num">23</span><span class="lbl">已藏</span></div>
+                  <div><span class="num">4</span><span class="lbl">在读</span></div>
+                  <div><span class="num">12</span><span class="lbl">连续研读</span></div>
+                </div>
+                <div class="rail-sub">最近研读</div>
+                <div class="recent">
+                  <div class="book-cover xs cover-ochre"><span class="cover-title">齐民要术</span></div>
+                  <div style="min-width:0">
+                    <div class="recent-title">齐民要术</div>
+                    <div class="recent-sub">卷一 · 种谷第三</div>
+                  </div>
+                  <span class="pct">42%</span>
+                </div>
+                <div class="recent">
+                  <div class="book-cover xs cover-indigo"><span class="cover-title">论语</span></div>
+                  <div style="min-width:0">
+                    <div class="recent-title">论语</div>
+                    <div class="recent-sub">学而第一</div>
+                  </div>
+                  <span class="pct">18%</span>
+                </div>
+                <div class="recent">
+                  <div class="book-cover xs cover-jade"><span class="cover-title">天工开物</span></div>
+                  <div style="min-width:0">
+                    <div class="recent-title">天工开物</div>
+                    <div class="recent-sub">乃粒第一</div>
+                  </div>
+                  <span class="pct">76%</span>
+                </div>
+                <div class="divider"></div>
+                <button class="btn ghost full sm">进入我的藏书</button>
+              </div>
+            </aside>
+
+            <!-- 右栏：荐读 + 筛选 + 典籍卡 -->
+            <div style="min-width:0">
+              <div class="hero">
+                <div class="hero-copy">
+                  <div class="eyebrow">节气 · 春分<span class="sep">/</span>春耕荐读</div>
+                  <h2 class="hero-title">齐民要术</h2>
+                  <div class="hero-meta">北魏 · 贾思勰 撰 · 农书 · 十卷九十二篇</div>
+                  <p class="hero-desc">起自耕田，终于醯醢；凡耕稼、树艺、蚕桑、畜牧、酿造之事，靡不毕载。中国现存最早、最完整的综合性农书。</p>
+                  <div class="hero-tags">
+                    <span class="badge success">已藏</span>
+                    <span class="chip">农书</span>
+                    <span class="chip">十卷</span>
+                    <span class="chip ghost">公有领域</span>
+                  </div>
+                  <div class="hero-actions">
+                    <button class="btn primary">继续研读<svg class="ico sm"><use href="#i-forward"/></svg></button>
+                    <button class="btn ghost">加入藏书</button>
+                  </div>
+                </div>
+                <div class="hero-cover">
+                  <div class="book-cover lg cover-ochre">
+                    <span class="cover-title">齐民要术</span>
+                    <span class="cover-author">北魏 · 贾思勰</span>
+                    <span class="seal">藏</span>
+                  </div>
+                  <div class="cover-note">明崇祯刻本 · 影写底本</div>
+                </div>
+              </div>
+
+              <div class="toolbar">
+                <div class="pills">
+                  <button class="pill active">全部</button>
+                  <button class="pill">已藏</button>
+                  <button class="pill">在读</button>
+                  <button class="pill">未读</button>
+                </div>
+                <span class="spacer"></span>
+                <div class="sort">朝代 · 由古及今<svg class="ico xs"><use href="#i-chev-down"/></svg></div>
+                <div class="view-toggle">
+                  <span class="active"><svg class="ico sm"><use href="#i-grid"/></svg></span>
+                  <span><svg class="ico sm"><use href="#i-list"/></svg></span>
+                </div>
+              </div>
+
+              <div class="book-grid">
+                <!-- 齐民要术 -->
+                <article class="book-card">
+                  <div class="book-cover sm cover-ochre">
+                    <span class="cover-title">齐民要术</span><span class="seal">藏</span>
+                  </div>
+                  <div class="book-main">
+                    <div class="book-title-row"><span class="book-title">齐民要术</span><span class="badge info">农书</span></div>
+                    <div class="book-meta">北魏 · 贾思勰 · 十卷九十二篇</div>
+                    <p class="book-desc">起自耕田，终于醯醢；耕稼、树艺、蚕桑、畜牧、酿造，靡不毕载。</p>
+                    <div class="book-foot">
+                      <span class="badge success">已藏</span>
+                      <div class="bar"><i style="width:42%"></i></div>
+                      <span class="pct">42%</span>
+                      <svg class="ico sm go"><use href="#i-chev"/></svg>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- 天工开物 -->
+                <article class="book-card">
+                  <div class="book-cover sm cover-jade">
+                    <span class="cover-title">天工开物</span><span class="seal">藏</span>
+                  </div>
+                  <div class="book-main">
+                    <div class="book-title-row"><span class="book-title">天工开物</span><span class="badge info">子部</span></div>
+                    <div class="book-meta">明 · 宋应星 · 三卷十八篇</div>
+                    <p class="book-desc">乃粒、乃服、彰施、粹精……凡生产造物之事，皆列图考订。</p>
+                    <div class="book-foot">
+                      <span class="badge success">已读</span>
+                      <div class="bar"><i style="width:100%"></i></div>
+                      <span class="pct">100%</span>
+                      <svg class="ico sm go"><use href="#i-chev"/></svg>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- 论语 -->
+                <article class="book-card">
+                  <div class="book-cover sm cover-indigo">
+                    <span class="cover-title">论语</span><span class="seal">藏</span>
+                  </div>
+                  <div class="book-main">
+                    <div class="book-title-row"><span class="book-title">论语</span><span class="badge info">经部</span></div>
+                    <div class="book-meta">春秋 · 孔子弟子辑 · 二十篇</div>
+                    <p class="book-desc">孔门弟子记夫子言行，二十篇；治世修身之要典。</p>
+                    <div class="book-foot">
+                      <span class="badge success">已藏</span>
+                      <div class="bar"><i style="width:18%"></i></div>
+                      <span class="pct">18%</span>
+                      <svg class="ico sm go"><use href="#i-chev"/></svg>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- 史记 -->
+                <article class="book-card">
+                  <div class="book-cover sm cover-cinnabar">
+                    <span class="cover-title">史记</span>
+                  </div>
+                  <div class="book-main">
+                    <div class="book-title-row"><span class="book-title">史记</span><span class="badge info">史部</span></div>
+                    <div class="book-meta">西汉 · 司马迁 · 一百三十卷</div>
+                    <p class="book-desc">究天人之际，通古今之变，成一家之言。</p>
+                    <div class="book-foot">
+                      <span class="chip ghost">未藏</span>
+                      <span class="unread">未开始</span>
+                      <svg class="ico sm go"><use href="#i-chev"/></svg>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- 本草纲目 -->
+                <article class="book-card">
+                  <div class="book-cover sm cover-slate">
+                    <span class="cover-title">本草纲目</span><span class="seal">藏</span>
+                  </div>
+                  <div class="book-main">
+                    <div class="book-title-row"><span class="book-title">本草纲目</span><span class="badge info">医典</span></div>
+                    <div class="book-meta">明 · 李时珍 · 五十二卷</div>
+                    <p class="book-desc">载药一千八百九十二种，附图千余幅，集本草之大成。</p>
+                    <div class="book-foot">
+                      <span class="badge success">已藏</span>
+                      <div class="bar"><i style="width:7%"></i></div>
+                      <span class="pct">7%</span>
+                      <svg class="ico sm go"><use href="#i-chev"/></svg>
+                    </div>
+                  </div>
+                </article>
+
+                <!-- 楚辞 -->
+                <article class="book-card">
+                  <div class="book-cover sm cover-plum">
+                    <span class="cover-title">楚辞</span>
+                  </div>
+                  <div class="book-main">
+                    <div class="book-title-row"><span class="book-title">楚辞</span><span class="badge info">集部</span></div>
+                    <div class="book-meta">战国 · 屈原等 · 十七卷</div>
+                    <p class="book-desc">屈原、宋玉诸作，香草美人，楚地风物，辞赋之祖。</p>
+                    <div class="book-foot">
+                      <span class="chip ghost">未藏</span>
+                      <span class="unread">未开始</span>
+                      <svg class="ico sm go"><use href="#i-chev"/></svg>
+                    </div>
+                  </div>
+                </article>
+              </div>
+
+              <div class="list-footer">
+                <span>共 68 部 · 当前显示 6 部</span>
+                <span class="spacer"></span>
+                <button class="btn ghost sm">加载更多典籍</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note-item">
+        <div class="n-label">导航增量</div>
+        <p>主导航在「音乐」与「更多」之间新增 <strong>藏书阁</strong>；副导航只新增 <strong>藏书阁 单项</strong>，不把「我的藏书」再塞进已拥挤的副导航，改由页头「管理藏书」进入。</p>
+      </div>
+      <div class="note-item">
+        <div class="n-label">视觉增量</div>
+        <p>仅新增<strong>衬线阅读字体</strong>与 <strong>6 组书封降级色</strong>（经蓝 / 史朱 / 子青 / 集紫 / 农赭 / 医墨），其余全部复用 GdCard、GdPill、GdBadge、GdNavItem 与现有圆角、间距。</p>
+      </div>
+      <div class="note-item">
+        <div class="n-label">交互</div>
+        <p>分类与状态双筛选、搜索、朝代排序；卡片 hover 仅抬升边框；<strong>已藏 / 在读 / 进度</strong>三态在卡片底部直接可见，点击进入详情。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       屏幕 02 · 典籍详情
+       ============================================================ -->
+  <section class="screen" id="screen-2">
+    <div class="screen-cap">
+      <span class="num">02</span>
+      <div>
+        <h2>典籍详情 · 提要与目录</h2>
+        <p>沿用「页头 + 左主右辅」详情结构：左侧承载提要、目录与名句，右侧固定阅读进度、版本与相关典籍，主入口始终可见。</p>
+      </div>
+      <span class="tag">右栏 320px · 目录双列</span>
+    </div>
+
+    <div class="app">
+      <div class="topbar">
+        <div class="brand">
+          <div class="brand-mark"><svg class="ico" style="width:18px;height:18px"><use href="#i-sprout"/></svg></div>
+          <span class="brand-name">耕地</span>
+        </div>
+        <div class="nav-history">
+          <button class="icon-btn"><svg class="ico"><use href="#i-back"/></svg></button>
+          <button class="icon-btn"><svg class="ico"><use href="#i-forward"/></svg></button>
+        </div>
+        <nav class="topnav">
+          <a class="topnav-item"><svg class="ico"><use href="#i-gamepad"/></svg>游戏</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-news"/></svg>新闻</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-flower"/></svg>花卉市场</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-music"/></svg>音乐</a>
+          <a class="topnav-item active"><svg class="ico"><use href="#i-book"/></svg>藏书阁</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-more"/></svg>更多</a>
+        </nav>
+        <div class="topbar-actions">
+          <button class="icon-btn bell-wrap"><svg class="ico"><use href="#i-bell"/></svg><span class="bell-dot"></span></button>
+          <button class="icon-btn"><svg class="ico"><use href="#i-moon"/></svg></button>
+          <span class="topbar-divider"></span>
+          <div class="user-pill">
+            <div class="avatar">青</div>
+            <div><div class="user-name">青禾</div><div class="user-id">GD-0231</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="subnav">
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-dashboard"/></svg>总览</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-library"/></svg>全部游戏</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-download"/></svg>下载</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-settings"/></svg>设置</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-book"/></svg>藏书阁</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-compass"/></svg>发现</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-playlist"/></svg>歌单</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-search"/></svg>搜索</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-gauge"/></svg>行情仪表盘</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-store"/></svg>市场</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-sprout"/></svg>种植建议</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-cart"/></svg>购物车<span class="subnav-badge">3</span></a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-file"/></svg>订单</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-bell"/></svg>预警<span class="subnav-badge">5</span></a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-star"/></svg>AI助手</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-chart"/></svg>数据大屏</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-store"/></svg>商家</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-pin"/></svg>收货地址</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-user"/></svg>个人中心</a>
+      </div>
+
+      <div class="page">
+        <div class="page-head">
+          <div class="page-head-copy">
+            <h1 class="page-title">齐民要术</h1>
+            <div class="page-subtitle">Horizon.Game.GengDi.Library · 农书</div>
+            <p class="page-desc">北魏 · 贾思勰 撰 · 十卷九十二篇 · 中国现存最早、最完整的综合性农书。</p>
+          </div>
+          <div class="page-actions">
+            <button class="btn ghost"><svg class="ico sm"><use href="#i-bookmark"/></svg>已藏</button>
+            <button class="btn primary">开始研读<svg class="ico sm"><use href="#i-forward"/></svg></button>
+          </div>
+        </div>
+
+        <div class="page-content">
+          <div class="detail-layout">
+            <div class="detail-main">
+              <div class="detail-hero">
+                <div class="detail-cover-wrap">
+                  <div class="book-cover lg cover-ochre" style="width:156px;height:208px">
+                    <span class="cover-title">齐民要术</span>
+                    <span class="cover-author">北魏 · 贾思勰</span>
+                    <span class="seal">藏</span>
+                  </div>
+                  <div class="cover-note">明崇祯刻本 · 影写底本</div>
+                </div>
+                <div class="detail-info">
+                  <div class="eyebrow">农家者流 · 子部农家类</div>
+                  <h2 class="detail-title">齐民要术</h2>
+                  <div class="detail-meta">北魏 · 贾思勰 撰 · 约成书于 533—544 年</div>
+                  <div class="detail-tags">
+                    <span class="badge info">农书</span>
+                    <span class="chip">十卷</span>
+                    <span class="chip">九十二篇</span>
+                    <span class="chip ghost">公有领域</span>
+                    <span class="badge success">已藏</span>
+                  </div>
+                  <p class="detail-summary">全书起自耕田，终于醯醢，系统总结黄河流域的农业生产经验，兼及树艺、蚕桑、畜牧、酿造与救荒，是中国现存最早、最完整的综合性农书。</p>
+                  <div class="detail-tags" style="margin-top:2px">
+                    <span class="chip ghost">耕作</span>
+                    <span class="chip ghost">树艺</span>
+                    <span class="chip ghost">蚕桑</span>
+                    <span class="chip ghost">畜牧</span>
+                    <span class="chip ghost">酿造</span>
+                  </div>
+                  <div class="detail-facts">
+                    <div class="fact"><div class="k">篇目</div><div class="v mono">92 篇</div></div>
+                    <div class="fact"><div class="k">篇幅</div><div class="v mono">约 11.2 万字</div></div>
+                    <div class="fact"><div class="k">研读进度</div><div class="v mono">38 / 92 篇</div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div class="tabs">
+                  <div class="tab">提要</div>
+                  <div class="tab active">目录<span class="n">92</span></div>
+                  <div class="tab">名句<span class="n">16</span></div>
+                  <div class="tab">版本</div>
+                </div>
+                <div class="chapter-panel" style="border-top-left-radius:0;border-top-right-radius:0">
+                  <div class="chapter-head">
+                    <strong>卷一 · 耕田第一 — 种麻第八</strong>
+                    <span class="meta">10 篇 · 已读 3 篇 · 预计 1 小时 32 分</span>
+                    <span class="spacer"></span>
+                    <button class="btn ghost sm"><svg class="ico sm"><use href="#i-bookmark"/></svg>加入书签</button>
+                  </div>
+                  <div class="chapter-grid">
+                    <div class="chapter-row">
+                      <span class="idx">01</span><span class="name">耕田第一</span>
+                      <span class="badge success">已读</span><span class="dur">12 分</span>
+                      <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                    </div>
+                    <div class="chapter-row">
+                      <span class="idx">02</span><span class="name">收种第二</span>
+                      <span class="badge success">已读</span><span class="dur">8 分</span>
+                      <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                    </div>
+                    <div class="chapter-row active">
+                      <span class="idx">03</span><span class="name">种谷第三</span>
+                      <span class="badge info">在读</span><span class="dur">18 分</span>
+                      <svg class="ico xs chev" style="color:var(--gd-primary)"><use href="#i-chev"/></svg>
+                    </div>
+                    <div class="chapter-row">
+                      <span class="idx">04</span><span class="name">黍穄第四</span>
+                      <span class="chip ghost">未读</span><span class="dur">10 分</span>
+                      <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                    </div>
+                    <div class="chapter-row">
+                      <span class="idx">05</span><span class="name">粱秫第五</span>
+                      <span class="chip ghost">未读</span><span class="dur">9 分</span>
+                      <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                    </div>
+                    <div class="chapter-row">
+                      <span class="idx">06</span><span class="name">大豆第六</span>
+                      <span class="chip ghost">未读</span><span class="dur">12 分</span>
+                      <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                    </div>
+                    <div class="chapter-row">
+                      <span class="idx">07</span><span class="name">小豆第七</span>
+                      <span class="chip ghost">未读</span><span class="dur">7 分</span>
+                      <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                    </div>
+                    <div class="chapter-row">
+                      <span class="idx">08</span><span class="name">种麻第八</span>
+                      <span class="chip ghost">未读</span><span class="dur">11 分</span>
+                      <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="quote-preview">
+                <div class="label">名句摘录</div>
+                <div class="quote-line">「顺天时，量地利，则用力少而成功多。」</div>
+                <div class="quote-src">——《齐民要术 · 种谷第三》</div>
+              </div>
+            </div>
+
+            <!-- 右栏 -->
+            <aside class="detail-side">
+              <div class="side-card">
+                <div class="side-head"><strong>阅读进度</strong><span class="link">重置</span></div>
+                <div class="progress-big"><span class="num">42</span><span class="unit">%</span></div>
+                <div class="bar"><i style="width:42%"></i></div>
+                <div class="progress-meta"><span>已读 38 篇</span><span>共 92 篇</span></div>
+                <div class="current-chapter">
+                  <div class="k">当前章节</div>
+                  <div class="v">卷一 · 种谷第三</div>
+                </div>
+                <button class="btn primary full">继续研读<svg class="ico sm"><use href="#i-forward"/></svg></button>
+                <div class="side-note">上次研读 2 天前 · 本次 18 分钟</div>
+              </div>
+
+              <div class="side-card quote-card">
+                <div class="side-head"><strong>名句日签</strong><svg class="ico sm" style="color:var(--gd-muted-foreground)"><use href="#i-quote"/></svg></div>
+                <div class="big-quote">“</div>
+                <div class="quote-line">顺天时，量地利，则用力少而成功多；任情返道，劳而无获。</div>
+                <div class="quote-src">《齐民要术 · 种谷第三》</div>
+                <div class="quote-actions">
+                  <button class="btn ghost sm">收藏名句</button>
+                  <button class="btn ghost sm">复制</button>
+                </div>
+              </div>
+
+              <div class="side-card">
+                <div class="side-head"><strong>版本信息</strong></div>
+                <div class="version-row"><span class="k">底本</span><span class="v">明崇祯刻本（影写）</span></div>
+                <div class="version-row"><span class="k">校注</span><span class="v">石声汉校释参考</span></div>
+                <div class="version-row"><span class="k">来源</span><span class="v">公有领域 · 本地内置</span></div>
+                <div class="version-row"><span class="k">上架</span><span class="v mono">2026-11</span></div>
+              </div>
+
+              <div class="side-card">
+                <div class="side-head"><strong>相关典籍</strong><span class="link">更多</span></div>
+                <div class="related">
+                  <div class="book-cover xs cover-jade"><span class="cover-title">天工开物</span></div>
+                  <div><div class="rel-title">天工开物</div><div class="rel-meta">明 · 宋应星 · 子部</div></div>
+                  <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                </div>
+                <div class="related">
+                  <div class="book-cover xs cover-ochre"><span class="cover-title">农政全书</span></div>
+                  <div><div class="rel-title">农政全书</div><div class="rel-meta">明 · 徐光启 · 农书</div></div>
+                  <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                </div>
+                <div class="related">
+                  <div class="book-cover xs cover-slate"><span class="cover-title">氾胜之书</span></div>
+                  <div><div class="rel-title">氾胜之书</div><div class="rel-meta">汉 · 氾胜之 · 农书</div></div>
+                  <svg class="ico xs chev"><use href="#i-chev"/></svg>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note-item">
+        <div class="n-label">结构</div>
+        <p>复用 <strong>FlowerSpeciesDetail</strong> 的「页头 + 左主右辅」结构；右栏固定 <strong>320px</strong>，左栏自适应，目录采用双列降低纵向长度。</p>
+      </div>
+      <div class="note-item">
+        <div class="n-label">目录即入口</div>
+        <p>目录同时承载<strong>卷 / 篇 / 阅读状态 / 预计时长</strong>，是详情与阅读器之间的唯一主入口，避免多级跳转。</p>
+      </div>
+      <div class="note-item">
+        <div class="n-label">内容边界</div>
+        <p>版本卡明确标注底本与校注参考；P0 仅内置<strong>公有领域原文</strong>，译文与注释由项目自撰，不引入版权内容。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       屏幕 03 · 静读
+       ============================================================ -->
+  <section class="screen" id="screen-3">
+    <div class="screen-cap">
+      <span class="num">03</span>
+      <div>
+        <h2>静读 · 三栏阅读器</h2>
+        <p>目录 / 正文 / 札记三栏：正文保持 680px 最大行长与衬线排版，右栏承载批注与书签；隐藏副导航，只保留顶栏与阅读工具条。</p>
+      </div>
+      <span class="tag">墨色 / 纸色双阅读面</span>
+    </div>
+
+    <div class="app reader" id="readerFrame">
+      <div class="topbar">
+        <div class="brand">
+          <div class="brand-mark"><svg class="ico" style="width:18px;height:18px"><use href="#i-sprout"/></svg></div>
+          <span class="brand-name">耕地</span>
+        </div>
+        <div class="nav-history">
+          <button class="icon-btn"><svg class="ico"><use href="#i-back"/></svg></button>
+          <button class="icon-btn"><svg class="ico"><use href="#i-forward"/></svg></button>
+        </div>
+        <nav class="topnav">
+          <a class="topnav-item"><svg class="ico"><use href="#i-gamepad"/></svg>游戏</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-news"/></svg>新闻</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-flower"/></svg>花卉市场</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-music"/></svg>音乐</a>
+          <a class="topnav-item active"><svg class="ico"><use href="#i-book"/></svg>藏书阁</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-more"/></svg>更多</a>
+        </nav>
+        <div class="topbar-actions">
+          <button class="icon-btn bell-wrap"><svg class="ico"><use href="#i-bell"/></svg><span class="bell-dot"></span></button>
+          <button class="icon-btn"><svg class="ico"><use href="#i-moon"/></svg></button>
+          <span class="topbar-divider"></span>
+          <div class="user-pill">
+            <div class="avatar">青</div>
+            <div><div class="user-name">青禾</div><div class="user-id">GD-0231</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 阅读工具条 -->
+      <div class="reader-toolbar">
+        <button class="tool-btn"><svg class="ico sm"><use href="#i-arrow-left"/></svg>返回详情</button>
+        <span class="tool-sep"></span>
+        <button class="tool-btn"><svg class="ico sm"><use href="#i-list"/></svg>目录</button>
+        <span class="reader-center"><strong>齐民要术</strong> · 卷一 · 种谷第三</span>
+        <div class="reader-tools">
+          <button class="tool-btn mono"><svg class="ico sm"><use href="#i-minus"/></svg></button>
+          <span class="tool-btn mono" style="color:var(--gd-foreground)">17</span>
+          <button class="tool-btn mono"><svg class="ico sm"><use href="#i-plus"/></svg></button>
+          <span class="tool-sep"></span>
+          <div class="tool-seg">
+            <button class="active">原文</button>
+            <button>译文</button>
+          </div>
+          <span class="tool-sep"></span>
+          <button class="tool-btn"><svg class="ico sm"><use href="#i-bookmark"/></svg>已藏</button>
+          <button class="tool-btn"><svg class="ico sm"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+
+      <div class="reader-body">
+        <!-- 目录 -->
+        <aside class="toc">
+          <div class="toc-book">齐民要术</div>
+          <div class="toc-vol">卷一 · 耕田第一 — 种麻第八</div>
+          <div class="toc-item"><span>耕田第一</span><span class="mark">✓</span></div>
+          <div class="toc-item"><span>收种第二</span><span class="mark">✓</span></div>
+          <div class="toc-item active"><span>种谷第三</span></div>
+          <div class="toc-item"><span>黍穄第四</span></div>
+          <div class="toc-item"><span>粱秫第五</span></div>
+          <div class="toc-item"><span>大豆第六</span></div>
+          <div class="toc-item"><span>小豆第七</span></div>
+          <div class="toc-item"><span>种麻第八</span></div>
+          <div class="toc-foot">
+            已读 38 / 92 篇
+            <div class="bar"><i style="width:42%"></i></div>
+          </div>
+        </aside>
+
+        <!-- 正文 -->
+        <div class="reading">
+          <div class="paper-column">
+            <div class="reader-crumb-line">
+              <span>齐民要术</span><span class="sep">/</span><span>卷一</span><span class="sep">/</span><span>种谷第三</span>
+            </div>
+            <h1 class="chapter-title">种谷第三</h1>
+            <div class="chapter-meta">后魏 · 贾思勰 撰 · 约 1,240 字 · 预计 18 分钟</div>
+            <div class="chapter-rule"></div>
+
+            <div class="classic-text">
+              <p>凡谷，成熟有早晚，苗秆有高下，收实有多少，质性有强弱，米味有美恶，粒实有息耗。<span class="anno">〔一〕</span></p>
+              <p>地势有良薄，山泽有异宜。顺天时，量地利，则用力少而成功多；任情返道，劳而无获。<span class="anno">〔二〕</span></p>
+            </div>
+
+            <div class="translation">
+              <div class="trans-label">译文</div>
+              <p>谷物的成熟有早有晚，植株有高有矮，收成有多有少，品质有强有弱，米味有好有坏，谷粒有饱满与空秕之分。地势有肥沃与瘠薄，山地与泽地各有适宜的作物。顺应天时、衡量地利，就能用力少而成功多；任性而为、违背自然规律，只会徒劳无功。</p>
+            </div>
+
+            <div class="classic-text">
+              <p>凡春种欲深，宜曳重挞；夏种欲浅，直置自生。……</p>
+              <p>凡谷田，绿豆、小豆底为上，麻、黍、胡麻次之，芜菁、大豆为下。</p>
+            </div>
+
+            <div class="quote-block">
+              顺天时，量地利，则用力少而成功多。
+              <span>——《齐民要术 · 种谷第三》</span>
+            </div>
+
+            <div class="classic-text">
+              <p>凡五谷种子，浥郁则生虫，伤湿则损苗；故收种宜曝，藏种宜燥。<span class="anno">〔三〕</span></p>
+            </div>
+
+            <div class="footnotes">
+              <div class="label">注释</div>
+              <p>〔一〕息耗：指谷粒饱满与空秕。</p>
+              <p>〔二〕任情返道：任性而为，违背自然规律。</p>
+              <p>〔三〕浥郁：受潮闷闭。</p>
+            </div>
+
+            <div class="chapter-nav">
+              <button class="btn ghost"><svg class="ico sm"><use href="#i-arrow-left"/></svg>收种第二</button>
+              <button class="btn ghost">黍穄第四<svg class="ico sm"><use href="#i-forward"/></svg></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 札记 -->
+        <aside class="notes-rail">
+          <div class="notes-head">
+            <strong>研读札记</strong>
+            <div class="seg">
+              <button class="active">批注 6</button>
+              <button>书签 3</button>
+            </div>
+          </div>
+          <div class="note-card">
+            <div class="mark-line">顺天时，量地利，则用力少而成功多。</div>
+            <div class="note-body">与《氾胜之书》「趣时」之说相通，可对照阅读。</div>
+            <div class="note-meta">2 天前 · 卷一 · 种谷第三</div>
+          </div>
+          <div class="note-card">
+            <div class="mark-line">凡谷田，绿豆、小豆底为上。</div>
+            <div class="note-body">「底」指前茬。可与《农政全书·树艺》参看。</div>
+            <div class="note-meta">5 天前 · 卷一 · 种谷第三</div>
+          </div>
+          <div class="note-card">
+            <div class="mark-line">凡春种欲深，宜曳重挞。</div>
+            <div class="note-body">春旱风大，重挞保墒；夏种宜浅，因雨水足。</div>
+            <div class="note-meta">12 天前 · 卷一 · 种谷第三</div>
+          </div>
+          <button class="btn ghost full sm"><svg class="ico sm"><use href="#i-plus"/></svg>新增批注</button>
+          <div class="notes-tip">札记仅保存在本地设备</div>
+        </aside>
+      </div>
+
+      <div class="reader-foot">
+        <span>阅读进度 42%</span>
+        <div class="bar"><i style="width:42%"></i></div>
+        <span>卷一 · 种谷第三 · 第 2 / 5 页</span>
+        <span style="margin-left:auto">预计剩余 18 分钟</span>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note-item">
+        <div class="n-label">排版</div>
+        <p>正文 <strong>Noto Serif SC 17.5px / 行高 1.95 / 首行缩进 2em</strong>，最大行长 680px；注释用品牌蓝上标，译文块使用左侧 3px 品牌蓝竖线。</p>
+      </div>
+      <div class="note-item">
+        <div class="n-label">阅读面</div>
+        <p>默认「墨色」跟随客户端主题；可选「纸色」仅替换正文区域为 <strong>米纸底 + 墨色字</strong>，顶栏与侧栏不变，避免破坏整体暗色终端。</p>
+      </div>
+      <div class="note-item">
+        <div class="n-label">控制项</div>
+        <p>工具条只保留：返回、目录、字号 <strong>15—20</strong>、原文/译文、藏书、更多；底部常驻进度与预计剩余时间。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       屏幕 04 · 我的藏书
+       ============================================================ -->
+  <section class="screen" id="screen-4">
+    <div class="screen-cap">
+      <span class="num">04</span>
+      <div>
+        <h2>我的藏书 · 收藏与进度</h2>
+        <p>与藏书阁共用卡片组件，增加「在读 / 已读 / 书签」状态筛选；每张卡直接暴露进度与上次研读位置，主操作是继续阅读。</p>
+      </div>
+      <span class="tag">入口：页头「管理藏书」</span>
+    </div>
+
+    <div class="app">
+      <div class="topbar">
+        <div class="brand">
+          <div class="brand-mark"><svg class="ico" style="width:18px;height:18px"><use href="#i-sprout"/></svg></div>
+          <span class="brand-name">耕地</span>
+        </div>
+        <div class="nav-history">
+          <button class="icon-btn"><svg class="ico"><use href="#i-back"/></svg></button>
+          <button class="icon-btn" style="opacity:.45"><svg class="ico"><use href="#i-forward"/></svg></button>
+        </div>
+        <nav class="topnav">
+          <a class="topnav-item"><svg class="ico"><use href="#i-gamepad"/></svg>游戏</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-news"/></svg>新闻</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-flower"/></svg>花卉市场</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-music"/></svg>音乐</a>
+          <a class="topnav-item active"><svg class="ico"><use href="#i-book"/></svg>藏书阁</a>
+          <a class="topnav-item"><svg class="ico"><use href="#i-more"/></svg>更多</a>
+        </nav>
+        <div class="topbar-actions">
+          <button class="icon-btn bell-wrap"><svg class="ico"><use href="#i-bell"/></svg><span class="bell-dot"></span></button>
+          <button class="icon-btn"><svg class="ico"><use href="#i-moon"/></svg></button>
+          <span class="topbar-divider"></span>
+          <div class="user-pill">
+            <div class="avatar">青</div>
+            <div><div class="user-name">青禾</div><div class="user-id">GD-0231</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="subnav">
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-dashboard"/></svg>总览</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-library"/></svg>全部游戏</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-download"/></svg>下载</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-settings"/></svg>设置</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item active"><svg class="ico sm"><use href="#i-book"/></svg>藏书阁</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-compass"/></svg>发现</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-playlist"/></svg>歌单</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-search"/></svg>搜索</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-gauge"/></svg>行情仪表盘</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-store"/></svg>市场</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-sprout"/></svg>种植建议</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-cart"/></svg>购物车<span class="subnav-badge">3</span></a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-file"/></svg>订单</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-bell"/></svg>预警<span class="subnav-badge">5</span></a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-star"/></svg>AI助手</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-chart"/></svg>数据大屏</a>
+        <span class="subnav-sep"></span>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-store"/></svg>商家</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-pin"/></svg>收货地址</a>
+        <a class="subnav-item"><svg class="ico sm"><use href="#i-user"/></svg>个人中心</a>
+      </div>
+
+      <div class="page">
+        <div class="page-head">
+          <div class="page-head-copy">
+            <h1 class="page-title">我的藏书</h1>
+            <div class="page-subtitle">Horizon.Game.GengDi.Library.Collection</div>
+            <p class="page-desc">23 部已藏 · 4 部在读 · 最近一次研读《齐民要术》。进度、书签与批注均保存在本地。</p>
+          </div>
+          <div class="page-actions">
+            <button class="btn ghost"><svg class="ico sm"><use href="#i-download"/></svg>导出书单</button>
+            <button class="btn primary">继续研读<svg class="ico sm"><use href="#i-forward"/></svg></button>
+          </div>
+        </div>
+
+        <div class="page-content">
+          <div class="collection-toolbar">
+            <div class="pills">
+              <button class="pill active">全部 23</button>
+              <button class="pill">在读 4</button>
+              <button class="pill">已读 12</button>
+              <button class="pill">书签 27</button>
+            </div>
+            <span class="spacer"></span>
+            <div class="sort">最近研读<svg class="ico xs"><use href="#i-chev-down"/></svg></div>
+            <div class="view-toggle">
+              <span class="active"><svg class="ico sm"><use href="#i-grid"/></svg></span>
+              <span><svg class="ico sm"><use href="#i-list"/></svg></span>
+            </div>
+          </div>
+
+          <div class="collection-stats">
+            <div class="metric">
+              <div class="label"><svg class="ico sm"><use href="#i-clock"/></svg>累计研读</div>
+              <div class="value">6.5<span class="unit">小时</span></div>
+              <div class="foot">近 30 日 · 日均 13 分钟</div>
+            </div>
+            <div class="metric">
+              <div class="label"><svg class="ico sm"><use href="#i-check"/></svg>完成典籍</div>
+              <div class="value">2<span class="unit">部</span></div>
+              <div class="foot">《天工开物》《道德经》</div>
+            </div>
+            <div class="metric">
+              <div class="label"><svg class="ico sm"><use href="#i-quote"/></svg>研读札记</div>
+              <div class="value">38<span class="unit">条</span></div>
+              <div class="foot">批注 35 · 书签 3</div>
+            </div>
+          </div>
+
+          <div class="collection-grid">
+            <article class="collection-card">
+              <div class="book-cover sm collection-cover cover-ochre">
+                <span class="cover-title">齐民要术</span><span class="seal">藏</span>
+              </div>
+              <div class="collection-main">
+                <div class="collection-title">齐民要术</div>
+                <div class="collection-meta">北魏 · 贾思勰 · 农书</div>
+                <div class="collection-state">
+                  <span class="badge info">在读</span>
+                  <span class="pct">42%</span>
+                </div>
+                <div class="bar"><i style="width:42%"></i></div>
+                <div class="collection-foot">
+                  <span class="last">卷一 · 种谷第三 · 2 天前</span>
+                  <span class="link">继续阅读</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="collection-card">
+              <div class="book-cover sm collection-cover cover-indigo">
+                <span class="cover-title">论语</span><span class="seal">藏</span>
+              </div>
+              <div class="collection-main">
+                <div class="collection-title">论语</div>
+                <div class="collection-meta">春秋 · 孔子弟子辑 · 经部</div>
+                <div class="collection-state">
+                  <span class="badge info">在读</span>
+                  <span class="pct">18%</span>
+                </div>
+                <div class="bar"><i style="width:18%"></i></div>
+                <div class="collection-foot">
+                  <span class="last">学而第一 · 5 天前</span>
+                  <span class="link">继续阅读</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="collection-card">
+              <div class="book-cover sm collection-cover cover-slate">
+                <span class="cover-title">本草纲目</span><span class="seal">藏</span>
+              </div>
+              <div class="collection-main">
+                <div class="collection-title">本草纲目</div>
+                <div class="collection-meta">明 · 李时珍 · 医典</div>
+                <div class="collection-state">
+                  <span class="badge info">在读</span>
+                  <span class="pct">7%</span>
+                </div>
+                <div class="bar"><i style="width:7%"></i></div>
+                <div class="collection-foot">
+                  <span class="last">序例上 · 30 天前</span>
+                  <span class="link">继续阅读</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="collection-card">
+              <div class="book-cover sm collection-cover cover-cinnabar">
+                <span class="cover-title">孙子兵法</span><span class="seal">藏</span>
+              </div>
+              <div class="collection-main">
+                <div class="collection-title">孙子兵法</div>
+                <div class="collection-meta">春秋 · 孙武 · 兵书</div>
+                <div class="collection-state">
+                  <span class="badge success">已藏</span>
+                  <span class="pct">0%</span>
+                </div>
+                <div class="bar"><i style="width:0%"></i></div>
+                <div class="collection-foot">
+                  <span class="last">尚未开始</span>
+                  <span class="link">开始阅读</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="collection-card">
+              <div class="book-cover sm collection-cover cover-jade">
+                <span class="cover-title">天工开物</span><span class="seal">藏</span>
+              </div>
+              <div class="collection-main">
+                <div class="collection-title">天工开物</div>
+                <div class="collection-meta">明 · 宋应星 · 子部</div>
+                <div class="collection-state">
+                  <span class="badge success">已读</span>
+                  <span class="pct">100%</span>
+                </div>
+                <div class="bar"><i style="width:100%"></i></div>
+                <div class="collection-foot">
+                  <span class="last">读完于 9 天前</span>
+                  <span class="link">重读</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="collection-card">
+              <div class="book-cover sm collection-cover cover-plum">
+                <span class="cover-title">道德经</span><span class="seal">藏</span>
+              </div>
+              <div class="collection-main">
+                <div class="collection-title">道德经</div>
+                <div class="collection-meta">春秋 · 老子 · 子部</div>
+                <div class="collection-state">
+                  <span class="badge success">已读</span>
+                  <span class="pct">100%</span>
+                </div>
+                <div class="bar"><i style="width:100%"></i></div>
+                <div class="collection-foot">
+                  <span class="last">读完于 21 天前</span>
+                  <span class="link">重读</span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="list-footer">
+            <span>共 23 部 · 当前显示 6 部</span>
+            <span class="spacer"></span>
+            <button class="btn ghost sm">查看更多</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note-item">
+        <div class="n-label">状态可见</div>
+        <p>每张卡同时显示<strong>状态徽章、进度条、上次研读位置</strong>；已读与未开始使用不同 CTA，避免误点。</p>
+      </div>
+      <div class="note-item">
+        <div class="n-label">本地优先</div>
+        <p>P0 不依赖服务端：藏书、进度、批注写入 <strong>LiteDB</strong>；导出书单为标准 JSON，便于后续同步。</p>
+      </div>
+      <div class="note-item">
+        <div class="n-label">复用</div>
+        <p>与藏书阁共用书封、卡片、徽章、进度条组件；差异仅在状态筛选与 CTA 文案，减少重复样式。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================
+       设计规范与落地映射
+       ============================================================ -->
+  <section class="screen spec" id="spec">
+    <h2>规范与落地映射</h2>
+    <p>以下为确认后进入实现阶段的约束：所有新增视觉元素必须落入 GdTheme / GdControls 的既有层级，不新增独立主题体系。</p>
+
+    <div class="spec-grid">
+      <div class="spec-card">
+        <h3><span class="dot"></span>新增 Token（受控扩展）</h3>
+        <div class="token-row">
+          <span class="token-swatch" style="background:linear-gradient(155deg,#2a5cff,#122659)"></span>
+          <span class="token-name">GdBookIndigo</span><span class="token-value">经部 / 书封 3 段渐变</span>
+        </div>
+        <div class="token-row">
+          <span class="token-swatch" style="background:linear-gradient(155deg,#c9574f,#3a1513)"></span>
+          <span class="token-name">GdBookCinnabar</span><span class="token-value">史部 / 兵书</span>
+        </div>
+        <div class="token-row">
+          <span class="token-swatch" style="background:linear-gradient(155deg,#39a58f,#123a33)"></span>
+          <span class="token-name">GdBookJade</span><span class="token-value">子部</span>
+        </div>
+        <div class="token-row">
+          <span class="token-swatch" style="background:linear-gradient(155deg,#8f5a7d,#2a1724)"></span>
+          <span class="token-name">GdBookPlum</span><span class="token-value">集部</span>
+        </div>
+        <div class="token-row">
+          <span class="token-swatch" style="background:linear-gradient(155deg,#c58a35,#3b2a11)"></span>
+          <span class="token-name">GdBookOchre</span><span class="token-value">农书</span>
+        </div>
+        <div class="token-row">
+          <span class="token-swatch" style="background:linear-gradient(155deg,#5a6478,#141924)"></span>
+          <span class="token-name">GdBookSlate</span><span class="token-value">医典</span>
+        </div>
+        <div class="token-row">
+          <span class="token-swatch" style="background:var(--gd-font-serif);background:#d9cfbd"></span>
+          <span class="token-name">GdFontSerif</span><span class="token-value">Noto Serif SC / 宋体</span>
+        </div>
+        <div class="token-row">
+          <span class="token-swatch" style="background:#f3eee3"></span>
+          <span class="token-name">GdPaper / GdPaperInk</span><span class="token-value">仅阅读面可选</span>
+        </div>
+      </div>
+
+      <div class="spec-card">
+        <h3><span class="dot"></span>复用与不改动</h3>
+        <ul>
+          <li><strong>颜色：</strong>品牌蓝 #2962FF、卡片 #131722、背景 #0A0E17、边框 #2A2E39 全部沿用，不新增语义色。</li>
+          <li><strong>控件：</strong>GdCard、GdMetricCard、GdBadge、GdChip、GdPill、GdNavItem、GdProgress、GdTab 直接复用。</li>
+          <li><strong>骨架：</strong>顶栏 56px、副导航 44px、GalleryPage 页头与内容滚动容器保持现状。</li>
+          <li><strong>圆角：</strong>卡片 12px、控件 8px、徽章 4px、筛选胶囊 18px。</li>
+          <li><strong>字体：</strong>UI 仍使用 Inter / Noto Sans SC；衬线字体只用于书名、正文、名句，不进入导航与表格。</li>
+          <li><strong>不改动：</strong>花卉、音乐、社交、天气等既有页面零改动，仅新增导航入口。</li>
+        </ul>
+      </div>
+
+      <div class="spec-card">
+        <h3><span class="dot"></span>页面与路由</h3>
+        <table class="spec-table">
+          <tr><th>Tag</th><th>页面</th><th>关键职责</th></tr>
+          <tr><td><strong>Library</strong></td><td>藏书阁</td><td>分类 / 状态筛选、搜索、荐读、典籍列表</td></tr>
+          <tr><td><strong>LibraryDetail</strong></td><td>典籍详情</td><td>提要、目录、名句、版本、阅读进度</td></tr>
+          <tr><td><strong>LibraryReader</strong></td><td>静读</td><td>三栏阅读、字号、译文、批注、书签</td></tr>
+          <tr><td><strong>LibraryCollection</strong></td><td>我的藏书</td><td>已藏 / 在读 / 已读 / 书签管理</td></tr>
+        </table>
+        <p style="margin:10px 0 0;font-size:11.5px;line-height:1.7;color:var(--board-muted)">
+          入口：主导航「藏书阁」→ Library；页头「管理藏书」→ LibraryCollection；详情与阅读器由列表卡片进入，进入导航历史栈。
+        </p>
+      </div>
+
+      <div class="spec-card">
+        <h3><span class="dot"></span>数据与内容</h3>
+        <ul>
+          <li><strong>内容：</strong><code>Assets/Data/classics.json</code>，12 部典籍的元数据、卷篇目录、原文段落、注释与自撰译文。</li>
+          <li><strong>范围：</strong>首批 12 部：齐民要术、天工开物、农政全书、论语、道德经、诗经、史记、资治通鉴（选篇）、本草纲目、茶经、孙子兵法、楚辞。</li>
+          <li><strong>版权：</strong>原文均为公有领域；译文、注释、提要由项目自撰，标注「参考底本」而非权威点校本。</li>
+          <li><strong>本地状态：</strong>LiteDB 保存藏书、阅读位置、字号偏好、批注、书签；P0 不做账号云同步。</li>
+          <li><strong>搜索：</strong>P0 仅检索书名 / 作者 / 类目 / 名句；全文检索在 P1 随 JSON 索引补充。</li>
+        </ul>
+      </div>
+
+      <div class="spec-card">
+        <h3><span class="dot"></span>实现文件映射</h3>
+        <table class="spec-table">
+          <tr><th>类型</th><th>文件</th></tr>
+          <tr><td>修改</td><td><strong>MainView.axaml</strong>（主导航 / 副导航）、<strong>MainViewModel.cs</strong>（工厂与命令）、<strong>GdTheme.axaml</strong>（新增 token）</td></tr>
+          <tr><td>新增</td><td><strong>Models/ClassicBook.cs</strong>、<strong>Services/ClassicLibraryService.cs</strong>、<strong>Services/ClassicProgressStore.cs</strong></td></tr>
+          <tr><td>新增</td><td><strong>ViewModels/LibraryViewModel.cs</strong>、<strong>LibraryBookDetailViewModel.cs</strong>、<strong>LibraryReaderViewModel.cs</strong>、<strong>LibraryCollectionViewModel.cs</strong></td></tr>
+          <tr><td>新增</td><td><strong>Views/LibraryView.axaml(.cs)</strong>、<strong>LibraryBookDetailView.axaml(.cs)</strong>、<strong>LibraryReaderView.axaml(.cs)</strong>、<strong>LibraryCollectionView.axaml(.cs)</strong></td></tr>
+          <tr><td>新增</td><td><strong>Assets/Data/classics.json</strong>（首批 12 部，含目录与选篇正文）</td></tr>
+        </table>
+      </div>
+
+      <div class="spec-card">
+        <h3><span class="dot"></span>分期与验收</h3>
+        <div class="phase-row"><span class="phase-tag">P0</span><p><strong>可用的最小闭环：</strong>藏书阁列表/筛选/搜索 → 详情 → 阅读器 → 藏书与进度本地留存。验收：4 页可导航、深浅色无对比度问题、阅读字号 15—20 可用、重启后进度不丢。</p></div>
+        <div class="phase-row"><span class="phase-tag">P1</span><p><strong>研读能力：</strong>批注、书签、名句收藏、我的藏书状态筛选、全文检索。验收：批注定位到段落、书签可跳转、搜索命中正文。</p></div>
+        <div class="phase-row"><span class="phase-tag">P2</span><p><strong>扩展（不在本次范围）：</strong>账号云同步、竖排阅读、朗读、多版本对照。需另行评审，不预埋实现。</p></div>
+      </div>
+    </div>
+
+    <div class="spec-note">
+      <strong>待确认项</strong>
+      <span>① 入口采用「主导航 + 副导航」还是仅副导航；② 首批内容范围是否从 12 部调整；③ 静读是否需要纸色阅读面；④ P0 是否包含批注与书签。确认后按本稿落地。</span>
+    </div>
+
+    <div class="foot">
+      <span>耕地 · 中国典籍藏书 UI 设计稿 · 1440×900 · 依据 GdTheme / GdControls</span>
+      <span>设计稿路径：gengdi-library-ui-design/pages/library-module.html</span>
+    </div>
+  </section>
+</main>
+
+<script>
+  // 主题切换：深色 / 浅色（模拟客户端 SetDarkTheme / SetLightTheme）
+  const themeSwitch = document.getElementById('themeSwitch');
+  themeSwitch.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-theme]');
+    if (!btn) return;
+    document.documentElement.classList.toggle('dark', btn.dataset.theme === 'dark');
+    themeSwitch.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+  });
+
+  // 阅读面切换：墨色 / 纸色
+  const paperSwitch = document.getElementById('paperSwitch');
+  const readerFrame = document.getElementById('readerFrame');
+  paperSwitch.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-paper]');
+    if (!btn) return;
+    readerFrame.classList.toggle('reader-paper', btn.dataset.paper === 'paper');
+    paperSwitch.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn));
+  });
+
+  // 胶囊 / 页签 / 阅读工具分段：仅演示交互
+  document.querySelectorAll('.pills, .tool-seg, .notes-head .seg, .tabs').forEach(group => {
+    group.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pill, .tab, button');
+      if (!btn || !group.contains(btn)) return;
+      if (btn.classList.contains('tab')) {
+        group.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        return;
+      }
+      group.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

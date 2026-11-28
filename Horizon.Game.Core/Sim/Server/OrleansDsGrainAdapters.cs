@@ -174,6 +174,35 @@ public sealed class OrleansQuestProgressWriter : IQuestProgressWriter
     }
 }
 
+public sealed class OrleansAchievementProgressWriter : IAchievementProgressWriter
+{
+    private readonly IClusterClient _clusterClient;
+
+    public OrleansAchievementProgressWriter(IClusterClient clusterClient)
+        => _clusterClient = clusterClient ?? throw new ArgumentNullException(nameof(clusterClient));
+
+    public async Task<IReadOnlyCollection<AchievementUnlockNotifyMessage>> AdvanceKillAsync(ulong characterId, int count, CancellationToken cancellationToken = default)
+    {
+        if (characterId == 0UL || count <= 0) return Array.Empty<AchievementUnlockNotifyMessage>();
+        var grain = _clusterClient.GetGrain<Horizon.Orleans.Interface.IAchievementGrain>(GrainKeyMapper.ToInventoryKey(characterId));
+        var unlocked = await grain.AdvanceKillAsync(count).ConfigureAwait(false);
+        if (unlocked == null || unlocked.Count == 0) return Array.Empty<AchievementUnlockNotifyMessage>();
+        var messages = new AchievementUnlockNotifyMessage[unlocked.Count];
+        for (var i = 0; i < unlocked.Count; i++)
+        {
+            var item = unlocked[i];
+            messages[i] = new AchievementUnlockNotifyMessage
+            {
+                AchievementId = item.AchievementId,
+                AchievementName = item.AchievementName,
+                Points = item.PointsEarned,
+                UnlockTimestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+        }
+        return messages;
+    }
+}
+
 /// <summary>
 /// 把 <see cref="IFavorabilityWriter"/> 落到 <c>IFavorabilityGrain.AddAsync</c>。
 /// <para>

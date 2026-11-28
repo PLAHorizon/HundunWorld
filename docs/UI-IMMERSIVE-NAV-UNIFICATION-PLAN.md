@@ -324,7 +324,7 @@ public readonly struct InkPageFrame
 2. 反复开关同一页面：墨底深浅稳定（不会越开越暗 → 那是页面自绘底又回来了）。
 3. 打开任意弹窗（物品获得/消息/校验）：弹窗盖住底页，关掉后**底页还在**（不是回到枢纽）、且弹窗没有把整个屏幕再压暗一层。
 4. 战斗 HUD 页：背景层/暗角层都不出现（3D 场景不被墨底遮）、也没有左上返回按钮。
-5. 按 Esc：弹窗→关弹窗；菜单页→回上一层（有返回栈时）/回战斗 HUD；HUD 页→无反应。
+5. 按 Esc：弹窗→关弹窗；**任意菜单/子页→一步退回游戏**（见 §八，小节七之后改为如此）；HUD 页→系统菜单。
 6. 光标停在按钮/输入框/技能格上时：左键点选世界、Alt+左键移动、滚轮缩放、右键转视角都不响应；光标移回世界即恢复。
 7. 点"切换沉浸模式"切到沉浸式 HUD → 进任意菜单 → 按 Esc 或点左上返回：应回到**沉浸式**（不是被悄悄送回去传统式）。
 8. 二级链路（罗盘 → 世界地图）里点**页面自带**的返回：应回**罗盘**，不是直接跳枢纽。
@@ -353,5 +353,32 @@ public readonly struct InkPageFrame
 5. 补一处连带风险：`HundunWorldGame` 的"网关离线→退回选角"原来只看 `IsInGame`，暂停态会被判成"不在游戏里"而静默跳过，玩家就被关在一个连不上服务器的菜单里；改成 `IsInGame || IsPaused`。
 6. 假键位提示清账：HUD 右下四个功能钮原来写「背包 B / 角色 C / 技能 K / 设置 ESC」，实测只有 C 真绑（且绑的是 `NavInventory`，不是"角色"页）。改为「背包 C / 角色 / 技能 / 设置」——只印真话。
 7. 闸门加固：`verify-ink-page-nav.py` 规则 N 增加"声明 OwnBack 就必须处理 `KeyboardKeys.Escape`"。这条一上线就抓到 `chapter-transition`（即上面第 7 个同类），说明它确实会红。
+
+## 八、Esc 全域收口：除弹出框外，任意界面按 Esc 都退回游戏（2026-11-27）
+
+用户新口径：**在除弹出框之外的任意 UI 界面按 Esc，都应回到游戏里**。
+
+先说清楚毛病在哪——不是"Esc 没接线"，而是接线接得太碎：
+
+- 37 个页面注册成 `OwnBack`（藏掉外壳返回钮）。按当时的约定，"中央 Esc 跳过 OwnBack 页面、由页面自己接"，但实际只有 5 个页面接了（炼金/坐骑/交易行/技能树/同游），其余 25+ 个整屏页里 Esc 是**死键**（§七 记过 6 个，后来页面越加越多）。闸门规则 N 本来能抓，但那条规则是"要么自带出口、要么自接 Esc"，被"页面自带返回钮"这一半一直续着，所以没全红。
+- 接了 Esc 的那 5 个页面走的是 `BackOneLevel`，即**在菜单树里退一层**。于是"背包→装备强化"按 Esc 回到背包，再按一次才回游戏——玩家眼里这叫"Esc 不管用"。
+
+落地口径（Esc 只有一个处理点）：`MainUIManager.HandleEscapeKey()`，链路固定为
+
+1. 输入框聚焦 → 只退焦点（别顺手关页）；
+2. 弹出框（`Modal` 叠加层：物品获得/留言/阵亡/系统菜单…）→ 只关弹层，底页保留；
+3. 页面内子弹层（交易行挂单、同游礼物…）→ 问当前页的 `IInkEscapeInterceptor.TryConsumeEscape()`，吃掉就停；
+4. 停在战斗 HUD 上 → 开系统菜单（再按一次回到第 2 步关掉）；
+5. 其余**游戏内任意页面** → `InkPageRouter.NavigateToHud()`，一步退回枢纽 HUD（顺带清空返回栈）；
+6. 选角/创角场景没有"游戏"可回 → 自管返回键的页面（`CcStagePage` 创角阶段流）不改派，其余 `Back()`；
+   加载页/章节转场是自动推进的过场，Esc 直接吞掉，避免把"进世界/换场景"停在半路。
+
+配套改动：
+
+- 新增 `IInkEscapeInterceptor`（`Ink/IInkPage.cs`）＋ `InkPageRouter.TryConsumeEscapeOnCurrentPage()` ＋ `InkPageShell.CurrentPage`：页面内弹出框想抢在"退回游戏"之前吃 Esc，只实现这一个方法，**不再自己轮询 `KeyboardKeys.Escape`**。
+- 拆掉 5 个页面的自接 Esc：`AlchemyPage`（Update 里的 Escape 分支）、`MountPetPage` / `SkillTreePage`（`OnKeyDown` 里的 Escape 分支）直接删除（它们没有页面内弹层，交给中央）；`TradeHousePage`（挂单面板）、`CompanionsPage`（礼物面板）改实现 `IInkEscapeInterceptor`，面板开着时 Esc 只关面板。
+- 闸门：规则 G 改为核对上面 6 环锚点（缺一环就红）；规则 N 不再要求页面自接 Esc（改为只记"仅 Esc 可退出"的名单）；**新增规则 S：页面里出现 `KeyboardKeys.Escape` 即红**（唯一豁免 `CcStagePage`）——这条专门防"中央与页面同帧各处理一次、按一下退两层"的回归。
+- 现状（`verify-ink-page-nav.py`）：G/S 全绿，N 只剩 `NavSkillTree`、`NavMountPet` 两页"只有 Esc 一个出口"（这两页本来就没有可见返回钮，行为与改动前一致，未擅自加控件改设计）。F/I/J 的 9 条是本次改动之前就存在的历史红项（孤儿页 `MenuActivitiesPage`/`MenuBestiaryPage`/`MenuTeamPage`、`AlchemyPage` 工厂未订阅导航、规则 I 锚点措辞过时），不在本次范围。
+- 编译：`dotnet build HundunWorld/Source/Game.csproj -c Editor.Windows.Development` → 0 错误，`Binaries/GameEditorTarget/Windows/x64/Development/Game.CSharp.dll` 已更新（编辑器内需"重新编译脚本"热载）。
 
 

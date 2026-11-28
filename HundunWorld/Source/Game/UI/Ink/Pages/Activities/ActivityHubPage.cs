@@ -18,8 +18,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
     {
         private const float ScreenEdge = 16f;
         private const float HeaderHeight = 64f;
-        private const float SidebarWidth = 196f;
-        private const float SidebarGap = 16f;
         private const float ContentTop = 88f;
         private const float StatHeight = 64f;
         private const float SectionGap = 16f;
@@ -28,7 +26,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         private InkTextBlock _title;
         private InkTextBlock _subtitle;
         private InkTextBlock _note;
-        private InkSidebarList _sidebar;
 
         private InkStatCell[] _stats;
         private InkActivityCard[] _mainCards;
@@ -52,7 +49,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             AutoFocus = false;
 
             BuildHeader();
-            BuildSidebar();
             BuildStats();
             BuildMainCards();
             BuildRoamSection();
@@ -87,13 +83,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             _note = MakeText("活动服务尚未接入 · 卡片为目录结构", InkTextStyle.Caption, InkWashTheme.TextFaint, 11f);
             _note.HorizontalAlignment = TextAlignment.Far;
             AddChild(_note);
-        }
-
-        private void BuildSidebar()
-        {
-            _sidebar = new InkSidebarList(InkPageDomIds.NavActivities);
-            _sidebar.NavigationRequested += id => NavigationRequested?.Invoke(id);
-            AddChild(_sidebar);
         }
 
         private void BuildStats()
@@ -203,7 +192,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             if (_back == null) return;
 
             float w = Width > 0f ? Width : 1920f;
-            float h = Height > 0f ? Height : 1080f;
 
             _back.Location = new Float2(ScreenEdge, ScreenEdge);
             _title.Location = new Float2(64f, 8f);
@@ -213,10 +201,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             _note.Location = new Float2(w - 520f, 24f);
             _note.Size = new Float2(500f, 18f);
 
-            _sidebar.Layout(ScreenEdge, ContentTop, SidebarWidth, h - ContentTop - ScreenEdge);
-
-            float contentX = ScreenEdge + SidebarWidth + SidebarGap;
-            float contentW = Mathf.Max(0f, w - contentX - ScreenEdge);
+            float contentX = ScreenEdge;
+            float contentW = Mathf.Max(0f, w - ScreenEdge * 2f);
 
             float statGap = 12f;
             float statW = (contentW - 2f * statGap) / 3f;

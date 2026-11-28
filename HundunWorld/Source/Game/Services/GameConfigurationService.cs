@@ -734,12 +734,12 @@ namespace HundunWorld.Game.Services
         /// <summary>把已持久化的灵敏度载入静态因子（相机系统初始化时调用一次）。</summary>
         public void EnsureMouseSensitivityLoaded()
         {
-            MouseSensitivityFactor = Mathf.Clamp(GetMouseSensitivity(), 0.1f, 3f);
+            MouseSensitivityFactor = Mathf.Clamp(GetMouseSensitivity(), 0.1f, 5f);
         }
 
         private void ApplyMouseSensitivityChange(float sensitivity)
         {
-            MouseSensitivityFactor = Mathf.Clamp(sensitivity, 0.1f, 3f);
+            MouseSensitivityFactor = Mathf.Clamp(sensitivity, 0.1f, 5f);
             Debug.Log($"[GameConfig] 鼠标灵敏度已更改: {sensitivity:F2}");
         }
 

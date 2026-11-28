@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>功能总览</title>
+    <style id="theme-vars">
+/* ============================================================
+   混沌世界 HundunWorld · 功能总览（菜单大厅）
+   沿用 menu-shop.html 的头 / 底 / 左栏外壳与水墨鎏金主题，
+   中间区改为「图标 + 文字」卡片，按左侧菜单分类编排全部功能页。
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600;700;900&family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap');
+
+/* ---------- 设计 Token ---------- */
+:root {
+  /* 背景层 — 深墨黑 */
+  --bg-base-default: #0E1016;
+  --bg-base-secondary: #14171E;
+  --bg-base-tertiary: #1C1F28;
+  --bg-base-elevated: #232733;
+  --ink-bg-panel: rgba(20, 23, 30, 0.85);
+  --ink-bg-panel-solid: #14171E;
+  --ink-bg-void: #0E1016;
+  --ink-bg-abyss: #0A0B10;
+
+  /* 品牌主色 — 鎏金 */
+  --bg-brand: #C8A858;
+  --bg-brand-hover: #E0C880;
+  --bg-brand-active: #8A7438;
+  --ink-gold-primary: #C8A858;
+  --ink-gold-bright: #E0C880;
+  --ink-gold-deep: #8A7438;
+  --ink-gold-glow: rgba(200, 168, 88, 0.4);
+
+  /* 铜色体系 — 辅助主色 */
+  --ink-bronze-primary: #B87333;
+  --ink-bronze-bright: #D4944E;
+  --ink-bronze-deep: #7A4A20;
+
+  /* 朱红系 — 战斗 / 危险强调 */
+  --ink-vermilion-primary: #c0392b;
+  --ink-vermilion-bright: #d9504a;
+  --ink-vermilion-deep: #a93226;
+
+  /* 纸色系 */
+  --ink-paper-bright: #f5f0e8;
+  --ink-paper-aged: #d4c9b8;
+  --ink-paper-dark: #a89e8a;
+
+  /* 辅助语义色 */
+  --ink-jade-primary: #5E8B7E;
+  --ink-jade-bright: #7EAE9E;
+
+  /* 品质色 */
+  --ink-quality-common: #8A8275;
+  --ink-quality-uncommon: #6B8E5A;
+  --ink-quality-rare: #4A7EA8;
+  --ink-quality-epic: #8B5E9E;
+  --ink-quality-legendary: #c0392b;
+
+  /* 文字 */
+  --text-default: #F0EDE4;
+  --text-secondary: #B8B0A0;
+  --text-tertiary: #7A7468;
+  --text-disabled: #4A4640;
+  --text-brand: #E0C880;
+  --text-on-brand: #1A1408;
+  --text-on-paper: #2a2520;
+  --text-vermilion: #d9504a;
+
+  /* 边框 */
+  --border-neutral-l1: rgba(240, 237, 228, 0.06);
+  --border-neutral-l2: rgba(200, 168, 88, 0.15);
+  --border-neutral-l3: rgba(200, 168, 88, 0.25);
+  --ink-border-gold: rgba(200, 168, 88, 0.35);
+  --ink-border-gold-strong: rgba(200, 168, 88, 0.6);
+  --ink-border-vermilion: rgba(192, 57, 43, 0.35);
+  --ink-divider: rgba(200, 168, 88, 0.12);
+
+  /* 字体 */
+  --ink-font-display: "Ma Shan Zheng", "STKaiti", "KaiTi", serif;
+  --ink-font-heading: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+  --ink-font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --ink-font-number: "DIN Alternate", "DIN", "Bebas Neue", monospace;
+
+  /* 圆角 — 古风克制 */
+  --ink-radius-sm: 2px;
+  --ink-radius-md: 4px;
+  --ink-radius-lg: 8px;
+  --radius-full: 999px;
+
+  /* 阴影 / 深度 */
+  --ink-shadow-panel: 0 8px 32px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --ink-shadow-soft: 0 1px 0 rgba(0, 0, 0, 0.05);
+  --ink-shadow-gold: 0 0 24px rgba(200, 168, 88, 0.2);
+  --ink-shadow-vermilion: 0 0 24px rgba(192, 57, 43, 0.2);
+  --ink-shadow-inset: inset 0 1px 0 rgba(200, 168, 88, 0.08);
+
+  /* 间距 / 控件 */
+  --ink-space-1: 4px;
+  --ink-space-2: 8px;
+  --ink-space-3: 12px;
+  --ink-space-4: 16px;
+  --ink-space-5: 24px;
+  --ink-space-6: 32px;
+  --ink-control-h-sm: 28px;
+  --ink-control-h-md: 36px;
+}
+
+/* ---------- 基础重置 ---------- */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: var(--bg-base-default);
+  color: var(--text-default);
+  font-family: var(--ink-font-body);
+  font-size: 13px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+/* 游戏沉浸根容器 */
+.ink-game-root {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-base-default);
+}
+
+/* 全局水墨背景层 */
+.ink-bg-layer {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 20% 30%, rgba(200, 168, 88, 0.06) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 70%, rgba(184, 115, 51, 0.04) 0%, transparent 55%),
+    radial-gradient(ellipse at 50% 100%, rgba(10, 11, 16, 0.8) 0%, transparent 60%),
+    var(--bg-base-default);
+  pointer-events: none;
+  z-index: 0;
+}
+.ink-bg-layer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.4'/%3E%3C/svg%3E");
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+}
+
+/* 暗角晕影 */
+.ink-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.55) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 水墨晕染装饰 */
+.ink-splash { position: absolute; border-radius: 50%; filter: blur(15px); opacity: 0.3; pointer-events: none; }
+.ink-splash-1 { width: 300px; height: 300px; background: radial-gradient(circle, var(--bg-base-tertiary) 0%, transparent 70%); }
+.ink-splash-vermilion { width: 250px; height: 250px; background: radial-gradient(circle, rgba(192, 57, 43, 0.15) 0%, transparent 70%); }
+
+/* 通用内容层 */
+.ink-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- 排版 ---------- */
+.ink-text-display {
+  font-family: var(--ink-font-display);
+  font-size: 32px;
+  color: var(--text-brand);
+  letter-spacing: 4px;
+  line-height: 1.2;
+}
+.ink-vertical-title {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--ink-font-display);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  line-height: 2.0;
+  color: var(--text-brand);
+}
+
+/* ---------- 按钮 ---------- */
+.ink-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ink-space-2);
+  height: var(--ink-control-h-md);
+  padding: 0 var(--ink-space-4);
+  font-family: var(--ink-font-heading);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  color: var(--text-default);
+  background: var(--bg-base-tertiary);
+  border: 1px solid var(--ink-border-gold);
+  border-radius: var(--ink-radius-sm);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  user-select: none;
+}
+.ink-btn:hover {
+  background: var(--bg-base-elevated);
+  border-color: var(--ink-border-gold-strong);
+  color: var(--text-brand);
+}
+.ink-btn:active { transform: translateY(1px); }
+.ink-btn-ghost {
+  background: transparent;
+  border-color: var(--border-neutral-l2);
+  color: var(--text-secondary);
+}
+.ink-btn-ghost:hover {
+  background: rgba(200, 168, 88, 0.06);
+  border-color: var(--ink-border-gold);
+  color: var(--text-brand);
+}
+.ink-btn-sm { height: var(--ink-control-h-sm); font-size: 12px; padding: 0 var(--ink-space-3); }
+
+/* ---------- 标签 ---------- */
+.ink-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-family: var(--ink-font-body);
+  color: var(--text-secondary);
+  background: rgba(200, 168, 88, 0.08);
+  border: 1px solid var(--border-neutral-l2);
+  border-radius: var(--ink-radius-sm);
+  letter-spacing: 1px;
+}
+.ink-tag-brand {
+  color: var(--text-brand);
+  background: rgba(200, 168, 88, 0.12);
+  border-color: var(--ink-border-gold);
+}
+.ink-tag-vermilion {
+  color: var(--text-vermilion);
+  background: rgba(192, 57, 43, 0.12);
+  border-color: var(--ink-border-vermilion);
+}
+
+/* ---------- 滚动条 / 选中态 ---------- */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); }
+::-webkit-scrollbar-thumb { background: rgba(200, 168, 88, 0.25); border-radius: var(--ink-radius-sm); }
+::-webkit-scrollbar-thumb:hover { background: rgba(200, 168, 88, 0.45); }
+::selection { background: rgba(200, 168, 88, 0.3); color: var(--text-default); }
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: currentColor;
+}
+.icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ============================================================
+   外壳：左栏 + 右侧（头 / 中间卡片 / 底）
+   ============================================================ */
+.hub-shell {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---------- 左侧栏（240px，同截图） ---------- */
+.hub-sidebar {
+  width: 240px;
+  flex: 0 0 240px;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--ink-bg-void);
+  border-right: 1px solid var(--border-neutral-l2);
+}
+
+.hub-brand {
+  height: 60px;
+  flex: 0 0 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--ink-divider);
+}
+.hub-brand span {
+  font-family: var(--ink-font-display);
+  font-size: 22px;
+  color: var(--ink-gold-primary);
+  letter-spacing: 4px;
+}
+
+.hub-nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 0 12px;
+}
+
+.hub-nav-group {
+  padding: 12px 24px 4px;
+  font-family: var(--ink-font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 4px;
+  color: var(--ink-gold-deep);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hub-nav-group::before {
+  content: "";
+  width: 3px;
+  height: 3px;
+  background: var(--ink-gold-deep);
+  transform: rotate(45deg);
+  flex: 0 0 auto;
+}
+.hub-nav-group:first-child { padding-top: 4px; }
+
+.hub-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 32px;
+  padding: 0 16px 0 24px;
+  font-family: var(--ink-font-heading);
+  font-size: 14px;
+  letter-spacing: 1px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+.hub-nav-item .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-tertiary);
+  transition: color 0.16s ease;
+}
+.hub-nav-item:hover {
+  color: var(--text-brand);
+  background-color: rgba(200, 168, 88, 0.06);
+}
+.hub-nav-item:hover .icon { color: var(--ink-gold-primary); }
+.hub-nav-item:focus-visible {
+  outline: 1px solid var(--ink-gold-primary);
+  outline-offset: -2px;
+}
+.hub-nav-item.is-active {
+  color: var(--text-brand);
+  background-color: rgba(200, 168, 88, 0.1);
+}
+.hub-nav-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ink-gold-primary);
+}
+.hub-nav-item.is-active .icon { color: var(--ink-gold-primary); }
+
+.hub-nav-badge {
+  margin-left: auto;
+  padding: 0 4px;
+  font-family: var(--ink-font-body);
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0;
+  color: var(--ink-paper-bright);
+  background: var(--ink-vermilion-primary);
+  border-radius: 2px;
+}
+
+.hub-sidebar-foot {
+  flex: 0 0 auto;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-neutral-l2);
+}
+
+/* ---------- 右侧主区域 ---------- */
+.hub-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 顶部角色信息栏（60px，同截图） */
+.hub-topbar {
+  height: 60px;
+  flex: 0 0 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 24px;
+  background-color: var(--bg-base-secondary);
+  border-bottom: 1px solid var(--border-neutral-l2);
+}
+.hub-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.hub-avatar {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, var(--ink-vermilion-deep), var(--ink-vermilion-primary));
+  border: 1px solid var(--ink-gold-deep);
+  color: var(--ink-paper-bright);
+  font-family: var(--ink-font-display);
+  font-size: 18px;
+  line-height: 1;
+}
+.hub-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hub-identity__name {
+  font-family: var(--ink-font-heading);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-default);
+  white-space: nowrap;
+}
+.hub-identity__sect {
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.hub-currency {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: 0 0 auto;
+}
+.hub-currency__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hub-currency__item .icon { width: 16px; height: 16px; }
+.hub-currency__label { font-size: 12px; color: var(--text-tertiary); }
+.hub-currency__value {
+  font-family: var(--ink-font-number);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 中间内容区 */
+.hub-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+/* 标题行：竖排 + 大标题 + 汇总 */
+.hub-title-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.hub-title-row .ink-vertical-title {
+  font-size: 26px;
+  opacity: 0.85;
+  letter-spacing: 0.15em;
+  flex: 0 0 auto;
+}
+.hub-title-row__meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.hub-title-row__meta b {
+  font-family: var(--ink-font-number);
+  font-weight: 700;
+  color: var(--text-brand);
+  padding: 0 2px;
+}
+
+/* 分类区块 */
+.hub-section { margin-bottom: 26px; }
+.hub-section:last-child { margin-bottom: 4px; }
+
+.hub-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--accent, var(--ink-gold-primary));
+}
+.hub-section-head__mark {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.hub-section-head h2 {
+  font-family: var(--ink-font-heading);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: var(--text-default);
+}
+.hub-section-head__count {
+  font-family: var(--ink-font-number);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  letter-spacing: 0;
+}
+.hub-section-head__line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(200, 168, 88, 0.18), transparent 85%);
+}
+
+/* 卡片网格 */
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 12px;
+}
+
+/* 功能卡：图标 + 文字 */
+.hub-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 74px;
+  padding: 12px 14px;
+  background: linear-gradient(160deg, rgba(28, 31, 40, 0.92), rgba(16, 18, 24, 0.92));
+  border: 1px solid rgba(200, 168, 88, 0.14);
+  border-radius: var(--ink-radius-md);
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+.hub-card::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--accent, var(--ink-gold-primary)) 55%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--accent, var(--ink-gold-primary)) 55%, transparent);
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  pointer-events: none;
+}
+.hub-card:hover {
+  border-color: rgba(200, 168, 88, 0.55);
+  background: rgba(200, 168, 88, 0.06);
+  box-shadow: var(--ink-shadow-gold), var(--ink-shadow-inset);
+  transform: translateY(-2px);
+}
+.hub-card:hover::before { opacity: 1; }
+.hub-card:focus-visible {
+  outline: 1px solid var(--ink-gold-primary);
+  outline-offset: 2px;
+}
+
+.hub-card__icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--accent, var(--ink-gold-primary)) 40%, transparent);
+  background: color-mix(in srgb, var(--accent, var(--ink-gold-primary)) 10%, transparent);
+  color: var(--accent, var(--ink-gold-primary));
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.hub-card__icon .icon { width: 22px; height: 22px; }
+.hub-card:hover .hub-card__icon {
+  background: color-mix(in srgb, var(--accent, var(--ink-gold-primary)) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent, var(--ink-gold-primary)) 65%, transparent);
+}
+
+.hub-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hub-card__name {
+  font-family: var(--ink-font-heading);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: var(--text-default);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.16s ease;
+}
+.hub-card:hover .hub-card__name { color: var(--text-brand); }
+.hub-card__kind {
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-card__badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--ink-paper-bright);
+  background: var(--ink-vermilion-primary);
+  border-radius: 2px;
+}
+
+/* 分类配色：世界=纸色 / 成长=鎏金 / 社交=青玉 / 系统=古铜 */
+.hub-section[data-accent="paper"] { --accent: var(--ink-paper-aged); }
+.hub-section[data-accent="gold"]  { --accent: var(--ink-gold-primary); }
+.hub-section[data-accent="jade"]  { --accent: var(--ink-jade-bright); }
+.hub-section[data-accent="bronze"]{ --accent: var(--ink-bronze-bright); }
+
+/* 底部状态栏（44px，同截图） */
+.hub-footer {
+  height: 44px;
+  flex: 0 0 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  background-color: var(--bg-base-secondary);
+  border-top: 1px solid var(--border-neutral-l2);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  letter-spacing: 1px;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1280px) {
+  .hub-grid { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+}
+@media (max-width: 900px) {
+  .hub-sidebar { width: 200px; flex-basis: 200px; }
+  .hub-nav-item { padding-left: 16px; }
+  .hub-nav-group { padding-left: 16px; }
+  .hub-content { padding: 16px; }
+  .hub-topbar { padding: 0 16px; }
+  .hub-footer { padding: 0 16px; }
+}
+@media (max-width: 720px) {
+  .hub-sidebar { display: none; }
+  .hub-identity__sect { display: none; }
+  .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- 降低动效 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .hub-card,
+  .hub-nav-item,
+  .ink-btn { transition: none !important; }
+  .hub-card:hover { transform: none; }
+}
+    </style>
+</head>
+<body>
+  <!-- 图标符号表（内联，离线可用） -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="ic-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+      <symbol id="ic-scroll" viewBox="0 0 24 24"><path d="M8 3h9a2 2 0 0 1 2 2v16H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M10 8h6M10 12h6M10 16h4"/></symbol>
+      <symbol id="ic-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></symbol>
+      <symbol id="ic-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5z"/></symbol>
+      <symbol id="ic-dungeon" viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12"/><path d="M9 21v-6a3 3 0 0 1 6 0v6"/></symbol>
+      <symbol id="ic-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-4.5-2-7-2v14c2.5 0 5 .5 7 2 2-1.5 4.5-2 7-2V4c-2.5 0-5 .5-7 2z"/><path d="M12 6v14"/></symbol>
+      <symbol id="ic-sword" viewBox="0 0 24 24"><path d="M20 4 4 20M14 4h6v6M4 16v4h4"/></symbol>
+      <symbol id="ic-sprout" viewBox="0 0 24 24"><path d="M12 21V9"/><path d="M12 12c0-3 2-6 6-6 0 4-3 6-6 6zM12 15c0-2.5-1.8-5-5-5 0 3.5 2.5 5 5 5z"/></symbol>
+      <symbol id="ic-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="ic-prep" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="ic-coins" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5.5"/><circle cx="15" cy="15" r="5.5"/></symbol>
+      <symbol id="ic-gem" viewBox="0 0 24 24"><path d="M6 4h12l3 5-9 11L3 9z"/><path d="M3 9h18M9 4l3 16M15 4l-3 16"/></symbol>
+      <symbol id="ic-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c0-3.6 3.3-6 7.5-6s7.5 2.4 7.5 6"/></symbol>
+      <symbol id="ic-skill-tree" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2"/><circle cx="6" cy="13" r="2"/><circle cx="18" cy="13" r="2"/><circle cx="12" cy="20.5" r="2"/><path d="M11 6.3 7.2 11.1M13 6.3l3.8 4.8M6 15v1.5a2 2 0 0 0 2 2h2M18 15v1.5a2 2 0 0 1-2 2h-2"/></symbol>
+      <symbol id="ic-enhance" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/><path d="M12 9v6M9 12h6"/></symbol>
+      <symbol id="ic-forge" viewBox="0 0 24 24"><path d="m15 4 5 5-2.5 2.5-5-5z"/><path d="M13 9 4 18l2 2 9-9"/></symbol>
+      <symbol id="ic-alchemy" viewBox="0 0 24 24"><path d="M9 3h6M10 3v5L5 18a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-10V3"/><path d="M7.5 14h9"/></symbol>
+      <symbol id="ic-paw" viewBox="0 0 24 24"><circle cx="7" cy="9" r="1.8"/><circle cx="12" cy="6.5" r="1.8"/><circle cx="17" cy="9" r="1.8"/><path d="M12 12c3 0 5.5 2.2 5.5 4.6 0 1.9-1.6 3.4-3.5 3.4-1 0-1.4-.4-2-.4s-1 .4-2 .4c-1.9 0-3.5-1.5-3.5-3.4C6.5 14.2 9 12 12 12z"/></symbol>
+      <symbol id="ic-shirt" viewBox="0 0 24 24"><path d="M8 4 4 7l2.5 4L9 10v10h6V10l2.5 1L20 7l-4-3-2 2h-4z"/></symbol>
+      <symbol id="ic-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 5.6a3 3 0 0 1 0 5.8M17.5 15.6c2 .6 3.5 2.2 3.5 4.4"/></symbol>
+      <symbol id="ic-friend" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4 20c0-3 2.7-5 6-5 1.2 0 2.4.3 3.3.8"/><path d="M17.5 21c-1.7-1.4-3.5-2.7-3.5-4.4a2.1 2.1 0 0 1 3.5-1.5 2.1 2.1 0 0 1 3.5 1.5c0 1.7-1.8 3-3.5 4.4z"/></symbol>
+      <symbol id="ic-sect" viewBox="0 0 24 24"><path d="M6 21V4"/><path d="M6 4h10l-2 4 2 4H6"/></symbol>
+      <symbol id="ic-guild" viewBox="0 0 24 24"><path d="m9.5 14.5 5-5"/><path d="M11 7l1.5-1.5a3.5 3.5 0 0 1 5 5L16 12"/><path d="M13 17l-1.5 1.5a3.5 3.5 0 0 1-5-5L8 12"/></symbol>
+      <symbol id="ic-mentor" viewBox="0 0 24 24"><path d="m3 9 9-4 9 4-9 4z"/><path d="M7 11.5V16c0 1.7 2.2 3 5 3s5-1.3 5-3v-4.5"/></symbol>
+      <symbol id="ic-rank" viewBox="0 0 24 24"><path d="M5 20v-6M10 20V9M15 20v-8M20 20V5"/><path d="M3 20h18"/></symbol>
+      <symbol id="ic-achievement" viewBox="0 0 24 24"><circle cx="12" cy="14" r="5"/><path d="M9 10 7 3h10l-2 7"/><path d="m12 11.8 1 2 2.2.3-1.6 1.6.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.6 2.2-.3z"/></symbol>
+      <symbol id="ic-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3.5 6.5 8.5 7 8.5-7"/></symbol>
+      <symbol id="ic-shop" viewBox="0 0 24 24"><path d="M5 8h14l1 13H4z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+      <symbol id="ic-trade" viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></symbol>
+      <symbol id="ic-activity" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="1.5"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2M14 17h2"/></symbol>
+      <symbol id="ic-pass" viewBox="0 0 24 24"><path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3M9 11h6M9 15h6"/></symbol>
+      <symbol id="ic-sparkle" viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m18 15 .8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></symbol>
+      <symbol id="ic-casual" viewBox="0 0 24 24"><path d="M5 8h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M4 21h14"/></symbol>
+      <symbol id="ic-profile" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5"/><circle cx="9" cy="11" r="2.2"/><path d="M5.5 16c.4-1.7 1.8-2.5 3.5-2.5s3.1.8 3.5 2.5M14 10h4M14 13h3"/></symbol>
+      <symbol id="ic-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.5 7.6l2 1.2M17.5 15.2l2 1.2M4.5 16.4l2-1.2M17.5 8.8l2-1.2"/></symbol>
+      <symbol id="ic-audio" viewBox="0 0 24 24"><path d="M4 9h3l4-3v12l-4-3H4z"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="ink-game-root">
+    <div class="ink-bg-layer"></div>
+    <div class="ink-vignette"></div>
+    <div class="ink-splash ink-splash-1" style="top:-90px; right:-70px;"></div>
+    <div class="ink-splash ink-splash-vermilion" style="bottom:-80px; left:34%;"></div>
+
+    <div class="ink-content">
+      <div class="hub-shell">
+
+        <!-- ========== 左侧栏（保留截图样式，按分类分组） ========== -->
+        <aside class="hub-sidebar">
+          <div class="hub-brand"><span>混沌世界</span></div>
+
+          <nav class="hub-nav">
+            <div class="hub-nav-group">世界</div>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-scroll"/></svg></span><span>任务</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-map"/></svg></span><span>世界地图</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-compass"/></svg></span><span>罗盘</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-dungeon"/></svg></span><span>秘境</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-book"/></svg></span><span>博物志</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-sword"/></svg></span><span>武林录</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-sprout"/></svg></span><span>营生</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-clock"/></svg></span><span>时辰</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-team"/></svg></span><span>多人</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-prep"/></svg></span><span>战前备战</span></a>
+
+            <div class="hub-nav-group">成长</div>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-skill-tree"/></svg></span><span>技能树</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-enhance"/></svg></span><span>装备强化</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-forge"/></svg></span><span>锻造</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-alchemy"/></svg></span><span>炼丹</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-paw"/></svg></span><span>坐骑宠物</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-shirt"/></svg></span><span>外观</span></a>
+
+            <div class="hub-nav-group">社交</div>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-team"/></svg></span><span>组队</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-friend"/></svg></span><span>好友</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-sect"/></svg></span><span>门派</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-guild"/></svg></span><span>结伴江湖</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-mentor"/></svg></span><span>师徒</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-rank"/></svg></span><span>排行榜</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-achievement"/></svg></span><span>成就</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-mail"/></svg></span><span>邮箱</span></a>
+
+            <div class="hub-nav-group">系统</div>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-shop"/></svg></span><span>商店</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-trade"/></svg></span><span>交易行</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-activity"/></svg></span><span>活动</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-gem"/></svg></span><span>珍品阁</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-pass"/></svg></span><span>战令</span><span class="hub-nav-badge">热</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-sparkle"/></svg></span><span>祈愿</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-casual"/></svg></span><span>休闲模式</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-profile"/></svg></span><span>个人信息</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-settings"/></svg></span><span>设置</span></a>
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-audio"/></svg></span><span>音频设置</span></a>
+          </nav>
+
+          <div class="hub-sidebar-foot">
+            <a href="#" class="hub-nav-item"><span class="icon"><svg><use href="#ic-settings"/></svg></span><span>设置</span></a>
+          </div>
+        </aside>
+
+        <!-- ========== 右侧：头栏 / 卡片总览 / 底栏 ========== -->
+        <div class="hub-main">
+
+          <!-- 顶部角色信息栏 -->
+          <header class="hub-topbar">
+            <div class="hub-topbar__left">
+              <button class="ink-btn ink-btn-ghost ink-btn-sm" title="返回战斗 HUD">
+                <span class="icon" style="width:16px;height:16px;"><svg><use href="#ic-back"/></svg></span>
+                <span>返回战场</span>
+              </button>
+              <div class="hub-avatar">侠</div>
+              <div class="hub-identity">
+                <span class="hub-identity__name">王凌霄</span>
+                <span class="ink-tag ink-tag-vermilion">Lv.33</span>
+                <span class="hub-identity__sect">无门派</span>
+              </div>
+            </div>
+
+            <div class="hub-currency">
+              <div class="hub-currency__item">
+                <span class="icon" style="color: var(--ink-paper-aged);"><svg><use href="#ic-coins"/></svg></span>
+                <span class="hub-currency__label">铜钱</span>
+                <span class="hub-currency__value" style="color: var(--text-default);">0</span>
+              </div>
+              <div class="hub-currency__item">
+                <span class="icon" style="color: var(--ink-gold-primary);"><svg><use href="#ic-gem"/></svg></span>
+                <span class="hub-currency__label" style="color: var(--text-brand);">银两</span>
+                <span class="hub-currency__value" style="color: var(--ink-gold-bright);">—</span>
+              </div>
+            </div>
+          </header>
+
+          <!-- 中间：按左侧分类编排的功能卡片 -->
+          <main class="hub-content">
+            <div class="hub-title-row">
+              <span class="ink-vertical-title">总览</span>
+              <h1 class="ink-text-display">全部功能</h1>
+              <span class="hub-title-row__meta">共 <b>4</b> 类 · <b>34</b> 项功能</span>
+            </div>
+
+            <!-- 世界 -->
+            <section class="hub-section" data-accent="paper">
+              <div class="hub-section-head">
+                <span class="hub-section-head__mark"></span>
+                <h2>世界</h2>
+                <span class="hub-section-head__count">10 项</span>
+                <span class="hub-section-head__line"></span>
+              </div>
+              <div class="hub-grid">
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-scroll"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">任务</span><span class="hub-card__kind">主线 · 支线</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-map"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">世界地图</span><span class="hub-card__kind">舆图 · 传送</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-compass"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">罗盘</span><span class="hub-card__kind">方位 · 去向</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-dungeon"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">秘境</span><span class="hub-card__kind">副本 · 挑战</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-book"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">博物志</span><span class="hub-card__kind">异兽 · 图鉴</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-sword"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">武林录</span><span class="hub-card__kind">武学 · 履历</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-sprout"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">营生</span><span class="hub-card__kind">采集 · 制作</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-clock"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">时辰</span><span class="hub-card__kind">天时 · 节气</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-team"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">多人</span><span class="hub-card__kind">同游 · 房间</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-prep"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">战前备战</span><span class="hub-card__kind">装备 · 阵法</span></span>
+                </a>
+              </div>
+            </section>
+
+            <!-- 成长 -->
+            <section class="hub-section" data-accent="gold">
+              <div class="hub-section-head">
+                <span class="hub-section-head__mark"></span>
+                <h2>成长</h2>
+                <span class="hub-section-head__count">6 项</span>
+                <span class="hub-section-head__line"></span>
+              </div>
+              <div class="hub-grid">
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-skill-tree"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">技能树</span><span class="hub-card__kind">招式 · 经脉</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-enhance"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">装备强化</span><span class="hub-card__kind">精炼 · 镶嵌</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-forge"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">锻造</span><span class="hub-card__kind">兵刃 · 甲胄</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-alchemy"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">炼丹</span><span class="hub-card__kind">丹药 · 配方</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-paw"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">坐骑宠物</span><span class="hub-card__kind">骑乘 · 灵宠</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-shirt"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">外观</span><span class="hub-card__kind">时装 · 染色</span></span>
+                </a>
+              </div>
+            </section>
+
+            <!-- 社交 -->
+            <section class="hub-section" data-accent="jade">
+              <div class="hub-section-head">
+                <span class="hub-section-head__mark"></span>
+                <h2>社交</h2>
+                <span class="hub-section-head__count">8 项</span>
+                <span class="hub-section-head__line"></span>
+              </div>
+              <div class="hub-grid">
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-team"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">组队</span><span class="hub-card__kind">队伍 · 匹配</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-friend"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">好友</span><span class="hub-card__kind">私聊 · 赠礼</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-sect"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">门派</span><span class="hub-card__kind">归属 · 贡献</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-guild"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">结伴江湖</span><span class="hub-card__kind">结义 · 同行</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-mentor"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">师徒</span><span class="hub-card__kind">拜师 · 传功</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-rank"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">排行榜</span><span class="hub-card__kind">名次 · 战绩</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-achievement"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">成就</span><span class="hub-card__kind">称号 · 奖励</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-mail"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">邮箱</span><span class="hub-card__kind">信件 · 附件</span></span>
+                </a>
+              </div>
+            </section>
+
+            <!-- 系统 -->
+            <section class="hub-section" data-accent="bronze">
+              <div class="hub-section-head">
+                <span class="hub-section-head__mark"></span>
+                <h2>系统</h2>
+                <span class="hub-section-head__count">10 项</span>
+                <span class="hub-section-head__line"></span>
+              </div>
+              <div class="hub-grid">
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-shop"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">商店</span><span class="hub-card__kind">货架 · 购买</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-trade"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">交易行</span><span class="hub-card__kind">挂售 · 竞拍</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-activity"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">活动</span><span class="hub-card__kind">限时 · 福利</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-gem"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">珍品阁</span><span class="hub-card__kind">稀世 · 藏品</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__badge">热</span>
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-pass"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">战令</span><span class="hub-card__kind">赛季 · 任务</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-sparkle"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">祈愿</span><span class="hub-card__kind">抽取 · 心愿</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-casual"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">休闲模式</span><span class="hub-card__kind">钓鱼 · 弈棋</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-profile"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">个人信息</span><span class="hub-card__kind">档案 · 战绩</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-settings"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">设置</span><span class="hub-card__kind">画面 · 操作</span></span>
+                </a>
+                <a href="#" class="hub-card">
+                  <span class="hub-card__icon"><span class="icon"><svg><use href="#ic-audio"/></svg></span></span>
+                  <span class="hub-card__text"><span class="hub-card__name">音频设置</span><span class="hub-card__kind">音效 · 音量</span></span>
+                </a>
+              </div>
+            </section>
+          </main>
+
+          <!-- 底部状态栏 -->
+          <footer class="hub-footer">
+            <span>混沌世界 · v1.2.0</span>
+            <span>功能导航 · 仅供参考</span>
+          </footer>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

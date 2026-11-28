@@ -1,232 +1,176 @@
 using System;
 using System.Collections.Generic;
 using FlaxEngine;
-using Horizon.Game.Message.Enums;
+using FlaxEngine.GUI;
+using HundunWorld.Game.UI.Ink;
+using HundunWorld.Game.UI.StyleSystem;
 
 namespace Game.Combat.Effects
 {
     /// <summary>
-    /// 伤害数字显示系统
-    /// 负责在屏幕上显示战斗中的伤害数值、治疗数值等
+    /// 兼容壳：旧的伤害数字入口（<c>DamageNumberSystem.Instance</c>）保留，实际绘制交给
+    /// <see cref="CombatFloatingText"/>。这样 Orleans 伤害包与 DS 伤害包走同一套飘字。
     /// </summary>
     public class DamageNumberSystem : Script
     {
-        // 单例实例
         private static DamageNumberSystem _instance;
         public static DamageNumberSystem Instance => _instance;
 
-        // 字体资源
-        private FontAsset _font;
-        
-        // Canvas用于显示UI元素
-        private UICanvas _canvas;
-        
-        // 活跃的伤害数字列表
-        private List<DamageNumber> _activeNumbers = new List<DamageNumber>();
+        public override void OnStart() => _instance = this;
 
-        /// <summary>
-        /// 初始化系统
-        /// </summary>
-        public override void OnStart()
-        {
-            _instance = this;
-            Initialize();
-        }
+        public void ShowDamageNumber(float damage, Vector3 worldPosition, bool isCritical = false,
+            bool isDodged = false, bool isBlocked = false)
+            => CombatFloatingText.ShowDamage((int)damage, worldPosition, isCritical, false, isDodged, isBlocked);
 
-        /// <summary>
-        /// 系统初始化
-        /// </summary>
-        private void Initialize()
-        {
-            // 加载字体（使用项目内确认存在的思源宋体）
-            _font = Content.Load<FontAsset>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath("Content/Fonts/Source_Han_Serif_SC_Light_Light.flax"));
-            
-            // 获取或创建Canvas用于显示伤害数字
-            _canvas = Actor.Parent?.GetScript<UICanvas>();
-            if (_canvas == null)
-            {
-                // 简化的Canvas创建方式
-                _canvas = new UICanvas();
-                _canvas.Name = "DamageNumberCanvas";
-                var canvasActor = new EmptyActor { Name = "DamageNumberCanvasActor" };
-                // 创建Canvas Actor并生成到玩法场景（无父级版 SpawnActor 会强制落 RootScene，
-                // 且会覆盖上面的 SetParent，故不再挂到 Actor.Parent 下）
-                HundunWorld.Game.HundunWorldGame.SpawnActorToGameplayScene(canvasActor, "DamageNumberCanvasActor");
-                _canvas = canvasActor.AddChild<UICanvas>();
-            }
-        }
-
-        /// <summary>
-        /// 显示伤害数字
-        /// </summary>
-        public void ShowDamageNumber(float damage, Vector3 worldPosition, bool isCritical = false, bool isDodged = false, bool isBlocked = false)
-        {
-            try
-            {
-                // 如果是闪避或格挡，显示相应文字
-                string damageText;
-                Color damageColor;
-                
-                if (isDodged)
-                {
-                    damageText = "闪避";
-                    damageColor = Color.Yellow;
-                }
-                else if (isBlocked)
-                {
-                    damageText = "格挡";
-                    damageColor = Color.Gray;
-                }
-                else if (isCritical)
-                {
-                    damageText = ((int)damage).ToString();
-                    damageColor = Color.Red; // 暴击用红色
-                }
-                else
-                {
-                    damageText = ((int)damage).ToString();
-                    damageColor = Color.White; // 普通伤害用白色
-                }
-
-                // 创建伤害数字对象
-                var damageNumber = new DamageNumber
-                {
-                    Text = damageText,
-                    Color = damageColor,
-                    Position = worldPosition,
-                    StartTime = Time.TimeSinceStartup,
-                    Duration = 1.5f, // 显示1.5秒
-                    IsCritical = isCritical,
-                    Scale = isCritical ? 1.5f : 1.0f // 暴击数字更大
-                };
-
-                _activeNumbers.Add(damageNumber);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"显示伤害数字时发生异常: {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// 显示文本
-        /// </summary>
         public void ShowText(string text, Vector3 worldPosition, Color color, float duration = 1.5f)
-        {
-            try
-            {
-                var damageNumber = new DamageNumber
-                {
-                    Text = text,
-                    Color = color,
-                    Position = worldPosition,
-                    StartTime = Time.TimeSinceStartup,
-                    Duration = duration,
-                    IsCritical = false,
-                    Scale = 1.0f
-                };
+            => CombatFloatingText.ShowText(worldPosition, text, color, duration);
+    }
 
-                _activeNumbers.Add(damageNumber);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"显示文本时发生异常: {ex.Message}");
-            }
+    /// <summary>
+    /// 魔兽世界风格的战斗飘字：数字从目标头顶上升、渐隐；暴击更大更亮，治疗为绿色 +N，
+    /// 闪避/格挡为灰字。
+    /// <para>
+    /// 为什么不用 <c>DebugDraw.DrawText</c>：那是调试绘制，正式运行/关闭调试绘制时看不见；
+    /// 而这里要的是玩家必须看到的战斗反馈。改用独立 UICanvas（Order 2100，压在 HUD 之上），
+    /// 每帧把世界坐标投影成屏幕坐标后移动 Label。
+    /// </para>
+    /// </summary>
+    public static class CombatFloatingText
+    {
+        private sealed class Entry
+        {
+            public Label Label;
+            public Vector3 World;
+            public float Elapsed;
+            public float Duration;
+            public float RiseCm;
+            public Color Color;
         }
 
-        /// <summary>
-        /// 更新系统（每帧调用）
-        /// </summary>
-        public override void OnUpdate()
+        private sealed class FloatingTextLayer : ContainerControl
         {
-            Update();
-        }
+            private readonly List<Entry> _entries = new();
 
-        /// <summary>
-        /// 更新系统（每帧调用）
-        /// </summary>
-        public void Update()
-        {
-            // 更新所有活跃的伤害数字
-            for (int i = _activeNumbers.Count - 1; i >= 0; i--)
+            public FloatingTextLayer()
             {
-                var damageNumber = _activeNumbers[i];
-                
-                // 检查是否过期
-                if (Time.TimeSinceStartup - damageNumber.StartTime > damageNumber.Duration)
-                {
-                    _activeNumbers.RemoveAt(i);
-                    continue;
-                }
-
-                // 更新位置（向上飘动）
-                float elapsed = Time.TimeSinceStartup - damageNumber.StartTime;
-                float newY = damageNumber.Position.Y + (elapsed * 2.0f); // 每秒上升2米
-                
-                // 更新透明度（逐渐消失）
-                float alpha = 1.0f - (elapsed / damageNumber.Duration);
-                
-                // 绘制伤害数字
-                DrawDamageNumber(damageNumber, new Vector3(damageNumber.Position.X, newY, damageNumber.Position.Z), alpha);
+                AnchorPreset = AnchorPresets.StretchAll;
+                Offsets = Margin.Zero;
+                BackgroundColor = Color.Transparent;
+                ClipChildren = false;
+                AutoFocus = false;
             }
-        }
 
-        /// <summary>
-        /// 绘制伤害数字
-        /// </summary>
-        private void DrawDamageNumber(DamageNumber damageNumber, Vector3 position, float alpha)
-        {
-            try
+            public void Add(Entry entry) => _entries.Add(entry);
+
+            public override void Update(float deltaTime)
             {
-                // 将3D位置转换为屏幕坐标
+                base.Update(deltaTime);
+                if (_entries.Count == 0) return;
+
                 var camera = Camera.MainCamera;
-                if (camera == null) return;
+                for (int i = _entries.Count - 1; i >= 0; i--)
+                {
+                    var entry = _entries[i];
+                    entry.Elapsed += deltaTime;
+                    if (entry.Elapsed >= entry.Duration)
+                    {
+                        RemoveChild(entry.Label);
+                        entry.Label.Dispose();
+                        _entries.RemoveAt(i);
+                        continue;
+                    }
 
-                // 检查点是否在摄像机前方
-                var cameraTransform = camera.Transform;
-                var toCameraDir = position - cameraTransform.Translation;
-                var cameraForward = cameraTransform.Forward;
-                
-                // 计算点积，如果小于0表示在摄像机后面
-                float dotProduct = Vector3.Dot(toCameraDir, cameraForward);
-                if (dotProduct < 0)
-                    return; // 在摄像机后面，不显示
+                    if (camera == null || entry.Label == null) continue;
 
-                // 使用摄像机视口将世界坐标投影到屏幕坐标
-                camera.ProjectPoint(position, out var screenPos);
+                    float t = entry.Elapsed / entry.Duration;
+                    Vector3 world = entry.World + Vector3.Up * (entry.RiseCm * t);
+                    camera.ProjectPoint(world, out Float2 screen);
 
-                // 检查屏幕坐标是否在视野范围内
-                var viewport = camera.Viewport;
-                if (screenPos.X < 0 || screenPos.X > viewport.Width ||
-                    screenPos.Y < 0 || screenPos.Y > viewport.Height)
-                    return; // 在屏幕外，不显示
+                    var size = entry.Label.Size;
+                    entry.Label.Location = new Float2(screen.X - size.X * 0.5f, screen.Y - size.Y);
 
-                // 设置绘制颜色（包含透明度）
-                var drawColor = damageNumber.Color;
-                drawColor.A *= alpha;
-
-                // 使用DebugDraw在3D空间中绘制文字（始终面向摄像机）
-                var fontSize = damageNumber.IsCritical ? 16 : 12;
-                DebugDraw.DrawText(damageNumber.Text, position, drawColor, fontSize, 0);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogError($"绘制伤害数字时发生异常: {ex.Message}");
+                    // 先快后慢的上升曲线 + 线性淡出（WoW 的飘字观感）。
+                    entry.Label.TextColor = new Color(entry.Color.R, entry.Color.G, entry.Color.B,
+                        entry.Color.A * (1f - t));
+                }
             }
         }
 
-        /// <summary>
-        /// 伤害数字数据结构
-        /// </summary>
-        private class DamageNumber
+        private static FloatingTextLayer _layer;
+
+        private static readonly Color NormalColor = new Color(1f, 1f, 1f, 1f);
+        private static readonly Color CriticalColor = new Color(1f, 0.78f, 0.22f, 1f);
+        private static readonly Color HealColor = new Color(0.35f, 0.95f, 0.45f, 1f);
+        private static readonly Color FailColor = new Color(0.75f, 0.75f, 0.78f, 1f);
+
+        private static FloatingTextLayer EnsureLayer()
         {
-            public string Text { get; set; }
-            public Color Color { get; set; }
-            public Vector3 Position { get; set; }
-            public float StartTime { get; set; }
-            public float Duration { get; set; }
-            public bool IsCritical { get; set; }
-            public float Scale { get; set; }
+            if (_layer != null && _layer.Parent != null) return _layer;
+
+            var canvas = new UICanvas { Name = "FloatingCombatTextCanvas" };
+            Level.SpawnActor(canvas, Level.GetScene(0));
+            canvas.Order = 2100;   // 压过水墨 UI（1300）与 Toast（2000）
+            if (canvas.GUI == null)
+            {
+                FlaxEngine.Debug.LogWarning("[CombatFloatingText] UICanvas.GUI 为空，伤害飘字暂不可用");
+                return null;
+            }
+
+            _layer = new FloatingTextLayer();
+            canvas.GUI.AddChild(_layer);
+            return _layer;
+        }
+
+        /// <summary>伤害/治疗飘字。<paramref name="amount"/> 为负数时按治疗显示。</summary>
+        public static void ShowDamage(int amount, Vector3 worldPosition, bool critical,
+            bool heal = false, bool dodged = false, bool blocked = false)
+        {
+            if (dodged) { ShowText(worldPosition, "闪避", FailColor, 1.2f); return; }
+            if (blocked) { ShowText(worldPosition, "格挡", FailColor, 1.2f); return; }
+
+            bool isHeal = heal || amount < 0;
+            int value = Math.Abs(amount);
+            if (value == 0) return;
+
+            string text = isHeal ? "+" + value : value.ToString();
+            Color color = isHeal ? HealColor : critical ? CriticalColor : NormalColor;
+            float fontSize = critical ? 26f : 20f;
+            ShowText(worldPosition, text, color, critical ? 1.45f : 1.15f, fontSize, critical ? 150f : 110f);
+        }
+
+        /// <summary>任意文案飘字（闪避/格挡/免疫等）。</summary>
+        public static void ShowText(Vector3 worldPosition, string text, Color color,
+            float duration = 1.2f, float fontSize = 20f, float riseCm = 110f)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            var layer = EnsureLayer();
+            if (layer == null) return;
+
+            var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, fontSize);
+            if (font == null || font.GetFont() == null) return;
+
+            var label = new Label
+            {
+                Parent = layer,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Size = new Float2(220f, fontSize + 14f),
+                Text = text,
+                Font = font,
+                TextColor = color,
+                HorizontalAlignment = TextAlignment.Center,
+                VerticalAlignment = TextAlignment.Center,
+                ClipText = false,
+            };
+
+            layer.Add(new Entry
+            {
+                Label = label,
+                World = worldPosition,
+                Duration = duration,
+                RiseCm = riseCm,
+                Color = color,
+            });
         }
     }
 }

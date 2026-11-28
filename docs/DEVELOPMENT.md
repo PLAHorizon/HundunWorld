@@ -54,6 +54,20 @@ dotnet run --project Horizon.WebApi
 
 **启动顺序**：Silo → Gateway → 客户端。Silo 启动较慢（等 Orleans clustering 表），Gateway 会通过 `OrleansStartupConnectionRetryFilter` 重试连接。
 
+#### 开发期证书口令（WebApi HTTPS）
+
+`Horizon.WebApi/appsettings.Development.json` 里只保留 `Kestrel:Endpoints:Https:Certificate:Path`（指向 `cert-2026-11-07.pfx`），**不写入口令**。开发期口令放在用户级 secrets 存储（`%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>\secrets.json`，仓库之外）：
+
+```powershell
+# 一次性写入：按提示替换为开发期口令；不要把值提交、贴到聊天或日志
+dotnet user-secrets set "Kestrel:Endpoints:Https:Certificate:Password" "<开发期口令>" --project Horizon.WebApi
+
+# 确认键存在（该命令会打印值，勿复制到聊天/日志）
+dotnet user-secrets list --project Horizon.WebApi
+```
+
+生效条件：`ASPNETCORE_ENVIRONMENT=Development`（`dotnet run --project Horizon.WebApi` 会读取 `launchSettings.json` 的 Development profile），且项目带有 `UserSecretsId`（`Horizon.WebApi.csproj` 已配置）。生产环境不要使用用户级 secrets，改由部署侧注入环境变量 `Kestrel__Endpoints__Https__Certificate__Password`，或使用 IIS/系统证书存储绑定。
+
 ### 2.2 客户端（Flax）
 
 ```bash
@@ -364,7 +378,7 @@ curl -X POST http://localhost:21901/mcp -H "Content-Type: application/json" -d "
 
 ### 10.6 发布的游戏在其它电脑报 SSL 错误
 
-**原因**：WebApi（`https://{网关IP}:5101`）使用自签名证书（`Horizon.WebApi/cert.pfx`），
+**原因**：WebApi（`https://{网关IP}:5101`）使用自签名证书（`Horizon.WebApi/cert-2026-11-07.pfx`，旧 `cert.pfx` 仅作备份），
 其它电脑不在信任链内；且发布构建（Development/Release）只定义 `BUILD_DEVELOPMENT`、
 不定义 `DEBUG`，旧版“`#if DEBUG` 才跳过校验”不会生效，登录 / 刷新令牌即报 SSL 连接错误。
 

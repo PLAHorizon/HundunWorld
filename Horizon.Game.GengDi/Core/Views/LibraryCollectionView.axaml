@@ -1,0 +1,206 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Horizon.Game.GengDi.Core.Controls"
+             xmlns:vm="using:Horizon.Game.GengDi.Core.ViewModels"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             x:Class="Horizon.Game.GengDi.Core.Views.LibraryCollectionView"
+             x:DataType="vm:LibraryCollectionViewModel"
+             Background="{DynamicResource GdBackgroundBrush}"
+             Foreground="{DynamicResource GdForegroundBrush}">
+
+    <UserControl.Styles>
+        <Style Selector="ItemsControl#CollectionBooks > ContentPresenter">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+
+    <controls:GalleryPage Title="我的藏书"
+                          Subtitle="Horizon.Game.GengDi.Library.Collection"
+                          Description="{Binding HeaderDescription}">
+
+        <controls:GalleryPage.HeaderActionContent>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Classes="GdGhost" Command="{Binding OpenLibraryCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ui:IconSourceElement IconSource="{StaticResource LibraryBookIcon}" Width="14" Height="14" />
+                        <TextBlock Text="去藏书阁" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="GdPrimary" Command="{Binding ContinueReadingCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="继续研读" />
+                        <ui:SymbolIcon Symbol="Forward" FontSize="12" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </controls:GalleryPage.HeaderActionContent>
+
+        <StackPanel Spacing="16" Margin="0 0 0 24">
+
+            <!-- 状态筛选 -->
+            <ItemsControl ItemsSource="{Binding Filters}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="6" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CollectionFilterItem">
+                        <Button Classes="GdPill"
+                                Classes.GdPillActive="{Binding IsActive}"
+                                Command="{Binding SelectCommand}">
+                            <TextBlock FontSize="12">
+                                <Run Text="{Binding Name}" />
+                                <Run Text=" " />
+                                <Run Text="{Binding Count}" />
+                            </TextBlock>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- 统计 -->
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16">
+                <Border Grid.Column="0" Classes="GdMetricCard">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="累计研读" FontSize="11"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                        <TextBlock Text="{Binding ReadTimeText}" FontSize="24" FontWeight="SemiBold"
+                                   FontFamily="JetBrains Mono, Cascadia Code, ui-monospace, monospace"
+                                   Foreground="{DynamicResource GdForegroundBrush}" />
+                        <TextBlock Text="按已读篇目的预计时长估算" FontSize="10"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Classes="GdMetricCard">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="完成典籍" FontSize="11"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                        <TextBlock Text="{Binding CompletedCount}" FontSize="24" FontWeight="SemiBold"
+                                   FontFamily="JetBrains Mono, Cascadia Code, ui-monospace, monospace"
+                                   Foreground="{DynamicResource GdForegroundBrush}" />
+                        <TextBlock Text="首批选篇全部读毕" FontSize="10"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="GdMetricCard">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="已读篇目" FontSize="11"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                        <TextBlock Text="{Binding ReadChapterCount}" FontSize="24" FontWeight="SemiBold"
+                                   FontFamily="JetBrains Mono, Cascadia Code, ui-monospace, monospace"
+                                   Foreground="{DynamicResource GdForegroundBrush}" />
+                        <TextBlock Text="跨全部已藏典籍统计" FontSize="10"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 藏书列表 -->
+            <ItemsControl x:Name="CollectionBooks" ItemsSource="{Binding Items}" IsVisible="{Binding HasItems}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <controls:BookCardsPanel MaxColumns="3" MinItemWidth="250"
+                                                  ColumnSpacing="12" RowSpacing="12" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CollectionBookItem">
+                        <Button Classes="GdBookCard" Margin="0"
+                                Command="{Binding OpenCommand}"
+                                ToolTip.Tip="{Binding Title}">
+                            <Grid ColumnDefinitions="72,*" ColumnSpacing="13">
+                                <Border Grid.Column="0" Width="72" Height="96"
+                                        CornerRadius="5" ClipToBounds="True"
+                                        Background="{Binding CoverBrush}">
+                                    <Grid>
+                                        <TextBlock Text="{Binding CoverTitleVertical}"
+                                                   FontSize="11" LineHeight="15"
+                                                   FontWeight="SemiBold"
+                                                   FontFamily="{DynamicResource GdFontSerif}"
+                                                   Foreground="{DynamicResource GdBookCoverTextBrush}"
+                                                   TextAlignment="Center"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                        <Border Classes="GdBookSeal" Width="13" Height="13" Margin="0 6 6 0">
+                                            <TextBlock Text="藏" FontSize="7" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+
+                                <StackPanel Grid.Column="1" Spacing="4" MinWidth="0">
+                                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
+                                               FontFamily="{DynamicResource GdFontSerif}"
+                                               TextWrapping="Wrap" MaxLines="1"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
+                                    <TextBlock Text="{Binding MetaText}" FontSize="10"
+                                               TextWrapping="Wrap" MaxLines="1"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                        <Border Grid.Column="0" Classes="GdBadge GdInfo"
+                                                IsVisible="{Binding ShowReadingBadge}">
+                                            <TextBlock Text="在读" />
+                                        </Border>
+                                        <Border Grid.Column="0" Classes="GdBadge GdSuccess"
+                                                IsVisible="{Binding ShowReadBadge}">
+                                            <TextBlock Text="已读" />
+                                        </Border>
+                                        <Border Grid.Column="0" Classes="GdBadge GdSuccess"
+                                                IsVisible="{Binding ShowCollectedBadge}">
+                                            <TextBlock Text="已藏" />
+                                        </Border>
+                                        <ProgressBar Grid.Column="1" Classes="GdLibraryProgress"
+                                                     Value="{Binding ProgressPercent}" MinWidth="0" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding ProgressText}" FontSize="10"
+                                                   FontFamily="JetBrains Mono, Cascadia Code, ui-monospace, monospace"
+                                                   Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Grid.Column="0" Text="{Binding LastChapterText}" FontSize="10"
+                                                   TextWrapping="Wrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding BookmarkText}"
+                                                   IsVisible="{Binding HasBookmarks}" FontSize="10"
+                                                   Foreground="{DynamicResource GdPrimaryBrush}" />
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Grid.Column="0" Text="{Binding LastReadText}" FontSize="10"
+                                                   TextWrapping="Wrap" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding ActionText}" FontSize="11"
+                                                   Foreground="{DynamicResource GdPrimaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- 空态 -->
+            <Border Classes="GdCard" Margin="0" IsVisible="{Binding IsEmpty}">
+                <StackPanel Spacing="10" HorizontalAlignment="Center" Margin="0 24">
+                    <ui:SymbolIcon Symbol="LibraryFilled" FontSize="32"
+                                   HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    <TextBlock Text="{Binding EmptyText}" FontSize="13"
+                               Foreground="{DynamicResource GdMutedForegroundBrush}"
+                               HorizontalAlignment="Center" />
+                    <Button Classes="GdPrimary" Command="{Binding OpenLibraryCommand}" HorizontalAlignment="Center">
+                        <TextBlock Text="去藏书阁" />
+                    </Button>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </controls:GalleryPage>
+</UserControl>

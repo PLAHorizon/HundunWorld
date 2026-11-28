@@ -10,6 +10,7 @@ using HundunWorld.Game.UI.Controllers;
 using HundunWorld.Game.UI.States;
 using Horizon.Game.Message.Enums;
 using Game.Database;
+using Game.Security;
 using HundunWorld.Game.Network;
 using Horizon.Game.Message;
 
@@ -165,6 +166,7 @@ namespace HundunWorld.Game.UI.Authentication
                     UserId = loginResult.UserId,
                     AuthToken = loginResult.ImAuthToken ?? string.Empty,
                     SessionToken = loginResult.ImAuthToken ?? string.Empty,
+                    AccountFlags = loginResult.AccountFlags,
                     Message = "WebApi 登录成功"
                 };
 
@@ -394,6 +396,8 @@ namespace HundunWorld.Game.UI.Authentication
         /// </summary>
         private async Task FinalizeLoginAsync(LoginResponse response)
         {
+            ApplyAccountFlags(response);
+
             // 重入保护：本流程会「发角色列表请求 + 切换场景」，被重复触发会造成重复请求与
             // 重复场景切换（场景被反复加载/卸载）。此处按短时间窗拦截重复调用，并打印来源便于定位。
             var now = DateTime.UtcNow;
@@ -637,11 +641,27 @@ namespace HundunWorld.Game.UI.Authentication
         }
 
         /// <summary>
+        /// 把登录响应里的账号能力位交给聊天客户端：只影响本地界面取舍（如隐藏管理入口），不参与鉴权。
+        /// </summary>
+        private static void ApplyAccountFlags(LoginResponse response)
+        {
+            try
+            {
+                HundunWorld.Game.Chat.ChatClient.Instance.SetAccountFlags(response?.AccountFlags ?? 0);
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogWarning($"[AuthenticationManager] 同步账号能力位失败: {ex.Message}");
+            }
+        }
+
+        /// <summary>
         /// 处理登录响应（主要由旧 TCP 登录路径调用；WebApi 登录路径使用 FinalizeLoginAsync）
         /// </summary>
         public async void HandleLoginResponse(LoginResponse response)
         {
             FlaxEngine.Debug.Log($"[AuthenticationManager] 开始处理登录响应: IsSuccess={response.IsSuccess}, Message={response.Message}");
+            ApplyAccountFlags(response);
             try
             {
                 if (response.IsSuccess)
@@ -754,15 +774,16 @@ namespace HundunWorld.Game.UI.Authentication
         {
             try
             {
-                // 使用加密方式保存密码（简单示例，实际应用中应该使用更强的加密）
-                var encryptedPassword = Base64Encode(password);
+                // 密码不再以明文 / Base64（等同明文）落盘：
+                // 随机盐 + PBKDF2 派生密钥 + AES-GCM 加密，详见 LocalSecretProtector。
+                var protectedPassword = LocalSecretProtector.Protect(password);
                 
                 // 保存到本地存储（使用DatabaseManager替代PlayerPrefs）
                 DatabaseManager.SetConfig("SavedUsername", username, "Authentication");
-                DatabaseManager.SetConfig("SavedPassword", encryptedPassword, "Authentication");
+                DatabaseManager.SetConfig("SavedPassword", protectedPassword, "Authentication");
                 DatabaseManager.SetConfig("RememberPassword", true, "Authentication");
                 
-                Debug.Log("登录信息已安全保存");
+                Debug.Log("登录信息已加密保存");
             }
             catch (Exception ex)
             {
@@ -782,8 +803,9 @@ namespace HundunWorld.Game.UI.Authentication
                 if (remember)
                 {
                     var username = DatabaseManager.GetConfig("SavedUsername", "Authentication", "");
-                    var encryptedPassword = DatabaseManager.GetConfig("SavedPassword", "Authentication", "");
-                    var password = Base64Decode(encryptedPassword);
+                    var storedPassword = DatabaseManager.GetConfig("SavedPassword", "Authentication", "");
+                    // 解密失败（换机器/存档损坏）会返回空串，界面表现为「请重新输入密码」
+                    var password = LocalSecretProtector.UnprotectLegacyBase64(storedPassword);
                     
                     return (username, password, remember);
                 }

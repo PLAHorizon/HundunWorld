@@ -18,6 +18,7 @@ namespace ManagedHundunWorld.Network.Handlers
         public override List<MessageType> MessageTypes => new List<MessageType>
         {
             MessageType.Team,
+            MessageType.TeamInvite,
         };
 
         public override ServiceType ServiceType => ServiceType.Social;
@@ -25,6 +26,8 @@ namespace ManagedHundunWorld.Network.Handlers
         /// <summary>所有组队操作回执（按 Operation 区分）。</summary>
         public event Action<CreateTeamResponse> TeamOperationResolved;
         public event Action<TeamInfo> TeamUpdated;
+        public event Action<TeamInviteMessage> TeamInviteReceived;
+        public event Action<TeamInviteMessage> TeamInviteResolved;
 
         public override Task HandleAsync(HorizonMessagePacket message)
         {
@@ -57,6 +60,17 @@ namespace ManagedHundunWorld.Network.Handlers
 
                 case TeamInfo info:
                     TeamUpdated?.Invoke(info);
+                    break;
+
+                case TeamInviteMessage invite:
+                    if (invite.Action == TeamInviteAction.Invite && invite.Success)
+                        TeamInviteReceived?.Invoke(invite);
+                    else
+                    {
+                        if (invite.Success && invite.Action == TeamInviteAction.Accept && invite.TeamInfo != null)
+                            TeamUpdated?.Invoke(invite.TeamInfo);
+                        TeamInviteResolved?.Invoke(invite);
+                    }
                     break;
 
                 default:

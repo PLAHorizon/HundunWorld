@@ -8,6 +8,8 @@ using Horizon.Model;
 using Horizon.Model.Basic;
 using Horizon.Model.GameModel;
 using Horizon.Orleans.Interface;
+using Horizon.Orleans.Interface.World;
+using Horizon.Share.Commones;
 using Horizon.Share.Dtos.User;
 using MemoryPack;
 using Microsoft.Extensions.Caching.Distributed;
@@ -81,8 +83,24 @@ namespace Horizon.Orleans.Grains
             _sessionManager = new SessionManager(logger);
         }
 
+        /// <summary>
+        /// 兼容旧调用方：失败一律返回 null。需要区分失败原因请用 <see cref="AuthenticateAsync"/>。
+        /// </summary>
         public async Task<PassportInfoDto> AuthenticationAsync(LoginDto loginDto)
         {
+            var result = await AuthenticateAsync(loginDto);
+            return result != null && result.IsSuccess ? result.PassportInfo : null;
+        }
+
+        /// <summary>
+        /// 用户登录认证。失败时通过 <see cref="AuthenticationErrorCodes"/> 区分原因，
+        /// 只有 InvalidCredentials 才是真正的「用户名或密码错误」。
+        /// </summary>
+        public async Task<AuthenticationResultDto> AuthenticateAsync(LoginDto loginDto)
+        {
+            if (loginDto == null || string.IsNullOrWhiteSpace(loginDto.PassportId))
+                return AuthenticationResultDto.Fail(AuthenticationErrorCodes.InvalidCredentials, "用户名或密码错误");
+
             try
             {
                 _logger.LogInformation("开始用户认证，PassportId: {PassportId}, AppType: {AppType}",
@@ -92,18 +110,26 @@ namespace Horizon.Orleans.Grains
                 if (!await CheckLoginAttempts(loginDto.PassportId))
                 {
                     _logger.LogWarning("用户 {PassportId} 登录尝试过于频繁", loginDto.PassportId);
-                    return null;
+                    return AuthenticationResultDto.Fail(AuthenticationErrorCodes.TooManyAttempts,
+                        $"登录失败次数过多，请 {LoginAttemptsWindowMinutes} 分钟后再试");
                 }
 
                 // 2. 验证用户凭据
-                var passport = await _dataContext.QueryFirstOrDefaultAsync(
-                    m => m.Id == loginDto.PassportId && m.IsValid);
+                var passport = await _dataContext.QueryFirstOrDefaultAsync(m => m.Id == loginDto.PassportId);
 
                 if (passport == null)
                 {
-                    _logger.LogWarning("通行证不存在或已被禁用: {PassportId}", loginDto.PassportId);
+                    _logger.LogWarning("通行证不存在: {PassportId}", loginDto.PassportId);
                     await RecordFailedLoginAttempt(loginDto.PassportId);
-                    return null;
+                    return AuthenticationResultDto.Fail(AuthenticationErrorCodes.InvalidCredentials, "用户名或密码错误");
+                }
+
+                if (!passport.IsValid)
+                {
+                    _logger.LogWarning("通行证已被禁用: {PassportId}", loginDto.PassportId);
+                    await RecordFailedLoginAttempt(loginDto.PassportId);
+                    return AuthenticationResultDto.Fail(AuthenticationErrorCodes.AccountDisabled,
+                        "账号已被禁用，请联系客服");
                 }
 
                 // 3. 验证密码
@@ -149,8 +175,7 @@ namespace Horizon.Orleans.Grains
                 {
                     _logger.LogWarning("密码验证失败: {PassportId}", loginDto.PassportId);
                     await RecordFailedLoginAttempt(loginDto.PassportId);
-                    return null;
-
+                    return AuthenticationResultDto.Fail(AuthenticationErrorCodes.InvalidCredentials, "用户名或密码错误");
                 }
 
                 // 如果使用旧密码登录成功，立即升级到新的安全系统
@@ -179,8 +204,11 @@ namespace Horizon.Orleans.Grains
                 var user = await GetOrCreateUser(passport, loginDto);
                 if (user == null)
                 {
-                    _logger.LogError("用户信息获取失败: {PassportId}", loginDto.PassportId);
-                    return null;
+                    _logger.LogError("用户信息获取失败（非密码问题）: PassportId={PassportId}, AppType={AppType}, AppId={AppId}",
+                        loginDto.PassportId, loginDto.AppType, loginDto.AppId);
+                    return AuthenticationResultDto.Fail(AuthenticationErrorCodes.ServerError,
+                        "账号数据异常：未找到该应用的账号记录，请联系客服",
+                        "GetOrCreateUser 返回 null（该 AppId/AppType 下没有 User 记录，且无可克隆的模板账号）");
                 }
 
                 // 5. 更新用户登录信息
@@ -221,12 +249,21 @@ namespace Horizon.Orleans.Grains
                 // 清除失败的登录尝试记录
                 await ClearFailedLoginAttempts(loginDto.PassportId);
 
-                return result;
+                // 登录即校验该通行证是否具备游戏内 GM 能力，并刷新 Redis 热层缓存（失败不阻断登录）
+                if (loginDto.AppType == AppType.Game)
+                    await RefreshGmCapabilityAsync(loginDto.PassportId);
+
+                return AuthenticationResultDto.Success(result);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "用户认证过程中发生异常: {PassportId}", loginDto.PassportId);
-                return null;
+                // 关键：这里不能把异常吞成「用户名或密码错误」。
+                // 2026-11-27 就是 Game 库缺列在这里被吞掉，导致用户反复输密码。
+                var detail = (ex.GetBaseException() ?? ex).Message;
+                _logger.LogError(ex, "用户认证过程中发生异常（非密码问题）: PassportId={PassportId}, Detail={Detail}",
+                    loginDto?.PassportId, detail);
+                return AuthenticationResultDto.Fail(AuthenticationErrorCodes.ServerError,
+                    "服务端处理登录失败，请稍后重试；若持续失败请联系客服", detail);
             }
         }
 
@@ -497,6 +534,10 @@ namespace Horizon.Orleans.Grains
 
                 // 清除失败的登录尝试记录
                 await ClearFailedLoginAttempts(rateLimitKey);
+
+                // 登录即校验该通行证是否具备游戏内 GM 能力，并刷新 Redis 热层缓存（失败不阻断登录）
+                if (loginDto.AppType == AppType.Game)
+                    await RefreshGmCapabilityAsync(passport.Id);
 
                 return result;
             }
@@ -874,6 +915,30 @@ namespace Horizon.Orleans.Grains
         }
 
         /// <summary>
+        /// 登录期校验并刷新通行证的 GM 能力缓存（Redis 热层）。
+        /// <para>
+        /// GM 标记的权威层是通用用户表 <c>Basic_Sys_User</c>（已从通行证表迁出），
+        /// 身份主体仍是通行证——<see cref="IGmCommandGrain"/> 按 PassportId 聚合该通行证下全部用户行。
+        /// 这里只做"登录即校验 + 预热缓存"；失败（仓储不可用/集群未就绪）不阻断登录，
+        /// GM 指令通道仍会在用到时回库校验。
+        /// </para>
+        /// </summary>
+        private async Task RefreshGmCapabilityAsync(string passportId)
+        {
+            if (string.IsNullOrWhiteSpace(passportId)) return;
+
+            try
+            {
+                var gmGrain = GrainFactory.GetGrain<IGmCommandGrain>(0L);
+                await gmGrain.RefreshPassportGmCacheAsync(passportId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "刷新通行证 GM 能力缓存失败（不阻断登录）: PassportId={PassportId}", passportId);
+            }
+        }
+
+        /// <summary>
         /// 哈希密码
         /// </summary>
         private string HashPassword(string password, string salt)
@@ -1218,6 +1283,35 @@ namespace Horizon.Orleans.Grains
             catch (Exception ex)
             {
                 _logger.LogError(ex, "BuildGameUserAsync异常: PassportId={PassportId}", passportId);
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// 按通行证 + 游戏 ID <b>只读</b>查询已存在的游戏用户 ID；不存在时返回 0。
+        /// 与 <see cref="BuildGameUserAsync"/> 的区别是<b>绝不创建</b>记录，
+        /// 供网关在进游戏时校验"角色是否属于令牌身份"。
+        /// </summary>
+        public async Task<long> GetGameUserIdAsync(string passportId, int gameId)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(passportId) || gameId <= 0)
+                    return 0;
+
+                var users = await _userdataContext.QueryAsync(
+                    m => m.PassportId == passportId && m.IsValid);
+                if (users == null || !users.Any())
+                    return 0;
+
+                var userIds = users.Select(u => u.Id).ToList();
+                var gameUser = await _gameUserContext.QueryFirstOrDefaultAsync(
+                    m => userIds.Contains(m.GameUserId) && m.GameId == gameId && m.IsValid && !m.IsDeleted);
+                return gameUser?.Id ?? 0;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "GetGameUserIdAsync异常: PassportId={PassportId}, GameId={GameId}", passportId, gameId);
                 return 0;
             }
         }

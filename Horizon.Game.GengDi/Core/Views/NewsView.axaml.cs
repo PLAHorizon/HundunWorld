@@ -1,9 +1,9 @@
-using Avalonia;
+using System;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Horizon.Game.GengDi.Core.ViewModels;
-using System;
 
 namespace Horizon.Game.GengDi.Core.Views
 {
@@ -13,21 +13,38 @@ namespace Horizon.Game.GengDi.Core.Views
         {
             InitializeComponent();
             DataContext = new NewsViewModel();
-            Loaded += NewsView_Loaded;
-        }
-
-        private async void NewsView_Loaded(object sender, RoutedEventArgs e)
-        {
-            var viewModel = DataContext as NewsViewModel;
-            if (viewModel != null)
-            {
-                await viewModel.LoadNewsAsync();
-            }
         }
 
         private void InitializeComponent()
         {
             AvaloniaXamlLoader.Load(this);
+        }
+
+        /// <summary>搜索框回车即筛选（避免每次输入都查库）。</summary>
+        private async void OnSearchKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter && e.Key != Key.Return)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            if (DataContext is NewsViewModel viewModel)
+            {
+                await viewModel.ReloadAsync();
+            }
+        }
+
+        /// <summary>整卡点击进入全文阅读页。</summary>
+        private void OnNewsCardTapped(object sender, TappedEventArgs e)
+        {
+            if (sender is Control { DataContext: NewsCardItem item } && item.OpenCommand != null)
+            {
+                if (item.OpenCommand.CanExecute(null))
+                {
+                    item.OpenCommand.Execute(null);
+                }
+            }
         }
     }
 }

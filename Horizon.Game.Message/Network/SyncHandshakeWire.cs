@@ -41,6 +41,26 @@ public static class SyncHandshakeWire
     /// </param>
     public static byte[] Pack(SyncPacket packet, string? authToken = null, string? machineId = null, bool requireResponse = true)
     {
+        return Pack(packet, authToken, machineId, requireResponse, 0UL);
+    }
+
+    /// <summary>
+    /// 与会话角色 ID 一并打包（会话期上行重载）。
+    /// <para>
+    /// 之所以保留 4 参重载而不是给原方法加可选参数：加可选参数会改变方法签名，任何**已编译**的旧调用方
+    /// （编辑器里已加载的 <c>HundunWorld.SyncCore.Tests</c> 等）会退化为 <c>MissingMethodException</c>；
+    /// 重载是纯增量，二进制向后兼容。
+    /// </para>
+    /// </summary>
+    /// <param name="characterId">
+    /// 会话角色 ID，写进 <see cref="MessageHeader.CharacterId"/>。**必须由客户端填充**：
+    /// 服务端 <c>SyncWorldHandler.HandleSubscriptionUpdateAsync(update, characterId)</c> 的路由键就是
+    /// <c>Header.CharacterId</c>，为 0 时直接丢弃并打
+    /// 「HandleSubscriptionUpdate: CharacterId 为 0，无法路由订阅」——位置驱动 AOI 订阅因此从未生效
+    /// （2026-11-11 网关日志实证）。握手包传 0 即可（此时角色尚未在服务端签出）。
+    /// </param>
+    public static byte[] Pack(SyncPacket packet, string? authToken, string? machineId, bool requireResponse, ulong characterId)
+    {
         ArgumentNullException.ThrowIfNull(packet);
 
         // 1. 6 字节同步帧（SyncPacketCodec，与快照/输入共用同一通道格式）。
@@ -78,6 +98,7 @@ public static class SyncHandshakeWire
                 ServerId = 1,
                 AuthToken = authToken ?? string.Empty,
                 MachineId = machineId ?? string.Empty,
+                CharacterId = characterId,
             },
             ServiceType = ServiceType.Game,
             Body = syncFrame,

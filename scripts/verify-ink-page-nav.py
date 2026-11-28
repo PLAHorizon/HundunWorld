@@ -239,24 +239,42 @@ def check_f_factories_hook(main_text):
 
 
 def check_g_esc_ownership(main_text):
-    """G. Esc 归属唯一化：中央必须有 Esc 处理并改派给路由器（弹层优先关、否则 Back()）。
+    """G. Esc 归属唯一化：中央一条链，任意界面按 Esc 都能退回游戏。
 
-    这条是回归护栏：没有它，后续很容易又回到"每个页面自己在 Update 里处理 Esc"，
-    同一次按键被页面与路由器各处理一次，退两层。
+    链路（缺一环就会退回"某些页面 Esc 是死键 / 只退一层"的老状态）：
+      1) 输入框聚焦 → 只退焦点，不关页；
+      2) 弹出框（Modal 弹层）→ 只关弹层，底页保留；
+      3) 页面内子弹层 → 问 IInkEscapeInterceptor（挂单/礼物这类页面内弹出框）；
+      4) 停在战斗 HUD 上 → 开系统菜单（再按一次回到第 2 步关掉）；
+      5) 其余游戏内页面 → 一步退回枢纽 HUD（不是逐层 Back()）；
+      6) 选角/创角场景没有"游戏"可回 → 自管返回键的页面不改派，其余 Back()。
     """
-    handler = re.search(r"KeyboardKeys\.Escape", main_text)
-    if handler is None:
-        failures.append("[G] MainUIManager has no central Escape handling")
+    if "KeyboardKeys.Escape" not in main_text or "HandleEscapeKey();" not in main_text:
+        failures.append("[G] MainUIManager 没有唯一的 Esc 入口（KeyboardKeys.Escape → HandleEscapeKey()）")
+        notes.append("G central Esc handler present=False")
+        return
+
+    m = re.search(r"private\s+void\s+HandleEscapeKey\s*\(\s*\)", main_text)
+    body = ""
+    if m:
+        nxt = re.search(r"\n\s*///\s*<summary>", main_text[m.end():])
+        body = main_text[m.end(): m.end() + (nxt.start() if nxt else 4000)]
+    if not body:
+        failures.append("[G] 找不到 HandleEscapeKey 的处理体 -- 中央 Esc 链路断了")
     else:
-        window = main_text[handler.start():handler.start() + 700]
-        if "_inkPageRouter.CloseOverlay()" not in window:
-            failures.append("[G] central Escape does not close the overlay first")
-        if "_inkPageRouter.Back()" not in window:
-            failures.append("[G] central Escape does not fall back to InkPageRouter.Back()")
-    if "_inkPageRouter.CurrentPageOwnsBackKey" not in main_text:
-        failures.append("[G] central Escape no longer honours CurrentPageOwnsBackKey "
-                        "(pages owning their own back key would double-handle Esc)")
-    notes.append("G central Esc handler present=%s" % (handler is not None))
+        anchors = [
+            ("UIMouseCapture.ReleaseTextInputFocus()", "输入框聚焦时要先退焦点"),
+            ("_inkPageRouter.CloseOverlay()", "弹出框（Modal 弹层）要先被关掉"),
+            ("TryConsumeEscapeOnCurrentPage()", "页面内子弹层要由 IInkEscapeInterceptor 先吃"),
+            ("NavigateToPage(InkPageDomIds.SystemMenu)", "停在战斗 HUD 上要开系统菜单"),
+            ("GameSceneManager.IsInGameWorld", "退回游戏只能发生在游戏内场景"),
+            ("_inkPageRouter.NavigateToHud()", "游戏内任意页面要一步退回枢纽 HUD"),
+            ("CurrentPageOwnsBackKey", "选角/创角流程自管返回键的页面不能被改派"),
+        ]
+        for needle, why in anchors:
+            if needle not in body:
+                failures.append("[G] 中央 Esc 链路缺少 `%s`（%s）" % (needle, why))
+    notes.append("G central Esc handler present=True")
 
 
 def check_h_page_root_fill(main_text):
@@ -440,9 +458,11 @@ def check_m_hub_follows_variant(router_text):
 
 
 def check_n_ownback_has_exit(main_text):
-    """N. 声明了 OwnBack（隐藏外壳返回）的页面必须自带出口，否则玩家进去出不来。
+    """N. 声明了 OwnBack（隐藏外壳返回）的页面，出口接线状况要可核对。
 
-    信号取"能退出去"的功能接线：返回/关闭/退出事件，或直接发 BackOneLevel/BackHud，或进入世界的推进钮。
+    信号取"能退出去"的功能接线：返回/关闭/退出事件，或直接发 BackOneLevel/BackHud，或"返回游戏"钮。
+    Esc 已自 2026-11-27 起由 MainUIManager 统一处理（任意界面按 Esc 退回游戏，页面无法屏蔽），
+    所以"只有 Esc 能出去"不再算缺陷，只在这里记名单；页面自接 Esc 反而是缺陷（见规则 S）。
     三处特例（都已在别处核实过，不是漏洞）：
       - 创角五页的出口在基类 `CcStagePage`（返回按钮/箭头/Esc 都发 `BackRequested`），派生文件里看不到，
         故 `Cc*` 页把 `CcStagePage.cs` 也算作信号来源；
@@ -461,12 +481,13 @@ def check_n_ownback_has_exit(main_text):
             for m in re.finditer(r"class\s+(\w+)", read(path)):
                 loc.setdefault(m.group(1), path)
 
-    sig = re.compile(r"BackOneLevel|BackHud|BackRequested|CloseRequested|ExitRequested|EnterWorld|Closed\s*\+=|Cancelled\s*\+=")
+    sig = re.compile(r"BackOneLevel|BackHud|BackRequested|ReturnToGame|CloseRequested|ExitRequested|EnterWorld|Closed\s*\+=|Cancelled\s*\+=")
     auto_pages = {"Loading1", "Loading2", "ChapterTransition"}
     cc_base = os.path.join(PAGES, "CharacterCreation", "CcStagePage.cs")
     cc_base_text = read(cc_base) if os.path.exists(cc_base) else ""
 
     checked = 0
+    esc_only = []
     for dom, fac, kind in reg:
         if not kind.endswith("OwnBack"):
             continue
@@ -483,14 +504,36 @@ def check_n_ownback_has_exit(main_text):
             text += cc_base_text
         body = strip_comments(text)
         if not sig.search(body):
-            failures.append("[N] %s (%s, %s) 隐藏了外壳返回却看不到自带出口 —— 进去会出不来"
-                            % (dom, cls, to_rel(path)))
-        # OwnBack 的另一半含义是"中央 Esc 不改派，本自己接"。声明了却一行 Escape 都不处理，
-        # 结果就是外壳返回钮被藏、Esc 又没人接 —— 整屏页盖住游戏而键盘上没有任何出口。
-        if "KeyboardKeys.Escape" not in body:
-            failures.append("[N] %s (%s, %s) 声明 OwnBack 却不处理 KeyboardKeys.Escape —— 中央 Esc 会跳过它，Esc 变死键"
-                            % (dom, cls, to_rel(path)))
-    notes.append("N OwnBack pages checked=%d (auto-advance exempt: %s)" % (checked, sorted(auto_pages)))
+            # 不算失败：Esc 自 2026-11-27 起由中央统一处理（任意界面按 Esc 退回游戏，
+            # 页面无法屏蔽），所以"出不去"这一类缺陷已被兜住。这里只记名单，
+            # 提示这些页面上没有任何可见出口，玩家只能靠 Esc 离开。
+            esc_only.append("%s(%s)" % (dom, cls))
+        # 这里不再要求页面自己接 Esc：页面自己轮询 Esc 反而是缺陷，见规则 S。
+    notes.append("N OwnBack pages checked=%d, Esc-only exit=%d %s (auto-advance exempt: %s)"
+                 % (checked, len(esc_only), esc_only or "", sorted(auto_pages)))
+
+
+def check_s_pages_do_not_poll_escape():
+    """S. 页面不得自行轮询 Esc —— 唯一处理点在 MainUIManager.HandleEscapeKey。
+
+    页面自己再 `Input.GetKeyDown(KeyboardKeys.Escape)` 会和中央链路同帧各处理一次：
+    中央"退回游戏"把整页收掉的同时，页面又发一次 BackOneLevel，表现为按一下退两层、
+    或者刚回到 HUD 又被拽回菜单。唯一例外是创角阶段流 `CcStagePage`——
+    选角/创角场景里没有"退回游戏"这回事，Esc 是流程自己的上一步。
+    """
+    allowed = {"CcStagePage.cs"}
+    offenders = 0
+    for path in iter_cs(PAGES):
+        base = os.path.basename(path)
+        if base in allowed:
+            continue
+        body = strip_comments(read(path))
+        for m in re.finditer(r"KeyboardKeys\.Escape", body):
+            offenders += 1
+            failures.append("[S] %s:%d 页面自行轮询 Esc —— 应交给中央 HandleEscapeKey"
+                            "（页面内弹出框用 IInkEscapeInterceptor）"
+                            % (to_rel(path), line_of(body, m.start())))
+    notes.append("S pages polling Escape=%d (allowlist %s)" % (offenders, sorted(allowed)))
 
 
 def check_o_pages_use_back_stack():
@@ -633,6 +676,7 @@ def main():
     check_p_sidebar_covers_pages(main_text)
     check_q_sidebar_is_shared()
     check_r_no_unregistered_id_literals(main_text)
+    check_s_pages_do_not_poll_escape()
 
     for note in notes:
         print("* " + note)

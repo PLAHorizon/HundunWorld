@@ -91,11 +91,11 @@ namespace HundunWorld.Game
                 {
                     head = Actor.AddChild<AnimatedModel>();
                     head.Name = $"RemoteHead_{characterId}";
+                    // 先关逐骨运动模糊再赋模型：缓冲在 OnSet 里就申请，写在赋值后面挡不住断言（#76）
+                    head.PerBoneMotionBlur = false;
                     head.SkinnedModel = headModel;
                     head.LocalPosition = Vector3.Zero;
                     head.LocalScale = Vector3.One;
-                    // 490 骨头资产同理：关掉逐骨运动模糊，避免首次蒙皮时撞 AnimatedModel.cpp:82（#76）。
-                    head.PerBoneMotionBlur = false;
                     head.AddScript<Character.WorldHeadMasterPose>();
                 }
                 else

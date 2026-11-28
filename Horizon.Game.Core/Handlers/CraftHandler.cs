@@ -75,10 +75,10 @@ namespace Horizon.Game.Core.Handlers
                 }
 
                 var recipe = NpcContent.Recipe(request.RecipeId);
-                if (recipe == null)
+                if (recipe == null || recipe.CraftKind == NpcCraftKind.Alchemy)
                 {
                     response.Success = false;
-                    response.Message = "这个配方不存在";
+                    response.Message = "这个锻造配方不存在";
                     return (true, CreateHorizonMessage(response));
                 }
 
@@ -193,7 +193,7 @@ namespace Horizon.Game.Core.Handlers
                     {
                         if (rows[i].Service != NpcTrainerService.Recipe) continue;
                         var recipe = NpcContent.Recipe(rows[i].SkillId);
-                        if (recipe == null || !seen.Add(recipe.RecipeId)) continue;
+                        if (recipe == null || recipe.CraftKind == NpcCraftKind.Alchemy || !seen.Add(recipe.RecipeId)) continue;
                         recipes.Add(BuildDefinition(recipe));
                     }
                 }
@@ -204,7 +204,7 @@ namespace Horizon.Game.Core.Handlers
                     for (var i = 0; i < all.Count; i++)
                     {
                         var recipe = all[i];
-                        if (recipe.StationNpcId != resolve.NpcId) continue;
+                        if (recipe.StationNpcId != resolve.NpcId || recipe.CraftKind == NpcCraftKind.Alchemy) continue;
                         if (!seen.Add(recipe.RecipeId)) continue;
                         recipes.Add(BuildDefinition(recipe));
                     }
@@ -236,10 +236,10 @@ namespace Horizon.Game.Core.Handlers
             try
             {
                 var recipe = NpcContent.Recipe(request.RecipeId);
-                if (recipe == null)
+                if (recipe == null || recipe.CraftKind == NpcCraftKind.Alchemy)
                 {
                     response.Success = false;
-                    response.Message = "这个配方不存在";
+                    response.Message = "这个锻造配方不存在";
                     return (true, CreateHorizonMessage(response));
                 }
 

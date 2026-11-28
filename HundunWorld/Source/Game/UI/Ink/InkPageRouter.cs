@@ -35,6 +35,12 @@ namespace HundunWorld.Game.UI.Ink
         /// <summary>商店菜单</summary>
         public const string NavShop = "nav-shop";
 
+        /// <summary>
+        /// 功能总览（UI 根界面，快捷键 B 唤出）：按「成长 / 社交 / 系统」分组，
+        /// 用图标字形 + 文字卡片编排全部功能页入口。设计稿：hundun-yy-ui/pages/menu-hub.html。
+        /// </summary>
+        public const string HubRoot = "hub-root";
+
         /// <summary>物品获得弹窗</summary>
         public const string PopupItemAcquired = "popup-item-acquired";
 
@@ -272,6 +278,9 @@ namespace HundunWorld.Game.UI.Ink
         /// <summary>制造技艺 — 对应 crafting.html，配方/材料/产出</summary>
         public const string NavCrafting = "nav-crafting";
 
+        /// <summary>炼丹 — 百草炉丹方、药材、火候与服务端结算。</summary>
+        public const string NavAlchemy = "nav-alchemy";
+
         /// <summary>坐骑灵兽 — 对应 mount-pet.html，坐骑/宠物列表 + 详情</summary>
         public const string NavMountPet = "nav-mount-pet";
 
@@ -302,6 +311,12 @@ namespace HundunWorld.Game.UI.Ink
 
         /// <summary>江湖交游（好友列表） — 对应 friends.html</summary>
         public const string NavFriends = "nav-friends";
+
+        /// <summary>同游知己（好友、密聊、情缘与组队邀请） — 对应界面稿M横屏</summary>
+        public const string NavCompanions = "nav-companions";
+
+        /// <summary>交易行·九州商会 — 对应界面稿AH横屏，服务端挂单/成交驱动</summary>
+        public const string NavTradeHouse = "nav-trade-house";
 
         /// <summary>飞鸽传书（社交邮件） — 对应 mail.html，邮件分类 + 列表 + 详情</summary>
         public const string NavSocialMail = "nav-social-mail";
@@ -440,6 +455,11 @@ namespace HundunWorld.Game.UI.Ink
             {
                 FlaxEngine.Debug.LogError($"[InkPageRouter] 初始化失败: {ex.Message}");
             }
+        }
+
+        public override bool ContainsPoint(ref Float2 location, bool precise = false)
+        {
+            return false;
         }
 
         /// <summary>
@@ -723,6 +743,28 @@ namespace HundunWorld.Game.UI.Ink
         {
             _shell?.HideOverlay();
             _currentOverlayDomId = null;
+        }
+
+        /// <summary>
+        /// 把 Esc 交给当前页，先处理页面内部更小的弹层（挂单面板/礼物面板…）。
+        /// <para>
+        /// 中央 Esc 链路是"输入焦点 → Modal 弹层 → 页面内弹层 → 退回游戏"，
+        /// 本方法只负责第三环：页面实现了 <see cref="IInkEscapeInterceptor"/> 就由它判断。
+        /// 返回 true 表示这一层已被消费，调用方不要再退回游戏。
+        /// </para>
+        /// </summary>
+        public bool TryConsumeEscapeOnCurrentPage()
+        {
+            try
+            {
+                if (_shell?.CurrentPage is IInkEscapeInterceptor interceptor)
+                    return interceptor.TryConsumeEscape();
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogError($"[InkPageRouter] 页面内弹层处理 Esc 失败: {ex.Message}");
+            }
+            return false;
         }
 
         /// <summary>

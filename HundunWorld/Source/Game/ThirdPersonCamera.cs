@@ -396,6 +396,19 @@ namespace HundunWorld.Game
 
         [Tooltip("视角恢复的平滑速度（越大越快）")]
         public float ResetSmoothSpeed = 5f;
+
+        [Header("自由飞行观察")]
+        [Tooltip("启用自由飞行观察切换（高空观察星球用；开启期间相机脱离第三人称跟随）")]
+        public bool EnableFreeFlyToggle = true;
+
+        [Tooltip("自由飞行观察的切换快捷键")]
+        public KeyboardKeys FreeFlyToggleKey = KeyboardKeys.F10;
+
+        [Tooltip("自由飞行基础速度（厘米/秒，5000 = 50 m/s）")]
+        public float FreeFlyBaseSpeedCm = 5000f;
+
+        [Tooltip("自由飞行按住 Shift 时的速度倍数")]
+        public float FreeFlyBoost = 20f;
         
         [Header("弹性跟随系统")]
         [Tooltip("启用弹性跟随(角色移动时相机有延迟感,模仿剑侠情缘3/魔兽世界效果)")]
@@ -821,17 +834,43 @@ namespace HundunWorld.Game
         private CollisionCacheData _collisionCache = new CollisionCacheData();
         private float _gameTime = 0f; // 游戏运行时间
         
-        // 动态距离调整相关
-        private bool _wasColliding = false; // 上一帧是否碰撞
-        private float _collisionStateChangeTime = 0f; // 碰撞状态改变时间
-        private const float CollisionStateStableTime = 0.1f; // 碰撞状态稳定时间（秒）- 优化：降低延迟
-
-        // 受阻期间的距离锁存：只允许继续收近，不允许因单帧漏检而瞬间外扩
-        private bool _obstructionLatched;
-        private float _latchedObstructionDistance;
+        // 碰撞距离的收近/外扩控制
+        /// <summary>连续无遮挡时长（秒）。外扩前必须持续这么久，避免薄面/植被漏检造成回弹抽动。</summary>
+        private float _collisionFreeTime;
+        /// <summary>解除遮挡的确认时长（秒）</summary>
+        private const float CollisionReleaseDelay = 0.18f;
+        /// <summary>解除遮挡后机位外扩速度（cm/s）：60cm→450cm 约 0.5 秒，能快速恢复又不弹跳。</summary>
+        private const float ObstructionRecoverSpeed = 800f;
+        /// <summary>仍有遮挡但障碍在远离（角色后退）时的外扩速度（cm/s）：更慢，避免边缘命中抖动。</summary>
+        private const float ObstructionRecoverSpeedWhileColliding = 300f;
 
         /// <summary>系统绝对最小机位距离（cm = 2 米），防止相机钻进角色</summary>
         private const float EffectiveMinDistance = 200f;
+
+        /// <summary>
+        /// 受阻时机位允许收近到的距离（cm）。200cm 是"不钻角色"的常规下限，
+        /// 但当地形/墙体本来就在 2m 内时，坚持 200 只会把相机顶进地里；
+        /// 只有碰撞明确要求更近时才降到这里，无遮挡时仍按 200 托底。
+        /// </summary>
+        private const float ObstructedMinDistance = 60f;
+
+        /// <summary>
+        /// 相机侧地面探针的兜底起点/终点（cm）。相机已经落到坡体下方时，
+        /// 从相机位置向下的 5m 短射线永远打不到地表（起点在地表以下），
+        /// 所以兜底要从"角色/相机中较高者 + 2km"向下打到 "-2km"，与地面采样器同量级。
+        /// <para>2 km 是地球口径的余量；这颗星球的高程按 <see cref="Horizon.Planet.PlanetConstants.PlanetRadiusToEarthRadiusRatio"/>
+        /// 放大后，山体可达数万米，探针上限必须同比放大，否则起点落在山体内部、整条射线打空。</para>
+        /// </summary>
+        private const float GroundProbeHighAboveCm =
+            200000f * (float)Horizon.Planet.PlanetConstants.PlanetRadiusToEarthRadiusRatio;
+        private const float GroundProbeDeepBelowCm =
+            200000f * (float)Horizon.Planet.PlanetConstants.PlanetRadiusToEarthRadiusRatio;
+
+        /// <summary>射线/球扫跳过跟随目标时最多重打几次（角色本体最多挡一次，4 次余量足够）。</summary>
+        private const int ProbeSkipAttempts = 4;
+
+        /// <summary>跳过目标碰撞体后重打时的起点前移量（cm），避免浮点落在同一面上重复命中。</summary>
+        private const float ProbeSkipEpsilonCm = 2f;
 
         /// <summary>碰撞距离单帧最大插值比例：高档倍率(dt*60)在 60fps 下恰好等于 1，等于不插值</summary>
         private const float MaxCollisionLerpPerFrame = 0.3f;
@@ -856,6 +895,11 @@ namespace HundunWorld.Game
         // 避免每帧在“安全位置”“地面高度调整”“悬崖检测”等处各发一条射线
         private bool _groundProbeValid;
         private float _groundProbeTime;
+        private float _groundProbeX;
+        private float _groundProbeZ;
+        /// <summary>相机水平位移超过该值（cm）时不等 0.1s 节流，立即重采地面：
+        /// 快速上坡时 10Hz 探针会滞后一帧量级，平滑托底随之慢一拍，相机可能短暂贴进坡面。</summary>
+        private const float GroundProbeMoveToleranceCm = 10f;
         private bool _hasGroundUnderCamera;
         private float _groundHeightUnderCamera;
         private bool _hasGroundUnderCharacter;
@@ -876,6 +920,7 @@ namespace HundunWorld.Game
         private float _baselinePitch;    // 基准俯仰角
         private float _baselineYaw;      // 基准水平角
         private bool _isResetting;       // 是否正在恢复中
+        private float _lastPreferredCameraDistance = float.NaN;
         
         // 弹性跟随相关
         private Vector3 _lastTargetPosition; // 上一帧角色位置
@@ -926,6 +971,17 @@ namespace HundunWorld.Game
         private int _frameCount; // 帧计数
         private float _lastLODAdjustTime; // 最后一次LOD调整时间
         private CollisionDetectionLevel _originalQuality; // 原始质量等级（用于自动LOD）
+
+        // 高空自适应远裁剪面 / 自由飞行观察
+
+        /// <summary>自由飞行观察是否接管相机位姿</summary>
+        private bool _freeFlyActive;
+        /// <summary>上一次已下发的自适应远裁剪面（&lt; 0 = 还没下发过）</summary>
+        private float _appliedAerialFarPlane = -1f;
+        /// <summary>观测高度用的地面高度缓存（cm）</summary>
+        private float _altitudeGroundY;
+        private float _altitudeGroundSampleTime = float.NegativeInfinity;
+        private const float AltitudeGroundSampleInterval = 0.5f;
         
 
         
@@ -933,6 +989,9 @@ namespace HundunWorld.Game
 
         public override void OnStart()
         {
+            // 临时诊断：脚本一启动就落一行，用来确认"运行中的装配确实是这一份"
+            try { System.IO.File.AppendAllText(@"C:\tmp\camera_diag.txt", "OnStart alive\n"); } catch { }
+
             // 获取Camera组件
             _camera = Actor as Camera;
             if (_camera == null) _camera = Actor.GetChild<Camera>();
@@ -960,7 +1019,7 @@ namespace HundunWorld.Game
             // 初始化碰撞检测
             _currentCollisionDistance = Distance;
             _gameTime = 0f; // 初始化游戏时间
-            _wasColliding = false;
+            _collisionFreeTime = 0f;
             InitializeCollisionRays();
             
             //Debug.Log($"[ThirdPersonCamera] 碰撞检测初始化 - EnableCameraCollision={EnableCameraCollision}, Quality={CollisionDetectionQuality}, EnableSphereCheck={EnableSphereCollisionCheck}, CollisionLayerMask={CollisionLayerMask}");
@@ -1041,12 +1100,188 @@ namespace HundunWorld.Game
             _appliedViewDistance = percent;
             try
             {
-                _camera.FarPlane = HundunWorld.Game.Services.GameConfigurationService.ViewDistanceToFarPlane(percent);
+                float far = HundunWorld.Game.Services.GameConfigurationService.ViewDistanceToFarPlane(percent);
+                // 10× 行星：近景窗口 2.5 km、中远景壳从 4 km 起，而这张表是给 20–150 m 的小地图定的。
+                // 含星球驱动的场景必须给到地平线量级（眼高 1.5 m 时 ≈13.8 km），否则正常游玩里
+                // 地形只剩一百多米，壳根本进不了画面（§13.79 实测）。20 km 是含余量的下限。
+                var planetDrivers = Level.GetScripts<HundunWorld.Game.Planet.PlanetNearFieldDriver>();
+                bool planetFloor = planetDrivers != null && planetDrivers.Length > 0;
+                if (planetFloor && far < 2_000_000f)
+                    far = 2_000_000f;
+                _camera.FarPlane = far;
+                Debug.Log($"[ThirdPersonCamera] far_plane applied={far:0} percent={percent:0.#} planet_floor={planetFloor}");
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[ThirdPersonCamera] 视距下发失败: {ex.Message}");
             }
+        }
+
+        private void ApplyPreferredCameraDistance()
+        {
+            float preferredMeters = HundunWorld.Game.Core.GameStateManager.Instance.Settings.CameraDistance;
+            if (Mathf.Abs(preferredMeters - _lastPreferredCameraDistance) < 0.001f)
+                return;
+
+            _lastPreferredCameraDistance = preferredMeters;
+            Distance = Mathf.Clamp(preferredMeters * 100f, MinDistance, MaxDistance);
+        }
+
+        /// <summary>
+        /// 按观测高度把远裁剪面抬到地平线量级，并同步近裁剪面。
+        /// 高空观察星球时固定视距表（20–150 m 口径）会直接把远景裁掉；远裁剪面是引擎里唯一表达视距的接口。
+        /// </summary>
+        private void ApplyAerialFarPlane()
+        {
+            if (_camera == null)
+                return;
+
+            try
+            {
+                float groundY = SampleObserverGroundY();
+                float altitudeCm = _camera.Position.Y - groundY;
+                if (altitudeCm < 0f)
+                    altitudeCm = 0f;
+
+                // 几何地平线加 10% 余量，保证壳/远景在画面里仍在地平线之上
+                float horizonCm = 1.1f * Mathf.Sqrt(
+                    2f * (float)Horizon.Planet.PlanetConstants.PlanetRadiusCm * altitudeCm);
+                float far = Mathf.Max(2000000f, horizonCm);
+                float near = Mathf.Max(5f, far / 200000f);
+
+                _camera.FarPlane = far;
+                _camera.NearPlane = near;
+
+                bool changed = _appliedAerialFarPlane < 0f
+                               || Mathf.Abs(far - _appliedAerialFarPlane) > _appliedAerialFarPlane * 0.01f;
+                if (!changed)
+                    return;
+
+                _appliedAerialFarPlane = far;
+
+                var planetDrivers = Level.GetScripts<HundunWorld.Game.Planet.PlanetNearFieldDriver>();
+                bool planetFloor = planetDrivers != null && planetDrivers.Length > 0;
+                float percent = HundunWorld.Game.Services.GameConfigurationService.ViewDistancePercent;
+                Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "[ThirdPersonCamera] far_plane applied={0:0} percent={1:0.#} planet_floor={2} altitude_cm={3:0} near={4:0}",
+                    far, percent, planetFloor, altitudeCm, near));
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[ThirdPersonCamera] 高空远裁剪面计算失败: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 观测高度的地面基准：与地面采样器同口径向下探针（先相机正下方，再从高处兜底），
+        /// 取不到地面时退化到 0（不能让采样失败打断相机更新）。
+        /// </summary>
+        private float SampleObserverGroundY()
+        {
+            float now = Time.GameTime;
+            if (now - _altitudeGroundSampleTime < AltitudeGroundSampleInterval)
+                return _altitudeGroundY;
+
+            _altitudeGroundSampleTime = now;
+            try
+            {
+                Vector3 position = _camera.Position;
+                if (Physics.RayCast(position, Vector3.Down, out RayCastHit hit, GroundCheckDistance, GroundLayers)
+                    || TryProbeTerrainFromAbove(position, out hit))
+                {
+                    _altitudeGroundY = hit.Point.Y;
+                }
+                else
+                {
+                    _altitudeGroundY = 0f;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[ThirdPersonCamera] 观测高度地面采样失败: {ex.Message}");
+                _altitudeGroundY = 0f;
+            }
+
+            return _altitudeGroundY;
+        }
+
+        /// <summary>
+        /// 自由飞行观察（F10 切换）：WASD 平移、Space/Ctrl 升降、Shift 加速，鼠标直接转动视角。
+        /// 位姿写入点与第三人称跟随互斥，由 <see cref="_freeFlyActive"/> 单一决定。
+        /// </summary>
+        private void UpdateFreeFly()
+        {
+            if (!EnableFreeFlyToggle || _camera == null)
+                return;
+
+            if (Input.GetKeyDown(FreeFlyToggleKey))
+                SetFreeFly(!_freeFlyActive);
+
+            if (!_freeFlyActive)
+                return;
+
+            var settings = HundunWorld.Game.Core.GameStateManager.Instance.Settings;
+            Vector2 mouseDelta = Input.MousePositionDelta;
+            float deltaLength = mouseDelta.Length;
+            if (deltaLength > 200f)
+                mouseDelta *= 200f / deltaLength; // 窗口重新获得焦点时的巨幅位移不当成转向
+
+            float deltaY = settings.InvertYAxis ? mouseDelta.Y : -mouseDelta.Y;
+            Yaw += mouseDelta.X * RotationSpeed * settings.MouseSensitivity;
+            Pitch = Mathf.Clamp(Pitch + deltaY * RotationSpeed * settings.MouseSensitivity, MinPitch, MaxPitch);
+            while (Yaw < 0f) Yaw += 360f;
+            while (Yaw >= 360f) Yaw -= 360f;
+
+            if (_externalCameraControl || _isResetting)
+                return;
+
+            float yawRad = Yaw * Mathf.DegreesToRadians;
+            float pitchRad = Pitch * Mathf.DegreesToRadians;
+            Vector3 forward = new Vector3(
+                -Mathf.Sin(yawRad) * Mathf.Cos(pitchRad),
+                -Mathf.Sin(pitchRad),
+                Mathf.Cos(yawRad) * Mathf.Cos(pitchRad));
+            Vector3 right = new Vector3(Mathf.Cos(yawRad), 0f, Mathf.Sin(yawRad));
+
+            Vector3 move = Vector3.Zero;
+            if (Input.GetKey(KeyboardKeys.W)) move += forward;
+            if (Input.GetKey(KeyboardKeys.S)) move -= forward;
+            if (Input.GetKey(KeyboardKeys.D)) move += right;
+            if (Input.GetKey(KeyboardKeys.A)) move -= right;
+            if (Input.GetKey(KeyboardKeys.Spacebar)) move += Vector3.Up;
+            if (Input.GetKey(KeyboardKeys.Control)) move -= Vector3.Up;
+
+            float speed = FreeFlyBaseSpeedCm * (Input.GetKey(KeyboardKeys.Shift) ? FreeFlyBoost : 1f);
+            Vector3 position = Actor.Position + move * (speed * Time.DeltaTime);
+            Actor.Position = position;
+            Actor.Orientation = Quaternion.LookRotation(forward, Vector3.Up);
+        }
+
+        private void SetFreeFly(bool active)
+        {
+            if (_freeFlyActive == active)
+                return;
+
+            _freeFlyActive = active;
+            EndMouseRotation();
+
+            if (active)
+            {
+                // 进入时保持相机当前位置：本帧不写位姿，交由后续帧按输入增量推进
+                Vector3 position = Actor.Position;
+                Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "[ThirdPersonCamera] freefly on pos={0:0.#},{1:0.#},{2:0.#}",
+                    position.X, position.Y, position.Z));
+                return;
+            }
+
+            // 交回第三人称：丢弃自由飞行期间残留的速度/焦点基准，下一帧由既有跟随逻辑重算
+            if (Target != null)
+                _lastTargetPosition = Target.Position;
+            _targetVelocity = Vector3.Zero;
+            _elasticFocusValid = false;
+            _currentCollisionDistance = Distance;
+            Debug.Log("[ThirdPersonCamera] freefly off");
         }
 
         public override void OnUpdate()
@@ -1061,6 +1296,13 @@ namespace HundunWorld.Game
 
             // 设置页改了视距就落到相机远裁剪面（未变时只做一次浮点比较）
             ApplyViewDistance();
+            ApplyPreferredCameraDistance();
+
+            // 高空自适应远裁剪面与自由飞行观察：自由飞行期间既有第三人称位姿写入整体跳过
+            ApplyAerialFarPlane();
+            UpdateFreeFly();
+            if (_freeFlyActive)
+                return;
 
             // 目标首次就绪（或切换）时同步基准位置：Target 是在场景加载后才由生成流程异步赋值的，
             // OnStart 时多为 null，_lastTargetPosition 会留在零向量上，导致首帧算出一个巨大的移动速度、FOV 突跳。
@@ -1257,110 +1499,67 @@ namespace HundunWorld.Game
                     _currentShoulderOffset = Mathf.Lerp(_currentShoulderOffset, 0f, Time.DeltaTime * ShoulderSwapSpeed);
                 }
 
-                // 优先级控制：设置碰撞优先级（已移除优化代码，此处保留空逻辑）
-
-                // === 动态距离调整策略：快速缩短、缓慢恢复 ===
-                float smoothSpeed;
-                float effectiveCollisionSmoothSpeed = (CurrentState == CameraState.OverShoulder || CurrentState == CameraState.LockOn || CurrentState == CameraState.BossBattle) ? 15f : CollisionSmoothSpeed;
-                
+                // === 收近快、外扩慢 ===
+                // 薄面/植被/坡沿会让逐帧测量值在"命中→很近"与"漏检→很远"之间交替。原实现把测量值
+                // 直接当作插值目标（受阻档倍率 dt*60 在 60fps 下等于 1，即瞬移），相机因此逐帧抽插；
+                // 而"受阻期间只收不放"的锁存在持续命中（山谷/坡脚/植被包围，探针长度按玩家期望距离
+                // 450cm 打，背后始终有几何）时会把机位永久锁在最近距离——表现就是镜头贴在角色身上、
+                // 只能看到上半身，且旋转视角极易诱发抖动。
+                // 现在：受阻立即收近（防穿墙），解除遮挡须持续 CollisionReleaseDelay 才允许外扩，
+                // 且外扩按固定速度推进，任何单帧漏检都不会让机位瞬间弹远。
+                if (hasCollision)
                 {
-                    float distanceChange = Mathf.Abs(collisionDistance - _currentCollisionDistance);
-                
-                    bool stableCollisionState = hasCollision;
-                    
-                    if (hasCollision != _wasColliding)
-                    {
-                        if (_collisionStateChangeTime == 0f)
-                        {
-                            _collisionStateChangeTime = _gameTime;
-                        }
-                        
-                        float timeSinceChange = _gameTime - _collisionStateChangeTime;
-                        if (timeSinceChange < CollisionStateStableTime)
-                        {
-                            stableCollisionState = _wasColliding;
-                        }
-                        else
-                        {
-                            _collisionStateChangeTime = 0f;
-                        }
-                    }
-                    else
-                    {
-                        _collisionStateChangeTime = 0f;
-                    }
-                    
-                    if (stableCollisionState)
-                    {
-                        if (!_wasColliding)
-                        {
-                        }
-                        
-                        if (distanceChange > 50.0f)
-                        {
-                            smoothSpeed = effectiveCollisionSmoothSpeed * 5.0f;
-                        }
-                        else if (distanceChange > 20.0f)
-                        {
-                            smoothSpeed = effectiveCollisionSmoothSpeed * 2.0f;
-                        }
-                        else
-                        {
-                            smoothSpeed = effectiveCollisionSmoothSpeed * 1.5f;
-                        }
-                        
-                    }
-                    else
-                    {
-                        if (_wasColliding)
-                        {
-                        }
-                        
-                        smoothSpeed = effectiveCollisionSmoothSpeed * 0.5f;
-                    }
-                    
-                    // === 插值目标：受阻期间锁存"最近距离"，杜绝闪动 ===
-                    // 闪动根因：碰撞探针是一条从聚焦点射向理想机位的细射线（面板 CollisionRadius
-                    // 默认 0.3，八条辅助射线的横向偏移等于 0.3cm，实际退化成单条射线），在栏杆、
-                    // 植被、瓦缝、台阶边缘这类薄遮挡物旁会逐帧"命中/漏检"交替。原实现把每帧测量值
-                    // 直接当作插值目标，且受阻高档倍率为 CollisionSmoothSpeed*5 = 60 ⇒ dt*60 在
-                    // 60fps 下恰好为 1（Mathf.Lerp 不钳位时等于瞬移），而无碰撞时只用 *0.5 慢速外推，
-                    // 于是每一轮"命中→瞬移拉近""漏检→缓慢推远"就是用户看到的突然拉近又远离。
-                    // 现有 0.1s 去抖只切换了插值倍率，并没有约束插值目标，所以压不住跳变。
-                    if (stableCollisionState)
-                    {
-                        float desired = collisionDistance;
-                        if (_obstructionLatched)
-                        {
-                            // 已确认受阻：只允许继续收近，单帧漏检测到的大距离不外扩
-                            desired = Mathf.Min(desired, _latchedObstructionDistance);
-                        }
-                        _obstructionLatched = true;
-                        _latchedObstructionDistance = desired;
-                        collisionDistance = desired;
-                    }
-                    else
-                    {
-                        _obstructionLatched = false;
-                        _latchedObstructionDistance = 0f;
-                    }
-                    
-                    _wasColliding = stableCollisionState;
-                    
-                    // t 必须钳位：smoothSpeed 高档=dt*60，低帧率下 >1 会外推过冲；
-                    // 即便恰好等于 1（60fps）也等于放弃平滑 → 单帧瞬移。上限 0.3 让收近
-                    // 在约 3 帧内完成，快而不跳。
+                    _collisionFreeTime = 0f;
+                }
+                else
+                {
+                    _collisionFreeTime += Time.DeltaTime;
+                }
+
+                // 目标距离：
+                // - 仍有遮挡：用测量值。收近立即生效；测量值变大（角色后退、障碍远离）时按慢速外扩，
+                //   这样不会像旧锁存那样"只收不放"把机位永久钉在最近距离。
+                // - 无遮挡且确认期已满：按正常速度外扩。
+                // - 刚解除遮挡的确认期内：冻结在当前距离，避免薄面漏检造成回弹抽动。
+                float targetDistance;
+                if (hasCollision)
+                {
+                    targetDistance = collisionDistance;
+                }
+                else if (_collisionFreeTime >= CollisionReleaseDelay)
+                {
+                    targetDistance = collisionDistance;
+                }
+                else
+                {
+                    targetDistance = Mathf.Min(collisionDistance, _currentCollisionDistance);
+                }
+
+                if (targetDistance < _currentCollisionDistance)
+                {
+                    // 收近：贴墙/贴坡时必须在几帧内到位，否则相机会短暂穿进障碍物；
+                    // 钳位上限避免低帧率下外推过冲或单帧瞬移。
                     _currentCollisionDistance = Mathf.Lerp(
                         _currentCollisionDistance,
-                        collisionDistance,
-                        Mathf.Clamp(Time.DeltaTime * smoothSpeed, 0f, MaxCollisionLerpPerFrame)
-                    );
-                    
-                    // ✅ 关键：碰撞距离可以突破环境限制以确保相机可见性
-                    // 只需保证不小于系统绝对最小值(200cm = 2m)
-                    _currentCollisionDistance = Mathf.Max(_currentCollisionDistance, EffectiveMinDistance);
-                    effectiveDistance = _currentCollisionDistance;
+                        targetDistance,
+                        Mathf.Clamp(Time.DeltaTime * CollisionSmoothSpeed, 0f, MaxCollisionLerpPerFrame));
                 }
+                else if (targetDistance > _currentCollisionDistance)
+                {
+                    // 外扩：限速推进。受阻中（障碍远离）比完全解除时更慢，抹平边缘命中抖动。
+                    float recoverSpeed = hasCollision ? ObstructionRecoverSpeedWhileColliding : ObstructionRecoverSpeed;
+                    _currentCollisionDistance = Mathf.MoveTowards(
+                        _currentCollisionDistance,
+                        targetDistance,
+                        recoverSpeed * Time.DeltaTime);
+                }
+
+                // 碰撞距离可以突破环境限制以确保相机可见性；无遮挡时仍保证不小于
+                // 系统绝对最小值(200cm = 2m)，受阻时允许降到一个更小的下限——
+                // 否则障碍物本来就在 2m 内时，托底值会把相机强行顶进障碍物（地形/墙）。
+                _currentCollisionDistance = Mathf.Max(_currentCollisionDistance,
+                    hasCollision ? ObstructedMinDistance : EffectiveMinDistance);
+                effectiveDistance = _currentCollisionDistance;
             }
             else
             {
@@ -1395,6 +1594,8 @@ namespace HundunWorld.Game
                 Vector3 direction = focusPoint - cameraPosition;
                 direction.Normalize();
                 Actor.Orientation = Quaternion.LookRotation(direction, Vector3.Up);
+
+                DiagCameraPose(cameraPosition, focusPoint, effectiveDistance);
             }
             
             // 9. 更新FOV
@@ -1433,17 +1634,28 @@ namespace HundunWorld.Game
         /// </summary>
         private void RefreshGroundProbes(Vector3 cameraPosition)
         {
-            if (_groundProbeValid && _gameTime - _groundProbeTime < GroundCheckInterval)
+            if (_groundProbeValid && _gameTime - _groundProbeTime < GroundCheckInterval
+                && Mathf.Abs(cameraPosition.X - _groundProbeX) < GroundProbeMoveToleranceCm
+                && Mathf.Abs(cameraPosition.Z - _groundProbeZ) < GroundProbeMoveToleranceCm)
                 return;
 
             _groundProbeValid = true;
             _groundProbeTime = _gameTime;
+            _groundProbeX = cameraPosition.X;
+            _groundProbeZ = cameraPosition.Z;
 
             _hasGroundUnderCamera = Physics.RayCast(cameraPosition, Vector3.Down, out RayCastHit cameraHit, GroundCheckDistance, GroundLayers);
+            if (!_hasGroundUnderCamera)
+            {
+                // 短射线落空有两种常见情况：相机悬在 5m 以上高空，或已经落到坡体下方。
+                // 后者从地表以下向下打永远打不到地面，必须从高处重新找一次地表。
+                _hasGroundUnderCamera = TryProbeTerrainFromAbove(cameraPosition, out cameraHit);
+            }
             _groundHeightUnderCamera = _hasGroundUnderCamera ? cameraHit.Point.Y : 0f;
 
             if (Target != null)
             {
+                // 角色探针仍从角色位置向下：从高处打会先命中角色自己的胶囊/头顶。
                 _hasGroundUnderCharacter = Physics.RayCast(Target.Position, Vector3.Down, out RayCastHit characterHit, CliffCheckDistance, GroundLayers);
                 _groundHeightUnderCharacter = _hasGroundUnderCharacter ? characterHit.Point.Y : 0f;
             }
@@ -1457,6 +1669,51 @@ namespace HundunWorld.Game
             {
                 _performanceStats.GroundCheckCount++;
             }
+        }
+
+        /// <summary>
+        /// 相机侧的兜底地面探针：从"角色/相机中较高者 + 2km"向下打穿过整段山地，
+        /// 只接受 Terrain 的朝上表面（跳过触发器和角色身体）。
+        /// <para>为什么只认 Terrain：这条兜底要解决的是"相机已经在高度场下面"，
+        /// 而普通屋顶/平台从高处打下来也会被当成地面，把室内相机顶到楼顶上去。</para>
+        /// </summary>
+        private bool TryProbeTerrainFromAbove(Vector3 cameraPosition, out RayCastHit groundHit)
+        {
+            groundHit = default;
+            float targetY = Target != null ? Target.Position.Y : cameraPosition.Y;
+            float topY = Mathf.Max(cameraPosition.Y, targetY) + GroundProbeHighAboveCm;
+            float bottomY = Mathf.Min(cameraPosition.Y, targetY) - GroundProbeDeepBelowCm;
+            var start = new Vector3(cameraPosition.X, topY, cameraPosition.Z);
+
+            // 跳过触发器：POI 发现球体从内部会返回 distance=0 的退化命中（与地面采样器同因）。
+            if (!Physics.RayCastAll(start, Vector3.Down, out RayCastHit[] hits, topY - bottomY, GroundLayers, false))
+                return false;
+
+            float bestDistance = float.MaxValue;
+            foreach (var hit in hits)
+            {
+                if (hit.Normal.Y < 0.5f)
+                    continue;
+
+                bool isTerrainHit = hit.Collider is Terrain
+                                    || (hit.Collider != null && hit.Collider.Parent is Terrain);
+                if (!isTerrainHit)
+                    continue;
+
+                if (AutoExcludeTargetCollision && Target != null && hit.Collider != null)
+                {
+                    var hitActor = hit.Collider.AttachedRigidBody?.Parent ?? hit.Collider.Parent;
+                    if (hitActor == Target || IsChildOf(hitActor, Target))
+                        continue;
+                }
+
+                if (hit.Distance >= bestDistance)
+                    continue;
+                bestDistance = hit.Distance;
+                groundHit = hit;
+            }
+
+            return bestDistance < float.MaxValue;
         }
 
         /// <summary>
@@ -1570,9 +1827,12 @@ namespace HundunWorld.Game
 
             if (rawFloorY > float.MinValue)
             {
-                if (!_smoothedFloorValid || Mathf.Abs(rawFloorY - _smoothedFloorY) > 1000f)
+                if (!_smoothedFloorValid || Mathf.Abs(rawFloorY - _smoothedFloorY) > 1000f
+                    || rawFloorY > position.Y + 5f)
                 {
-                    // 首帧/传送/落差巨大的跳变：直接吸附，不做长途回拉
+                    // 首帧/传送/落差巨大的跳变：直接吸附，不做长途回拉。
+                    // 另外，只要原始托底已经高过候选机位（相机确实贴到/进了地表），也必须立刻吸附：
+                    // 平滑只用于抹平探针台阶，不能在相机已经穿地时还慢一拍（上坡奔跑时尤其明显）。
                     _smoothedFloorY = rawFloorY;
                     _smoothedFloorValid = true;
                 }
@@ -1726,9 +1986,12 @@ namespace HundunWorld.Game
             {
                 Vector2 mouseDelta = Input.MousePositionDelta;
                 // 设置页的鼠标灵敏度（0.1~3，默认 1）真正作用到视角速度上
-                float sensitivity = HundunWorld.Game.Services.GameConfigurationService.MouseSensitivityFactor;
+                float sensitivity = HundunWorld.Game.Core.GameStateManager.Instance.Settings.MouseSensitivity;
+                float verticalDelta = mouseDelta.Y * RotationSpeed * sensitivity;
                 Yaw += mouseDelta.X * RotationSpeed * sensitivity;
-                Pitch -= mouseDelta.Y * RotationSpeed * sensitivity;
+                Pitch += HundunWorld.Game.Core.GameStateManager.Instance.Settings.InvertYAxis
+                    ? verticalDelta
+                    : -verticalDelta;
                 Pitch = Mathf.Clamp(Pitch, MinPitch, MaxPitch);
                 _stateTargetPitch = Pitch;
                 _restoreUserYaw = false;
@@ -1964,34 +2227,90 @@ namespace HundunWorld.Game
             bool hasCollision = false;
             float minDistance = probeDistance;
 
-            // 探针横截面基：让偏移构成视平面上的十字/米字，而不是固定世界轴
-            BuildRayBasis(direction, out Vector3 rayRight, out Vector3 rayUp);
-            
-            foreach (var offset in _collisionRayDirections)
-            {
-                // 起始点：聚焦点 + 视平面偏移（offset.X 沿视线右方，offset.Y 沿视线上方）
-                Vector3 startPoint = focusPoint + rayRight * offset.X + rayUp * offset.Y;
+            // 细射线（主探针）采纳的最小距离：粗探针（球扫/脚下视线）给出的近距离结果
+            // 必须由细射线确认，否则只是擦边接触，见步骤 2.5。
+            bool fineHit = false;
+            float fineDistance = float.MaxValue;
 
-                // 使用探针距离作为射线检测距离，使用层级掩码排除角色
-                if (Physics.RayCast(startPoint, direction, out RayCastHit hit, probeDistance, CollisionLayerMask))
+            // 粗探针（球扫）：细射线会从山脊上"擦过去"——2026-11-07 用户截图里角色整个人被坡挡住，
+            // 机位却还停在坡后 24 m。光子从焦点往机位扫一个半径 30cm 的球，擦边也算挡。
+            // 起点前移一个半径，避免球一开始就套在角色自己的碰撞体里（PhysX 会返回退化命中）。
+            const float BoomSphereRadiusCm = 30f;
+            Vector3 sphereStart = focusPoint + direction * (BoomSphereRadiusCm + 60f);
+            float sphereLen = Mathf.Max(0f, probeDistance - (BoomSphereRadiusCm + 60f));
+            if (sphereLen > 1f
+                && SphereCastPastTarget(sphereStart, BoomSphereRadiusCm, direction, sphereLen, out RayCastHit boomHit))
+            {
+                bool boomTerrain = boomHit.Collider is Terrain
+                                   || (boomHit.Collider != null && boomHit.Collider.Parent is Terrain);
+                bool boomThinUp = !boomTerrain && boomHit.Normal.Y > 0.7f && boomHit.Point.Y < focusPoint.Y;
+                if (!boomThinUp)
                 {
-                    // 检查是否需要排除Target的碰撞
-                    if (AutoExcludeTargetCollision && Target != null && hit.Collider != null)
+                    float boomDistance = Vector3.Distance(focusPoint, boomHit.Point) - BoomSphereRadiusCm;
+                    boomDistance = Mathf.Max(boomDistance, ObstructedMinDistance);
+                    if (boomDistance < minDistance)
                     {
-                        // 获取碰撞体所属的Actor
-                        var hitActor = hit.Collider.AttachedRigidBody?.Parent ?? hit.Collider.Parent;
-                        
-                        // 如果碰撞的是Target本身或其子对象，则忽略此碰撞
-                        if (hitActor == Target || IsChildOf(hitActor, Target))
+                        minDistance = boomDistance;
+                        hasCollision = true;
+                    }
+                }
+            }
+
+            // 脚下视线：头能看见不代表人没被埋——坡脊压在腰上时，射线从头顶擦过去、整个身子都在坡后。
+            // 从脚踝再打一条，坡挡住就按"投影到吊臂上的距离"收机位。
+            if (Target != null)
+            {
+                Vector3 feetPoint = Target.Position + Vector3.Up * 30f;
+                Vector3 feetDelta = idealCameraPos - feetPoint;
+                float feetLen = feetDelta.Length;
+                if (feetLen > 80f)
+                {
+                    Vector3 feetDir = feetDelta * (1f / feetLen);
+                    // 起点前移出角色胶囊，否则第一条命中永远是自己的身体
+                    Vector3 feetStart = feetPoint + feetDir * 60f;
+                    if (RayCastPastTarget(feetStart, feetDir, feetLen - 60f, out RayCastHit feetHit))
+                    {
+                        bool feetTerrain = feetHit.Collider is Terrain
+                                           || (feetHit.Collider != null && feetHit.Collider.Parent is Terrain);
+                        bool feetThinUp = !feetTerrain && feetHit.Normal.Y > 0.7f && feetHit.Point.Y < feetPoint.Y;
+                        if (!feetThinUp)
                         {
-                            continue; // 跳过此碰撞
+                            float feetDistance = Vector3.Dot(feetHit.Point - focusPoint, direction) - 10f;
+                            feetDistance = Mathf.Max(feetDistance, ObstructedMinDistance);
+                            if (feetDistance < minDistance)
+                            {
+                                minDistance = feetDistance;
+                                hasCollision = true;
+                            }
                         }
                     }
+                }
+            }
 
-                    // 忽略"视线下方的上表面"（地形/台阶面）：俯视角时视线从焦点斜向后上方扫出，
-                    // 擦到身后坡面会产生"假遮挡"，逐帧推动碰撞距离形成沿视线的抽插晃动。
-                    // 相机真正入坡由 GetSafeCameraPosition 的地面托底负责，不靠这条视线射线。
-                    if (hit.Normal.Y > 0.7f && hit.Point.Y < focusPoint.Y)
+            // 探针横截面基：让偏移构成视平面上的十字/米字，而不是固定世界轴
+            BuildRayBasis(direction, out Vector3 rayRight, out Vector3 rayUp);
+
+            // 射线起点前移出角色胶囊：起点就在聚焦点上时，第一条命中永远是角色自己，
+            // 而 Physics.RayCast 只给最近的一个命中 ⇒ 角色身后的坡/墙永远看不见。
+            const float ProbeStartOffsetCm = 90f;
+            float rayLength = probeDistance - ProbeStartOffsetCm;
+
+            foreach (var offset in _collisionRayDirections)
+            {
+                // 起始点：聚焦点前移出身体 + 视平面偏移（offset.X 沿视线右方，offset.Y 沿视线上方）
+                Vector3 startPoint = focusPoint + direction * ProbeStartOffsetCm
+                                     + rayRight * offset.X + rayUp * offset.Y;
+
+                // 使用探针距离作为射线检测距离；碰到跟随目标时由 RayCastPastTarget 跳过并继续往后打
+                if (rayLength > 1f && RayCastPastTarget(startPoint, direction, rayLength, out RayCastHit hit))
+                {
+                    // 忽略非地形的"视线下方上表面"（台阶/屋顶边沿）：俯视角时视线从焦点
+                    // 斜向后上方扫出，擦到这类薄面会产生"假遮挡"，逐帧推动碰撞距离形成抽插晃动。
+                    // 但 Terrain 是实心高度场，命中点在地表以下就是相机已经进了山体——忽略它
+                    // 等于放相机穿地（2026-11-06 PIE 实测：坡后机位在地表下 1.37 m，关掉地面
+                    // 托底后仍为 5.8 m，说明这条射线整条被过滤掉了）。地形命中一律计入。
+                    bool isTerrainHit = hit.Collider is Terrain;
+                    if (!isTerrainHit && hit.Normal.Y > 0.7f && hit.Point.Y < focusPoint.Y)
                     {
                         continue;
                     }
@@ -2015,7 +2334,14 @@ namespace HundunWorld.Game
                     
                     // 严格边界检查，防止负值或过小值
                     hitDistance = Mathf.Max(hitDistance, MinDistance);
-                    
+
+                    // 记录细射线自身确认过的最小遮挡距离（供步骤 2.5 交叉验证粗探针）
+                    if (hitDistance < fineDistance)
+                    {
+                        fineDistance = hitDistance;
+                        fineHit = true;
+                    }
+
                     // 找到最小距离
                     if (hitDistance < minDistance)
                     {
@@ -2025,6 +2351,29 @@ namespace HundunWorld.Game
                 }
             }
             
+            // === 步骤 2.5：粗探针贴身误报回退 ===
+            // 球扫（半径 30cm）与脚下视线在贴身植被、坡沿、器物体积旁会"接触即命中"，
+            // 单帧就能把机位压到 ObstructedMinDistance(60cm)；而探针长度取的是玩家期望距离
+            // （默认 450cm），站在山谷/坡脚/植被里时背后任意方向都有几何，配合"受阻期间只收不放"
+            // 会让机位永久锁死在最近距离，表现为镜头贴在角色身上只能看到上半身。
+            // 细射线才是"相机→机位"的真实通视判据：近距离（<2m）的机位只允许由细射线决定，
+            // 细射线通畅时粗探针的近距离结果一律忽略（回落到系统最小机位 2m）。
+            if (minDistance < EffectiveMinDistance)
+            {
+                if (fineHit && fineDistance < EffectiveMinDistance)
+                {
+                    // 细射线确认墙/坡确实就在 2m 内：以它的距离为准，
+                    // 不让球扫擦边把机位压得比真实遮挡更近。
+                    minDistance = fineDistance;
+                    hasCollision = true;
+                }
+                else
+                {
+                    minDistance = EffectiveMinDistance;
+                    hasCollision = false;
+                }
+            }
+
             // === 步骤3：球形碰撞二次确认 ===
             if (EnableSphereCollisionCheck && !hasCollision)
             {
@@ -2040,10 +2389,10 @@ namespace HundunWorld.Game
             }
 
             // === 步骤4：确保距离在合法范围内 ===
-            // 确保距离在合法范围内
-            // ✅ 关键：碰撞检测只需要确保安全距离大于系统绝对最小值
-            // 不额外限制最大距离，让环境限制和用户输入去控制
-            minDistance = Mathf.Max(minDistance, EffectiveMinDistance);
+            // 不额外限制最大距离，让环境限制和用户输入去控制。
+            // 下限：无遮挡时探针长度本身已 ≥ EffectiveMinDistance；有遮挡时只保证
+            // 不小于 ObstructedMinDistance，让相机停在地形/墙前面而不是被 2m 托进地里。
+            minDistance = Mathf.Max(minDistance, hasCollision ? ObstructedMinDistance : EffectiveMinDistance);
             safeDistance = minDistance;
             
             // === 步骤5：更新缓存 ===
@@ -2077,6 +2426,53 @@ namespace HundunWorld.Game
         private Vector3 CalculateCameraPosition(Vector3 focusPoint, float pitch, float yaw, float distance, float shoulderOffset = 0f)
         {
             return focusPoint + CalculateCameraOffsetWithShoulder(pitch, yaw, distance, shoulderOffset);
+        }
+
+        // ==== 临时诊断（2026-11-07）：磁盘日志停写，直接落文件 ====（强制重编标记）
+        // 只用于定位"相机跑到地形后面"，定位完整段删除。
+        private const bool DiagCameraEnabled = true;
+        private float _diagNextTime;
+        private static readonly string DiagPath = @"C:\tmp\camera_diag.txt";
+
+        private void DiagCameraPose(Vector3 camPos, Vector3 focus, float effDistance)
+        {
+            if (!DiagCameraEnabled) return;
+            if (_gameTime < _diagNextTime) return;
+            _diagNextTime = _gameTime + 0.5f;
+
+            // 相机是否低于该处地表：用与托底同一条"从高处往下打"的地形探针
+            double camAboveTerrain = double.NaN;
+            if (TryProbeTerrainFromAbove(camPos, out RayCastHit groundHit))
+                camAboveTerrain = camPos.Y - groundHit.Point.Y;
+
+            // 相机→角色头部的视线是否被挡（同一条地形容忍，命中只看地形）
+            bool losBlocked = false;
+            float losDist = 0f;
+            string losOwner = "-";
+            Vector3 toFocus = focus - camPos;
+            float len = toFocus.Length;
+            if (len > 1f)
+            {
+                toFocus *= 1f / len;
+                if (Physics.RayCast(camPos, toFocus, out RayCastHit hit, len - 10f, CollisionLayerMask, false))
+                {
+                    var owner = hit.Collider != null ? (Actor)hit.Collider.Parent : null;
+                    bool isTerrain = hit.Collider is Terrain || owner is Terrain;
+                    if (isTerrain)
+                    {
+                        losBlocked = true;
+                        losDist = hit.Distance;
+                        losOwner = hit.Collider != null ? hit.Collider.Name : "-";
+                    }
+                }
+            }
+
+            string line = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "t={0:0.0} cam=({1:0},{2:0},{3:0}) focus=({4:0},{5:0},{6:0}) d={7:0} pitch={8:0} yaw={9:0} " +
+                "camAboveTerrain={10:0.#} losBlocked={11} losDist={12:0} losOwner={13}\n",
+                _gameTime, camPos.X, camPos.Y, camPos.Z, focus.X, focus.Y, focus.Z,
+                effDistance, Pitch, Yaw, camAboveTerrain, losBlocked ? 1 : 0, losDist, losOwner);
+            try { System.IO.File.AppendAllText(DiagPath, line); } catch { }
         }
         
         /// <summary>
@@ -2284,7 +2680,7 @@ namespace HundunWorld.Game
         {
             if (child == null || parent == null)
                 return false;
-            
+
             Actor current = child;
             while (current != null)
             {
@@ -2292,7 +2688,67 @@ namespace HundunWorld.Game
                     return true;
                 current = current.Parent;
             }
-            
+
+            return false;
+        }
+
+        /// <summary>命中是否落在角色自己（或挂件）身上——球扫/脚下视线起点贴近身体时要跳过。</summary>
+        private bool IsTargetColliderHit(RayCastHit hit)
+        {
+            if (!AutoExcludeTargetCollision || Target == null || hit.Collider == null)
+                return false;
+            var owner = hit.Collider.AttachedRigidBody?.Parent ?? hit.Collider.Parent;
+            return owner == Target || IsChildOf(owner, Target);
+        }
+
+        /// <summary>
+        /// 从 <paramref name="origin"/> 沿 <paramref name="direction"/> 找第一个<b>不属于跟随目标</b>的命中。
+        /// <para>Physics.RayCast 只返回最近的一个命中，而角色胶囊就套在聚焦点上：原实现遇到 Target 的
+        /// 碰撞体就 <c>continue</c>，于是"角色身后那面坡"永远看不见——相机停在坡后十几米却报告无遮挡
+        /// （2026-11-08 实机同帧成立：<c>camAboveTerrain=1703</c>、<c>losBlocked=1</c>、<c>d=3910</c>）。
+        /// 这里把起点推到命中点之后再打，最多 <see cref="ProbeSkipAttempts"/> 次。</para>
+        /// </summary>
+        private bool RayCastPastTarget(Vector3 origin, Vector3 direction, float maxDistance, out RayCastHit hit)
+        {
+            hit = default;
+            var from = origin;
+            float remaining = maxDistance;
+            for (int i = 0; i < ProbeSkipAttempts && remaining > 1f; i++)
+            {
+                if (!Physics.RayCast(from, direction, out var h, remaining, CollisionLayerMask, false))
+                    return false;
+                if (!IsTargetColliderHit(h))
+                {
+                    hit = h;
+                    return true;
+                }
+                float advance = h.Distance + ProbeSkipEpsilonCm;
+                from += direction * advance;
+                remaining -= advance;
+            }
+            return false;
+        }
+
+        /// <summary>球扫版本的 <see cref="RayCastPastTarget"/>：跳过跟随目标继续往前扫。</summary>
+        private bool SphereCastPastTarget(Vector3 origin, float radius, Vector3 direction, float maxDistance,
+                                          out RayCastHit hit)
+        {
+            hit = default;
+            var from = origin;
+            float remaining = maxDistance;
+            for (int i = 0; i < ProbeSkipAttempts && remaining > 1f; i++)
+            {
+                if (!Physics.SphereCast(from, radius, direction, out var h, remaining, CollisionLayerMask, false))
+                    return false;
+                if (!IsTargetColliderHit(h))
+                {
+                    hit = h;
+                    return true;
+                }
+                float advance = h.Distance + ProbeSkipEpsilonCm;
+                from += direction * advance;
+                remaining -= advance;
+            }
             return false;
         }
 

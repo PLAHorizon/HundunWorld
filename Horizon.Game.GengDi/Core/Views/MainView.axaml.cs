@@ -190,7 +190,8 @@ namespace Horizon.Game.GengDi.Core.Views
                 {
                     var tag = button.Tag as string;
                     var classes = button.Classes;
-                    if (string.Equals(tag, currentTag, StringComparison.OrdinalIgnoreCase))
+                    var activeTag = GetSubNavTag(currentTag);
+                    if (string.Equals(tag, activeTag, StringComparison.OrdinalIgnoreCase))
                     {
                         if (!classes.Contains("SubNavSelected"))
                         {
@@ -238,6 +239,18 @@ namespace Horizon.Game.GengDi.Core.Views
         }
 
         /// <summary>
+        /// 副导航不展示页内子页面：详情 / 阅读 / 我的藏书统一高亮「藏书阁」。
+        /// </summary>
+        private static string GetSubNavTag(string navigationTag)
+        {
+            return navigationTag?.ToUpperInvariant() switch
+            {
+                "LIBRARYBOOKDETAIL" or "LIBRARYREADER" or "LIBRARYCOLLECTION" => "Library",
+                _ => navigationTag
+            };
+        }
+
+        /// <summary>
         /// 将当前导航标签映射到对应的标题栏主导航项标签
         /// </summary>
         private static string GetTitleBarNavTag(string navigationTag)
@@ -252,6 +265,7 @@ namespace Horizon.Game.GengDi.Core.Views
                     or "FLOWERPLANTINGADVICE" or "FLOWERSPECIESDETAIL" or "FLOWERPRODUCTDETAIL"
                     or "FLOWERWORKBENCH" => "FlowerShop",
                 "MUSICDISCOVER" or "MUSICPLAYER" or "PLAYLISTMANAGE" or "MUSICSEARCH" or "MUSICSTORY" => "Music",
+                "LIBRARY" or "LIBRARYBOOKDETAIL" or "LIBRARYREADER" or "LIBRARYCOLLECTION" => "Library",
                 _ => null
             };
         }

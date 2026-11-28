@@ -18,5 +18,11 @@ namespace Horizon.Game.Core.Handlers
         /// <summary>把一条消息推送给指定角色集合（离线/无连接者自动忽略）。</summary>
         Task PushAsync<T>(T message, IReadOnlyCollection<ulong> targetCharacterIds)
             where T : MessageUnion, INetworkMessage;
+
+        /// <summary>
+        /// 断开指定角色在本网关上的连接（GM 封禁踢下线用）。
+        /// 返回 true 表示本网关存在该角色连接并已触发关闭；离线/不在本网关返回 false。
+        /// </summary>
+        Task<bool> DisconnectCharacterAsync(ulong characterId, string reason);
     }
 }

@@ -61,6 +61,25 @@ public sealed class ClientPersistenceTests
         Assert.False(LocalPassportStore.TryLoadPassport(out _, out _));
     }
 
+    /// <summary>
+    /// 注册即登录场景的回归：新注册的通行证号必须覆盖「上一次记住的旧账号」，
+    /// 否则用户退出后登录框仍回填旧账号，新账号在客户端里等同于丢失。
+    /// </summary>
+    [Fact]
+    public async Task LocalPassportStore_AsyncSave_OverwritesPreviouslyRememberedAccount()
+    {
+        using var scope = new TestDbScope();
+
+        await LocalPassportStore.SavePassportAsync("old-account", "old-pwd", true);
+        await LocalPassportStore.SavePassportAsync("1067822", "new-pwd", true);
+
+        var (success, passportId, password) = await LocalPassportStore.TryLoadPassportAsync();
+
+        Assert.True(success);
+        Assert.Equal("1067822", passportId);
+        Assert.Equal("new-pwd", password);
+    }
+
     private sealed class TestDbScope : IDisposable
     {
         private static readonly PropertyInfo OverrideProperty = typeof(LocalPassportStore)

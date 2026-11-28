@@ -42,15 +42,39 @@
     <AndroidNativeLibrary Remove="output\**" />
   </ItemGroup>
 
+  <!-- 新闻视频原生库：只随包 x64，避免 AnyCPU 默认把 x86/arm64 三套 libvlc 全部复制（体积约 +150MB） -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
+  </PropertyGroup>
+
+  <!-- 新闻视频内嵌播放开关：默认开启（随包附带 libvlc x64，约 +108MB）。
+       若不需要内嵌播放，用 -p:HorizonEnableEmbeddedVideo=false 构建，视频块会自动降级为系统播放器。 -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <HorizonEnableEmbeddedVideo Condition="'$(HorizonEnableEmbeddedVideo)' == ''">true</HorizonEnableEmbeddedVideo>
+    <DefineConstants Condition="'$(HorizonEnableEmbeddedVideo)' == 'true'">$(DefineConstants);NEWS_VIDEO</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
-    <!-- Avalonia 资源：XAML样式/图标/图片 -->
-    <AvaloniaResource Include="Assets\**" Exclude="Assets\Data\*.json;Assets\Styles\ControlsGalleryStyles.axaml;Assets\Styles\Resources.axaml" />
+    <!-- Avalonia 资源：图标/图片；Styles 下的 .axaml 由 SDK 默认 AvaloniaXaml 编译，避免同一路径重复登记 -->
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Data\*.json;Assets\Data\classics\*.json;Assets\Styles\*.axaml;Assets\Videos\**" />
     
     <!-- JSON 数据文件：需要复制到输出目录，LiteDB 导入使用 -->
     <Content Include="Assets\Data\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+
+    <!-- 典籍全文：目录与全文分离，按书懒加载 -->
+    <Content Include="Assets\Data\classics\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     
+    <!-- 新闻视频：以文件形式随包分发（不嵌入资源），LibVLC 需要真实文件路径。
+         注意：这里只允许放原发媒体提供的可转载视频，不要放演示片或生成素材。 -->
+    <Content Include="Assets\Videos\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+
     <Content Include="Assets\Icons\Weather\*.svg">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -79,6 +103,8 @@
     <Page Include="Core\Views\LoginView.axaml" />
     <Page Include="Core\Views\RegisterView.axaml" />
     <Page Include="Core\Views\NewsView.axaml" />
+    <Page Include="Core\Views\NewsArticleView.axaml" />
+    <Page Include="Core\Controls\NewsVideoPlayer.axaml" />
     <Page Include="Core\Views\NotificationView.axaml" />
     <Page Include="Core\Views\ProfileView.axaml" />
     <Page Include="Core\Views\SecurityView.axaml" />
@@ -107,6 +133,10 @@
     <Page Include="Core\Views\FlowerProductDetailView.axaml" />
     <Page Include="Core\Views\FlowerSpeciesDetailView.axaml" />
     <Page Include="Core\Views\FlowerAddressView.axaml" />
+    <Page Include="Core\Views\LibraryView.axaml" />
+    <Page Include="Core\Views\LibraryBookDetailView.axaml" />
+    <Page Include="Core\Views\LibraryReaderView.axaml" />
+    <Page Include="Core\Views\LibraryCollectionView.axaml" />
     <Page Include="Assets\Styles\ControlsGalleryStyles.axaml" />
     <Page Include="Assets\Styles\Resources.axaml" />
   </ItemGroup>
@@ -139,6 +169,12 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <!-- DPAPI：CredentialProtector 在 #if DESKTOP 下用 ProtectedData；原先靠 Orleans 依赖边传递带入，现显式声明 -->
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Condition="'$(TargetFramework)' == 'net10.0'" />
+
+    <!-- 新闻模块视频播放：LibVLCSharp.Avalonia（官方 VideoView）随包带 LibVLCSharp 类库与 Windows 原生库，
+         仅桌面目标引用；Android 端不引用，视频块自动降级为「封面 + 系统播放器」。
+         需要 Avalonia >= 11.3.13（该包按 11.3.13 编译）。 -->
+    <PackageReference Include="LibVLCSharp.Avalonia" Condition="'$(TargetFramework)' == 'net10.0' AND '$(HorizonEnableEmbeddedVideo)' == 'true'" />
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Condition="'$(TargetFramework)' == 'net10.0' AND '$(HorizonEnableEmbeddedVideo)' == 'true'" />
   </ItemGroup>
 
   <Target Name="ForceMQTTnetRefs" AfterTargets="ResolvePackageAssets" BeforeTargets="ResolveAssemblyReferences" Condition="'$(TargetFramework)' == 'net10.0'">
@@ -147,6 +183,25 @@
       <Reference Include="$(NuGetPackageRoot)mqttnet.extensions.managedclient\4.3.7.1207\lib\net7.0\MQTTnet.Extensions.ManagedClient.dll" />
     </ItemGroup>
   </Target>
+
+  <!-- 原生库裁剪：VlcWindowsX64IncludeFiles 在 VideoLAN 包的 targets 中是 Item，
+       必须用 ItemGroup 覆盖默认值（默认会把 libvlc.*、lua、hrtfs 与全部 plugins 一起复制）。
+       这里只保留播放必需插件，约从 108MB 降到 ~75MB。 -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' AND '$(HorizonEnableEmbeddedVideo)' == 'true'">
+    <VlcWindowsX64IncludeFiles Include="libvlc.dll" />
+    <VlcWindowsX64IncludeFiles Include="libvlccore.dll" />
+    <VlcWindowsX64IncludeFiles Include="plugins\codec\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\demux\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\packetizer\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\access\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\video_output\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\video_chroma\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\audio_output\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\audio_filter\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\misc\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\spu\%2A%2A" />
+    <VlcWindowsX64IncludeFiles Include="plugins\stream_filter\%2A%2A" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\FluentAvalonia\FluentAvalonia.csproj" />

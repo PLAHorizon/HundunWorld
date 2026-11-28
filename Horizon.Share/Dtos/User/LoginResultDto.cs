@@ -47,5 +47,9 @@ namespace Horizon.Share.Dtos.User
         /// </summary>
         [Id(6)] public string PassportId { get; set; }
 
+        /// <summary>
+        /// 账号能力位（服务端下发的无状态中性标记，按位解释；客户端只用于本地界面取舍）。
+        /// </summary>
+        [Id(7)] public int AccountFlags { get; set; }
     }
 }

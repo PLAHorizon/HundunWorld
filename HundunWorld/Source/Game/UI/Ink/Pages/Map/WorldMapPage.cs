@@ -1,8 +1,10 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
+using Horizon.Game.Message.Network;
 using HundunWorld.Game.Navigation;
 using HundunWorld.Game.Network;
+using HundunWorld.Game.Planet;
 using HundunWorld.Game.Selection;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
@@ -91,6 +93,34 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         private QuickTag[] _qtags;
         private bool[] _qtagStates = { true, true, false, false, true };
 
+        // ---- 玩家自建标记（服务端 Redis 长期保存，回执恒为全量） ----
+        private readonly MapMarkerClientService _markerService = MapMarkerClientService.Instance;
+        private int _lastMarkerRevision = -1;
+        private float _markerSnapshotRetryTimer;
+
+        // 右键菜单（点在"我的标记"上弹出）
+        private ContainerControl _ctxOverlay;
+        private InkPanel _ctxMenu;
+        private Label _ctxTitle;
+        private Label _ctxDesc;
+        private InkButton _ctxEditBtn;
+        private InkButton _ctxDeleteBtn;
+        private InkButton _ctxCancelBtn;
+        private CharacterMapMarker _ctxMarker;
+        private bool _ctxConfirmDelete;
+
+        // 标记编辑弹层（名称 + 位置说明）
+        private ContainerControl _editOverlay;
+        private InkPanel _editPanel;
+        private Label _editTitle;
+        private Label _editNameLabel;
+        private Label _editDescLabel;
+        private TextBox _editNameBox;
+        private TextBox _editDescBox;
+        private InkButton _editOkBtn;
+        private InkButton _editCancelBtn;
+        private CharacterMapMarker _editMarker;
+
         public void BindCharacter(CharacterAttributesComponent c)
         {
             _boundChar = c;
@@ -114,6 +144,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             // 画布的默认筛选必须来自面板（而不是两边各写一份默认值）：初始也要走同一条同步
             OnMarkerFilterChanged();
             SyncLayers();
+
+            BuildContextMenu();
+            BuildEditDialog();
+
+            // 打开地图即拉一次快照：标记是服务端权威数据，页面不持久化任何本地副本。
+            _markerService.EnsureAttached();
+            _markerService.RequestSnapshot();
+            _lastMarkerRevision = _markerService.Revision;
+            _canvas.SetPersonalMarkers(_markerService.GetMarkers());
         }
 
         // ===================================================================
@@ -338,6 +377,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         {
             _canvas = new MapCanvas { AnchorPreset = AnchorPresets.TopLeft };
             _canvas.LocationSelected += OnLocationSelected;
+            _canvas.BlankCreateRequested += OnCreateMarkerAt;
+            _canvas.PersonalTeleportRequested += OnTeleportToPersonalMarker;
+            _canvas.PersonalContextRequested += OnPersonalMarkerContextMenu;
             AddChild(_canvas);
         }
 
@@ -513,6 +555,445 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             UIHelper.ShowToast(ok ? "已设为目的地，启程前往" : "无法前往：本地玩家不可用", ok ? ToastType.Success : ToastType.Warning);
         }
 
+        // ===================================================================
+        // 玩家自建标记：左键插旗 / 左键标记传送 / 右键编辑或删除
+        // ===================================================================
+
+        /// <summary>当前所在区域 ID（0 = 尚未确定，此时不校验区域）。</summary>
+        private static ulong CurrentRegionId => PlanetRegionWatches.OwnerRegionId > 0
+            ? (ulong)PlanetRegionWatches.OwnerRegionId
+            : 0UL;
+
+        /// <summary>
+        /// 地图空地点击：把归一化坐标反投影成世界坐标并写入服务端。
+        /// 名称先给序号默认名，玩家可右键改成有意义的名字并补一段位置说明。
+        /// </summary>
+        private void OnCreateMarkerAt(Float2 normalized)
+        {
+            float worldY = 0f;
+            float yaw = 0f;
+            if (PluginNavigationBridge.TryGetPlayerPose(out var pose, out var yawDegrees))
+            {
+                worldY = pose.Y;
+                yaw = yawDegrees * Mathf.DegreesToRadians;
+            }
+
+            if (!PluginNavigationBridge.TryUnprojectWorldMapNormalized(normalized, worldY, out var world))
+            {
+                UIHelper.ShowToast("此处无法放置标记：地图未配置", ToastType.Warning);
+                return;
+            }
+
+            var marker = new CharacterMapMarker
+            {
+                Name = $"标记 {_markerService.GetMarkers().Count + 1}",
+                Description = string.Empty,
+                RegionId = CurrentRegionId,
+                X = world.X,
+                Y = world.Y,
+                Z = world.Z,
+                Yaw = yaw,
+            };
+
+            if (!_markerService.Upsert(marker))
+            {
+                UIHelper.ShowToast("添加标记失败：未连接到服务器", ToastType.Warning);
+                return;
+            }
+
+            UIHelper.ShowToast($"已添加标记（X:{world.X:0} Z:{world.Z:0}）", ToastType.Success);
+        }
+
+        /// <summary>
+        /// 左键点击"我的标记"：传送到该位置。
+        /// 走 <see cref="HundunWorldGame.TryTeleportLocalPlayerTo"/>（与 POI 快速旅行同一条权威链路），
+        /// 不在这里直接改 Actor，否则下一帧会被 ECS 预测位置回写。
+        /// </summary>
+        private void OnTeleportToPersonalMarker(CharacterMapMarker marker)
+        {
+            if (marker == null) return;
+
+            var region = CurrentRegionId;
+            if (region != 0 && marker.RegionId != 0 && marker.RegionId != region)
+            {
+                UIHelper.ShowToast("该标记位于其它区域，当前无法传送", ToastType.Warning);
+                return;
+            }
+
+            var game = HundunWorldGame.Instance;
+            if (game == null || !game.TryTeleportLocalPlayerTo(
+                    new Vector3(marker.X, marker.Y, marker.Z), marker.Yaw, "MapMarker:" + marker.MarkerId))
+            {
+                UIHelper.ShowToast("传送失败：本地玩家尚未就绪", ToastType.Warning);
+                return;
+            }
+
+            UIHelper.ShowToast($"已传送至「{marker.Name}」", ToastType.Success);
+            NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
+        }
+
+        private void OnPersonalMarkerContextMenu(CharacterMapMarker marker, Float2 canvasLocation)
+        {
+            if (marker == null || _ctxOverlay == null) return;
+
+            _ctxMarker = marker;
+            _ctxConfirmDelete = false;
+            RefreshContextMenuText();
+            _ctxOverlay.Visible = true;
+            LayoutContextMenu(_canvas.Location + canvasLocation);
+        }
+
+        private void BuildContextMenu()
+        {
+            _ctxOverlay = new ContainerControl
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                BackgroundColor = Color.Transparent,
+                AutoFocus = false,
+                Visible = false,
+            };
+            AddChild(_ctxOverlay);
+
+            var catcher = new ClickCatcher();
+            catcher.Clicked += CloseContextMenu;
+            _ctxOverlay.AddChild(catcher);
+
+            _ctxMenu = new InkPanel { AnchorPreset = AnchorPresets.TopLeft };
+            _ctxOverlay.AddChild(_ctxMenu);
+
+            _ctxTitle = MakeInfoLabel("—", InkWashTheme.GoldBright, 14f, InkWashTheme.FontRole.Display);
+            _ctxMenu.AddChild(_ctxTitle);
+
+            _ctxDesc = MakeInfoLabel(string.Empty, InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body);
+            _ctxMenu.AddChild(_ctxDesc);
+
+            _ctxEditBtn = MakeMenuButton("编辑标记 / 位置说明", false);
+            _ctxEditBtn.Clicked += OnContextEdit;
+            _ctxMenu.AddChild(_ctxEditBtn);
+
+            _ctxDeleteBtn = MakeMenuButton("删除标记", true);
+            _ctxDeleteBtn.Clicked += OnContextDelete;
+            _ctxMenu.AddChild(_ctxDeleteBtn);
+
+            _ctxCancelBtn = MakeMenuButton("取消", false);
+            _ctxCancelBtn.Clicked += CloseContextMenu;
+            _ctxMenu.AddChild(_ctxCancelBtn);
+        }
+
+        private InkButton MakeMenuButton(string text, bool danger)
+        {
+            return new InkButton
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Variant = danger ? InkButtonVariant.Danger : InkButtonVariant.Ghost,
+                ButtonSize = InkButtonSize.Sm,
+                Text = text,
+                AutoFocus = false,
+            };
+        }
+
+        private void RefreshContextMenuText()
+        {
+            if (_ctxMarker == null) return;
+
+            if (_ctxConfirmDelete)
+            {
+                _ctxTitle.Text = "确认删除该标记？";
+                _ctxDesc.Text = Truncate(_ctxMarker.Name, 18);
+                _ctxDeleteBtn.Text = "确认删除";
+                _ctxEditBtn.Visible = false;
+            }
+            else
+            {
+                _ctxTitle.Text = string.IsNullOrEmpty(_ctxMarker.Name) ? "我的标记" : _ctxMarker.Name;
+                _ctxDesc.Text = string.IsNullOrEmpty(_ctxMarker.Description)
+                    ? "（未填写位置说明）"
+                    : Truncate(_ctxMarker.Description, 26);
+                _ctxDeleteBtn.Text = "删除标记";
+                _ctxEditBtn.Visible = true;
+            }
+        }
+
+        private void LayoutContextMenu(Float2 pageLocation)
+        {
+            if (_ctxOverlay == null || _ctxMenu == null) return;
+
+            _ctxOverlay.Location = Float2.Zero;
+            _ctxOverlay.Size = new Float2(Mathf.Max(Width, 1f), Mathf.Max(Height, 1f));
+            var catcher = _ctxOverlay.GetChild(0);
+            if (catcher != null)
+            {
+                catcher.Location = Float2.Zero;
+                catcher.Size = _ctxOverlay.Size;
+            }
+
+            const float w = 220f;
+            bool hasDesc = !string.IsNullOrEmpty(_ctxDesc.Text);
+            int buttonCount = _ctxEditBtn.Visible ? 3 : 2;
+            float h = 14f + 24f + (hasDesc ? 26f : 0f) + buttonCount * 32f + 8f;
+            _ctxMenu.Size = new Float2(w, h);
+
+            float x = Mathf.Clamp(pageLocation.X + 8f, 8f, Mathf.Max(8f, Width - w - 8f));
+            float y = Mathf.Clamp(pageLocation.Y + 8f, 8f, Mathf.Max(8f, Height - h - 8f));
+            _ctxMenu.Location = new Float2(x, y);
+
+            float iy = 12f;
+            _ctxTitle.Location = new Float2(14f, iy);
+            _ctxTitle.Size = new Float2(w - 28f, 22f);
+            iy += 26f;
+
+            _ctxDesc.Visible = hasDesc;
+            _ctxDesc.Location = new Float2(14f, iy);
+            _ctxDesc.Size = new Float2(w - 28f, hasDesc ? 22f : 0f);
+            if (hasDesc) iy += 26f;
+
+            iy += 4f;
+            LayoutMenuButton(_ctxEditBtn, w, ref iy);
+            LayoutMenuButton(_ctxDeleteBtn, w, ref iy);
+            LayoutMenuButton(_ctxCancelBtn, w, ref iy);
+        }
+
+        private static void LayoutMenuButton(InkButton button, float menuWidth, ref float y)
+        {
+            if (button == null) return;
+            if (!button.Visible) return;
+            button.Location = new Float2(10f, y);
+            button.Size = new Float2(menuWidth - 20f, 28f);
+            y += 32f;
+        }
+
+        private void OnContextEdit()
+        {
+            var marker = _ctxMarker;
+            CloseContextMenu();
+            OpenEditDialog(marker);
+        }
+
+        private void OnContextDelete()
+        {
+            if (_ctxMarker == null) return;
+
+            // 第一次点击只切到确认态（删除不可撤销），第二次才真正下发。
+            if (!_ctxConfirmDelete)
+            {
+                _ctxConfirmDelete = true;
+                RefreshContextMenuText();
+                LayoutContextMenu(_ctxMenu.Location);
+                return;
+            }
+
+            if (!_markerService.Delete(_ctxMarker.MarkerId))
+            {
+                UIHelper.ShowToast("删除失败：未连接到服务器", ToastType.Warning);
+                return;
+            }
+
+            UIHelper.ShowToast("标记已删除", ToastType.Success);
+            CloseContextMenu();
+        }
+
+        private void CloseContextMenu()
+        {
+            if (_ctxOverlay != null) _ctxOverlay.Visible = false;
+            _ctxMarker = null;
+            _ctxConfirmDelete = false;
+        }
+
+        // -------------------------------------------------------------------
+        // 标记编辑弹层：名称 + 位置说明
+        // -------------------------------------------------------------------
+
+        private void BuildEditDialog()
+        {
+            _editOverlay = new ContainerControl
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                BackgroundColor = new Color(0f, 0f, 0f, 0.45f),
+                AutoFocus = false,
+                Visible = false,
+            };
+            AddChild(_editOverlay);
+
+            // 吃掉弹层外的点击，避免穿透到画布触发插旗/寻路。
+            _editOverlay.AddChild(new ClickCatcher());
+
+            _editPanel = new InkPanel { AnchorPreset = AnchorPresets.TopLeft };
+            _editOverlay.AddChild(_editPanel);
+
+            _editTitle = MakeInfoLabel("编辑标记", InkWashTheme.GoldBright, 16f, InkWashTheme.FontRole.Display);
+            _editPanel.AddChild(_editTitle);
+
+            _editNameLabel = MakeInfoLabel("标记名称", InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body);
+            _editPanel.AddChild(_editNameLabel);
+
+            _editNameBox = MakeEditTextBox("给这个标记起个名字");
+            _editPanel.AddChild(_editNameBox);
+
+            _editDescLabel = MakeInfoLabel("位置说明", InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body);
+            _editPanel.AddChild(_editDescLabel);
+
+            _editDescBox = MakeEditTextBox("例如：此处有矿脉 / 回营地补给");
+            _editPanel.AddChild(_editDescBox);
+
+            _editOkBtn = MakeMenuButton("保存", false);
+            _editOkBtn.Clicked += OnEditConfirmed;
+            _editPanel.AddChild(_editOkBtn);
+
+            _editCancelBtn = MakeMenuButton("取消", false);
+            _editCancelBtn.Clicked += CloseEditDialog;
+            _editPanel.AddChild(_editCancelBtn);
+        }
+
+        private TextBox MakeEditTextBox(string watermark)
+        {
+            return new TextBox
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                WatermarkText = watermark,
+                WatermarkTextColor = InkWashTheme.TextTertiary,
+                TextColor = InkWashTheme.TextDefault,
+                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
+                BackgroundColor = InkWashTheme.BaseDefault,
+                BackgroundSelectedColor = InkWashTheme.BaseDefault,
+                BorderColor = InkWashTheme.BorderFaint,
+                BorderSelectedColor = InkWashTheme.BorderGold,
+                AutoFocus = false,
+            };
+        }
+
+        private void OpenEditDialog(CharacterMapMarker marker)
+        {
+            if (marker == null || _editOverlay == null) return;
+
+            _editMarker = marker;
+            _editNameBox.Text = marker.Name ?? string.Empty;
+            _editDescBox.Text = marker.Description ?? string.Empty;
+            _editOverlay.Visible = true;
+            LayoutEditDialog();
+        }
+
+        private void OnEditConfirmed()
+        {
+            if (_editMarker == null) return;
+
+            var updated = new CharacterMapMarker
+            {
+                MarkerId = _editMarker.MarkerId,
+                Name = (_editNameBox.Text ?? string.Empty).Trim(),
+                Description = (_editDescBox.Text ?? string.Empty).Trim(),
+                RegionId = _editMarker.RegionId,
+                X = _editMarker.X,
+                Y = _editMarker.Y,
+                Z = _editMarker.Z,
+                Yaw = _editMarker.Yaw,
+                UpdatedAtTicks = _editMarker.UpdatedAtTicks,
+            };
+
+            if (!_markerService.Upsert(updated))
+            {
+                UIHelper.ShowToast("保存失败：未连接到服务器", ToastType.Warning);
+                return;
+            }
+
+            CloseEditDialog();
+            UIHelper.ShowToast("标记已更新", ToastType.Success);
+        }
+
+        private void CloseEditDialog()
+        {
+            if (_editOverlay != null) _editOverlay.Visible = false;
+            _editMarker = null;
+        }
+
+        private void LayoutEditDialog()
+        {
+            if (_editPanel == null) return;
+
+            const float w = 360f, h = 236f;
+            _editPanel.Size = new Float2(w, h);
+            _editPanel.Location = new Float2(
+                Mathf.Max(0f, (Width - w) * 0.5f),
+                Mathf.Max(0f, (Height - h) * 0.5f));
+
+            float iy = 16f;
+            _editTitle.Location = new Float2(18f, iy);
+            _editTitle.Size = new Float2(w - 36f, 24f);
+            iy += 30f;
+
+            _editNameLabel.Location = new Float2(18f, iy);
+            _editNameLabel.Size = new Float2(w - 36f, 16f);
+            iy += 18f;
+
+            _editNameBox.Location = new Float2(18f, iy);
+            _editNameBox.Size = new Float2(w - 36f, 30f);
+            iy += 40f;
+
+            _editDescLabel.Location = new Float2(18f, iy);
+            _editDescLabel.Size = new Float2(w - 36f, 16f);
+            iy += 18f;
+
+            _editDescBox.Location = new Float2(18f, iy);
+            _editDescBox.Size = new Float2(w - 36f, 30f);
+            iy += 42f;
+
+            _editCancelBtn.Location = new Float2(w - 18f - 90f, iy);
+            _editCancelBtn.Size = new Float2(90f, 30f);
+
+            _editOkBtn.Location = new Float2(w - 18f - 90f - 10f - 90f, iy);
+            _editOkBtn.Size = new Float2(90f, 30f);
+        }
+
+        /// <summary>浮层在页面尺寸变化时重新铺满并重排内容。</summary>
+        private void LayoutOverlays()
+        {
+            if (_ctxOverlay != null)
+            {
+                _ctxOverlay.Size = new Float2(Mathf.Max(Width, 1f), Mathf.Max(Height, 1f));
+                var catcher = _ctxOverlay.GetChild(0);
+                if (catcher != null)
+                {
+                    catcher.Location = Float2.Zero;
+                    catcher.Size = _ctxOverlay.Size;
+                }
+                if (_ctxOverlay.Visible) LayoutContextMenu(_ctxMenu.Location);
+            }
+
+            if (_editOverlay != null)
+            {
+                _editOverlay.Size = new Float2(Mathf.Max(Width, 1f), Mathf.Max(Height, 1f));
+                var block = _editOverlay.GetChild(0);
+                if (block != null)
+                {
+                    block.Location = Float2.Zero;
+                    block.Size = _editOverlay.Size;
+                }
+                if (_editOverlay.Visible) LayoutEditDialog();
+            }
+        }
+
+        private static string Truncate(string text, int max)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            return text.Length <= max ? text : text.Substring(0, max) + "…";
+        }
+
+        /// <summary>全屏透明遮罩：吃掉点击，用于"点菜单外收起"与"弹层不穿透"。</summary>
+        private sealed class ClickCatcher : Control
+        {
+            public event Action Clicked;
+
+            public ClickCatcher()
+            {
+                AutoFocus = false;
+            }
+
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                Clicked?.Invoke();
+                return true;
+            }
+        }
+
         private Label MakeInfoLabel(string text, Color color, float size, InkWashTheme.FontRole role)
         {
             return new Label
@@ -657,6 +1138,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             base.Update(dt);
             TryRunCardSelftest(dt);
 
+            // 打开页面时若连接尚未就绪，快照请求会失败：每 3 秒补一次，直到拿到快照。
+            _markerSnapshotRetryTimer += dt;
+            if (!_markerService.HasSnapshot && !_markerService.Pending && _markerSnapshotRetryTimer >= 3f)
+            {
+                _markerSnapshotRetryTimer = 0f;
+                _markerService.RequestSnapshot();
+            }
+
+            // 标记回执到达：整体替换画布上的"我的标记"（服务端是唯一真相）。
+            int markerRevision = _markerService.Revision;
+            if (markerRevision != _lastMarkerRevision)
+            {
+                _lastMarkerRevision = markerRevision;
+                _canvas?.SetPersonalMarkers(_markerService.GetMarkers());
+                // 标记被改/删后，右键菜单里缓存的旧数据已经没有意义。
+                if (_ctxOverlay != null && _ctxOverlay.Visible) CloseContextMenu();
+            }
+
             _coordRefreshTimer += dt;
             if (_coordRefreshTimer < CoordRefreshInterval) return;
             _coordRefreshTimer = 0f;
@@ -723,6 +1222,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 LayoutCanvas(px, pw, contentTop, contentH);
                 LayoutInfo(px, pw, contentTop, contentH);
                 LayoutSrch(px, pw, h);
+                LayoutOverlays();
             }
             catch (Exception ex)
             {
@@ -1255,7 +1755,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         /// <summary>地图画布（水墨底 + 标记 + 导航路径 + 罗盘/缩放/图例，全部自绘）。</summary>
         private sealed class MapCanvas : Control
         {
-            private enum Mk { Teleport, Oddity, Chest, Npc, Monster, Player, Destination, Place }
+            private enum Mk { Teleport, Oddity, Chest, Npc, Monster, Player, Destination, Place, Personal }
 
             private struct MData
             {
@@ -1269,10 +1769,23 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 public bool Discovered;
                 /// <summary>是否来自导航真实 POI（演示标记为 false，不可选中、不弹地点卡）。</summary>
                 public bool IsReal;
+                /// <summary>是否是玩家自建标记（数据来自服务端，单击传送、右键编辑）。</summary>
+                public bool IsPersonal;
+                /// <summary>自建标记的源数据（传送/编辑用；非自建标记为 null）。</summary>
+                public CharacterMapMarker Source;
             }
 
             /// <summary>点击真实标记后触发；演示标记永远不会触发。</summary>
             public event Action<LocationSelection> LocationSelected;
+
+            /// <summary>左键单击地图空地（延迟判定后触发，参数为归一化地图坐标）。</summary>
+            public event Action<Float2> BlankCreateRequested;
+
+            /// <summary>左键单击"我的标记"：请求传送到该标记。</summary>
+            public event Action<CharacterMapMarker> PersonalTeleportRequested;
+
+            /// <summary>右键单击"我的标记"：请求打开编辑/删除菜单（参数为画布内像素坐标）。</summary>
+            public event Action<CharacterMapMarker, Float2> PersonalContextRequested;
 
             /// <summary>当前选中的标记 Tag（高亮环用）；空表示无选中。</summary>
             private string _selectedTag = string.Empty;
@@ -1313,6 +1826,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             /// <summary>传送点点击命中半径（像素）</summary>
             private const float TeleportHitRadius = 16f;
 
+            /// <summary>自建标记点击命中半径（像素）</summary>
+            private const float PersonalHitRadius = 18f;
+
+            /// <summary>单击空地 → 新增标记的延迟（秒）：让双击空地走寻路，而不是先插一面旗。</summary>
+            private const float CreateMarkerDelay = 0.35f;
+
+            /// <summary>双击判定窗口（秒）与位移容差（像素）。</summary>
+            private const float DoubleClickWindow = 0.35f;
+            private const float DoubleClickSlop = 8f;
+
+            /// <summary>右键拖动超过该位移即视为拖动平移，不再弹标记菜单。</summary>
+            private const float PanDragThreshold = 6f;
+
             /// <summary>地名标签最大数量（避免 POI 过多时标签堆叠、破坏留白设计）</summary>
             private const int MaxPlaceLabels = 6;
 
@@ -1325,6 +1851,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
             private MData[] _markers = DemoMarkers;
             private (string text, float x, float y)[] _places = System.Array.Empty<(string, float, float)>();
+
+            /// <summary>玩家自建标记（服务端回执 → 投影后）与投影缓冲。</summary>
+            private readonly List<MData> _personalMarkers = new List<MData>();
+            private readonly List<Float2> _personalViews = new List<Float2>();
+
+            /// <summary>单击空地的待创建状态（&gt;0 表示倒计时中，&lt;0 表示无）。</summary>
+            private float _pendingCreateTimer = -1f;
+            private Float2 _pendingCreateNormalized;
+            private float _lastBlankClickTime = -10f;
+            private Float2 _lastBlankClickLocation;
+
+            // 右键：按下位置与"是否发生过拖动"，用来区分"右键平移"与"右键点标记"。
+            private bool _rightDragged;
+            private Float2 _rightDownLocation;
 
             // 筛选面板四个开关的镜像（设计稿：界碑/蹊跷/宝箱/江湖故人）。
             // 妖魔、玩家、目的地、地名不在这四个开关里，恒为可见。
@@ -1480,10 +2020,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
             public override bool OnMouseDown(Float2 location, MouseButton button)
             {
-                // 右键拖动平移（左键留给"点哪儿走哪儿"）
+                // 右键：拖动平移；原地松开且落在"我的标记"上则弹出编辑/删除菜单。
                 if (button == MouseButton.Right && IsInMapRect(location))
                 {
                     _isPanning = true;
+                    _rightDragged = false;
+                    _rightDownLocation = location;
                     _panStartMouse = location;
                     _panStartValue = _pan;
                     StartMouseCapture();
@@ -1495,6 +2037,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
             public override void OnMouseMove(Float2 location)
             {
+                if (_isPanning && !_rightDragged
+                    && Float2.Distance(location, _rightDownLocation) > PanDragThreshold)
+                {
+                    _rightDragged = true;
+                }
+
                 if (_isPanning && _zoom > 1f)
                 {
                     float mw = Width - Pad * 2f;
@@ -1587,6 +2135,56 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             /// 设计稿的筛选面板本来就没有它们的开关，凭空多出开关等于改设计。
             /// </para>
             /// </summary>
+            /// <summary>
+            /// 接收服务端返回的"我的标记"并投影成地图坐标。
+            /// 只显示与当前区域一致的标记：Flax 世界坐标会随区域切换重新锚定，跨区后旧坐标不再指向同一地点；
+            /// RegionId 为 0（写入时区域未知）的标记照常显示。
+            /// </summary>
+            public void SetPersonalMarkers(List<CharacterMapMarker> markers)
+            {
+                _personalMarkers.Clear();
+
+                long regionId = PlanetRegionWatches.OwnerRegionId;
+                var worlds = new List<Vector3>();
+                var sources = new List<CharacterMapMarker>();
+
+                if (markers != null)
+                {
+                    for (int i = 0; i < markers.Count; i++)
+                    {
+                        var m = markers[i];
+                        if (m == null || string.IsNullOrEmpty(m.MarkerId)) continue;
+                        if (regionId != 0 && m.RegionId != 0 && (long)m.RegionId != regionId) continue;
+
+                        worlds.Add(new Vector3(m.X, m.Y, m.Z));
+                        sources.Add(m);
+                    }
+                }
+
+                if (worlds.Count > 0 && PluginNavigationBridge.TryProjectToWorldMapNormalized(worlds, _personalViews))
+                {
+                    int count = Math.Min(sources.Count, _personalViews.Count);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var m = sources[i];
+                        _personalMarkers.Add(new MData
+                        {
+                            Kind = Mk.Personal,
+                            IsPersonal = true,
+                            IsReal = false,
+                            Source = m,
+                            Title = m.Name,
+                            Subtitle = m.Description,
+                            X = Mathf.Clamp(_personalViews[i].X, 0.0f, 1.0f),
+                            Y = Mathf.Clamp(_personalViews[i].Y, 0.0f, 1.0f),
+                            World = new Vector3(m.X, m.Y, m.Z),
+                        });
+                    }
+                }
+
+                ApplyMarkerFilter();
+            }
+
             public void SetMarkerFilter(bool teleport, bool oddity, bool chest, bool npc)
             {
                 _showTeleport = teleport;
@@ -1731,6 +2329,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
                     visibleMarkers.Add(m);
                 }
+
+                // 自建标记恒可见：不受设计稿四个分类开关约束，也不参与搜索过滤——
+                // 玩家自己插的旗因为勾了个筛选突然消失，会以为标记丢了。
+                for (int i = 0; i < _personalMarkers.Count; i++)
+                    visibleMarkers.Add(_personalMarkers[i]);
+
                 _markers = visibleMarkers.ToArray();
 
                 var visiblePlaces = new List<(string text, float x, float y)>(_rawPlaces.Length);
@@ -1753,6 +2357,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 // 关闭状态一律不刷新：标记与路径都来自运行时导航数据，
                 // 但只有打开地图时才需要（也才看得见），避免白烧 CPU。
                 if (!VisibleInHierarchy) return;
+
+                // 单击空地的插旗倒计时（双击会把待创建状态取消掉）。
+                if (_pendingCreateTimer > 0f)
+                {
+                    _pendingCreateTimer -= dt;
+                    if (_pendingCreateTimer <= 0f)
+                    {
+                        _pendingCreateTimer = -1f;
+                        BlankCreateRequested?.Invoke(_pendingCreateNormalized);
+                    }
+                }
 
                 _navRefreshTimer += dt;
                 if (_navRefreshTimer < NavRefreshInterval) return;
@@ -1783,8 +2398,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             {
                 // 右下缩放：宽 40、高 84，距边 12
                 if (location.X >= Width - 52f && location.Y >= Height - 96f) return true;
-                // 左下图例：宽 200、高 28，距边 12
-                if (location.X <= 212f && location.Y >= Height - 40f) return true;
+                // 左下图例：非多人 290 / 多人 340，高 28，距边 12
+                if (location.X <= (_multiplayerMode ? 352f : 302f) && location.Y >= Height - 40f) return true;
                 // 右上罗盘：46×46，距边 12
                 if (location.X >= Width - 58f && location.Y <= 58f) return true;
                 return false;
@@ -1818,6 +2433,64 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     }
                 }
                 return false;
+            }
+
+            /// <summary>命中"我的标记"（优先级高于普通 POI：同一像素上两者重合时，玩家的旗应当赢）。</summary>
+            private bool TryHitPersonalMarker(Float2 location, out MData hit)
+            {
+                hit = default;
+                if (_personalMarkers.Count == 0) return false;
+
+                float mx = Pad, my = Pad;
+                float mw = Width - Pad * 2f, mh = Height - Pad * 2f;
+                if (mw <= 0f || mh <= 0f) return false;
+
+                for (int i = _personalMarkers.Count - 1; i >= 0; i--)
+                {
+                    var m = _personalMarkers[i];
+                    var view = ToView(new Float2(m.X, m.Y));
+                    if (!IsViewVisible(view)) continue;
+
+                    if (Float2.Distance(ViewToPixel(view, mx, my, mw, mh), location) <= PersonalHitRadius)
+                    {
+                        hit = m;
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            /// <summary>
+            /// 把画布点击反投影成世界坐标并发起"走到这里"（双击空地入口）。
+            /// </summary>
+            private bool TryStartClickToMoveAt(Float2 location)
+            {
+                float mx = Pad, my = Pad;
+                float mw = Width - Pad * 2f, mh = Height - Pad * 2f;
+                if (mw <= 0f || mh <= 0f) return false;
+                if (location.X < mx || location.X > mx + mw || location.Y < my || location.Y > my + mh) return false;
+
+                var view = PixelToView(location, mx, my, mw, mh);
+                // 缩小到 1.0 以下时四周是空白边，不属于地图
+                if (!IsViewVisible(view)) return false;
+
+                var normalized = FromView(view);
+
+                float worldY = 0f;
+                if (PluginNavigationBridge.TryGetPlayerPose(out var pose, out _))
+                    worldY = pose.Y;
+
+                if (!PluginNavigationBridge.TryUnprojectWorldMapNormalized(normalized, worldY, out var world))
+                {
+                    Debug.LogWarning("[WorldMapPage] 双击寻路失败：地图未配置");
+                    return false;
+                }
+                if (!PluginNavigationBridge.TryGetLocalPlayerController(out var controller))
+                {
+                    Debug.LogWarning("[WorldMapPage] 双击寻路失败：本地玩家无 PlayerController");
+                    return false;
+                }
+                return controller.TryStartClickToMove(world);
             }
 
             /// <summary>
@@ -1865,12 +2538,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             }
 
             /// <summary>
-            /// 双击界碑 = 快速旅行；单击只出地点卡。
-            /// 这样"想看清这个点是什么"与"想立刻过去"是两件不同的事，不会因为凑近看细节被直接传走。
+            /// 双击：命中界碑 = 快速旅行；命中"我的标记" = 传送；空地 = 寻路。
+            /// 单击空地是"插旗"，所以双击的第一击留下的待创建状态必须在这里取消。
             /// </summary>
             public override bool OnMouseDoubleClick(Float2 location, MouseButton button)
             {
-                if (button == MouseButton.Left && TryHitMarker(location, out var hit))
+                if (button != MouseButton.Left)
+                    return base.OnMouseDoubleClick(location, button);
+
+                // 双击的第二击可能已先经过单击路径排上了待创建标记。
+                _pendingCreateTimer = -1f;
+
+                if (TryHitPersonalMarker(location, out var personal))
+                {
+                    PersonalTeleportRequested?.Invoke(personal.Source);
+                    return true;
+                }
+
+                if (TryHitMarker(location, out var hit))
                 {
                     if (hit.CanTravel && !string.IsNullOrEmpty(hit.Tag))
                     {
@@ -1882,12 +2567,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     return true;
                 }
 
-                return base.OnMouseDoubleClick(location, button);
+                if (IsOverlayHit(location))
+                    return base.OnMouseDoubleClick(location, button);
+
+                return TryStartClickToMoveAt(location) || base.OnMouseDoubleClick(location, button);
             }
 
             /// <summary>
-            /// 左键：先命中真实标记 → 出地点卡（传送/前往由卡片按钮负责）；
-            /// 未命中任何标记时，地图范围内的点击作为移动目的地，与 Alt+左键走同一条寻路/跟随管线。
+            /// 右键：拖动结束；原地松开且点在"我的标记"上则弹编辑/删除菜单。
+            /// 左键：我的标记 → 传送；普通 POI → 地点卡；空地 → 延迟后新增标记（双击仍是寻路）。
             /// </summary>
             public override bool OnMouseUp(Float2 location, MouseButton button)
             {
@@ -1897,60 +2585,71 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     {
                         _isPanning = false;
                         EndMouseCapture();
+
+                        if (!_rightDragged && TryHitPersonalMarker(location, out var personal))
+                            PersonalContextRequested?.Invoke(personal.Source, location);
                         return true;
                     }
                     return base.OnMouseUp(location, button);
                 }
 
-                if (button == MouseButton.Left && _markers != null)
+                if (button != MouseButton.Left || _markers == null)
+                    return base.OnMouseUp(location, button);
+
+                float mx = Pad, my = Pad;
+                float mw = Width - Pad * 2f, mh = Height - Pad * 2f;
+                if (mw <= 0f || mh <= 0f)
+                    return base.OnMouseUp(location, button);
+
+                // 右下 +/− 先吃掉点击，不能落到地图逻辑
+                if (TryHandleZoomClick(location))
+                    return true;
+
+                // 自建标记：单击即传送（右键才是编辑/删除）
+                if (TryHitPersonalMarker(location, out var personalHit))
                 {
-                    float mx = Pad, my = Pad;
-                    float mw = Width - Pad * 2f, mh = Height - Pad * 2f;
-
-                    if (mw > 0f && mh > 0f)
-                    {
-                        // 右下 +/− 先吃掉点击，不能落到"点哪儿走哪儿"
-                        if (TryHandleZoomClick(location))
-                            return true;
-
-                        // 标记命中：弹地点卡，本次点击不再触发走路
-                        if (TryHitMarker(location, out var hit))
-                        {
-                            SelectMarker(hit);
-                            return true;
-                        }
-
-                        // 覆盖在地图上的控件区（图例/罗盘）不是地面
-                        if (IsOverlayHit(location))
-                            return base.OnMouseUp(location, button);
-
-                        // 地图范围内：点哪儿走哪儿（先反缩放/反平移回归一化坐标）
-                        if (location.X >= mx && location.X <= mx + mw
-                            && location.Y >= my && location.Y <= my + mh)
-                        {
-                            var view = PixelToView(location, mx, my, mw, mh);
-                            // 缩小到 1.0 以下时四周是空白边，不属于地图
-                            if (!IsViewVisible(view))
-                                return base.OnMouseUp(location, button);
-
-                            var normalized = FromView(view);
-
-                            float worldY = 0f;
-                            if (PluginNavigationBridge.TryGetPlayerPose(out var pose, out _))
-                                worldY = pose.Y;
-
-                            if (PluginNavigationBridge.TryUnprojectWorldMapNormalized(normalized, worldY, out var world)
-                                && PluginNavigationBridge.TryGetLocalPlayerController(out var controller))
-                            {
-                                return controller.TryStartClickToMove(world);
-                            }
-
-                            Debug.LogWarning("[WorldMapPage] 地图点击未能发起移动（地图未配置或本地玩家无 PlayerController）");
-                        }
-                    }
+                    _pendingCreateTimer = -1f;
+                    PersonalTeleportRequested?.Invoke(personalHit.Source);
+                    return true;
                 }
 
-                return base.OnMouseUp(location, button);
+                // 普通 POI：弹地点卡
+                if (TryHitMarker(location, out var hit))
+                {
+                    _pendingCreateTimer = -1f;
+                    SelectMarker(hit);
+                    return true;
+                }
+
+                // 覆盖在地图上的控件区（图例/罗盘）不是地面
+                if (IsOverlayHit(location))
+                    return base.OnMouseUp(location, button);
+
+                if (location.X < mx || location.X > mx + mw || location.Y < my || location.Y > my + mh)
+                    return base.OnMouseUp(location, button);
+
+                var view = PixelToView(location, mx, my, mw, mh);
+                // 缩小到 1.0 以下时四周是空白边，不属于地图
+                if (!IsViewVisible(view))
+                    return base.OnMouseUp(location, button);
+
+                float now = Time.GameTime;
+                bool secondClickOfDouble = now - _lastBlankClickTime <= DoubleClickWindow
+                    && Float2.Distance(location, _lastBlankClickLocation) <= DoubleClickSlop;
+                _lastBlankClickTime = now;
+                _lastBlankClickLocation = location;
+
+                if (secondClickOfDouble)
+                {
+                    // 双击的第二击：交给 OnMouseDoubleClick 寻路，别顺手插一面旗。
+                    _pendingCreateTimer = -1f;
+                    return true;
+                }
+
+                // 延迟提交：等过双击窗口再插旗，保证"双击空地 = 寻路"不被单击抢走。
+                _pendingCreateNormalized = FromView(view);
+                _pendingCreateTimer = CreateMarkerDelay;
+                return true;
             }
 
             public override void Draw()
@@ -1973,6 +2672,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     if (!IsViewVisible(view)) continue;
                     var pos = ViewToPixel(view, mx, my, mw, mh);
                     DrawMarker(pos, m.Kind);
+                    if (m.IsPersonal)
+                        DrawPersonalLabel(pos, m.Title);
                     if (m.IsReal && m.Tag == _selectedTag)
                         DrawSelectionRing(pos);
                 }
@@ -2121,7 +2822,43 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                         InkRenderHelper.FillCircle(pos, 4.5f, InkWashTheme.PaperBright);
                         InkRenderHelper.DrawCircle(pos, 8f, InkWashTheme.PaperBright, 1.5f);
                         break;
+                    case Mk.Personal:
+                        DrawPersonalMarker(pos);
+                        break;
                 }
+            }
+
+            /// <summary>
+            /// 自建标记：金杆 + 朱红旗面 + 落点小圆。
+            /// 与导航 POI（菱形/圆点）在形状和颜色上都区分开，避免玩家分不清"我插的旗"和"地图自带点"。
+            /// </summary>
+            private void DrawPersonalMarker(Float2 pos)
+            {
+                var pole = InkWashTheme.GoldBright;
+                var flag = InkWashTheme.BloodBright;
+
+                Render2D.DrawLine(pos + new Float2(0f, -12f), pos + new Float2(0f, 6f), pole, 1.5f);
+
+                var p1 = pos + new Float2(1f, -12f);
+                var p2 = pos + new Float2(12f, -7f);
+                var p3 = pos + new Float2(1f, -2f);
+                Render2D.FillTriangle(p1, p2, p3, flag);
+
+                InkRenderHelper.FillCircle(pos, 2.5f, pole);
+                InkRenderHelper.DrawCircle(pos, 4.5f, new Color(flag.R, flag.G, flag.B, 0.5f), 1f);
+            }
+
+            /// <summary>自建标记的名称（画在旗面右侧下方，限制长度避免盖住整张图）。</summary>
+            private void DrawPersonalLabel(Float2 pos, string title)
+            {
+                if (string.IsNullOrEmpty(title)) return;
+
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 10f).GetFont();
+                if (font == null) return;
+
+                string text = title.Length <= 10 ? title : title.Substring(0, 10) + "…";
+                Render2D.DrawText(font, text, new Rectangle(pos.X - 50f, pos.Y + 8f, 100f, 14f),
+                    InkWashTheme.GoldBright, TextAlignment.Center, TextAlignment.Near, TextWrapping.NoWrap);
             }
 
             /// <summary>界碑：金色菱形（空心） + 脉冲环。</summary>
@@ -2261,8 +2998,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f).GetFont();
                 if (font == null) return;
 
-                Render2D.DrawText(font, "左键选中/寻路 · 双击界碑传送 · 右键拖动平移 · 右下 +/− 缩放",
-                    new Rectangle(Width * 0.5f - 250f, Height - 12f - 20f, 500f, 20f),
+                Render2D.DrawText(font, "左键点标记传送 / 点空地插旗 · 双击空地寻路 · 右键点标记编辑或删除 · 右键拖动平移",
+                    new Rectangle(Width * 0.5f - 300f, Height - 12f - 20f, 600f, 20f),
                     InkWashTheme.TextTertiary,
                     TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             }
@@ -2270,7 +3007,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             /// <summary>图例（左下横排：界碑/故人/妖魔）。</summary>
             private void DrawLegend()
             {
-                float lw = _multiplayerMode ? 250f : 200f, lh = 28f;
+                float lw = _multiplayerMode ? 336f : 290f, lh = 28f;
                 float lx = 12f, ly = Height - 12f - lh;
                 var rect = new Rectangle(lx, ly, lw, lh);
                 InkRenderHelper.FillRoundedRectangle(rect, 4f, InkWashTheme.Panel);
@@ -2297,13 +3034,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     Render2D.DrawText(font, "妖魔", new Rectangle(lx + 158f, ly, 40f, lh), InkWashTheme.TextSecondary,
                         TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
 
+                // 我的标记（金杆红旗）
+                Render2D.DrawLine(new Float2(lx + 206f, cy - 6f), new Float2(lx + 206f, cy + 5f), InkWashTheme.GoldBright, 1.5f);
+                Render2D.FillTriangle(new Float2(lx + 207f, cy - 6f), new Float2(lx + 215f, cy - 3f),
+                    new Float2(lx + 207f, cy), InkWashTheme.BloodBright);
+                if (font != null)
+                    Render2D.DrawText(font, "我的标记", new Rectangle(lx + 220f, ly, 56f, lh), InkWashTheme.TextSecondary,
+                        TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
+
                 // 同游（青点金环，仅多人层）
                 if (_multiplayerMode)
                 {
-                    InkRenderHelper.FillCircle(new Float2(lx + 214f, cy), 4f, InkWashTheme.JadeBright);
-                    InkRenderHelper.DrawCircle(new Float2(lx + 214f, cy), 6f, InkWashTheme.GoldPrimary, 1f);
+                    InkRenderHelper.FillCircle(new Float2(lx + 284f, cy), 4f, InkWashTheme.JadeBright);
+                    InkRenderHelper.DrawCircle(new Float2(lx + 284f, cy), 6f, InkWashTheme.GoldPrimary, 1f);
                     if (font != null)
-                        Render2D.DrawText(font, "同游", new Rectangle(lx + 224f, ly, 40f, lh), InkWashTheme.TextSecondary,
+                        Render2D.DrawText(font, "同游", new Rectangle(lx + 294f, ly, 40f, lh), InkWashTheme.TextSecondary,
                             TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
                 }
             }

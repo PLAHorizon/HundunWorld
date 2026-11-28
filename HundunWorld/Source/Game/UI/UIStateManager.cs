@@ -94,6 +94,13 @@ namespace HundunWorld.Game.UI
         }
 
         /// <summary>
+        /// 当前存活的状态管理器；与 <see cref="Instance"/> 不同，绝不按需创建。
+        /// 供清理/重绑路径使用：PIE 退出时脚本已被 OnDisable，此时再取 Instance
+        /// 会凭空造出一个游离的 EmptyActor + 脚本。
+        /// </summary>
+        public static UIStateManager AliveInstance => _instance != null && _instance._alive ? _instance : null;
+
+        /// <summary>
         /// 脚本是否处于激活生命周期。OnEnable 置真、OnDisable 置假。
         /// 用于识别"上一轮 Play 遗留、但从未走完销毁流程"的僵尸单例引用。
         /// </summary>

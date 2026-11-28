@@ -68,9 +68,42 @@ public class DsEntityDescriptorProductionTests
         {
             Assert.True(world.TryGetMonster(descriptor.EntityId, out var monster));
             Assert.Equal(monster.Ai.X, descriptor.X);
-            Assert.Equal(monster.Ai.Y, descriptor.Y);
-            Assert.Equal(monster.Ai.Z, descriptor.Z);
+            Assert.Equal(monster.Ai.Z, descriptor.Y);
+            Assert.Equal(monster.Ai.Y, descriptor.Z);
         }
+    }
+
+    [Fact]
+    public void 描述符坐标必须把DS的ECS上下轴换成协议上下轴()
+    {
+        var world = NewWorld();
+        var point = Point(1, 1, 15008f);
+        point.Y = 14994f;
+        point.Z = 1326.3f;
+        world.ConfigureSpawnPoints(new[] { point });
+
+        var descriptor = Assert.Single(world.Tick().EntityDescriptors);
+        Assert.Equal(15008f, descriptor.X);
+        Assert.Equal(1326.3f, descriptor.Y, 3);
+        Assert.Equal(14994f, descriptor.Z, 3);
+
+        var replay = Assert.Single(world.CollectAllEntityDescriptors(), d => d.EntityId == descriptor.EntityId);
+        Assert.Equal(descriptor.X, replay.X);
+        Assert.Equal(descriptor.Y, replay.Y, 3);
+        Assert.Equal(descriptor.Z, replay.Z, 3);
+
+        var registry = new DsEntityRegistry();
+        var dto = DsEntityDescriptorDto.FromCore(in descriptor);
+        dto.ScriptedKind = 2;
+        registry.Apply(new DsEntityDescriptorBatch
+        {
+            ShardId = world.ShardId,
+            Descriptors = new[] { dto },
+        });
+        var characterFlaxPos = QuestInteractionAuthority.ToFlax(15008f, 14994f, 1326.3f);
+        var verdict = QuestInteractionAuthority.Evaluate(
+            registry, world.ShardId, descriptor.EntityId, characterFlaxPos);
+        Assert.True(verdict.Ok, verdict.Reason);
     }
 
     [Fact]

@@ -151,6 +151,15 @@ public partial class DsPlayerProgressNotice
 
     /// <summary>累计经验（-1 = 不下发；0 是合法值）。</summary>
     public long Exp { get; set; } = -1L;
+
+    /// <summary>
+    /// 幸运值（-1 = 不下发；0 也是"不下发"因为幸运下限就是 10）。
+    /// <para>
+    /// 只在加点之后有意义：智力 + 木 + 水变了，幸运跟着变，而 DS 那一格是握手时抄的。
+    /// 尾部追加字段，老 DS 反序列化得到默认值 -1 = 不覆盖，行为与接入前一致。
+    /// </para>
+    /// </summary>
+    public float Luck { get; set; } = -1f;
 }
 
 /// <summary>尸体拾取列表登记（DS → 网关 → 权威侧）。</summary>

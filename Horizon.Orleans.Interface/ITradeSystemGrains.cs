@@ -86,6 +86,28 @@ namespace Horizon.Orleans.Interface
         Task<List<MarketListing>> GetPlayerListingsAsync(Guid playerId);
 
         /// <summary>
+        /// 按 ID 读取单条挂单（成交前校验价格/卖家用；null 表示不存在）。
+        /// </summary>
+        Task<MarketListing?> GetListingAsync(long listingId);
+
+        /// <summary>
+        /// 回滚：把已成交/已撤单的商品恢复到上架状态（钱物补偿失败时使用）。
+        /// </summary>
+        Task<bool> RestoreListingAsync(long listingId);
+
+        /// <summary>
+        /// 读取行情采样；itemId=0 表示全部物品。
+        /// </summary>
+        Task<List<MarketPricePoint>> GetPriceHistoryAsync(int itemId);
+
+        /// <summary>
+        /// 带目录信息上架（名称/分类/品质由服务端从背包快照解析，客户端自报不采信）。
+        /// </summary>
+        Task<MarketListing> ListNamedItemAsync(Guid sellerId, string sellerName, long itemId,
+            string itemName, string description, int category, int quality,
+            int quantity, long price, int currencyType);
+
+        /// <summary>
         /// 获取市场统计信息
         /// </summary>
         Task<MarketStats> GetMarketStatsAsync();

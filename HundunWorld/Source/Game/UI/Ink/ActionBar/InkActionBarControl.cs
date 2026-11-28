@@ -234,6 +234,9 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
                 if (!Input.GetKeyDown(HotkeyKeys[i])) continue;
                 // 聊天框一类的文本输入正在接键时，数字属于输入内容而不是施放指令。
                 if (ActionBarInputGate.IsTextEntryFocused()) break;
+                // 武学页打开时数字键改为"把选中心法放进槽位"（由页面自己处理），
+                // 这里必须让位，否则同一帧会既绑定又施放。
+                if (ActionBarInputGate.HotkeyAssignmentMode) break;
                 ActivateSlot(ActionBarLayout.Instance.IndexOf(row, i));
                 break;
             }
@@ -488,9 +491,28 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
         internal static string HotkeyLabel(int column) =>
             column >= 0 && column < HotkeyLabels.Length ? HotkeyLabels[column] : string.Empty;
 
+        /// <summary>探测本帧按下的数字键（1~0），返回当前行对应的列号。</summary>
+        internal static bool TryGetPressedHotkey(out int column)
+        {
+            for (int i = 0; i < HotkeyKeys.Length; i++)
+            {
+                if (!Input.GetKeyDown(HotkeyKeys[i])) continue;
+                column = i;
+                return true;
+            }
+            column = -1;
+            return false;
+        }
+
         internal static float SlotPixelSize => SlotSize;
 
         internal static float SlotStride => SlotSize + SlotGap;
+
+        /// <summary>
+        /// 技能栏在设计空间中的总宽（含左右内边距）。栏体是底部居中的，
+        /// 左侧聊天框向右拉伸时按它推出「技能槽左边界」，用来留安全间距。
+        /// </summary>
+        public static float DesignWidth => ContentW + 2f * Pad;
 
         // ===================================================================
         // 嵌套控件：纵向条带（绘制 2~3 行槽位，随滚轮位移滑动）
@@ -629,8 +651,8 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
 
                 if (progress > 0f)
                 {
-                    var veil = new Color(InkWashTheme.VermilionDeep.R, InkWashTheme.VermilionDeep.G,
-                        InkWashTheme.VermilionDeep.B, 0.55f * alpha);
+                    // 青黑色遮罩、0.7 透明度：压住图标但仍看得见轮廓，读秒数字保持高对比。
+                    var veil = new Color(0.04f, 0.10f, 0.10f, 0.7f * alpha);
                     FillSector(center, radius, progress, veil);
 
                     string text = ActionBarService.Instance.GetCooldownText(content);
@@ -646,11 +668,15 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
                 }
             }
 
+            /// <summary>
+            /// 画冷却遮罩扇形。<paramref name="progress"/> 是<b>剩余</b>比例：
+            /// 起点随已过时间顺时针推进，遮罩从"当前指针"扫回 12 点，视觉上是一圈顺时针读秒。
+            /// </summary>
             private static void FillSector(Float2 center, float radius, float progress, Color color)
             {
                 const int segments = 32;
                 int count = Math.Max(1, (int)Math.Ceiling(progress * segments));
-                float start = -(float)Math.PI * 0.5f;
+                float start = -(float)Math.PI * 0.5f + (1f - progress) * (float)Math.PI * 2f;
                 float total = progress * (float)Math.PI * 2f;
 
                 var vertices = new Float2[count * 3];

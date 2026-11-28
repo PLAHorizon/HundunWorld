@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Horizon.Game.Message.Network;
 
 namespace Horizon.Game.Core.Sim.Server;
 
@@ -158,7 +159,11 @@ public interface IExperienceWriterWithResult : IExperienceWriter
 public interface IPlayerProgressNotifier
 {
     /// <summary>把某角色的权威进度推给其所处 DS；找不到会话/DS 时静默失败（不阻断经验入账）。</summary>
-    void Notify(long characterId, int level, long exp);
+    /// <param name="luck">
+    /// 幸运值（&lt; 0 = 不下发）。加点会改幸运（智力 + 木 + 水），而 DS 手上的那一格是握手时抄的，
+    /// 不推这一格的话"加完属性继续刷"仍按旧幸运掷掉落，直到下次登录才对上。
+    /// </param>
+    void Notify(long characterId, int level, long exp, float luck = -1f);
 }
 
 /// <summary>
@@ -173,6 +178,11 @@ public interface ICurrencyWriter
 {
     /// <summary>给某角色入账金币；金额非正、钱包拒绝（越界/未登记）或被吞异常都返回 false。</summary>
     Task<bool> AddGoldAsync(ulong characterId, long amount, string source, CancellationToken cancellationToken = default);
+}
+
+public interface IAchievementProgressWriter
+{
+    Task<IReadOnlyCollection<AchievementUnlockNotifyMessage>> AdvanceKillAsync(ulong characterId, int count, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

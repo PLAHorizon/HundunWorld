@@ -33,8 +33,13 @@ namespace Game.Character.Attributes
         [Tooltip("当前修为经验（服务端 EntityStateAuthComponent.Exp 同步）")]
         public long Exp = 0;
 
-        [Tooltip("当前等级升级所需修为经验（由等级推导；服务端暂未下发上限）")]
-        public long MaxExp => 1000L + (long)Level * 500L;
+        [Tooltip("升到下一级所需修为经验（服务端权威下发；0 = 未收到，按等级兜底推导）")]
+        public long ExpToNext = 0;
+
+        [Tooltip("当前等级升级所需修为经验（优先用服务端权威值，未收到时按等级兜底推导）")]
+        public long MaxExp => ExpToNext > 0 ? ExpToNext : 1000L + (long)Level * 500L;
+
+        private bool _hasGrowthSnapshot;
 
         [Tooltip("角色昵称")]
         public string Nickname = "无名侠";
@@ -63,10 +68,14 @@ namespace Game.Character.Attributes
         // getter 返回含装备加成的最终值——所有每帧读取方（血条/内力条/名牌/属性面板）零改动即反映穿戴。
         // _equip* 加成字段集中声明于"装备加成"region。
         private float _maxHealthBase = 1000f;
-        /// <summary>生命上限 = 服务端基值 + 装备 + 力量×20 + 体质×100 + 木×300。</summary>
+        /// <summary>服务端权威生命上限（&gt;0 时覆盖本地派生；GM 升级/加点后健康池由服务端结算）。</summary>
+        private float _authMaxHealth;
+        /// <summary>生命上限 = 服务端权威值（若已下发），否则基值 + 装备 + 力量×20 + 体质×100 + 木×300。</summary>
         public float MaxHealth
         {
-            get => _maxHealthBase + _equipMaxHealth
+            get => _authMaxHealth > 0f
+                ? _authMaxHealth
+                : _maxHealthBase + _equipMaxHealth
                    + _alloc.Strength * StrengthHealthPerPoint
                    + _alloc.Health * HealthPerPoint
                    + _alloc.Wood * WoodHealthPerPoint;
@@ -116,10 +125,14 @@ namespace Game.Character.Attributes
         public float CurrentEnergy = 1000f;
 
         private float _maxEnergyBase = 1000f;
-        [Tooltip("最大能量值 = 基值 + 装备 + 智力×100 + 水×200")]
+        /// <summary>服务端权威内力上限（&gt;0 时覆盖本地派生）。</summary>
+        private float _authMaxEnergy;
+        [Tooltip("最大能量值 = 服务端权威值，未下发时 = 基值 + 装备 + 智力×100 + 水×200")]
         public float MaxEnergy
         {
-            get => _maxEnergyBase + _equipMaxEnergy
+            get => _authMaxEnergy > 0f
+                ? _authMaxEnergy
+                : _maxEnergyBase + _equipMaxEnergy
                    + _alloc.Intelligence * IntelligenceEnergyPerPoint
                    + _alloc.Water * WaterEnergyPerPoint;
             set => _maxEnergyBase = value;
@@ -468,19 +481,112 @@ namespace Game.Character.Attributes
 
         /// <summary>
         /// 写入服务端权威画像。浮点三行按四舍五入落成整数行（面板与本地口径都是整数）。
+        /// <para>
+        /// 生命/内力上限与当前血也一并落地：等级每级自带成长（服务端 <c>AttributeDerivation</c> 的
+        /// 每级 +45 血 / +12 内 / +3.5 攻 / +2.2 防），只在客户端按加点派生会让"升级了但没变强"。
+        /// </para>
         /// </summary>
         public void ApplyAuthoritativeProfile(
             in WuxingRows elementAttack, in WuxingRows elementDefense, in WuxingRows elementPenetration,
-            float attackPower, float defense)
+            float attackPower, float defense,
+            float maxHealth = 0f, float maxEnergy = 0f, float currentHealth = -1f,
+            float whiteAttack = 0f, float whiteDefense = 0f, float whiteMaxHealth = 0f, float whiteMaxEnergy = 0f,
+            float currentEnergy = -1f)
         {
             _authElementAttack = elementAttack;
             _authElementDefense = elementDefense;
             _authElementPenetration = elementPenetration;
             _authAttack = attackPower;
             _authDefense = defense;
+            if (maxHealth > 0f) _authMaxHealth = maxHealth;
+            if (maxEnergy > 0f) _authMaxEnergy = maxEnergy;
+            if (currentHealth >= 0f)
+                CurrentHealth = Mathf.Min(currentHealth, MaxHealth);
+            // 当前内力只在**本组件收到的第一份画像**（进场/重建角色后的那份）落地：
+            // 服务端每个刷新点都按满池下发，之后再照着覆盖会把战斗中的实时消耗抹掉；
+            // 而首份画像不落地则会让蓝条停在本进程里的本地初值 + 加载期间的自动回复
+            // （每 10/s 涨，加载越久越高的"固定值"，就是重新进游戏看到的那条）。
+            if (currentEnergy >= 0f && !_hasAuthoritativeProfile)
+                CurrentEnergy = Mathf.Min(currentEnergy, MaxEnergy);
+            // 白板属性（等级成长 + 出生资质，不含加点/装备）：面板在总值后用括号标注。
+            if (whiteAttack > 0f) WhiteAttack = whiteAttack;
+            if (whiteDefense > 0f) WhiteDefense = whiteDefense;
+            if (whiteMaxHealth > 0f) WhiteMaxHealth = whiteMaxHealth;
+            if (whiteMaxEnergy > 0f) WhiteMaxEnergy = whiteMaxEnergy;
             _hasAuthoritativeProfile = true;
 
             AttributesChanged?.Invoke();
+        }
+
+        /// <summary>白板攻击力（服务端下发；0 = 未收到）。</summary>
+        public float WhiteAttack { get; private set; }
+        /// <summary>白板防御力（服务端下发；0 = 未收到）。</summary>
+        public float WhiteDefense { get; private set; }
+        /// <summary>白板气血上限（服务端下发；0 = 未收到）。</summary>
+        public float WhiteMaxHealth { get; private set; }
+        /// <summary>白板内力上限（服务端下发；0 = 未收到）。</summary>
+        public float WhiteMaxEnergy { get; private set; }
+
+        /// <summary>
+        /// 本地结算一笔修为消耗（研习武学会按当前经验两成扣修为）：经验余量按服务端口径下调。
+        /// <para>
+        /// 权威画像的写入是"同级只接受上涨"（防止乱序旧包让界面回跳），所以扣减必须先在这里落地，
+        /// 否则下一次画像（更小的经验值）会被那条守卫挡掉，顶部修为会一直停在扣费前的读数。
+        /// </para>
+        /// </summary>
+        public void ApplyExperienceSpent(long amount)
+        {
+            if (amount <= 0) return;
+            Exp = Math.Max(0L, Exp - amount);
+            AttributesChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 写入服务端权威成长轴（等级 / 当前等级内经验 / 升级所需经验）。
+        /// <para>
+        /// GM 加经验、任务或杀怪升级后，服务端只推 <c>CharacterAttributeRefresh</c>，不再重发进场包；
+        /// 此前这里只落攻防，HUD 的等级徽章与底部修为条会一直停在进场值（表现为"GM 加了经验但界面没反应"）。
+        /// </para>
+        /// </summary>
+        /// <returns>是否发生了<b>升级</b>（首次收到画像不算，避免进场时误报升级）。</returns>
+        public bool ApplyAuthoritativeGrowth(int level, long experience, long expToNext)
+        {
+            if (level <= 0)
+                level = Level;
+            if (experience < 0)
+                experience = Exp;
+
+            bool levelUp = _hasGrowthSnapshot && level > Level;
+            bool changed = false;
+
+            // 等级只增不减；同级只接受"涨经验"。
+            // 旧包（GM 升级后 DS 的 1Hz 快照还没跟上、或请求早于升级）带着更低的进度，
+            // 无脑覆盖会让界面回跳、并让升级提示反复触发。
+            if (level > Level)
+            {
+                Level = level;
+                Exp = experience;
+                changed = true;
+            }
+            else if (level == Level && experience > Exp)
+            {
+                Exp = experience;
+                changed = true;
+            }
+
+            // 升级所需经验只在"不落后于当前等级"的包上采纳，旧包的当级需求属于旧等级。
+            if (level >= Level && expToNext > 0 && expToNext != ExpToNext)
+            {
+                ExpToNext = expToNext;
+                changed = true;
+            }
+
+            _hasGrowthSnapshot = true;
+
+            if (changed)
+                AttributesChanged?.Invoke();
+
+            return levelUp;
         }
 
         /// <summary>
@@ -647,7 +753,12 @@ namespace Game.Character.Attributes
         /// 回填服务端权威分配；非法（负点/超池）按空分配处理。
         /// 这是本组件唯一的加点写入口——单点增减由服务端校验与提交，客户端不自行算点。
         /// </summary>
-        public void ApplyAllocation(in AttributeAllocation alloc)
+        /// <param name="authoritativePool">
+        /// 服务端下发的点池上限（0 = 未知，退回按当前等级推导）。
+        /// 升级与加点回执分属两条下行时等级可能尚未落地，只按 <see cref="AllocationPointsTotal"/> 校验
+        /// 会把合法分配误判成超池并整档清零（表现为"升级后点数/分配全没了"）。
+        /// </param>
+        public void ApplyAllocation(in AttributeAllocation alloc, int authoritativePool = 0)
         {
             var safe = alloc;
             safe.Strength = Mathf.Max(0, safe.Strength);
@@ -659,8 +770,14 @@ namespace Game.Character.Attributes
             safe.Water = Mathf.Max(0, safe.Water);
             safe.Fire = Mathf.Max(0, safe.Fire);
             safe.Earth = Mathf.Max(0, safe.Earth);
-            if (safe.Spent > AllocationPointsTotal)
-                safe = default;
+            // 超池时**保留当前分配**而不是整档清零：等级与加点分属两条下行，
+            // 上一条旧快照（或旧服务器的点池为 0）会把合法加点误判成非法，
+            // 清零后玩家看到的可用点会"退回加点前"（本次修复的 bug）。
+            if (safe.Spent > Mathf.Max(AllocationPointsTotal, authoritativePool))
+            {
+                Debug.LogWarning($"[CharacterAttributes] 分配超池被丢弃（保持当前）：已用 {safe.Spent} / 点池 {Mathf.Max(AllocationPointsTotal, authoritativePool)}");
+                return;
+            }
 
             _alloc = safe;
             ClampVitalsToMax();

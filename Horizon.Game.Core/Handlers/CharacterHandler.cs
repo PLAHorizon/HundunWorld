@@ -31,6 +31,12 @@ namespace Horizon.Game.Core.Handlers
         /// <summary>出站推送：外观落库后把权威副本推给同 Gateway 上的其他在线角色（可空，缺失时只跳过推送）。</summary>
         private readonly IPlayerPushService _pushService;
         /// <summary>
+        /// 玩家进度 → DS 的推送端（可空，缺失时只跳过推送）。
+        /// <para>加点会改幸运，而 DS 掷掉落读的是握手时抄下的那一格；不推这一格，
+        /// "加完属性继续刷"要等到下次登录才按新幸运掷骰。</para>
+        /// </summary>
+        private readonly Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier _playerProgress;
+        /// <summary>
         /// 构造函数
         /// 初始化角色消息处理器
         /// </summary>
@@ -41,7 +47,8 @@ namespace Horizon.Game.Core.Handlers
             AuthenticationValidator validator = null,
             ICharacterFingerprintService characterFingerprintService = null,
             UserAuthTokenProvider authTokenProvider = null,
-            IPlayerPushService pushService = null) : base(logger, clusterClient, adapter)
+            IPlayerPushService pushService = null,
+            Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier playerProgress = null) : base(logger, clusterClient, adapter)
         {
             _loggerFactory = loggerFactory;
             _validator = validator ?? new AuthenticationValidator(
@@ -51,6 +58,7 @@ namespace Horizon.Game.Core.Handlers
             _fingerprintService = characterFingerprintService;
             _authTokenProvider = authTokenProvider;
             _pushService = pushService;
+            _playerProgress = playerProgress;
         }
 
 
@@ -76,6 +84,9 @@ namespace Horizon.Game.Core.Handlers
             MessageType.UpdateCharacterAppearance,
             // 远端玩家外观：进场后按角色 Id 拉一次已落库的 blob（玩家实体 Id 就是角色 Id）。
             MessageType.GetCharacterAppearance,
+            // 底部技能盘（热键栏）绑定：登录恢复（只读快照）与全量保存共用一条消息。
+            // 此前全仓只有测试引用这条消息类型，没有任何读写方，技能盘因此只活在客户端进程内。
+            MessageType.HotkeyConfig,
 
             MessageType.CreateCharacter,
             MessageType.SelectCharacter,
@@ -116,8 +127,6 @@ namespace Horizon.Game.Core.Handlers
             MessageType.AttributeInheritance,
             MessageType.WuXingCrafting,
             MessageType.Chat,
-            MessageType.Friend,
-            MessageType.Team,
             MessageType.Guild,
         };
 
@@ -173,6 +182,8 @@ namespace Horizon.Game.Core.Handlers
                     return await HandleUpdateAppearanceAsync(message);
                 case MessageType.GetCharacterAppearance:
                     return await HandleGetAppearanceAsync(message);
+                case MessageType.HotkeyConfig:
+                    return await HandleHotkeyConfigAsync(message);
                 case MessageType.CharacterAttributeRefresh:
                     return await HandleCombatProfileRefreshAsync(message);
                 case MessageType.Chat:
@@ -240,10 +251,6 @@ namespace Horizon.Game.Core.Handlers
                     return await HandleSkillCooldownAsync(message);
                 case MessageType.SkillProficiency:
                     return await HandleSkillProficiencyAsync(message);
-                case MessageType.Friend:
-                    return await HandleFriendAsync(message);
-                case MessageType.Team:
-                    return await HandleTeamAsync(message);
                 case MessageType.Guild:
                     return await HandleGuildAsync(message);
                 case MessageType.QuestUpdate:
@@ -494,11 +501,51 @@ namespace Horizon.Game.Core.Handlers
         }
 
 
+        /// <summary>
+        /// 从已验签 AuthToken 解出 PassportId，并反查权威游戏用户 ID（用于角色归属校验）。
+        /// 未配置令牌提供器时返回 (true, 0, "")，保持开发环境旧行为。
+        /// </summary>
+        private async Task<(bool Ok, long UserId, string Error)> ResolveExpectedUserIdAsync(HorizonMessagePacket message)
+        {
+            if (_authTokenProvider == null)
+                return (true, 0, string.Empty);
+
+            var validation = _authTokenProvider.ValidateToken(message.Header?.AuthToken ?? string.Empty);
+            if (!validation.IsValid || validation.TokenData == null ||
+                string.IsNullOrWhiteSpace(validation.TokenData.PassportId))
+            {
+                Logger.LogWarning("[EnterGame] 鉴权令牌无效，拒绝进入游戏");
+                return (false, 0, "登录身份无效，请重新登录");
+            }
+
+            int gameId = (int)message.Header.GameId;
+            var passportGrain = _clusterClient.GetGrain<IPassportGrain>(Guid.NewGuid());
+            long userId = await passportGrain.GetGameUserIdAsync(validation.TokenData.PassportId, gameId);
+            if (userId <= 0)
+            {
+                Logger.LogWarning("[EnterGame] 令牌身份无对应游戏用户: GameId={GameId}", gameId);
+                return (false, 0, "登录账号与角色归属不匹配");
+            }
+
+            return (true, userId, string.Empty);
+        }
+
         private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> CharacterEnterGameAsync(HorizonMessagePacket message)
         {
             try
             {
                 EnterGameRequest entergame = message.Body as EnterGameRequest;
+
+                // 身份与角色归属：PassportId 来自已验签令牌，反查游戏用户 ID 后由 CharacterGrain 校验归属。
+                var identity = await ResolveExpectedUserIdAsync(message);
+                if (!identity.Ok)
+                {
+                    return (false, CreateHorizonMessage(new EnterGameResponse
+                    {
+                        Success = false,
+                        Message = identity.Error
+                    }));
+                }
 
                 // 检查角色指纹：防止同一角色同时在线
                 if (_fingerprintService != null)
@@ -520,7 +567,13 @@ namespace Horizon.Game.Core.Handlers
                 }
 
                 var passport = _clusterClient.GetGrain<ICharacterGrain>((long)entergame.CharacterId);
-                var passportInfo = await passport.EnterGameAsync(entergame);
+                var passportInfo = await passport.EnterGameAsync(entergame, identity.UserId);
+
+                // 进入失败（归属不符/已封禁/数据异常）时释放刚占用的指纹，避免角色被误判为"仍在线"。
+                if (!passportInfo.Success && _fingerprintService != null)
+                {
+                    await _fingerprintService.ReleaseByConnectionAsync(_gameClient?.Id ?? string.Empty);
+                }
 
                 TryAttachCharacterAuthToken(message, entergame, passportInfo);
 
@@ -543,6 +596,16 @@ namespace Horizon.Game.Core.Handlers
             try
             {
                 EnterGameRequest entergame = message.Body as EnterGameRequest;
+
+                var identity = await ResolveExpectedUserIdAsync(message);
+                if (!identity.Ok)
+                {
+                    return (false, CreateHorizonMessage(new EnterGameResponse
+                    {
+                        Success = false,
+                        Message = identity.Error
+                    }));
+                }
 
                 // 切换角色时，先释放当前连接上的旧角色指纹，再获取新角色指纹
                 if (_fingerprintService != null)
@@ -567,7 +630,12 @@ namespace Horizon.Game.Core.Handlers
                 }
 
                 var passport = _clusterClient.GetGrain<ICharacterGrain>((long)entergame.CharacterId);
-                var passportInfo = await passport.EnterGameAsync(entergame);
+                var passportInfo = await passport.EnterGameAsync(entergame, identity.UserId);
+
+                if (!passportInfo.Success && _fingerprintService != null)
+                {
+                    await _fingerprintService.ReleaseByConnectionAsync(_gameClient?.Id ?? string.Empty);
+                }
 
                 TryAttachCharacterAuthToken(message, entergame, passportInfo);
 
@@ -671,6 +739,7 @@ namespace Horizon.Game.Core.Handlers
 
                 var grain = _clusterClient.GetGrain<ICharacterGrain>((long)request.CharacterId);
                 var result = await grain.AllocateAttributeAsync(request.CharacterId, request.Allocation);
+                PushLuckToDs(result);
                 return (true, CreateHorizonMessage(result));
             }
             catch (Exception ex)
@@ -678,6 +747,79 @@ namespace Horizon.Game.Core.Handlers
                 Logger.LogError(ex, "处理属性加点消息失败。CharacterId={CharacterId}", request?.CharacterId ?? 0);
                 response.Message = "加点失败，请稍后重试";
                 return (true, CreateHorizonMessage(response));
+            }
+        }
+
+        /// <summary>
+        /// 加点生效后把新的幸运值推给该角色所在的 DS（DS 侧掉落掷骰读这一格）。
+        /// <para>
+        /// 口径复用 <c>AttributeDerivation.Derive</c>：与面板、与 Grain 下发的档案是同一份式子，
+        /// 这里**不另写一遍**公式——两份公式的结局是"面板写 32.4、DS 按 10 加成"，
+        /// 而且这种偏差在掉落上要几千次击杀才看得出来。
+        /// </para>
+        /// <para>
+        /// level 传 0 / exp 传 -1 = "不改这两格"（与 <c>DsPlayerProgressNotice</c> 的哨兵语义一致）。
+        /// 推送失败只记日志：加点已经落库，"屏幕上的幸运跟不跟得上"不该让加点回执变成失败。
+        /// </para>
+        /// </summary>
+        private void PushLuckToDs(AttributeAllocateResponse result)
+        {
+            if (_playerProgress is null || result is null || !result.Success || result.Allocation is null) return;
+
+            try
+            {
+                var luck = Horizon.Game.Core.Combat.AttributeDerivation.Derive(
+                    result.Allocation, 1,
+                    Horizon.Game.Core.Combat.AttributeDerivation.LuckFate(result.CharacterId)).Luck;
+                _playerProgress.Notify((long)result.CharacterId, 0, -1L, luck);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "加点后推送幸运失败（加点已生效）。CharacterId={CharacterId}", result.CharacterId);
+            }
+        }
+
+        /// <summary>
+        /// 底部技能盘绑定：<c>SnapshotRequest=true</c> 只读（登录恢复），否则全量保存。
+        /// <para>
+        /// 保存回执带服务端归一化后的快照——客户端据此对齐（例如同一技能被提交到两格时，
+        /// 服务端只保留靠前那格），而不是默认"我传的都被原样收下"。
+        /// </para>
+        /// </summary>
+        private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleHotkeyConfigAsync(HorizonMessagePacket message)
+        {
+            var request = message.Body as HotkeyConfigMessage;
+            if (request is null || request.CharacterId == 0UL)
+            {
+                return (true, CreateHorizonMessage(new HotkeyConfigMessage
+                {
+                    Success = false,
+                    Message = "角色ID无效",
+                }));
+            }
+
+            try
+            {
+                var grain = _clusterClient.GetGrain<ICharacterGrain>((long)request.CharacterId);
+                HotkeyConfigMessage result = request.SnapshotRequest
+                    ? await grain.GetHotkeyConfigAsync()
+                    : await grain.SaveHotkeyConfigAsync(request.Bindings);
+
+                result.CharacterId = request.CharacterId;
+                result.SnapshotRequest = request.SnapshotRequest;
+                return (true, CreateHorizonMessage(result));
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "处理技能盘绑定失败。CharacterId={CharacterId}, Snapshot={Snapshot}",
+                    request.CharacterId, request.SnapshotRequest);
+                return (true, CreateHorizonMessage(new HotkeyConfigMessage
+                {
+                    CharacterId = request.CharacterId,
+                    SnapshotRequest = request.SnapshotRequest,
+                    Success = false,
+                    Message = "技能盘保存失败，请稍后重试",
+                }));
             }
         }
 
@@ -1671,50 +1813,6 @@ namespace Horizon.Game.Core.Handlers
             {
                 Logger.LogError(ex, "处理技能熟练度查询消息失败");
                 return (false, CreateHorizonMessage(new ErrorMessage { ErrorCode = 500, Message = "处理技能熟练度查询消息失败" }));
-            }
-        }
-
-        private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleFriendAsync(HorizonMessagePacket message)
-        {
-            try
-            {
-                AddFriendRequest addFriendRequest = message.Body as AddFriendRequest;
-                // 处理好友逻辑
-                var response = new AddFriendResponse
-                {
-                    Success = true,
-                    Message = "添加好友成功",
-                    FriendInfo = new FriendInfo()
-                };
-                var tem = CreateHorizonMessage(response);
-                return (true, tem);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "处理好友消息失败");
-                return (false, CreateHorizonMessage(new ErrorMessage { ErrorCode = 500, Message = "处理好友消息失败" }));
-            }
-        }
-
-        private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleTeamAsync(HorizonMessagePacket message)
-        {
-            try
-            {
-                CreateTeamRequest createTeamRequest = message.Body as CreateTeamRequest;
-                // 处理组队逻辑
-                var response = new CreateTeamResponse
-                {
-                    Success = true,
-                    Message = "创建队伍成功",
-                    TeamInfo = new TeamInfo()
-                };
-                var tem = CreateHorizonMessage(response);
-                return (true, tem);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "处理组队消息失败");
-                return (false, CreateHorizonMessage(new ErrorMessage { ErrorCode = 500, Message = "处理组队消息失败" }));
             }
         }
 

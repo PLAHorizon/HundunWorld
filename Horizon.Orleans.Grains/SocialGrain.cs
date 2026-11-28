@@ -4,7 +4,6 @@ using Horizon.Orleans.Interface;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Runtime;
-using MemoryPack;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,9 +11,6 @@ using System.Threading.Tasks;
 
 namespace Horizon.Orleans.Grains
 {
-    /// <summary>
-    /// 社交系统Grain实现 - 负责好友、聊天、社交管理
-    /// </summary>
     public class SocialGrain : Grain, ISocialGrain
     {
         private const int MaxChatMessageLength = 2000;
@@ -36,426 +32,273 @@ namespace Horizon.Orleans.Grains
         public override async Task OnActivateAsync(CancellationToken cancellationToken)
         {
             _logger.LogInformation("SocialGrain {GrainKey} activating.", this.GetPrimaryKey());
-
-            if (_socialState.State.Friends == null)
-                _socialState.State.Friends = new Dictionary<Guid, FriendInfo>();
-
-            if (_socialState.State.FriendRequests == null)
-                _socialState.State.FriendRequests = new Dictionary<Guid, FriendRequest>();
-
-            if (_socialState.State.ChatHistory == null)
-                _socialState.State.ChatHistory = new Dictionary<int, List<ChatMessage>>();
-
-            if (_socialState.State.BlockedPlayers == null)
-                _socialState.State.BlockedPlayers = new HashSet<Guid>();
-
+            _socialState.State.Friends ??= new Dictionary<Guid, FriendInfo>();
+            _socialState.State.FriendRequests ??= new Dictionary<Guid, FriendRequest>();
+            _socialState.State.ChatHistory ??= new Dictionary<int, List<ChatMessage>>();
+            _socialState.State.BlockedPlayers ??= new HashSet<Guid>();
             await base.OnActivateAsync(cancellationToken);
         }
 
         public async Task<bool> SendChatMessageAsync(ChatMessage message)
         {
-            try
-            {
-                _logger.LogInformation("发送聊天消息: Channel={Channel}, Sender={SenderId}",
-                    message.ChannelType, message.SenderId);
-
-                if (string.IsNullOrEmpty(message.Content))
-                {
-                    _logger.LogWarning("聊天消息内容为空");
-                    return false;
-                }
-
-                if (message.Content.Length > MaxChatMessageLength)
-                {
-                    _logger.LogWarning("聊天消息内容过长: Length={Length}", message.Content.Length);
-                    return false;
-                }
-
-                if (string.IsNullOrEmpty(message.MessageId))
-                {
-                    message.MessageId = Guid.NewGuid().ToString();
-                }
-
-                if (message.Timestamp == 0)
-                {
-                    message.Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                }
-
-                // 存储到聊天历史
-                var channelKey = (int)message.ChannelType;
-                if (!_socialState.State.ChatHistory.TryGetValue(channelKey, out var history))
-                {
-                    history = new List<ChatMessage>();
-                    _socialState.State.ChatHistory[channelKey] = history;
-                }
-
-                history.Add(message);
-
-                // 限制历史消息数量
-                if (history.Count > _socialState.State.MaxChatHistoryPerChannel)
-                {
-                    history.RemoveRange(0, history.Count - _socialState.State.MaxChatHistoryPerChannel);
-                }
-
-                await _socialState.WriteStateAsync();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "发送聊天消息失败");
-                throw;
-            }
+            if (string.IsNullOrEmpty(message.Content) || message.Content.Length > MaxChatMessageLength) return false;
+            message.MessageId = string.IsNullOrEmpty(message.MessageId) ? Guid.NewGuid().ToString() : message.MessageId;
+            if (message.Timestamp == 0) message.Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            AppendChat(message);
+            await _socialState.WriteStateAsync();
+            return true;
         }
 
         public Task<List<ChatMessage>> GetChatHistoryAsync(int channelType, int count = 50)
         {
-            try
-            {
-                if (count <= 0) count = 50;
-                if (count > MaxBatchCountPerChannel) count = MaxBatchCountPerChannel;
-
-                if (!_socialState.State.ChatHistory.TryGetValue(channelType, out var history))
-                {
-                    return Task.FromResult(new List<ChatMessage>());
-                }
-
-                var result = history
-                    .OrderByDescending(m => m.Timestamp)
-                    .Take(count)
-                    .OrderBy(m => m.Timestamp)
-                    .ToList();
-
-                return Task.FromResult(result);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "获取聊天历史失败: ChannelType={ChannelType}", channelType);
-                throw;
-            }
+            count = Math.Clamp(count <= 0 ? 50 : count, 1, MaxBatchCountPerChannel);
+            if (!_socialState.State.ChatHistory.TryGetValue(channelType, out var history))
+                return Task.FromResult(new List<ChatMessage>());
+            return Task.FromResult(history.OrderByDescending(m => m.Timestamp).Take(count).OrderBy(m => m.Timestamp).ToList());
         }
 
         public async Task<bool> ReceiveChatMessageAsync(ChatMessage message)
         {
-            try
-            {
-                _logger.LogInformation("接收聊天消息: MessageId={MessageId}, Sender={SenderId}",
-                    message.MessageId, message.SenderId);
-
-                var channelKey = (int)message.ChannelType;
-                if (!_socialState.State.ChatHistory.TryGetValue(channelKey, out var history))
-                {
-                    history = new List<ChatMessage>();
-                    _socialState.State.ChatHistory[channelKey] = history;
-                }
-
-                history.Add(message);
-
-                if (history.Count > _socialState.State.MaxChatHistoryPerChannel)
-                {
-                    history.RemoveRange(0, history.Count - _socialState.State.MaxChatHistoryPerChannel);
-                }
-
-                await _socialState.WriteStateAsync();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "接收聊天消息失败");
-                throw;
-            }
+            AppendChat(message);
+            await _socialState.WriteStateAsync();
+            return true;
         }
 
         public Task<Dictionary<ChatChannel, List<ChatMessage>>> GetBatchChatHistoryAsync(
             List<ChatChannel> channels, int countPerChannel = 20)
         {
-            try
+            countPerChannel = Math.Clamp(countPerChannel <= 0 ? 20 : countPerChannel, 1, MaxBatchCountPerChannel);
+            var result = new Dictionary<ChatChannel, List<ChatMessage>>();
+            foreach (var channel in channels.Take(MaxBatchChannels))
             {
-                if (countPerChannel <= 0) countPerChannel = 20;
-                if (countPerChannel > MaxBatchCountPerChannel) countPerChannel = MaxBatchCountPerChannel;
-
-                var result = new Dictionary<ChatChannel, List<ChatMessage>>();
-
-                // 限制批量查询的频道数量
-                var channelsToQuery = channels.Take(MaxBatchChannels);
-
-                foreach (var channel in channelsToQuery)
-                {
-                    var channelKey = (int)channel;
-                    if (_socialState.State.ChatHistory.TryGetValue(channelKey, out var history))
-                    {
-                        result[channel] = history
-                            .OrderByDescending(m => m.Timestamp)
-                            .Take(countPerChannel)
-                            .OrderBy(m => m.Timestamp)
-                            .ToList();
-                    }
-                    else
-                    {
-                        result[channel] = new List<ChatMessage>();
-                    }
-                }
-
-                return Task.FromResult(result);
+                result[channel] = _socialState.State.ChatHistory.TryGetValue((int)channel, out var history)
+                    ? history.OrderByDescending(m => m.Timestamp).Take(countPerChannel).OrderBy(m => m.Timestamp).ToList()
+                    : new List<ChatMessage>();
             }
-            catch (Exception ex)
+            return Task.FromResult(result);
+        }
+
+        private void AppendChat(ChatMessage message)
+        {
+            var key = (int)message.ChannelType;
+            if (!_socialState.State.ChatHistory.TryGetValue(key, out var history))
             {
-                _logger.LogError(ex, "批量获取聊天历史失败");
-                throw;
+                history = new List<ChatMessage>();
+                _socialState.State.ChatHistory[key] = history;
             }
+            history.Add(message);
+            var excess = history.Count - _socialState.State.MaxChatHistoryPerChannel;
+            if (excess > 0) history.RemoveRange(0, excess);
         }
 
         public async Task<bool> AddFriendAsync(Guid friendId)
         {
-            try
-            {
-                var state = _socialState.State;
+            var state = _socialState.State;
+            var self = this.GetPrimaryKey();
+            if (friendId == Guid.Empty || friendId == self || state.Friends.ContainsKey(friendId)) return false;
+            if (state.Friends.Count >= state.MaxFriends || state.BlockedPlayers.Contains(friendId)) return false;
 
-                if (state.Friends.ContainsKey(friendId))
-                {
-                    _logger.LogWarning("好友已存在: FriendId={FriendId}", friendId);
-                    return false;
-                }
-
-                if (state.Friends.Count >= state.MaxFriends)
-                {
-                    _logger.LogWarning("好友列表已满: Count={Count}, Max={Max}",
-                        state.Friends.Count, state.MaxFriends);
-                    return false;
-                }
-
-                if (state.BlockedPlayers.Contains(friendId))
-                {
-                    _logger.LogWarning("目标玩家在黑名单中: FriendId={FriendId}", friendId);
-                    return false;
-                }
-
-                var friendInfo = new FriendInfo
-                {
-                    FriendId = GuidToUInt64(friendId),
-                    IsOnline = false,
-                    Intimacy = 0,
-                    LastLoginTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                };
-
-                state.Friends[friendId] = friendInfo;
-                await _socialState.WriteStateAsync();
-
-                _logger.LogInformation("添加好友成功: FriendId={FriendId}", friendId);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "添加好友失败: FriendId={FriendId}", friendId);
-                throw;
-            }
+            var info = await BuildFriendInfoAsync(friendId);
+            info.FirstMetTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            state.Friends[friendId] = info;
+            await _socialState.WriteStateAsync();
+            return true;
         }
 
         public async Task<bool> RemoveFriendAsync(Guid friendId)
         {
+            if (!_socialState.State.Friends.Remove(friendId)) return false;
+            await _socialState.WriteStateAsync();
             try
             {
-                var state = _socialState.State;
-
-                if (!state.Friends.Remove(friendId))
-                {
-                    _logger.LogWarning("好友不存在: FriendId={FriendId}", friendId);
-                    return false;
-                }
-
-                await _socialState.WriteStateAsync();
-                _logger.LogInformation("删除好友成功: FriendId={FriendId}", friendId);
-                return true;
+                await GrainFactory.GetGrain<ISocialGrain>(friendId)
+                    .OnFriendRemovedAsync((long)GuidToUInt64(this.GetPrimaryKey()));
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "删除好友失败: FriendId={FriendId}", friendId);
-                throw;
+                _logger.LogWarning(ex, "通知对方移除好友失败: FriendId={FriendId}", friendId);
             }
+            return true;
         }
 
-        public Task<List<FriendInfo>> GetFriendsAsync()
+        public async Task<List<FriendInfo>> GetFriendsAsync()
         {
-            try
+            var result = new List<FriendInfo>();
+            foreach (var (key, stored) in _socialState.State.Friends)
             {
-                var friends = _socialState.State.Friends.Values.ToList();
-                return Task.FromResult(friends);
+                var info = await BuildFriendInfoAsync(key);
+                info.Intimacy = stored.Intimacy;
+                info.Remark = stored.Remark;
+                info.FirstMetTime = stored.FirstMetTime;
+                info.CoopCount = stored.CoopCount;
+                info.LastCompanionPlace = stored.LastCompanionPlace ?? string.Empty;
+                result.Add(info);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "获取好友列表失败");
-                throw;
-            }
+            return result;
         }
 
         public async Task<bool> SendFriendRequestAsync(Guid targetId, string message)
         {
-            try
+            var self = this.GetPrimaryKey();
+            if (targetId == Guid.Empty || targetId == self || _socialState.State.Friends.ContainsKey(targetId)) return false;
+            var request = new FriendRequest
             {
-                var state = _socialState.State;
+                RequestId = Guid.NewGuid(),
+                RequesterId = self,
+                TargetId = targetId,
+                Message = Truncate(message, MaxFriendRequestMessageLength),
+                Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            };
+            if (!await GrainFactory.GetGrain<ISocialGrain>(targetId).ReceiveFriendRequestAsync(request)) return false;
+            _socialState.State.FriendRequests[request.RequestId] = request;
+            await _socialState.WriteStateAsync();
+            return true;
+        }
 
-                if (state.Friends.ContainsKey(targetId))
-                {
-                    _logger.LogWarning("目标已是好友: TargetId={TargetId}", targetId);
-                    return false;
-                }
+        public async Task<bool> ReceiveFriendRequestAsync(FriendRequest request)
+        {
+            if (request == null || request.RequestId == Guid.Empty || request.RequesterId == Guid.Empty ||
+                request.TargetId != this.GetPrimaryKey() || request.RequesterId == request.TargetId) return false;
 
-                // 检查是否已有发给该玩家的申请
-                if (state.FriendRequests.Values.Any(r => r.RequesterId == this.GetPrimaryKey() && r.TargetId == targetId))
-                {
-                    _logger.LogWarning("已存在发给该玩家的好友申请: TargetId={TargetId}", targetId);
-                    return false;
-                }
+            var state = _socialState.State;
+            if (state.BlockedPlayers.Contains(request.RequesterId) || state.Friends.ContainsKey(request.RequesterId) ||
+                state.Friends.Count >= state.MaxFriends || state.FriendRequests.ContainsKey(request.RequestId) ||
+                state.FriendRequests.Values.Any(r => r.RequesterId == request.RequesterId && r.TargetId == request.TargetId)) return false;
 
-                var requestMessage = message ?? "";
-                if (requestMessage.Length > MaxFriendRequestMessageLength)
-                {
-                    requestMessage = requestMessage[..MaxFriendRequestMessageLength];
-                }
+            request.Message = Truncate(request.Message, MaxFriendRequestMessageLength);
+            state.FriendRequests[request.RequestId] = request;
+            await _socialState.WriteStateAsync();
+            return true;
+        }
 
-                var request = new FriendRequest
-                {
-                    RequestId = Guid.NewGuid(),
-                    RequesterId = this.GetPrimaryKey(),
-                    TargetId = targetId,
-                    Message = requestMessage,
-                    Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                };
-
-                state.FriendRequests[request.RequestId] = request;
-                await _socialState.WriteStateAsync();
-
-                _logger.LogInformation("发送好友申请成功: TargetId={TargetId}", targetId);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "发送好友申请失败: TargetId={TargetId}", targetId);
-                throw;
-            }
+        public Task<List<FriendRequest>> GetFriendRequestsAsync()
+        {
+            return Task.FromResult(_socialState.State.FriendRequests.Values.ToList());
         }
 
         public async Task<bool> HandleFriendRequestAsync(Guid requestId, bool accept)
         {
+            var state = _socialState.State;
+            if (!state.FriendRequests.TryGetValue(requestId, out var request) || request.TargetId != this.GetPrimaryKey()) return false;
+            if (accept)
+            {
+                if (state.Friends.Count >= state.MaxFriends || state.BlockedPlayers.Contains(request.RequesterId)) return false;
+                if (!await GrainFactory.GetGrain<ISocialGrain>(request.RequesterId)
+                        .OnFriendAddedAsync((long)GuidToUInt64(this.GetPrimaryKey()))) return false;
+                await AddFriendAsync(request.RequesterId);
+            }
+
+            state.FriendRequests.Remove(requestId);
+            await _socialState.WriteStateAsync();
             try
             {
-                var state = _socialState.State;
-
-                if (!state.FriendRequests.TryGetValue(requestId, out var request))
-                {
-                    _logger.LogWarning("好友申请不存在: RequestId={RequestId}", requestId);
-                    return false;
-                }
-
-                state.FriendRequests.Remove(requestId);
-
-                if (accept)
-                {
-                    if (state.Friends.Count >= state.MaxFriends)
-                    {
-                        _logger.LogWarning("好友列表已满，无法接受申请");
-                        await _socialState.WriteStateAsync();
-                        return false;
-                    }
-
-                    var friendInfo = new FriendInfo
-                    {
-                        FriendId = GuidToUInt64(request.TargetId),
-                        IsOnline = false,
-                        Intimacy = 0,
-                        LastLoginTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                    };
-
-                    state.Friends[request.TargetId] = friendInfo;
-                    _logger.LogInformation("接受好友申请: RequestId={RequestId}, FriendId={FriendId}",
-                        requestId, request.TargetId);
-                }
-                else
-                {
-                    _logger.LogInformation("拒绝好友申请: RequestId={RequestId}", requestId);
-                }
-
-                await _socialState.WriteStateAsync();
-                return true;
+                await GrainFactory.GetGrain<ISocialGrain>(request.RequesterId).OnFriendRequestHandledAsync(requestId, accept);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "处理好友申请失败: RequestId={RequestId}", requestId);
-                throw;
+                _logger.LogWarning(ex, "清理申请方记录失败: RequestId={RequestId}", requestId);
             }
+            return true;
         }
 
-        public async Task OnFriendAddedAsync(long friendId)
+        public Task<bool> OnFriendAddedAsync(long friendId)
         {
-            _logger.LogInformation("好友被添加回调: FriendId={FriendId}", friendId);
-
-            // 将对方添加到自己的好友列表（双向好友关系同步）
-            var state = _socialState.State;
-            var friendUlong = (ulong)friendId;
-
-            // 检查是否已存在（按FriendId值查找）
-            if (state.Friends.Values.Any(f => f.FriendId == friendUlong))
-            {
-                _logger.LogInformation("好友已存在，跳过同步: FriendId={FriendId}", friendId);
-                return;
-            }
-
-            if (state.Friends.Count >= state.MaxFriends)
-            {
-                _logger.LogWarning("好友列表已满，无法同步好友关系: FriendId={FriendId}", friendId);
-                return;
-            }
-
-            // 使用确定性Guid作为字典键
-            var friendGuid = Guid.NewGuid();
-            state.Friends[friendGuid] = new FriendInfo
-            {
-                FriendId = friendUlong,
-                IsOnline = false,
-                Intimacy = 0,
-                LastLoginTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-            };
-
-            await _socialState.WriteStateAsync();
-            _logger.LogInformation("双向好友关系同步完成: FriendId={FriendId}", friendId);
+            return AddFriendAsync(ToSocialKey((ulong)friendId));
         }
 
-        public async Task OnFriendRemovedAsync(long friendId)
+        public Task OnFriendRemovedAsync(long friendId)
         {
-            _logger.LogInformation("好友被移除回调: FriendId={FriendId}", friendId);
-
-            // 从自己的好友列表中移除对方（双向好友关系同步）
-            var state = _socialState.State;
-            var friendUlong = (ulong)friendId;
-
-            // 按FriendId值查找对应的字典键
-            var entry = state.Friends.FirstOrDefault(f => f.Value.FriendId == friendUlong);
-            if (entry.Value != null && state.Friends.Remove(entry.Key))
-            {
-                await _socialState.WriteStateAsync();
-                _logger.LogInformation("双向好友移除同步完成: FriendId={FriendId}", friendId);
-            }
+            if (!_socialState.State.Friends.Remove(ToSocialKey((ulong)friendId))) return Task.CompletedTask;
+            return _socialState.WriteStateAsync();
         }
 
         public async Task OnFriendRequestHandledAsync(Guid requestId, bool accepted)
         {
-            _logger.LogInformation("好友申请被处理回调: RequestId={RequestId}, Accepted={Accepted}",
-                requestId, accepted);
-
-            // 清理自己发出的对应好友申请记录
-            var state = _socialState.State;
-            if (state.FriendRequests.Remove(requestId))
-            {
-                await _socialState.WriteStateAsync();
-                _logger.LogInformation("好友申请记录已清理: RequestId={RequestId}", requestId);
-            }
+            if (_socialState.State.FriendRequests.Remove(requestId)) await _socialState.WriteStateAsync();
         }
 
-        /// <summary>
-        /// 将Guid确定性转换为ulong（使用前8个字节）
-        /// </summary>
+        public Task<int> GetIntimacyAsync(Guid friendId)
+        {
+            return Task.FromResult(_socialState.State.Friends.TryGetValue(friendId, out var friend) ? friend.Intimacy : 0);
+        }
+
+        public async Task<int> AddIntimacyAsync(Guid friendId, int delta)
+        {
+            if (delta == 0 || !_socialState.State.Friends.TryGetValue(friendId, out var friend)) return 0;
+            friend.Intimacy = Math.Clamp(friend.Intimacy + delta, 0, 10000);
+            await _socialState.WriteStateAsync();
+            return friend.Intimacy;
+        }
+
+        public async Task RecordCompanionExperienceAsync(Guid friendId, string place)
+        {
+            if (!_socialState.State.Friends.TryGetValue(friendId, out var friend)) return;
+            friend.CoopCount++;
+            friend.LastCompanionPlace = Truncate(place, 100);
+            friend.Intimacy = Math.Clamp(friend.Intimacy + 20, 0, 10000);
+            await _socialState.WriteStateAsync();
+        }
+
+        public async Task<bool> TryClaimTeamAsync(Guid teamId)
+        {
+            if (teamId == Guid.Empty) return false;
+            if (_socialState.State.CurrentTeamId.HasValue && _socialState.State.CurrentTeamId.Value != teamId) return false;
+            _socialState.State.CurrentTeamId = teamId;
+            await _socialState.WriteStateAsync();
+            return true;
+        }
+
+        public async Task ReleaseTeamAsync(Guid teamId)
+        {
+            if (_socialState.State.CurrentTeamId != teamId) return;
+            _socialState.State.CurrentTeamId = null;
+            await _socialState.WriteStateAsync();
+        }
+
+        public Task<Guid?> GetCurrentTeamIdAsync()
+        {
+            return Task.FromResult(_socialState.State.CurrentTeamId);
+        }
+
+        private async Task<FriendInfo> BuildFriendInfoAsync(Guid friendId)
+        {
+            var info = new FriendInfo { FriendId = GuidToUInt64(friendId) };
+            try
+            {
+                var character = GrainFactory.GetGrain<ICharacterGrain>((long)info.FriendId);
+                var profile = await character.GetCharacterInfoAsync(null);
+                if (profile != null)
+                {
+                    info.FriendName = profile.CharacterName ?? string.Empty;
+                    info.Level = profile.Level;
+                    info.Profession = profile.Profession.ToString();
+                    info.LastLoginTime = new DateTimeOffset(profile.LastLoginTime.ToUniversalTime()).ToUnixTimeMilliseconds();
+                }
+                info.IsOnline = await character.IsOnlineAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "补全好友资料失败: FriendId={FriendId}", friendId);
+            }
+            return info;
+        }
+
+        private static string Truncate(string value, int max)
+        {
+            value ??= string.Empty;
+            return value.Length <= max ? value : value[..max];
+        }
+
         private static ulong GuidToUInt64(Guid guid)
         {
             return BitConverter.ToUInt64(guid.ToByteArray(), 0);
+        }
+
+        private static Guid ToSocialKey(ulong id)
+        {
+            Span<byte> bytes = stackalloc byte[16];
+            BitConverter.TryWriteBytes(bytes, id);
+            return new Guid(bytes);
         }
     }
 }

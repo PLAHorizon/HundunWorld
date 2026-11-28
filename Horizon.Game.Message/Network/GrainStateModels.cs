@@ -164,6 +164,24 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(22)]
         [Id(22)]
         public Horizon.Game.Message.Combat.ElementStatVector ElementAffinity { get; set; }
+
+        /// <summary>
+        /// 命中评分（v1，2026-11-19）：<c>0.90 + 敏捷总值 × 0.0006</c>，可超过 1.0。
+        /// <para>
+        /// <b>为什么还要单独存评分而不是只存 <see cref="DodgeRate"/></b>：设计口径是
+        /// "命中与闪避相互抵消折算"，实战命中率 = clamp(攻方命中评分 − 守方闪避评分 + 0.05)。
+        /// 旧实现只掷 <c>RollDodge(守方DodgeRate)</c>，攻方命中率压根没参与，
+        /// 于是"堆命中"在结算里毫无作用。两个评分分开存，才能做出真正的抵消。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(23)]
+        [Id(23)]
+        public float HitRating { get; set; } = 0.90f;
+
+        /// <summary>闪避评分（v1）：<c>0.05 + 敏捷总值 × 0.0006</c>，与命中评分同系数。</summary>
+        [MemoryPackOrder(24)]
+        [Id(24)]
+        public float DodgeRating { get; set; } = 0.05f;
     }
 
     /// <summary>
@@ -278,6 +296,30 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(7)] [Id(7)] public MetaHumanLookPayload MetaHumanLook { get; set; }
         [MemoryPackOrder(8)] [Id(8)] public int MetaHumanLookRevision { get; set; }
         [MemoryPackOrder(9)] [Id(9)] public DateTime MetaHumanLookSavedUtc { get; set; }
+
+        /// <summary>
+        /// 加点数据的口径版本（0/1 = 2026-11-19 之前的成长体系，2 = 当前 v2）。
+        /// <para>
+        /// 为什么需要一个版本位：v2 把出生资质从 312 点降到 40 点、每点换算与命中闪避全部重做，
+        /// 老号的加点是在旧口径下投的，必须统一重置成 0（点池 = 等级 × 5 自动补满）。
+        /// 而 <see cref="Allocation"/> 是 Redis 热缓存——只改 SQL 不碰缓存时，grain 激活仍会
+        /// 把旧值读回来并原样写回数据库（实测过：脚本跑了、面板一点没变）。
+        /// 有了这一格，迁移在 grain 激活时自愈，不需要人工清 Redis 里成百上千个 key。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(10)] [Id(10)] public int AllocationEpoch { get; set; }
+
+        /// <summary>
+        /// 底部技能盘绑定（6 行 × 10 槽的全量快照，只存非空格）。
+        /// <para>
+        /// 与已学技能（<c>SkillState.LearnedSkills</c>）、背包（<c>InventoryState</c>）同一层持久化：
+        /// 重进游戏由 <c>EnterGame</c> 后的快照请求回填；Redis 清空时与技能/背包一起回退，
+        /// 不会出现"技能还在、技能栏却空了"的半截状态。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(11)] [Id(11)] public List<HotkeyBinding> HotbarBindings { get; set; }
+
+        [MemoryPackOrder(12)] [Id(12)] public Dictionary<string, AddExpResult> ExperienceOperations { get; set; }
     }
 
     #endregion
@@ -296,9 +338,13 @@ namespace Horizon.Game.Message.Network
         [Id(0)]
         public Dictionary<long, ItemInfo> Items { get; set; } = new();
 
+        /// <summary>
+        /// 背包容量（格）。固定 540 格（每页 12×5，共 9 页）。
+        /// 旧档由 <c>InventoryGrain.OnActivateAsync</c> 抬到基础容量。
+        /// </summary>
         [MemoryPackOrder(1)]
         [Id(1)]
-        public int Capacity { get; set; } = 50;
+        public int Capacity { get; set; } = 540;
 
         [MemoryPackOrder(2)]
         [Id(2)]
@@ -320,6 +366,32 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(4)]
         [Id(4)]
         public Dictionary<int, ItemInfo> EquippedItemDetails { get; set; } = new();
+
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public Dictionary<string, InventoryAlchemyJournal> AlchemyOperations { get; set; } = new();
+    }
+
+    [MemoryPackable(SerializeLayout.Explicit)]
+    [GenerateSerializer]
+    [Serializable]
+    public partial class InventoryAlchemyJournal
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public List<AlchemyMaterial>? Consumed { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public bool MaterialsRefunded { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public ItemInfo? Granted { get; set; }
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public bool GrantRefunded { get; set; }
     }
 
     #endregion
@@ -586,6 +658,14 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(2)]
         [Id(2)]
         public List<AlchemyHistoryEntry> AlchemyHistory { get; set; } = new();
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public Dictionary<string, AlchemyResult> Operations { get; set; } = new();
+
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public Dictionary<string, bool> LearnOperations { get; set; } = new();
     }
 
     #endregion
@@ -641,6 +721,10 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(5)]
         [Id(5)]
         public int MaxChatHistoryPerChannel { get; set; } = 200;
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public Guid? CurrentTeamId { get; set; }
     }
 
     /// <summary>
@@ -882,6 +966,32 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(8)]
         [Id(8)]
         public Guid? CurrentDungeonId { get; set; }
+
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public Dictionary<Guid, TeamInviteState> Invites { get; set; } = new();
+    }
+
+    [MemoryPackable(SerializeLayout.Explicit)]
+    [GenerateSerializer]
+    [Serializable]
+    public partial class TeamInviteState
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public Guid InviteId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public Guid InviterId { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public Guid InviteeId { get; set; }
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public long ExpireTime { get; set; }
     }
 
     /// <summary>
@@ -1030,6 +1140,13 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(3)]
         [Id(3)]
         public long TotalVolume { get; set; }
+
+        /// <summary>
+        /// 成交价格采样（供行情曲线使用，按时间升序，容量由 MarketGrain 限制）。
+        /// </summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public List<MarketPricePoint> PriceHistory { get; set; } = new();
     }
 
     #endregion

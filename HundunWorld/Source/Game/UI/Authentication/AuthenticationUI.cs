@@ -98,7 +98,7 @@ namespace HundunWorld.Game.UI.Authentication
                     RunOnMainThread(() =>
                     {
                         if (_loginPanel != null)
-                            _loginPanel.SetStatus("请登录后选择角色", UIStyleTokens.StatusWarning);
+                            _loginPanel.SetStatus("请登录后选择角色", LoginInkTokens.StateInfo);
                     });
                 }
             }

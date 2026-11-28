@@ -1,6 +1,7 @@
 using Horizon.Game.Message;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Sim.Economy;
 using Horizon.Orleans.Interface;
 using MemoryPack;
 using Microsoft.Extensions.Logging;
@@ -119,9 +120,8 @@ namespace Horizon.Game.Core.Handlers
                     equipItemMessage.CharacterId, equipItemMessage.ItemId, equipItemMessage.TemplateId,
                     equipItemMessage.Slot, equipItemMessage.Unequip);
 
-                // 穿戴/卸下会改变装备生命与防御：让角色侧重算画像与血池上限。
-                // 不通知的话服务端会一直用旧上限判死，而客户端血条已经按新装备涨上去了。
-                if (ok) InvalidateCombatProfile(equipItemMessage.CharacterId);
+                // 穿戴/卸下会改变装备生命与防御：ApplyEquipCommandAsync 内部已 await 重算画像与血池，
+                // 保证客户端收到"装备成功"后拉到的属性一定是新值。
 
                 var response = new EquipItemMessage
                 {
@@ -181,6 +181,8 @@ namespace Horizon.Game.Core.Handlers
                             TemplateId = kv.Value.TemplateId,
                             Count = kv.Value.Count,
                             Quality = kv.Value.Quality,
+                            // 名称随装备下发：行囊 16 槽直接显示，避免客户端拿 TemplateId 伪造名字。
+                            Name = kv.Value.Name ?? string.Empty,
                             // 宝石随装备条目下发：客户端把已镶宝石的五行加成计入角色属性。
                             Gems = kv.Value.Gems ?? new List<int>(),
                         });
@@ -223,6 +225,12 @@ namespace Horizon.Game.Core.Handlers
 
                     response.Items = info.Items;
                     response.Capacity = info.Capacity;
+
+                    // 行囊顶栏的金币：权威在 ICurrencyGrain（与商店/制作同一条钱包链），
+                    // 随快照一起回，客户端重开行囊即可看到 GM / 交易后的最新余额。
+                    var wallet = _clusterClient.GetGrain<ICurrencyGrain>((long)request.CharacterId);
+                    response.Gold = await wallet.GetBalanceAsync(WalletCurrency.Gold);
+
                     response.Success = true;
                 }
             }

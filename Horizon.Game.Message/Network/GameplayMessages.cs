@@ -209,6 +209,18 @@ namespace Horizon.Game.Message.Network
         [Id(18)]
         public int LoopCompletionCount { get; set; }
 
+        /// <summary>
+        /// 施法后剩余内力（服务端权威；<b>-1 = 未下发</b>）。
+        /// <para>
+        /// HUD 蓝条直接落到这个数，而不是在客户端用"本地池 − 本次消耗"再算一遍：
+        /// 服务端的池子在读取点上惰性回复（<c>CombatGrain.RegenerateEnergy</c>），
+        /// 两端各算一套迟早会在"还能不能放"上分叉。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(19)]
+        [Id(19)]
+        public float RemainingEnergy { get; set; } = -1f;
+
         [MemoryPackOrder(13)]
         [Id(13)]
         public MessageType Type { get; set; } = MessageType.SkillCast;
@@ -1283,7 +1295,9 @@ namespace Horizon.Game.Message.Network
         /// <summary>屏蔽好友</summary>
         Block = 4,
         /// <summary>取消屏蔽</summary>
-        Unblock = 5
+        Unblock = 5,
+        /// <summary>向好友赠送背包物品</summary>
+        Gift = 6
     }
 
     /// <summary>
@@ -1385,6 +1399,22 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public ServiceType ServiceType { get; set; } = ServiceType.Social;
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public Guid RequestId { get; set; }
+
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public int ItemTemplateId { get; set; }
+
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public int Quantity { get; set; } = 1;
+
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public int Intimacy { get; set; }
     }
 
     #endregion
@@ -1550,6 +1580,63 @@ namespace Horizon.Game.Message.Network
 
         [MemoryPackOrder(7)]
         [Id(7)]
+        public ServiceType ServiceType { get; set; } = ServiceType.Game;
+
+        /// <summary>
+        /// 发起传送时的客户端 tick（0 = 未知）。
+        /// <para>
+        /// 权威侧（DS）用它划一条分界：ClientTick 不大于此值的输入都产生于传送之前，
+        /// 其上报的"预测终点"属于旧位置，不能作为漂移判据——否则传送瞬间在途的旧输入
+        /// 会把刚落地的人又拽回原地（"跳一下就回来"）。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public long ClientTick { get; set; }
+    }
+
+    /// <summary>
+    /// 星球局部帧上报（客户端→服务端）。客户端在落位与换区时把"当前区域号 + 星球局部原点在 Flax 世界
+    /// 的锚点"告诉服务端，服务端据此重建 Flax 世界 ↔ 星球 ECEF 映射，用共享星球高度场做权威地面约束。
+    /// <para>独立成消息而不是塞进 InputPacket：InputPacket 是 MemoryPack 按类型算 header 的热路径包，
+    /// 追加成员会让旧读新直接抛；本消息低频（落位/换区各一次），新增不破坏既有包。</para>
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    [NetworkMessage(262, Enums.ServiceType.Game)]
+    public partial class PlanetLocalFrameReportMessage : MessageUnion, INetworkMessage
+    {
+        /// <summary>发起者实体 Id（与 session/角色 Id 一致）</summary>
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public ulong EntityId { get; set; }
+
+        /// <summary>客户端当前星球区域 Id（RegionKey.ToId）</summary>
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public long RegionId { get; set; }
+
+        /// <summary>锚点 Flax X（厘米，左右）= 星球局部原点的世界 X</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public float AnchorX { get; set; }
+
+        /// <summary>锚点 Flax Y（厘米，上下）</summary>
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public float AnchorY { get; set; }
+
+        /// <summary>锚点 Flax Z（厘米，前后）</summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public float AnchorZ { get; set; }
+
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public MessageType Type { get; set; } = MessageType.PlanetLocalFrameReport;
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
         public ServiceType ServiceType { get; set; } = ServiceType.Game;
     }
 

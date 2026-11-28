@@ -10,8 +10,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
 {
     /// <summary>
     /// 江湖令 · 通行证页面。
-    /// 逐条落地设计稿 hundun-yy-ui/pages/menu-battle-pass.html：
-    /// 左侧导航栏（240px，含赛季进度）/ 顶部信息栏（60px）/
+    /// 逐条落地设计稿 hundun-yy-ui/pages/menu-battle-pass.html（全局左侧导航已迁至功能总览页）：
+    /// 顶部信息栏（60px）/
     /// 右侧滚动内容列（通行证头部 → 解锁横幅 → 等级轨道 → 当前等级奖励详情 → 赛季里程碑）。
     /// 颜色与字体一律取自 <see cref="InkWashTheme"/> 设计 Token（无硬编码色值），
     /// 导航出口经 <see cref="NavigationRequested"/> 交由 <see cref="InkPageRouter"/> 统一处理。
@@ -21,9 +21,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         // ------------------------------------------------------------------
         // 布局常量（对应设计稿 1920x1080 参考分辨率）
         // ------------------------------------------------------------------
-
-        /// <summary>左侧导航宽度（设计 240px）</summary>
-        private const float SidebarWidth = 240f;
 
         /// <summary>顶部信息栏高度（设计 60px）</summary>
         private const float TopHeaderHeight = 60f;
@@ -68,9 +65,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         /// <summary>赛季标签文案</summary>
         private const string SeasonBadgeText = "第三赛季";
 
-        /// <summary>赛季名称文案</summary>
-        private const string SeasonNameText = "江湖行";
-
         /// <summary>顶栏中央赛季标题</summary>
         private const string SeasonTitleText = "第三赛季 · 江湖行";
 
@@ -79,9 +73,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
 
         /// <summary>轨道等级段数量（设计稿 Lv.20 — Lv.29 共 10 级）</summary>
         private const int TrackLevelCount = 10;
-
-        /// <summary>赛季总等级（设计稿侧栏 Lv.23 / Lv.50 的分母）</summary>
-        private const int SeasonMaxLevel = 50;
 
         // ------------------------------------------------------------------
         // 组件初值 = 设计稿示例数据
@@ -130,16 +121,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         /// <summary>立即升级单价（元宝/级，设计稿 90）</summary>
         private int _upgradePricePerLevel = 90;
 
-        /// <summary>侧栏赛季进度比例（通行证等级 / 赛季总等级，设计稿 23/50 ≈ 46%）。</summary>
-        private float PassLevelRatio => Mathf.Clamp(_passLevel / (float)SeasonMaxLevel, 0f, 1f);
-
         /// <summary>当前等级升级进度比例（已获经验 / 所需经验，设计稿 1950/3000 = 65%）。</summary>
         private float PassExpRatio => _passExpRequired > 0
             ? Mathf.Clamp(_passExp / (float)_passExpRequired, 0f, 1f)
             : 0f;
-
-        /// <summary>侧栏赛季进度文案（设计稿 Lv.23 / Lv.50）。</summary>
-        private string PassLevelText => $"Lv.{_passLevel} / Lv.{SeasonMaxLevel}";
 
         /// <summary>当前等级升至下一级还差的经验（设计稿 1,050）。</summary>
         private int PassExpRemaining => System.Math.Max(0, _passExpRequired - _passExp);
@@ -293,20 +278,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         private Panel _backgroundLayer;
         private Panel _vignette;
 
-        // 左侧导航栏
-        private Panel _sidebar;
-        private Label _sidebarSeal;
-        private Label _sidebarLogo;
-        private Label _sidebarLogoSub;
-        private InkDivider _sidebarDivider;
-        private InkDivider _sidebarFooterDivider;
-        private InkSidebarList _sidebarList;
-        private Label _sidebarSeasonGlyph;
-        private Label _sidebarSeasonLabel;
-        private Label _sidebarSeasonName;
-        private InkBar _sidebarSeasonBar;
-        private Label _sidebarSeasonProgress;
-
         // 顶部信息栏
         private Panel _mainArea;
         private Panel _topHeader;
@@ -442,7 +413,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             try
             {
                 BuildBackground();
-                BuildSidebar();
                 BuildMainArea();
                 BuildTopHeader();
                 BuildRightContent();
@@ -566,51 +536,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 BackgroundColor = new Color(0f, 0f, 0f, 0.55f),
                 Parent = this,
             };
-        }
-
-        // ==================================================================
-        // 左侧导航栏
-        // ==================================================================
-
-        /// <summary>构建左侧导航栏：Logo、七个导航项、底部赛季进度。</summary>
-        private void BuildSidebar()
-        {
-            _sidebar = new Panel
-            {
-                BackgroundColor = InkWashTheme.BaseDefault,
-                Parent = this,
-            };
-
-            _sidebarSeal = NewLabel(_sidebar, "混", InkWashTheme.FontRole.Display, 22f, InkWashTheme.PaperBright, TextAlignment.Center);
-            _sidebarSeal.BackgroundColor = Alpha(InkWashTheme.VermilionPrimary, 0.85f);
-
-            _sidebarLogo = NewLabel(_sidebar, "混沌世界", InkWashTheme.FontRole.Display, 18f, InkWashTheme.GoldBright);
-            _sidebarLogoSub = NewLabel(_sidebar, "江湖路远", InkWashTheme.FontRole.Heading, 11f, InkWashTheme.PaperDark);
-
-            _sidebarDivider = new InkDivider { Parent = _sidebar };
-
-            // 侧边栏导航：共用控件渲染 InkSidebarNav 的完整清单（战令项的"热"角标随条目走）。
-            _sidebarList = new InkSidebarList(InkPageDomIds.NavBattlePass)
-            {
-                Parent = _sidebar,
-            };
-            _sidebarList.NavigationRequested += domId => NavigationRequested?.Invoke(domId);
-
-            _sidebarFooterDivider = new InkDivider { Parent = _sidebar };
-
-            _sidebarSeasonGlyph = NewLabel(_sidebar, "赏", InkWashTheme.FontRole.Display, 15f, InkWashTheme.GoldPrimary, TextAlignment.Center);
-            _sidebarSeasonLabel = NewLabel(_sidebar, SeasonBadgeText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.PaperDark);
-            _sidebarSeasonName = NewLabel(_sidebar, SeasonNameText, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperBright);
-
-            _sidebarSeasonBar = new InkBar
-            {
-                Height = 8f,
-                FillVariant = InkBarFillVariant.Gold,
-                Parent = _sidebar,
-            };
-            _sidebarSeasonBar.Value = PassLevelRatio;
-
-            _sidebarSeasonProgress = NewLabel(_sidebar, PassLevelText, InkWashTheme.FontRole.Number, 11f, InkWashTheme.PaperDark, TextAlignment.Far);
         }
 
         // ==================================================================
@@ -971,43 +896,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             if (h <= 0f)
                 h = UILayout.RefHeight;
 
-            LayoutSidebar(h);
-
-            float mainW = Mathf.Max(360f, w - SidebarWidth);
+            float mainW = Mathf.Max(360f, w);
             if (_mainArea != null)
             {
-                _mainArea.Location = new Float2(SidebarWidth, 0f);
+                _mainArea.Location = Float2.Zero;
                 _mainArea.Size = new Float2(mainW, h);
             }
 
             LayoutTopHeader(mainW);
             LayoutContent(mainW, Mathf.Max(0f, h - TopHeaderHeight));
-        }
-
-        /// <summary>左侧导航栏布局。</summary>
-        private void LayoutSidebar(float height)
-        {
-            if (_sidebar == null)
-                return;
-
-            Place(_sidebar, 0f, 0f, SidebarWidth, height);
-            Place(_sidebarSeal, 16f, 16f, 40f, 40f);
-            Place(_sidebarLogo, 64f, 16f, 160f, 20f);
-            Place(_sidebarLogoSub, 64f, 38f, 160f, 16f);
-            Place(_sidebarDivider, 16f, 70f, SidebarWidth - 32f, 1f);
-
-            float navTop = 84f;
-            const float navItemHeight = 44f;
-            _sidebarList.Layout(0f, navTop, SidebarWidth, Mathf.Max(0f, height - navTop - 96f));
-
-
-            float footerTop = height - 96f;
-            Place(_sidebarFooterDivider, 16f, footerTop, SidebarWidth - 32f, 1f);
-            Place(_sidebarSeasonGlyph, 16f, footerTop + 12f, 20f, 20f);
-            Place(_sidebarSeasonLabel, 44f, footerTop + 10f, 160f, 16f);
-            Place(_sidebarSeasonName, 44f, footerTop + 26f, 160f, 18f);
-            Place(_sidebarSeasonBar, 16f, footerTop + 52f, SidebarWidth - 32f, 8f);
-            Place(_sidebarSeasonProgress, 16f, footerTop + 64f, SidebarWidth - 32f, 16f);
         }
 
         /// <summary>顶部信息栏布局。</summary>
@@ -1301,17 +1198,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 _currencyIngotLabel.Text = $"元宝 {_ingot:N0}";
         }
 
-        /// <summary>刷新赛季信息（剩余时间/参与人数）与侧栏赛季进度。</summary>
+        /// <summary>刷新赛季信息（剩余时间/参与人数）。</summary>
         private void RefreshSeasonData()
         {
             if (_seasonInfoTime != null)
                 _seasonInfoTime.Text = _seasonRemainText;
             if (_seasonInfoPlayers != null)
                 _seasonInfoPlayers.Text = _seasonParticipants > 0 ? $"{_seasonParticipants:N0}" : "—";
-            if (_sidebarSeasonBar != null)
-                _sidebarSeasonBar.Value = PassLevelRatio;
-            if (_sidebarSeasonProgress != null)
-                _sidebarSeasonProgress.Text = PassLevelText;
         }
 
         /// <summary>刷新通行证等级/升级进度/价格/奖励统计与详情面板等级文案。</summary>

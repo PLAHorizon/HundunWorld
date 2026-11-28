@@ -548,6 +548,20 @@ namespace Horizon.Entities.Migrations.BasicEntity
                     b.Property<int?>("Gender")
                         .HasColumnType("int");
 
+                    b.Property<int>("GmLevel")
+                        .HasColumnType("int")
+                        .HasComment("GM等级");
+
+                    b.Property<DateTime?>("GmRevokedAt")
+                        .HasColumnType("datetime2")
+                        .HasComment("GM权限熔断时刻UTC");
+
+                    b.Property<string>("GmRevokedReason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasComment("GM权限撤销原因");
+
                     b.Property<string>("IP")
                         .HasColumnType("nvarchar(max)")
                         .HasComment("使用地址");
@@ -556,6 +570,10 @@ namespace Horizon.Entities.Migrations.BasicEntity
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)")
                         .HasComment("身份Id号");
+
+                    b.Property<bool>("IsGm")
+                        .HasColumnType("bit")
+                        .HasComment("游戏内GM指令权限标记");
 
                     b.Property<bool>("IsValid")
                         .HasColumnType("bit")
@@ -623,7 +641,7 @@ namespace Horizon.Entities.Migrations.BasicEntity
                     b.HasOne("Horizon.Model.Basic.Organization", "Parent")
                         .WithMany()
                         .HasForeignKey("ParentId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.Navigation("Category");
@@ -636,7 +654,7 @@ namespace Horizon.Entities.Migrations.BasicEntity
                     b.HasOne("Horizon.Model.Basic.OrganizationCategory", "Parent")
                         .WithMany()
                         .HasForeignKey("ParentId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.Navigation("Parent");
@@ -666,7 +684,7 @@ namespace Horizon.Entities.Migrations.BasicEntity
                     b.HasOne("Horizon.Model.Region", "Parent")
                         .WithMany()
                         .HasForeignKey("ParentId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.Navigation("Parent");

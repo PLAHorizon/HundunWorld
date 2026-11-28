@@ -469,9 +469,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private void UpdateChatInputHint()
         {
             if (_chatInput == null) return;
-            _chatInput.WatermarkText = _whisperTargetId != 0
-                ? $"密聊 {_whisperTargetName}，Enter 发送..."
-                : "输入消息，Enter 发送...";
+            if (_whisperTargetId != 0)
+                _chatInput.WatermarkText = $"密聊 {_whisperTargetName}，Enter 发送...";
+            else if (_chatFilter == ChatChannel.System && ChatClient.Instance.HasPrivilegedAccess)
+                _chatInput.WatermarkText = "GM 指令：/gm <命令>（/gm help 查看）";
+            else
+                _chatInput.WatermarkText = "输入消息，Enter 发送...";
         }
 
         /// <summary>发送当前输入：密聊视图发给该玩家，否则发给所选频道（未选频道时发到世界）。</summary>

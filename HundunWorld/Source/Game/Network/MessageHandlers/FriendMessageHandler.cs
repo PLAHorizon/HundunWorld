@@ -70,6 +70,20 @@ namespace ManagedHundunWorld.Network.Handlers
                     HandleFriendList(friendList);
                     break;
 
+                case FriendListMessage fullList:
+                    HandleFriendList(new FriendListUpdateMessage { CharacterId = 0, Friends = fullList.Friends });
+                    break;
+
+                case FriendOperationMessage operation:
+                    FriendOperationResolved?.Invoke(new FriendOperationResponse
+                    {
+                        Success = operation.Success,
+                        TargetId = operation.TargetCharacterId,
+                        Op = operation.Operation == FriendOperationType.Remove ? 2 : 1,
+                        Message = operation.ResultMessage,
+                    });
+                    break;
+
                 case AddFriendResponse addFriendResponse:
                     HandleAddFriendResponse(addFriendResponse);
                     break;

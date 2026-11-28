@@ -59,6 +59,8 @@ namespace Horizon.Game.GengDi.Core.ViewModels
                 ["Home"] = () => new HomeView(),
                 ["Games"] = () => new GamesView(),
                 ["News"] = () => new NewsView(),
+                // 权威媒体全文阅读页（人民日报/求是/解放军报/央视新闻/新华社/新华网）
+                ["NewsArticle"] = () => new NewsArticleView(),
                 ["Social"] = () => _socialView,
                 ["Downloads"] = () => new DownloadsView(),
                 ["Notification"] = () => new NotificationView(),
@@ -85,13 +87,19 @@ namespace Horizon.Game.GengDi.Core.ViewModels
                 ["FlowerPlantingAdvice"] = () => new FlowerPlantingAdviceView(),
                 ["FlowerProfile"] = () => new FlowerProfileView(),
                 ["FlowerDataScreen"] = () => new FlowerDataScreenView(),
+                // 中国典籍藏书
+                ["Library"] = () => new LibraryView(),
+                ["LibraryBookDetail"] = () => new LibraryBookDetailView(),
+                ["LibraryReader"] = () => new LibraryReaderView(),
+                ["LibraryCollection"] = () => new LibraryCollectionView(),
             };
 
             SearchItems = new List<NavigationSearchItem>
             {
                 new("Home", "主页", "总览与快速入口"),
                 new("Games", "游戏", "游戏库、详情与安装"),
-                new("News", "新闻", "内容流与公告"),
+                new("News", "新闻", "权威媒体全文转载与个性化资讯"),
+                new("NewsArticle", "全文阅读", "人民日报·求是·解放军报·央视新闻·新华社·新华网"),
                 new("Social", "社交", "好友、群组与聊天"),
                 new("Downloads", "下载", "任务队列与历史"),
                 new("Notification", "通知", "系统与业务提醒"),
@@ -117,6 +125,10 @@ namespace Horizon.Game.GengDi.Core.ViewModels
                 new("FlowerDataScreen", "数据大屏", "实时交易看板、供需关系与区域热力图"),
                 new("FlowerSpeciesDetail", "品种详情", "花卉品种详细信息与历史价格"),
                 new("FlowerProductDetail", "商品详情", "花卉商品详情与购买选项"),
+                new("Library", "藏书阁", "中国典籍藏书、分类检索与静读"),
+                new("LibraryBookDetail", "典籍详情", "提要、目录、名句、版本与阅读进度"),
+                new("LibraryReader", "静读", "三栏阅读、字号、译文与阅读面"),
+                new("LibraryCollection", "我的藏书", "已藏、在读与已读典籍管理"),
             };
 
             StartGameCommand = new RelayCommand(StartGame);
@@ -150,6 +162,8 @@ namespace Horizon.Game.GengDi.Core.ViewModels
             NavigateToFlowerPlantingAdviceCommand = new RelayCommand(NavigateToFlowerPlantingAdvice);
             NavigateToFlowerProfileCommand = new RelayCommand(NavigateToFlowerProfile);
             NavigateToFlowerDataScreenCommand = new RelayCommand(NavigateToFlowerDataScreen);
+            NavigateToLibraryCommand = new RelayCommand(NavigateToLibrary);
+            NavigateToLibraryCollectionCommand = new RelayCommand(NavigateToLibraryCollection);
             LogoutCommand = new RelayCommand(Logout);
             GoBackCommand = new RelayCommand(GoBack);
             GoForwardCommand = new RelayCommand(GoForward);
@@ -300,6 +314,8 @@ namespace Horizon.Game.GengDi.Core.ViewModels
         public ICommand NavigateToFlowerPlantingAdviceCommand { get; }
         public ICommand NavigateToFlowerProfileCommand { get; }
         public ICommand NavigateToFlowerDataScreenCommand { get; }
+        public ICommand NavigateToLibraryCommand { get; }
+        public ICommand NavigateToLibraryCollectionCommand { get; }
         public ICommand LogoutCommand { get; }
         public ICommand GoBackCommand { get; }
         public ICommand GoForwardCommand { get; }
@@ -593,6 +609,16 @@ namespace Horizon.Game.GengDi.Core.ViewModels
         public void NavigateToMusicStory()
         {
             NavigateTo("MusicStory");
+        }
+
+        public void NavigateToLibrary()
+        {
+            NavigateTo("Library");
+        }
+
+        public void NavigateToLibraryCollection()
+        {
+            NavigateTo("LibraryCollection");
         }
 
         public void NavigateToFlowerShop()

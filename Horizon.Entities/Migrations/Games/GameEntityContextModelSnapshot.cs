@@ -429,6 +429,10 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnType("int")
                         .HasColumnName("earth_attack");
 
+                    b.Property<int>("EarthPenetration")
+                        .HasColumnType("int")
+                        .HasColumnName("earth_penetration");
+
                     b.Property<int>("EarthPoint")
                         .HasColumnType("int")
                         .HasColumnName("earth_point");
@@ -452,6 +456,10 @@ namespace Horizon.Entities.Migrations.Games
                     b.Property<int>("FireAttack")
                         .HasColumnType("int")
                         .HasColumnName("fire_attack");
+
+                    b.Property<int>("FirePenetration")
+                        .HasColumnType("int")
+                        .HasColumnName("fire_penetration");
 
                     b.Property<int>("FirePoint")
                         .HasColumnType("int")
@@ -503,6 +511,10 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnType("int")
                         .HasColumnName("metal_attack");
 
+                    b.Property<int>("MetalPenetration")
+                        .HasColumnType("int")
+                        .HasColumnName("metal_penetration");
+
                     b.Property<int>("MetalPoint")
                         .HasColumnType("int")
                         .HasColumnName("metal_point");
@@ -542,6 +554,10 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnType("int")
                         .HasColumnName("water_attack");
 
+                    b.Property<int>("WaterPenetration")
+                        .HasColumnType("int")
+                        .HasColumnName("water_penetration");
+
                     b.Property<int>("WaterPoint")
                         .HasColumnType("int")
                         .HasColumnName("water_point");
@@ -553,6 +569,10 @@ namespace Horizon.Entities.Migrations.Games
                     b.Property<int>("WoodAttack")
                         .HasColumnType("int")
                         .HasColumnName("wood_attack");
+
+                    b.Property<int>("WoodPenetration")
+                        .HasColumnType("int")
+                        .HasColumnName("wood_penetration");
 
                     b.Property<int>("WoodPoint")
                         .HasColumnType("int")
@@ -730,6 +750,36 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(13)
                         .HasComment("最大血量");
 
+                    b.Property<int?>("MetaHumanChecksum")
+                        .HasColumnType("int")
+                        .HasColumnName("meta_human_checksum")
+                        .HasColumnOrder(302)
+                        .HasComment("数字人外观校验和");
+
+                    b.Property<byte[]>("MetaHumanLook")
+                        .HasColumnType("varbinary(max)")
+                        .HasColumnName("meta_human_look")
+                        .HasColumnOrder(300)
+                        .HasComment("数字人外观 blob");
+
+                    b.Property<bool>("MetaHumanPublished")
+                        .HasColumnType("bit")
+                        .HasColumnName("meta_human_published")
+                        .HasColumnOrder(304)
+                        .HasComment("数字人外观已发布");
+
+                    b.Property<int?>("MetaHumanRevision")
+                        .HasColumnType("int")
+                        .HasColumnName("meta_human_revision")
+                        .HasColumnOrder(303)
+                        .HasComment("数字人外观版本号");
+
+                    b.Property<string>("MetaHumanTemplateId")
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("meta_human_template_id")
+                        .HasColumnOrder(301)
+                        .HasComment("数字人外观模板 Id");
+
                     b.Property<double>("PositionX")
                         .HasColumnType("float")
                         .HasColumnName("position_x")
@@ -876,6 +926,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(18)
                         .HasComment("是否锁定（防止误操作）");
 
+                    b.Property<bool>("IsRetired")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_retired")
+                        .HasColumnOrder(20)
+                        .HasComment("已被相生演化封存：不可施放、不显示，散功可解封");
+
                     b.Property<bool>("IsValid")
                         .HasColumnType("bit")
                         .HasColumnOrder(59);
@@ -909,6 +965,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnName("proficiency")
                         .HasColumnOrder(5)
                         .HasComment("当前熟练度");
+
+                    b.Property<int?>("RetiredIntoSkillId")
+                        .HasColumnType("int")
+                        .HasColumnName("retired_into_skill_id")
+                        .HasColumnOrder(21)
+                        .HasComment("封存去向技能ID（演化产物）");
 
                     b.Property<int>("ServerId")
                         .HasColumnType("int");
@@ -1697,6 +1759,134 @@ namespace Horizon.Entities.Migrations.Games
                         });
                 });
 
+            modelBuilder.Entity("Horizon.Model.GameModel.EconomyLedgerEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("BalanceAfter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("balance_after");
+
+                    b.Property<decimal>("CharacterId")
+                        .HasColumnType("decimal(20,0)")
+                        .HasColumnName("character_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("CurrencyType")
+                        .HasColumnType("int")
+                        .HasColumnName("currency_type");
+
+                    b.Property<long>("Delta")
+                        .HasColumnType("bigint")
+                        .HasColumnName("delta");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnName("IsValid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("nvarchar(96)")
+                        .HasColumnName("reason");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CharacterId", "CreatedAt");
+
+                    b.HasIndex("CurrencyType", "CreatedAt");
+
+                    b.ToTable("Game_HunduShijie_EconomyLedger", t =>
+                        {
+                            t.HasComment("经济逐笔流水表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.EconomySnapshotEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1);
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Accounts")
+                        .HasColumnType("int")
+                        .HasColumnName("accounts");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CurrencyType")
+                        .HasColumnType("int")
+                        .HasColumnName("currency_type");
+
+                    b.Property<long>("Earned")
+                        .HasColumnType("bigint")
+                        .HasColumnName("earned");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnName("IsValid");
+
+                    b.Property<int>("RowsOffBook")
+                        .HasColumnType("int")
+                        .HasColumnName("rows_off_book");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Spent")
+                        .HasColumnType("bigint")
+                        .HasColumnName("spent");
+
+                    b.Property<long>("Supply")
+                        .HasColumnType("bigint")
+                        .HasColumnName("supply");
+
+                    b.Property<DateTime>("TakenAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("taken_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CurrencyType", "TakenAt");
+
+                    b.ToTable("Game_HunduShijie_EconomySnapshot", t =>
+                        {
+                            t.HasComment("经济周期快照表");
+                        });
+                });
+
             modelBuilder.Entity("Horizon.Model.GameModel.GameEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -1902,6 +2092,385 @@ namespace Horizon.Entities.Migrations.Games
                         });
                 });
 
+            modelBuilder.Entity("Horizon.Model.GameModel.GmCommandAuditEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1)
+                        .HasComment("记录ID");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Arguments")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("arguments")
+                        .HasColumnOrder(6)
+                        .HasComment("指令参数JSON");
+
+                    b.Property<long>("CharacterId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("character_id")
+                        .HasColumnOrder(4)
+                        .HasComment("发起角色ID");
+
+                    b.Property<string>("Command")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("command")
+                        .HasColumnOrder(5)
+                        .HasComment("指令名");
+
+                    b.Property<DateTime>("CreateTime")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("create_time")
+                        .HasColumnOrder(11)
+                        .HasComment("执行时刻UTC");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("detail")
+                        .HasColumnOrder(9)
+                        .HasComment("说明");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("IpAddress")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("ip_address")
+                        .HasColumnOrder(10)
+                        .HasComment("客户端IP");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<string>("OperationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("operation_id")
+                        .HasColumnOrder(2)
+                        .HasComment("操作ID");
+
+                    b.Property<string>("PassportId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("passport_id")
+                        .HasColumnOrder(3)
+                        .HasComment("通行证ID");
+
+                    b.Property<int>("Result")
+                        .HasColumnType("int")
+                        .HasColumnName("result")
+                        .HasColumnOrder(7)
+                        .HasComment("结果 1成功 2鉴权拒绝 3安全策略吞没 4执行失败");
+
+                    b.Property<int>("RiskLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("risk_level")
+                        .HasColumnOrder(8)
+                        .HasComment("风险等级 0无 1可疑 2危险");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreateTime")
+                        .HasDatabaseName("IX_GmCommandAudit_Time");
+
+                    b.HasIndex("OperationId")
+                        .HasDatabaseName("IX_GmCommandAudit_OperationId");
+
+                    b.HasIndex("PassportId", "CreateTime")
+                        .HasDatabaseName("IX_GmCommandAudit_Passport_Time");
+
+                    b.ToTable("Game_HunduShijie_GmCommandAudit", t =>
+                        {
+                            t.HasComment("GM指令执行审计表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.GmScriptGrantEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnOrder(1);
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("expires_at_utc")
+                        .HasComment("到期时刻UTC");
+
+                    b.Property<long>("Flags")
+                        .HasColumnType("bigint")
+                        .HasColumnName("flags")
+                        .HasComment("权限位");
+
+                    b.Property<DateTime>("GrantedAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("granted_at_utc")
+                        .HasComment("授予时刻UTC");
+
+                    b.Property<long>("GrantedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("granted_by")
+                        .HasComment("授予者角色ID，0表示系统");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<long>("OperatorCharacterId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("operator_character_id")
+                        .HasComment("被授权角色ID");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar")
+                        .HasColumnName("reason")
+                        .HasColumnOrder(6)
+                        .HasComment("授予理由");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("revoked_at_utc")
+                        .HasComment("回收时刻UTC，null表示未回收");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("gm_script_grant");
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.GmSecurityViolationEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1)
+                        .HasComment("记录ID");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CharacterId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("character_id")
+                        .HasColumnOrder(3)
+                        .HasComment("发起角色ID");
+
+                    b.Property<string>("Command")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("command")
+                        .HasColumnOrder(5)
+                        .HasComment("尝试的指令名");
+
+                    b.Property<DateTime>("CreateTime")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("create_time")
+                        .HasColumnOrder(8)
+                        .HasComment("违规时刻UTC");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<string>("KeyInfo")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("key_info")
+                        .HasColumnOrder(6)
+                        .HasComment("关键信息");
+
+                    b.Property<string>("PassportId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("passport_id")
+                        .HasColumnOrder(2)
+                        .HasComment("通行证ID");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("TriggeredRevoke")
+                        .HasColumnType("bit")
+                        .HasColumnName("triggered_revoke")
+                        .HasColumnOrder(7)
+                        .HasComment("是否触发熔断");
+
+                    b.Property<string>("ViolationType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("violation_type")
+                        .HasColumnOrder(4)
+                        .HasComment("违规类型");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreateTime")
+                        .HasDatabaseName("IX_GmViolation_Time");
+
+                    b.HasIndex("PassportId", "CreateTime")
+                        .HasDatabaseName("IX_GmViolation_Passport_Time");
+
+                    b.ToTable("Game_HunduShijie_GmSecurityViolation", t =>
+                        {
+                            t.HasComment("GM安全策略违规记录表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.GmWorldSpawnPointEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id")
+                        .HasColumnOrder(1)
+                        .HasComment("记录ID");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreateTime")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("create_time")
+                        .HasColumnOrder(14)
+                        .HasComment("创建时刻UTC");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit")
+                        .HasColumnName("enabled")
+                        .HasColumnOrder(13)
+                        .HasComment("是否启用");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int")
+                        .HasColumnName("kind")
+                        .HasColumnOrder(4)
+                        .HasComment("类别1怪物2NPC");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int")
+                        .HasColumnName("level")
+                        .HasColumnOrder(6)
+                        .HasComment("等级覆盖0为模板基准");
+
+                    b.Property<int>("MaxAlive")
+                        .HasColumnType("int")
+                        .HasColumnName("max_alive")
+                        .HasColumnOrder(7)
+                        .HasComment("最大存活数量");
+
+                    b.Property<long>("OwnerCharacterId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("owner_character_id")
+                        .HasColumnOrder(12)
+                        .HasComment("创建者角色ID");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ShardId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shard_id")
+                        .HasColumnOrder(3)
+                        .HasComment("所属分片ID");
+
+                    b.Property<int>("SpawnPointId")
+                        .HasColumnType("int")
+                        .HasColumnName("spawn_point_id")
+                        .HasColumnOrder(2)
+                        .HasComment("运行期刷怪点ID(负)");
+
+                    b.Property<int>("TemplateId")
+                        .HasColumnType("int")
+                        .HasColumnName("template_id")
+                        .HasColumnOrder(5)
+                        .HasComment("模板ID");
+
+                    b.Property<double>("WanderRadiusMeters")
+                        .HasColumnType("float")
+                        .HasColumnName("wander_radius_m")
+                        .HasColumnOrder(8)
+                        .HasComment("活动半径米");
+
+                    b.Property<double>("X")
+                        .HasColumnType("float")
+                        .HasColumnName("x")
+                        .HasColumnOrder(9);
+
+                    b.Property<double>("Y")
+                        .HasColumnType("float")
+                        .HasColumnName("y")
+                        .HasColumnOrder(10);
+
+                    b.Property<double>("Z")
+                        .HasColumnType("float")
+                        .HasColumnName("z")
+                        .HasColumnOrder(11);
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ShardId")
+                        .HasDatabaseName("IX_GmWorldSpawnPoint_ShardId");
+
+                    b.HasIndex("SpawnPointId")
+                        .HasDatabaseName("IX_GmWorldSpawnPoint_SpawnPointId");
+
+                    b.ToTable("Game_HunduShijie_GmWorldSpawnPoint", t =>
+                        {
+                            t.HasComment("GM常驻刷怪点覆盖层");
+                        });
+                });
+
             modelBuilder.Entity("Horizon.Model.GameModel.GuildEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -2051,6 +2620,71 @@ namespace Horizon.Entities.Migrations.Games
                     b.ToTable("Game_HunduShijie_ItemAttribute", t =>
                         {
                             t.HasComment("物品属性表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemDamageTemplateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DamageMax")
+                        .HasColumnType("int")
+                        .HasColumnName("damage_max")
+                        .HasColumnOrder(6)
+                        .HasComment("最大伤害");
+
+                    b.Property<int>("DamageMin")
+                        .HasColumnType("int")
+                        .HasColumnName("damage_min")
+                        .HasColumnOrder(5)
+                        .HasComment("最小伤害");
+
+                    b.Property<int>("DamageType")
+                        .HasColumnType("int")
+                        .HasColumnName("damage_type")
+                        .HasColumnOrder(4)
+                        .HasComment("伤害类型 0-5");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id")
+                        .HasColumnOrder(2)
+                        .HasComment("物品模板 id");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(3)
+                        .HasComment("伤害段顺序 1..2");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemDamage", t =>
+                        {
+                            t.HasComment("物品伤害段表");
                         });
                 });
 
@@ -2282,6 +2916,653 @@ namespace Horizon.Entities.Migrations.Games
                     b.ToTable("Game_HunduShijie_ItemGem");
                 });
 
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemLocalizationEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("description")
+                        .HasColumnOrder(5)
+                        .HasComment("本地化描述");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id")
+                        .HasColumnOrder(2)
+                        .HasComment("物品模板 id");
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("item_name")
+                        .HasColumnOrder(4)
+                        .HasComment("本地化名称");
+
+                    b.Property<string>("Locale")
+                        .IsRequired()
+                        .HasColumnType("varchar(10)")
+                        .HasColumnName("locale")
+                        .HasColumnOrder(3)
+                        .HasComment("语言标识 zhCN/enUS");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemLocalization", t =>
+                        {
+                            t.HasComment("物品多语言文本表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemRandomAffixEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("affix_id")
+                        .HasColumnOrder(1)
+                        .HasComment("词缀 id（900001..909999）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AffixKind")
+                        .HasColumnType("int")
+                        .HasColumnName("affix_kind")
+                        .HasColumnOrder(2)
+                        .HasComment("0 前缀 1 后缀");
+
+                    b.Property<string>("AffixName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("affix_name")
+                        .HasColumnOrder(3)
+                        .HasComment("词缀名（显示在物品名前后）");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("description")
+                        .HasColumnOrder(4)
+                        .HasComment("词缀说明");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(7)
+                        .HasComment("0 草稿 1 已发布 2 停用");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ValueMax")
+                        .HasColumnType("int")
+                        .HasColumnName("value_max")
+                        .HasColumnOrder(6)
+                        .HasComment("roll 上界");
+
+                    b.Property<int>("ValueMin")
+                        .HasColumnType("int")
+                        .HasColumnName("value_min")
+                        .HasColumnOrder(5)
+                        .HasComment("roll 下界");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemAffix", t =>
+                        {
+                            t.HasComment("物品随机词缀表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemRandomAffixStatEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AffixId")
+                        .HasColumnType("int")
+                        .HasColumnName("affix_id")
+                        .HasColumnOrder(2)
+                        .HasComment("词缀 id");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(3)
+                        .HasComment("条目顺序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StatType")
+                        .HasColumnType("int")
+                        .HasColumnName("stat_type")
+                        .HasColumnOrder(4)
+                        .HasComment("属性类型 1..18");
+
+                    b.Property<int>("StatValue")
+                        .HasColumnType("int")
+                        .HasColumnName("stat_value")
+                        .HasColumnOrder(5)
+                        .HasComment("权重值（最终值 = 权重 × roll / 100）");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemAffixStat", t =>
+                        {
+                            t.HasComment("物品随机词缀属性行");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemSetBonusEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BonusDescription")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("bonus_description")
+                        .HasColumnOrder(4)
+                        .HasComment("加成说明");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("Pieces")
+                        .HasColumnType("int")
+                        .HasColumnName("pieces")
+                        .HasColumnOrder(3)
+                        .HasComment("生效件数 2..8");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SetId")
+                        .HasColumnType("int")
+                        .HasColumnName("set_id")
+                        .HasColumnOrder(2)
+                        .HasComment("套装 id");
+
+                    b.Property<int>("SpellId")
+                        .HasColumnType("int")
+                        .HasColumnName("spell_id")
+                        .HasColumnOrder(5)
+                        .HasComment("关联法术 id（0=纯属性）");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemSetBonus", t =>
+                        {
+                            t.HasComment("物品套装加成档");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemSetBonusStatEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("Pieces")
+                        .HasColumnType("int")
+                        .HasColumnName("pieces")
+                        .HasColumnOrder(3)
+                        .HasComment("所属档位件数");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SetId")
+                        .HasColumnType("int")
+                        .HasColumnName("set_id")
+                        .HasColumnOrder(2)
+                        .HasComment("套装 id");
+
+                    b.Property<int>("StatType")
+                        .HasColumnType("int")
+                        .HasColumnName("stat_type")
+                        .HasColumnOrder(4)
+                        .HasComment("属性类型 1..18");
+
+                    b.Property<int>("StatValue")
+                        .HasColumnType("int")
+                        .HasColumnName("stat_value")
+                        .HasColumnOrder(5)
+                        .HasComment("属性数值");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemSetBonusStat", t =>
+                        {
+                            t.HasComment("物品套装加成属性行");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemSetEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("set_id")
+                        .HasColumnOrder(1)
+                        .HasComment("套装 id（920000..929999）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(300)")
+                        .HasColumnName("description")
+                        .HasColumnOrder(3)
+                        .HasComment("套装说明");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("item_level")
+                        .HasColumnOrder(4)
+                        .HasComment("套装物品等级（显示用）");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(5)
+                        .HasComment("0 草稿 1 已发布 2 停用");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SetName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("set_name")
+                        .HasColumnOrder(2)
+                        .HasComment("套装名");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemSet", t =>
+                        {
+                            t.HasComment("物品套装表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemSocketTemplateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id")
+                        .HasColumnOrder(2)
+                        .HasComment("物品模板 id");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(3)
+                        .HasComment("插槽顺序 1..3");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SocketBonus")
+                        .HasColumnType("int")
+                        .HasColumnName("socket_bonus")
+                        .HasColumnOrder(5)
+                        .HasComment("该槽的插槽奖励 id（0=无）");
+
+                    b.Property<int>("SocketColor")
+                        .HasColumnType("int")
+                        .HasColumnName("socket_color")
+                        .HasColumnOrder(4)
+                        .HasComment("插槽颜色 0-4");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemSocket", t =>
+                        {
+                            t.HasComment("物品固定插槽表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemSourceEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id")
+                        .HasColumnOrder(2)
+                        .HasComment("物品模板 id");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("note")
+                        .HasColumnOrder(7)
+                        .HasComment("备注（如掉落概率说明）");
+
+                    b.Property<int>("RefId")
+                        .HasColumnType("int")
+                        .HasColumnName("ref_id")
+                        .HasColumnOrder(6)
+                        .HasComment("引用 id");
+
+                    b.Property<int>("RefType")
+                        .HasColumnType("int")
+                        .HasColumnName("ref_type")
+                        .HasColumnOrder(5)
+                        .HasComment("引用类型 0-5");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(3)
+                        .HasComment("条目顺序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SourceType")
+                        .HasColumnType("int")
+                        .HasColumnName("source_type")
+                        .HasColumnOrder(4)
+                        .HasComment("出处类型 0-6");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemSource", t =>
+                        {
+                            t.HasComment("物品出处表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemSpellTemplateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryCooldownMs")
+                        .HasColumnType("int")
+                        .HasColumnName("category_cooldown_ms")
+                        .HasColumnOrder(9)
+                        .HasComment("类别冷却毫秒");
+
+                    b.Property<int>("Charges")
+                        .HasColumnType("int")
+                        .HasColumnName("charges")
+                        .HasColumnOrder(6)
+                        .HasComment("充能次数（-1=无限）");
+
+                    b.Property<int>("CooldownMs")
+                        .HasColumnType("int")
+                        .HasColumnName("cooldown_ms")
+                        .HasColumnOrder(8)
+                        .HasComment("物品冷却毫秒");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id")
+                        .HasColumnOrder(2)
+                        .HasComment("物品模板 id");
+
+                    b.Property<int>("PpmRate")
+                        .HasColumnType("int")
+                        .HasColumnName("ppm_rate")
+                        .HasColumnOrder(7)
+                        .HasComment("每分钟触发次数（ppm × 100）");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(3)
+                        .HasComment("条目顺序 1..5");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SpellId")
+                        .HasColumnType("int")
+                        .HasColumnName("spell_id")
+                        .HasColumnOrder(4)
+                        .HasComment("法术 id");
+
+                    b.Property<int>("SpellTrigger")
+                        .HasColumnType("int")
+                        .HasColumnName("spell_trigger")
+                        .HasColumnOrder(5)
+                        .HasComment("触发方式 0-5");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemSpell", t =>
+                        {
+                            t.HasComment("物品法术触发表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.ItemStatTemplateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id")
+                        .HasColumnOrder(2)
+                        .HasComment("物品模板 id");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(3)
+                        .HasComment("条目顺序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StatType")
+                        .HasColumnType("int")
+                        .HasColumnName("stat_type")
+                        .HasColumnOrder(4)
+                        .HasComment("属性类型 1..18");
+
+                    b.Property<int>("StatValue")
+                        .HasColumnType("int")
+                        .HasColumnName("stat_value")
+                        .HasColumnOrder(5)
+                        .HasComment("属性数值（百分比属性存整数百分点）");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_ItemStat", t =>
+                        {
+                            t.HasComment("物品属性行（物品 × 属性）");
+                        });
+                });
+
             modelBuilder.Entity("Horizon.Model.GameModel.ItemTemplateEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -2293,8 +3574,38 @@ namespace Horizon.Entities.Migrations.Games
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AllowableClass")
+                        .HasColumnType("int")
+                        .HasColumnName("allowable_class")
+                        .HasColumnOrder(52)
+                        .HasComment("可用职业位掩码（0=不限）");
+
+                    b.Property<int>("AllowableRace")
+                        .HasColumnType("int")
+                        .HasColumnName("allowable_race")
+                        .HasColumnOrder(53)
+                        .HasComment("可用种族位掩码（0=不限）");
+
                     b.Property<int>("AreaId")
                         .HasColumnType("int");
+
+                    b.Property<int>("Armor")
+                        .HasColumnType("int")
+                        .HasColumnName("armor")
+                        .HasColumnOrder(45)
+                        .HasComment("护甲值");
+
+                    b.Property<int>("AttackDelayMs")
+                        .HasColumnType("int")
+                        .HasColumnName("attack_delay_ms")
+                        .HasColumnOrder(44)
+                        .HasComment("攻击间隔（毫秒）");
+
+                    b.Property<int>("BagFamily")
+                        .HasColumnType("int")
+                        .HasColumnName("bag_family")
+                        .HasColumnOrder(60)
+                        .HasComment("背包族位掩码");
 
                     b.Property<string>("BaseAttributes")
                         .IsRequired()
@@ -2315,6 +3626,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(27)
                         .HasComment("绑定类型 0-不绑定 1-拾取绑定 2-装备绑定 3-使用绑定");
 
+                    b.Property<int>("BlockValue")
+                        .HasColumnType("int")
+                        .HasColumnName("block_value")
+                        .HasColumnOrder(46)
+                        .HasComment("格挡值");
+
                     b.Property<int>("BuyPrice")
                         .HasColumnType("int")
                         .HasColumnName("buy_price")
@@ -2333,6 +3650,18 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(33)
                         .HasComment("是否可交易");
 
+                    b.Property<int>("ContainerSlots")
+                        .HasColumnType("int")
+                        .HasColumnName("container_slots")
+                        .HasColumnOrder(43)
+                        .HasComment("背包格数 0-36");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasColumnOrder(69)
+                        .HasComment("内容版本");
+
                     b.Property<DateTime>("CreateTime")
                         .HasColumnType("datetime")
                         .HasColumnName("create_time")
@@ -2346,11 +3675,29 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(3)
                         .HasComment("物品描述");
 
+                    b.Property<int>("DisenchantId")
+                        .HasColumnType("int")
+                        .HasColumnName("disenchant_id")
+                        .HasColumnOrder(58)
+                        .HasComment("分解产出 id（0=不可分解）");
+
                     b.Property<decimal>("DropRate")
                         .HasColumnType("decimal(5,4)")
                         .HasColumnName("drop_rate")
                         .HasColumnOrder(14)
                         .HasComment("基础掉落概率（0.0001-1.0000）");
+
+                    b.Property<int>("Durability")
+                        .HasColumnType("int")
+                        .HasColumnName("durability")
+                        .HasColumnOrder(49)
+                        .HasComment("耐久度上限");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("duration_seconds")
+                        .HasColumnOrder(62)
+                        .HasComment("有效期（秒，0=用 valid_days）");
 
                     b.Property<int>("Element")
                         .HasColumnType("int")
@@ -2370,6 +3717,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(25)
                         .HasComment("五行相克减益系数");
 
+                    b.Property<int>("FoodType")
+                        .HasColumnType("int")
+                        .HasColumnName("food_type")
+                        .HasColumnOrder(61)
+                        .HasComment("食物类型 0=非食物");
+
                     b.Property<int>("GameId")
                         .HasColumnType("int");
 
@@ -2381,6 +3734,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnName("gather_type")
                         .HasColumnOrder(17)
                         .HasComment("采集类型 0-矿物 1-草药 2-木材 3-兽皮 4-其他");
+
+                    b.Property<int>("GemProperties")
+                        .HasColumnType("int")
+                        .HasColumnName("gem_properties")
+                        .HasColumnOrder(55)
+                        .HasComment("宝石属性 id");
 
                     b.Property<string>("GemSlotRates")
                         .IsRequired()
@@ -2403,6 +3762,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(23)
                         .HasComment("属性继承率范围（如10-80）");
 
+                    b.Property<int>("InventoryType")
+                        .HasColumnType("int")
+                        .HasColumnName("inventory_type")
+                        .HasColumnOrder(39)
+                        .HasComment("装备部位 0=不装备 1头 2颈 3肩 4背 5衣 6腰 7腿 8脚 9主手 10副手 11右戒 12左戒 13右腕 14左腕 15面 16外观 17背包");
+
                     b.Property<bool>("IsUnique")
                         .HasColumnType("bit")
                         .HasColumnName("is_unique")
@@ -2412,6 +3777,18 @@ namespace Horizon.Entities.Migrations.Games
                     b.Property<bool>("IsValid")
                         .HasColumnType("bit")
                         .HasColumnOrder(59);
+
+                    b.Property<int>("ItemFlags")
+                        .HasColumnType("int")
+                        .HasColumnName("item_flags")
+                        .HasColumnOrder(41)
+                        .HasComment("行为位（ItemFlags 位掩码）");
+
+                    b.Property<int>("ItemLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("item_level")
+                        .HasColumnOrder(40)
+                        .HasComment("物品等级 0-300");
 
                     b.Property<string>("ItemName")
                         .IsRequired()
@@ -2424,7 +3801,13 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnType("int")
                         .HasColumnName("item_type")
                         .HasColumnOrder(4)
-                        .HasComment("物品类型 0-武器 1-防具 2-饰品 3-消耗品 4-材料 5-任务物品 6-秘籍 7-配方 8-宝箱");
+                        .HasComment("物品类型 0-武器 1-防具 2-饰品 3-消耗品 4-材料 5-任务物品 6-秘籍 7-配方 8-宝箱 9-风物");
+
+                    b.Property<int>("LanguageId")
+                        .HasColumnType("int")
+                        .HasColumnName("language_id")
+                        .HasColumnOrder(65)
+                        .HasComment("语言 id（0=通用）");
 
                     b.Property<int>("LevelRequire")
                         .HasColumnType("int")
@@ -2438,11 +3821,29 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(9)
                         .HasComment("材料品阶 1-9级");
 
+                    b.Property<int>("MaxCount")
+                        .HasColumnType("int")
+                        .HasColumnName("max_count")
+                        .HasColumnOrder(42)
+                        .HasComment("持有上限 0=不限");
+
+                    b.Property<int>("MaxMoneyLoot")
+                        .HasColumnType("int")
+                        .HasColumnName("max_money_loot")
+                        .HasColumnOrder(67)
+                        .HasComment("钱袋上限（铜）");
+
                     b.Property<int>("MaxStack")
                         .HasColumnType("int")
                         .HasColumnName("max_stack")
                         .HasColumnOrder(13)
                         .HasComment("最大叠加数");
+
+                    b.Property<int>("MinMoneyLoot")
+                        .HasColumnType("int")
+                        .HasColumnName("min_money_loot")
+                        .HasColumnOrder(66)
+                        .HasComment("钱袋下限（铜）");
 
                     b.Property<string>("ModelPath")
                         .IsRequired()
@@ -2451,12 +3852,24 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(31)
                         .HasComment("3D模型资源路径");
 
+                    b.Property<int>("PageText")
+                        .HasColumnType("int")
+                        .HasColumnName("page_text")
+                        .HasColumnOrder(64)
+                        .HasComment("书页文本 id（0=无）");
+
                     b.Property<string>("ProfessionLimit")
                         .IsRequired()
                         .HasColumnType("varchar(50)")
                         .HasColumnName("profession_limit")
                         .HasColumnOrder(12)
                         .HasComment("职业限制（逗号分隔的职业ID）");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(68)
+                        .HasComment("0 草稿 1 已发布 2 停用");
 
                     b.Property<string>("RandomAttrCount")
                         .IsRequired()
@@ -2472,6 +3885,18 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(19)
                         .HasComment("随机属性池（JSON格式，定义可能出现的随机属性）");
 
+                    b.Property<int>("RandomProperty")
+                        .HasColumnType("int")
+                        .HasColumnName("random_property")
+                        .HasColumnOrder(56)
+                        .HasComment("随机前缀词缀 id（0=无）");
+
+                    b.Property<int>("RandomSuffix")
+                        .HasColumnType("int")
+                        .HasColumnName("random_suffix")
+                        .HasColumnOrder(57)
+                        .HasComment("随机后缀词缀 id（0=无）");
+
                     b.Property<int>("Rarity")
                         .HasColumnType("int")
                         .HasColumnName("rarity")
@@ -2483,6 +3908,36 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnName("realm_require")
                         .HasColumnOrder(11)
                         .HasComment("境界等级需求");
+
+                    b.Property<string>("Remark")
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("remark")
+                        .HasColumnOrder(70)
+                        .HasComment("策划备注");
+
+                    b.Property<int>("RequiredSkill")
+                        .HasColumnType("int")
+                        .HasColumnName("required_skill")
+                        .HasColumnOrder(50)
+                        .HasComment("所需专业 id（0=无）");
+
+                    b.Property<int>("RequiredSkillRank")
+                        .HasColumnType("int")
+                        .HasColumnName("required_skill_rank")
+                        .HasColumnOrder(51)
+                        .HasComment("所需专业等级");
+
+                    b.Property<int>("ResistanceElement")
+                        .HasColumnType("int")
+                        .HasColumnName("resistance_element")
+                        .HasColumnOrder(47)
+                        .HasComment("抗性元素 0金 1木 2水 3火 4土 5无");
+
+                    b.Property<int>("ResistanceValue")
+                        .HasColumnType("int")
+                        .HasColumnName("resistance_value")
+                        .HasColumnOrder(48)
+                        .HasComment("抗性值");
 
                     b.Property<int>("SellPrice")
                         .HasColumnType("int")
@@ -2499,6 +3954,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(26)
                         .HasComment("所属套装ID");
 
+                    b.Property<int>("SocketBonus")
+                        .HasColumnType("int")
+                        .HasColumnName("socket_bonus")
+                        .HasColumnOrder(54)
+                        .HasComment("插槽奖励 id（0=无）");
+
                     b.Property<string>("SourceDetail")
                         .IsRequired()
                         .HasColumnType("nvarchar(500)")
@@ -2511,6 +3972,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnName("source_type")
                         .HasColumnOrder(15)
                         .HasComment("出处类型 0-怪物掉落 1-采集获得 2-任务奖励 3-副本产出 4-商店购买 5-合成产出 6-活动奖励");
+
+                    b.Property<int>("StartQuest")
+                        .HasColumnType("int")
+                        .HasColumnName("start_quest")
+                        .HasColumnOrder(63)
+                        .HasComment("使用后开启任务 id（0=无）");
 
                     b.Property<int>("SubType")
                         .HasColumnType("int")
@@ -2697,6 +4164,3512 @@ namespace Horizon.Entities.Migrations.Games
                     b.HasKey("Id");
 
                     b.ToTable("Game_HunduShijie_MaterialSynthesisLog");
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.MonsterBehaviorEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("monster_id")
+                        .HasColumnOrder(1)
+                        .HasComment("怪物编号");
+
+                    b.Property<double>("AggroConeDegrees")
+                        .HasColumnType("float")
+                        .HasColumnName("aggro_cone_degrees")
+                        .HasColumnOrder(10)
+                        .HasComment("索敌朝向锥（度）");
+
+                    b.Property<double>("AggroRadius")
+                        .HasColumnType("float")
+                        .HasColumnName("aggro_radius")
+                        .HasColumnOrder(9)
+                        .HasComment("索敌半径（米）");
+
+                    b.Property<byte>("AiProfile")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ai_profile")
+                        .HasColumnOrder(2)
+                        .HasComment("AI 档位 0笨1战2精3王");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<double>("AssistRadius")
+                        .HasColumnType("float")
+                        .HasColumnName("assist_radius")
+                        .HasColumnOrder(13)
+                        .HasComment("同族求援半径（米）");
+
+                    b.Property<int>("DetectMask")
+                        .HasColumnType("int")
+                        .HasColumnName("detect_mask")
+                        .HasColumnOrder(14)
+                        .HasComment("检测类型位掩码");
+
+                    b.Property<double>("EvadeImmunitySeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("evade_immunity_seconds")
+                        .HasColumnOrder(12)
+                        .HasComment("回位免疫新仇恨秒");
+
+                    b.Property<byte?>("FlagUseAssist")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_assist")
+                        .HasColumnOrder(6)
+                        .HasComment("求援覆盖 NULL跟档位");
+
+                    b.Property<byte?>("FlagUseNavMesh")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_navmesh")
+                        .HasColumnOrder(5)
+                        .HasComment("导航图覆盖 NULL跟档位");
+
+                    b.Property<byte?>("FlagUseSkills")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_skills")
+                        .HasColumnOrder(4)
+                        .HasComment("技能覆盖 NULL跟档位");
+
+                    b.Property<byte?>("FlagUseTactics")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_tactics")
+                        .HasColumnOrder(7)
+                        .HasComment("战术覆盖 NULL跟档位");
+
+                    b.Property<byte?>("FlagUseThreat")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_threat")
+                        .HasColumnOrder(3)
+                        .HasComment("威胁表覆盖 NULL跟档位");
+
+                    b.Property<int>("FleeHpPercent")
+                        .HasColumnType("int")
+                        .HasColumnName("flee_hp_percent")
+                        .HasColumnOrder(23)
+                        .HasComment("残血逃跑阈值百分比");
+
+                    b.Property<byte>("FollowType")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("follow_type")
+                        .HasColumnOrder(19)
+                        .HasComment("移动方式 0步行1直线2飞行3站桩");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double>("IdleToPatrolSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("idle_to_patrol_seconds")
+                        .HasColumnOrder(16)
+                        .HasComment("待机转巡逻秒");
+
+                    b.Property<byte>("IsAggressive")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("is_aggressive")
+                        .HasColumnOrder(8)
+                        .HasComment("是否主动索敌");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<double>("LeashRadius")
+                        .HasColumnType("float")
+                        .HasColumnName("leash_radius")
+                        .HasColumnOrder(11)
+                        .HasComment("脱战半径（米）");
+
+                    b.Property<double>("MeleeSwingSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("melee_swing_seconds")
+                        .HasColumnOrder(20)
+                        .HasComment("近战挥击间隔秒");
+
+                    b.Property<double>("MoveSpeed")
+                        .HasColumnType("float")
+                        .HasColumnName("move_speed")
+                        .HasColumnOrder(18)
+                        .HasComment("追击速度（米/秒）");
+
+                    b.Property<int>("PatrolRouteId")
+                        .HasColumnType("int")
+                        .HasColumnName("patrol_route_id")
+                        .HasColumnOrder(24)
+                        .HasComment("巡逻路线 id");
+
+                    b.Property<double>("RangedMaxDistance")
+                        .HasColumnType("float")
+                        .HasColumnName("ranged_max_distance")
+                        .HasColumnOrder(22)
+                        .HasComment("远程保持距离上界（米）");
+
+                    b.Property<double>("RangedMinDistance")
+                        .HasColumnType("float")
+                        .HasColumnName("ranged_min_distance")
+                        .HasColumnOrder(21)
+                        .HasComment("远程保持距离下界（米）");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<double>("WalkSpeed")
+                        .HasColumnType("float")
+                        .HasColumnName("walk_speed")
+                        .HasColumnOrder(17)
+                        .HasComment("巡逻速度（米/秒）");
+
+                    b.Property<double>("WanderRadius")
+                        .HasColumnType("float")
+                        .HasColumnName("wander_radius")
+                        .HasColumnOrder(15)
+                        .HasComment("无路线时踱步半径（米）");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_MonsterBehavior", t =>
+                        {
+                            t.HasComment("怪物行为表（与模板 1:1）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.MonsterDropEntryEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BindingId")
+                        .HasColumnType("int")
+                        .HasColumnName("binding_id")
+                        .HasColumnOrder(2)
+                        .HasComment("所属绑定");
+
+                    b.Property<int>("ChanceBps")
+                        .HasColumnType("int")
+                        .HasColumnName("chance_bps")
+                        .HasColumnOrder(4)
+                        .HasComment("该件独立概率基点");
+
+                    b.Property<int>("ConditionKind")
+                        .HasColumnType("int")
+                        .HasColumnName("condition_kind")
+                        .HasColumnOrder(9)
+                        .HasComment("逐件掉落条件（-1=继承绑定，0=无条件，1=任务持有者，2=组队，3=稀有度）");
+
+                    b.Property<int>("CountMax")
+                        .HasColumnType("int")
+                        .HasColumnName("count_max")
+                        .HasColumnOrder(6)
+                        .HasComment("数量上界");
+
+                    b.Property<int>("CountMin")
+                        .HasColumnType("int")
+                        .HasColumnName("count_min")
+                        .HasColumnOrder(5)
+                        .HasComment("数量下界");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int")
+                        .HasColumnName("group_id")
+                        .HasColumnOrder(8)
+                        .HasComment("掉落组号（0=逐件独立掷，>0=同组互斥抽一件）");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id")
+                        .HasColumnOrder(3)
+                        .HasComment("物品模板 id");
+
+                    b.Property<int>("QuestId")
+                        .HasColumnType("int")
+                        .HasColumnName("quest_id")
+                        .HasColumnOrder(10)
+                        .HasComment("逐件任务条件 id（0=用绑定上的）");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(7)
+                        .HasComment("掷骰顺序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_MonsterDropEntry", t =>
+                        {
+                            t.HasComment("怪物逐件掉落表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.MonsterLootBindingEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("binding_id")
+                        .HasColumnOrder(1)
+                        .HasComment("绑定 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("ConditionKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("condition_kind")
+                        .HasColumnOrder(7)
+                        .HasComment("条件类型");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("LootTableId")
+                        .HasColumnType("int")
+                        .HasColumnName("loot_table_id")
+                        .HasColumnOrder(3)
+                        .HasComment("掉落表 id");
+
+                    b.Property<int>("MaxCount")
+                        .HasColumnType("int")
+                        .HasColumnName("max_count")
+                        .HasColumnOrder(6)
+                        .HasComment("抽取件数上界");
+
+                    b.Property<int>("MinCount")
+                        .HasColumnType("int")
+                        .HasColumnName("min_count")
+                        .HasColumnOrder(5)
+                        .HasComment("抽取件数下界");
+
+                    b.Property<int>("MoneyMax")
+                        .HasColumnType("int")
+                        .HasColumnName("money_max")
+                        .HasColumnOrder(10)
+                        .HasComment("金币上界");
+
+                    b.Property<int>("MoneyMin")
+                        .HasColumnType("int")
+                        .HasColumnName("money_min")
+                        .HasColumnOrder(9)
+                        .HasComment("金币下界");
+
+                    b.Property<int>("MonsterId")
+                        .HasColumnType("int")
+                        .HasColumnName("monster_id")
+                        .HasColumnOrder(2)
+                        .HasComment("怪物编号");
+
+                    b.Property<int>("QuestId")
+                        .HasColumnType("int")
+                        .HasColumnName("quest_id")
+                        .HasColumnOrder(8)
+                        .HasComment("条件任务 id");
+
+                    b.Property<int>("RollChanceBps")
+                        .HasColumnType("int")
+                        .HasColumnName("roll_chance_bps")
+                        .HasColumnOrder(4)
+                        .HasComment("本表触发概率基点（0=必触）");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_MonsterLootBinding", t =>
+                        {
+                            t.HasComment("怪物掉落表绑定表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.MonsterPatrolPointEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("point_id")
+                        .HasColumnOrder(1)
+                        .HasComment("点 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<double?>("PauseSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("pause_seconds")
+                        .HasColumnOrder(7)
+                        .HasComment("该点停留秒（NULL=用默认）");
+
+                    b.Property<int>("RouteId")
+                        .HasColumnType("int")
+                        .HasColumnName("route_id")
+                        .HasColumnOrder(2)
+                        .HasComment("所属路线");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(3)
+                        .HasComment("点顺序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<double>("X")
+                        .HasColumnType("float")
+                        .HasColumnName("x")
+                        .HasColumnOrder(4)
+                        .HasComment("世界坐标 X");
+
+                    b.Property<double>("Y")
+                        .HasColumnType("float")
+                        .HasColumnName("y")
+                        .HasColumnOrder(5)
+                        .HasComment("世界坐标 Y（水平面第二轴）");
+
+                    b.Property<double>("Z")
+                        .HasColumnType("float")
+                        .HasColumnName("z")
+                        .HasColumnOrder(6)
+                        .HasComment("世界坐标 Z（高度）");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_MonsterPatrolPoint", t =>
+                        {
+                            t.HasComment("怪物巡逻点表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.MonsterPatrolRouteEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("route_id")
+                        .HasColumnOrder(1)
+                        .HasComment("路线 id（自增）");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<byte>("Mode")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("mode")
+                        .HasColumnOrder(3)
+                        .HasComment("0往返 1循环 2随机");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("name")
+                        .HasColumnOrder(2)
+                        .HasComment("路线名");
+
+                    b.Property<double>("PauseAtPointSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("pause_at_point_seconds")
+                        .HasColumnOrder(4)
+                        .HasComment("每点默认停留秒");
+
+                    b.Property<int>("PointCount")
+                        .HasColumnType("int")
+                        .HasColumnName("point_count")
+                        .HasColumnOrder(6)
+                        .HasComment("点数（由 CLI 统计写入）");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(7)
+                        .HasComment("0草稿 1已发布 2停用");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("UseNavMesh")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("use_navmesh")
+                        .HasColumnOrder(5)
+                        .HasComment("是否走图连段");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_MonsterPatrolRoute", t =>
+                        {
+                            t.HasComment("怪物巡逻路线表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.MonsterSkillMountEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("mount_id")
+                        .HasColumnOrder(1)
+                        .HasComment("挂载 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<byte>("AllowMovement")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("allow_movement")
+                        .HasColumnOrder(16)
+                        .HasComment("是否允许移动施法");
+
+                    b.Property<double>("AoeRadius")
+                        .HasColumnType("float")
+                        .HasColumnName("aoe_radius")
+                        .HasColumnOrder(13)
+                        .HasComment("AOE 半径（米）");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CastMs")
+                        .HasColumnType("int")
+                        .HasColumnName("cast_ms")
+                        .HasColumnOrder(7)
+                        .HasComment("吟唱时长毫秒");
+
+                    b.Property<int>("ChanceBps")
+                        .HasColumnType("int")
+                        .HasColumnName("chance_bps")
+                        .HasColumnOrder(6)
+                        .HasComment("释放概率基点 0..10000");
+
+                    b.Property<int>("CooldownMs")
+                        .HasColumnType("int")
+                        .HasColumnName("cooldown_ms")
+                        .HasColumnOrder(8)
+                        .HasComment("冷却毫秒");
+
+                    b.Property<int>("DamageScaleBps")
+                        .HasColumnType("int")
+                        .HasColumnName("damage_scale_bps")
+                        .HasColumnOrder(17)
+                        .HasComment("伤害倍率基点");
+
+                    b.Property<int>("EmergencyHpPercent")
+                        .HasColumnType("int")
+                        .HasColumnName("emergency_hp_percent")
+                        .HasColumnOrder(22)
+                        .HasComment("残血阈值百分比");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Interruptible")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("interruptible")
+                        .HasColumnOrder(15)
+                        .HasComment("是否可打断");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<double>("MaxRange")
+                        .HasColumnType("float")
+                        .HasColumnName("max_range")
+                        .HasColumnOrder(10)
+                        .HasComment("最大射程（米）");
+
+                    b.Property<double>("MinRange")
+                        .HasColumnType("float")
+                        .HasColumnName("min_range")
+                        .HasColumnOrder(9)
+                        .HasComment("最小射程（米）");
+
+                    b.Property<int>("MonsterId")
+                        .HasColumnType("int")
+                        .HasColumnName("monster_id")
+                        .HasColumnOrder(2)
+                        .HasComment("怪物编号");
+
+                    b.Property<int>("SchoolMask")
+                        .HasColumnType("int")
+                        .HasColumnName("school_mask")
+                        .HasColumnOrder(14)
+                        .HasComment("系别位掩码");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("int")
+                        .HasColumnName("skill_id")
+                        .HasColumnOrder(3)
+                        .HasComment("技能 id");
+
+                    b.Property<int>("SlotSeq")
+                        .HasColumnType("int")
+                        .HasColumnName("slot_seq")
+                        .HasColumnOrder(4)
+                        .HasComment("遍历顺序");
+
+                    b.Property<byte>("SlotType")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("slot_type")
+                        .HasColumnOrder(5)
+                        .HasComment("时机 0战斗1非战斗2残血3受控");
+
+                    b.Property<int>("StartEmote")
+                        .HasColumnType("int")
+                        .HasColumnName("start_emote")
+                        .HasColumnOrder(20)
+                        .HasComment("起手喊话/表情 id");
+
+                    b.Property<double>("StatusDurationSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("status_duration_seconds")
+                        .HasColumnOrder(19)
+                        .HasComment("状态持续秒");
+
+                    b.Property<int>("StatusId")
+                        .HasColumnType("int")
+                        .HasColumnName("status_id")
+                        .HasColumnOrder(18)
+                        .HasComment("附加状态 id");
+
+                    b.Property<int>("StatusMagnitudeBps")
+                        .HasColumnType("int")
+                        .HasColumnName("status_magnitude_bps")
+                        .HasColumnOrder(21)
+                        .HasComment("状态强度基点（减速用；0=没填）");
+
+                    b.Property<int>("TargetCount")
+                        .HasColumnType("int")
+                        .HasColumnName("target_count")
+                        .HasColumnOrder(12)
+                        .HasComment("最大目标数");
+
+                    b.Property<byte>("TargetSelect")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("target_select")
+                        .HasColumnOrder(11)
+                        .HasComment("选敌方式");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_MonsterSkillMount", t =>
+                        {
+                            t.HasComment("怪物技能挂载表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.MonsterSpawnPointEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("spawn_point_id")
+                        .HasColumnOrder(1)
+                        .HasComment("刷怪点 id");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasColumnOrder(16)
+                        .HasComment("内容版本");
+
+                    b.Property<byte>("Enabled")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("enabled")
+                        .HasColumnOrder(14)
+                        .HasComment("是否启用");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int?>("LevelOverride")
+                        .HasColumnType("int")
+                        .HasColumnName("level_override")
+                        .HasColumnOrder(9)
+                        .HasComment("等级覆盖（NULL=模板基准）");
+
+                    b.Property<int>("MaxAlive")
+                        .HasColumnType("int")
+                        .HasColumnName("max_alive")
+                        .HasColumnOrder(10)
+                        .HasComment("同时存活上限（=槽位数）");
+
+                    b.Property<int>("MonsterId")
+                        .HasColumnType("int")
+                        .HasColumnName("monster_id")
+                        .HasColumnOrder(8)
+                        .HasComment("怪物编号（必须已发布）");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(15)
+                        .HasComment("0草稿 1已发布 2停用");
+
+                    b.Property<double>("RespawnOverrideSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("respawn_override_seconds")
+                        .HasColumnOrder(12)
+                        .HasComment("刷新秒覆盖（0=用公式）");
+
+                    b.Property<int>("RouteOverrideId")
+                        .HasColumnType("int")
+                        .HasColumnName("route_override_id")
+                        .HasColumnOrder(13)
+                        .HasComment("路线覆盖（0=用行为表）");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ShardId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shard_id")
+                        .HasColumnOrder(3)
+                        .HasComment("分片 id");
+
+                    b.Property<double>("SlotSpacing")
+                        .HasColumnType("float")
+                        .HasColumnName("slot_spacing")
+                        .HasColumnOrder(11)
+                        .HasComment("槽位横向间距（米）");
+
+                    b.Property<double>("X")
+                        .HasColumnType("float")
+                        .HasColumnName("x")
+                        .HasColumnOrder(4)
+                        .HasComment("中心 X");
+
+                    b.Property<double>("Y")
+                        .HasColumnType("float")
+                        .HasColumnName("y")
+                        .HasColumnOrder(5)
+                        .HasComment("中心 Y");
+
+                    b.Property<double>("Yaw")
+                        .HasColumnType("float")
+                        .HasColumnName("yaw")
+                        .HasColumnOrder(7)
+                        .HasComment("初始朝向（弧度）");
+
+                    b.Property<double>("Z")
+                        .HasColumnType("float")
+                        .HasColumnName("z")
+                        .HasColumnOrder(6)
+                        .HasComment("中心 Z");
+
+                    b.Property<int>("ZoneId")
+                        .HasColumnType("int")
+                        .HasColumnName("zone_id")
+                        .HasColumnOrder(2)
+                        .HasComment("区域 id");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_MonsterSpawnPoint", t =>
+                        {
+                            t.HasComment("怪物刷怪点表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.MonsterTemplateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("monster_id")
+                        .HasColumnOrder(1)
+                        .HasComment("怪物编号（号段即身份）");
+
+                    b.Property<int>("AggroSayId")
+                        .HasColumnType("int")
+                        .HasColumnName("aggro_say_id")
+                        .HasColumnOrder(26)
+                        .HasComment("索敌喊话 id");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AtkBase")
+                        .HasColumnType("int")
+                        .HasColumnName("atk_base")
+                        .HasColumnOrder(15)
+                        .HasComment("攻击公式截距");
+
+                    b.Property<int>("AtkOverrideBps")
+                        .HasColumnType("int")
+                        .HasColumnName("atk_override_bps")
+                        .HasColumnOrder(20)
+                        .HasComment("攻击覆盖基点 0=不覆盖");
+
+                    b.Property<int>("AtkPerLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("atk_per_level")
+                        .HasColumnOrder(16)
+                        .HasComment("攻击公式每级增量");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasColumnOrder(28)
+                        .HasComment("内容版本");
+
+                    b.Property<double>("CorpseSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("corpse_seconds")
+                        .HasColumnOrder(25)
+                        .HasComment("尸体停留秒");
+
+                    b.Property<int>("DefBase")
+                        .HasColumnType("int")
+                        .HasColumnName("def_base")
+                        .HasColumnOrder(17)
+                        .HasComment("防御公式截距");
+
+                    b.Property<int>("DefPerLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("def_per_level")
+                        .HasColumnOrder(18)
+                        .HasComment("防御公式每级增量");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("HealthModBps")
+                        .HasColumnType("int")
+                        .HasColumnName("health_mod_bps")
+                        .HasColumnOrder(30)
+                        .HasComment("血薄削减经验基点（只有 0..7500 生效，10000=不削减）");
+
+                    b.Property<int>("HpBase")
+                        .HasColumnType("int")
+                        .HasColumnName("hp_base")
+                        .HasColumnOrder(13)
+                        .HasComment("生命公式截距");
+
+                    b.Property<int>("HpOverrideBps")
+                        .HasColumnType("int")
+                        .HasColumnName("hp_override_bps")
+                        .HasColumnOrder(19)
+                        .HasComment("血量覆盖基点 0=不覆盖");
+
+                    b.Property<int>("HpPerLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("hp_per_level")
+                        .HasColumnOrder(14)
+                        .HasComment("生命公式每级增量");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("LevelBase")
+                        .HasColumnType("int")
+                        .HasColumnName("level_base")
+                        .HasColumnOrder(10)
+                        .HasComment("基准等级");
+
+                    b.Property<int>("LevelMax")
+                        .HasColumnType("int")
+                        .HasColumnName("level_max")
+                        .HasColumnOrder(12)
+                        .HasComment("等级上界");
+
+                    b.Property<int>("LevelMin")
+                        .HasColumnType("int")
+                        .HasColumnName("level_min")
+                        .HasColumnOrder(11)
+                        .HasComment("等级下界");
+
+                    b.Property<double>("LootWindowSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("loot_window_seconds")
+                        .HasColumnOrder(32)
+                        .HasComment("尸体可拾取窗口秒（AC 缺省 60）");
+
+                    b.Property<string>("ModelKey")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("model_key")
+                        .HasColumnOrder(6)
+                        .HasComment("客户端模型键");
+
+                    b.Property<decimal>("ModelScale")
+                        .HasColumnType("decimal(4,2)")
+                        .HasColumnName("model_scale")
+                        .HasColumnOrder(8)
+                        .HasComment("体型缩放");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("name")
+                        .HasColumnOrder(2)
+                        .HasComment("显示名");
+
+                    b.Property<double>("PickupDistanceMeters")
+                        .HasColumnType("float")
+                        .HasColumnName("pickup_distance_meters")
+                        .HasColumnOrder(33)
+                        .HasComment("拾取距离米（AC 缺省 5.5）");
+
+                    b.Property<string>("PrefabGuid")
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("prefab_guid")
+                        .HasColumnOrder(7)
+                        .HasComment("预制体资产 Guid（可空）");
+
+                    b.Property<string>("PrefabPath")
+                        .HasColumnType("nvarchar(256)")
+                        .HasColumnName("prefab_path")
+                        .HasColumnOrder(32)
+                        .HasComment("预制体内容路径（客户端按路径解析 GUID）");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(27)
+                        .HasComment("发布状态 0草稿 1已发布 2已停用");
+
+                    b.Property<byte>("Rank")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("rank")
+                        .HasColumnOrder(3)
+                        .HasComment("rank 0普通 1精英 2稀有精英 3首领 4世界BOSS");
+
+                    b.Property<string>("Remark")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("remark")
+                        .HasColumnOrder(31)
+                        .HasComment("策划备注");
+
+                    b.Property<double>("RespawnBaseSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("respawn_base_seconds")
+                        .HasColumnOrder(23)
+                        .HasComment("刷新秒截距");
+
+                    b.Property<double>("RespawnPerLevelSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("respawn_per_level_seconds")
+                        .HasColumnOrder(24)
+                        .HasComment("刷新秒每级增量");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Species")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("species")
+                        .HasColumnOrder(4)
+                        .HasComment("种族编号");
+
+                    b.Property<byte>("StandState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("stand_state")
+                        .HasColumnOrder(9)
+                        .HasComment("待机姿态 0站1坐2卧3潜水");
+
+                    b.Property<int>("WuxingDomain")
+                        .HasColumnType("int")
+                        .HasColumnName("wuxing_domain")
+                        .HasColumnOrder(5)
+                        .HasComment("五行域 1金2木3水4火5土 0=未定");
+
+                    b.Property<int>("XpBase")
+                        .HasColumnType("int")
+                        .HasColumnName("xp_base")
+                        .HasColumnOrder(21)
+                        .HasComment("经验基准截距");
+
+                    b.Property<int>("XpModBps")
+                        .HasColumnType("int")
+                        .HasColumnName("xp_mod_bps")
+                        .HasColumnOrder(29)
+                        .HasComment("逐模板经验倍率基点（10000=×1）");
+
+                    b.Property<int>("XpPerLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("xp_per_level")
+                        .HasColumnOrder(22)
+                        .HasComment("经验每级增量");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_MonsterTemplate", t =>
+                        {
+                            t.HasComment("怪物模板表（怪物编辑器主表）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcCraftRecipeEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("recipe_id")
+                        .HasComment("配方编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AlchemyMetadataJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("alchemy_metadata_json")
+                        .HasComment("炼丹元数据 JSON");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasComment("内容版本");
+
+                    b.Property<byte>("CraftKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("craft_kind")
+                        .HasComment("制作类别 0锻造 1炼丹");
+
+                    b.Property<long>("CostGold")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cost_gold")
+                        .HasComment("制作工费");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<byte>("LearnSourceKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("learn_source_kind")
+                        .HasComment("学习来源 1训练师 2书 3任务 4掉落");
+
+                    b.Property<string>("MaterialsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("materials_json")
+                        .HasComment("材料清单 JSON");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("name")
+                        .HasComment("配方名");
+
+                    b.Property<int>("ProductItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("product_item_id")
+                        .HasComment("产物物品编号");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasComment("发布状态");
+
+                    b.Property<string>("QualityChanceBpsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("quality_chance_bps_json")
+                        .HasComment("四档成功率 JSON（万分比）");
+
+                    b.Property<string>("QualityGapCapsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("quality_gap_caps_json")
+                        .HasComment("成功档技能差上限 JSON");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SkillReq")
+                        .HasColumnType("int")
+                        .HasColumnName("skill_req")
+                        .HasComment("要求技能点数");
+
+                    b.Property<int>("StationNpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("station_npc_id")
+                        .HasComment("设施 NPC 编号，≤0=随处");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcCraftRecipe", t =>
+                        {
+                            t.HasComment("制作配方表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcGossipOptionEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("option_id")
+                        .HasComment("选项编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ActionArg")
+                        .HasColumnType("int")
+                        .HasColumnName("action_arg")
+                        .HasComment("动作参数");
+
+                    b.Property<byte>("ActionKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("action_kind")
+                        .HasComment("动作种类");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Enabled")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("enabled")
+                        .HasComment("是否启用");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int")
+                        .HasColumnName("group_id")
+                        .HasComment("台词组");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("NpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("npc_id")
+                        .HasComment("NPC 编号");
+
+                    b.Property<int>("ReqMaxLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("req_max_level")
+                        .HasComment("可见等级上限，0=不限");
+
+                    b.Property<int>("ReqMinLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("req_min_level")
+                        .HasComment("可见等级下限");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasComment("窗口排序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TextId")
+                        .HasColumnType("int")
+                        .HasColumnName("text_id")
+                        .HasComment("文本编号");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcGossipOption", t =>
+                        {
+                            t.HasComment("NPC 对话选项表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcQuestLinkEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("link_id")
+                        .HasComment("关系编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("NpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("npc_id")
+                        .HasComment("NPC 编号");
+
+                    b.Property<int>("OrderSeq")
+                        .HasColumnType("int")
+                        .HasColumnName("order_seq")
+                        .HasComment("窗口排序");
+
+                    b.Property<int>("QuestId")
+                        .HasColumnType("int")
+                        .HasColumnName("quest_id")
+                        .HasComment("任务编号");
+
+                    b.Property<byte>("Role")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("role")
+                        .HasComment("角色 1发布 2交付");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcQuestLink", t =>
+                        {
+                            t.HasComment("任务与 NPC 的发布/交付关系表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcRecipeTaughtEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("link_id")
+                        .HasComment("关系编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CostGold")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cost_gold")
+                        .HasComment("学费");
+
+                    b.Property<byte>("Enabled")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("enabled")
+                        .HasComment("是否启用");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("NpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("npc_id")
+                        .HasComment("NPC 编号");
+
+                    b.Property<int>("RecipeId")
+                        .HasColumnType("int")
+                        .HasColumnName("recipe_id")
+                        .HasComment("配方编号");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcRecipeTaught", t =>
+                        {
+                            t.HasComment("配方 ↔ NPC 教学关系表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcScheduleSlotEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("slot_id")
+                        .HasComment("档编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FromSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("from_seconds")
+                        .HasComment("起（含），周期内秒");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GossipGroupId")
+                        .HasColumnType("int")
+                        .HasColumnName("gossip_group_id")
+                        .HasComment("台词组覆盖，≤0=用模板");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("NpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("npc_id")
+                        .HasComment("NPC 编号");
+
+                    b.Property<byte>("Posture")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("posture")
+                        .HasComment("姿态");
+
+                    b.Property<int>("RouteId")
+                        .HasColumnType("int")
+                        .HasColumnName("route_id")
+                        .HasComment("路线，≤0=不覆盖");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasComment("同刻冲突时的优先序（小者优先）");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ToSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("to_seconds")
+                        .HasComment("止（不含），周期内秒；等于起点=全天");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcScheduleSlot", t =>
+                        {
+                            t.HasComment("NPC 作息表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcSpawnPointEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("spawn_point_id")
+                        .HasComment("刷点编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasComment("内容版本");
+
+                    b.Property<byte>("Enabled")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("enabled")
+                        .HasComment("是否启用");
+
+                    b.Property<byte>("FacingMode")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("facing_mode")
+                        .HasComment("朝向模式");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("LevelOverride")
+                        .HasColumnType("int")
+                        .HasColumnName("level_override")
+                        .HasComment("等级覆盖，0=用模板");
+
+                    b.Property<int>("MaxAlive")
+                        .HasColumnType("int")
+                        .HasColumnName("max_alive")
+                        .HasComment("同时存在数量");
+
+                    b.Property<int>("NpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("npc_id")
+                        .HasComment("NPC 编号");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasComment("发布状态");
+
+                    b.Property<double>("RespawnSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("respawn_seconds")
+                        .HasComment("刷新秒，0=用默认");
+
+                    b.Property<int>("RouteId")
+                        .HasColumnType("int")
+                        .HasColumnName("route_id")
+                        .HasComment("路线覆盖，≤0=不覆盖");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ShardId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shard_id")
+                        .HasComment("分片编号");
+
+                    b.Property<double>("X")
+                        .HasColumnType("float")
+                        .HasColumnName("x")
+                        .HasComment("X");
+
+                    b.Property<double>("Y")
+                        .HasColumnType("float")
+                        .HasColumnName("y")
+                        .HasComment("Y");
+
+                    b.Property<double>("Yaw")
+                        .HasColumnType("float")
+                        .HasColumnName("yaw")
+                        .HasComment("朝向（度）");
+
+                    b.Property<double>("Z")
+                        .HasColumnType("float")
+                        .HasColumnName("z")
+                        .HasComment("Z");
+
+                    b.Property<int>("ZoneId")
+                        .HasColumnType("int")
+                        .HasColumnName("zone_id")
+                        .HasComment("区域编号");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcSpawnPoint", t =>
+                        {
+                            t.HasComment("NPC 刷点表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcTemplateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("npc_id")
+                        .HasColumnOrder(1)
+                        .HasComment("NPC 编号（号段即身份）");
+
+                    b.Property<int>("AiBitsForceOff")
+                        .HasColumnType("int")
+                        .HasColumnName("ai_bits_force_off")
+                        .HasColumnOrder(15)
+                        .HasComment("能力位强制关");
+
+                    b.Property<int>("AiBitsForceOn")
+                        .HasColumnType("int")
+                        .HasColumnName("ai_bits_force_on")
+                        .HasColumnOrder(14)
+                        .HasComment("能力位强制开");
+
+                    b.Property<byte>("AiTier")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ai_tier")
+                        .HasColumnOrder(13)
+                        .HasComment("AI 档位 0-7");
+
+                    b.Property<int>("AlertRadiusMeters")
+                        .HasColumnType("int")
+                        .HasColumnName("alert_radius_meters")
+                        .HasColumnOrder(19)
+                        .HasComment("呼叫增援半径（米）");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AttackableOverride")
+                        .HasColumnType("int")
+                        .HasColumnName("attackable_override")
+                        .HasColumnOrder(16)
+                        .HasComment("可攻击覆盖 -1跟立场 0强制不可 1强制可");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasColumnOrder(24)
+                        .HasComment("内容版本（乐观锁）");
+
+                    b.Property<int>("FactionGroup")
+                        .HasColumnType("int")
+                        .HasColumnName("faction_group")
+                        .HasColumnOrder(10)
+                        .HasComment("阵营组（暂无权威玩家阵营，未参与判据）");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GossipGroupId")
+                        .HasColumnType("int")
+                        .HasColumnName("gossip_group_id")
+                        .HasColumnOrder(20)
+                        .HasComment("台词组 id");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("KillCreditNpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("kill_credit_npc_id")
+                        .HasColumnOrder(22)
+                        .HasComment("击杀归属转移到的 NPC 编号，0=不转移");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int")
+                        .HasColumnName("level")
+                        .HasColumnOrder(7)
+                        .HasComment("基础等级");
+
+                    b.Property<int>("LevelVariance")
+                        .HasColumnType("int")
+                        .HasColumnName("level_variance")
+                        .HasColumnOrder(8)
+                        .HasComment("等级浮动");
+
+                    b.Property<string>("ModelKey")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("model_key")
+                        .HasColumnOrder(4)
+                        .HasComment("客户端模型键");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("name")
+                        .HasColumnOrder(2)
+                        .HasComment("显示名");
+
+                    b.Property<string>("PrefabGuid")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("prefab_guid")
+                        .HasColumnOrder(5)
+                        .HasComment("prefab GUID（空=未配美术，客户端显式回退）");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(23)
+                        .HasComment("发布状态 0草稿 1已发布 2已退役");
+
+                    b.Property<byte>("Rank")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("rank")
+                        .HasColumnOrder(21)
+                        .HasComment("rank 0普通 1精英 2稀有精英 3首领 4世界BOSS");
+
+                    b.Property<byte>("Reaction")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("reaction")
+                        .HasColumnOrder(9)
+                        .HasComment("立场 0友好 1中立 2敌对");
+
+                    b.Property<double>("Scale")
+                        .HasColumnType("float")
+                        .HasColumnName("scale")
+                        .HasColumnOrder(6)
+                        .HasComment("体型倍数");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ServiceFlags")
+                        .HasColumnType("int")
+                        .HasColumnName("service_flags")
+                        .HasColumnOrder(12)
+                        .HasComment("服务能力位图（NpcServiceBits）");
+
+                    b.Property<double>("SpeedRun")
+                        .HasColumnType("float")
+                        .HasColumnName("speed_run")
+                        .HasColumnOrder(18)
+                        .HasComment("奔跑速度（米/秒）");
+
+                    b.Property<double>("SpeedWalk")
+                        .HasColumnType("float")
+                        .HasColumnName("speed_walk")
+                        .HasColumnOrder(17)
+                        .HasComment("步行速度（米/秒）");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("title")
+                        .HasColumnOrder(3)
+                        .HasComment("头顶头衔");
+
+                    b.Property<int>("WuxingDomain")
+                        .HasColumnType("int")
+                        .HasColumnName("wuxing_domain")
+                        .HasColumnOrder(11)
+                        .HasComment("五行域 1金2木3水4火5土 0=未定");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcTemplate", t =>
+                        {
+                            t.HasComment("NPC 模板表（NPC 编辑器主表）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcTrainerEntryEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasComment("行编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CostGold")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cost_gold")
+                        .HasComment("学费（金币）");
+
+                    b.Property<int>("CostItemCount")
+                        .HasColumnType("int")
+                        .HasColumnName("cost_item_count")
+                        .HasComment("材料件数");
+
+                    b.Property<int>("CostItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("cost_item_id")
+                        .HasComment("材料物品编号，≤0=不要");
+
+                    b.Property<byte>("Enabled")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("enabled")
+                        .HasComment("是否启用");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("NpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("npc_id")
+                        .HasComment("NPC 编号");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasComment("窗口排序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("ServiceKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("service_kind")
+                        .HasComment("服务种类 1技能 2配方");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("int")
+                        .HasColumnName("skill_id")
+                        .HasComment("技能或配方编号");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcTrainerEntry", t =>
+                        {
+                            t.HasComment("NPC 教学行表（技能与配方）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcVendorEntryEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasComment("行编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("BuyPriceOverride")
+                        .HasColumnType("bigint")
+                        .HasColumnName("buy_price_override")
+                        .HasComment("买入价覆盖，≤0=用模板");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("int")
+                        .HasColumnName("category")
+                        .HasComment("类别（仅显示分组）");
+
+                    b.Property<byte>("Enabled")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("enabled")
+                        .HasComment("是否启用");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int")
+                        .HasColumnName("item_id")
+                        .HasComment("物品编号");
+
+                    b.Property<int>("NpcId")
+                        .HasColumnType("int")
+                        .HasColumnName("npc_id")
+                        .HasComment("NPC 编号");
+
+                    b.Property<int>("RestockSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("restock_seconds")
+                        .HasComment("补货秒");
+
+                    b.Property<long>("SellPriceOverride")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sell_price_override")
+                        .HasComment("收购价覆盖，≤0=用模板");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Slot")
+                        .HasColumnType("int")
+                        .HasColumnName("slot")
+                        .HasComment("槽位");
+
+                    b.Property<int>("StockMax")
+                        .HasColumnType("int")
+                        .HasColumnName("stock_max")
+                        .HasComment("库存上限，0=不限");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcVendorEntry", t =>
+                        {
+                            t.HasComment("NPC 商人货架表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcWaypointNodeEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("node_id")
+                        .HasComment("点编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("PathId")
+                        .HasColumnType("int")
+                        .HasColumnName("path_id")
+                        .HasComment("所属路线");
+
+                    b.Property<double>("PauseSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("pause_seconds")
+                        .HasComment("本点停留秒（覆盖路线默认）");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasComment("顺序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<double>("X")
+                        .HasColumnType("float")
+                        .HasColumnName("x")
+                        .HasComment("X");
+
+                    b.Property<double>("Y")
+                        .HasColumnType("float")
+                        .HasColumnName("y")
+                        .HasComment("Y");
+
+                    b.Property<double>("Z")
+                        .HasColumnType("float")
+                        .HasColumnName("z")
+                        .HasComment("Z");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcWaypointNode", t =>
+                        {
+                            t.HasComment("NPC 路线点表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.NpcWaypointPathEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("path_id")
+                        .HasComment("路线编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<byte>("Mode")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("mode")
+                        .HasComment("走法 0往返 1循环 2随机");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("name")
+                        .HasComment("路线名");
+
+                    b.Property<double>("PauseAtPointSeconds")
+                        .HasColumnType("float")
+                        .HasColumnName("pause_at_point_seconds")
+                        .HasComment("每点停留秒");
+
+                    b.Property<int>("PointCount")
+                        .HasColumnType("int")
+                        .HasColumnName("point_count")
+                        .HasComment("点数（冗余，供校验与进度显示）");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasComment("发布状态");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("UseNavMesh")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("use_navmesh")
+                        .HasComment("是否走图");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_NpcWaypointPath", t =>
+                        {
+                            t.HasComment("NPC 路线表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetAssistRuleEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("AssistKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("assist_kind")
+                        .HasColumnOrder(4)
+                        .HasComment("辅助类型 0-9");
+
+                    b.Property<int>("CoefficientBps")
+                        .HasColumnType("int")
+                        .HasColumnName("coefficient_bps")
+                        .HasColumnOrder(7)
+                        .HasComment("系数覆盖 bps 0=默认");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<bool>("Possessable")
+                        .HasColumnType("bit")
+                        .HasColumnName("possessable")
+                        .HasColumnOrder(6)
+                        .HasComment("是否可附体");
+
+                    b.Property<bool>("RequiresBattle")
+                        .HasColumnType("bit")
+                        .HasColumnName("requires_battle")
+                        .HasColumnOrder(5)
+                        .HasComment("是否出战才生效");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(8)
+                        .HasComment("条目顺序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("int")
+                        .HasColumnName("skill_id")
+                        .HasColumnOrder(3)
+                        .HasComment("辅助技能编号");
+
+                    b.Property<int>("SpeciesId")
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(2)
+                        .HasComment("所属物种");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetAssistRule", t =>
+                        {
+                            t.HasComment("宠物辅助（反哺主人）规则表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetBehaviorEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(1)
+                        .HasComment("物种编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AllowedPersonalities")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("allowed_personalities")
+                        .HasColumnOrder(10)
+                        .HasComment("允许性格 CSV");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<double>("ArriveEpsilon")
+                        .HasColumnType("float")
+                        .HasColumnName("arrive_epsilon")
+                        .HasColumnOrder(17)
+                        .HasComment("到点判定距离");
+
+                    b.Property<int>("CorpseSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("corpse_seconds")
+                        .HasColumnOrder(18)
+                        .HasComment("尸体滞留秒 0=不留");
+
+                    b.Property<byte>("DefaultCommand")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("default_command")
+                        .HasColumnOrder(9)
+                        .HasComment("默认指令 0-4");
+
+                    b.Property<byte>("DefaultStance")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("default_stance")
+                        .HasColumnOrder(8)
+                        .HasComment("默认姿态 0-3");
+
+                    b.Property<int>("EpiphanyChanceBps")
+                        .HasColumnType("int")
+                        .HasColumnName("epiphany_chance_bps")
+                        .HasColumnOrder(11)
+                        .HasComment("领悟概率 bps");
+
+                    b.Property<byte?>("FlagUseAcquire")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_acquire")
+                        .HasColumnOrder(3)
+                        .HasComment("自主索敌覆盖 NULL=跟档位");
+
+                    b.Property<byte?>("FlagUseAutoCast")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_autocast")
+                        .HasColumnOrder(4)
+                        .HasComment("自动施法覆盖 NULL=跟档位");
+
+                    b.Property<byte?>("FlagUseEvade")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_evade")
+                        .HasColumnOrder(5)
+                        .HasComment("低血避让覆盖 NULL=跟档位");
+
+                    b.Property<byte?>("FlagUseGuard")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_guard")
+                        .HasColumnOrder(6)
+                        .HasComment("护主覆盖 NULL=跟档位");
+
+                    b.Property<byte?>("FlagUseHold")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("flag_use_hold")
+                        .HasColumnOrder(7)
+                        .HasComment("保留控制技覆盖 NULL=跟档位");
+
+                    b.Property<double>("FollowDistance")
+                        .HasColumnType("float")
+                        .HasColumnName("follow_distance")
+                        .HasColumnOrder(12)
+                        .HasComment("理想跟随距离 米");
+
+                    b.Property<double>("FollowSpeed")
+                        .HasColumnType("float")
+                        .HasColumnName("follow_speed")
+                        .HasColumnOrder(16)
+                        .HasComment("跟随移速 米每秒");
+
+                    b.Property<int>("FollowStartDelayMs")
+                        .HasColumnType("int")
+                        .HasColumnName("follow_start_delay_ms")
+                        .HasColumnOrder(21)
+                        .HasComment("跟随起步延迟毫秒");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("InitialHappiness")
+                        .HasColumnType("int")
+                        .HasColumnName("initial_happiness")
+                        .HasColumnOrder(23)
+                        .HasComment("初始快乐（刻度见物种表 happiness_scale）");
+
+                    b.Property<int>("InitialIntimacy")
+                        .HasColumnType("int")
+                        .HasColumnName("initial_intimacy")
+                        .HasColumnOrder(25)
+                        .HasComment("初始亲密度");
+
+                    b.Property<int>("InitialLifespan")
+                        .HasColumnType("int")
+                        .HasColumnName("initial_lifespan")
+                        .HasColumnOrder(24)
+                        .HasComment("初始寿命点数");
+
+                    b.Property<int>("InitialLoyalty")
+                        .HasColumnType("int")
+                        .HasColumnName("initial_loyalty")
+                        .HasColumnOrder(22)
+                        .HasComment("初始忠诚 0-100");
+
+                    b.Property<byte>("IntellectTier")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("intellect_tier")
+                        .HasColumnOrder(2)
+                        .HasComment("智能档位 0-4");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<double>("LeashRadius")
+                        .HasColumnType("float")
+                        .HasColumnName("leash_radius")
+                        .HasColumnOrder(13)
+                        .HasComment("脱战 leash 半径 米");
+
+                    b.Property<int>("RepathIntervalTicks")
+                        .HasColumnType("int")
+                        .HasColumnName("repath_interval_ticks")
+                        .HasColumnOrder(15)
+                        .HasComment("重算路径间隔 tick");
+
+                    b.Property<int>("ReviveCastSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("revive_cast_seconds")
+                        .HasColumnOrder(19)
+                        .HasComment("复活施法秒");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SummonCooldownSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("summon_cooldown_seconds")
+                        .HasColumnOrder(20)
+                        .HasComment("召唤收回冷却秒");
+
+                    b.Property<double>("TeleportBeyondRadius")
+                        .HasColumnType("float")
+                        .HasColumnName("teleport_beyond_radius")
+                        .HasColumnOrder(14)
+                        .HasComment("超距传送半径 米");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetBehavior", t =>
+                        {
+                            t.HasComment("宠物行为表（与物种 1:1）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetEquipRuleEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(1)
+                        .HasComment("物种编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AllowedSlots")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("allowed_slots")
+                        .HasColumnOrder(2)
+                        .HasComment("开放部位 CSV 空=无装备");
+
+                    b.Property<bool>("AppraisalEnabled")
+                        .HasColumnType("bit")
+                        .HasColumnName("appraisal_enabled")
+                        .HasColumnOrder(6)
+                        .HasComment("是否启用鉴定");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("AwakeningEnabled")
+                        .HasColumnType("bit")
+                        .HasColumnName("awakening_enabled")
+                        .HasColumnOrder(7)
+                        .HasComment("是否启用觉醒格");
+
+                    b.Property<int>("AwakeningPieceCount")
+                        .HasColumnType("int")
+                        .HasColumnName("awakening_piece_count")
+                        .HasColumnOrder(8)
+                        .HasComment("觉醒所需件数");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("GemAllowed")
+                        .HasColumnType("bit")
+                        .HasColumnName("gem_allowed")
+                        .HasColumnOrder(3)
+                        .HasComment("是否允许灵石");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("MaxStar")
+                        .HasColumnType("int")
+                        .HasColumnName("max_star")
+                        .HasColumnOrder(4)
+                        .HasComment("最高星级");
+
+                    b.Property<byte>("Ownership")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("ownership")
+                        .HasColumnOrder(9)
+                        .HasComment("装备归属 0绑宠1绑角色");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("SetFamily")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("set_family")
+                        .HasColumnOrder(5)
+                        .HasComment("套装族");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetEquipRule", t =>
+                        {
+                            t.HasComment("宠物装备规则表（与物种 1:1）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetInstanceEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("pet_instance_id")
+                        .HasColumnOrder(1)
+                        .HasComment("个体编号（物种×100000+序号；永不复用）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AllocAgility")
+                        .HasColumnType("int")
+                        .HasColumnName("alloc_agility")
+                        .HasColumnOrder(15)
+                        .HasComment("敏捷已分配");
+
+                    b.Property<int>("AllocConstitution")
+                        .HasColumnType("int")
+                        .HasColumnName("alloc_constitution")
+                        .HasColumnOrder(13)
+                        .HasComment("体质已分配");
+
+                    b.Property<int>("AllocEndurance")
+                        .HasColumnType("int")
+                        .HasColumnName("alloc_endurance")
+                        .HasColumnOrder(12)
+                        .HasComment("耐力已分配");
+
+                    b.Property<int>("AllocSpirit")
+                        .HasColumnType("int")
+                        .HasColumnName("alloc_spirit")
+                        .HasColumnOrder(14)
+                        .HasComment("灵性已分配");
+
+                    b.Property<int>("AllocStrength")
+                        .HasColumnType("int")
+                        .HasColumnName("alloc_strength")
+                        .HasColumnOrder(11)
+                        .HasComment("力量已分配");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AttackQuality")
+                        .HasColumnType("int")
+                        .HasColumnName("attack_quality")
+                        .HasColumnOrder(16)
+                        .HasComment("攻击资质（裸资）");
+
+                    b.Property<int>("BreedingCount")
+                        .HasColumnType("int")
+                        .HasColumnName("breeding_count")
+                        .HasColumnOrder(37)
+                        .HasComment("已繁殖次数");
+
+                    b.Property<string>("CaptureSource")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("capture_source")
+                        .HasColumnOrder(40)
+                        .HasComment("捕捉来源");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("captured_at")
+                        .HasColumnOrder(41)
+                        .HasComment("获得时间");
+
+                    b.Property<long>("ClaimDeadlineTick")
+                        .HasColumnType("bigint")
+                        .HasColumnName("claim_deadline_tick")
+                        .HasColumnOrder(39)
+                        .HasComment("领取期限 tick 0=无");
+
+                    b.Property<int>("ComprehensionLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("comprehension_level")
+                        .HasColumnOrder(22)
+                        .HasComment("悟性 0-10");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasColumnOrder(43)
+                        .HasComment("内容版本（乐观锁）");
+
+                    b.Property<long>("CurrentXp")
+                        .HasColumnType("bigint")
+                        .HasColumnName("current_xp")
+                        .HasColumnOrder(9)
+                        .HasComment("本级经验");
+
+                    b.Property<int>("DefenseQuality")
+                        .HasColumnType("int")
+                        .HasColumnName("defense_quality")
+                        .HasColumnOrder(17)
+                        .HasComment("防御资质（裸资）");
+
+                    b.Property<long>("DuplicateFingerprint")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duplicate_fingerprint")
+                        .HasColumnOrder(42)
+                        .HasComment("重复副本指纹");
+
+                    b.Property<string>("EquipmentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("equipment_json")
+                        .HasColumnOrder(30)
+                        .HasComment("穿戴清单 JSON");
+
+                    b.Property<int>("FusionLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("fusion_level")
+                        .HasColumnOrder(24)
+                        .HasComment("融合度 0-10");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Generation")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("generation")
+                        .HasColumnOrder(5)
+                        .HasComment("形态阶段 0-3");
+
+                    b.Property<int>("GrowthBps")
+                        .HasColumnType("int")
+                        .HasColumnName("growth_bps")
+                        .HasColumnOrder(21)
+                        .HasComment("成长率 万分比");
+
+                    b.Property<int>("Happiness")
+                        .HasColumnType("int")
+                        .HasColumnName("happiness")
+                        .HasColumnOrder(26)
+                        .HasComment("快乐（刻度见物种表 happiness_scale）");
+
+                    b.Property<int>("HatchProgressSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("hatch_progress_seconds")
+                        .HasColumnOrder(36)
+                        .HasComment("孵化进度秒");
+
+                    b.Property<byte?>("IntellectTierOverride")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("intellect_tier_override")
+                        .HasColumnOrder(35)
+                        .HasComment("智能档位个体覆盖 NULL=用物种");
+
+                    b.Property<int>("Intimacy")
+                        .HasColumnType("int")
+                        .HasColumnName("intimacy")
+                        .HasColumnOrder(28)
+                        .HasComment("亲密度");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("Level")
+                        .HasColumnType("int")
+                        .HasColumnName("level")
+                        .HasColumnOrder(8)
+                        .HasComment("等级");
+
+                    b.Property<int>("Lifespan")
+                        .HasColumnType("int")
+                        .HasColumnName("lifespan")
+                        .HasColumnOrder(27)
+                        .HasComment("寿命点数");
+
+                    b.Property<int>("Loyalty")
+                        .HasColumnType("int")
+                        .HasColumnName("loyalty")
+                        .HasColumnOrder(25)
+                        .HasComment("忠诚 0-100");
+
+                    b.Property<int>("ManaQuality")
+                        .HasColumnType("int")
+                        .HasColumnName("mana_quality")
+                        .HasColumnOrder(19)
+                        .HasComment("法力资质（裸资）");
+
+                    b.Property<string>("MutationColorKey")
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("mutation_color_key")
+                        .HasColumnOrder(32)
+                        .HasComment("永久变异色键");
+
+                    b.Property<int>("MutationTier")
+                        .HasColumnType("int")
+                        .HasColumnName("mutation_tier")
+                        .HasColumnOrder(31)
+                        .HasComment("永久变异档 0=无");
+
+                    b.Property<string>("Nickname")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("nickname")
+                        .HasColumnOrder(4)
+                        .HasComment("昵称（仅展示）");
+
+                    b.Property<byte>("Origin")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("origin")
+                        .HasColumnOrder(6)
+                        .HasComment("出身 0-5");
+
+                    b.Property<long>("OwnerCharacterId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("owner_character_id")
+                        .HasColumnOrder(3)
+                        .HasComment("主人角色 id（Game_HunduShijie_Character.Id；宠物归属角色，不跨角色共享）");
+
+                    b.Property<byte>("Personality")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("personality")
+                        .HasColumnOrder(34)
+                        .HasComment("性格 0-4");
+
+                    b.Property<int>("PotentialPoints")
+                        .HasColumnType("int")
+                        .HasColumnName("potential_points")
+                        .HasColumnOrder(10)
+                        .HasComment("未分配潜能点");
+
+                    b.Property<string>("Remark")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("remark")
+                        .HasColumnOrder(44)
+                        .HasComment("备注");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SkillSlotsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("skill_slots_json")
+                        .HasColumnOrder(29)
+                        .HasComment("技能槽 JSON");
+
+                    b.Property<int>("SpeciesId")
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(2)
+                        .HasComment("物种编号");
+
+                    b.Property<int>("SpeedQuality")
+                        .HasColumnType("int")
+                        .HasColumnName("speed_quality")
+                        .HasColumnOrder(20)
+                        .HasComment("速度资质（裸资）");
+
+                    b.Property<int>("SpiritLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("spirit_level")
+                        .HasColumnOrder(23)
+                        .HasComment("灵性 0-10");
+
+                    b.Property<long>("SpouseInstanceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("spouse_instance_id")
+                        .HasColumnOrder(38)
+                        .HasComment("配偶个体编号 0=无");
+
+                    b.Property<int>("StaminaQuality")
+                        .HasColumnType("int")
+                        .HasColumnName("stamina_quality")
+                        .HasColumnOrder(18)
+                        .HasComment("体力资质（裸资）");
+
+                    b.Property<byte>("State")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("state")
+                        .HasColumnOrder(7)
+                        .HasComment("个体状态 0-9");
+
+                    b.Property<string>("TimedMutationJson")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("timed_mutation_json")
+                        .HasColumnOrder(33)
+                        .HasComment("临时变异 JSON（空=无）");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetInstance", t =>
+                        {
+                            t.HasComment("宠物个体实例表（运行时权威；本期未接入 Grain）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetInstanceEventEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("event_id")
+                        .HasColumnOrder(1)
+                        .HasComment("事件 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("EventKind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("event_kind")
+                        .HasColumnOrder(3)
+                        .HasComment("事件类型 0-16");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("occurred_at")
+                        .HasColumnOrder(4)
+                        .HasComment("发生时间");
+
+                    b.Property<Guid?>("OperatorUserId")
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("operator_user_id")
+                        .HasColumnOrder(7)
+                        .HasComment("操作者（GM 操作时与主人不同）");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("payload_json")
+                        .HasColumnOrder(5)
+                        .HasComment("结果明细 JSON");
+
+                    b.Property<long>("PetInstanceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("pet_instance_id")
+                        .HasColumnOrder(2)
+                        .HasComment("个体编号");
+
+                    b.Property<long>("Seed")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seed")
+                        .HasColumnOrder(6)
+                        .HasComment("确定性种子");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetInstanceEvent", t =>
+                        {
+                            t.HasComment("宠物个体事件流水表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetMergeRuleEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(1)
+                        .HasComment("物种编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BreedClaimWindowSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("breed_claim_window_seconds")
+                        .HasColumnOrder(16)
+                        .HasComment("繁殖领取时限秒");
+
+                    b.Property<int>("BreedCost")
+                        .HasColumnType("int")
+                        .HasColumnName("breed_cost")
+                        .HasColumnOrder(17)
+                        .HasComment("繁殖货币门槛");
+
+                    b.Property<bool>("BreedEnabled")
+                        .HasColumnType("bit")
+                        .HasColumnName("breed_enabled")
+                        .HasColumnOrder(3)
+                        .HasComment("是否可繁殖");
+
+                    b.Property<int>("BreedMaxLevelGap")
+                        .HasColumnType("int")
+                        .HasColumnName("breed_max_level_gap")
+                        .HasColumnOrder(12)
+                        .HasComment("繁殖等级差上限");
+
+                    b.Property<int>("BreedOffspringCount")
+                        .HasColumnType("int")
+                        .HasColumnName("breed_offspring_count")
+                        .HasColumnOrder(15)
+                        .HasComment("繁殖产仔数");
+
+                    b.Property<int>("BreedRequiredHappiness")
+                        .HasColumnType("int")
+                        .HasColumnName("breed_required_happiness")
+                        .HasColumnOrder(13)
+                        .HasComment("繁殖要求快乐");
+
+                    b.Property<int>("BreedRequiredLifespan")
+                        .HasColumnType("int")
+                        .HasColumnName("breed_required_lifespan")
+                        .HasColumnOrder(14)
+                        .HasComment("繁殖要求寿命");
+
+                    b.Property<bool>("FuseConsumesParents")
+                        .HasColumnType("bit")
+                        .HasColumnName("fuse_consumes_parents")
+                        .HasColumnOrder(11)
+                        .HasComment("炼妖失败是否仍消耗材料");
+
+                    b.Property<bool>("FuseEnabled")
+                        .HasColumnType("bit")
+                        .HasColumnName("fuse_enabled")
+                        .HasColumnOrder(2)
+                        .HasComment("是否可炼妖");
+
+                    b.Property<int>("FuseGrowthMaxBps")
+                        .HasColumnType("int")
+                        .HasColumnName("fuse_growth_max_bps")
+                        .HasColumnOrder(9)
+                        .HasComment("成长继承带上界 bps");
+
+                    b.Property<int>("FuseGrowthMinBps")
+                        .HasColumnType("int")
+                        .HasColumnName("fuse_growth_min_bps")
+                        .HasColumnOrder(8)
+                        .HasComment("成长继承带下界 bps");
+
+                    b.Property<int>("FuseMaxInheritedSkills")
+                        .HasColumnType("int")
+                        .HasColumnName("fuse_max_inherited_skills")
+                        .HasColumnOrder(10)
+                        .HasComment("继承技能上限");
+
+                    b.Property<int>("FuseMinLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("fuse_min_level")
+                        .HasColumnOrder(4)
+                        .HasComment("炼妖最低等级");
+
+                    b.Property<int>("FuseQualityMaxBps")
+                        .HasColumnType("int")
+                        .HasColumnName("fuse_quality_max_bps")
+                        .HasColumnOrder(7)
+                        .HasComment("资质继承带上界 bps");
+
+                    b.Property<int>("FuseQualityMinBps")
+                        .HasColumnType("int")
+                        .HasColumnName("fuse_quality_min_bps")
+                        .HasColumnOrder(6)
+                        .HasComment("资质继承带下界 bps");
+
+                    b.Property<int>("FuseSuccessBps")
+                        .HasColumnType("int")
+                        .HasColumnName("fuse_success_bps")
+                        .HasColumnOrder(5)
+                        .HasComment("炼妖基准成功率 bps");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetMergeRule", t =>
+                        {
+                            t.HasComment("宠物合成/繁殖规则表（与物种 1:1）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetMutationRuleEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ColorOverride")
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("color_override")
+                        .HasColumnOrder(6)
+                        .HasComment("覆盖色键");
+
+                    b.Property<int>("DurationTicks")
+                        .HasColumnType("int")
+                        .HasColumnName("duration_ticks")
+                        .HasColumnOrder(4)
+                        .HasComment("持续 tick");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit")
+                        .HasColumnName("enabled")
+                        .HasColumnOrder(8)
+                        .HasComment("是否启用");
+
+                    b.Property<int>("ExtraSkillSlots")
+                        .HasColumnType("int")
+                        .HasColumnName("extra_skill_slots")
+                        .HasColumnOrder(7)
+                        .HasComment("临时追加技能格");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<string>("MutationKey")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("mutation_key")
+                        .HasColumnOrder(3)
+                        .HasComment("临时变异键");
+
+                    b.Property<int>("QualityCapBps")
+                        .HasColumnType("int")
+                        .HasColumnName("quality_cap_bps")
+                        .HasColumnOrder(5)
+                        .HasComment("资质上限放大 bps");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SpeciesId")
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(2)
+                        .HasComment("所属物种（0=全物种通用）");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetMutationRule", t =>
+                        {
+                            t.HasComment("宠物临时变异模板表");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetSkillPoolEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("entry_id")
+                        .HasColumnOrder(1)
+                        .HasComment("条目 id（自增）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Advanced")
+                        .HasColumnType("bit")
+                        .HasColumnName("advanced")
+                        .HasColumnOrder(8)
+                        .HasComment("是否高级版");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Conflicts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(256)")
+                        .HasColumnName("conflicts")
+                        .HasColumnOrder(7)
+                        .HasComment("互斥技能 CSV");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("InnateSlot")
+                        .HasColumnType("int")
+                        .HasColumnName("innate_slot")
+                        .HasColumnOrder(5)
+                        .HasComment("天生技槽位（非天生为 -1）");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("kind")
+                        .HasColumnOrder(4)
+                        .HasComment("0可学 1天生 2领悟候选");
+
+                    b.Property<int>("MinLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("min_level")
+                        .HasColumnOrder(6)
+                        .HasComment("最低学习等级");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int")
+                        .HasColumnName("seq")
+                        .HasColumnOrder(9)
+                        .HasComment("条目顺序");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SkillId")
+                        .HasColumnType("int")
+                        .HasColumnName("skill_id")
+                        .HasColumnOrder(3)
+                        .HasComment("技能编号");
+
+                    b.Property<int>("SpeciesId")
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(2)
+                        .HasComment("所属物种");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetSkillPool", t =>
+                        {
+                            t.HasComment("宠物技能池表（物种 × 技能）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetSkillRuleEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(1)
+                        .HasComment("物种编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AbsoluteMaxSlots")
+                        .HasColumnType("int")
+                        .HasColumnName("absolute_max_slots")
+                        .HasColumnOrder(3)
+                        .HasComment("技能格绝对上限");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BaseSlots")
+                        .HasColumnType("int")
+                        .HasColumnName("base_slots")
+                        .HasColumnOrder(2)
+                        .HasComment("基础技能格数");
+
+                    b.Property<int>("ComprehensionUnlockA")
+                        .HasColumnType("int")
+                        .HasColumnName("comprehension_unlock_a")
+                        .HasColumnOrder(5)
+                        .HasComment("悟性开格甲");
+
+                    b.Property<int>("ComprehensionUnlockB")
+                        .HasColumnType("int")
+                        .HasColumnName("comprehension_unlock_b")
+                        .HasColumnOrder(6)
+                        .HasComment("悟性开格乙");
+
+                    b.Property<int>("EquippedMax")
+                        .HasColumnType("int")
+                        .HasColumnName("equipped_max")
+                        .HasColumnOrder(13)
+                        .HasComment("同时装配上限");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("InnerCoreSlots")
+                        .HasColumnType("int")
+                        .HasColumnName("inner_core_slots")
+                        .HasColumnOrder(14)
+                        .HasComment("内丹格数");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("LearnedPoolMax")
+                        .HasColumnType("int")
+                        .HasColumnName("learned_pool_max")
+                        .HasColumnOrder(12)
+                        .HasComment("技能池上限");
+
+                    b.Property<int>("MaxLockableSlots")
+                        .HasColumnType("int")
+                        .HasColumnName("max_lockable_slots")
+                        .HasColumnOrder(11)
+                        .HasComment("可锁定格数");
+
+                    b.Property<int>("OverwriteChanceBps")
+                        .HasColumnType("int")
+                        .HasColumnName("overwrite_chance_bps")
+                        .HasColumnOrder(10)
+                        .HasComment("打书顶替概率 bps");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SlotGrowChanceBps")
+                        .HasColumnType("int")
+                        .HasColumnName("slot_grow_chance_bps")
+                        .HasColumnOrder(9)
+                        .HasComment("顶书开格概率 bps");
+
+                    b.Property<int>("SlotGrowMaxExisting")
+                        .HasColumnType("int")
+                        .HasColumnName("slot_grow_max_existing")
+                        .HasColumnOrder(8)
+                        .HasComment("顶书开格已有技能门");
+
+                    b.Property<int>("SlotGrowMaxLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("slot_grow_max_level")
+                        .HasColumnOrder(7)
+                        .HasComment("顶书开格等级门");
+
+                    b.Property<string>("SlotsByGrade")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("slots_by_grade")
+                        .HasColumnOrder(4)
+                        .HasComment("按品级格数 CSV（空=不分）");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetSkillRule", t =>
+                        {
+                            t.HasComment("宠物技能槽位规则表（与物种 1:1）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetStatBandEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(1)
+                        .HasComment("物种编号");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AttackMax")
+                        .HasColumnType("int")
+                        .HasColumnName("attack_max")
+                        .HasColumnOrder(3)
+                        .HasComment("攻击资质上界");
+
+                    b.Property<int>("AttackMin")
+                        .HasColumnType("int")
+                        .HasColumnName("attack_min")
+                        .HasColumnOrder(2)
+                        .HasComment("攻击资质下界");
+
+                    b.Property<int>("ComprehensionMax")
+                        .HasColumnType("int")
+                        .HasColumnName("comprehension_max")
+                        .HasColumnOrder(14)
+                        .HasComment("悟性上限");
+
+                    b.Property<int>("DefenseMax")
+                        .HasColumnType("int")
+                        .HasColumnName("defense_max")
+                        .HasColumnOrder(5)
+                        .HasComment("防御资质上界");
+
+                    b.Property<int>("DefenseMin")
+                        .HasColumnType("int")
+                        .HasColumnName("defense_min")
+                        .HasColumnOrder(4)
+                        .HasComment("防御资质下界");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GrowthMaxBps")
+                        .HasColumnType("int")
+                        .HasColumnName("growth_max_bps")
+                        .HasColumnOrder(13)
+                        .HasComment("成长上界 万分比");
+
+                    b.Property<int>("GrowthMinBps")
+                        .HasColumnType("int")
+                        .HasColumnName("growth_min_bps")
+                        .HasColumnOrder(12)
+                        .HasComment("成长下界 万分比");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("ManaMax")
+                        .HasColumnType("int")
+                        .HasColumnName("mana_max")
+                        .HasColumnOrder(9)
+                        .HasComment("法力资质上界");
+
+                    b.Property<int>("ManaMin")
+                        .HasColumnType("int")
+                        .HasColumnName("mana_min")
+                        .HasColumnOrder(8)
+                        .HasComment("法力资质下界");
+
+                    b.Property<int>("MutationTierMax")
+                        .HasColumnType("int")
+                        .HasColumnName("mutation_tier_max")
+                        .HasColumnOrder(17)
+                        .HasComment("变异最高档");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SpeedMax")
+                        .HasColumnType("int")
+                        .HasColumnName("speed_max")
+                        .HasColumnOrder(11)
+                        .HasComment("速度资质上界");
+
+                    b.Property<int>("SpeedMin")
+                        .HasColumnType("int")
+                        .HasColumnName("speed_min")
+                        .HasColumnOrder(10)
+                        .HasComment("速度资质下界");
+
+                    b.Property<int>("SpiritMax")
+                        .HasColumnType("int")
+                        .HasColumnName("spirit_max")
+                        .HasColumnOrder(15)
+                        .HasComment("灵性上限");
+
+                    b.Property<int>("StaminaMax")
+                        .HasColumnType("int")
+                        .HasColumnName("stamina_max")
+                        .HasColumnOrder(7)
+                        .HasComment("体力资质上界");
+
+                    b.Property<int>("StaminaMin")
+                        .HasColumnType("int")
+                        .HasColumnName("stamina_min")
+                        .HasColumnOrder(6)
+                        .HasComment("体力资质下界");
+
+                    b.Property<bool>("SuperSpirit")
+                        .HasColumnType("bit")
+                        .HasColumnName("super_spirit")
+                        .HasColumnOrder(16)
+                        .HasComment("是否超灵档");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetStatBand", t =>
+                        {
+                            t.HasComment("宠物资质区间表（与物种 1:1）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.PetTemplateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("species_id")
+                        .HasColumnOrder(1)
+                        .HasComment("宠物编号（号段即身份）");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AllowedGrowthTiers")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("allowed_growth_tiers")
+                        .HasColumnOrder(12)
+                        .HasComment("允许成长档 CSV");
+
+                    b.Property<string>("AllowedOrigins")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("allowed_origins")
+                        .HasColumnOrder(11)
+                        .HasComment("允许出身 CSV");
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BaseColorKey")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("base_color_key")
+                        .HasColumnOrder(8)
+                        .HasComment("基色键");
+
+                    b.Property<int>("CaptureBaseBps")
+                        .HasColumnType("int")
+                        .HasColumnName("capture_base_bps")
+                        .HasColumnOrder(20)
+                        .HasComment("捕捉基准概率 bps");
+
+                    b.Property<int>("CaptureGuidanceSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("capture_guidance_seconds")
+                        .HasColumnOrder(21)
+                        .HasComment("驯服引导秒");
+
+                    b.Property<byte>("CaptureMode")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("capture_mode")
+                        .HasColumnOrder(19)
+                        .HasComment("捕捉方式 0瞬捕1残血2驯服3对战4不可捕");
+
+                    b.Property<int>("CarryLevelMax")
+                        .HasColumnType("int")
+                        .HasColumnName("carry_level_max")
+                        .HasColumnOrder(10)
+                        .HasComment("可携带等级上界");
+
+                    b.Property<int>("CarryLevelMin")
+                        .HasColumnType("int")
+                        .HasColumnName("carry_level_min")
+                        .HasColumnOrder(9)
+                        .HasComment("可携带等级下界");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasColumnOrder(24)
+                        .HasComment("内容版本");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("HappinessScale")
+                        .HasColumnType("int")
+                        .HasColumnName("happiness_scale")
+                        .HasColumnOrder(18)
+                        .HasComment("快乐刻度 1000或100");
+
+                    b.Property<int>("HatchLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("hatch_level")
+                        .HasColumnOrder(14)
+                        .HasComment("出壳等级");
+
+                    b.Property<int>("HatchSeconds")
+                        .HasColumnType("int")
+                        .HasColumnName("hatch_seconds")
+                        .HasColumnOrder(13)
+                        .HasComment("孵化秒数 0=捕捉即得");
+
+                    b.Property<bool>("ImmortalLifespan")
+                        .HasColumnType("bit")
+                        .HasColumnName("immortal_lifespan")
+                        .HasColumnOrder(17)
+                        .HasComment("寿命无限（神兽）");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<string>("ModelKey")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("model_key")
+                        .HasColumnOrder(3)
+                        .HasComment("客户端模型键");
+
+                    b.Property<decimal>("ModelScale")
+                        .HasColumnType("decimal(4,2)")
+                        .HasColumnName("model_scale")
+                        .HasColumnOrder(6)
+                        .HasComment("体型缩放");
+
+                    b.Property<int>("MutationChanceBps")
+                        .HasColumnType("int")
+                        .HasColumnName("mutation_chance_bps")
+                        .HasColumnOrder(22)
+                        .HasComment("变异概率 bps");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("name")
+                        .HasColumnOrder(2)
+                        .HasComment("显示名");
+
+                    b.Property<int>("OwnerLevelSlack")
+                        .HasColumnType("int")
+                        .HasColumnName("owner_level_slack")
+                        .HasColumnOrder(15)
+                        .HasComment("允许超出主人的级数");
+
+                    b.Property<int>("PotentialPerLevel")
+                        .HasColumnType("int")
+                        .HasColumnName("potential_per_level")
+                        .HasColumnOrder(16)
+                        .HasComment("每级潜能点");
+
+                    b.Property<string>("PrefabGuid")
+                        .HasColumnType("nvarchar(64)")
+                        .HasColumnName("prefab_guid")
+                        .HasColumnOrder(5)
+                        .HasComment("预制体资产 Guid（可空）");
+
+                    b.Property<string>("PrefabPath")
+                        .HasColumnType("nvarchar(256)")
+                        .HasColumnName("prefab_path")
+                        .HasColumnOrder(4)
+                        .HasComment("预制体内容路径（客户端按路径解析 GUID）");
+
+                    b.Property<byte>("PublishState")
+                        .HasColumnType("tinyint")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(23)
+                        .HasComment("发布状态 0草稿 1已发布 2已停用");
+
+                    b.Property<string>("Remark")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("remark")
+                        .HasColumnOrder(25)
+                        .HasComment("策划备注");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StandState")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(32)")
+                        .HasColumnName("stand_state")
+                        .HasColumnOrder(7)
+                        .HasComment("待机状态名");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_PetTemplate", t =>
+                        {
+                            t.HasComment("宠物物种模板表（宠物编辑器主表）");
+                        });
+                });
+
+            modelBuilder.Entity("Horizon.Model.GameModel.QuestTemplateEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("quest_id")
+                        .HasColumnOrder(1)
+                        .HasComment("任务模板ID");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AreaId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ContentVersion")
+                        .HasColumnType("int")
+                        .HasColumnName("content_version")
+                        .HasColumnOrder(18)
+                        .HasComment("内容版本号 每次入库自增");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("description")
+                        .HasColumnOrder(3)
+                        .HasComment("任务描述");
+
+                    b.Property<int>("GameId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("GameUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GiverKind")
+                        .HasColumnType("int")
+                        .HasColumnName("giver_kind")
+                        .HasColumnOrder(10)
+                        .HasComment("发布者类别 1NPC 2怪物 3物品 4物件 5区域");
+
+                    b.Property<int>("GiverSpawnPointId")
+                        .HasColumnType("int")
+                        .HasColumnName("giver_spawn_point_id")
+                        .HasColumnOrder(13)
+                        .HasComment("发布者限定生成点 0=不限");
+
+                    b.Property<int>("GiverTemplateId")
+                        .HasColumnType("int")
+                        .HasColumnName("giver_template_id")
+                        .HasColumnOrder(11)
+                        .HasComment("发布者模板ID 0=未配置");
+
+                    b.Property<int>("GiverZoneId")
+                        .HasColumnType("int")
+                        .HasColumnName("giver_zone_id")
+                        .HasColumnOrder(12)
+                        .HasComment("发布者限定区域 0=不限");
+
+                    b.Property<bool>("IsValid")
+                        .HasColumnType("bit")
+                        .HasColumnOrder(59);
+
+                    b.Property<int>("LevelRequire")
+                        .HasColumnType("int")
+                        .HasColumnName("level_require")
+                        .HasColumnOrder(5)
+                        .HasComment("接取所需等级");
+
+                    b.Property<string>("Objectives")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("objectives")
+                        .HasColumnOrder(8)
+                        .HasComment("完成目标 JSON");
+
+                    b.Property<string>("PrerequisiteQuests")
+                        .IsRequired()
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("prerequisite_quests")
+                        .HasColumnOrder(16)
+                        .HasComment("前置任务ID 逗号分隔");
+
+                    b.Property<int>("PublishState")
+                        .HasColumnType("int")
+                        .HasColumnName("publish_state")
+                        .HasColumnOrder(17)
+                        .HasComment("发布状态 0下线 1已发布（实时开关，不影响已接实例）");
+
+                    b.Property<string>("QuestName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("quest_name")
+                        .HasColumnOrder(2)
+                        .HasComment("任务名称");
+
+                    b.Property<int>("QuestType")
+                        .HasColumnType("int")
+                        .HasColumnName("quest_type")
+                        .HasColumnOrder(4)
+                        .HasComment("任务类型 0主线 1支线 2日常 3周常");
+
+                    b.Property<int>("RepeatLimit")
+                        .HasColumnType("int")
+                        .HasColumnName("repeat_limit")
+                        .HasColumnOrder(9)
+                        .HasComment("可重复完成次数 0=一次性");
+
+                    b.Property<string>("Rewards")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("rewards")
+                        .HasColumnOrder(7)
+                        .HasComment("奖励 JSON：{\"item:810101\":1,\"favor:1\":20,\"exp\":100}");
+
+                    b.Property<int>("ServerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TurnInKind")
+                        .HasColumnType("int")
+                        .HasColumnName("turn_in_kind")
+                        .HasColumnOrder(14)
+                        .HasComment("交付者类别 0=沿用发布者");
+
+                    b.Property<int>("TurnInTemplateId")
+                        .HasColumnType("int")
+                        .HasColumnName("turn_in_template_id")
+                        .HasColumnOrder(15)
+                        .HasComment("交付者模板ID 0=沿用发布者");
+
+                    b.Property<int>("WuxingDomain")
+                        .HasColumnType("int")
+                        .HasColumnName("wuxing_domain")
+                        .HasColumnOrder(6)
+                        .HasComment("五行域 1金2木3水4火5土 0=通用");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Game_HunduShijie_QuestTemplate", t =>
+                        {
+                            t.HasComment("任务模板表");
+                        });
                 });
 
             modelBuilder.Entity("Horizon.Model.GameModel.ServerEntity", b =>
@@ -3371,6 +8344,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(31)
                         .HasComment("创建时间");
 
+                    b.Property<double>("DamageMultiplier")
+                        .HasColumnType("float")
+                        .HasColumnName("damage_multiplier")
+                        .HasColumnOrder(39)
+                        .HasComment("技能伤害倍率（权威结算乘算项）");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("nvarchar(500)")
@@ -3402,6 +8381,12 @@ namespace Horizon.Entities.Migrations.Games
 
                     b.Property<Guid>("GameUserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("GradeStage")
+                        .HasColumnType("int")
+                        .HasColumnName("grade_stage")
+                        .HasColumnOrder(37)
+                        .HasComment("阶内境界序号 1初 2中 3极");
 
                     b.Property<string>("IconPath")
                         .IsRequired()
@@ -3477,8 +8462,21 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(6)
                         .HasComment("所属门派ID（0表示通用）");
 
+                    b.Property<string>("SeriesId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(50)")
+                        .HasColumnName("series_id")
+                        .HasColumnOrder(38)
+                        .HasComment("技系标识：五行_阶，同阶三式同属一个技系");
+
                     b.Property<int>("ServerId")
                         .HasColumnType("int");
+
+                    b.Property<int>("SkillAttack")
+                        .HasColumnType("int")
+                        .HasColumnName("skill_attack")
+                        .HasColumnOrder(34)
+                        .HasComment("技能附加的该行五行攻击力（求和侧）");
 
                     b.Property<string>("SkillEffects")
                         .IsRequired()
@@ -3487,12 +8485,24 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(22)
                         .HasComment("技能效果（JSON格式）");
 
+                    b.Property<int>("SkillGrade")
+                        .HasColumnType("int")
+                        .HasColumnName("skill_grade")
+                        .HasColumnOrder(36)
+                        .HasComment("技能阶位 1白 2黄 3玄 4地 5天 6道 7混沌");
+
                     b.Property<string>("SkillName")
                         .IsRequired()
                         .HasColumnType("nvarchar(50)")
                         .HasColumnName("skill_name")
                         .HasColumnOrder(2)
                         .HasComment("技能名称");
+
+                    b.Property<int>("SkillPenetration")
+                        .HasColumnType("int")
+                        .HasColumnName("skill_penetration")
+                        .HasColumnOrder(35)
+                        .HasComment("技能附加的该行五行破防（取高侧）");
 
                     b.Property<int>("SkillSchool")
                         .HasColumnType("int")
@@ -3523,6 +8533,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnName("update_time")
                         .HasColumnOrder(32)
                         .HasComment("更新时间");
+
+                    b.Property<int>("WuxingElement")
+                        .HasColumnType("int")
+                        .HasColumnName("wuxing_element")
+                        .HasColumnOrder(33)
+                        .HasComment("技能五行（0=无属性，1金2木3水4火5土）");
 
                     b.HasKey("Id");
 
@@ -3880,135 +8896,6 @@ namespace Horizon.Entities.Migrations.Games
                             t.HasComment("游戏分区信息表");
                         });
                 });
-            modelBuilder.Entity("Horizon.Model.GameModel.EconomyLedgerEntity", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id")
-                        .HasColumnOrder(1);
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<int>("AreaId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("BalanceAfter")
-                        .HasColumnType("bigint")
-                        .HasColumnName("balance_after");
-
-                    b.Property<decimal>("CharacterId")
-                        .HasColumnType("decimal(20,0)")
-                        .HasColumnName("character_id");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("created_at");
-
-                    b.Property<int>("CurrencyType")
-                        .HasColumnType("int")
-                        .HasColumnName("currency_type");
-
-                    b.Property<long>("Delta")
-                        .HasColumnType("bigint")
-                        .HasColumnName("delta");
-
-                    b.Property<int>("GameId")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("GameUserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<bool>("IsValid")
-                        .HasColumnType("bit")
-                        .HasColumnName("IsValid");
-
-                    b.Property<string>("Reason")
-                        .IsRequired()
-                        .HasMaxLength(96)
-                        .HasColumnType("nvarchar(96)")
-                        .HasColumnName("reason");
-
-                    b.Property<int>("ServerId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CharacterId", "CreatedAt");
-
-                    b.HasIndex("CurrencyType", "CreatedAt");
-
-                    b.ToTable("Game_HunduShijie_EconomyLedger", t =>
-                        {
-                            t.HasComment("经济逐笔流水表");
-                        });
-                });
-
-            modelBuilder.Entity("Horizon.Model.GameModel.EconomySnapshotEntity", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id")
-                        .HasColumnOrder(1);
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<int>("Accounts")
-                        .HasColumnType("int")
-                        .HasColumnName("accounts");
-
-                    b.Property<int>("AreaId")
-                        .HasColumnType("int");
-
-                    b.Property<int>("CurrencyType")
-                        .HasColumnType("int")
-                        .HasColumnName("currency_type");
-
-                    b.Property<long>("Earned")
-                        .HasColumnType("bigint")
-                        .HasColumnName("earned");
-
-                    b.Property<int>("GameId")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("GameUserId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<bool>("IsValid")
-                        .HasColumnType("bit")
-                        .HasColumnName("IsValid");
-
-                    b.Property<int>("RowsOffBook")
-                        .HasColumnType("int")
-                        .HasColumnName("rows_off_book");
-
-                    b.Property<int>("ServerId")
-                        .HasColumnType("int");
-
-                    b.Property<long>("Spent")
-                        .HasColumnType("bigint")
-                        .HasColumnName("spent");
-
-                    b.Property<long>("Supply")
-                        .HasColumnType("bigint")
-                        .HasColumnName("supply");
-
-                    b.Property<DateTime>("TakenAt")
-                        .HasColumnType("datetime2")
-                        .HasColumnName("taken_at");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CurrencyType", "TakenAt");
-
-                    b.ToTable("Game_HunduShijie_EconomySnapshot", t =>
-                        {
-                            t.HasComment("经济周期快照表");
-                        });
-                });
-
-
 #pragma warning restore 612, 618
         }
     }

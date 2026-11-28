@@ -79,8 +79,10 @@ public class ShopHandlerExecutionTests
     }
 
     /// <summary>内容已由调用方装配（<see cref="Create"/> 或随包文件）时，只搭四个权威的假实现。</summary>
-    private static Harness Build(ulong entityId, int templateId, bool addItemSucceeds = true, bool consumeSucceeds = true)
+    private static Harness Build(ulong entityId, int templateId, bool addItemSucceeds = true, bool consumeSucceeds = true,
+        (float X, float Y, float Z)? characterPosition = null)
     {
+        var position = characterPosition ?? (0f, 0f, 0f);
         var registry = new DsEntityRegistry();
         registry.Apply(new DsEntityDescriptorBatch
         {
@@ -128,7 +130,7 @@ public class ShopHandlerExecutionTests
                  .ReturnsAsync(consumeSucceeds);
 
         var character = new Mock<ICharacterGrain>();
-        character.Setup(c => c.GetLastPositionAsync()).ReturnsAsync((0f, 0f, 0f, 0f));
+        character.Setup(c => c.GetLastPositionAsync()).ReturnsAsync((position.X, position.Y, position.Z, 0f));
 
         var cluster = new Mock<IClusterClient>();
         cluster.Setup(c => c.GetGrain<ICharacterGrain>(It.IsAny<long>(), It.IsAny<string>())).Returns(character.Object);
@@ -257,6 +259,31 @@ public class ShopHandlerExecutionTests
             h.Wallet.Verify(w => w.AddAsync(WalletCurrency.Gold, SellPrice * 2, $"npc_sell:{VendorNpcId}:{ItemId}"), Times.Once);
             // 卖出不改货架
             h.Stock.Verify(s => s.TakeAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+        }
+        finally
+        {
+            NpcContent.ResetToHardcoded();
+        }
+    }
+
+    [Fact]
+    public async Task 超出交互半径_开窗被拒且不碰钱货包()
+    {
+        var h = Build(EntityId, VendorNpcId, characterPosition: (900f, 0f, 0f));
+        try
+        {
+            var (_, packet) = await h.Handler.RouteHandlerAsync(Packet(new ShopOpenRequestMessage
+            {
+                CharacterId = CharacterId, EntityId = EntityId,
+            }));
+
+            var result = Assert.IsType<ShopOpenResultMessage>(packet.Body);
+            Assert.False(result.Ok);
+            Assert.Equal("too_far", result.Reason);
+            Assert.Empty(result.Items);
+            h.Wallet.Verify(w => w.GetBalanceAsync(It.IsAny<int>()), Times.Never);
+            h.Stock.Verify(s => s.GetStockAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+            h.Inventory.Verify(i => i.AddItemAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
         }
         finally
         {

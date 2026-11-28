@@ -81,6 +81,15 @@ namespace HundunWorld.Game
         /// <summary>[Phase C7] 远程角色数量硬上限（个），超限暂停最远角色插值推进，默认 20，由 ECSUpdateDriver 注入。</summary>
         public int MaxRemoteEntityCount { get; set; } = 20;
 
+        /// <summary>
+        /// 米 → Flax 世界单位（厘米）。分级阈值（Near/Mid）是**米**，而 <c>InterpolatedTransformComponent</c>
+        /// 与本地玩家位置都是厘米：比较前必须先换算，否则 30「米」被当成 30 厘米，
+        /// 所有实体都被判成远档；一旦实体数达到 <see cref="MaxRemoteEntityCount"/>，
+        /// 「远档 + 超上限」会把每个实体每帧整个跳过——表现就是远程角色不动、
+        /// 属性组件（昵称/等级/血量）从未被同步，目标框与头顶名牌都读不到血。
+        /// </summary>
+        private const float CmPerMeter = 100f;
+
         /// <summary>[超大规模] 超规模实体数上限（个），默认 5000；同屏实体数超过该值进入 OverLimit 档位最远优先降级。</summary>
         public int UltraScaleEntityCap { get; set; } = 5000;
 
@@ -104,6 +113,23 @@ namespace HundunWorld.Game
 
         /// <summary>EntityId → 上次同步位置（用于检测是否需要更新）。</summary>
         private readonly Dictionary<ulong, Vector3> _entityIdToLastPosition = new();
+
+        /// <summary>
+        /// EntityId → "服务端高度基准 − 客户端地面"的偏差（cm）。见 <see cref="ResolveGroundOffset"/>。
+        /// </summary>
+        private readonly Dictionary<ulong, float> _entityIdToGroundOffset = new();
+
+        /// <summary>EntityId → 上次地面采样时间（游戏时间，秒）。</summary>
+        private readonly Dictionary<ulong, float> _entityIdToGroundProbeTime = new();
+
+        /// <summary>EntityId → 上次地面采样位置（Flax XZ，cm）。</summary>
+        private readonly Dictionary<ulong, Vector2> _entityIdToGroundProbeXZ = new();
+
+        /// <summary>远端实体地面基准的重采样间隔（秒）。</summary>
+        private const float GroundOffsetRefreshSeconds = 3f;
+
+        /// <summary>重采样所需的水平位移阈值（cm）：站桩实体不重复打射线。</summary>
+        private const float GroundOffsetMoveRefreshCm = 300f;
 
         /// <summary>Arch World 引用。</summary>
         private World _archWorld;
@@ -164,6 +190,16 @@ namespace HundunWorld.Game
 
         public override void OnUpdate()
         {
+            // 暂停态（断线退出/切换场景中）直接返回：
+            // 继续执行会在玩法场景已卸载时由 ReconcileMissingActors 把远程实体补建成
+            // 常驻 RootScene 的幽灵 Actor（日志中的"未找到玩法场景，实体滞留 RootScene"），
+            // 每个幽灵都是一整套角色 Prefab（蒙皮模型+动画图+材质），长时间运行后把显存与
+            // 场景图撑爆，最终在渲染/资源释放阶段以 EXCEPTION_ACCESS_VIOLATION 崩溃。
+            if (IsPaused)
+            {
+                return;
+            }
+
             // 确保 Arch World 已获取
             if (_archWorld == null)
             {
@@ -259,6 +295,10 @@ namespace HundunWorld.Game
         private void CreateActorsForExistingEntities()
         {
             if (_archWorld == null) return;
+
+            // 只在玩法场景里补建 Actor：登录/选角/创角场景没有 World.scene，
+            // 此时补建出来的 Actor 只能落在常驻 RootScene，切场景不会卸载，会跨会话堆积成幽灵。
+            if (HundunWorldGame.FindGameWorldScene() == null) return;
 
             int created = 0;
             var query = new QueryDescription()
@@ -432,6 +472,9 @@ namespace HundunWorld.Game
                 // 清理所有相关字典，避免引用残留
                 _entityIdToActor.Remove(args.EntityId);
                 _entityIdToLastPosition.Remove(args.EntityId);
+                _entityIdToGroundOffset.Remove(args.EntityId);
+                _entityIdToGroundProbeTime.Remove(args.EntityId);
+                _entityIdToGroundProbeXZ.Remove(args.EntityId);
                 _entityIdToLastYaw.Remove(args.EntityId);
                 _entityIdToAnimatedModel.Remove(args.EntityId);
                 _entityIdToIsWalkingParam.Remove(args.EntityId);
@@ -459,6 +502,9 @@ namespace HundunWorld.Game
             }
             _entityIdToActor.Clear();
             _entityIdToLastPosition.Clear();
+            _entityIdToGroundOffset.Clear();
+            _entityIdToGroundProbeTime.Clear();
+            _entityIdToGroundProbeXZ.Clear();
             _entityIdToLastYaw.Clear();
             _entityIdToAnimatedModel.Clear();
             _entityIdToIsWalkingParam.Clear();
@@ -472,6 +518,74 @@ namespace HundunWorld.Game
                 Debug.Log($"[FlaxActorSyncSystem] 已清理所有远程角色 Actor: {count} 个");
             }
         }
+
+        /// <summary>
+        /// 远端实体的"服务端高度基准 − 客户端地面"偏差（cm）。
+        /// <para>
+        /// 服务端内容/导航里的 NPC、怪物高度与客户端当前地形并不在同一基准（实测相差 ≈1323cm，
+        /// 表现为 NPC 与怪物悬在地面上方十几米）。本地玩家由 <c>HundunWorldGame.SampleGroundHeightEcs</c>
+        /// 贴地，远端实体没有这条通路，于是直接拿服务端 Y 渲染。这里在实体脚下采样客户端地面，
+        /// 把**恒定基准差**扣掉：服务端 Y 的细微变化（上下坡）仍原样保留，只是整体落到客户端地面上。
+        /// </para>
+        /// <para>
+        /// 只在落地状态重采样（<paramref name="grounded"/>）：空中重采样会把跳跃高度当成基准差，
+        /// 落地后整个人被按进地里。采样失败（地形还没加载）时沿用上一次的值，没有就返回 0
+        /// （= 完全按服务端 Y 渲染，行为与修复前一致）。
+        /// </para>
+        /// </summary>
+        private float ResolveGroundOffset(ulong entityId, float flaxX, float flaxZ, float serverY, bool grounded)
+        {
+            var game = HundunWorldGame.Instance;
+            if (game == null) return 0f;
+
+            bool haveOffset = _entityIdToGroundOffset.TryGetValue(entityId, out var offset);
+            bool needProbe = !haveOffset;
+
+            if (!needProbe && grounded)
+            {
+                var now = Time.GameTime;
+                bool intervalElapsed = !_entityIdToGroundProbeTime.TryGetValue(entityId, out var lastProbe)
+                                       || now - lastProbe >= GroundOffsetRefreshSeconds;
+                if (intervalElapsed)
+                {
+                    // 位置几乎没变就不再打射线：站桩 NPC 每 3 秒采样一次已是上限。
+                    needProbe = !_entityIdToGroundProbeXZ.TryGetValue(entityId, out var lastXZ)
+                                || Math.Abs(lastXZ.X - flaxX) > GroundOffsetMoveRefreshCm
+                                || Math.Abs(lastXZ.Y - flaxZ) > GroundOffsetMoveRefreshCm;
+                    if (!needProbe) _entityIdToGroundProbeTime[entityId] = now;
+                }
+            }
+
+            if (!needProbe) return offset;
+
+            var groundY = game.SampleGroundYForRemote(flaxX, flaxZ, serverY);
+            if (float.IsNaN(groundY))
+            {
+                // 该位置采样不到地面（区块地形还没上传 / 没有碰撞体）：退回本地玩家脚下的高度。
+                // 玩家一定站在合法地面上（本地采样每帧都在兜底），拿它当"这一带的地面"，
+                // 比让 NPC 继续悬在十几米高空更接近真相；采样成功后会自然纠正。
+                var localPlayer = game.LocalPlayerActor;
+                if (localPlayer == null) return haveOffset ? offset : 0f;
+                groundY = localPlayer.Position.Y;
+            }
+
+            offset = serverY - groundY;
+            _entityIdToGroundOffset[entityId] = offset;
+            _entityIdToGroundProbeTime[entityId] = Time.GameTime;
+            _entityIdToGroundProbeXZ[entityId] = new Vector2(flaxX, flaxZ);
+
+            // 诊断（有限条数）：一眼看清"浮空"是不是真的被纠掉了，以及基准差有多大。
+            if (_groundOffsetLogBudget > 0 && Math.Abs(offset) > 100f)
+            {
+                _groundOffsetLogBudget--;
+                Debug.Log($"[远端贴地] 实体 {entityId}: 服务端Y={serverY:F0} 客户端地面Y={groundY:F0} 偏差={offset:F0}cm");
+            }
+
+            return offset;
+        }
+
+        /// <summary>剩余多少条"远端贴地"诊断日志（有限条，避免逐帧刷屏）。</summary>
+        private int _groundOffsetLogBudget = 8;
 
         /// <summary>
         /// 创建远程实体的 Flax Actor（玩家 / 怪物按服务端下发的 <paramref name="wireEntityType"/> 分流）。
@@ -603,13 +717,18 @@ namespace HundunWorld.Game
                 // 与本地玩家对齐：生成后若不在目标场景则移入 World 场景，随场景卸载自然销毁。
                 var targetScene = HundunWorldGame.FindGameWorldScene();
                 Actor actor = PrefabManager.SpawnPrefab(prefab, position, Quaternion.Identity);
-                if (actor != null && targetScene != null && actor.Scene != targetScene)
+                if (actor != null && targetScene == null)
+                {
+                    // 玩法场景不在（登录/选角/退出世界）：绝不把远程角色留在常驻 RootScene。
+                    // 这类 Actor 切场景不会卸载，会跨会话堆积成"离线/不存在角色"的幽灵，
+                    // 并在后续渲染/资源释放阶段引发原生访问违例。
+                    Debug.LogWarning($"[FlaxActorSyncSystem] 玩法场景未加载，跳过远程实体 {entityId} 的 Actor 创建（不落 RootScene）");
+                    Destroy(actor);
+                    return null;
+                }
+                if (actor != null && actor.Scene != targetScene)
                 {
                     Level.SpawnActor(actor, targetScene);
-                }
-                else if (actor != null && targetScene == null)
-                {
-                    Debug.LogError($"[FlaxActorSyncSystem] 未找到玩法场景，实体 {entityId} 滞留在 RootScene，切场景不会卸载、将堆积成幽灵");
                 }
 
                 if (actor == null)
@@ -1003,7 +1122,16 @@ namespace HundunWorld.Game
                     diagActorsFound++;
 
                     // 1) 同步插值位置
-                    var newPos = new Vector3(interp.X, interp.Y, interp.Z);
+                    // 远端实体的高度基准与客户端地面可能相差十几米（NPC/怪物悬空），
+                    // 这里扣掉恒定基准差；服务端 Y 的相对变化（上下坡/跳跃）仍然保留。
+                    bool grounded = true;
+                    if (_archWorld.Has<MovementStateAuthComponent>(entity))
+                    {
+                        ref var moveState = ref _archWorld.Get<MovementStateAuthComponent>(entity);
+                        grounded = moveState.IsGrounded;
+                    }
+                    var groundOffset = ResolveGroundOffset(entityId, interp.X, interp.Z, auth.Y, grounded);
+                    var newPos = new Vector3(interp.X, interp.Y - groundOffset, interp.Z);
                     bool positionUpdated = false;
                     if (_entityIdToLastPosition.TryGetValue(entityId, out var lastPos))
                     {
@@ -1301,6 +1429,9 @@ namespace HundunWorld.Game
             {
                 _entityIdToActor.Remove(entityId);
                 _entityIdToLastPosition.Remove(entityId);
+                _entityIdToGroundOffset.Remove(entityId);
+                _entityIdToGroundProbeTime.Remove(entityId);
+                _entityIdToGroundProbeXZ.Remove(entityId);
                 _entityIdToLastYaw.Remove(entityId);
                 _entityIdToAnimatedModel.Remove(entityId);
                 _entityIdToIsWalkingParam.Remove(entityId);
@@ -1371,8 +1502,11 @@ namespace HundunWorld.Game
             var dz = interp.Z - localPos.Z;
             var distSq = dx * dx + dz * dz;
 
-            var nearSq = NearDistanceMeters * NearDistanceMeters;
-            var midSq = MidDistanceMeters * MidDistanceMeters;
+            // 阈值是按"米"配的，distSq 是厘米²：先换成厘米再平方比较（差 100 倍会让所有实体都判成远档）。
+            float nearCm = NearDistanceMeters * CmPerMeter;
+            float midCm = MidDistanceMeters * CmPerMeter;
+            var nearSq = nearCm * nearCm;
+            var midSq = midCm * midCm;
 
             RemoteEntityUpdatePriority priority;
             if (distSq <= nearSq)
@@ -1400,7 +1534,9 @@ namespace HundunWorld.Game
             var dx = interp.X - localPos.X;
             var dz = interp.Z - localPos.Z;
             var distSq = dx * dx + dz * dz;
-            var midSq = MidDistanceMeters * MidDistanceMeters;
+            // 同 ComputeUpdatePriority：Mid 阈值是米，必须换成厘米再比较。
+            float midCm = MidDistanceMeters * CmPerMeter;
+            var midSq = midCm * midCm;
             return distSq > midSq;
         }
 

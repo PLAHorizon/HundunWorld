@@ -88,8 +88,21 @@ public static class SyncProtocolVersion
     ///        携带起点/终点/时长/弧高）与 <see cref="TraversalResultPacket"/>（服务器→客户端，受理/拒绝原因
     ///        + 权威终点回显）。服务端 <c>SimWorld</c> 按 <c>Horizon.Game.Sim.TraversalMath</c> 曲线推进
     ///        权威位置；老客户端不发这类包，行为不变；<see cref="MinimumSupported"/> 保持 5 不变。
+    ///   v18 = 鼠标点击玩法（取消左/右键攻击）：新增 <see cref="TargetSelectPacket"/> /
+    ///        <see cref="TargetStatePacket"/>（选中目标上行 + AOI 广播）、
+    ///        <see cref="NavPathRequestPacket"/> / <see cref="NavPathResultPacket"/>（服务端网格 A* 寻路）、
+    ///        <see cref="WorldObjectInteractPacket"/> / <see cref="WorldObjectStatePacket"/>（世界物品/宝箱交互与状态）。
+    ///        老客户端不发这类包，行为不变；<see cref="MinimumSupported"/> 保持 5 不变。
+    ///   v19 = <see cref="CombatActionPacket"/> 追加 <see cref="CombatActionPacket.SkillMultiplierBps"/>
+    ///        （order 12）：DS 权威伤害第一次能把"角色攻击力 × 技能倍率"结合起来结算。
+    ///        末尾追加、旧字段 0..9 编号不变；0/缺失按 1.0 处理，老客户端行为不变；
+    ///        <see cref="MinimumSupported"/> 保持 5 不变。
+    ///   v20 = 快速旅行（地图传送点）联机权威：新增 <see cref="FastTravelRequestPacket"/>（客户端→服务器，
+    ///        携带目标 Flax 坐标 + 发起时的客户端 tick）与 <see cref="FastTravelResultPacket"/>
+    ///        （服务器→客户端，受理标志 + 权威坐标回显）。老客户端不发这类包，行为不变；
+    ///        <see cref="MinimumSupported"/> 保持 5 不变。
     /// </summary>
-    public const int Current = 17;
+    public const int Current = 20;
 
     /// <summary>
     /// 服务器支持的最低协议版本。低于此版本的客户端握手将被拒绝并收到 <see cref="HandshakeRejectPacket"/>，
@@ -147,6 +160,36 @@ public enum SyncPacketKind : byte
 
     /// <summary>服务器→客户端：翻越计划裁决结果（受理/拒绝原因 + 权威终点回显）。</summary>
     TraversalResult = 20,
+
+    /// <summary>客户端→服务器：选中/取消选中目标（TargetId=0 表示取消）。</summary>
+    TargetSelect = 21,
+
+    /// <summary>服务器→客户端：目标选中状态（AOI 广播给附近玩家）。</summary>
+    TargetState = 22,
+
+    /// <summary>客户端→服务器：点击地面后的寻路请求。</summary>
+    NavPathRequest = 23,
+
+    /// <summary>服务器→客户端：寻路结果（航点序列 / 不可用回执）。</summary>
+    NavPathResult = 24,
+
+    /// <summary>客户端→服务器：世界物品/宝箱交互请求。</summary>
+    WorldObjectInteract = 25,
+
+    /// <summary>服务器→客户端：世界物品/宝箱状态（生成/开启/被取走，AOI 广播）。</summary>
+    WorldObjectState = 26,
+
+    /// <summary>客户端→服务器：快速旅行（地图传送点）请求，携带目标 Flax 坐标与客户端 tick。</summary>
+    FastTravelRequest = 27,
+
+    /// <summary>服务器→客户端：快速旅行裁决结果（受理 + 权威坐标回显，拒绝时客户端回正）。</summary>
+    FastTravelResult = 28,
+
+    /// <summary>客户端→服务器：打开地面掉落包裹（请求物品列表，并开启"打开后 10 分钟"计时）。</summary>
+    LootBagOpenRequest = 29,
+
+    /// <summary>服务器→客户端：包裹物品列表（含已取走标记与剩余消失秒数）。</summary>
+    LootBagContents = 30,
 }
 
 /// <summary>
@@ -190,6 +233,19 @@ public enum SyncPacketKind : byte
 // v17：翻越权威包（tag 18/19 对应 SyncPacketKind.TraversalRequest=19 / TraversalResult=20）。
 [MemoryPackUnion(18, typeof(TraversalRequestPacket))]
 [MemoryPackUnion(19, typeof(TraversalResultPacket))]
+// v18：鼠标点击玩法（选中/寻路/世界物品宝箱）。tag 20..25 对应 SyncPacketKind 21..26（Unknown=0 偏移 1）。
+[MemoryPackUnion(20, typeof(TargetSelectPacket))]
+[MemoryPackUnion(21, typeof(TargetStatePacket))]
+[MemoryPackUnion(22, typeof(NavPathRequestPacket))]
+[MemoryPackUnion(23, typeof(NavPathResultPacket))]
+[MemoryPackUnion(24, typeof(WorldObjectInteractPacket))]
+[MemoryPackUnion(25, typeof(WorldObjectStatePacket))]
+// v20：快速旅行（地图传送点）。tag 26/27 对应 SyncPacketKind 27/28（Unknown=0 偏移 1）。
+[MemoryPackUnion(26, typeof(FastTravelRequestPacket))]
+[MemoryPackUnion(27, typeof(FastTravelResultPacket))]
+// 掉落包裹：tag 28/29 对应 SyncPacketKind 29/30（Unknown=0 偏移 1）。
+[MemoryPackUnion(28, typeof(LootBagOpenRequestPacket))]
+[MemoryPackUnion(29, typeof(LootBagContentsPacket))]
 public abstract partial class SyncPacket
 {
     /// <summary>包种类（冗余字段，便于不解码 union 时也能识别）。</summary>
@@ -283,6 +339,22 @@ public sealed partial class HandshakePacket : SyncPacket
     [MemoryPackOrder(12)]
     [Id(10)]
     public int Faction { get; set; }
+
+    /// <summary>
+    /// 角色幸运值（网关权威填充，DS 通道专用；0 = 未下发）。
+    /// <para>
+    /// 为什么走握手而不是另开一条通道：DS 的死掉那一拍要按击杀者幸运加成爆率，
+    /// 而 DS 手里只有 <c>DsPlayer</c>，没有加点；握手本来就是"网关把权威档案原子塞给 DS"的
+    /// 唯一入口（昵称/等级/称号/阵营都走这里），幸运没有理由再开第二条路。
+    /// </para>
+    /// <para>
+    /// 运行中加点会改幸运（智力 + 木 + 水），那条更新走 <c>DsPlayerProgressNotice</c>，
+    /// 不重发握手（重复握手会重建会话，见 <c>AddPlayer</c> 的幂等分支）。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(13)]
+    [Id(11)]
+    public float Luck { get; set; }
 
     public HandshakePacket() { Kind = SyncPacketKind.Handshake; }
 }
@@ -583,6 +655,10 @@ public enum WorldChunkDiffPayloadType : byte
     Correction = 3,
     /// <summary>Task C.4：Payload 为 <see cref="SceneObjectSyncPacket"/>（场景对象状态同步）。</summary>
     SceneObjectSync = 4,
+    /// <summary>v18：Payload 为 <see cref="TargetStatePacket"/>（目标选中状态 AOI 广播）。</summary>
+    TargetState = 5,
+    /// <summary>v18：Payload 为 <see cref="WorldObjectStatePacket"/>（世界物品/宝箱状态 AOI 广播）。</summary>
+    WorldObjectState = 6,
 }
 
 /// <summary>
@@ -1035,6 +1111,101 @@ public sealed partial class CorpseLootTakeResultPacket : SyncPacket
 }
 
 /// <summary>
+/// 包裹里的一个槽位（跨层传输用；<see cref="Taken"/> 为 true 表示已被取走）。
+/// <para>槽号即数组下标——它由服务端按"普通件 → 条件件 → 金币"的固定顺序给出，
+/// 客户端只按下标发拾取请求，不自己推断顺序。</para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class LootBagSlotInfo
+{
+    [MemoryPackOrder(0)]
+    [Id(0)]
+    public int ItemId { get; set; }
+
+    [MemoryPackOrder(1)]
+    [Id(1)]
+    public int Count { get; set; }
+
+    /// <summary>金币槽（<see cref="ItemId"/> = 0 且本值 &gt; 0）。</summary>
+    [MemoryPackOrder(2)]
+    [Id(2)]
+    public int Money { get; set; }
+
+    /// <summary>已经被取走（客户端把它画成灰字/打勾，不再接受点击）。</summary>
+    [MemoryPackOrder(3)]
+    [Id(3)]
+    public bool Taken { get; set; }
+
+    /// <summary>是否金币槽。</summary>
+    public bool IsMoney => ItemId <= 0 && Money > 0;
+}
+
+/// <summary>
+/// 客户端→服务器：打开地面掉落包裹。
+/// <para>打开动作有语义：服务端收到后把包裹标记为"已打开"，并把剩余寿命重设为 10 分钟。
+/// 未打开的包裹按 20 分钟计时，到期由服务端自动把剩余物品存入归属者背包。</para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class LootBagOpenRequestPacket : SyncPacket
+{
+    /// <summary>发起者角色 ID。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong CharacterId { get; set; }
+
+    /// <summary>包裹实体 ID（与 <see cref="WorldObjectStatePacket.ObjectId"/> 一致）。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public ulong BagEntityId { get; set; }
+
+    /// <summary>客户端 tick（回显匹配）。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public long ClientTick { get; set; }
+
+    public LootBagOpenRequestPacket() { Kind = SyncPacketKind.LootBagOpenRequest; }
+}
+
+/// <summary>
+/// 服务器→客户端：包裹物品列表。
+/// <para><see cref="Status"/>：0=可以打开，1=不是你的包裹，2=已过期/不存在，3=离得太远，
+/// 4=包裹已空。</para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class LootBagContentsPacket : SyncPacket
+{
+    /// <summary>包裹实体 ID。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong BagEntityId { get; set; }
+
+    /// <summary>槽位列表（下标即槽号）。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public LootBagSlotInfo[] Slots { get; set; } = Array.Empty<LootBagSlotInfo>();
+
+    /// <summary>包裹剩余寿命（秒；0 = 已到期）。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public int RemainSeconds { get; set; }
+
+    /// <summary>状态码（见类型注释）。</summary>
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public byte Status { get; set; }
+
+    /// <summary>归属角色 ID（0 = 无归属）。</summary>
+    [MemoryPackOrder(6)]
+    [Id(4)]
+    public ulong OwnerCharacterId { get; set; }
+
+    public LootBagContentsPacket() { Kind = SyncPacketKind.LootBagContents; }
+}
+
+/// <summary>
 /// 客户端→服务器：战斗动作请求（攻击/技能/道具）。
 /// 服务端收到后由 CombatSystemGrain 裁决命中/伤害，然后下发 <see cref="DamagePacket"/>。
 /// </summary>
@@ -1096,6 +1267,31 @@ public sealed partial class CombatActionPacket : SyncPacket
     [MemoryPackOrder(10)]
     [Id(8)]
     public int StatusMagnitudeBps { get; set; }
+
+    /// <summary>
+    /// 这一式的作用距离（米；0 = 未填，服务端按近战距离处理）。
+    /// <para>
+    /// 之前技能与普攻共用 <c>PlayerAttackRange</c>（3 米），远程/长手技能在 DS 侧一律判"够不着"，
+    /// 表现就是"对着怪放技能没伤害也没飘字"。技能射程是技能模板的内容，客户端手里有；
+    /// 服务端仍会把它夹在合理上限内，坏包不能借此放全屏技能。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(11)]
+    [Id(9)]
+    public float AttackRange { get; set; }
+
+    /// <summary>
+    /// 技能伤害倍率（基点，10000 = 1.0 倍；0/缺失 = 1.0）。<b>v19 末尾追加</b>。
+    /// <para>
+    /// 取值来自技能目录下行校正过的模板 <c>DamageMultiplier</c>（即服务端结算用的同一格阶梯倍率）。
+    /// DS 侧伤害 = <b>角色攻击力 × 0.5 × 本倍率</b>：此前 DS 只有一个全局常量攻击力，
+    /// 技能伤害既不含角色攻击力、也没有技能倍率（"面板攻上万、打怪个位数"）。
+    /// 客户端上报值由服务端夹在 [0.1, 10] 内，坏包不能借此放全屏秒杀。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(12)]
+    [Id(10)]
+    public int SkillMultiplierBps { get; set; }
 
     public CombatActionPacket() { Kind = SyncPacketKind.CombatAction; }
 }
@@ -1359,4 +1555,387 @@ public sealed partial class TraversalResultPacket : SyncPacket
     public long ServerTick { get; set; }
 
     public TraversalResultPacket() { Kind = SyncPacketKind.TraversalResult; }
+}
+
+// ---------------------------------------------------------------------------
+// v18：鼠标点击玩法协议（取消左/右键攻击）。
+//   TargetSelect/TargetState：选中 NPC/怪物并广播给 AOI 内其他玩家；
+//   NavPathRequest/NavPathResult：点击地面 → 服务端网格 A* 寻路（MonsterNavGrid）；
+//   WorldObjectInteract/WorldObjectState：世界物品/宝箱交互与权威状态。
+// ---------------------------------------------------------------------------
+
+/// <summary>世界对象种类（与 DS 侧 <c>ScriptedKind</c> / 场景对象类型对齐的轻量枚举）。</summary>
+public enum WorldObjectKind : byte
+{
+    /// <summary>可拾取物品。</summary>
+    Item = 0,
+    /// <summary>宝箱。</summary>
+    Chest = 1,
+    /// <summary>可交互 NPC（无战斗）。</summary>
+    Npc = 2,
+    /// <summary>击杀掉落的地面包裹（可打开、逐件拾取）。</summary>
+    LootBag = 3,
+}
+
+/// <summary>寻路结果码。</summary>
+public enum NavPathResultCode : byte
+{
+    /// <summary>成功，Waypoints 为格中心航点（不含起点，含终点）。</summary>
+    Ok = 0,
+    /// <summary>直线可达（无遮挡/网格不可用时的直达语义），Waypoints 只含终点。</summary>
+    Direct = 1,
+    /// <summary>目标不可达（起点被墙卡住/探索耗尽）。</summary>
+    NoPath = 2,
+    /// <summary>服务端未提供寻路（Orleans 回退模式），客户端应退化为直线移动。</summary>
+    Unavailable = 3,
+    /// <summary>请求非法（目标越界/角色不符）。</summary>
+    Invalid = 4,
+}
+
+/// <summary>
+/// 客户端→服务器：选中/取消选中目标。
+/// <para>TargetId=0 表示取消选中；TargetKind 用 <c>NetworkEntityType</c> 数值（仅诊断用途）。</para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class TargetSelectPacket : SyncPacket
+{
+    /// <summary>发起者角色 ID。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong CharacterId { get; set; }
+
+    /// <summary>目标实体 ID（0 = 取消选中）。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public ulong TargetId { get; set; }
+
+    /// <summary>目标种类（<c>NetworkEntityType</c> 数值，0 = 未知）。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public byte TargetKind { get; set; }
+
+    /// <summary>客户端 tick（诊断对齐）。</summary>
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public long ClientTick { get; set; }
+
+    public TargetSelectPacket() { Kind = SyncPacketKind.TargetSelect; }
+}
+
+/// <summary>服务器→客户端：目标选中状态（AOI 广播；TargetId=0 表示该玩家取消选中）。</summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class TargetStatePacket : SyncPacket
+{
+    /// <summary>选中者角色 ID。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong CharacterId { get; set; }
+
+    /// <summary>目标实体 ID（0 = 取消选中）。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public ulong TargetId { get; set; }
+
+    /// <summary>目标种类（<c>NetworkEntityType</c> 数值，0 = 未知）。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public byte TargetKind { get; set; }
+
+    /// <summary>服务端 tick。</summary>
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public long ServerTick { get; set; }
+
+    public TargetStatePacket() { Kind = SyncPacketKind.TargetState; }
+}
+
+/// <summary>
+/// 客户端→服务器：点击地面寻路请求。坐标沿用下行协议同一空间（Flax Y-up，米）。
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class NavPathRequestPacket : SyncPacket
+{
+    /// <summary>发起者角色 ID。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong CharacterId { get; set; }
+
+    /// <summary>客户端 tick（回显匹配）。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public long ClientTick { get; set; }
+
+    /// <summary>目标点 X/Y/Z。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public float DestX { get; set; }
+
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public float DestY { get; set; }
+
+    [MemoryPackOrder(6)]
+    [Id(4)]
+    public float DestZ { get; set; }
+
+    public NavPathRequestPacket() { Kind = SyncPacketKind.NavPathRequest; }
+}
+
+/// <summary>
+/// 服务器→客户端：寻路结果。
+/// <para>
+/// <see cref="Waypoints"/> 为扁平的 X/Y/Z 三元组序列（与请求同一空间）；
+/// 长度上限 <see cref="MaxWaypointValues"/>，超出的尾部截断（远端航点由客户端重发请求补齐）。
+/// </para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class NavPathResultPacket : SyncPacket
+{
+    /// <summary>航点三元组数组的最大长度（64 个航点）。</summary>
+    public const int MaxWaypointValues = 64 * 3;
+
+    /// <summary>回显请求的客户端 tick。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public long ClientTick { get; set; }
+
+    /// <summary>结果码。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public NavPathResultCode ResultCode { get; set; }
+
+    /// <summary>航点 X/Y/Z 三元组（可为空）。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public float[] Waypoints { get; set; } = Array.Empty<float>();
+
+    /// <summary>服务端 tick。</summary>
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public long ServerTick { get; set; }
+
+    public NavPathResultPacket() { Kind = SyncPacketKind.NavPathResult; }
+}
+
+/// <summary>客户端→服务器：世界物品/宝箱交互请求。</summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class WorldObjectInteractPacket : SyncPacket
+{
+    /// <summary>发起者角色 ID。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong CharacterId { get; set; }
+
+    /// <summary>世界对象 ID（与下行 <see cref="WorldObjectStatePacket.ObjectId"/> 一致）。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public ulong ObjectId { get; set; }
+
+    /// <summary>对象种类。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public WorldObjectKind ObjectKind { get; set; }
+
+    /// <summary>交互意图位（低 4 位，参考 <see cref="SceneObjectStateBits"/>；0 = 默认"交互"）。</summary>
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public uint IntentBits { get; set; }
+
+    /// <summary>客户端 tick（回显匹配）。</summary>
+    [MemoryPackOrder(6)]
+    [Id(4)]
+    public long ClientTick { get; set; }
+
+    public WorldObjectInteractPacket() { Kind = SyncPacketKind.WorldObjectInteract; }
+}
+
+/// <summary>
+/// 服务器→客户端：世界物品/宝箱权威状态（生成/开启/被取走/销毁）。
+/// <para>
+/// <see cref="Removed"/> 为 true 时表示对象已从世界移除（客户端销毁表现 Actor）；
+/// 其余情形按 <see cref="StateBits"/> 与 <see cref="HasTransform"/> 更新。
+/// </para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class WorldObjectStatePacket : SyncPacket
+{
+    /// <summary>世界对象 ID。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong ObjectId { get; set; }
+
+    /// <summary>对象种类。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public WorldObjectKind ObjectKind { get; set; }
+
+    /// <summary>内容模板 ID（物品模板 / 宝箱模板；仅表现用途）。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public int TemplateId { get; set; }
+
+    /// <summary>状态位（参考 <see cref="SceneObjectStateBits"/>；物品被取走置 Opened）。</summary>
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public uint StateBits { get; set; }
+
+    /// <summary>当前归属角色 ID（0 = 无归属）。</summary>
+    [MemoryPackOrder(6)]
+    [Id(4)]
+    public ulong OwnerCharacterId { get; set; }
+
+    /// <summary>对象是否已从世界移除。</summary>
+    [MemoryPackOrder(7)]
+    [Id(5)]
+    public bool Removed { get; set; }
+
+    /// <summary>标记 <see cref="X"/>/<see cref="Y"/>/<see cref="Z"/>/<see cref="Yaw"/> 是否有效。</summary>
+    [MemoryPackOrder(8)]
+    [Id(6)]
+    public bool HasTransform { get; set; }
+
+    [MemoryPackOrder(9)]
+    [Id(7)]
+    public float X { get; set; }
+
+    [MemoryPackOrder(10)]
+    [Id(8)]
+    public float Y { get; set; }
+
+    [MemoryPackOrder(11)]
+    [Id(9)]
+    public float Z { get; set; }
+
+    /// <summary>朝向（弧度）。</summary>
+    [MemoryPackOrder(12)]
+    [Id(10)]
+    public float Yaw { get; set; }
+
+    /// <summary>服务端 tick。</summary>
+    [MemoryPackOrder(13)]
+    [Id(11)]
+    public long ServerTick { get; set; }
+
+    public WorldObjectStatePacket() { Kind = SyncPacketKind.WorldObjectState; }
+}
+
+/// <summary>
+/// 客户端→服务器：快速旅行（地图传送点 / "传送至此"）请求。
+/// <para>
+/// 为什么必须走同步通道而不是普通消息：传送会一次性改掉权威位置，只有权威侧
+/// <c>SimWorld.TeleportTo</c> 同时"对齐位置 + 丢弃传送前的待处理输入 + 重置漂移基线"，
+/// 客户端才不会被下一帧 <c>MovementValidator</c> 判为瞬移后拉回。
+/// </para>
+/// <para>
+/// 坐标为 **Flax Y-up**（X 左右 / Y 上下 / Z 前后），与 <see cref="HandshakePacket.InitialX"/> 同一口径；
+/// 权威侧（DS）入口负责换成 SimWorld 的 ECS Z-up。
+/// </para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class FastTravelRequestPacket : SyncPacket
+{
+    /// <summary>发起者角色 ID（与 <see cref="InputPacket.CharacterId"/> 同义）。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong CharacterId { get; set; }
+
+    /// <summary>
+    /// 发起传送时的客户端 tick。
+    /// <para>
+    /// 权威侧用它划一条分界：<c>ClientTick</c> 不大于此值的输入都产生于传送前，
+    /// 其上报的预测终点属于旧位置，不能拿来做漂移判据（否则在途的旧输入会把玩家拽回去）。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public long ClientTick { get; set; }
+
+    /// <summary>目标位置 X（Flax：左右，cm）。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public float X { get; set; }
+
+    /// <summary>目标位置 Y（Flax：上下，cm）。</summary>
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public float Y { get; set; }
+
+    /// <summary>目标位置 Z（Flax：前后，cm）。</summary>
+    [MemoryPackOrder(6)]
+    [Id(4)]
+    public float Z { get; set; }
+
+    /// <summary>目标朝向 Yaw（弧度）。</summary>
+    [MemoryPackOrder(7)]
+    [Id(5)]
+    public float Yaw { get; set; }
+
+    /// <summary>目标传送点标签（仅日志/审计用途；权威判据是坐标）。</summary>
+    [MemoryPackOrder(8)]
+    [Id(6)]
+    public string PoiTag { get; set; } = "";
+
+    public FastTravelRequestPacket() { Kind = SyncPacketKind.FastTravelRequest; }
+}
+
+/// <summary>
+/// 服务器→客户端：快速旅行裁决结果。
+/// <para>
+/// 受理时客户端无需动作（本地预测已经落在目标点，权威坐标与之一致，后续快照不再纠偏）；
+/// 拒绝时携带权威坐标，客户端据此把预测位置回正——否则客户端会停在它自己猜的落点上，
+/// 直到下一次修正包才被拉回（表现为"传送失败但人已经飞过去了"）。
+/// </para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public sealed partial class FastTravelResultPacket : SyncPacket
+{
+    /// <summary>角色 ID。</summary>
+    [MemoryPackOrder(2)]
+    [Id(0)]
+    public ulong CharacterId { get; set; }
+
+    /// <summary>回显请求的客户端 tick（客户端据此丢弃更早的过期回执）。</summary>
+    [MemoryPackOrder(3)]
+    [Id(1)]
+    public long ClientTick { get; set; }
+
+    /// <summary>是否已按请求应用（false = 权威侧没有该会话/实体，坐标字段为权威现值）。</summary>
+    [MemoryPackOrder(4)]
+    [Id(2)]
+    public bool Accepted { get; set; }
+
+    /// <summary>权威位置 X（Flax：左右，cm）。</summary>
+    [MemoryPackOrder(5)]
+    [Id(3)]
+    public float X { get; set; }
+
+    /// <summary>权威位置 Y（Flax：上下，cm）。</summary>
+    [MemoryPackOrder(6)]
+    [Id(4)]
+    public float Y { get; set; }
+
+    /// <summary>权威位置 Z（Flax：前后，cm）。</summary>
+    [MemoryPackOrder(7)]
+    [Id(5)]
+    public float Z { get; set; }
+
+    /// <summary>权威朝向（弧度）。</summary>
+    [MemoryPackOrder(8)]
+    [Id(6)]
+    public float Yaw { get; set; }
+
+    /// <summary>服务端 tick。</summary>
+    [MemoryPackOrder(9)]
+    [Id(7)]
+    public long ServerTick { get; set; }
+
+    public FastTravelResultPacket() { Kind = SyncPacketKind.FastTravelResult; }
 }

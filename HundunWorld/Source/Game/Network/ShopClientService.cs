@@ -26,6 +26,7 @@ namespace HundunWorld.Game.Network
         private ShopMessageHandler _handler;
         private ShopItemDto[] _items = Array.Empty<ShopItemDto>();
         private long _gold;
+        private bool _hasGoldSnapshot;
         private int _npcId;
         private int _revision;
         private string _lastNotice = string.Empty;
@@ -45,6 +46,23 @@ namespace HundunWorld.Game.Network
 
         /// <summary>服务端给的当前金币。</summary>
         public long Gold { get { lock (_gate) return _gold; } }
+
+        /// <summary>是否收到过权威金币余额；首次余额为 0 也必须视为有数据。</summary>
+        public bool HasGoldSnapshot { get { lock (_gate) return _hasGoldSnapshot; } }
+
+        /// <summary>
+        /// 应用服务端推送的金币余额（GM 发钱、背包快照带回）——不经过商店开窗/买卖也要刷新顶栏铜钱。
+        /// </summary>
+        public void ApplyServerGold(long gold)
+        {
+            lock (_gate)
+            {
+                if (_hasGoldSnapshot && _gold == gold) return;
+                _gold = gold;
+                _hasGoldSnapshot = true;
+                _revision++;
+            }
+        }
 
         /// <summary>货架快照（只读副本）。</summary>
         public ShopItemDto[] Items { get { lock (_gate) return (ShopItemDto[])_items.Clone(); } }
@@ -86,7 +104,15 @@ namespace HundunWorld.Game.Network
             var nm = game?.NetworkManager;
             if (nm == null || entityId == 0) return false;
 
-            lock (_gate) _pending = true;
+            lock (_gate)
+            {
+                _pending = true;
+                _items = Array.Empty<ShopItemDto>();
+                _lastNotice = "正在读取商人货架…";
+                _lastReason = string.Empty;
+                _revision++;
+            }
+            Debug.Log($"[SHOP] open_request entity={entityId} char={game.PlayerId}");
             _ = nm.SendAsync(new ShopOpenRequestMessage { CharacterId = game.PlayerId, EntityId = entityId });
             return true;
         }
@@ -99,7 +125,6 @@ namespace HundunWorld.Game.Network
         public void RequestOpen(ulong entityId)
         {
             lock (_gate) _requestedVendorEntity = entityId;
-            Open(entityId);
         }
 
         /// <summary>取走待绑定的商人实体（取一次即清；0 = 没有待绑定）。</summary>
@@ -149,7 +174,11 @@ namespace HundunWorld.Game.Network
             {
                 _pending = false;
                 _npcId = message.NpcId;
-                _gold = message.Gold;
+                if (message.Ok)
+                {
+                    _gold = message.Gold;
+                    _hasGoldSnapshot = true;
+                }
                 _items = message.Items ?? Array.Empty<ShopItemDto>();
                 _lastNotice = message.Ok
                     ? $"商人 #{message.NpcId}：{_items.Length} 件商品"
@@ -157,6 +186,7 @@ namespace HundunWorld.Game.Network
                 _lastReason = message.Ok ? string.Empty : message.Reason ?? string.Empty;
                 _revision++;
             }
+            Debug.Log($"[SHOP] open_result ok={message.Ok} npc={message.NpcId} reason={message.Reason} items={message.Items?.Length ?? 0}");
         }
 
         private void OnBought(ShopBuyResultMessage message)
@@ -166,7 +196,11 @@ namespace HundunWorld.Game.Network
             lock (_gate)
             {
                 _pending = false;
-                _gold = message.GoldAfter;
+                if (message.Ok)
+                {
+                    _gold = message.GoldAfter;
+                    _hasGoldSnapshot = true;
+                }
                 _lastNotice = message.Ok
                     ? $"已购入 {message.Count} 件，花费 {message.TotalCost}"
                     : "购买失败：" + message.Reason;
@@ -182,7 +216,11 @@ namespace HundunWorld.Game.Network
             lock (_gate)
             {
                 _pending = false;
-                _gold = message.GoldAfter;
+                if (message.Ok)
+                {
+                    _gold = message.GoldAfter;
+                    _hasGoldSnapshot = true;
+                }
                 _lastNotice = message.Ok
                     ? $"已卖出 {message.Count} 件，单价 {message.UnitPrice}"
                     : "卖出失败：" + message.Reason;

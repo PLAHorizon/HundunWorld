@@ -10,7 +10,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
 {
     /// <summary>
     /// 菜单-博物志页面（设计稿 hundun-yy-ui/pages/menu-bestiary.html）。
-    /// 结构：左侧 240px 导航栏（竖排"博物志" + 禁用组/功能组导航）
+    /// 结构：无左侧全局导航栏（全局菜单统一由 MenuHubPage 承载），主区域占满整屏
     /// → 顶部 60px 角色信息栏（头像/名号/等级/门派 + 三种货币）
     /// → 左侧收集区（页面标题 + 总收集进度 + 分类标签栏 + 收集品卡片网格）
     /// → 右侧 400px 详情预览面板（水墨插图 + 分类 + 物志描述 + 获取途径 + 收集进度）。
@@ -21,7 +21,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
     {
         #region 设计稿文案常量
 
-        /// <summary>页面主标题（设计稿 h1 + 侧栏竖排标题）</summary>
+        /// <summary>页面主标题（设计稿 h1）</summary>
         private const string PageTitleText = "博物志";
 
         /// <summary>页面副标题（设计稿 h1 下方说明）</summary>
@@ -90,14 +90,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         /// <summary>战功余额（-1 = 未知）</summary>
         private int _trophy = -1;
 
-        private const float SidebarWidth = 240f;
         private const float TopHeaderHeight = 60f;
         private const float DetailPanelWidth = 400f;
         private const int GridColumns = 4;
         private const float GridGap = 16f;
         private const float MaxCardWidth = 200f;
         private const float TabWidth = 88f;
-        private const float NavItemHeight = 40f;
 
         /// <summary>分类标签（设计稿 6 个 cat-tab）</summary>
         private static readonly string[] CategoryNames = { "花草", "禽鸟", "走兽", "鱼虫", "矿石", "器物" };
@@ -152,12 +150,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         // 背景
         private Panel _backgroundLayer;
         private Panel _vignette;
-
-        // 左侧导航栏
-        private Panel _sidebar;
-        private InkVerticalTitle _sidebarTitle;
-        private InkDivider _sidebarTitleDivider;
-        private InkSidebarList _sidebarList;
 
         // 返回按钮（设计稿 ink-back-btn，隐藏出口 → combat-hud）
         private InkBackButton _backButton;
@@ -258,7 +250,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
             try
             {
                 BuildBackground();
-                BuildSidebar();
                 BuildBackButton();
                 BuildMainArea();
                 BuildTopHeader();
@@ -298,32 +289,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
             };
         }
 
-        /// <summary>左侧 240px 导航栏：竖排标题 + 禁用组 + 功能组 + 设置。</summary>
-        private void BuildSidebar()
-        {
-            _sidebar = new Panel
-            {
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = this
-            };
-
-            _sidebarTitle = new InkVerticalTitle
-            {
-                Text = PageTitleText,
-                FontSize = 28f,
-                Parent = _sidebar
-            };
-
-            _sidebarTitleDivider = new InkDivider { Parent = _sidebar };
-
-            // 侧边栏导航：共用控件渲染 InkSidebarNav 的完整清单
-            // （原实现把 7 项标成禁用灰条、只有 7 项可点，现在全部可达且分组滚动）。
-            _sidebarList = new InkSidebarList(InkPageDomIds.NavBestiary)
-            {
-                Parent = _sidebar,
-            };
-            _sidebarList.NavigationRequested += domId => NavigationRequested?.Invoke(domId);
-        }
         /// <summary>返回按钮（设计稿隐藏出口 back-hud → 战斗 HUD）。</summary>
         private void BuildBackButton()
         {
@@ -1033,32 +998,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
                 _backButton.Location = new Float2(20f, 20f);
             }
 
-            // ---- 左侧导航栏 ----
-            if (_sidebar != null)
-            {
-                _sidebar.Location = Float2.Zero;
-                _sidebar.Size = new Float2(SidebarWidth, sh);
-            }
-
-            if (_sidebarTitle != null)
-            {
-                _sidebarTitle.Location = new Float2((SidebarWidth - 40f) * 0.5f, 24f);
-                _sidebarTitle.Size = new Float2(40f, 112f);
-            }
-
-            if (_sidebarTitleDivider != null)
-            {
-                _sidebarTitleDivider.Location = new Float2(16f, 160f);
-                _sidebarTitleDivider.Width = SidebarWidth - 32f;
-            }
-
-            _sidebarList.Layout(0f, 172f, SidebarWidth, Mathf.Max(0f, sh - 172f));
-
-            // ---- 主区域 ----
-            float mainW = sw - SidebarWidth;
+            // ---- 主区域（无左侧全局导航栏，占满整屏）----
+            float mainW = sw;
             if (_mainArea != null)
             {
-                _mainArea.Location = new Float2(SidebarWidth, 0f);
+                _mainArea.Location = Float2.Zero;
                 _mainArea.Size = new Float2(mainW, sh);
             }
 

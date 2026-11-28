@@ -71,6 +71,7 @@ namespace HundunWorld.Game.UI.Ink
                 new InkNavItem("技能树", InkPageDomIds.NavSkillTree),
                 new InkNavItem("装备强化", InkPageDomIds.NavEquipmentEnhance),
                 new InkNavItem("锻造", InkPageDomIds.NavCrafting),
+                new InkNavItem("炼丹", InkPageDomIds.NavAlchemy),
                 new InkNavItem("坐骑宠物", InkPageDomIds.NavMountPet),
                 new InkNavItem("外观", InkPageDomIds.NavAppearance),
             }),
@@ -79,6 +80,7 @@ namespace HundunWorld.Game.UI.Ink
             {
                 new InkNavItem("组队", InkPageDomIds.NavTeam),
                 new InkNavItem("好友", InkPageDomIds.NavFriends),
+                new InkNavItem("同游知己", InkPageDomIds.NavCompanions),
                 new InkNavItem("门派", InkPageDomIds.NavSect),
                 new InkNavItem("结伴江湖", InkPageDomIds.NavSocialGuild),
                 new InkNavItem("师徒", InkPageDomIds.NavMentor),
@@ -90,6 +92,7 @@ namespace HundunWorld.Game.UI.Ink
             new InkNavSection("系统", new[]
             {
                 new InkNavItem("商店", InkPageDomIds.NavShop),
+                new InkNavItem("交易行", InkPageDomIds.NavTradeHouse),
                 new InkNavItem("珍品阁", InkPageDomIds.NavShopRare),
                 new InkNavItem("活动", InkPageDomIds.NavActivities),
                 new InkNavItem("战令", InkPageDomIds.NavBattlePass, "热"),

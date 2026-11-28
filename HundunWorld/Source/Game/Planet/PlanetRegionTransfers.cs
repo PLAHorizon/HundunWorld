@@ -372,6 +372,35 @@ namespace HundunWorld.Game.Planet
                 BindReason, BindAtMs);
 
         /// <summary>
+        /// 上报"星球局部原点在 Flax 世界的锚点 + 当前区域号"，供服务端装按实体的权威地面采样器。
+        /// <para>低频（落位/换区各一次）。会话或角色号没就绪时静默返回 false，由调用方在就绪后重试；
+        /// 不抛、不回执等待——服务端装没装上体现在下一 tick 的权威地面，而不是这条上报的往返。</para>
+        /// </summary>
+        public static async Task<bool> SendLocalFrameAsync(long regionId, float anchorX, float anchorY, float anchorZ)
+        {
+            var session = SessionProvider?.Invoke();
+            ulong characterId = CharacterIdProvider();
+            if (session == null || !session.CanSendMessage() || characterId == 0UL) return false;
+            var message = new PlanetLocalFrameReportMessage
+            {
+                EntityId = characterId,
+                RegionId = regionId,
+                AnchorX = anchorX,
+                AnchorY = anchorY,
+                AnchorZ = anchorZ,
+            };
+            try
+            {
+                return await session.SendAsync(message);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[planet] 局部帧上报异常: " + e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>
         /// 一次会话开始时把账倒回干净状态。<b>装配那一侧（<c>PlanetNearFieldDriver.Start</c>）第一件事就是它</b>：
         /// 这一层的状态全挂在静态上，而 Flax 的脚本装配跨 PIE 会话存活，于是上一轮留下的账会直接变成
         /// 新会话的症状——<c>TryBegin</c> 里那句"上一条还在飞"会挡掉新会话的第一次换区，

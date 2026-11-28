@@ -243,8 +243,19 @@ namespace HundunWorld.Game
             // 当前生命仍以服务端权威值为准；只有"服务端报满血"时才抬到本地上限，避免穿戴后血条缺一截。
             if (state.MaxHealth > 0 && state.Health >= state.MaxHealth)
                 attrs.CurrentHealth = attrs.MaxHealth;
-            if (state.Level > 0) attrs.Level = state.Level;
-            if (state.Exp > 0) attrs.Exp = state.Exp;
+
+            // 等级/经验只认"不落后"的快照：GM 加经验、任务奖励这类走 Orleans 的成长，
+            // DS 手里的玩家状态要等回推（ChatHandler → IPlayerProgressNotifier）才更新；
+            // 中间这 1Hz 心跳若照抄旧值，会把刚刷新的等级与经验条覆盖回去（界面"不实时"）。
+            if (state.Level > attrs.Level)
+            {
+                attrs.Level = state.Level;
+                attrs.Exp = state.Exp;
+            }
+            else if (state.Level == attrs.Level && state.Exp > attrs.Exp)
+            {
+                attrs.Exp = state.Exp;
+            }
 
             // 控制状态位也在这里镜像（与属性同一个入口、同一份权威状态）。
             ApplyAuthoritativeControlStates(state);

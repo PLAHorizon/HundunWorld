@@ -202,10 +202,24 @@ namespace HundunWorld.Game.Services
                 }
 
                 var networkManager = HundunWorldGame.Instance?.NetworkManager;
-                if (networkManager == null || !networkManager.CanSendMessage())
+                if (networkManager == null)
                 {
-                    Debug.LogWarning("[CharacterService] 网络未连接，返回本地缓存");
+                    Debug.LogWarning("[CharacterService] 网络管理器为空，返回本地缓存");
                     return GetCachedCharacters();
+                }
+
+                // 修复 BUG（返回登录/选角界面后刷新不到角色列表）：
+                // 断线超时退回选角界面后连接已断开且自动重连被禁止，原实现直接返回本地缓存，
+                // 列表因此永远为空（没有角色可选也就无法通过"进入游戏"重新建连）。
+                // 这里的调用方就是"刷新角色列表"，属于明确的建连意图，未连接时按需拉起连接。
+                if (!networkManager.CanSendMessage())
+                {
+                    Debug.Log("[CharacterService] 网络未连接，按需拉起网关连接后刷新角色列表");
+                    if (!await networkManager.ConnectOnDemandAsync() && !networkManager.CanSendMessage())
+                    {
+                        Debug.LogWarning("[CharacterService] 网关不可达，返回本地缓存");
+                        return GetCachedCharacters();
+                    }
                 }
 
                 var request = new CharacterListRequest

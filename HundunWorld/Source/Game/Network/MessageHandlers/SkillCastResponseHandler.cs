@@ -1,5 +1,6 @@
 using Arch.Core;
 using FlaxEngine;
+using Game.Character.Attributes;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.ECS.Components;
@@ -162,15 +163,28 @@ namespace ManagedHundunWorld.Network.Handlers
         }
 
         /// <summary>
-        /// 更新施法者状态
+        /// 更新施法者状态：把服务端扣完这一手之后的内力余量写回本地角色。
+        /// <para>
+        /// 服务端在 <c>CombatGrain.ProcessSkillCastAsync</c> 里已经按模板扣过内力，并随回执带回
+        /// <see cref="SkillCastMessage.RemainingEnergy"/>；这里曾经只打一行日志，于是客户端内力池
+        /// 既没扣、又按自己的回复速率涨回去——"放技能不掉蓝"的根因。
+        /// </para>
         /// </summary>
         private void UpdateCasterState(SkillCastMessage skillCastMessage)
         {
             try
             {
-                // 更新施法者的能量/法力值
-                // 在实际实现中，这可能需要通过ECS系统或角色管理器来处理
-                FlaxEngine.Debug.Log($"更新施法者 {skillCastMessage.CasterId} 的状态，消耗能量: {skillCastMessage.EnergyCost}");
+                var game = HundunWorld.Game.HundunWorldGame.Instance;
+                ulong localId = game?.PlayerId ?? 0UL;
+                if (localId == 0UL || skillCastMessage.CasterId != localId) return;
+
+                var attributes = game.LocalPlayerActor?.GetScript<CharacterAttributesComponent>();
+                if (attributes == null) return;
+
+                // 零耗、且余量也是 0 的回执不写：避免把"没有这一格"误当成"内力已被打空"。
+                if (skillCastMessage.EnergyCost <= 0f && skillCastMessage.RemainingEnergy <= 0f) return;
+
+                attributes.CurrentEnergy = Mathf.Clamp(skillCastMessage.RemainingEnergy, 0f, attributes.MaxEnergy);
             }
             catch (Exception ex)
             {

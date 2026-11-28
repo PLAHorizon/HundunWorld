@@ -43,8 +43,14 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
         private readonly Dictionary<string, ActionBarDisplay> _displayCache = new();
         private readonly Dictionary<string, Texture> _iconCache = new();
 
-        /// <summary>技能本地冷却：skillId → (开始时刻, 时长)。服务端才是权威判定，这里只驱动扇形遮罩。</summary>
-        private readonly Dictionary<int, (float Start, float Duration)> _cooldowns = new();
+        /// <summary>
+        /// 技能本地冷却：skillId → (剩余秒数, 总时长)。服务端才是权威判定，这里只驱动扇形遮罩。
+        /// <para>
+        /// 用"每帧扣 deltaTime"而不是"记录起始 GameTime 再相减"：后者一旦两处取时钟的时机
+        /// 差了一截（暂停/切场景/时间缩放），剩余时间就会凭空少掉几秒，表现为"CD 被莫名缩短"。
+        /// </para>
+        /// </summary>
+        private readonly Dictionary<int, (float Remaining, float Duration)> _cooldowns = new();
 
         private readonly Dictionary<int, float> _lastItemFireAt = new();
 
@@ -188,6 +194,31 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
 
         public bool IsOnCooldown(ActionBarSlotContent content) => GetCooldownProgress(content) > 0f;
 
+        /// <summary>
+        /// 推进所有本地冷却。由 <c>MainUIManager.OnUpdate</c> 每帧调用：
+        /// 技能栏控件在菜单页会被隐藏，不能指望它的 Update 一定跑得到。
+        /// </summary>
+        public void Tick(float deltaTime)
+        {
+            if (_cooldowns.Count == 0 || deltaTime <= 0f) return;
+
+            List<int> expired = null;
+            foreach (var key in new List<int>(_cooldowns.Keys))
+            {
+                var entry = _cooldowns[key];
+                entry.Remaining -= deltaTime;
+                if (entry.Remaining <= 0f)
+                {
+                    (expired ??= new List<int>()).Add(key);
+                    continue;
+                }
+                _cooldowns[key] = entry;
+            }
+
+            if (expired == null) return;
+            for (int i = 0; i < expired.Count; i++) _cooldowns.Remove(expired[i]);
+        }
+
         /// <summary>剩余冷却比例 0~1（1 = 刚按下、整圈皆冷却）。</summary>
         public float GetCooldownProgress(ActionBarSlotContent content)
         {
@@ -195,15 +226,8 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             if (content.Kind == ActionBarSlotKind.Item) return 0f;
 
             if (!_cooldowns.TryGetValue(content.RefId, out var entry)) return 0f;
-
-            float elapsed = Time.GameTime - entry.Start;
-            if (elapsed < 0f) elapsed = 0f;
-            if (elapsed >= entry.Duration)
-            {
-                _cooldowns.Remove(content.RefId);
-                return 0f;
-            }
-            return 1f - elapsed / entry.Duration;
+            if (entry.Remaining <= 0f || entry.Duration <= 0f) return 0f;
+            return Mathf.Clamp(entry.Remaining / entry.Duration, 0f, 1f);
         }
 
         public string GetCooldownText(ActionBarSlotContent content)
@@ -211,16 +235,17 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             if (content.Kind != ActionBarSlotKind.Skill) return string.Empty;
             if (!_cooldowns.TryGetValue(content.RefId, out var entry)) return string.Empty;
 
-            float remain = entry.Duration - (Time.GameTime - entry.Start);
+            float remain = entry.Remaining;
             if (remain <= 0f) return string.Empty;
             return remain >= 10f ? remain.ToString("F0") : remain.ToString("F1");
         }
 
-        private void StartCooldown(int skillId)
+        /// <summary>开始本地冷却遮罩（施放真正发起后调用；服务端冷却仍是权威）。</summary>
+        internal void StartCooldown(int skillId)
         {
             float duration = SkillDatabase.GetSkill(skillId)?.Cooldown ?? 1f;
             if (duration <= 0f) duration = 0.2f;
-            _cooldowns[skillId] = (Time.GameTime, duration);
+            _cooldowns[skillId] = (duration, duration);
         }
 
         // ===================================================================
@@ -292,7 +317,6 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             }
 
             var cfg = SkillDatabase.GetSkill(skillId);
-            StartCooldown(skillId);
             var element = cfg != null ? cfg.GetWuxingElement() : WuxingElement.None;
 
             // 本地玩家身上挂着 SkillBase 实例时优先走它：会带动画与特效，并在施放完成时自行上报。
@@ -306,6 +330,8 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
                     if (skill == null || skill.Data == null || skill.Data.SkillId != skillId) continue;
                     if (skill.TryCast(targetActor))
                     {
+                        // 冷却只在这一手真的打出去之后才开始：施放被打断不该白吃一次冷却。
+                        StartCooldown(skillId);
                         WuxingCycleTracker.Instance.NoteCast(element);
                         return true;
                     }
@@ -314,7 +340,29 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
                 }
             }
 
-            CombatReporter.ReportSkillCastById(targetId, skillId, cfg?.EnergyCost ?? 0f);
+            // 回落路径（本地玩家身上没有对应 SkillBase 实例时）：这里必须自己把内力收口。
+            // 怪物住在 DS 权威世界里，DS 不持内力池 ⇒ 发给 Orleans 只会被判"目标不存在"，
+            // 服务端也就不会在回执里带 RemainingEnergy；此前这段既不扣内力、又白白吃一条失败提示，
+            // 表现正是"放技能不掉蓝、怪还不掉血"。角色目标仍交给 Orleans 结算（回执带剩余内力）。
+            bool isMonsterTarget = selected != null && selected.Kind == SelectableKind.Monster;
+            if (isMonsterTarget)
+            {
+                var attrs = local?.GetScript<CharacterAttributesComponent>();
+                float cost = cfg?.EnergyCost ?? 0f;
+                if (attrs != null && cost > 0f)
+                {
+                    if (attrs.CurrentEnergy < cost)
+                    {
+                        reason = $"内力不足：需 {cost:F0}，当前 {attrs.CurrentEnergy:F0}";
+                        return false;
+                    }
+                    attrs.ConsumeEnergy(cost);
+                }
+            }
+
+            StartCooldown(skillId);
+            CombatReporter.ReportSkillCastById(targetId, skillId, cfg?.EnergyCost ?? 0f,
+                sendToOrleans: !isMonsterTarget);
             WuxingCycleTracker.Instance.NoteCast(element);
             return true;
         }
@@ -368,7 +416,7 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
                     options.Add(ActionBarSlotContent.OfSkill(pair.Key));
                 }
             }
-            else
+            else if (!SkillCatalogService.Instance.HasServerData)
             {
                 var templates = SkillDatabase.GetAllSkills();
                 if (templates != null)

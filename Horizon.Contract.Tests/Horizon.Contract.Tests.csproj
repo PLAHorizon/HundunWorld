@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- 契约测试与实现层解耦：仅引用 Message(协议) + Sim(确定性数学)，不进入 Gateway/Orleans 依赖链 -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- 契约测试不采集覆盖率，禁用 coverlet.collector，避免其 SourceRootsMapping 文件被 IDE/进程占用导致构建失败 -->
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Horizon.Game.Message\Horizon.Game.Message.csproj" />
+    <ProjectReference Include="..\Horizon.Game.Sim\Horizon.Game.Sim.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!--
+    UE 侧 HundunEditors 插件的**技能挂载**列定义与编解码。插件是 UnrealSharp 域工程、测试引用不到，
+    所以把这三份纯 C# 源码链进来真编译真调用：只按源码抠常量的话，字段错位与浮点截断照样全绿。
+    刻意不加 Exists 条件——这三个文件就在本仓，缺失应当直接编译失败，而不是静默跳过整组断言。
+  -->
+  <ItemGroup>
+    <Compile Include="..\HundunWorld\Plugins\HundunEditors\Script\ManagedHundunEditors\Ui\SkillMountSchema.cs"
+             Link="HundunEditorsPlugin\SkillMountSchema.cs" />
+    <Compile Include="..\HundunWorld\Plugins\HundunEditors\Script\ManagedHundunEditors\NpcEditor\NpcDraftModel.cs"
+             Link="HundunEditorsPlugin\NpcDraftModel.cs" />
+    <Compile Include="..\HundunWorld\Plugins\HundunEditors\Script\ManagedHundunEditors\NpcEditor\NpcSkillMountText.cs"
+             Link="HundunEditorsPlugin\NpcSkillMountText.cs" />
+  </ItemGroup>
+
+</Project>

@@ -124,27 +124,54 @@ public sealed class SyncHandshakeHandler : SyncPacketFlowHandlerBase
 
         var characterId = (long)handshake.LocalCharacterId;
 
-        // 重复握手幂等保护：同一 (characterId, connectionId) 已握手过时，直接返回成功响应，
-        // 不重复执行 EnterWorldAsync / RegisterCharacter / AOI 订阅等副作用。
-        // 修复 BUG：日志显示客户端在 ~400ms 内发送两次 Sync 握手，导致角色映射重复注册、
-        // EnterWorldAsync 被调用两次、ZoneShard 实体重复创建。
+        // 重复握手幂等保护：同一 (characterId, connectionId) 已握手过时，跳过会话级副作用
+        // （PlayerSessionGrain.HandshakeAsync 的版本向量重置、输入去重基线重置），
+        // 但仍必须确保世界侧"实体存在 + AOI 订阅有效"（见下方 EnsureWorldPresenceAsync）。
+        // 历史修复：客户端曾在 ~400ms 内发送两次 Sync 握手，导致角色映射重复注册、
+        // EnterWorldAsync 被调用两次、ZoneShard 实体重复创建——会话级副作用仍然只能执行一次。
         var idempotentConnId = CurrentConnectionId;
         var idempotentKey = (handshake.LocalCharacterId, idempotentConnId);
+        var isDuplicateHandshake = false;
         lock (SessionState.HandshakeIdempotentLock)
         {
             if (!SessionState.HandshookConnections.Add(idempotentKey))
             {
-                Logger.LogWarning(
-                    "重复 Sync握手 被幂等拒绝，直接返回成功响应。CharacterId={CharacterId}, ConnectionId={ConnectionId}",
-                    characterId, idempotentConnId);
-                // 回显与首次握手一致的响应，触发客户端 HandshakeReceived 事件
-                return new HandshakePacket
-                {
-                    LocalCharacterId = handshake.LocalCharacterId,
-                    InitialClientTick = handshake.InitialClientTick,
-                    ShardId = ShardRouter.Resolve(characterId),
-                };
+                isDuplicateHandshake = true;
             }
+        }
+
+        if (isDuplicateHandshake)
+        {
+            Logger.LogWarning(
+                "重复 Sync握手 被幂等拒绝，执行世界侧存在性修复后返回成功响应。CharacterId={CharacterId}, ConnectionId={ConnectionId}",
+                characterId, idempotentConnId);
+
+            // 修复 BUG（角色在游戏中停留一段时间后莫名离线，且重连后无法回到世界）：
+            // 重复握手有两种来源，此前都直接空返回，导致世界侧状态不再被修复：
+            //   1) 客户端 3 秒握手重试（响应丢失/尚未处理）；
+            //   2) 客户端重连成功后补发的"携带最新位置"的完整握手
+            //      （HundunWorldGame.OnConnectionStatusChanged → SendReconnectFullHandshakeWithLatestPositionAsync）。
+            // 若此时实体已因断线宽限期/孤儿租约清理被移除、或 AOI 订阅已被 RemoveSession 清空，
+            // 客户端将永远收不到任何快照 → 连续心跳超时 → 判定断线 → 退回选角界面（现象即"莫名离线"）。
+            // 修复：幂等分支不再空返回，改为确保"实体存在 + AOI 订阅有效"，跳过的是
+            // PlayerSessionGrain 版本向量重置与输入去重基线重置（这两项重复执行才会破坏会话）。
+            // DS 权威会话的世界状态由 DS 维护，不在此处补建。
+            if (DsDataPlane is not { IsEnabled: true })
+            {
+                await EnsureWorldPresenceAsync(
+                    characterId,
+                    handshake.InitialX,
+                    handshake.InitialY,
+                    handshake.InitialZ).ConfigureAwait(false);
+            }
+
+            // 回显与首次握手一致的响应，触发客户端 HandshakeReceived 事件
+            return new HandshakePacket
+            {
+                LocalCharacterId = handshake.LocalCharacterId,
+                InitialClientTick = handshake.InitialClientTick,
+                ShardId = ShardRouter.Resolve(characterId),
+            };
         }
 
         Logger.LogInformation(
@@ -271,6 +298,70 @@ public sealed class SyncHandshakeHandler : SyncPacketFlowHandlerBase
     }
 
     /// <summary>
+    /// 重复握手的幂等恢复：确保角色在权威世界侧"实体存在 + AOI 订阅有效"。<para>
+    /// - 实体仍在（<see cref="IZoneShardGrain.HasEntityAsync"/> 为 true）：只做位置驱动的
+    ///   <see cref="IZoneShardGrain.UpdateSessionPositionAsync"/>，重建/刷新 AOI 订阅与订阅租约，
+    ///   但<b>不改写权威位置</b>——3 秒重试携带的握手坐标可能略旧，对齐会把玩家拉回旧位置（闪跳）。<br/>
+    /// - 实体已被移除：重新 <see cref="IZoneShardGrain.EnterWorldAsync"/> 注册（此时以握手坐标对齐是合理的）。<br/>
+    /// 两条路径都以 Flax Y-up 坐标入参（grain 内部自行做 Y/Z 互换）。
+    /// </para>
+    /// </summary>
+    private async Task EnsureWorldPresenceAsync(
+        long characterId, float initialX, float initialY, float initialZ)
+    {
+        try
+        {
+            var primaryShardId = ShardRouter.Resolve(characterId);
+            var zoneShard = ClusterClient.GetGrain<IZoneShardGrain>(primaryShardId);
+            var entityId = (ulong)characterId;
+
+            var entityAlive = await zoneShard.HasEntityAsync(entityId).ConfigureAwait(false);
+            if (!entityAlive)
+            {
+                Logger.LogWarning(
+                    "重复 Sync握手：实体已不在权威世界，重新注册。CharacterId={CharacterId}, ShardId={ShardId}",
+                    characterId, primaryShardId);
+                // initialInterestChunks 传空数组：订阅交由下方位置驱动的 UpdateSessionPositionAsync 建立，
+                // 与正常握手路径一致（避免网关侧计算并传输 18 万个 chunk key）。
+                await zoneShard.EnterWorldAsync(
+                    characterId,
+                    entityId,
+                    initialX,
+                    initialY,
+                    initialZ,
+                    Array.Empty<ulong>()).ConfigureAwait(false);
+            }
+
+            // 主 Shard + 边界 Shard 的位置驱动订阅：幂等（只做差异增减），同时刷新订阅租约。
+            var shards = _regionResolver.ResolveShards(
+                characterId, initialX, initialY, initialZ, InitialAoiRadiusChunks);
+            foreach (var shardId in shards)
+            {
+                var targetShard = ClusterClient.GetGrain<IZoneShardGrain>(shardId);
+                await targetShard
+                    .UpdateSessionPositionAsync(characterId, initialX, initialY, initialZ)
+                    .ConfigureAwait(false);
+            }
+
+            lock (SessionState.BoundaryShardLock)
+            {
+                SessionState.BoundaryShardSubscriptions[characterId] = new HashSet<long>(shards);
+            }
+
+            Logger.LogInformation(
+                "重复 Sync握手：世界侧存在性修复完成。CharacterId={CharacterId}, EntityAlive={EntityAlive}, Shards=[{Shards}]",
+                characterId, entityAlive, string.Join(",", shards));
+        }
+        catch (Exception ex)
+        {
+            // 修复失败不阻断握手回执：客户端至少能继续走后续 3 秒重试（届时会再次尝试修复）。
+            Logger.LogError(ex,
+                "重复 Sync握手：世界侧存在性修复失败。CharacterId={CharacterId}",
+                characterId);
+        }
+    }
+
+    /// <summary>
     /// 在把握手包转发给 DS 之前，用 CharacterGrain 的**权威档案**覆盖 Nickname/Level/Title 三字段。
     /// <para>
     /// 为什么必须在这里做：DS 灰度通道下握手不经过 <c>ZoneShardGrain</c>，DS 侧因此完全没有档案来源
@@ -296,6 +387,8 @@ public sealed class SyncHandshakeHandler : SyncPacketFlowHandlerBase
             handshake.Title = profile.Title ?? "";
             // 阵营也走同一通道：PvP 合法性必须由服务端档案判，客户端自报值一律冲掉。
             handshake.Faction = profile.Faction;
+            // 幸运同理：DS 掷掉落要按击杀者幸运加成爆率，而加点只有 Grain 有（v2 接线）。
+            handshake.Luck = profile.Luck;
         }
         catch (Exception ex)
         {

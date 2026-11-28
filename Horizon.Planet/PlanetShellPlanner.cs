@@ -98,16 +98,25 @@ public sealed class PlanetShellPlanner
     private readonly double _verticalFovDeg;
     private readonly double _screenHeightPx;
     private readonly int _maxTiles;
+    private readonly double _forceFineWithinCm;
+    private readonly double _forceFineEdgeCm;
 
+    /// <param name="forceFineWithinCm">可选：离玩家这个弧长以内的块，不按像素判据而是<b>强制</b>细分到
+    /// <paramref name="forceFineEdgeCm"/> 以下。像素判据在真实尺度下对近处非常宽松（1 px 在 2 km 处≈2 m，
+    /// 而 100 km 的块弦高才 0.5 m），于是"脚下那块"会粗到无法给近景窗口挖洞；世界尺度常驻时必须靠这条把洞沿做细。</param>
+    /// <param name="forceFineEdgeCm">强制细分的边长上限（cm）。两个参数任一为 0 就完全不启用。</param>
     public PlanetShellPlanner(double radiusCm, int quadsPerEdge, int maxLevel,
                               double allowedPixels = 1.0, double verticalFovDeg = 60.0,
-                              double screenHeightPx = 1080.0, int maxTiles = DefaultMaxTiles)
+                              double screenHeightPx = 1080.0, int maxTiles = DefaultMaxTiles,
+                              double forceFineWithinCm = 0.0, double forceFineEdgeCm = 0.0)
     {
         if (radiusCm <= 0) throw new ArgumentOutOfRangeException(nameof(radiusCm), radiusCm, "半径必须为正");
         if (quadsPerEdge < 1) throw new ArgumentOutOfRangeException(nameof(quadsPerEdge), quadsPerEdge, "每边至少 1 个 quad");
         if (maxLevel < 0) throw new ArgumentOutOfRangeException(nameof(maxLevel), maxLevel, "层级不能为负");
         if (allowedPixels <= 0) throw new ArgumentOutOfRangeException(nameof(allowedPixels), allowedPixels, "允许张角必须为正");
         if (maxTiles < CubeSphere.FaceCount) throw new ArgumentOutOfRangeException(nameof(maxTiles), maxTiles, "至少得放得下 6 个面");
+        if (forceFineWithinCm < 0) throw new ArgumentOutOfRangeException(nameof(forceFineWithinCm), forceFineWithinCm, "强制细化半径不能为负");
+        if (forceFineEdgeCm < 0) throw new ArgumentOutOfRangeException(nameof(forceFineEdgeCm), forceFineEdgeCm, "强制细化边长不能为负");
         _radiusCm = radiusCm;
         _quadsPerEdge = quadsPerEdge;
         _maxLevel = maxLevel;
@@ -115,6 +124,8 @@ public sealed class PlanetShellPlanner
         _verticalFovDeg = verticalFovDeg;
         _screenHeightPx = screenHeightPx;
         _maxTiles = maxTiles;
+        _forceFineWithinCm = forceFineWithinCm;
+        _forceFineEdgeCm = forceFineEdgeCm;
     }
 
     public int MaxLevel => _maxLevel;
@@ -137,7 +148,10 @@ public sealed class PlanetShellPlanner
     }
 
     /// <summary>从 6 个面出发递归细分。<paramref name="playerDirection"/> 必须非零（内部会归一）。</summary>
-    public ShellPlan Build(in PlanetVector3 playerDirection)
+    /// <param name="includeTileCenter">可选：给块中心方向的过滤器。返回 false 的块<b>整块剪掉且不再细分</b>，
+    /// 用于给近景窗口挖洞；剪掉的块的邻居会按既有裙边规则补墙（"那边没画出来"）。
+    /// 传 null 就是整球覆盖（原有行为）。</param>
+    public ShellPlan Build(in PlanetVector3 playerDirection, Func<PlanetVector3, bool>? includeTileCenter = null)
     {
         double unit = playerDirection.Length;
         if (unit <= 0) throw new ArgumentException("玩家方向不能是零向量", nameof(playerDirection));
@@ -148,7 +162,7 @@ public sealed class PlanetShellPlanner
         var drawn = new List<(RegionKey Key, double Distance)>();
         bool truncated = false;
         for (int face = 0; face < CubeSphere.FaceCount; face++)
-            Descend(new RegionKey(face, 0, 0, 0), player, drawn, ref truncated);
+            Descend(new RegionKey(face, 0, 0, 0), player, includeTileCenter, drawn, ref truncated);
         if (drawn.Count > _maxTiles) truncated = true;
 
         var set = new HashSet<RegionKey>();
@@ -192,8 +206,16 @@ public sealed class PlanetShellPlanner
         return null;
     }
 
-    private void Descend(RegionKey key, in PlanetVector3 player, List<(RegionKey Key, double Distance)> drawn, ref bool truncated)
+    private void Descend(RegionKey key, in PlanetVector3 player, Func<PlanetVector3, bool>? includeTileCenter,
+                         List<(RegionKey Key, double Distance)> drawn, ref bool truncated)
     {
+        var (cu0, cu1, cv0, cv1) = key.UvBounds();
+        if (includeTileCenter != null)
+        {
+            var centerDir = CubeSphere.ToDirection(key.Face, (cu0 + cu1) * 0.5, (cv0 + cv1) * 0.5);
+            if (!includeTileCenter(centerDir)) return;      // 洞：整块不画也不再细分
+        }
+
         if (drawn.Count >= _maxTiles)
         {
             truncated = true;
@@ -205,8 +227,15 @@ public sealed class PlanetShellPlanner
         double sag = PlanetRegionSeams.ChordSagCm(key, _quadsPerEdge, _radiusCm);
         double allowed = PlanetRegionSeams.AllowedSagCm(distance, _allowedPixels, _verticalFovDeg, _screenHeightPx);
         // 弦高只随层级变，允许值随距离变：越远的块允许的弦高越大，所以远处自然粗。
-        if (key.Level >= _maxLevel || sag <= allowed)
+        bool forceFine = _forceFineWithinCm > 0 && _forceFineEdgeCm > 0 && NeedsFineNear(key, player);
+        if (!forceFine && (key.Level >= _maxLevel || sag <= allowed))
         {
+            drawn.Add((key, ArcToCenterCm(key, player)));
+            return;
+        }
+        if (key.Level >= _maxLevel)
+        {
+            // 强制细化也到头了：如实画出来，别在这里递归出 MaxLevel+1 的非法键
             drawn.Add((key, ArcToCenterCm(key, player)));
             return;
         }
@@ -214,7 +243,17 @@ public sealed class PlanetShellPlanner
         for (int dy = 0; dy < 2; dy++)
             for (int dx = 0; dx < 2; dx++)
                 Descend(new RegionKey(key.Face, key.Level + 1, key.X * 2 + dx, key.Y * 2 + dy),
-                        player, drawn, ref truncated);
+                        player, includeTileCenter, drawn, ref truncated);
+    }
+
+    /// <summary>这块是否落在"近区强制细化"里：按块边缘到玩家的最近弧长判断，且当前边长还超上限。</summary>
+    private bool NeedsFineNear(RegionKey key, in PlanetVector3 player)
+    {
+        var (u0, u1, _, _) = key.UvBounds();
+        double edgeArc = _radiusCm * (u1 - u0);                 // uv 跨度≈弧度
+        if (edgeArc <= _forceFineEdgeCm) return false;
+        double closest = Math.Max(0.0, ArcToCenterCm(key, player) - edgeArc * 0.5);
+        return closest < _forceFineWithinCm;
     }
 
     /// <summary>那一格自己没被画，但它的某个祖先被画了 ⇒ 那片面积归更粗的块，本块不需要挂裙边。</summary>

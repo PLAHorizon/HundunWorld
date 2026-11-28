@@ -180,6 +180,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                     case 5:
                         items.Add(new MenuItem("还有别的事（尚未开放）", 5, false));
                         break;
+                    case 6:
+                        items.Add(new MenuItem(levelOk ? "借用百草炉" : "借用百草炉（等级不足）", 6, levelOk));
+                        break;
                     default:
                         items.Add(new MenuItem("闲谈两句", 0, true));
                         break;
@@ -216,6 +219,15 @@ namespace HundunWorld.Game.UI.Ink.Pages
                     UIHelper.ShowInfo(string.IsNullOrEmpty(authoredText)
                         ? "他低声说了几句，此处暂无可办之事。"
                         : authoredText);
+                    break;
+                case 5:
+                    UIHelper.ShowInfo("此事尚未开放。");
+                    break;
+                case 6:
+                    if (Network.AlchemyClientService.Instance.RequestList(request.EntityId))
+                        NavigationRequested?.Invoke(InkPageDomIds.NavAlchemy);
+                    else
+                        UIHelper.ShowInfo("还没连上服务端，稍后再试。");
                     break;
                 default:
                     UIHelper.ShowInfo("此事尚未开放。");

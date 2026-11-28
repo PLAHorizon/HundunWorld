@@ -7,218 +7,417 @@
              x:Class="Horizon.Game.GengDi.Core.Views.NewsView"
              x:DataType="vm:NewsViewModel">
 
+    <UserControl.Styles>
+        <!-- 左侧分组标题 -->
+        <Style Selector="TextBlock.GdRailGroup">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource GdMutedForegroundBrush}" />
+            <Setter Property="Margin" Value="10,0,0,6" />
+        </Style>
+        <!-- 来源色圆点 -->
+        <Style Selector="Border.GdSourceDot">
+            <Setter Property="Width" Value="7" />
+            <Setter Property="Height" Value="7" />
+            <Setter Property="CornerRadius" Value="9999" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <!-- 卡片内的小图标 -->
+        <Style Selector="ui|SymbolIcon.GdMetaIcon">
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="Foreground" Value="{DynamicResource GdMutedForegroundBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+
     <controls:GalleryPage Title="新闻"
-                          Subtitle="Horizon.Game.GengDi.News"
-                          Description="左侧分类筛选与右侧新闻图文卡列表，悬停高亮品牌色边框。"
-                          IconSource="{StaticResource NewsIcon}">
+                          Subtitle="权威媒体转载 · 人民日报 / 求是 / 新华社 / 新华网（正文与配图取自原文）"
+                          Description="{Binding HeaderMetaText}"
+                          IconSource="{StaticResource NewsIcon}"
+                          IsPageScrollingEnabled="False">
 
-        <!-- ═══ 原型布局：220px 分类筛选 + 1fr 新闻卡列表 ═══ -->
-        <Grid ColumnDefinitions="220,*"
-              ColumnSpacing="20">
+        <!-- 页头操作区：搜索 + 刷新 -->
+        <controls:GalleryPage.HeaderActionContent>
+            <StackPanel Orientation="Horizontal"
+                        Spacing="8"
+                        VerticalAlignment="Center">
+                <TextBox Classes="GdInput"
+                         Width="238"
+                         Watermark="搜索标题 / 作者 / 标签"
+                         Text="{Binding SearchKey, Mode=TwoWay}"
+                         KeyDown="OnSearchKeyDown" />
+                <Button Classes="GdGhost"
+                        Padding="8 6"
+                        Command="{Binding ClearSearchCommand}"
+                        IsVisible="{Binding SearchKey, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        ToolTip.Tip="清空搜索">
+                    <ui:SymbolIcon Symbol="Cancel" FontSize="11" />
+                </Button>
+                <Button Classes="GdGhost"
+                        Padding="14 7"
+                        CornerRadius="18"
+                        Command="{Binding RefreshCommand}"
+                        ToolTip.Tip="重新读取转载库">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ui:SymbolIcon Symbol="Refresh" FontSize="11" />
+                        <TextBlock Text="刷新" FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </controls:GalleryPage.HeaderActionContent>
 
-            <!-- ═══ 左侧分类筛选 ═══ -->
+        <Grid ColumnDefinitions="252,*" ColumnSpacing="20">
+
+            <!-- ═══════════════ 左侧：资讯入口 + 来源筛选 + 栏目筛选 ═══════════════ -->
             <Border Classes="GdMetricCard"
-                    Padding="12"
+                    Padding="10"
                     VerticalAlignment="Stretch">
-                <StackPanel Spacing="2">
-                    <Border Padding="6,6,10,0"
-                            BorderBrush="{DynamicResource GdBorderBrush}"
-                            BorderThickness="0 0 0 1"
-                            Margin="0 0 0 8">
-                        <TextBlock Text="分类筛选"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource GdForegroundBrush}" />
-                    </Border>
+                <Grid RowDefinitions="Auto,*">
+                    <StackPanel Grid.Row="0" Spacing="4">
+                        <!-- 资讯 = 个性化推荐入口 -->
+                        <Button Classes="GdNavItem"
+                                Classes.GdNavItemActive="{Binding IsRecommendMode}"
+                                Command="{Binding SelectRecommendCommand}"
+                                HorizontalAlignment="Stretch"
+                                ToolTip.Tip="按你的阅读喜好推荐（依据本机阅读行为）">
+                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                <ui:SymbolIcon Grid.Column="0"
+                                               Symbol="StarAdd"
+                                               FontSize="13"
+                                               VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Margin="8 0 0 0" Spacing="1">
+                                    <TextBlock Text="资讯" FontSize="13" FontWeight="SemiBold" />
+                                    <TextBlock Text="为你推荐"
+                                               FontSize="10"
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                </StackPanel>
+                                <ui:SymbolIcon Grid.Column="2"
+                                               Symbol="ChevronRight"
+                                               FontSize="11"
+                                               VerticalAlignment="Center"
+                                               Opacity="0.6" />
+                            </Grid>
+                        </Button>
 
-                    <Button Classes="GdNavItem"
-                            Classes.GdNavItemActive="{Binding IsAllNewsActive}"
-                            Command="{Binding LoadNewsCommand}"
-                            HorizontalAlignment="Stretch">
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                            <ui:IconSourceElement Grid.Column="0"
-                                                  IconSource="{StaticResource GamesIcon}"
-                                                  Width="15" Height="15" />
-                            <TextBlock Grid.Column="1"
-                                       Text="全部"
-                                       Margin="8 0 0 0" />
-                            <TextBlock Grid.Column="2"
-                                       Text="48"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                        </Grid>
-                    </Button>
+                        <Border Height="1"
+                                Background="{DynamicResource GdBorderBrush}"
+                                Margin="6 8" />
+                    </StackPanel>
 
-                    <Button Classes="GdNavItem"
-                            Classes.GdNavItemActive="{Binding IsActivityAnnouncementActive}"
-                            Command="{Binding LoadNewsByCategoryCommand}"
-                            CommandParameter="活动公告"
-                            HorizontalAlignment="Stretch">
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                            <ui:IconSourceElement Grid.Column="0"
-                                                  IconSource="{StaticResource NotificationsIcon}"
-                                                  Width="15" Height="15" />
-                            <TextBlock Grid.Column="1"
-                                       Text="公告"
-                                       Margin="8 0 0 0" />
-                            <TextBlock Grid.Column="2"
-                                       Text="12"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                        </Grid>
-                    </Button>
+                    <ScrollViewer Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Spacing="14" Margin="0 0 0 4">
 
-                    <Button Classes="GdNavItem"
-                            Command="{Binding LoadNewsByCategoryCommand}"
-                            CommandParameter="活动"
-                            HorizontalAlignment="Stretch">
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                            <ui:IconSourceElement Grid.Column="0"
-                                                  IconSource="{StaticResource LoginFlowerIcon}"
-                                                  Width="15" Height="15" />
-                            <TextBlock Grid.Column="1"
-                                       Text="活动"
-                                       Margin="8 0 0 0" />
-                            <TextBlock Grid.Column="2"
-                                       Text="15"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                        </Grid>
-                    </Button>
+                            <!-- 来源分组 -->
+                            <StackPanel Spacing="2">
+                                <TextBlock Classes="GdRailGroup" Text="来源" />
+                                <ItemsControl ItemsSource="{Binding SourceFilters}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:NewsSourceFilterItem">
+                                            <Button Classes="GdNavItem"
+                                                    Classes.GdNavItemActive="{Binding IsActive}"
+                                                    Command="{Binding $parent[ItemsControl].((vm:NewsViewModel)DataContext).SelectSourceCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    HorizontalAlignment="Stretch"
+                                                    ToolTip.Tip="{Binding Tooltip}">
+                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                    <Border Grid.Column="0" Classes="GdSourceDot"
+                                                            Background="{Binding AccentBrush}" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding Name}"
+                                                               Margin="9 0 0 0"
+                                                               FontSize="12.5"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2"
+                                                               Text="{Binding CountText}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               FontFamily="{DynamicResource GdFontMono}"
+                                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
 
-                    <Button Classes="GdNavItem"
-                            Classes.GdNavItemActive="{Binding IsGameDynamicActive}"
-                            Command="{Binding LoadNewsByCategoryCommand}"
-                            CommandParameter="游戏动态"
-                            HorizontalAlignment="Stretch">
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                            <ui:IconSourceElement Grid.Column="0"
-                                                  IconSource="{StaticResource RefreshIcon}"
-                                                  Width="15" Height="15" />
-                            <TextBlock Grid.Column="1"
-                                       Text="更新"
-                                       Margin="8 0 0 0" />
-                            <TextBlock Grid.Column="2"
-                                       Text="9"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                        </Grid>
-                    </Button>
+                            <!-- 栏目分组 -->
+                            <StackPanel Spacing="2">
+                                <TextBlock Classes="GdRailGroup" Text="栏目" />
+                                <ItemsControl ItemsSource="{Binding CategoryFilters}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:NewsCategoryFilterItem">
+                                            <Button Classes="GdNavItem"
+                                                    Classes.GdNavItemActive="{Binding IsActive}"
+                                                    Command="{Binding $parent[ItemsControl].((vm:NewsViewModel)DataContext).SelectCategoryCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    HorizontalAlignment="Stretch">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="{Binding Category}"
+                                                               FontSize="12.5"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1"
+                                                               Text="{Binding CountText}"
+                                                               FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               FontFamily="{DynamicResource GdFontMono}"
+                                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
 
-                    <Button Classes="GdNavItem"
-                            Command="{Binding LoadNewsByCategoryCommand}"
-                            CommandParameter="资讯"
-                            HorizontalAlignment="Stretch">
-                        <Grid ColumnDefinitions="Auto,*,Auto">
-                            <ui:IconSourceElement Grid.Column="0"
-                                                  IconSource="{StaticResource NewsIcon}"
-                                                  Width="15" Height="15" />
-                            <TextBlock Grid.Column="1"
-                                       Text="资讯"
-                                       Margin="8 0 0 0" />
-                            <TextBlock Grid.Column="2"
-                                       Text="12"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                        </Grid>
-                    </Button>
-                </StackPanel>
+                            <!-- 转载库说明 -->
+                            <StackPanel Spacing="4" Margin="10 2 10 0">
+                                <Border Height="1" Background="{DynamicResource GdBorderBrush}" Margin="0 0 0 6" />
+                                <TextBlock Text="{Binding Disclaimer}"
+                                           FontSize="10"
+                                           TextWrapping="Wrap"
+                                           LineHeight="16"
+                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Border>
 
-            <!-- ═══ 右侧新闻图文卡列表 ═══ -->
-            <ScrollViewer Grid.Column="1"
-                          HorizontalScrollBarVisibility="Disabled"
-                          VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding NewsList}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Spacing="14" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="models:News">
-                            <Border Classes="GdNewsCard"
-                                    Cursor="Hand">
-                                <Grid ColumnDefinitions="160,*"
-                                      ColumnSpacing="14">
+            <!-- ═══════════════ 右侧：篇目列表 ═══════════════ -->
+            <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="10">
 
-                                    <!-- 新闻缩略图（渐变背景 + 图标） -->
-                                    <Border Classes="GdNewsThumb"
-                                            Width="160"
-                                            Height="96"
-                                            CornerRadius="{DynamicResource GdRadiusMd}"
-                                            ClipToBounds="True">
-                                        <Border.Background>
-                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                                <GradientStop Color="{DynamicResource GdBrand500}" Offset="0" />
-                                                <GradientStop Color="{DynamicResource GdBrand700}" Offset="1" />
-                                            </LinearGradientBrush>
-                                        </Border.Background>
-                                        <Viewbox Width="32" Height="32"
-                                                 HorizontalAlignment="Center"
-                                                 VerticalAlignment="Center">
-                                            <ui:SymbolIcon Symbol="Document"
-                                                           Foreground="{DynamicResource GdPrimaryForegroundBrush}"
-                                                           Opacity="0.9" />
-                                        </Viewbox>
-                                    </Border>
+                <!-- 列表标题 -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding ListTitle}"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource GdForegroundBrush}" />
+                        <TextBlock Text="{Binding ListSubtitle}"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Classes="GdGhost"
+                            Padding="10 5"
+                            VerticalAlignment="Center"
+                            Command="{Binding ResetPreferenceCommand}"
+                            IsVisible="{Binding IsRecommendMode}"
+                            ToolTip.Tip="清空本机阅读记录，重新建立偏好画像">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <ui:SymbolIcon Symbol="Delete" FontSize="11" />
+                            <TextBlock Text="重置偏好" FontSize="11.5" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
 
-                                    <!-- 新闻内容区 -->
-                                    <StackPanel Grid.Column="1"
-                                                Spacing="6">
-                                        <!-- 分类 chip + 标题 -->
-                                        <StackPanel Orientation="Horizontal"
-                                                    Spacing="8"
-                                                    VerticalAlignment="Center">
-                                            <Border Classes="GdChip GdInfo">
-                                                <TextBlock Text="{Binding Category}" />
+                <!-- 推荐依据说明 -->
+                <Border Grid.Row="1"
+                        IsVisible="{Binding IsRecommendMode}"
+                        Background="{DynamicResource GdCardBrush}"
+                        BorderBrush="{DynamicResource GdBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource GdRadiusMd}"
+                        Padding="14 10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Grid.Column="0"
+                                Width="3"
+                                CornerRadius="2"
+                                Background="{DynamicResource GdSuccessBrush}" />
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="偏好画像"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource GdSuccessBrush}" />
+                                <TextBlock Text="{Binding ProfileSummary}"
+                                           FontSize="12"
+                                           FontFamily="{DynamicResource GdFontSerif}"
+                                           Foreground="{DynamicResource GdForegroundBrush}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding RecommendHint}"
+                                       FontSize="10.5"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 篇目列表 -->
+                <ScrollViewer Grid.Row="2"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding NewsList}" IsVisible="{Binding IsContentVisible}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="10" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NewsCardItem">
+                                    <Border Classes="GdNewsCard"
+                                            Padding="0"
+                                            Cursor="Hand"
+                                            Tapped="OnNewsCardTapped">
+                                        <Grid ColumnDefinitions="5,Auto,*,Auto">
+
+                                            <!-- 来源标识色竖条 -->
+                                            <Border Grid.Column="0"
+                                                    Background="{Binding SourceBrush}"
+                                                    CornerRadius="12 0 0 12" />
+
+                                            <!-- 封面图（无图时整列自动收起，回落到报头块） -->
+                                            <Border Grid.Column="1"
+                                                    IsVisible="{Binding HasCoverImage}"
+                                                    Width="148"
+                                                    Height="93"
+                                                    Margin="14,13,0,13"
+                                                    CornerRadius="{DynamicResource GdRadiusMd}"
+                                                    ClipToBounds="True"
+                                                    VerticalAlignment="Top"
+                                                    ToolTip.Tip="{Binding CoverCaption}">
+                                                <Image Source="{Binding CoverImage}"
+                                                       Stretch="UniformToFill" />
                                             </Border>
-                                            <TextBlock Text="{Binding Title}"
-                                                       FontSize="15"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource GdForegroundBrush}"
-                                                       TextWrapping="NoWrap" />
-                                        </StackPanel>
 
-                                        <!-- 描述 -->
-                                        <TextBlock Text="{Binding Content}"
-                                                   FontSize="12"
-                                                   Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                                   TextWrapping="Wrap"
-                                                   MaxLines="2"
-                                                   LineHeight="19" />
+                                            <StackPanel Grid.Column="2"
+                                                        Margin="16,13,12,13"
+                                                        Spacing="7">
 
-                                        <!-- 元信息：作者 · 时间 · 浏览量 -->
-                                        <StackPanel Orientation="Horizontal"
-                                                    Spacing="12"
-                                                    Margin="0 4 0 0">
-                                            <StackPanel Orientation="Horizontal"
-                                                        Spacing="4">
-                                                <ui:SymbolIcon Symbol="Contact"
-                                                               FontSize="11"
-                                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                                                <TextBlock Text="{Binding Author}"
-                                                           FontSize="11"
+                                                <!-- 报头 + 栏目 + 转载完整性 -->
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Border Background="{Binding SourceSurfaceBrush}"
+                                                            CornerRadius="{DynamicResource GdRadiusSm}"
+                                                            Padding="8 2"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding MastheadText}"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   FontFamily="{DynamicResource GdFontSerif}"
+                                                                   Foreground="{Binding SourceBrush}" />
+                                                    </Border>
+                                                    <Border Classes="GdChip">
+                                                        <TextBlock Text="{Binding Category}" />
+                                                    </Border>
+                                                    <Border Classes="GdBadge GdSuccess">
+                                                        <TextBlock Text="{Binding FullTextBadge}" FontSize="10.5" />
+                                                    </Border>
+                                                    <Border Classes="GdBadge"
+                                                            IsVisible="{Binding HasMediaBadge}"
+                                                            Background="{DynamicResource GdInfoSurfaceBrush}">
+                                                        <TextBlock Text="{Binding MediaBadge}"
+                                                                   FontSize="10.5"
+                                                                   Foreground="{DynamicResource GdInfoBrush}" />
+                                                    </Border>
+                                                    <Border Classes="GdChip"
+                                                            IsVisible="{Binding ShowReason}"
+                                                            Background="{DynamicResource GdSuccessSurfaceBrush}">
+                                                        <TextBlock Text="{Binding ReasonText}"
+                                                                   FontSize="10.5"
+                                                                   Foreground="{DynamicResource GdSuccessBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <!-- 标题 -->
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontSize="15.5"
+                                                           FontWeight="SemiBold"
+                                                           LineHeight="22"
+                                                           MaxLines="2"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource GdForegroundBrush}" />
+
+                                                <!-- 导语（列表预览；正文在阅读页完整呈现） -->
+                                                <TextBlock Text="{Binding Lead}"
+                                                           FontSize="12.5"
+                                                           LineHeight="20"
+                                                           MaxLines="2"
+                                                           TextWrapping="Wrap"
                                                            Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal"
-                                                        Spacing="4">
-                                                <ui:SymbolIcon Symbol="Clock"
-                                                               FontSize="11"
+
+                                                <!-- 溯源元信息：日期 · 期号版次 · 作者 · 字数 -->
+                                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <ui:SymbolIcon Classes="GdMetaIcon" Symbol="Clock" />
+                                                        <TextBlock Text="{Binding PublishDateText}"
+                                                                   FontSize="10.5"
+                                                                   FontFamily="{DynamicResource GdFontMono}"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding IssueText}"
+                                                               FontSize="10.5"
+                                                               VerticalAlignment="Center"
                                                                Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                                                <TextBlock Text="{Binding PublishDate, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}"
-                                                           FontSize="11"
-                                                           FontFamily="JetBrains Mono, Cascadia Code, ui-monospace, monospace"
-                                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <ui:SymbolIcon Classes="GdMetaIcon" Symbol="Contact" />
+                                                        <TextBlock Text="{Binding Author}"
+                                                                   FontSize="10.5"
+                                                                   VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding WordCountText}"
+                                                               FontSize="10.5"
+                                                               VerticalAlignment="Center"
+                                                               Opacity="0.8"
+                                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                                </StackPanel>
                                             </StackPanel>
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+
+                                            <!-- 右侧：收藏标记 + 进入 -->
+                                            <StackPanel Grid.Column="3"
+                                                        Margin="0,13,14,13"
+                                                        Spacing="10"
+                                                        VerticalAlignment="Top">
+                                                <ui:SymbolIcon Symbol="Favorite"
+                                                               FontSize="12"
+                                                               IsVisible="{Binding IsFavorite}"
+                                                               Foreground="{Binding SourceBrush}"
+                                                               ToolTip.Tip="已收藏" />
+                                                <ui:SymbolIcon Symbol="ChevronRight"
+                                                               FontSize="12"
+                                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- 空态 -->
+                        <Border IsVisible="{Binding IsEmpty}"
+                                Classes="GdMetricCard"
+                                Padding="40 32"
+                                Margin="0 2">
+                            <StackPanel Spacing="8" HorizontalAlignment="Center">
+                                <ui:SymbolIcon Symbol="Document"
+                                               FontSize="28"
+                                               Opacity="0.4"
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                <TextBlock Text="{Binding EmptyTitle}"
+                                           FontSize="14"
+                                           HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource GdForegroundBrush}" />
+                                <TextBlock Text="{Binding EmptyHint}"
+                                           FontSize="11.5"
+                                           HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 加载中 -->
+                        <TextBlock Text="正在读取转载库…"
+                                   IsVisible="{Binding IsLoading}"
+                                   FontSize="12"
+                                   Margin="0 24"
+                                   HorizontalAlignment="Center"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
         </Grid>
     </controls:GalleryPage>
 </UserControl>

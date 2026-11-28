@@ -40,6 +40,15 @@ namespace HundunWorld.Game.UI.Ink.Components
             AddChild(Transient);
         }
 
+        public override bool ContainsPoint(ref Float2 location, bool precise = false)
+        {
+            // 精确命中：宿主自身不作为命中结果。非精确（真实鼠标派发）：按 bounds 返回 true，
+            // 否则引擎不会向下分发，三层里的控件全部收不到鼠标（见 InkPageShell）。
+            if (precise)
+                return false;
+            return base.ContainsPoint(ref location, precise);
+        }
+
         public void AddToLayer(Control control, InkHudLayer layer)
         {
             if (control == null) return;

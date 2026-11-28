@@ -127,6 +127,14 @@ public sealed class MovementValidator
     public Func<float, float, float>? GroundHeightSampler { get; set; }
 
     /// <summary>
+    /// 带实体上下文的地面采样委托：(entityId, ecsX, ecsY) → 地面 ECS.Z；返回 NaN 表示未知。
+    /// <para>存在理由：星球地面在不同区域/不同客户端锚点下不是同一个数，而 <see cref="GroundHeightSampler"/>
+    /// 的签名没有实体上下文，整世界只能共用一个采样器。服务端按实体查它上报的 (regionId, 锚点) 重建映射，
+    /// 必须知道"这是哪个实体"。设置了本委托时优先于 <see cref="GroundHeightSampler"/>。</para>
+    /// </summary>
+    public Func<ulong, float, float, float>? EntityGroundHeightSampler { get; set; }
+
+    /// <summary>
     /// 按输入序列回放：从 <paramref name="start"/> 出发，依次套用每个 <see cref="InputPacket"/>，
     /// 与 <paramref name="clientEnd"/> 比较；若差异 &gt; <see cref="Options.PositionEpsilon"/>，
     /// 返回携带服务器权威终点的 <see cref="CorrectionPacket"/>。
@@ -226,10 +234,17 @@ public sealed class MovementValidator
             //   1) 10m 上限：客户端不能把自己拉到离地 >10m 的位置（dz > 10m 视为异常，不 clamp，drift 会兜底）。
             //   2) PositionEpsilon：客户端伪造 PredictedEndZ 后，若 drift > 0.5m 仍触发 CorrectionPacket。
             var sampler = GroundHeightSampler;
-            if (sampler != null)
+            var entitySampler = EntityGroundHeightSampler;
+            // 先问真地面（按实体星球高度场 → 全局采样器）；取不到（NaN）再退化为"信任客户端上报地面"。
+            // 不能因为装了 entitySampler 就把退化分支关掉：帧上报没到 / 没挂基场时它返回 NaN，
+            // 若此时不做任何约束，权威 Z 只受重力支配会沉到 WorldFloorZ，与客户端贴地来回拉扯 = 相机抖动。
+            float groundZ = float.NaN;
+            if (entitySampler != null) groundZ = entitySampler(entityId, nx, ny);
+            if (float.IsNaN(groundZ) && sampler != null) groundZ = sampler(nx, ny);
+
+            if (!float.IsNaN(groundZ))
             {
-                var groundZ = sampler(nx, ny);
-                if (!float.IsNaN(groundZ) && nz < groundZ)
+                if (nz < groundZ)
                 {
                     nz = groundZ;
                     nvz = 0f;
@@ -251,23 +266,10 @@ public sealed class MovementValidator
             else
             {
                 var predictedZ = input.PredictedEndZ;
-                // 修复（PredictedEndZ 未设置导致实体 Z 被错误拉到 0 — 角色移动后回弹+跳跃Mode错误根因）：
-                // InputPacket.PredictedEndZ 默认为 0。当客户端未填写此字段（旧客户端/边界情况/测试环境）
-                // 且实体当前 Z 不为 0 时，原 fallback 会把 Z 错误地拉到 0，导致：
-                // 1) 位置突变（8→0）触发 Correction 风暴，角色被拉回"起点"
-                // 2) 跳跃后 nz=0、zChange=0 → isGrounded=true、nvz=0 → MovementMode 变为 Walk 而非 Jump
-                // 3) 连锁影响：旋转 tick 已把 Z 拉到 0，跳跃 tick 从 Z=0 起跳，完全偏离真实位置
-                //
-                // 判断策略：predictedZ == 0 有两种含义——
-                //   a) 实体真的在 Z=0 地面（合法）→ 服务端计算 nz 也应接近 0
-                //   b) PredictedEndZ 未设置（默认 0）但实体实际 Z 远离 0 → nz 不接近 0
-                // 用 |nz| > 0.5f 区分：服务端 Z 远离 0 时 predictedZ=0 很可能是未设置，不信任。
-                // 0.5m 阈值覆盖正常单帧重力偏移（~0.003m）和微小地形起伏，不会误判合法地面。
+                // PredictedEndZ 默认 0 的两种含义（真在 Z=0 / 未填写）用 |nz|>0.5 区分，避免把实体错误拉到 0。
                 const float predictedUnsetThreshold = 0.5f;
                 if (predictedZ == 0f && MathF.Abs(nz) > predictedUnsetThreshold)
                 {
-                    // PredictedEndZ 未设置且实体远离 Z=0：不进行地面约束，保留重力计算结果。
-                    // 生产环境客户端 InputSendSystem 会从 PredictedTransformComponent 正确填充 PredictedEndZ。
                     var dz = MathF.Abs(nz - prevZ);
                     isGrounded = dz < groundedEpsilon && nvz <= 0f;
                     if (isGrounded)
@@ -278,47 +280,24 @@ public sealed class MovementValidator
                 }
                 else
                 {
-                    // PredictedEndZ 已设置（非 0）或服务端 Z 接近 0（实体在地面）：信任客户端的地面约束。
-                    // 修复（角色移动后回弹根因）：原条件 dzPred >= 0f 仅处理上坡/平地（客户端Z ≥ 服务端Z），
-                    // 下坡时客户端Z < 服务端Z → dzPred < 0 → fallback 不触发 → 服务端Z漂移 → Correction风暴。
-                    // 改为 MathF.Abs(dzPred) < 10f：下坡时也钳制到客户端Z，消除Z漂移。
-                    // 10m 上限保留防作弊保障；drift 校验兜底防止极端伪造。
-                    var dzPred = predictedZ - nz;
-                    if (MathF.Abs(dzPred) < 10f)
+                    // 无真地面时信任客户端上报的地面（文档化的退化模式）。
+                    // 不再用 |dzPred| < 10f 绝对门槛：世界单位是 cm，10f 只有 10cm；地形把地面抬到
+                    // 百米级时该门槛永远跨不过，权威 Z 钉死地板、逐 tick Correction = 相机上下抖
+                    // （2026-11-08 实测根因，离线复现 210/210 漂移）。防作弊仍由水平速度/加速度/
+                    // 跳跃次数/drift 兜底；垂直位置在此退化模式下以客户端为准。
+                    nz = predictedZ;
+                    // 接地状态按 Z 变化判断，保留多段跳：变化小=地面，变化大=跳跃/下落/陡坡。
+                    var zChange = predictedZ - prevZ;
+                    if (MathF.Abs(zChange) < 0.05f)
                     {
-                        nz = predictedZ;
-                        // 修复（多段跳被破坏）：原代码无条件 nvz=0 + isGrounded=true + jumpCount=0，
-                        // 跳跃中(Z上升)也会重置jumpCount，破坏轻功多段跳。
-                        // 改为基于Z变化判断接地状态：
-                        // - Z变化小(|zChange| < 0.05m)→ 在地面（平地/缓坡）→ Vz=0, isGrounded=true
-                        // - Z变化大→ 跳跃/下落/陡坡 → 保留Vz, isGrounded=false（不重置jumpCount）
-                        var zChange = predictedZ - prevZ;
-                        if (MathF.Abs(zChange) < 0.05f)
-                        {
-                            nvz = 0f;
-                            isGrounded = true;
-                            jumpCount = 0;
-                            jumpCountExceeded = false;
-                        }
-                        else
-                        {
-                            // 跳跃/下落/陡坡：保留重力计算的Vz供下一帧使用，
-                            // isGrounded保持false避免错误重置jumpCount。
-                            // nz已钳制到客户端Z，位置不会漂移。
-                            isGrounded = false;
-                        }
+                        nvz = 0f;
+                        isGrounded = true;
+                        jumpCount = 0;
+                        jumpCountExceeded = false;
                     }
                     else
                     {
-                        // |dzPred| >= 10m：客户端Z与服务端计算Z差异过大，不信任客户端。
-                        // 保留重力计算结果，让drift校验兜底。
-                        var dz = MathF.Abs(nz - prevZ);
-                        isGrounded = dz < groundedEpsilon && nvz <= 0f;
-                        if (isGrounded)
-                        {
-                            jumpCount = 0;
-                            jumpCountExceeded = false;
-                        }
+                        isGrounded = false;
                     }
                 }
             }

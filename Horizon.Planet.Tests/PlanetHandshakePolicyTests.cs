@@ -166,7 +166,7 @@ public class PlanetHandshakePolicyTests
     [Fact]
     public void 由TerrainProfile推出的口径自己一致_换基场就整组一起变()
     {
-        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, 15.0 / 3600.0);   // 基场最细一级 15 角秒
+        var profile = TerrainProfile.ForPlanet(15.0 / 3600.0);   // 基场最细一级 15 角秒；走生产口径
         var hashA = unchecked((long)0xAAAABBBBCCCCDDDDUL);
         var hashB = unchecked((long)0x1111222233334444UL);
 

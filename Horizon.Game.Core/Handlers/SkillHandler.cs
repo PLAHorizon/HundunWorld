@@ -48,7 +48,9 @@ namespace Horizon.Game.Core.Handlers
             // 技能模板目录下行。只有本处理器读它，不与其他处理器争抢同一消息类型。
             MessageType.SkillCatalogSync,
             // 镇岳（§5.3）：护体行只存在于 SkillGrain 的状态里，判定也就必须落在那边。
-            MessageType.SetGuardElement
+            MessageType.SetGuardElement,
+            // NPC 训练师货架：只有本处理器持有 NPC 内容与实体注册表，客户端问"这位师傅教什么"。
+            MessageType.NpcTrainerList
         };
 
         public override ServiceType ServiceType => ServiceType.Combat;
@@ -80,6 +82,8 @@ namespace Horizon.Game.Core.Handlers
                     return await HandleSkillCatalogSyncAsync(message);
                 case MessageType.SetGuardElement:
                     return await HandleSetGuardElementAsync(message);
+                case MessageType.NpcTrainerList:
+                    return await HandleNpcTrainerListAsync(message);
                 case MessageType.Attack:
                     return await HandleAttackAsync(message);
                 case MessageType.QingGong:
@@ -202,14 +206,20 @@ namespace Horizon.Game.Core.Handlers
                 var skillGrainKey = GrainKeys.ForEntity(learnSkillRequest.CharacterId);
                 var skillGrain = _clusterClient.GetGrain<ISkillGrain>(skillGrainKey);
 
+                // 修为研习：武学页的「研习武学」走这条通道，不吃秘籍，代价是当前经验两成折算的修为。
+                if (learnSkillRequest.LearnMethod == CultivationRules.LearnMethod)
+                    return await HandleLearnByCultivationAsync(learnSkillRequest);
+
                 // §14.5：不再按客户端上报的 LearnMethod 选通道。真研读发生在"背包里使用物品"那条路上
                 // （InventoryGrain 会扣书、按成功率掷签、成功后扣材料）；这里收到的请求一律走直接学习，
                 // 而登记过秘籍的行会被 SkillGrain 原样拒回"此式需研读《X》"——
                 // 否则客户端只要声明一个 LearnMethod=2 就能白读一卷并不存在的书。
                 //
                 // 判定要用的事实同样由服务端装配（材料/好感/属性都不许客户端上报）。
+                // 背包的权威键是大端 Guid（GrainKeyMapper），与 ItemHandler / QuestHandler 同源；
+                // 用 GrainKeys.ForEntity 会落到另一个空背包上，材料门槛与秘籍判定都会读成 0。
                 var inventory = _clusterClient.GetGrain<IInventoryGrain>(
-                    GrainKeys.ForEntity(learnSkillRequest.CharacterId));
+                    Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(learnSkillRequest.CharacterId));
                 // ── NPC 训练师分支（EntityId != 0）──
                 // 学费、教不教、材料代价全由服务端从已装配的训练师行裁决；
                 // 门槛仍走 SkillGrain.CheckLearnGates（这里绝不重判一遍）。
@@ -301,14 +311,80 @@ namespace Horizon.Game.Core.Handlers
             }
         }
 
+        /// <summary>
+        /// 修为研习：武学页「研习武学」的直接入口。秘籍前置条件照旧（必须真持有对应秘籍），
+        /// 修为由 <see cref="ISkillGrain.LearnFromBookAsync"/> 在门槛与掷签都通过后按当前经验两成扣除。
+        /// <para>
+        /// 这里只补"背包里有没有那本秘籍"与"习得之后的扣书/扣材料"：判定仍只有一份
+        /// （SkillGrain），背包仍只有一处（InventoryGrain），网关不复述任何一条门槛。
+        /// </para>
+        /// </summary>
+        private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleLearnByCultivationAsync(
+            LearnSkillRequest request)
+        {
+            if (request.CharacterId == 0UL)
+                return (true, CreateHorizonMessage(new LearnSkillResponse { Success = false, Message = "角色ID无效" }));
+
+            // 背包的权威键是大端 Guid（GrainKeyMapper），与 ItemHandler 使用物品时同一只 Grain；
+            // 换成 GrainKeys.ForEntity 会查到一个空背包，"持有秘籍却判成没有"。
+            var inventory = _clusterClient.GetGrain<IInventoryGrain>(
+                Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(request.CharacterId));
+            int bookTemplateId = CultivationRules.BookTemplateIdOf(request.SkillId);
+            int owned = await inventory.CountByTemplateAsync(request.CharacterId, bookTemplateId);
+            if (owned <= 0)
+                return (true, CreateHorizonMessage(new LearnSkillResponse
+                {
+                    Success = false,
+                    Message = "行囊中没有对应秘籍：研习武学须先持有该式秘籍",
+                }));
+
+            var skillGrain = _clusterClient.GetGrain<ISkillGrain>(GrainKeys.ForEntity(request.CharacterId));
+            var gate = await inventory.BuildLearnGateContextAsync(request.CharacterId);
+
+            var result = await skillGrain.LearnFromBookAsync((long)request.CharacterId, request.SkillId, gate);
+
+            // 习得成功、或掷签失败（BookConsumed）都要吃掉一本；门槛/修为不足则原样留在包里。
+            if (result.BookConsumed)
+            {
+                if (!await inventory.ConsumeByTemplateAsync(request.CharacterId, bookTemplateId, 1))
+                    Logger.LogWarning(
+                        "研习已结算但秘籍扣减失败: CharacterId={CharacterId} SkillId={SkillId} template={TemplateId}",
+                        request.CharacterId, request.SkillId, bookTemplateId);
+            }
+
+            if (result.Success)
+            {
+                // 材料门槛与研读路径同口径：判定在 SkillGrain，扣减由持有背包的一方执行。
+                for (int i = 0; i < result.MaterialItemIds.Count && i < result.MaterialCounts.Count; i++)
+                {
+                    int templateId = result.MaterialItemIds[i];
+                    int need = result.MaterialCounts[i];
+                    if (need <= 0) continue;
+                    if (!await inventory.ConsumeByTemplateAsync(request.CharacterId, templateId, need))
+                        Logger.LogWarning(
+                            "修为研习成功但材料扣减不完整: CharacterId={CharacterId} SkillId={SkillId} template={TemplateId} need={Need}",
+                            request.CharacterId, request.SkillId, templateId, need);
+                }
+
+                InvalidateCombatProfile(request.CharacterId);
+            }
+
+            result.LearnedSkill ??= new SkillInfo { SkillId = request.SkillId };
+            if (result.LearnedSkill.SkillId <= 0) result.LearnedSkill.SkillId = request.SkillId;
+            return (true, CreateHorizonMessage(result));
+        }
+
         /// <summary>训练师裁决结果（失败时 <see cref="Reason"/> 直接下行给玩家）。</summary>
         private readonly record struct TrainerResolution(bool Ok, string Reason, int NpcId, long CostGold, int CostItemId, int CostItemCount);
 
+        /// <summary>训练师 NPC 身份解析结果（不含"教哪一式"——货架查询与单式结算共用这一段）。</summary>
+        private readonly record struct TrainerNpcResolution(bool Ok, string Reason, int NpcId);
+
         /// <summary>
-        /// 解析"正在教这一式的 NPC"：实体必须在本 shard 存在、可交互、离玩家够近，且
-        /// NPC 位图声明训练服务、名下确有这一式的教学行。
+        /// 解析"正在交互的训练师 NPC"：实体必须在本 shard 存在、可交互、离玩家够近，
+        /// 且 NPC 位图声明训练服务。教不教某一式由调用方按训练师行自行匹配。
         /// </summary>
-        private async Task<TrainerResolution> ResolveTrainerAsync(ulong characterId, ulong entityId, int skillId)
+        private async Task<TrainerNpcResolution> ResolveTrainerNpcAsync(ulong characterId, ulong entityId)
         {
             try
             {
@@ -316,32 +392,151 @@ namespace Horizon.Game.Core.Handlers
 
                 var character = _clusterClient.GetGrain<ICharacterGrain>((long)characterId);
                 var cached = await character.GetLastPositionAsync();
-                if (cached is not { } p) return new TrainerResolution(false, "读不到你的位置，暂时无法与训练师结算", 0, 0, 0, 0);
+                if (cached is not { } p) return new TrainerNpcResolution(false, "读不到你的位置，暂时无法与训练师结算", 0);
 
                 var flaxPos = Sim.Server.QuestInteractionAuthority.ToFlax(p.X, p.Y, p.Z);
                 var verdict = Sim.Server.QuestInteractionAuthority.Evaluate(_entityRegistry, shardId, entityId, flaxPos);
-                if (!verdict.Ok) return new TrainerResolution(false, "与训练师的距离或身份校验未通过", 0, 0, 0, 0);
+                if (!verdict.Ok) return new TrainerNpcResolution(false, "与训练师的距离或身份校验未通过", 0);
 
                 if (!NpcContent.TryGetConfig(verdict.TemplateId, out var config) || config is null)
-                    return new TrainerResolution(false, "找不到这个训练师", 0, 0, 0, 0);
+                    return new TrainerNpcResolution(false, "找不到这个训练师", 0);
 
                 if ((config.ServiceFlags & (uint)NpcServiceBits.Trainer) == 0)
-                    return new TrainerResolution(false, "这位 NPC 不教技能", 0, 0, 0, 0);
+                    return new TrainerNpcResolution(false, "这位 NPC 不教技能", 0);
 
-                var rows = NpcContent.TrainerRows(verdict.TemplateId);
-                for (var i = 0; i < rows.Count; i++)
-                {
-                    var row = rows[i];
-                    if (row.SkillId != skillId || row.Service != NpcTrainerService.Skill) continue;
-                    return new TrainerResolution(true, string.Empty, verdict.TemplateId, row.CostGold, row.CostItemId, row.CostItemCount);
-                }
-
-                return new TrainerResolution(false, "这位训练师不教这一式", 0, 0, 0, 0);
+                return new TrainerNpcResolution(true, string.Empty, verdict.TemplateId);
             }
             catch (Exception ex)
             {
                 Logger.LogWarning(ex, "解析训练师失败 CharacterId={CharacterId} EntityId={EntityId}", characterId, entityId);
-                return new TrainerResolution(false, "训练师结算失败，请稍后再试", 0, 0, 0, 0);
+                return new TrainerNpcResolution(false, "训练师结算失败，请稍后再试", 0);
+            }
+        }
+
+        /// <summary>
+        /// 解析"正在教这一式的 NPC"：身份判定走 <see cref="ResolveTrainerNpcAsync"/>，
+        /// 这里只补训练师行匹配（学费/材料来自行数据，不来自客户端）。
+        /// </summary>
+        private async Task<TrainerResolution> ResolveTrainerAsync(ulong characterId, ulong entityId, int skillId)
+        {
+            var npc = await ResolveTrainerNpcAsync(characterId, entityId);
+            if (!npc.Ok) return new TrainerResolution(false, npc.Reason, 0, 0, 0, 0);
+
+            var rows = NpcContent.TrainerRows(npc.NpcId);
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                if (row.SkillId != skillId || row.Service != NpcTrainerService.Skill) continue;
+                return new TrainerResolution(true, string.Empty, npc.NpcId, row.CostGold, row.CostItemId, row.CostItemCount);
+            }
+
+            return new TrainerResolution(false, "这位训练师不教这一式", 0, 0, 0, 0);
+        }
+
+        /// <summary>
+        /// 训练师货架查询：客户端带着正在交互的 NPC 实体 id 问"你能教我什么"。
+        /// <para>
+        /// 名字/已学/等级来自 <c>SkillGrain</c> 的权威技能目录；学费与材料来自训练师行。
+        /// 已学的行仍然下发（客户端置灰），避免"学完一行列表跳一下"。
+        /// 门槛（等级/境界/前置）不在这里判：那套判据只在 <c>SkillGrain.CheckLearnGates</c>，
+        /// 此处复述一遍就会产生第二个真相。
+        /// </para>
+        /// </summary>
+        private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleNpcTrainerListAsync(HorizonMessagePacket message)
+        {
+            var request = message.Body as NpcTrainerListRequestMessage;
+            if (request is null || request.CharacterId == 0UL || request.EntityId == 0UL)
+            {
+                return (true, CreateHorizonMessage(new NpcTrainerListResultMessage
+                {
+                    Success = false,
+                    Message = "训练师参数无效",
+                }));
+            }
+
+            var result = new NpcTrainerListResultMessage
+            {
+                CharacterId = request.CharacterId,
+                EntityId = request.EntityId,
+            };
+
+            try
+            {
+                var trainer = await ResolveTrainerNpcAsync(request.CharacterId, request.EntityId);
+                if (!trainer.Ok)
+                {
+                    result.Success = false;
+                    result.Message = trainer.Reason;
+                    return (true, CreateHorizonMessage(result));
+                }
+
+                result.NpcTemplateId = trainer.NpcId;
+
+                var learnedById = new Dictionary<int, SkillInfo>();
+                var templateById = new Dictionary<int, SkillTemplateEntryInfo>();
+                try
+                {
+                    var skillGrain = _clusterClient.GetGrain<ISkillGrain>(GrainKeys.ForEntity(request.CharacterId));
+                    var catalog = await skillGrain.GetSkillCatalogAsync();
+                    if (catalog.Success)
+                    {
+                        if (catalog.Learned != null)
+                        {
+                            for (var i = 0; i < catalog.Learned.Count; i++)
+                            {
+                                var s = catalog.Learned[i];
+                                if (s != null && s.SkillId > 0) learnedById[s.SkillId] = s;
+                            }
+                        }
+
+                        if (catalog.Templates != null)
+                        {
+                            for (var i = 0; i < catalog.Templates.Count; i++)
+                            {
+                                var t = catalog.Templates[i];
+                                if (t != null && t.SkillId > 0) templateById[t.SkillId] = t;
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // 目录拉不到不该让货架整个打不开：名字回退成 id，已学状态按未学展示。
+                    Logger.LogWarning(ex, "训练师货架读取技能目录失败 CharacterId={CharacterId}", request.CharacterId);
+                }
+
+                var rows = NpcContent.TrainerRows(trainer.NpcId);
+                foreach (var row in rows.Where(r => r.Service == NpcTrainerService.Skill && r.SkillId > 0).OrderBy(r => r.Seq))
+                {
+                    learnedById.TryGetValue(row.SkillId, out var learned);
+                    templateById.TryGetValue(row.SkillId, out var template);
+
+                    result.Skills.Add(new TrainerSkillEntry
+                    {
+                        SkillId = row.SkillId,
+                        SkillName = !string.IsNullOrEmpty(learned?.SkillName)
+                            ? learned!.SkillName
+                            : (!string.IsNullOrEmpty(template?.SkillName) ? template!.SkillName : $"心法 {row.SkillId}"),
+                        CostGold = row.CostGold,
+                        CostItemId = row.CostItemId,
+                        CostItemCount = row.CostItemCount,
+                        Learned = learned != null,
+                        Level = learned?.Level ?? 0,
+                        MaxLevel = learned?.MaxLevel > 0 ? learned.MaxLevel : (template?.MaxLevel ?? 0),
+                    });
+                }
+
+                result.Success = true;
+                result.Message = result.Skills.Count == 0 ? "这位训练师眼下没有可教的技能" : string.Empty;
+                return (true, CreateHorizonMessage(result));
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "处理训练师货架失败 CharacterId={CharacterId} EntityId={EntityId}",
+                    request.CharacterId, request.EntityId);
+                result.Success = false;
+                result.Message = "训练师货架读取失败，请稍后再试";
+                return (true, CreateHorizonMessage(result));
             }
         }
 
@@ -476,22 +671,24 @@ namespace Horizon.Game.Core.Handlers
                 var combatGrainKey = GrainKeys.ForEngagement(skillCastMessage.TargetEntityId, skillCastMessage.CasterId);
                 var combatGrain = _clusterClient.GetGrain<ICombatGrain>(combatGrainKey);
                 var combatResult = await combatGrain.ProcessSkillCastAsync(castResult);
-                var response = new AttributeUpdateMessage
+                // 成功回执必须用强类型 SkillCastMessage，不能塞进 AttributeUpdateMessage 的
+                // Dictionary<string, object>：MemoryPack 不认 object 值（"System.Object is not
+                // registered in this provider"），成功包会整条序列化失败，客户端永远等不到裁决。
+                // SkillCastMessage 本身就带成功标志、能量消耗与五行循环节，客户端按同一类型解析。
+                var response = new SkillCastMessage
                 {
-                    CharacterId = skillCastMessage.CasterId,
-                    UpdateTime = DateTime.UtcNow.Ticks,
-                    AttributeChanges = new Dictionary<string, object>
-                    {
-                        { "SkillId", combatResult.SkillId },
-                        { "Success", combatResult.Success },
-                        { "EnergyCost", combatResult.EnergyCost },
-                        { "Message", combatResult.Message },
-                        // 五行循环节的权威值：HUD 指示器据此校正本地预测，玩家看到的层数不再是猜的
-                        { "LoopStack", combatResult.LoopStack },
-                        { "LoopMultiplier", combatResult.LoopMultiplier },
-                        { "CycleCompleted", combatResult.CycleCompleted },
-                        { "LoopCompletionCount", combatResult.LoopCompletionCount }
-                    }
+                    CasterId = skillCastMessage.CasterId,
+                    SkillId = combatResult.SkillId,
+                    Success = combatResult.Success,
+                    Message = combatResult.Message,
+                    EnergyCost = combatResult.EnergyCost,
+                    // 剩余内力照 CombatGrain 的权威池原样下行：HUD 蓝条要落的是"扣完之后池子里还有多少"，
+                    // 而不是让客户端拿自己的本地池再减一次。
+                    RemainingEnergy = combatResult.RemainingEnergy,
+                    LoopStack = combatResult.LoopStack,
+                    LoopMultiplier = combatResult.LoopMultiplier,
+                    CycleCompleted = combatResult.CycleCompleted,
+                    LoopCompletionCount = combatResult.LoopCompletionCount,
                 };
                 var tem = CreateHorizonMessage(response);
                 return (true, tem);

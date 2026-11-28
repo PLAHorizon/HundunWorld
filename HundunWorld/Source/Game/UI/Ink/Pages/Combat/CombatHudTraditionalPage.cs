@@ -7,6 +7,7 @@ using HundunWorld.Game.Navigation;
 using ChatChannel = Horizon.Game.Message.Network.ChatChannel;
 using ChatClient = HundunWorld.Game.Chat.ChatClient;
 using ChatLine = HundunWorld.Game.Chat.ChatLine;
+using HundunWorld.Game.UI.Ink.ActionBar;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
@@ -53,14 +54,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private const float CompassTop = 10f;
 
         // --- 左上：角色面板（放大头像/字号/血条以更醒目）---
-        private const float CharWidth = 340f;
+        private const float CharWidth = 404f;      // 114(条起点) + 278(条长) + 12(右边距)
         private const float CharPadding = 12f;
         private const float CharAvatarSize = 72f;
         private const float LevelBadgeSize = 28f;
         private const float CharInfoX = 96f;      // 12 + 72 + 12
         private const float CharBarLabelW = 14f;
         private const float CharBarX = 114f;       // 96 + 14 + 4
-        private const float CharBarW = 214f;       // 340 - 12 - 114
+        /// <summary>血/气条长度：原 214（= 340 - 12 - 114），按要求加长 30% → 278。</summary>
+        private const float CharBarW = 278f;
+        private const float CharNameW = 150f;      // 名称区宽度；门派标签吃剩下的右侧空间
         private const float CharHeight = 130f;     // 94(buffY) + 24 + 12
 
         // --- 左上：队伍面板 ---
@@ -86,18 +89,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         /// <summary>任务追踪折叠后仅保留标题行的高度。</summary>
         private const float QuestCollapsedHeight = 30f;
 
-        // --- 底部：导航栏 ---
-        private const float NavBtnW = 50f;
-        private const float NavBtnH = 36f;
-        private const float NavGap = 2f;
-        private const int NavCount = 18;
-        private const float NavBarWidth = NavCount * NavBtnW + (NavCount - 1) * NavGap; // 882
-        private const float NavBottom = 220f;
-
         // --- 左下：聊天框 ---
         private const float ChatWidth = 340f;
         private const float ChatContentH = 140f;
         private const float ChatHeight = 195f;     // 3+18+1+140+1+4+24+4
+        /// <summary>聊天框宽度下限（设计稿宽度；只允许向右拉宽）。</summary>
+        private const float ChatMinWidth = ChatWidth;
+        /// <summary>聊天框高度下限（设计稿高度）。</summary>
+        private const float ChatMinHeight = ChatHeight;
+        /// <summary>聊天框高度上限：向上最多拉到 560px 总高。</summary>
+        private const float ChatMaxHeight = 560f;
+        /// <summary>聊天框右缘与底部技能槽左缘之间至少保留的间距。</summary>
+        private const float ChatSkillGap = 36f;
+        /// <summary>聊天框拉伸握把的边长。</summary>
+        private const float ChatResizeHandleSize = 20f;
         /// <summary>聊天消息区从 ChatClient 同步的节流间隔（秒）。</summary>
         private const float ChatSyncInterval = 0.4f;
         /// <summary>聊天消息字号可选范围（设置面板）。</summary>
@@ -109,16 +114,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private const float ExpBarBottom = 4f;
         private const int ExpBarSegments = 9;
 
-        // --- 右下：功能按钮（竖向排列）---
-        private const float FuncBtnW = 42f;
-        private const float FuncBtnH = 38f;
-        private const float FuncRowGap = 4f;
-        /// <summary>列宽：需容纳"切换沉浸模式"宽钮（100）。</summary>
-        private const float FuncColW = 100f;
-        private const float ToggleH = 22f;
-        /// <summary>列高：切换钮 + 4 个功能钮竖向堆叠。</summary>
-        private const float FuncColH = ToggleH + 6f + 4 * FuncBtnH + 3 * FuncRowGap; // 192
-        /// <summary>底部统一外边距（聊天框 / 功能钮组距屏幕底部）。</summary>
+        // --- 右下：退出按钮 ---
+        /// <summary>底部统一外边距（聊天框距屏幕底部 20px；退出钮距屏幕底边/右边 20px）。</summary>
         private const float EdgeBottom = 20f;
 
         // ===================================================================
@@ -223,9 +220,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private int _questRevision = -1;
         private float _questRequestTimer = 1f;
 
-        private ContainerControl _navRow;
-
-        private InkPanel _chatPanel;
+        private ChatFrame _chatPanel;
         private InkMessageList _chatMessages;
         private TextBox _chatInput;
         private ChatChannel? _chatFilterChannel;
@@ -245,12 +240,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private readonly List<(InkNavButton Button, ChatChannel Channel)> _chatMuteButtons = new();
         private readonly List<(InkNavButton Button, Label Label, ChatChannel Channel)> _chatTabs = new();
 
+        // --- 聊天框可拉伸尺寸（设计空间像素）---
+        /// <summary>聊天框当前宽度；右侧拉伸握把向右拖即加宽，上限由底部技能槽位置决定。</summary>
+        private float _chatPanelW = ChatWidth;
+        /// <summary>聊天框当前高度；顶部握把向上拖即加高，上限 <see cref="ChatMaxHeight"/>。</summary>
+        private float _chatPanelH = ChatHeight;
+        private ContainerControl _chatTabSeparator;
+        private ContainerControl _chatInputSeparator;
+        private InkNavButton _chatSendBtn;
+        private InkNavButton _chatClearBtn;
+        private InkNavButton _chatSettingsBtn;
+        private ChatResizeHandle _chatResizeHandle;
+
         /// <summary>聊天 Tab 顺序（附近/世界/门派/队伍/团队/密聊/系统），与「结伴江湖」页同源。</summary>
         private static readonly ChatChannel[] ChatTabChannels = InkChatChannelView.TabChannels;
 
-        private ContainerControl _funcColumn;
-
-        /// <summary>右下角"退出游戏"圆钮（功能列左侧，底对齐）</summary>
+        /// <summary>右下角"退出游戏"圆钮</summary>
         private InkCircle _exitGameButton;
         private const float ExitBtnSize = 44f;
 
@@ -269,6 +274,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private int _mpMax;
         private float _expRatio;
 
+        /// <summary>
+        /// 上一帧显示的经验值（用于检测"经验上涨"并弹「+N」浮字；-1 = 还没建立基线，首帧不弹）。
+        /// <para>只认上涨：升级时经验会被重置为剩余值、研习武学扣修为时经验会下降，这两种都不该弹"+N"。</para>
+        /// </summary>
+        private long _lastExpForPopup = -1;
+
         // ===================================================================
         // 屏幕尺寸缓存与数据绑定
         // =======================================================================
@@ -286,6 +297,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         /// <summary>粒子系统（导航点击时触发鎏金迸发反馈）。</summary>
         public InkParticleSystem ParticleSystem { get; set; }
 
+        public override bool ContainsPoint(ref Float2 location, bool precise = false)
+        {
+            // 精确命中：页面自身不作为命中结果。非精确（真实鼠标派发）：按 bounds 返回 true，
+            // 否则引擎不会向下分发，HUD 里的按钮/技能格全部收不到鼠标（见 InkPageShell）。
+            if (precise)
+                return false;
+            return base.ContainsPoint(ref location, precise);
+        }
+
         /// <summary>小地图玩家朝向（角度制，0~360）。</summary>
         public float MinimapPlayerYaw
         {
@@ -297,6 +317,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         public void BindCharacter(CharacterAttributesComponent component)
         {
             _boundCharacter = component;
+            // 换绑/进场：重建经验基线，避免"进场直接弹一个整条经验"的假 +N。
+            _lastExpForPopup = -1;
             RefreshBoundCharacterDisplay();
         }
 
@@ -340,6 +362,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     _expPercentLabel.Text = c.MaxExp > 0
                         ? $"{Mathf.Saturate((float)c.Exp / c.MaxExp) * 100f:0}%"
                         : "—";
+
+                // 击杀经验反馈：经验上涨时在经验条上方弹七彩「+N」（读的是服务端权威经验）。
+                if (_lastExpForPopup >= 0 && c.Exp > _lastExpForPopup)
+                    HundunWorld.Game.Combat.ExperienceFloatingText.Show(c.Exp - _lastExpForPopup);
+                _lastExpForPopup = c.Exp;
             }
             catch (Exception ex)
             {
@@ -414,7 +441,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 BuildPartyPanel();
                 BuildMinimap();
                 BuildQuestTracker();
-                BuildNavBar();
                 BuildChatBox();
                 BuildFunctionButtons();
                 BuildExpBar();
@@ -630,6 +656,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 HoverOverlayColor = InkWashTheme.BgHover;
             }
 
+            public override bool RayCast(ref Float2 location, out Control hit)
+            {
+                if (ContainsPoint(ref location))
+                {
+                    hit = this;
+                    return true;
+                }
+
+                hit = null;
+                return false;
+            }
+
             /// <inheritdoc />
             public override void OnMouseEnter(Float2 location)
             {
@@ -645,9 +683,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             /// <inheritdoc />
             public override bool OnMouseDown(Float2 location, MouseButton button)
             {
-                if (button == MouseButton.Left)
-                    _pressStart = Time.TimeSinceStartup;
-                return base.OnMouseDown(location, button);
+                if (button != MouseButton.Left)
+                    return false;
+                _pressStart = Time.TimeSinceStartup;
+                return true;
             }
 
             /// <inheritdoc />
@@ -664,6 +703,76 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     return true;
                 }
                 return false;
+            }
+        }
+
+        // ===================================================================
+        // 嵌套控件：聊天框皮肤（深蓝墨底 + 弱金细边 + 顶部频道带）
+        // ===================================================================
+
+        /// <summary>
+        /// 聊天框外框皮肤：对应参考图的"宽扁深色面板 + 1px 弱金细边 + 顶部略亮频道带"。
+        /// <para>
+        /// 没有直接用 <see cref="InkPanel"/>：它的边框/圆角是私有只读的，想调细/调小就得改共享面板，
+        /// 而这里只是聊天框一种卡片的观感。画法与工程内其它自绘控件一致：
+        /// 先铺圆角底色 → 频道带 → 子控件 → 最后压一圈描边（描边不会被子控件盖住）。
+        /// </para>
+        /// </summary>
+        private sealed class ChatFrame : ContainerControl
+        {
+            /// <summary>顶部频道带高度（与 Tab 行同高）。</summary>
+            public float HeaderHeight { get; set; } = 22f;
+
+            /// <summary>圆角半径。</summary>
+            public float Radius { get; set; } = InkWashTheme.RadiusMd;
+
+            /// <summary>面板底色（参考图取样 ≈ #181A23）。</summary>
+            public Color Fill { get; set; } = new Color(24f / 255f, 26f / 255f, 35f / 255f, 0.90f);
+
+            /// <summary>顶部频道带颜色（参考图取样 ≈ #1F2025）。</summary>
+            public Color HeaderFill { get; set; } = new Color(31f / 255f, 32f / 255f, 37f / 255f, 0.95f);
+
+            /// <summary>描边颜色（默认弱金）。</summary>
+            public Color Border { get; set; } = InkWashTheme.BorderGold;
+
+            public ChatFrame()
+            {
+                BackgroundColor = Color.Transparent;
+                ClipChildren = true;
+            }
+
+            public override void Draw()
+            {
+                float w = Width, h = Height;
+                if (w <= 0f || h <= 0f)
+                {
+                    base.Draw();
+                    return;
+                }
+
+                var rect = new Rectangle(0f, 0f, w, h);
+                if (Fill.A > 0f)
+                    InkRenderHelper.FillRoundedRectangle(rect, Radius, Fill);
+
+                if (HeaderHeight > 0f && HeaderFill.A > 0f)
+                {
+                    float bandH = Mathf.Min(HeaderHeight, h);
+                    // 顶端两角保留圆角，带子的下沿是直角：先画圆角头，再用矩形补到 bandH。
+                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 0f, w, Mathf.Max(bandH, Radius * 2f)),
+                        Radius, HeaderFill);
+                    float squareTop = Mathf.Min(Radius, bandH);
+                    if (bandH > squareTop)
+                        Render2D.FillRectangle(new Rectangle(0f, squareTop, w, bandH - squareTop), HeaderFill);
+                }
+
+                // 子控件（临时清掉自带背景，避免基类再铺一层）
+                var savedBg = BackgroundColor;
+                BackgroundColor = Color.Transparent;
+                base.Draw();
+                BackgroundColor = savedBg;
+
+                if (Border.A > 0f)
+                    InkRenderHelper.DrawRoundedRectangle(rect, Radius, Border, 1f);
             }
         }
 
@@ -745,6 +854,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                         Text = m.Prefix,
                         TextColor = m.Color,
                         Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, FontSize),
+                        // 标签默认居中：聊天必须左对齐，否则频道前缀与正文会各占一半、看着像"漂浮"。
+                        HorizontalAlignment = TextAlignment.Near,
                         VerticalAlignment = TextAlignment.Center,
                         AnchorPreset = AnchorPresets.TopLeft,
                     });
@@ -755,6 +866,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                         Text = m.Text,
                         TextColor = InkWashTheme.TextSecondary,
                         Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, FontSize),
+                        // 正文紧跟前缀、整行靠左（惯例：`[附近] 名字：内容`）。
+                        HorizontalAlignment = TextAlignment.Near,
                         VerticalAlignment = TextAlignment.Center,
                         AnchorPreset = AnchorPresets.TopLeft,
                     });
@@ -812,18 +925,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             private readonly Label _value;
 
-            /// <summary>9 段锚点色（左→右，低阶到高阶）。</summary>
+            /// <summary>9 段锚点色（左→右，高阶到低阶）。</summary>
             private static readonly Color[] Anchors =
             {
-                new Color(0.45f, 0.72f, 0.45f),   // 松绿
-                new Color(0.35f, 0.72f, 0.62f),   // 青
-                new Color(0.35f, 0.62f, 0.92f),   // 靛蓝
-                new Color(0.55f, 0.50f, 0.92f),   // 紫
-                new Color(0.80f, 0.50f, 0.85f),   // 品红
-                new Color(0.92f, 0.60f, 0.35f),   // 橙
-                new Color(0.92f, 0.45f, 0.30f),   // 朱
-                new Color(0.95f, 0.72f, 0.30f),   // 金
                 new Color(1.00f, 0.88f, 0.45f),   // 鎏金
+                new Color(0.95f, 0.72f, 0.30f),   // 金
+                new Color(0.92f, 0.45f, 0.30f),   // 朱
+                new Color(0.92f, 0.60f, 0.35f),   // 橙
+                new Color(0.80f, 0.50f, 0.85f),   // 品红
+                new Color(0.55f, 0.50f, 0.92f),   // 紫
+                new Color(0.35f, 0.62f, 0.92f),   // 靛蓝
+                new Color(0.35f, 0.72f, 0.62f),   // 青
+                new Color(0.45f, 0.72f, 0.45f),   // 松绿
             };
 
             public InkExpBar()
@@ -1118,7 +1231,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             _targetPanel.Visible = true;
 
-            var attrs = selected.Actor.GetScript<CharacterAttributesComponent>();
+            // 属性只从"同步系统每帧搬运的那个 Actor"取；**绝不在这里 AddScript 兜底**——
+            // 那会给整只怪装上一份默认值（昵称"无名侠"、血 1000/1000），
+            // 目标框读到的就是这份假数据，头顶名牌随后也会被它带偏。
+            var attrs = HundunWorld.Game.Selection.WorldSelectionService.ResolveTargetAttributes(selected);
+
             string name = !string.IsNullOrEmpty(attrs?.Nickname) ? attrs.Nickname
                           : (!string.IsNullOrEmpty(selected.DisplayName) ? selected.DisplayName : selected.Actor.Name);
 
@@ -1126,7 +1243,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             _targetNameLabel.TextColor = selected.Kind == HundunWorld.Game.Selection.SelectableKind.Monster
                 ? InkWashTheme.BloodBright
                 : InkWashTheme.TextDefault;
-            _targetLevelLabel.Text = selected.Level > 0 ? $"Lv.{selected.Level}" : string.Empty;
+
+            // 等级口径与头顶名牌一致（同步值优先、标记兜底），避免两处各说各话。
+            int level = attrs != null && attrs.Level > 0 ? attrs.Level : selected.Level;
+            _targetLevelLabel.Text = level > 0 ? $"Lv.{level}" : string.Empty;
             _targetKindLabel.Text = TargetKindLabel(selected);
             if (_targetAvatar != null && name.Length > 0)
                 _targetAvatar.Glyph = name.Substring(0, 1);
@@ -1398,15 +1518,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         /// </summary>
         private void BuildCharacterPanel()
         {
-            // 无背景、无边框：透明容器承载（头像/名称/血条/Buff 直接浮于场景之上）
+            // 无背景、无边框：透明容器承载（头像/名称/血条/Buff 直接浮于场景之上）。
+            // 原先是 BaseDefault 0.45 的淡墨底，为的是亮场景里"无门派/血/气/修"不至于糊掉；
+            // 按要求去掉底色后不再有灰块，可读性靠文字色本身（TextDefault/JadeBright）撑。
             _charPanel = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(CharWidth, CharHeight),
-                // HUD 叠在 3D 世界上：亮场景（雪地/沙漠）里"无门派"和血/气/修标签会糊掉，
-                // 给一层淡墨底（0.45）保证可读，又不至于挡场景。
-                BackgroundColor = new Color(InkWashTheme.BaseDefault.R, InkWashTheme.BaseDefault.G,
-                    InkWashTheme.BaseDefault.B, 0.45f),
+                BackgroundColor = Color.Transparent,
                 ClipChildren = false,
             };
 
@@ -1439,11 +1558,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 _playerLevel.ToString(), InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Number);
             _charPanel.AddChild(_levelBadge);
 
-            // 名称 18px 楷书 + 门派 12px 青亮
-            _charNameLabel = MakeLabel(_playerName, CharInfoX, CharPadding, 150f, 22f,
+            // 名称 18px 楷书 + 门派 12px 青亮（门派右对齐到面板右边距，条加长后跟着右移）
+            _charNameLabel = MakeLabel(_playerName, CharInfoX, CharPadding, CharNameW, 22f,
                 InkWashTheme.TextDefault, 18f, InkWashTheme.FontRole.Display);
             _charPanel.AddChild(_charNameLabel);
-            _sectLabel = MakeLabel(_sectName, CharInfoX + 150f, CharPadding, 60f, 22f,
+            float sectX = CharInfoX + CharNameW;
+            _sectLabel = MakeLabel(_sectName, sectX, CharPadding, CharWidth - CharPadding - sectX, 22f,
                 InkWashTheme.JadeBright, 12f, InkWashTheme.FontRole.Body, TextAlignment.Far);
             _charPanel.AddChild(_sectLabel);
 
@@ -1469,13 +1589,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 InkWashTheme.TextDefault, 10f, InkWashTheme.FontRole.Number, TextAlignment.Center);
             _charPanel.AddChild(_mpValueLabel);
 
-            // 修为行：标签"修" + 5px 条（无边框，金渐变）+ 百分比右侧
+            // 修为行：标签"修" + 5px 条（无边框，青渐变）+ 百分比右侧。
+            // 条长跟血/气条同步（CharBarW - 34，右侧留给百分比），三条右端对齐，不出现半截参差。
             float expY = mpY + 14f + 4f;
             _charPanel.AddChild(MakeLabel("修", CharInfoX, expY - 2f, CharBarLabelW, 9f,
                 InkWashTheme.TextTertiary, 10f, InkWashTheme.FontRole.Body, TextAlignment.Center));
             float expBarW = CharBarW - 34f;
             _expBar = MakeBar(CharBarX, expY, expBarW, 5f, _expRatio,
-                InkBarFillVariant.Gold, InkWashTheme.Abyss, Color.Transparent);
+                InkBarFillVariant.Jade, InkWashTheme.Abyss, Color.Transparent);
             _charPanel.AddChild(_expBar);
             _expPercentLabel = MakeLabel($"{(int)(_expRatio * 100f)}%", CharBarX + expBarW + 4f, expY - 4f, 30f, 12f,
                 InkWashTheme.TextTertiary, 10f, InkWashTheme.FontRole.Number);
@@ -1779,69 +1900,6 @@ _minimapContainer.AddChild(_minimap);
         }
 
         // ===================================================================
-        // 区域构造：底部导航栏（17 入口）
-        // ===================================================================
-
-        /// <summary>
-        /// 底部导航栏：17 个 50x36 按钮（bg-panel + border-gold + radius-2，图标 13px + 标签 9px），无外层面板。
-        /// </summary>
-        private void BuildNavBar()
-        {
-            _navRow = new ContainerControl
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Size = new Float2(NavBarWidth, NavBtnH),
-                BackgroundColor = Color.Transparent,
-                ClipChildren = false,
-            };
-
-            var entries = new[]
-            {
-                (glyph: "人", label: "角色", domId: InkPageDomIds.NavCharacterPanel),
-                (glyph: "装", label: "外观", domId: InkPageDomIds.NavAppearance),
-                (glyph: "技", label: "技能", domId: InkPageDomIds.NavSkillTree),
-                (glyph: "包", label: "背包", domId: InkPageDomIds.NavInventory),
-                (glyph: "任", label: "任务", domId: InkPageDomIds.NavQuests),
-                (glyph: "图", label: "地图", domId: InkPageDomIds.NavWorldMap),
-                (glyph: "帮", label: "帮会", domId: InkPageDomIds.NavSocialGuild),
-                (glyph: "商", label: "商城", domId: InkPageDomIds.NavSocialShop),
-                (glyph: "路", label: "寻路", domId: InkPageDomIds.NavCompass),
-                (glyph: "强", label: "强化", domId: InkPageDomIds.NavEquipmentEnhance),
-                (glyph: "锻", label: "锻造", domId: InkPageDomIds.NavCrafting),
-                (glyph: "骑", label: "坐骑", domId: InkPageDomIds.NavMountPet),
-                (glyph: "友", label: "好友", domId: InkPageDomIds.NavFriends),
-                (glyph: "邮", label: "邮件", domId: InkPageDomIds.NavSocialMail),
-                (glyph: "榜", label: "排行", domId: InkPageDomIds.NavLeaderboard),
-                (glyph: "师", label: "师门", domId: InkPageDomIds.NavMentor),
-                (glyph: "成", label: "成就", domId: InkPageDomIds.NavAchievement),
-                (glyph: "境", label: "秘境", domId: InkPageDomIds.NavDungeonEntry),
-            };
-
-            float cursorX = 0f;
-            foreach (var e in entries)
-            {
-                var btn = new InkNavButton(NavBtnW, NavBtnH)
-                {
-                    Location = new Float2(cursorX, 0f),
-                    DomId = e.domId,
-                    AnchorPreset = AnchorPresets.TopLeft,
-                };
-
-                // 图标 13px 金 + 标签 9px（垂直居中分布）
-                btn.AddChild(MakeLabel(e.glyph, 0f, 6f, NavBtnW, 14f,
-                    InkWashTheme.GoldPrimary, 13f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-                btn.AddChild(MakeLabel(e.label, 0f, 21f, NavBtnW, 9f,
-                    InkWashTheme.TextSecondary, 9f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-
-                btn.Clicked += b => RequestNavigation(b.DomId);
-                _navRow.AddChild(btn);
-                cursorX += NavBtnW + NavGap;
-            }
-
-            _hudLayers.AddToLayer(_navRow, InkHudLayer.Persistent);
-        }
-
-        // ===================================================================
         // 区域构造：左下聊天框
         // ===================================================================
 
@@ -1851,11 +1909,13 @@ _minimapContainer.AddChild(_minimap);
         /// </summary>
         private void BuildChatBox()
         {
-            _chatPanel = new InkPanel
+            _chatPanel = new ChatFrame
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(ChatWidth, ChatHeight),
-                Radius = InkWashTheme.RadiusLg,
+                // 参考图：小圆角 + 顶部 22px 略亮频道带（与 Tab 行同高）。
+                Radius = InkWashTheme.RadiusMd,
+                HeaderHeight = 22f,
             };
 
             // Tab 行：点击切换频道过滤（激活态：bg-elevated + border-gold + 金亮字）；右上角小红点表示未读
@@ -1892,13 +1952,14 @@ _minimapContainer.AddChild(_minimap);
             }
 
             // Tab 下分隔线
-            _chatPanel.AddChild(new ContainerControl
+            _chatTabSeparator = new ContainerControl
             {
                 Location = new Float2(4f, 22f),
                 Size = new Float2(ChatWidth - 8f, 1f),
                 BackgroundColor = InkWashTheme.BorderFaint,
                 AnchorPreset = AnchorPresets.TopLeft,
-            });
+            };
+            _chatPanel.AddChild(_chatTabSeparator);
 
             // 消息区（裁剪 + 滚轮滚动；内容由 SyncChatFromClient 从 ChatClient 填充）
             _chatMessages = new InkMessageList
@@ -1911,13 +1972,14 @@ _minimapContainer.AddChild(_minimap);
             _chatPanel.AddChild(_chatMessages);
 
             // 输入行上分隔线
-            _chatPanel.AddChild(new ContainerControl
+            _chatInputSeparator = new ContainerControl
             {
                 Location = new Float2(6f, 163f),
                 Size = new Float2(ChatWidth - 12f, 1f),
                 BackgroundColor = InkWashTheme.BorderFaint,
                 AnchorPreset = AnchorPresets.TopLeft,
-            });
+            };
+            _chatPanel.AddChild(_chatInputSeparator);
 
             // 输入框（真实 TextBox：点击聚焦后可输入）
             _chatInput = new TextBox
@@ -1933,15 +1995,15 @@ _minimapContainer.AddChild(_minimap);
             _chatPanel.AddChild(_chatInput);
 
             // 发送钮（点击发送当前输入内容）
-            var send = new InkNavButton(48f, 24f)
+            _chatSendBtn = new InkNavButton(48f, 24f)
             {
                 Location = new Float2(ChatWidth - 12f - 48f, 167f),
                 AnchorPreset = AnchorPresets.TopLeft,
             };
-            send.AddChild(MakeLabel("发送", 0f, 0f, 48f, 24f,
+            _chatSendBtn.AddChild(MakeLabel("发送", 0f, 0f, 48f, 24f,
                 InkWashTheme.TextSecondary, 10f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-            send.Clicked += _ => SendChatInput();
-            _chatPanel.AddChild(send);
+            _chatSendBtn.Clicked += _ => SendChatInput();
+            _chatPanel.AddChild(_chatSendBtn);
 
             // 退出密聊钮（仅在设置了密聊对象时显示）
             _chatWhisperExitBtn = new InkNavButton(22f, 24f)
@@ -1956,26 +2018,26 @@ _minimapContainer.AddChild(_minimap);
             _chatPanel.AddChild(_chatWhisperExitBtn);
 
             // 清空钮（清空当前过滤频道的消息；未选频道时清空全部）
-            var clear = new InkNavButton(26f, 18f)
+            _chatClearBtn = new InkNavButton(26f, 18f)
             {
                 Location = new Float2(ChatWidth - 12f - 26f - 4f - 26f, 3f),
                 AnchorPreset = AnchorPresets.TopLeft,
             };
-            clear.AddChild(MakeLabel("清", 0f, 0f, 26f, 18f,
+            _chatClearBtn.AddChild(MakeLabel("清", 0f, 0f, 26f, 18f,
                 InkWashTheme.TextSecondary, 10f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-            clear.Clicked += _ => ClearChat();
-            _chatPanel.AddChild(clear);
+            _chatClearBtn.Clicked += _ => ClearChat();
+            _chatPanel.AddChild(_chatClearBtn);
 
             // 设置钮（聊天设置：字体大小 / 频道屏蔽）
-            var settings = new InkNavButton(26f, 18f)
+            _chatSettingsBtn = new InkNavButton(26f, 18f)
             {
                 Location = new Float2(ChatWidth - 12f - 26f, 3f),
                 AnchorPreset = AnchorPresets.TopLeft,
             };
-            settings.AddChild(MakeLabel("设", 0f, 0f, 26f, 18f,
+            _chatSettingsBtn.AddChild(MakeLabel("设", 0f, 0f, 26f, 18f,
                 InkWashTheme.TextSecondary, 10f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-            settings.Clicked += _ => ToggleChatSettings();
-            _chatPanel.AddChild(settings);
+            _chatSettingsBtn.Clicked += _ => ToggleChatSettings();
+            _chatPanel.AddChild(_chatSettingsBtn);
 
             // 点击聊天行（他人发言）→ 发起密聊；长按 → 撤回/举报；滚到顶 → 加载更早历史
             _chatMessages.LineClicked += OnChatLineClicked;
@@ -1999,8 +2061,225 @@ _minimapContainer.AddChild(_minimap);
             _chatToggleBtn.AddChild(_chatToggleLabel);
             _chatToggleBtn.Clicked += _ => ToggleChatCollapsed();
             _hudLayers.AddToLayer(_chatToggleBtn, InkHudLayer.Persistent);
+
+            // 拉伸握把：挂在页面（不是面板）上、位于聊天框右上角外侧——
+            // 面板开了 ClipChildren，放在里面会被裁掉；放在外侧既不裁也不压「清/设」按钮。
+            // 向右拖加宽（留出技能槽安全间距），向上拖加高（上限 ChatMaxHeight）。
+            _chatResizeHandle = new ChatResizeHandle(OnChatResizeDrag, OnChatResizeEnd)
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Size = new Float2(ChatResizeHandleSize, ChatResizeHandleSize),
+            };
+            AddChild(_chatResizeHandle);
+
+            ApplyChatLayout();
             ApplyChatCollapsed();
             UpdateChatInputHint();
+        }
+
+        // ===================================================================
+        // 聊天框拉伸（宽 → 技能槽前 36px；高 → 560px 上限）
+        // ===================================================================
+
+        /// <summary>
+        /// 把聊天框的所有子控件按当前宽高重排。窗口尺寸变化与拖拽拉伸都走这一处，
+        /// 避免"面板变大了、里面还是 340x195 的死坐标"。
+        /// </summary>
+        private void ApplyChatLayout()
+        {
+            if (_chatPanel == null) return;
+
+            // 屏幕/页面变小后，已拉伸的尺寸要先夹回合法区间，否则会压到技能槽或顶出屏幕上沿。
+            _chatPanelW = Mathf.Clamp(_chatPanelW, ChatMinWidth, ChatMaxWidth(LayoutWidth));
+            float heightCap = Mathf.Max(ChatMinHeight, Mathf.Min(ChatMaxHeight, LayoutHeight - EdgeBottom - Edge));
+            _chatPanelH = Mathf.Clamp(_chatPanelH, ChatMinHeight, heightCap);
+
+            float w = _chatPanelW;
+            float h = _chatPanelH;
+            _chatPanel.Size = new Float2(w, h);
+
+            // 纵向：消息区吃掉中间剩余空间，输入行贴底（与设计稿 195 高时逐像素一致）。
+            float msgH = Mathf.Max(0f, h - 59f);
+            float inputSepY = 24f + msgH + 3f;
+            float inputY = inputSepY + 4f;
+
+            if (_chatTabSeparator != null)
+            {
+                _chatTabSeparator.Location = new Float2(4f, 22f);
+                _chatTabSeparator.Size = new Float2(Mathf.Max(0f, w - 8f), 1f);
+            }
+            if (_chatMessages != null)
+            {
+                _chatMessages.Location = new Float2(4f, 24f);
+                _chatMessages.Size = new Float2(Mathf.Max(0f, w - 8f), msgH);
+            }
+            if (_chatInputSeparator != null)
+            {
+                _chatInputSeparator.Location = new Float2(6f, inputSepY);
+                _chatInputSeparator.Size = new Float2(Mathf.Max(0f, w - 12f), 1f);
+            }
+
+            // 横向：输入框吃掉「×」与「发送」之间的空间；两个钮始终贴右。
+            float sendX = w - 12f - 48f;
+            float whisperX = sendX - 8f - 22f;
+            if (_chatInput != null)
+            {
+                _chatInput.Location = new Float2(6f, inputY);
+                _chatInput.Size = new Float2(Mathf.Max(120f, whisperX - 4f - 6f), 24f);
+            }
+            if (_chatWhisperExitBtn != null)
+                _chatWhisperExitBtn.Location = new Float2(whisperX, inputY);
+            if (_chatSendBtn != null)
+                _chatSendBtn.Location = new Float2(sendX, inputY);
+            if (_chatSettingsBtn != null)
+                _chatSettingsBtn.Location = new Float2(w - 12f - 26f, 3f);
+            if (_chatClearBtn != null)
+                _chatClearBtn.Location = new Float2(w - 12f - 26f - 4f - 26f, 3f);
+
+            // 设置弹层跟随聊天框宽度（子控件是左对齐的，右侧留白不影响使用）。
+            if (_chatSettingsPanel != null)
+                _chatSettingsPanel.Size = new Float2(w, _chatSettingsPanel.Height);
+
+            ApplyChatPlacement();
+        }
+
+        /// <summary>聊天框（及其折叠开关/拉伸握把/设置弹层）在页面中的位置。底边固定，加高即向上长。</summary>
+        private void ApplyChatPlacement()
+        {
+            float sw = LayoutWidth;
+            float sh = LayoutHeight;
+
+            if (_chatPanel != null)
+                _chatPanel.Location = new Float2(Edge, sh - EdgeBottom - _chatPanelH);
+
+            if (_chatResizeHandle != null)
+            {
+                // 握把贴在聊天框右上角外侧：向右拖加宽、向上拖加高；折叠时一并收起。
+                _chatResizeHandle.Location = new Float2(
+                    Edge + _chatPanelW,
+                    sh - EdgeBottom - _chatPanelH - ChatResizeHandleSize - 2f);
+                _chatResizeHandle.Visible = !_chatCollapsed;
+            }
+
+            if (_chatToggleBtn != null)
+            {
+                float y = sh - EdgeBottom - _chatPanelH + 4f;
+                float x = _chatCollapsed ? Edge : Edge + _chatPanelW + 2f;
+                _chatToggleBtn.Location = new Float2(x, y);
+            }
+
+            if (_chatSettingsPanel != null)
+                PositionChatSettings();
+        }
+
+        /// <summary>
+        /// 聊天框最大宽度：底部技能槽在设计空间里是**居中**的，它到左侧的最近点是左边界；
+        /// 右缘离它再留 <see cref="ChatSkillGap"/> 像素，保证加宽永远压不到技能槽。
+        /// </summary>
+        private float ChatMaxWidth(float pageWidth)
+        {
+            float skillBarLeft = pageWidth * 0.5f - InkActionBarControl.DesignWidth * 0.5f;
+            float limit = Mathf.Min(skillBarLeft - ChatSkillGap, pageWidth - Edge) - Edge;
+            return Mathf.Max(ChatMinWidth, limit);
+        }
+
+        /// <summary>拉伸握把拖动：dx 向右加宽，dy 向上加高（坐标系 Y 向下，所以高度减 dy）。</summary>
+        private void OnChatResizeDrag(float dx, float dy)
+        {
+            float sw = LayoutWidth;
+            float sh = LayoutHeight;
+
+            float newW = Mathf.Clamp(_chatPanelW + dx, ChatMinWidth, ChatMaxWidth(sw));
+            // 高度上限 560；同时不许顶出屏幕上沿（留 12px）。
+            float heightCap = Mathf.Max(ChatMinHeight, Mathf.Min(ChatMaxHeight, sh - EdgeBottom - Edge));
+            float newH = Mathf.Clamp(_chatPanelH - dy, ChatMinHeight, heightCap);
+
+            if (Mathf.Abs(newW - _chatPanelW) < 0.01f && Mathf.Abs(newH - _chatPanelH) < 0.01f)
+                return;
+
+            _chatPanelW = newW;
+            _chatPanelH = newH;
+            ApplyChatLayout();
+        }
+
+        /// <summary>拖拽结束才重建消息行：拖拽中每帧重建 80 行文本会明显掉帧。</summary>
+        private void OnChatResizeEnd()
+        {
+            if (_chatMessages != null)
+                _chatMessages.SetFontSize(_chatFontSize);
+        }
+
+        /// <summary>
+        /// 聊天框拉伸握把：透明方块 + 三道斜线。鼠标按住后直接读原始鼠标位置算位移
+        /// （不从局部坐标算——握把本身会随面板移动，用局部坐标会自激）。
+        /// </summary>
+        private sealed class ChatResizeHandle : Control
+        {
+            private readonly Action<float, float> _onDrag;
+            private readonly Action _onDragEnd;
+            private bool _dragging;
+            private Float2 _lastPagePos;
+
+            public ChatResizeHandle(Action<float, float> onDrag, Action onDragEnd)
+            {
+                _onDrag = onDrag;
+                _onDragEnd = onDragEnd;
+                BackgroundColor = Color.Transparent;
+                AutoFocus = false;
+            }
+
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                if (button != MouseButton.Left || Parent == null)
+                    return false;
+                _dragging = true;
+                _lastPagePos = Parent.PointFromScreen(Input.MousePosition);
+                return true;
+            }
+
+            public override bool OnMouseUp(Float2 location, MouseButton button)
+            {
+                EndDrag();
+                return true;
+            }
+
+            public override void Update(float deltaTime)
+            {
+                base.Update(deltaTime);
+                if (!_dragging) return;
+                if (!Input.GetMouseButton(MouseButton.Left) || Parent == null)
+                {
+                    EndDrag();
+                    return;
+                }
+
+                var pos = Parent.PointFromScreen(Input.MousePosition);
+                var delta = pos - _lastPagePos;
+                _lastPagePos = pos;
+                if (delta.X != 0f || delta.Y != 0f)
+                    _onDrag(delta.X, delta.Y);
+            }
+
+            private void EndDrag()
+            {
+                if (!_dragging) return;
+                _dragging = false;
+                _onDragEnd?.Invoke();
+            }
+
+            public override void Draw()
+            {
+                var color = _dragging ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
+                float w = Width, h = Height;
+                if (w <= 0f || h <= 0f) return;
+                // 三道从右下向左上的斜线（右下角拉伸握把的惯用形状）。
+                for (int i = 1; i <= 3; i++)
+                {
+                    float t = i / 4f;
+                    Render2D.DrawLine(new Float2(w * t, h - 1f), new Float2(w - 1f, h * t), color, 1f);
+                }
+                base.Draw();
+            }
         }
 
         // ===================================================================
@@ -2101,13 +2380,16 @@ _minimapContainer.AddChild(_minimap);
             SyncChatFromClient();
         }
 
-        /// <summary>刷新输入框占位提示（密聊时显示对象）。</summary>
+        /// <summary>刷新输入框占位提示（密聊时显示对象；系统频道提示 GM 指令格式）。</summary>
         private void UpdateChatInputHint()
         {
             if (_chatInput == null) return;
-            _chatInput.WatermarkText = _chatWhisperTargetId != 0
-                ? $"密聊 {_chatWhisperTargetName}："
-                : "输入消息...";
+            if (_chatWhisperTargetId != 0)
+                _chatInput.WatermarkText = $"密聊 {_chatWhisperTargetName}：";
+            else if (_chatFilterChannel == ChatChannel.System && ChatClient.Instance.HasPrivilegedAccess)
+                _chatInput.WatermarkText = "GM 指令：/gm <命令>（/gm help 查看）";
+            else
+                _chatInput.WatermarkText = "输入消息...";
         }
 
         /// <summary>显示/隐藏聊天设置弹层。</summary>
@@ -2122,7 +2404,7 @@ _minimapContainer.AddChild(_minimap);
         private void PositionChatSettings()
         {
             if (_chatSettingsPanel == null) return;
-            float y = LayoutHeight - EdgeBottom - ChatHeight - _chatSettingsPanel.Height - 4f;
+            float y = LayoutHeight - EdgeBottom - _chatPanelH - _chatSettingsPanel.Height - 4f;
             _chatSettingsPanel.Location = new Float2(Edge, Mathf.Max(Edge, y));
         }
 
@@ -2245,21 +2527,15 @@ _minimapContainer.AddChild(_minimap);
             if (_chatPanel != null)
                 _chatPanel.Visible = !_chatCollapsed;
 
-            if (_chatToggleBtn != null)
-            {
-                float y = LayoutHeight - EdgeBottom - ChatHeight + 4f;
-                float x = _chatCollapsed ? Edge : Edge + ChatWidth + 2f;
-                _chatToggleBtn.Location = new Float2(x, y);
-            }
             if (_chatToggleLabel != null)
                 _chatToggleLabel.Text = _chatCollapsed ? "聊" : "收";
 
-            // 折叠时一并收起设置弹层；其余情况让其跟随聊天框位置。
-            if (_chatSettingsPanel != null)
-            {
-                if (_chatCollapsed) _chatSettingsPanel.Visible = false;
-                PositionChatSettings();
-            }
+            // 折叠时一并收起设置弹层；其余情况让它跟随聊天框位置。
+            if (_chatSettingsPanel != null && _chatCollapsed)
+                _chatSettingsPanel.Visible = false;
+
+            // 面板/折叠开关/拉伸握把/设置弹层统一在这里落位（底边固定，尺寸变化后仍贴着底部）。
+            ApplyChatPlacement();
 
             if (!_chatCollapsed)
                 SyncChatFromClient();
@@ -2289,6 +2565,7 @@ _minimapContainer.AddChild(_minimap);
 
             _chatFilterChannel = _chatFilterChannel == channel ? (ChatChannel?)null : channel;
             RefreshChatTabVisuals();
+            UpdateChatInputHint();
             SyncChatFromClient();
         }
 
@@ -2358,74 +2635,14 @@ _minimapContainer.AddChild(_minimap);
         }
 
         // ===================================================================
-        // 区域构造：右下功能按钮
+        // 区域构造：右下退出按钮
         // ===================================================================
 
         /// <summary>
-        /// 右下功能按钮：切换沉浸模式按钮（金边）+ 4 个功能钮（背包 B / 角色 C / 技能 K / 设置 ESC）。
+        /// 右下退出按钮：点击返回角色选择（同断线超时流程）。
         /// </summary>
         private void BuildFunctionButtons()
         {
-            _funcColumn = new ContainerControl
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Size = new Float2(FuncColW, FuncColH),
-                BackgroundColor = Color.Transparent,
-                ClipChildren = false,
-            };
-
-            // 切换沉浸模式（右对齐，padding 4x10，金边金亮字）
-            // 对齐设计 combat-hud-traditional.html：本页（传统式）的切换按钮 dom-id 为 toggle-immersive（→ 沉浸式 V2）。
-            float toggleW = 100f;
-            var toggle = new InkNavButton(toggleW, ToggleH)
-            {
-                Location = new Float2(FuncColW - toggleW, 0f),
-                BorderColor = InkWashTheme.GoldPrimary,
-                DomId = InkPageDomIds.ToggleImmersive,
-                AnchorPreset = AnchorPresets.TopLeft,
-            };
-            toggle.AddChild(MakeLabel("眼", 10f, 0f, 12f, ToggleH,
-                InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-            toggle.AddChild(MakeLabel("切换沉浸模式", 28f, 0f, 62f, ToggleH,
-                InkWashTheme.GoldBright, 10f, InkWashTheme.FontRole.Display));
-            toggle.Clicked += b => RequestNavigation(b.DomId);
-            _funcColumn.AddChild(toggle);
-
-            // 功能钮：竖向排列（42x38，gap 4px），与切换钮右对齐于列宽
-            // 键位提示只写真的：C 确实绑在 NavInventory（角色属性=行囊合并入口，见 MainUIManager 的 2c），
-            // 而 B/K/ESC 从来没有绑到这几个页面上——挂着假提示等于教玩家一个按了没反应的键。
-            // ESC 现在是系统菜单（继续游戏/设置/退出），不在此列。
-            var funcDefs = new[]
-            {
-                (glyph: "包", label: "背包 C", domId: InkPageDomIds.NavInventory),
-                (glyph: "人", label: "角色", domId: InkPageDomIds.NavCharacterPanel),
-                (glyph: "装", label: "外观", domId: InkPageDomIds.NavAppearance),
-                (glyph: "技", label: "技能", domId: InkPageDomIds.NavSkillTree),
-                (glyph: "设", label: "设置", domId: InkPageDomIds.NavSettings),
-            };
-
-            float btnX = FuncColW - FuncBtnW;   // 右对齐
-            float btnY = ToggleH + 6f;
-            foreach (var f in funcDefs)
-            {
-                var btn = new InkNavButton(FuncBtnW, FuncBtnH)
-                {
-                    Location = new Float2(btnX, btnY),
-                    DomId = f.domId,
-                    AnchorPreset = AnchorPresets.TopLeft,
-                };
-                btn.AddChild(MakeLabel(f.glyph, 0f, 5f, FuncBtnW, 16f,
-                    InkWashTheme.GoldPrimary, 14f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-                btn.AddChild(MakeLabel(f.label, 0f, 23f, FuncBtnW, 8f,
-                    InkWashTheme.TextSecondary, 8f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-                btn.Clicked += b => RequestNavigation(b.DomId);
-                _funcColumn.AddChild(btn);
-                btnY += FuncBtnH + FuncRowGap;
-            }
-
-            _hudLayers.AddToLayer(_funcColumn, InkHudLayer.Persistent);
-
-            // 退出游戏圆钮：功能列左侧、与其底对齐；点击返回角色选择（同断线超时流程）。
             _exitGameButton = MakeCircle(0f, 0f, ExitBtnSize,
                 InkWashTheme.PanelSolid, InkWashTheme.BorderGold, 1f,
                 "退", InkWashTheme.BloodBright, 14f, InkWashTheme.FontRole.Body);
@@ -2489,7 +2706,7 @@ _minimapContainer.AddChild(_minimap);
         // ===================================================================
 
         /// <summary>
-        /// 按当前屏幕尺寸应用布局（边距 12px，底部导航 bottom 220，聊天框/功能钮组距底部 20px，功能钮竖向排列）。
+        /// 按当前屏幕尺寸应用布局（边距 12px，聊天框/退出钮距底部 20px）。
         /// </summary>
         /// <summary>底部修为经验条（9 格 + 跨格连续渐变 + 数值）。</summary>
         private void BuildExpBar()
@@ -2529,22 +2746,13 @@ _minimapContainer.AddChild(_minimap);
             if (_questPanel != null)
                 _questPanel.Location = new Float2(sw - QuestWidth - Edge, QuestTop);
 
-            if (_navRow != null)
-                _navRow.Location = new Float2(sw * 0.5f - NavBarWidth * 0.5f, sh - NavBottom - NavBtnH);
+            // 聊天框：子控件按当前宽高重排，并把拉伸后的尺寸夹回合法区间（底边固定）。
+            ApplyChatLayout();
 
-            if (_chatPanel != null)
-                _chatPanel.Location = new Float2(Edge, sh - EdgeBottom - ChatHeight);
-
-            if (_funcColumn != null)
-            {
-                _funcColumn.Location = new Float2(sw - FuncColW - Edge, sh - EdgeBottom - FuncColH);
-
-                // 退出钮贴功能列左侧、底对齐
-                if (_exitGameButton != null)
-                    _exitGameButton.Location = new Float2(
-                        sw - Edge - FuncColW - 8f - ExitBtnSize,
-                        sh - EdgeBottom - ExitBtnSize);
-            }
+            if (_exitGameButton != null)
+                _exitGameButton.Location = new Float2(
+                    sw - EdgeBottom - ExitBtnSize,
+                    sh - EdgeBottom - ExitBtnSize);
 
             if (_expBottomBar != null)
             {
@@ -2560,6 +2768,13 @@ _minimapContainer.AddChild(_minimap);
         public override void Update(float deltaTime)
         {
             base.Update(deltaTime);
+
+            var localPlayer = HundunWorldGame.Instance?.LocalPlayerActor;
+            var currentCharacter = localPlayer != null
+                ? localPlayer.GetScript<CharacterAttributesComponent>()
+                : null;
+            if (currentCharacter != null && !ReferenceEquals(_boundCharacter, currentCharacter))
+                BindCharacter(currentCharacter);
             if (_boundCharacter != null)
                 RefreshBoundCharacterDisplay();
 

@@ -92,6 +92,35 @@ public sealed class MonsterStore : IMonsterReferenceIndex, IDisposable
 
     // ---------- 读 ----------
 
+    /// <summary>
+    /// 资源字段候选（编辑器「模型键 / 预制体 / 路径」下拉的数据源）：库里已经填过的非空取值。
+    /// <para>
+    /// <b>以库为权威，不扫描美术目录</b>：库里出现过的值至少被导出流程用过一次，
+    /// 选它比手打 GUID 更安全；空库时返回空数组，编辑器仍可手填。
+    /// </para>
+    /// </summary>
+    public Dictionary<string, string[]> AssetCatalog()
+    {
+        return new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["modelKeys"] = AssetValues(_db.MonsterTemplates.AsNoTracking().Select(r => r.ModelKey)),
+            ["prefabGuids"] = AssetValues(_db.MonsterTemplates.AsNoTracking().Select(r => r.PrefabGuid)),
+            ["prefabPaths"] = AssetValues(_db.MonsterTemplates.AsNoTracking().Select(r => r.PrefabPath)),
+        };
+    }
+
+    /// <summary>去空白、去空串、去重并按序排好。分步 ToList 是为了不把 Trim 的排序语义押在 SQL 翻译上。</summary>
+    private static string[] AssetValues(IQueryable<string?> source)
+        => source.Where(v => v != null && v != string.Empty)
+            .Select(v => v!)
+            .Distinct()
+            .ToList()
+            .Select(v => v.Trim())
+            .Where(v => v.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(v => v, StringComparer.Ordinal)
+            .ToArray();
+
     public List<MonsterListRow> List()
     {
         var rows = _db.MonsterTemplates.AsNoTracking().OrderBy(r => r.Id).ToList();

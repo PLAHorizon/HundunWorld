@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Orleans;
 using Orleans.Configuration;
 using Orleans.Hosting;
+using Orleans.Serialization;
 using StackExchange.Redis;
 using System.Reflection;
 using TouchSocket.Core;
@@ -128,6 +129,23 @@ public class Program
                     .ConfigureServices(services =>
                     {
                         services.AddSingleton<IClientConnectionRetryFilter, OrleansStartupConnectionRetryFilter>();
+
+                        // Client 侧必须显式登记程序集：IM 群聊通知参数（IMGroupChatNotifyMessage）
+                        // 与 Interface 的 Invokable_* 清单都靠程序集元数据发现，
+                        // 少注册一侧就会抛 Orleans.Serialization.CodecNotFoundException。
+                        // 与 Silo（ConfigureOrleansServices）/ WebApi / IMGatewayTest*Configurator 保持一致。
+                        services.AddSerializer(serializerBuilder =>
+                        {
+                            serializerBuilder.AddAssembly(
+                                typeof(Horizon.IM.Message.Network.IMGroupChatNotifyMessage).Assembly);
+                            serializerBuilder.AddAssembly(
+                                typeof(Horizon.Orleans.Interface.IIMUserGrain).Assembly);
+                            serializerBuilder.AddAssembly(
+                                typeof(Horizon.Game.Message.Network.HorizonMessagePacket).Assembly);
+                            serializerBuilder.AddNewtonsoftJsonSerializer(
+                                isSupported: type => type.Namespace != null
+                                    && type.Namespace.StartsWith("Horizon.Share"));
+                        });
                     });
             })
             .UseConsoleLifetime();

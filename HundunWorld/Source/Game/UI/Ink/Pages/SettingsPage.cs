@@ -1,2234 +1,1066 @@
 using System;
+using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using HundunWorld.Game.Core;
+using HundunWorld.Game.Network;
 using HundunWorld.Game.Services;
+using HundunWorld.Game.UI.Authentication;
 using HundunWorld.Game.UI.Ink;
-using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.UI.Ink.Pages
 {
-    /// <summary>
-    /// 设置页（画面分类）。
-    /// 设计稿：<c>hundun-yy-ui/pages/settings.html</c>（唯一事实来源）。
-    /// <para>
-    /// 结构（自上而下 / 自左而右）：
-    /// <list type="bullet">
-    ///   <item>左侧导航栏 240px：logo「混沌世界」+ 7 个导航项（任务/抽卡/通行证/角色/博物志/奇珍阁/设置）+ 版本页脚</item>
-    ///   <item>顶部信息栏 60px：返回战斗 / 头像 / 江湖过客 / Lv. 42 / 异兽图鉴 / 铜钱 / 元宝 / 戌时 三刻</item>
-    ///   <item>分类标签栏 200px：设置分类 + 画面(10)/音效(8)/操作(12)/账号(6)/其他(5)</item>
-    ///   <item>设置列表：画面设置标题 + 画质推荐标签 + 副标题 + 搜索框，
-    ///         分组「画质基础 / 视觉效果 / 高级选项 / 画面信息」共 10 个设置项 + 画面信息面板</item>
-    ///   <item>底部操作栏 60px：修改提示 + 恢复默认 / 保存设置 / 应用并重启</item>
-    /// </list>
-    /// 全部颜色取 <see cref="InkWashTheme"/> 设计 Token（禁止硬编码色值），
-    /// 布局在 <see cref="InkPageShell"/> 的 1920×1080 设计坐标系中完成，由 <see cref="RefreshLayout"/> 重算。
-    /// 页面自身不创建返回按钮：外壳 <see cref="InkPageShell"/> 的左上角返回按钮即返回战斗 HUD 的既有出口。
-    /// </para>
-    /// </summary>
+    /// <summary>界面稿 O：设置·系统（横屏）。五类设置共用账号级权威快照。</summary>
     public class SettingsPage : ContainerControl, IInkPage, IInkNavigationSource
     {
-        // ===================================================================
-        // 设计稿常量（对齐 settings.html 的面板尺寸与间距）
-        // =======================================================================
+        private const float DesignWidth = 1920f;
+        private const float DesignHeight = 1080f;
 
-        /// <summary>左侧导航栏宽度（设计稿 .left-nav 240px）</summary>
-        private const float LeftNavWidth = 240f;
+        // 中间栏 980 → 1176（+20%），右侧角色信息栏 300 → 390（+30%），间隙均分 13px。
+        private const float MainPanelX = 293f;
+        private const float MainPanelWidth = 1176f;
+        private const float AccountPanelX = 1482f;
+        private const float AccountPanelWidth = 390f;
+        private const float MainInnerWidth = MainPanelWidth - 64f;
+        private const float AccountInnerWidth = AccountPanelWidth - 48f;
 
-        /// <summary>顶部信息栏高度（设计稿 .top-bar 60px）</summary>
-        private const float TopBarHeight = 60f;
-
-        /// <summary>底部操作栏高度（设计稿 .action-bar 60px）</summary>
-        private const float ActionBarHeight = 60f;
-
-        /// <summary>分类标签栏宽度（设计稿 .category-tabs 200px）</summary>
-        private const float CategoryTabsWidth = 200f;
-
-        /// <summary>左侧导航项起始 Y（logo 之下）</summary>
-        private const float NavRowTop = 84f;
-
-        /// <summary>左侧导航项行高</summary>
-        private const float NavRowHeight = 52f;
-
-        /// <summary>分类标签项起始 Y</summary>
-        private const float CategoryRowTop = 56f;
-
-        /// <summary>分类标签项行高</summary>
-        private const float CategoryRowHeight = 44f;
-
-        /// <summary>设置列表左右内边距</summary>
-        private const float ListPadding = 24f;
-
-        /// <summary>设置列表头部区底边（分组起始 Y）</summary>
-        private const float ListHeaderBottom = 96f;
-
-        /// <summary>分组标题行高</summary>
-        private const float SectionLabelHeight = 28f;
-
-        /// <summary>设置项行高</summary>
-        private const float RowHeight = 54f;
-
-        /// <summary>画面质量行高（额外容纳画质预览胶囊）</summary>
-        private const float QualityRowHeight = 84f;
-
-        /// <summary>设置项之间的间距</summary>
-        private const float RowGap = 6f;
-
-        /// <summary>分组之间的间距</summary>
-        private const float GroupGap = 12f;
-
-        /// <summary>画面信息面板高度</summary>
-        private const float InfoPanelHeight = 108f;   // 三列信息 + 一行"哪些项不生效"的脚注
-
-        /// <summary>设置项内左侧内边距</summary>
-        private const float RowInnerPadding = 16f;
-
-        /// <summary>下拉触发器尺寸</summary>
-        private const float DropdownWidth = 190f;
-        private const float DropdownHeight = 32f;
-
-        /// <summary>滑动条尺寸与右侧数值宽度</summary>
-        private const float SliderWidth = 180f;
-        private const float SliderHeight = 18f;
-        private const float SliderValueWidth = 76f;
-
-        /// <summary>开关尺寸与状态文字宽度</summary>
-        private const float ToggleWidth = 48f;
-        private const float ToggleHeight = 24f;
-        private const float ToggleStatusWidth = 44f;
-
-        /// <summary>画质预览胶囊尺寸</summary>
-        private const float ChipWidth = 56f;
-        private const float ChipHeight = 24f;
-
-        /// <summary>搜索框尺寸</summary>
-        private const float SearchBoxWidth = 220f;
-        private const float SearchBoxHeight = 34f;
-
-        /// <summary>底部按钮宽度</summary>
-        private const float ActionButtonWidth = 116f;
-
-        // ===================================================================
-        // 设计稿数据（文案与选项逐条对齐 settings.html）
-        // =======================================================================
-
-        // 左侧页导航不再本页自维护：条目与分组统一由 InkSidebarNav 提供，
-        // 由共用控件 InkSidebarList 渲染（原实现只列 7 项，其余功能页在设置页里没有入口）。
-
-        /// <summary>分类标签文案（设计稿 .cat-tab）</summary>
-        private static readonly string[] CategoryNames = { "画面", "音效", "操作", "账号", "其他", "路牌" };
-
-        /// <summary>分类标签计数：画面=本页 10 个设置行，音效=音频子页 7 项；操作/账号/其他未接入，不编数字。</summary>
-        private static readonly string[] CategoryCounts = { "10", "7", "—", "—", "—", "7" };
-
-        /// <summary>音效分类索引（点击后进入独立音频设置子页 settings-audio）</summary>
-        private const int AudioCategoryIndex = 1;
-        private const int RoadSignCategoryIndex = 5;
-
-        /// <summary>画面质量选项</summary>
-        private static readonly string[] QualityOptions = { "流畅", "标准", "高清", "极致" };
-
-        /// <summary>画面质量对应的配置键（传给 <see cref="GameConfigurationService"/>）</summary>
+        private static readonly string[] CategoryNames = { "画面显示", "声音音效", "操作控制", "游戏玩法", "隐私账户" };
+        private static readonly string[] CategoryIcons = { "画", "音", "控", "游", "隐" };
+        private static readonly string[] QualityOptions = { "流畅", "标准", "高清", "极高" };
         private static readonly string[] QualityKeys = { "Low", "Medium", "High", "Ultra" };
-
-        /// <summary>分辨率选项（设计稿 5 档）</summary>
         private static readonly string[] ResolutionOptions = { "1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440", "3840 × 2160" };
-
-        /// <summary>分辨率宽度数组（与 <see cref="ResolutionOptions"/> 一一对应）</summary>
         private static readonly int[] ResolutionWidths = { 1280, 1600, 1920, 2560, 3840 };
-
-        /// <summary>分辨率高度数组（与 <see cref="ResolutionOptions"/> 一一对应）</summary>
         private static readonly int[] ResolutionHeights = { 720, 900, 1080, 1440, 2160 };
+        private static readonly string[] FpsOptions = { "30 FPS", "60 FPS", "90 FPS", "120 FPS", "144 FPS", "240 FPS" };
+        private static readonly int[] FpsValues = { 30, 60, 90, 120, 144, 240 };
+        private static readonly string[] PickupFilterOptions = { "全部", "普通", "精良", "稀有", "史诗", "传说" };
+        private static readonly string[] TrackedQuestOptions = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" };
+        private static readonly string[] ChatFontOptions = { "小", "标准", "大" };
+        private static readonly string[] ChatFontValues = { "small", "normal", "large" };
 
-        /// <summary>特效质量选项</summary>
-        private static readonly string[] EffectOptions = { "低", "中", "高", "极致" };
-
-        /// <summary>阴影质量选项</summary>
-        private static readonly string[] ShadowOptions = { "关闭", "低", "中", "高", "极致" };
-
-        /// <summary>分组标题文案（设计稿 .setting-section-label）</summary>
-        private static readonly string[] SectionTitles = { "画质基础", "视觉效果", "高级选项", "画面信息" };
-
-        /// <summary>每个分组内的设置项数量（第 4 组为画面信息面板）</summary>
-        private static readonly int[] GroupRowCounts = { 3, 3, 4 };
-
-
-        // ===================================================================
-        // 子控件引用
-        // =======================================================================
-
-        /// <summary>左侧导航栏</summary>
-        private InkPanel _leftNav;
-        private Label _navLogo;
-        private InkDivider _navLogoUnderline;
-        private InkSidebarList _sidebarList;
-        private InkDivider _navFooterDivider;
-        private Label _navVersionLabel;
-
-        /// <summary>顶部信息栏</summary>
-        private InkPanel _topBar;
-        private InkButton _backHudButton;
-        private InkDividerVertical _backHudDivider;
-        private ContainerControl _avatarBox;
+        private ContainerControl _root;
+        private InkPanel _leftPanel;
+        private InkPanel _mainPanel;
+        private InkPanel _accountPanel;
+        private Label _headerStatus;
+        private Label _footerLabel;
+        private Label _mainTitle;
+        private Label _accountName;
+        private Label _accountId;
+        private Label _accountServer;
         private Label _avatarLabel;
-        private Label _playerNameLabel;
-        private InkItemTag _playerLevelTag;
-        private InkButton _bestiaryButton;
-        private Label _coinLabel;
-        private Label _coinValueLabel;
-        private InkDividerVertical _coinDivider;
-        private Label _ingotLabel;
-        private Label _ingotValueLabel;
-        private InkDividerVertical _ingotDivider;
-        private Label _gameTimeLabel;
-        private InkDividerVertical _timeDivider;
-        private TopBarItem[] _topBarRightItems;
+        private Label _passportValue;
+        private Label _phoneStatus;
+        private Label _emailStatus;
+        private Label _realNameStatus;
+        private Label _performanceTitle;
+        private Label _performanceText;
 
-        /// <summary>内容区（分类标签栏 + 设置列表）</summary>
-        private ContainerControl _contentArea;
+        private readonly List<InkCategoryButton> _categoryButtons = new List<InkCategoryButton>();
+        private readonly List<ContainerControl> _categoryPages = new List<ContainerControl>();
+        private readonly Dictionary<string, InkToggle> _toggles = new Dictionary<string, InkToggle>();
+        private readonly Dictionary<string, Slider> _sliders = new Dictionary<string, Slider>();
+        private readonly Dictionary<string, Label> _sliderValues = new Dictionary<string, Label>();
+        private readonly Dictionary<string, InkDropdown> _dropdowns = new Dictionary<string, InkDropdown>();
 
-        /// <summary>分类标签栏</summary>
-        private InkPanel _categoryPanel;
-        private Label _categoryHeader;
-        private InkDivider _categoryHeaderDivider;
-        private InkNavRow[] _categoryRows;
-
-        /// <summary>设置列表</summary>
-        private ContainerControl _settingsList;
-        private Label _listTitle;
-        private InkItemTag _listTag;
-        private Label _listSubtitle;
-        private InkPanel _searchBox;
-        private InkSearchGlyph _searchGlyph;
-        private Label _searchHint;
-        private InkSectionLabel[] _sectionLabels;
-        private SettingRow[] _rows;
-
-        /// <summary>画面信息面板</summary>
-        private InkPanel _infoPanel;
-        private Label[] _infoLabels;
-        private Label[] _infoValues;
-        private Label _infoFootnote;
-
-        /// <summary>底部操作栏</summary>
-        private InkPanel _actionBar;
-        private Label _actionInfoLabel;
-        private InkButton _resetButton;
-        private InkButton _saveButton;
-        private InkButton _restartButton;
-
-        // 具名设置项引用（供交互与「恢复默认」使用）
-        private SettingRow _qualityRow;
-        private SettingRow _resolutionRow;
-        private SettingRow _frameRateRow;
-        private SettingRow _viewDistanceRow;
-        private SettingRow _effectRow;
-        private SettingRow _shadowRow;
-        private SettingRow _antiAliasingRow;
-        private SettingRow _vsyncRow;
-        private SettingRow _autoHideUiRow;
-        private SettingRow _powerSaveRow;
-
-        // ===================================================================
-        // 状态
-        // =======================================================================
-
-        /// <summary>当前控件尺寸（设计坐标系 1920×1080），用于布局计算</summary>
-        private Float2 _screenSize;
-
-        /// <summary>当前选中的分类标签索引</summary>
         private int _selectedCategory;
+        private int _lastRevision = -1;
+        private bool _dirty;
+        private bool _refreshing;
+        private float _saveDelay;
+        private bool _refreshLayoutPending = true;
 
-        /// <summary>
-        /// 标准导航事件（对齐 Ink 页面契约，由工厂挂钩后经路由器跳转）。
-        /// </summary>
         public event Action<string> NavigationRequested;
+        public event Action ReturnToGameRequested;
+        public event Action SwitchCharacterRequested;
+        public event Action LogoutRequested;
 
-        // ===================================================================
-        // 构造函数
-        // =======================================================================
-
-        /// <summary>
-        /// 构造函数：按设计稿顺序装配全部 5 个子区域并应用初始布局。
-        /// </summary>
         public SettingsPage()
         {
-            _screenSize = FlaxEngine.Screen.Size;
-            if (_screenSize.X <= 0f || _screenSize.Y <= 0f)
-            {
-                _screenSize = new Float2(1920f, 1080f);
-            }
-
             AnchorPreset = AnchorPresets.StretchAll;
-            BackgroundColor = Color.Transparent;
+            BackgroundColor = InkWashTheme.BaseDefault;
             ClipChildren = false;
             AutoFocus = false;
-            Location = Float2.Zero;
-            Size = _screenSize;
 
-            try
+            _root = new ContainerControl
             {
-                BuildLeftNav();
-                BuildTopBar();
-                BuildContentArea();
-                BuildCategoryTabs();
-                BuildSettingsList();
-                BuildActionBar();
-
-                // 打开设置页时把已持久化的画面项真正下发到引擎（VSync/抗锯齿/阴影/特效），
-                // 否则这些值只存在 LiteDB 里，重启后画面仍是引擎默认。
-                GameConfigurationService.Instance.ApplyGraphicsSettings();
-
-                ApplyLayout();
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 初始化失败: {ex.Message}");
-            }
-        }
-
-        // ===================================================================
-        // 左侧导航栏
-        // =======================================================================
-
-        /// <summary>
-        /// 构建左侧导航栏（设计稿 .left-nav）：
-        /// logo「混沌世界」+ 金色分隔线 + 7 个导航项 + 版本页脚 v1.2.0 · Build 20260715。
-        /// 导航项点击后经 <see cref="NavigationRequested"/> 交由路由器跳转。
-        /// </summary>
-        private void BuildLeftNav()
-        {
-            _leftNav = new InkPanel
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
                 Parent = this,
+                Location = Float2.Zero,
+                Size = new Float2(DesignWidth, DesignHeight),
             };
 
-            _navLogo = CreateLabel("混沌世界", InkWashTheme.FontRole.Display, 24f,
-                InkWashTheme.GoldBright, TextAlignment.Center, TextAlignment.Center);
-            _navLogo.Parent = _leftNav;
+            BuildHeader();
+            BuildLeftPanel();
+            BuildMainPanel();
+            BuildAccountPanel();
+            BuildFooter();
 
-            _navLogoUnderline = new InkDivider { Parent = _leftNav };
+            for (int i = 0; i < CategoryNames.Length; i++)
+                BuildCategoryPage(i);
 
-            _sidebarList = new InkSidebarList(InkPageDomIds.NavSettings)
-            {
-                Parent = _leftNav,
-            };
-            _sidebarList.NavigationRequested += domId => RequestNavigation(domId);
-
-            _navFooterDivider = new InkDivider { Parent = _leftNav };
-
-            _navVersionLabel = CreateLabel("v1.2.0 · Build 20260715", InkWashTheme.FontRole.Body, 11f,
-                InkWashTheme.TextTertiary, TextAlignment.Center, TextAlignment.Center);
-            _navVersionLabel.Parent = _leftNav;
+            SelectCategory(0);
+            RefreshFromLocal();
+            RefreshAccount();
+            PlayerSettingsClientService.Instance.EnsureAttached();
+            if (!PlayerSettingsClientService.Instance.RequestSnapshot())
+                _headerStatus.Text = "版本 v1.2.0 · 离线";
+            RefreshLayout();
         }
 
-        // ===================================================================
-        // 顶部信息栏
-        // =======================================================================
-
-        /// <summary>
-        /// 构建顶部信息栏（设计稿 .top-bar）：
-        /// 左侧 返回战斗 / 分隔线 / 头像「客」/ 江湖过客 / Lv. 42，
-        /// 右侧 异兽图鉴 / 铜钱 12,450 / 元宝 328 / 戌时 三刻。
-        /// 右侧簇按「右→左」顺序在 <see cref="ApplyLayout"/> 中排布。
-        /// </summary>
-        private void BuildTopBar()
+        private void BuildHeader()
         {
-            _topBar = new InkPanel
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = this,
-            };
+            var title = CreateLabel("设置 · 系统", InkWashTheme.FontRole.Display, 34f, InkWashTheme.PaperBright);
+            title.Parent = _root;
+            title.Location = new Float2(48f, 28f);
+            title.Size = new Float2(420f, 48f);
 
-            _backHudButton = new InkButton
-            {
-                Width = 96f,
-                Height = 32f,
-                Text = "返回战斗",
-                Variant = InkButtonVariant.Ghost,
-                TextColor = InkWashTheme.TextSecondary,
-                Parent = _topBar,
-            };
-            // 返回战斗 HUD（设计稿 .back-hud-btn 出口）
-            _backHudButton.Clicked += () => RequestNavigation(InkPageDomIds.BackOneLevel);
+            var subtitle = CreateLabel("SETTINGS / 调息身心，以入江湖", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary);
+            subtitle.Parent = _root;
+            subtitle.Location = new Float2(50f, 82f);
+            subtitle.Size = new Float2(520f, 22f);
 
-            _backHudDivider = new InkDividerVertical { Parent = _topBar };
+            _headerStatus = CreateLabel("版本 v1.2.0 · 同步中", InkWashTheme.FontRole.Body, 13f, InkWashTheme.JadeBright);
+            _headerStatus.Parent = _root;
+            _headerStatus.Location = new Float2(1590f, 46f);
+            _headerStatus.Size = new Float2(282f, 24f);
+            _headerStatus.HorizontalAlignment = TextAlignment.Far;
 
-            _avatarBox = new ContainerControl
-            {
-                Size = new Float2(36f, 36f),
-                BackgroundColor = InkWashTheme.BaseElevated,
-                Parent = _topBar,
-            };
-
-            _avatarLabel = CreateLabel("客", InkWashTheme.FontRole.Display, 15f,
-                InkWashTheme.GoldBright, TextAlignment.Center, TextAlignment.Center);
-            _avatarLabel.Parent = _avatarBox;
-            // 锚点在挂载到父容器之后再设置，确保偏移量基于真实父容器尺寸计算
-            _avatarLabel.AnchorPreset = AnchorPresets.StretchAll;
-            _avatarLabel.Offsets = Margin.Zero;
-
-            _playerNameLabel = CreateLabel("—", InkWashTheme.FontRole.Heading, 15f,
-                InkWashTheme.PaperBright, TextAlignment.Near, TextAlignment.Center);
-            _playerNameLabel.Parent = _topBar;
-
-            _playerLevelTag = new InkItemTag
-            {
-                Text = "—",
-                Accent = InkWashTheme.GoldPrimary,
-                Parent = _topBar,
-            };
-
-            _bestiaryButton = new InkButton
-            {
-                Width = 104f,
-                Height = 32f,
-                Text = "异兽图鉴",
-                Variant = InkButtonVariant.Ghost,
-                TextColor = InkWashTheme.GoldBright,
-                Parent = _topBar,
-            };
-            // 快捷打开异兽详情（设计稿 data-dom-id="shortcut-popup-bestiary"）
-            _bestiaryButton.Clicked += () => RequestNavigation(InkPageDomIds.PopupBestiarySide);
-
-            _coinLabel = CreateLabel("铜钱", InkWashTheme.FontRole.Body, 11f,
-                InkWashTheme.TextTertiary, TextAlignment.Far, TextAlignment.Center);
-            _coinLabel.Parent = _topBar;
-
-            // 铜钱只在 ShopClientService 拿到服务端快照后才由 binder 覆盖；初值不能摆设计稿的 12,450
-            _coinValueLabel = CreateLabel("—", InkWashTheme.FontRole.Number, 13f,
-                InkWashTheme.PaperBright, TextAlignment.Far, TextAlignment.Center);
-            _coinValueLabel.Parent = _topBar;
-
-            _coinDivider = new InkDividerVertical { Parent = _topBar };
-
-            _ingotLabel = CreateLabel("元宝", InkWashTheme.FontRole.Body, 11f,
-                InkWashTheme.TextBrand, TextAlignment.Far, TextAlignment.Center);
-            _ingotLabel.Parent = _topBar;
-
-            // 元宝没有服务端快照（ShopClientService 只给 Gold），不摆设计稿的 328
-            _ingotValueLabel = CreateLabel("—", InkWashTheme.FontRole.Number, 13f,
-                InkWashTheme.GoldBright, TextAlignment.Far, TextAlignment.Center);
-            _ingotValueLabel.Parent = _topBar;
-
-            _ingotDivider = new InkDividerVertical { Parent = _topBar };
-
-            // 世界时间同步没有接入客户端（同 MenuTimePage），不摆设计稿的时辰
-            _gameTimeLabel = CreateLabel("—", InkWashTheme.FontRole.Body, 12f,
-                InkWashTheme.Info, TextAlignment.Far, TextAlignment.Center);
-            _gameTimeLabel.Parent = _topBar;
-
-            _timeDivider = new InkDividerVertical { Parent = _topBar };
-
-            // 右侧簇：按「右→左」顺序排列，GapAfter 为与左侧相邻元素之间的间距
-            _topBarRightItems = new[]
-            {
-                new TopBarItem(_gameTimeLabel, 84f, TopBarHeight, 0f, 10f),
-                new TopBarItem(_timeDivider, 1f, 24f, 18f, 10f),
-                new TopBarItem(_ingotValueLabel, 50f, TopBarHeight, 0f, 6f),
-                new TopBarItem(_ingotLabel, 34f, TopBarHeight, 0f, 10f),
-                new TopBarItem(_ingotDivider, 1f, 24f, 18f, 10f),
-                new TopBarItem(_coinValueLabel, 58f, TopBarHeight, 0f, 6f),
-                new TopBarItem(_coinLabel, 34f, TopBarHeight, 0f, 10f),
-                new TopBarItem(_coinDivider, 1f, 24f, 18f, 10f),
-                new TopBarItem(_bestiaryButton, 104f, 32f, 14f, 0f),
-            };
-
-            // 真实玩家信息可用时覆盖设计稿示例值（元宝/时辰暂无数据源）
-            InkPlayerHeaderBinder.Bind(_playerNameLabel, _playerLevelTag, _coinValueLabel);
+            AddLine(_root, 48f, 132f, 1824f, InkWashTheme.BorderNeutralL1);
         }
 
-        // ===================================================================
-        // 内容区 / 分类标签栏
-        // =======================================================================
-
-        /// <summary>
-        /// 构建内容区容器（设计稿 .content-area）：承载左侧分类标签栏与右侧设置列表。
-        /// </summary>
-        private void BuildContentArea()
+        private void BuildLeftPanel()
         {
-            _contentArea = new ContainerControl
+            _leftPanel = new InkPanel
             {
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = Color.Transparent,
-                ClipChildren = true,
-                Parent = this,
-            };
-        }
-
-        /// <summary>
-        /// 构建分类标签栏（设计稿 .category-tabs）：
-        /// 「设置分类」标题 + 画面(10)/音效(8)/操作(12)/账号(6)/其他(5)。
-        /// 点击切换激活态；「音效」分类跳转独立音频设置子页。
-        /// </summary>
-        private void BuildCategoryTabs()
-        {
-            _categoryPanel = new InkPanel
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = _contentArea,
+                Parent = _root,
+                Location = new Float2(40f, 160f),
+                Size = new Float2(240f, 800f),
+                BackgroundColor = InkWashTheme.PanelSolid,
+                Radius = InkWashTheme.RadiusLg,
             };
 
-            _categoryHeader = CreateLabel("设置分类", InkWashTheme.FontRole.Body, 12f,
-                InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
-            _categoryHeader.Parent = _categoryPanel;
+            var title = CreateLabel("系统设置", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
+            title.Parent = _leftPanel;
+            title.Location = new Float2(24f, 24f);
+            title.Size = new Float2(192f, 28f);
+            AddLine(_leftPanel, 24f, 66f, 192f, InkWashTheme.BorderNeutralL1);
 
-            _categoryHeaderDivider = new InkDivider { Parent = _categoryPanel };
-
-            _categoryRows = new InkNavRow[CategoryNames.Length];
             for (int i = 0; i < CategoryNames.Length; i++)
             {
-                var row = new InkNavRow(CategoryNames[i], CategoryCounts[i], 16f)
+                int index = i;
+                var button = new InkCategoryButton(CategoryIcons[i], CategoryNames[i])
                 {
-                    Active = (i == 0),
-                    Parent = _categoryPanel,
+                    Parent = _leftPanel,
+                    Location = new Float2(12f, 88f + i * 66f),
+                    Size = new Float2(216f, 54f),
                 };
-
-                int catIndex = i;
-                row.Clicked += () => SelectCategory(catIndex);
-                _categoryRows[i] = row;
+                button.Clicked += () => SelectCategory(index);
+                _categoryButtons.Add(button);
             }
 
-            _selectedCategory = 0;
+            var version = CreateLabel("SETTINGS / O", InkWashTheme.FontRole.Number, 10f, InkWashTheme.TextDisabled);
+            version.Parent = _leftPanel;
+            version.Location = new Float2(24f, 752f);
+            version.Size = new Float2(192f, 18f);
         }
 
-        // ===================================================================
-        // 设置列表
-        // =======================================================================
-
-        /// <summary>
-        /// 构建右侧设置列表（设计稿 .settings-list）：
-        /// 头部（画面设置 / 画质推荐 / 副标题 / 搜索框）+ 4 个分组 + 10 个设置项 + 画面信息面板。
-        /// </summary>
-        private void BuildSettingsList()
+        private void BuildMainPanel()
         {
-            _settingsList = new ContainerControl
+            _mainPanel = new InkPanel
             {
-                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _root,
+                Location = new Float2(MainPanelX, 160f),
+                Size = new Float2(MainPanelWidth, 800f),
+                BackgroundColor = InkWashTheme.PanelSolid,
+                Radius = InkWashTheme.RadiusLg,
+            };
+
+            _mainTitle = CreateLabel("画面显示", InkWashTheme.FontRole.Display, 26f, InkWashTheme.PaperBright);
+            _mainTitle.Parent = _mainPanel;
+            _mainTitle.Location = new Float2(32f, 22f);
+            _mainTitle.Size = new Float2(600f, 38f);
+            AddLine(_mainPanel, 32f, 74f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+        }
+
+        private void BuildAccountPanel()
+        {
+            _accountPanel = new InkPanel
+            {
+                Parent = _root,
+                Location = new Float2(AccountPanelX, 160f),
+                Size = new Float2(AccountPanelWidth, 800f),
+                BackgroundColor = InkWashTheme.PanelSolid,
+                Radius = InkWashTheme.RadiusLg,
+            };
+
+            var title = CreateLabel("角色信息", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
+            title.Parent = _accountPanel;
+            title.Location = new Float2(24f, 24f);
+            title.Size = new Float2(AccountInnerWidth, 28f);
+
+            var avatar = new InkPanel
+            {
+                Parent = _accountPanel,
+                Location = new Float2(24f, 78f),
+                Size = new Float2(64f, 64f),
+                BackgroundColor = InkWashTheme.BaseTertiary,
+                Radius = InkWashTheme.RadiusMd,
+            };
+            _avatarLabel = CreateLabel("侠", InkWashTheme.FontRole.Display, 28f, InkWashTheme.GoldBright);
+            _avatarLabel.Parent = avatar;
+            _avatarLabel.AnchorPreset = AnchorPresets.StretchAll;
+            _avatarLabel.Offsets = Margin.Zero;
+            _avatarLabel.HorizontalAlignment = TextAlignment.Center;
+            _avatarLabel.VerticalAlignment = TextAlignment.Center;
+
+            _accountName = CreateLabel("—", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
+            _accountName.Parent = _accountPanel;
+            _accountName.Location = new Float2(104f, 82f);
+            _accountName.Size = new Float2(AccountPanelWidth - 128f, 26f);
+
+            _accountId = CreateLabel("ID —", InkWashTheme.FontRole.Number, 11f, InkWashTheme.TextTertiary);
+            _accountId.Parent = _accountPanel;
+            _accountId.Location = new Float2(104f, 114f);
+            _accountId.Size = new Float2(AccountPanelWidth - 128f, 18f);
+
+            _accountServer = CreateLabel("服务器 — · 分区 —", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextSecondary);
+            _accountServer.Parent = _accountPanel;
+            _accountServer.Location = new Float2(24f, 160f);
+            _accountServer.Size = new Float2(AccountInnerWidth, 22f);
+            AddLine(_accountPanel, 24f, 202f, AccountInnerWidth, InkWashTheme.BorderNeutralL1);
+
+            var bindingTitle = CreateLabel("通行证", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.PaperBright);
+            bindingTitle.Parent = _accountPanel;
+            bindingTitle.Location = new Float2(24f, 222f);
+            bindingTitle.Size = new Float2(AccountInnerWidth, 22f);
+
+            AddBindingRow("登录账号", 264f, out _passportValue);
+            AddBindingRow("手机", 316f, out _phoneStatus);
+            AddBindingRow("邮箱", 368f, out _emailStatus);
+            AddBindingRow("实名认证", 420f, out _realNameStatus);
+
+            var back = CreateAccountButton("返回游戏", InkButtonVariant.Primary, 504f);
+            back.Clicked += () => { FlushPendingSave(); ReturnToGameRequested?.Invoke(); };
+            var swap = CreateAccountButton("切换角色", InkButtonVariant.Secondary, 566f);
+            swap.Clicked += () => { FlushPendingSave(); SwitchCharacterRequested?.Invoke(); };
+            var logout = CreateAccountButton("退出登录", InkButtonVariant.Ghost, 628f);
+            logout.TextColor = InkWashTheme.VermilionBright;
+            logout.Clicked += () => { FlushPendingSave(); LogoutRequested?.Invoke(); };
+
+            var hint = CreateLabel("设置将同步到当前账号", InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextDisabled);
+            hint.Parent = _accountPanel;
+            hint.Location = new Float2(24f, 744f);
+            hint.Size = new Float2(AccountInnerWidth, 18f);
+        }
+
+        private void AddBindingRow(string label, float y, out Label status)
+        {
+            var name = CreateLabel(label, InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextSecondary);
+            name.Parent = _accountPanel;
+            name.Location = new Float2(24f, y);
+            name.Size = new Float2(120f, 22f);
+
+            status = CreateLabel("—", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
+            status.Parent = _accountPanel;
+            status.Location = new Float2(144f, y);
+            status.Size = new Float2(AccountPanelWidth - 168f, 22f);
+            status.HorizontalAlignment = TextAlignment.Far;
+        }
+
+        private InkButton CreateAccountButton(string text, InkButtonVariant variant, float y)
+        {
+            var button = new InkButton
+            {
+                Parent = _accountPanel,
+                Location = new Float2(24f, y),
+                Size = new Float2(AccountInnerWidth, 42f),
+                Text = text,
+                Variant = variant,
+                ButtonSize = InkButtonSize.Md,
+            };
+            return button;
+        }
+
+        private void BuildFooter()
+        {
+            AddLine(_root, 48f, 992f, 1824f, InkWashTheme.BorderNeutralL1);
+            _footerLabel = CreateLabel("设置即时保存 · Esc 返回游戏 · 部分画质变更将在下次进入场景后生效",
+                InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
+            _footerLabel.Parent = _root;
+            _footerLabel.Location = new Float2(48f, 1014f);
+            _footerLabel.Size = new Float2(1500f, 22f);
+        }
+
+        private void BuildCategoryPage(int category)
+        {
+            var page = new ContainerControl
+            {
+                Parent = _mainPanel,
+                Location = new Float2(32f, 92f),
+                Size = new Float2(MainInnerWidth, 680f),
                 BackgroundColor = Color.Transparent,
                 ClipChildren = true,
-                Parent = _contentArea,
             };
+            _categoryPages.Add(page);
 
-            // --- 头部 ---
-            _listTitle = CreateLabel("画面设置", InkWashTheme.FontRole.Display, 28f,
-                InkWashTheme.PaperBright, TextAlignment.Near, TextAlignment.Center);
-            _listTitle.Parent = _settingsList;
-
-            _listTag = new InkItemTag
+            switch (category)
             {
-                Text = "画质推荐",
-                Accent = InkWashTheme.GoldPrimary,
-                Parent = _settingsList,
-            };
+                case 0:
+                    BuildGraphicsPage(page);
+                    break;
+                case 1:
+                    BuildAudioPage(page);
+                    break;
+                case 2:
+                    BuildControlsPage(page);
+                    break;
+                case 3:
+                    BuildGameplayPage(page);
+                    break;
+                case 4:
+                    BuildPrivacyPage(page);
+                    break;
+            }
+        }
 
-            _listSubtitle = CreateLabel("调整游戏画面表现，平衡视觉效果与性能", InkWashTheme.FontRole.Body, 12f,
-                InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
-            _listSubtitle.Parent = _settingsList;
+        private void BuildGraphicsPage(ContainerControl page)
+        {
+            _dropdowns["quality"] = AddDropdownRow(page, 0f, "画质档位", "整体画面质量预设，影响阴影、特效与渲染 Scale",
+                QualityOptions, IndexOfClamped(GameStateManager.Instance.Settings.QualityPreset, QualityOptions.Length), "quality");
+            _dropdowns["resolution"] = AddDropdownRow(page, 72f, "分辨率", "渲染分辨率；更高分辨率会增加显卡负载",
+                ResolutionOptions, FindResolutionIndex(), "resolution");
+            _dropdowns["fps"] = AddDropdownRow(page, 144f, "帧率上限", "限制游戏最高帧率，低负载时可降低功耗",
+                FpsOptions, FindFpsIndex(), "fps");
+            AddLine(page, 0f, 222f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
 
-            _searchBox = new InkPanel
+            _toggles["vsync"] = AddToggleRow(page, 238f, "垂直同步", "减少画面撕裂，可能略微增加输入延迟",
+                GameStateManager.Instance.Settings.VSync, "vsync");
+            _toggles["dof"] = AddToggleRow(page, 310f, "远景景深模糊", "镜头焦点外的远景虚化，营造水墨纵深",
+                GameStateManager.Instance.Settings.DepthOfField, "dof");
+            _toggles["dynamicLighting"] = AddToggleRow(page, 382f, "动态光影", "实时渲染日光与烛火，对显卡性能有要求",
+                GameStateManager.Instance.Settings.DynamicLighting, "dynamicLighting");
+            _toggles["uiAnimations"] = AddToggleRow(page, 454f, "界面动效", "开启菜单与翻页的过渡动画",
+                GameStateManager.Instance.Settings.UiAnimations, "uiAnimations");
+
+            var performance = new InkPanel
             {
-                BackgroundColor = InkWashTheme.Void,
+                Parent = page,
+                Location = new Float2(0f, 542f),
+                Size = new Float2(MainInnerWidth, 118f),
+                BackgroundColor = InkWashTheme.BaseTertiary,
                 Radius = InkWashTheme.RadiusMd,
-                Parent = _settingsList,
             };
+            _performanceTitle = CreateLabel("当前配置预估 · 性能流畅", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.GoldBright);
+            _performanceTitle.Parent = performance;
+            _performanceTitle.Location = new Float2(20f, 16f);
+            _performanceTitle.Size = new Float2(650f, 22f);
 
-            _searchGlyph = new InkSearchGlyph { Parent = _searchBox };
+            _performanceText = CreateLabel("", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextSecondary);
+            _performanceText.Parent = performance;
+            _performanceText.Location = new Float2(20f, 48f);
+            _performanceText.Size = new Float2(650f, 48f);
 
-            _searchHint = CreateLabel("搜索设置项...", InkWashTheme.FontRole.Body, 13f,
-                InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
-            _searchHint.Parent = _searchBox;
-
-            // --- 分组标题 ---
-            _sectionLabels = new InkSectionLabel[SectionTitles.Length];
-            for (int i = 0; i < SectionTitles.Length; i++)
+            var recommend = new InkButton
             {
-                _sectionLabels[i] = new InkSectionLabel { Text = SectionTitles[i], Parent = _settingsList };
-            }
-
-            // --- 画质基础 ---
-            _qualityRow = CreateDropdownRow("画面质量", "调整整体画面质量，影响所有画面选项的预设", "推荐", false,
-                QualityOptions, ReadQualityIndex(), QualityRowHeight, "quality");
-            _resolutionRow = CreateDropdownRow("分辨率", "调整画面分辨率，分辨率越高画面越清晰", null, false,
-                ResolutionOptions, ReadResolutionIndex(), RowHeight, "resolution");
-            _frameRateRow = CreateSliderRow("帧率上限", "设置游戏最高帧率（引擎暂无帧率上限接口，此项只记录）",
-                0f, 120f, ReadFrameRate(), "fps", RowHeight, "frameRate");
-
-            // --- 视觉效果 ---
-            _viewDistanceRow = CreateSliderRow("视距", "调整视角远近，视距越大可见范围越广",
-                0f, 100f, ReadViewDistance(), string.Empty, RowHeight, "viewDistance");
-            _effectRow = CreateDropdownRow("特效质量", "技能特效和粒子效果质量，影响战斗视觉表现", null, false,
-                EffectOptions, ReadEffectQuality(), RowHeight, "effect");
-            _shadowRow = CreateDropdownRow("阴影质量", "阴影渲染质量，高质量阴影增强画面立体感", null, false,
-                ShadowOptions, ReadShadowQuality(), RowHeight, "shadow");
-
-            // --- 高级选项 ---
-            _antiAliasingRow = CreateToggleRow("抗锯齿", "开启抗锯齿使画面边缘更平滑，减少锯齿感", "推荐", false,
-                ReadAntiAliasing(), RowHeight, "antiAliasing");
-            _vsyncRow = CreateToggleRow("垂直同步", "防止画面撕裂，开启后帧率上限将同步显示器刷新率", null, false,
-                ReadVSync(), RowHeight, "vsync");
-            _autoHideUiRow = CreateToggleRow("自动隐藏UI", "战斗中自动隐藏部分UI元素，沉浸式战斗体验", null, false,
-                ReadAutoHideUi(), RowHeight, "autoHideUi");
-            // 省电模式没有任何消费者（引擎没有运行时降档接口），描述不能承诺"降低画质"
-            _powerSaveRow = CreateToggleRow("画质省电模式", "记录偏好：当前引擎无法运行时降档，此项仅保存", "实验", true,
-                ReadPowerSave(), RowHeight, "powerSave");
-
-            _rows = new[]
-            {
-                _qualityRow, _resolutionRow, _frameRateRow,
-                _viewDistanceRow, _effectRow, _shadowRow,
-                _antiAliasingRow, _vsyncRow, _autoHideUiRow, _powerSaveRow,
+                Parent = performance,
+                Location = new Float2(MainInnerWidth - 32f - 140f, 38f),
+                Size = new Float2(140f, 38f),
+                Text = "一键推荐",
+                Variant = InkButtonVariant.Secondary,
             };
-
-            BuildQualityPreview(_qualityRow);
-
-            // --- 画面信息 ---
-            BuildInfoPanel();
+            recommend.Clicked += ApplyRecommendedPreset;
         }
 
-        /// <summary>
-        /// 构建设置项外壳：卡片面板 + 标题 + 说明 + 可选角标。
-        /// </summary>
-        /// <param name="title">设置项名称</param>
-        /// <param name="description">设置项说明文案</param>
-        /// <param name="tagText">角标文案（可空）</param>
-        /// <param name="tagIsExperimental">角标是否为「实验」样式（朱红）</param>
-        /// <param name="height">行高</param>
-        /// <param name="kind">右侧控件类型</param>
-        /// <param name="key">设置项键（用于回调分发）</param>
-        /// <returns>设置项数据结构</returns>
-        private SettingRow CreateRowShell(string title, string description, string tagText, bool tagIsExperimental,
-            float height, SettingRowKind kind, string key)
+        private void BuildAudioPage(ContainerControl page)
         {
-            var row = new SettingRow
-            {
-                Key = key,
-                Kind = kind,
-                Height = height,
-                Panel = new InkPanel
-                {
-                    BackgroundColor = InkWashTheme.Panel,
-                    Radius = InkWashTheme.RadiusMd,
-                    Parent = _settingsList,
-                },
-            };
-
-            row.TitleLabel = CreateLabel(title, InkWashTheme.FontRole.Heading, 15f,
-                InkWashTheme.PaperBright, TextAlignment.Near, TextAlignment.Center);
-            row.TitleLabel.Parent = row.Panel;
-
-            row.DescLabel = CreateLabel(description, InkWashTheme.FontRole.Body, 12f,
-                InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
-            row.DescLabel.Parent = row.Panel;
-
-            if (!string.IsNullOrEmpty(tagText))
-            {
-                row.Tag = new InkItemTag
-                {
-                    Text = tagText,
-                    Accent = tagIsExperimental ? InkWashTheme.VermilionBright : InkWashTheme.JadeBright,
-                    Parent = row.Panel,
-                };
-            }
-
-            return row;
+            AddSliderRow(page, 0f, "主音量", "所有声音的整体输出音量", 0f, 1f,
+                GameStateManager.Instance.Settings.MasterVolume, "masterVolume", value => GameStateManager.Instance.Settings.MasterVolume = value);
+            AddSliderRow(page, 72f, "背景音乐", "场景音乐与主题曲音量", 0f, 1f,
+                GameStateManager.Instance.Settings.BGMVolume, "bgmVolume", value => GameStateManager.Instance.Settings.BGMVolume = value);
+            AddSliderRow(page, 144f, "音效", "技能、打击与环境交互音效", 0f, 1f,
+                GameStateManager.Instance.Settings.SFXVolume, "sfxVolume", value => GameStateManager.Instance.Settings.SFXVolume = value);
+            AddSliderRow(page, 216f, "语音", "角色语音与通讯音量", 0f, 1f,
+                GameStateManager.Instance.Settings.VoiceVolume, "voiceVolume", value => GameStateManager.Instance.Settings.VoiceVolume = value);
+            AddSliderRow(page, 288f, "环境音", "风声、水声等环境氛围音量", 0f, 1f,
+                GameStateManager.Instance.Settings.AmbientVolume, "ambientVolume", value => GameStateManager.Instance.Settings.AmbientVolume = value);
+            AddLine(page, 0f, 366f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+            _toggles["uiSfx"] = AddToggleRow(page, 382f, "UI 音效", "按钮、翻页与界面提示音",
+                GameStateManager.Instance.Settings.UISfxEnabled, "uiSfx");
+            _toggles["voiceChat"] = AddToggleRow(page, 454f, "语音聊天", "保留语音聊天偏好；当前版本未接入语音链路",
+                GameStateManager.Instance.Settings.VoiceChatEnabled, "voiceChat");
         }
 
-        /// <summary>
-        /// 构建下拉型设置项（点击触发器循环切换选项并写回配置）。
-        /// </summary>
-        private SettingRow CreateDropdownRow(string title, string description, string tagText, bool tagIsExperimental,
-            string[] options, int optionIndex, float height, string key)
+        private void BuildControlsPage(ContainerControl page)
         {
-            var row = CreateRowShell(title, description, tagText, tagIsExperimental, height, SettingRowKind.Dropdown, key);
-            row.Options = options;
-            row.OptionIndex = optionIndex < 0 ? 0 : (optionIndex > options.Length - 1 ? options.Length - 1 : optionIndex);
-
-            row.Trigger = new InkDropdown
-            {
-                Text = options[row.OptionIndex],
-                Parent = row.Panel,
-            };
-            row.Trigger.Clicked += () => CycleDropdown(row);
-            return row;
+            AddSliderRow(page, 0f, "鼠标灵敏度", "调整视角转动速度", 0.1f, 5f,
+                GameStateManager.Instance.Settings.MouseSensitivity, "mouseSensitivity", value => GameStateManager.Instance.Settings.MouseSensitivity = value);
+            _toggles["invertY"] = AddToggleRow(page, 72f, "反转纵向视角", "向上移动鼠标时向下转动视角",
+                GameStateManager.Instance.Settings.InvertYAxis, "invertY");
+            AddSliderRow(page, 144f, "相机距离", "第三人称相机与角色的距离", 3f, 20f,
+                GameStateManager.Instance.Settings.CameraDistance, "cameraDistance", value => GameStateManager.Instance.Settings.CameraDistance = value);
+            AddLine(page, 0f, 222f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+            _toggles["damageNumbers"] = AddToggleRow(page, 238f, "伤害数字", "在角色头顶显示伤害与治疗数字",
+                GameStateManager.Instance.Settings.ShowDamageNumbers, "damageNumbers");
+            _toggles["otherEffects"] = AddToggleRow(page, 310f, "其他玩家特效", "显示其他玩家的技能与状态特效",
+                GameStateManager.Instance.Settings.ShowOtherPlayerEffects, "otherEffects");
+            AddSliderRow(page, 382f, "技能指示器透明度", "调整技能范围与指示器的不透明度", 0f, 1f,
+                GameStateManager.Instance.Settings.SkillIndicatorOpacity, "skillIndicatorOpacity",
+                value => GameStateManager.Instance.Settings.SkillIndicatorOpacity = value);
         }
 
-        /// <summary>
-        /// 构建滑动条型设置项（右侧滑动条 + 数值文字）。
-        /// </summary>
-        private SettingRow CreateSliderRow(string title, string description, float min, float max, float value,
-            string unit, float height, string key)
+        private void BuildGameplayPage(ContainerControl page)
         {
-            var row = CreateRowShell(title, description, null, false, height, SettingRowKind.Slider, key);
-            row.Unit = unit ?? string.Empty;
+            _toggles["autoPickup"] = AddToggleRow(page, 0f, "自动拾取", "靠近可拾取物时自动收入背包",
+                GameStateManager.Instance.Settings.AutoPickup, "autoPickup");
+            _dropdowns["pickupFilter"] = AddDropdownRow(page, 72f, "拾取品质筛选", "只自动拾取所选品质及以上的物品",
+                PickupFilterOptions, IndexOfClamped(GameStateManager.Instance.Settings.PickupQualityFilter, PickupFilterOptions.Length), "pickupFilter");
+            _toggles["autoTeam"] = AddToggleRow(page, 144f, "自动接受组队邀请", "收到组队邀请时自动加入",
+                GameStateManager.Instance.Settings.AutoAcceptTeamInvite, "autoTeam");
+            _toggles["questTracker"] = AddToggleRow(page, 216f, "任务追踪", "在 HUD 显示当前追踪任务",
+                GameStateManager.Instance.Settings.ShowQuestTracker, "questTracker");
+            _dropdowns["maxTracked"] = AddDropdownRow(page, 288f, "最多追踪任务数", "任务日志中同时追踪的任务数量",
+                TrackedQuestOptions, IndexOfClamped(GameStateManager.Instance.Settings.MaxTrackedQuests - 1, TrackedQuestOptions.Length), "maxTracked");
+            _dropdowns["chatFont"] = AddDropdownRow(page, 360f, "聊天字体大小", "调整聊天频道文字大小",
+                ChatFontOptions, FindChatFontIndex(), "chatFont");
+            _toggles["combatLog"] = AddToggleRow(page, 432f, "战斗日志", "在聊天区显示战斗记录",
+                GameStateManager.Instance.Settings.ShowCombatLog, "combatLog");
+        }
 
-            var capturedRow = row;
-            row.Slider = new Slider
+        private void BuildPrivacyPage(ContainerControl page)
+        {
+            _toggles["tradeRequests"] = AddToggleRow(page, 0f, "允许交易请求", "允许其他玩家向你发起交易",
+                GameStateManager.Instance.Settings.AllowTradeRequests, "tradeRequests");
+            _toggles["teamInvites"] = AddToggleRow(page, 72f, "允许组队邀请", "允许其他玩家邀请你加入队伍",
+                GameStateManager.Instance.Settings.AllowTeamInvites, "teamInvites");
+            _toggles["whispers"] = AddToggleRow(page, 144f, "允许私聊", "允许其他玩家向你发送私聊",
+                GameStateManager.Instance.Settings.AllowWhispers, "whispers");
+            _toggles["onlineStatus"] = AddToggleRow(page, 216f, "显示在线状态", "向好友展示当前在线状态",
+                GameStateManager.Instance.Settings.ShowOnlineStatus, "onlineStatus");
+
+            var note = new InkPanel
             {
+                Parent = page,
+                Location = new Float2(0f, 330f),
+                Size = new Float2(MainInnerWidth, 118f),
+                BackgroundColor = InkWashTheme.BaseTertiary,
+                Radius = InkWashTheme.RadiusMd,
+            };
+            var title = CreateLabel("隐私说明", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.GoldBright);
+            title.Parent = note;
+            title.Location = new Float2(20f, 16f);
+            title.Size = new Float2(MainInnerWidth - 40f, 22f);
+            var text = CreateLabel("这些选项只控制其他玩家能否向你发起对应互动；账号绑定信息由服务端返回，不在客户端保存手机号或邮箱正文。",
+                InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextSecondary);
+            text.Parent = note;
+            text.Location = new Float2(20f, 48f);
+            text.Size = new Float2(MainInnerWidth - 40f, 48f);
+        }
+
+        private InkDropdown AddDropdownRow(ContainerControl page, float y, string title, string description,
+            string[] options, int selected, string key)
+        {
+            var row = AddRowShell(page, y, title, description);
+            var dropdown = new InkDropdown(options, selected)
+            {
+                Parent = row,
+                Location = new Float2(MainInnerWidth - 16f - 200f, 19f),
+                Size = new Float2(200f, 34f),
+            };
+            dropdown.Changed += index => OnDropdownChanged(key, index);
+            _dropdowns[key] = dropdown;
+            return dropdown;
+        }
+
+        private InkToggle AddToggleRow(ContainerControl page, float y, string title, string description,
+            bool value, string key)
+        {
+            var row = AddRowShell(page, y, title, description);
+            var toggle = new InkToggle
+            {
+                Parent = row,
+                Location = new Float2(MainInnerWidth - 16f - 48f, 24f),
+                Size = new Float2(48f, 24f),
+                Checked = value,
+            };
+            toggle.CheckedChanged += on => OnToggleChanged(key, on);
+            _toggles[key] = toggle;
+            return toggle;
+        }
+
+        private Slider AddSliderRow(ContainerControl page, float y, string title, string description,
+            float min, float max, float value, string key, Action<float> apply)
+        {
+            var row = AddRowShell(page, y, title, description);
+            var slider = new Slider
+            {
+                Parent = row,
+                Location = new Float2(MainInnerWidth - 16f - 58f - 12f - 220f, 27f),
+                Size = new Float2(220f, 18f),
                 Minimum = min,
                 Maximum = max,
                 Value = value,
                 BackgroundColor = InkWashTheme.BaseTertiary,
-                Parent = row.Panel,
             };
-            row.Slider.ValueChanged += () =>
-            {
-                if (capturedRow.ValueLabel != null && capturedRow.Slider != null)
-                {
-                    capturedRow.ValueLabel.Text = FormatSliderValue(capturedRow.Slider.Value, capturedRow.Unit);
-                }
-            };
-            // 拖动过程中不写库（每像素一次太贵），松手时落一次
-            row.Slider.SlidingEnd += () => HandleSliderCommitted(capturedRow);
+            var valueLabel = CreateLabel(FormatSliderValue(value), InkWashTheme.FontRole.Number, 12f, InkWashTheme.PaperBright);
+            valueLabel.Parent = row;
+            valueLabel.Location = new Float2(MainInnerWidth - 16f - 58f, 0f);
+            valueLabel.Size = new Float2(58f, 72f);
+            valueLabel.HorizontalAlignment = TextAlignment.Far;
 
-            row.ValueLabel = CreateLabel(FormatSliderValue(value, row.Unit), InkWashTheme.FontRole.Number, 13f,
-                InkWashTheme.PaperBright, TextAlignment.Far, TextAlignment.Center);
-            row.ValueLabel.Parent = row.Panel;
+            slider.ValueChanged += () => valueLabel.Text = FormatSliderValue(slider.Value);
+            slider.SlidingEnd += () =>
+            {
+                apply(slider.Value);
+                MarkDirty();
+            };
+            _sliders[key] = slider;
+            _sliderValues[key] = valueLabel;
+            return slider;
+        }
+
+        private ContainerControl AddRowShell(ContainerControl page, float y, string title, string description)
+        {
+            var row = new ContainerControl
+            {
+                Parent = page,
+                Location = new Float2(0f, y),
+                Size = new Float2(MainInnerWidth, 72f),
+                BackgroundColor = Color.Transparent,
+            };
+            var titleLabel = CreateLabel(title, InkWashTheme.FontRole.Heading, 15f, InkWashTheme.PaperBright);
+            titleLabel.Parent = row;
+            titleLabel.Location = new Float2(0f, 10f);
+            titleLabel.Size = new Float2(560f, 22f);
+            var desc = CreateLabel(description, InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
+            desc.Parent = row;
+            desc.Location = new Float2(0f, 36f);
+            desc.Size = new Float2(580f, 20f);
+            AddLine(row, 0f, 70f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
             return row;
         }
 
-        /// <summary>
-        /// 构建开关型设置项（右侧 开启/关闭 状态文字 + 开关）。
-        /// </summary>
-        private SettingRow CreateToggleRow(string title, string description, string tagText, bool tagIsExperimental,
-            bool initialOn, float height, string key)
+        private void OnDropdownChanged(string key, int index)
         {
-            var row = CreateRowShell(title, description, tagText, tagIsExperimental, height, SettingRowKind.Toggle, key);
-
-            var capturedRow = row;
-            row.Toggle = new InkToggle
+            if (_refreshing) return;
+            var s = GameStateManager.Instance.Settings;
+            switch (key)
             {
-                Checked = initialOn,
-                Parent = row.Panel,
-            };
-            row.Toggle.CheckedChanged += on =>
-            {
-                if (capturedRow.StatusLabel != null)
-                {
-                    capturedRow.StatusLabel.Text = on ? "开启" : "关闭";
-                    capturedRow.StatusLabel.TextColor = on ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
-                }
-                HandleToggleChanged(capturedRow, on);
-            };
-
-            row.StatusLabel = CreateLabel(initialOn ? "开启" : "关闭", InkWashTheme.FontRole.Number, 12f,
-                initialOn ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary, TextAlignment.Far, TextAlignment.Center);
-            row.StatusLabel.Parent = row.Panel;
-            return row;
+                case "quality":
+                    s.QualityPreset = index;
+                    break;
+                case "resolution":
+                    if (index >= 0 && index < ResolutionWidths.Length)
+                    {
+                        s.ResolutionWidth = ResolutionWidths[index];
+                        s.ResolutionHeight = ResolutionHeights[index];
+                    }
+                    break;
+                case "fps":
+                    if (index >= 0 && index < FpsValues.Length) s.TargetFPS = FpsValues[index];
+                    break;
+                case "pickupFilter":
+                    s.PickupQualityFilter = index;
+                    break;
+                case "maxTracked":
+                    s.MaxTrackedQuests = index + 1;
+                    break;
+                case "chatFont":
+                    s.ChatFontSize = index >= 0 && index < ChatFontValues.Length ? ChatFontValues[index] : "normal";
+                    break;
+            }
+            AfterLocalChange();
         }
 
-        /// <summary>
-        /// 构建「画面质量」行下方的画质预览胶囊（流畅 / 标准 / 高清 / 极致），点击直接选中该档画质。
-        /// </summary>
-        /// <param name="row">画面质量设置项</param>
-        private void BuildQualityPreview(SettingRow row)
+        private void OnToggleChanged(string key, bool value)
         {
-            if (row == null)
-                return;
-
-            var chips = new InkChip[QualityOptions.Length];
-            for (int i = 0; i < QualityOptions.Length; i++)
+            if (_refreshing) return;
+            var s = GameStateManager.Instance.Settings;
+            switch (key)
             {
-                var chip = new InkChip
-                {
-                    Text = QualityOptions[i],
-                    Parent = row.Panel,
-                };
-
-                int optionIndex = i;
-                chip.Clicked += () =>
-                {
-                    row.OptionIndex = optionIndex;
-                    if (row.Trigger != null)
-                        row.Trigger.Text = row.Options[optionIndex];
-                    SyncQualityChips(row, optionIndex);
-                    HandleOptionChanged(row);
-                };
-
-                chips[i] = chip;
+                case "vsync": s.VSync = value; break;
+                case "dof": s.DepthOfField = value; break;
+                case "dynamicLighting": s.DynamicLighting = value; break;
+                case "uiAnimations": s.UiAnimations = value; break;
+                case "uiSfx": s.UISfxEnabled = value; break;
+                case "voiceChat": s.VoiceChatEnabled = value; break;
+                case "invertY": s.InvertYAxis = value; break;
+                case "damageNumbers": s.ShowDamageNumbers = value; break;
+                case "otherEffects": s.ShowOtherPlayerEffects = value; break;
+                case "autoPickup": s.AutoPickup = value; break;
+                case "autoTeam": s.AutoAcceptTeamInvite = value; break;
+                case "questTracker": s.ShowQuestTracker = value; break;
+                case "combatLog": s.ShowCombatLog = value; break;
+                case "tradeRequests": s.AllowTradeRequests = value; break;
+                case "teamInvites": s.AllowTeamInvites = value; break;
+                case "whispers": s.AllowWhispers = value; break;
+                case "onlineStatus": s.ShowOnlineStatus = value; break;
             }
-
-            row.Chips = chips;
-            SyncQualityChips(row, row.OptionIndex);
+            AfterLocalChange();
         }
 
-        /// <summary>
-        /// 显卡型号与显存占用：来自引擎的 <c>GPUDevice.Adapter.Description</c> /
-        /// <c>MemoryUsage</c>（已用）/ <c>TotalGraphicsMemory</c>（总量，字节）。
-        /// 渲染设备尚未就绪时返回「—」。
-        /// </summary>
-        private static (string Name, string Vram) ReadGpuInfo()
+        private void AfterLocalChange()
         {
-            try
-            {
-                var device = FlaxEngine.GPUDevice.Instance;
-                if (device == null) return ("—", "—");
-
-                string name = device.Adapter?.Description;
-                if (string.IsNullOrWhiteSpace(name)) name = "—";
-                // 适配器描述可能很长（含厂商前缀），截到 26 字符避免把三列布局顶破
-                if (name.Length > 26) name = name.Substring(0, 26);
-
-                long used = (long)device.MemoryUsage;
-                long total = (long)device.TotalGraphicsMemory;
-                string vram = total > 0
-                    ? $"{used / (1024.0 * 1024.0 * 1024.0):F1} / {total / (1024.0 * 1024.0 * 1024.0):F0} GB"
-                    : "—";
-                return (name, vram);
-            }
-            catch
-            {
-                return ("—", "—");
-            }
+            GameStateManager.Instance.UpdateSettings(_ => { });
+            _ = GameConfigurationService.Instance.SetMouseSensitivityAsync(GameStateManager.Instance.Settings.MouseSensitivity);
+            ApplyLocalGraphics();
+            UpdatePerformanceEstimate();
+            MarkDirty();
         }
 
-        /// <summary>
-        /// 构建画面信息面板（显卡 / 显存占用 / 当前帧率）。
-        /// </summary>
-        private void BuildInfoPanel()
+        private void FlushPendingSave()
         {
-            _infoPanel = new InkPanel
-            {
-                BackgroundColor = InkWashTheme.Panel,
-                Radius = InkWashTheme.RadiusMd,
-                Parent = _settingsList,
-            };
-
-            string[] labels = { "显卡", "显存占用", "当前帧率" };
-            var (gpuName, vramText) = ReadGpuInfo();
-            // 显卡型号/显存占用没有可用的引擎读取接口，显示占位而不是写死「RTX 4070 / 4.2 GB」；
-            // 当前帧率由 Update 每 0.5 秒写入真实值（Engine.FramesPerSecond）。
-            string[] values = { gpuName, vramText, "—" };
-            Color[] valueColors = { InkWashTheme.PaperBright, InkWashTheme.GoldBright, InkWashTheme.JadeBright };
-
-            _infoLabels = new Label[labels.Length];
-            _infoValues = new Label[values.Length];
-
-            for (int i = 0; i < labels.Length; i++)
-            {
-                _infoLabels[i] = CreateLabel(labels[i], InkWashTheme.FontRole.Body, 11f,
-                    InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
-                _infoLabels[i].Parent = _infoPanel;
-
-                _infoValues[i] = CreateLabel(values[i], InkWashTheme.FontRole.Number, 13f,
-                    valueColors[i], TextAlignment.Near, TextAlignment.Center);
-                _infoValues[i].Parent = _infoPanel;
-            }
-
-            // 实测结论：AAQuality / ShadowsQuality / SSRQuality / VolumetricFogQuality 在运行时写入后读回不变，
-            // 省电模式则没有任何消费者——这四项只保存不改变画面，页面必须说清楚，不能让人以为切了立刻生效。
-            _infoFootnote = CreateLabel("※ 分辨率 / 抗锯齿 / 阴影质量 / 特效质量 / 省电模式在当前引擎版本运行时不生效，仅保存设置",
-                InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextDisabled, TextAlignment.Near, TextAlignment.Center);
-            _infoFootnote.Parent = _infoPanel;
+            if (!_dirty) return;
+            _dirty = false;
+            PlayerSettingsClientService.Instance.SaveCurrentSettings();
         }
 
-        // ===================================================================
-        // 底部操作栏
-        // =======================================================================
-
-        /// <summary>
-        /// 构建底部操作栏（设计稿 .action-bar）。
-        /// 设计稿那句「有 3 项设置已修改，尚未保存」是样张：本页每一项交互都即时落库（见 SetXxx 分支），
-        /// 不存在"待保存"状态，故改成如实描述，也不再画那颗"未保存"红点。
-        /// </summary>
-        private void BuildActionBar()
+        private void MarkDirty()
         {
-            _actionBar = new InkPanel
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = this,
-            };
-
-            _actionInfoLabel = CreateLabel("改动即时生效并已保存", InkWashTheme.FontRole.Body, 13f,
-                InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
-            _actionInfoLabel.Parent = _actionBar;
-
-            _resetButton = new InkButton
-            {
-                Width = ActionButtonWidth,
-                Height = 36f,
-                Text = "恢复默认",
-                Variant = InkButtonVariant.Ghost,
-                TextColor = InkWashTheme.PaperBright,
-                Parent = _actionBar,
-            };
-            _resetButton.Clicked += ResetToDefaults;
-
-            _saveButton = new InkButton
-            {
-                Width = ActionButtonWidth,
-                Height = 36f,
-                Text = "保存设置",
-                Variant = InkButtonVariant.Primary,
-                Parent = _actionBar,
-            };
-            _saveButton.Clicked += SaveAllSettings;
-
-            _restartButton = new InkButton
-            {
-                Width = ActionButtonWidth,
-                Height = 36f,
-                Text = "应用并重启",
-                Variant = InkButtonVariant.Vermilion,
-                Parent = _actionBar,
-            };
-            _restartButton.Clicked += ApplyAndRestart;
+            GameStateManager.Instance.SaveSettings();
+            _dirty = true;
+            _saveDelay = 0.35f;
+            _footerLabel.Text = "设置已修改，正在同步到账号…";
         }
 
-        // ===================================================================
-        // 交互回调
-        // =======================================================================
-
-        /// <summary>
-        /// 触发导航请求（由工厂挂钩后经 <see cref="InkPageRouter"/> 跳转）。
-        /// </summary>
-        /// <param name="domId">目标 dom-id</param>
-        private void RequestNavigation(string domId)
+        private void ApplyRecommendedPreset()
         {
-            try
-            {
-                NavigationRequested?.Invoke(domId);
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 导航请求失败 ({domId}): {ex.Message}");
-            }
+            var s = GameStateManager.Instance.Settings;
+            s.QualityPreset = 2;
+            s.VSync = true;
+            s.DepthOfField = true;
+            s.DynamicLighting = false;
+            s.TargetFPS = 60;
+            AfterLocalChange();
+            RefreshFromLocal();
         }
 
-        /// <summary>
-        /// 切换分类标签激活态；「音效」分类转入独立音频设置子页。
-        /// </summary>
-        /// <param name="index">分类索引</param>
+        private void ApplyLocalGraphics()
+        {
+            var s = GameStateManager.Instance.Settings;
+            var config = GameConfigurationService.Instance;
+            int quality = s.QualityPreset < 0 ? 0 : (s.QualityPreset >= QualityKeys.Length ? QualityKeys.Length - 1 : s.QualityPreset);
+            _ = config.SetGraphicsQualityAsync(QualityKeys[quality]);
+            _ = config.SetResolutionAsync(s.ResolutionWidth, s.ResolutionHeight);
+            _ = config.SetVSyncAsync(s.VSync);
+            _ = config.SetFrameRateAsync(s.TargetFPS);
+            _ = config.SetShadowQualityAsync(s.ShadowQuality);
+            _ = config.SetAntiAliasingAsync(s.AntiAliasing);
+        }
+
         private void SelectCategory(int index)
         {
-            if (_categoryRows == null || index < 0 || index >= _categoryRows.Length)
-                return;
-
-            // 本页只有「画面」的 10 个设置项；操作/账号/其他尚未接入。
-            // 以前点它们只改高亮、内容仍是画面项，看起来像"切了但没变"。
-            if (index >= 2 && index != RoadSignCategoryIndex)
-            {
-                HundunWorld.Game.UI.UIHelper.ShowToast("该分类的设置项尚未接入", HundunWorld.Game.UI.ToastType.Info);
-                return;
-            }
-
-            for (int i = 0; i < _categoryRows.Length; i++)
-            {
-                if (_categoryRows[i] != null)
-                    _categoryRows[i].Active = (i == index);
-            }
-
+            if (index < 0 || index >= _categoryPages.Count) return;
             _selectedCategory = index;
-            FlaxEngine.Debug.Log($"[SettingsPage] 分类切换: {CategoryNames[_selectedCategory]}");
-
-            if (index == AudioCategoryIndex)
-            {
-                RequestNavigation(InkPageDomIds.NavSettingsAudio);
-            }
-            else if (index == RoadSignCategoryIndex)
-            {
-                RequestNavigation(InkPageDomIds.NavSettingsRoadSign);
-            }
+            _mainTitle.Text = CategoryNames[index];
+            for (int i = 0; i < _categoryPages.Count; i++)
+                _categoryPages[i].Visible = i == index;
+            for (int i = 0; i < _categoryButtons.Count; i++)
+                _categoryButtons[i].Active = i == index;
         }
 
-        /// <summary>
-        /// 下拉选项循环切换（点击触发器切换至下一档），并同步画面质量预览胶囊。
-        /// </summary>
-        /// <param name="row">目标设置项</param>
-        private void CycleDropdown(SettingRow row)
+        private void RefreshFromLocal()
         {
-            if (row?.Options == null || row.Options.Length == 0)
-                return;
-
-            row.OptionIndex = (row.OptionIndex + 1) % row.Options.Length;
-            if (row.Trigger != null)
-                row.Trigger.Text = row.Options[row.OptionIndex];
-
-            if (ReferenceEquals(row, _qualityRow))
-                SyncQualityChips(row, row.OptionIndex);
-
-            HandleOptionChanged(row);
-        }
-
-        /// <summary>
-        /// 下拉选项变化后的落地处理：画面质量 / 分辨率写回 <see cref="GameConfigurationService"/>，
-        /// 其余项为页面内 mock 状态。
-        /// </summary>
-        /// <param name="row">目标设置项</param>
-        private void HandleOptionChanged(SettingRow row)
-        {
-            if (row?.Options == null)
-                return;
-
-            string value = row.Options[row.OptionIndex];
+            _refreshing = true;
             try
             {
-                switch (row.Key)
+                var s = GameStateManager.Instance.Settings;
+                SetDropdown("quality", IndexOfClamped(s.QualityPreset, QualityOptions.Length));
+                SetDropdown("resolution", FindResolutionIndex());
+                SetDropdown("fps", FindFpsIndex());
+                SetDropdown("pickupFilter", IndexOfClamped(s.PickupQualityFilter, PickupFilterOptions.Length));
+                SetDropdown("maxTracked", IndexOfClamped(s.MaxTrackedQuests - 1, TrackedQuestOptions.Length));
+                SetDropdown("chatFont", FindChatFontIndex());
+
+                SetToggle("vsync", s.VSync);
+                SetToggle("dof", s.DepthOfField);
+                SetToggle("dynamicLighting", s.DynamicLighting);
+                SetToggle("uiAnimations", s.UiAnimations);
+                SetToggle("uiSfx", s.UISfxEnabled);
+                SetToggle("voiceChat", s.VoiceChatEnabled);
+                SetToggle("invertY", s.InvertYAxis);
+                SetToggle("damageNumbers", s.ShowDamageNumbers);
+                SetToggle("otherEffects", s.ShowOtherPlayerEffects);
+                SetToggle("autoPickup", s.AutoPickup);
+                SetToggle("autoTeam", s.AutoAcceptTeamInvite);
+                SetToggle("questTracker", s.ShowQuestTracker);
+                SetToggle("combatLog", s.ShowCombatLog);
+                SetToggle("tradeRequests", s.AllowTradeRequests);
+                SetToggle("teamInvites", s.AllowTeamInvites);
+                SetToggle("whispers", s.AllowWhispers);
+                SetToggle("onlineStatus", s.ShowOnlineStatus);
+
+                SetSlider("masterVolume", s.MasterVolume);
+                SetSlider("bgmVolume", s.BGMVolume);
+                SetSlider("sfxVolume", s.SFXVolume);
+                SetSlider("voiceVolume", s.VoiceVolume);
+                SetSlider("ambientVolume", s.AmbientVolume);
+                SetSlider("mouseSensitivity", s.MouseSensitivity);
+                SetSlider("cameraDistance", s.CameraDistance);
+                SetSlider("skillIndicatorOpacity", s.SkillIndicatorOpacity);
+                UpdatePerformanceEstimate();
+            }
+            finally
+            {
+                _refreshing = false;
+            }
+        }
+
+        private void SetDropdown(string key, int index)
+        {
+            if (_dropdowns.TryGetValue(key, out var dropdown)) dropdown.SelectedIndex = index;
+        }
+
+        private void SetToggle(string key, bool value)
+        {
+            if (_toggles.TryGetValue(key, out var toggle)) toggle.Checked = value;
+        }
+
+        private void SetSlider(string key, float value)
+        {
+            if (_sliders.TryGetValue(key, out var slider)) slider.Value = value;
+            if (_sliderValues.TryGetValue(key, out var label)) label.Text = FormatSliderValue(value);
+        }
+
+        private void RefreshAccount()
+        {
+            var account = PlayerSettingsClientService.Instance.Account;
+            string name = string.IsNullOrWhiteSpace(account.CharacterName) ? "—" : account.CharacterName;
+            _accountName.Text = name;
+            _avatarLabel.Text = name == "—" ? "侠" : name.Substring(0, 1);
+            _accountId.Text = account.CharacterId == 0 ? "ID —" : $"ID {account.CharacterId}";
+            _accountServer.Text = account.ServerId == 0 && account.ZoneId == 0
+                ? "服务器 — · 分区 —"
+                : $"服务器 {account.ServerId} · 分区 {account.ZoneId}";
+            string passportId = AuthenticationManager.Instance?.Passport?.PassportId;
+            bool hasPassport = !string.IsNullOrWhiteSpace(passportId);
+            _passportValue.Text = hasPassport ? passportId : "—";
+            _phoneStatus.Text = account.PhoneBound ? "已绑定" : "未绑定";
+            _emailStatus.Text = account.EmailBound ? "已绑定" : "未绑定";
+            _realNameStatus.Text = account.RealNameVerified ? "已完成" : "未接入";
+            _phoneStatus.TextColor = account.PhoneBound ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
+            _emailStatus.TextColor = account.EmailBound ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
+            _realNameStatus.TextColor = account.RealNameVerified ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
+            _passportValue.TextColor = hasPassport ? InkWashTheme.PaperBright : InkWashTheme.TextTertiary;
+        }
+
+        private void UpdatePerformanceEstimate()
+        {
+            var s = GameStateManager.Instance.Settings;
+            int score = s.QualityPreset * 12 + s.ShadowQuality * 3 + (s.DynamicLighting ? 24 : 0) + (s.DepthOfField ? 4 : 0);
+            string level = score <= 34 ? "性能流畅" : (score <= 58 ? "性能均衡" : "负载较高");
+            int low = Math.Max(30, 112 - score);
+            int high = low + 6;
+            _performanceTitle.Text = $"当前配置预估 · {level}";
+            _performanceText.Text = $"以当前画质运行，预计帧率 {low}–{high} FPS。若出现卡顿，可适当降低「画质档位」或关闭「动态光影」。";
+        }
+
+        public override void Update(float deltaTime)
+        {
+            base.Update(deltaTime);
+            if (_refreshLayoutPending)
+            {
+                _refreshLayoutPending = false;
+                RefreshLayout();
+            }
+
+            var service = PlayerSettingsClientService.Instance;
+            int revision = service.Revision;
+            if (revision != _lastRevision)
+            {
+                _lastRevision = revision;
+                RefreshAccount();
+                _headerStatus.Text = service.HasSnapshot ? "版本 v1.2.0 · 已连接" : "版本 v1.2.0 · 同步中";
+                if (service.HasSnapshot && !service.Pending)
                 {
-                    case "quality":
-                        _ = GameConfigurationService.Instance.SetGraphicsQualityAsync(QualityKeys[row.OptionIndex]);
-                        break;
-                    case "resolution":
-                        _ = GameConfigurationService.Instance.SetResolutionAsync(
-                            ResolutionWidths[row.OptionIndex], ResolutionHeights[row.OptionIndex]);
-                        break;
-                    case "effect":
-                        _ = GameConfigurationService.Instance.SetEffectQualityAsync(row.OptionIndex);
-                        break;
-                    case "shadow":
-                        _ = GameConfigurationService.Instance.SetShadowQualityAsync(row.OptionIndex);
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 保存设置失败 ({row.Key}): {ex.Message}");
-            }
-
-            FlaxEngine.Debug.Log($"[SettingsPage] {row.Key} = {value}");
-        }
-
-        /// <summary>
-        /// 开关变化后的落地处理：垂直同步写回 <see cref="GameConfigurationService"/>，其余为页面内 mock 状态。
-        /// </summary>
-        /// <param name="row">目标设置项</param>
-        /// <param name="value">开关新状态</param>
-        private void HandleToggleChanged(SettingRow row, bool value)
-        {
-            try
-            {
-                switch (row?.Key)
-                {
-                    case "vsync":
-                        _ = GameConfigurationService.Instance.SetVSyncAsync(value);
-                        break;
-                    case "antiAliasing":
-                        _ = GameConfigurationService.Instance.SetAntiAliasingAsync(value);
-                        break;
-                    case "autoHideUi":
-                        _ = GameConfigurationService.Instance.SetAutoHideUiAsync(value);
-                        break;
-                    case "powerSave":
-                        _ = GameConfigurationService.Instance.SetPowerSaveAsync(value);
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 保存开关失败 ({row?.Key}): {ex.Message}");
-            }
-
-            FlaxEngine.Debug.Log($"[SettingsPage] {row?.Key} = {(value ? "开启" : "关闭")}");
-        }
-
-        /// <summary>
-        /// 滑动条松手后落库：拖动期间只更新数值文字，避免每像素写一次 LiteDB。
-        /// </summary>
-        private void HandleSliderCommitted(SettingRow row)
-        {
-            if (row?.Slider == null)
-                return;
-
-            try
-            {
-                switch (row.Key)
-                {
-                    case "frameRate":
-                        _ = GameConfigurationService.Instance.SetFrameRateAsync(
-                            Mathf.RoundToInt(row.Slider.Value));
-                        break;
-                    case "viewDistance":
-                        _ = GameConfigurationService.Instance.SetViewDistanceAsync(row.Slider.Value);
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 保存滑动条失败 ({row.Key}): {ex.Message}");
-            }
-
-            FlaxEngine.Debug.Log($"[SettingsPage] {row.Key} = {row.Slider.Value:0.##} (committed)");
-        }
-
-        /// <summary>
-        /// 同步画质预览胶囊的激活态。
-        /// </summary>
-        /// <param name="row">画面质量设置项</param>
-        /// <param name="activeIndex">激活档位索引</param>
-        private void SyncQualityChips(SettingRow row, int activeIndex)
-        {
-            if (row?.Chips == null)
-                return;
-
-            for (int i = 0; i < row.Chips.Length; i++)
-            {
-                if (row.Chips[i] != null)
-                    row.Chips[i].Active = (i == activeIndex);
-            }
-        }
-
-        /// <summary>
-        /// 恢复默认：把 10 个设置项恢复为设计稿初始状态并写回配置。
-        /// </summary>
-        private void ResetToDefaults()
-        {
-            try
-            {
-                SetDropdownSelection(_qualityRow, 2);   // 高清
-                SetDropdownSelection(_resolutionRow, 2); // 1920 × 1080
-                SetDropdownSelection(_effectRow, 2);     // 高
-                SetDropdownSelection(_shadowRow, 2);     // 中
-
-                SetSliderValue(_frameRateRow, 60f);
-                SetSliderValue(_viewDistanceRow, 75f);
-
-                SetToggleValue(_antiAliasingRow, true);
-                SetToggleValue(_vsyncRow, false);
-                SetToggleValue(_autoHideUiRow, true);
-                SetToggleValue(_powerSaveRow, false);
-
-                FlaxEngine.Debug.Log("[SettingsPage] 恢复默认");
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 恢复默认失败: {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// 保存设置：把当前画面质量 / 分辨率 / 垂直同步写回 <see cref="GameConfigurationService"/>。
-        /// </summary>
-        /// <summary>
-        /// 保存设置：把当前所有设置项写回 <see cref="GameConfigurationService"/>。
-        /// 逐项交互时已经即时落库，这里再全量刷一遍，保证"保存"确实是全量提交（含恢复默认后的值）。
-        /// </summary>
-        private void SaveAllSettings()
-        {
-            try
-            {
-                if (_rows != null)
-                {
-                    foreach (var row in _rows)
+                    if (!_dirty && service.LastSuccess)
                     {
-                        if (row == null) continue;
-
-                        switch (row.Key)
-                        {
-                            case "quality":
-                            case "resolution":
-                            case "effect":
-                            case "shadow":
-                                HandleOptionChanged(row);
-                                break;
-
-                            case "frameRate":
-                            case "viewDistance":
-                                HandleSliderCommitted(row);
-                                break;
-
-                            case "vsync":
-                            case "antiAliasing":
-                            case "autoHideUi":
-                            case "powerSave":
-                                if (row.Toggle != null)
-                                    HandleToggleChanged(row, row.Toggle.Checked);
-                                break;
-                        }
+                        service.ApplyCachedSettings();
+                        ApplyLocalGraphics();
+                    }
+                    RefreshFromLocal();
+                    if (!service.LastSuccess && !string.IsNullOrWhiteSpace(service.LastMessage))
+                    {
+                        _footerLabel.Text = service.LastMessage;
+                        HundunWorld.Game.UI.UIHelper.ShowToast(service.LastMessage, HundunWorld.Game.UI.ToastType.Warning);
+                    }
+                    else if (!_dirty)
+                    {
+                        _footerLabel.Text = "设置已同步 · Esc 返回游戏 · 部分画质变更将在下次进入场景后生效";
                     }
                 }
-
-                FlaxEngine.Debug.Log("[SettingsPage] 保存设置");
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 保存设置失败: {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// 应用并重启：保存当前设置后触发重启流程（当前为日志占位，重启由上层编排）。
-        /// </summary>
-        private void ApplyAndRestart()
-        {
-            SaveAllSettings();
-            FlaxEngine.Debug.Log("[SettingsPage] 应用并重启");
-        }
-
-        /// <summary>
-        /// 设置下拉型设置项的选中档位并同步触发器文本与预览胶囊。
-        /// </summary>
-        private void SetDropdownSelection(SettingRow row, int optionIndex)
-        {
-            if (row?.Options == null || row.Options.Length == 0)
-                return;
-
-            row.OptionIndex = optionIndex < 0
-                ? 0
-                : (optionIndex > row.Options.Length - 1 ? row.Options.Length - 1 : optionIndex);
-            if (row.Trigger != null)
-                row.Trigger.Text = row.Options[row.OptionIndex];
-            if (ReferenceEquals(row, _qualityRow))
-                SyncQualityChips(row, row.OptionIndex);
-            HandleOptionChanged(row);
-        }
-
-        /// <summary>
-        /// 设置滑动条数值并同步数值文字。
-        /// </summary>
-        private void SetSliderValue(SettingRow row, float value)
-        {
-            if (row?.Slider == null)
-                return;
-
-            row.Slider.Value = value;
-            if (row.ValueLabel != null)
-                row.ValueLabel.Text = FormatSliderValue(value, row.Unit);
-
-            // 程序化赋值不会触发 SlidingEnd，恢复默认也要落库
-            HandleSliderCommitted(row);
-        }
-
-        /// <summary>
-        /// 设置开关状态并同步状态文字。
-        /// </summary>
-        private void SetToggleValue(SettingRow row, bool value)
-        {
-            if (row?.Toggle == null)
-                return;
-
-            row.Toggle.Checked = value;
-            if (row.StatusLabel != null)
-            {
-                row.StatusLabel.Text = value ? "开启" : "关闭";
-                row.StatusLabel.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
             }
 
-            // Checked 的 setter 不触发 CheckedChanged，恢复默认也要落库
-            HandleToggleChanged(row, value);
-        }
-
-        /// <summary>
-        /// 读取当前画面质量档位（配置默认 Medium → 标准；异常时回落到设计稿的「高清」）。
-        /// </summary>
-        private static int ReadQualityIndex()
-        {
-            try
+            if (_dirty)
             {
-                string qualityKey = GameConfigurationService.Instance.GetGraphicsQuality();
-                for (int i = 0; i < QualityKeys.Length; i++)
+                _saveDelay -= deltaTime;
+                if (_saveDelay <= 0f && !service.Pending)
                 {
-                    if (string.Equals(QualityKeys[i], qualityKey, StringComparison.OrdinalIgnoreCase))
-                        return i;
-                }
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 读取画质失败: {ex.Message}");
-            }
-            return 2;
-        }
-
-        /// <summary>
-        /// 读取当前分辨率档位（未命中列表时回落到设计稿的 1920 × 1080）。
-        /// </summary>
-        private static int ReadResolutionIndex()
-        {
-            try
-            {
-                var (w, h) = GameConfigurationService.Instance.GetResolution();
-                for (int i = 0; i < ResolutionWidths.Length; i++)
-                {
-                    if (ResolutionWidths[i] == w && ResolutionHeights[i] == h)
-                        return i;
-                }
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 读取分辨率失败: {ex.Message}");
-            }
-            return 2;
-        }
-
-        /// <summary>
-        /// 读取垂直同步开关状态（异常时回落到设计稿的「关闭」）。
-        /// </summary>
-        private static bool ReadVSync()
-        {
-            try
-            {
-                return GameConfigurationService.Instance.GetVSync();
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsPage] 读取垂直同步失败: {ex.Message}");
-                return false;
-            }
-        }
-
-        private static int ReadFrameRate()
-        {
-            try { return GameConfigurationService.Instance.GetFrameRate(); }
-            catch (Exception ex) { FlaxEngine.Debug.LogError($"[SettingsPage] 读取帧率上限失败: {ex.Message}"); return 60; }
-        }
-
-        private static float ReadViewDistance()
-        {
-            try { return GameConfigurationService.Instance.GetViewDistance(); }
-            catch (Exception ex) { FlaxEngine.Debug.LogError($"[SettingsPage] 读取视距失败: {ex.Message}"); return 75f; }
-        }
-
-        private static int ReadEffectQuality()
-        {
-            try { return GameConfigurationService.Instance.GetEffectQuality(); }
-            catch (Exception ex) { FlaxEngine.Debug.LogError($"[SettingsPage] 读取特效质量失败: {ex.Message}"); return 2; }
-        }
-
-        private static int ReadShadowQuality()
-        {
-            try { return GameConfigurationService.Instance.GetShadowQuality(); }
-            catch (Exception ex) { FlaxEngine.Debug.LogError($"[SettingsPage] 读取阴影质量失败: {ex.Message}"); return 2; }
-        }
-
-        private static bool ReadAntiAliasing()
-        {
-            try { return GameConfigurationService.Instance.GetAntiAliasing(); }
-            catch (Exception ex) { FlaxEngine.Debug.LogError($"[SettingsPage] 读取抗锯齿失败: {ex.Message}"); return true; }
-        }
-
-        private static bool ReadAutoHideUi()
-        {
-            try { return GameConfigurationService.Instance.GetAutoHideUi(); }
-            catch (Exception ex) { FlaxEngine.Debug.LogError($"[SettingsPage] 读取自动隐藏UI失败: {ex.Message}"); return true; }
-        }
-
-        private static bool ReadPowerSave()
-        {
-            try { return GameConfigurationService.Instance.GetPowerSave(); }
-            catch (Exception ex) { FlaxEngine.Debug.LogError($"[SettingsPage] 读取省电模式失败: {ex.Message}"); return false; }
-        }
-
-        /// <summary>
-        /// 拼接滑动条数值文本（无单位时仅显示数字）。
-        /// </summary>
-        private static string FormatSliderValue(float value, string unit)
-        {
-            int rounded = (int)Math.Round(value);
-            return string.IsNullOrEmpty(unit) ? rounded.ToString() : $"{rounded} {unit}";
-        }
-
-        // ===================================================================
-        // 布局
-        // =======================================================================
-
-        /// <summary>
-        /// 依据 <see cref="_screenSize"/> 重新计算全部子控件的位置与尺寸。
-        /// </summary>
-        private void ApplyLayout()
-        {
-            float w = _screenSize.X;
-            float h = _screenSize.Y;
-            if (w <= 0f)
-                w = 1920f;
-            if (h <= 0f)
-                h = 1080f;
-
-            // ---- 左侧导航栏 ----
-            if (_leftNav != null)
-            {
-                _leftNav.Location = Float2.Zero;
-                _leftNav.Size = new Float2(LeftNavWidth, h);
-            }
-
-            if (_navLogo != null)
-            {
-                _navLogo.Location = new Float2(0f, 20f);
-                _navLogo.Size = new Float2(LeftNavWidth, 42f);
-            }
-
-            if (_navLogoUnderline != null)
-            {
-                _navLogoUnderline.Location = new Float2((LeftNavWidth - 40f) * 0.5f, 70f);
-                _navLogoUnderline.Size = new Float2(40f, 1f);
-            }
-
-            if (_sidebarList != null)
-            {
-                // 底部留给分隔线（h-64）与版本号
-                _sidebarList.Layout(0f, NavRowTop, LeftNavWidth, Mathf.Max(0f, h - NavRowTop - 64f));
-            }
-
-            if (_navFooterDivider != null)
-            {
-                _navFooterDivider.Location = new Float2(16f, h - 64f);
-                _navFooterDivider.Size = new Float2(LeftNavWidth - 32f, 1f);
-            }
-
-            if (_navVersionLabel != null)
-            {
-                _navVersionLabel.Location = new Float2(0f, h - 52f);
-                _navVersionLabel.Size = new Float2(LeftNavWidth, 20f);
-            }
-
-            // ---- 顶部信息栏 ----
-            float rightWidth = Mathf.Max(640f, w - LeftNavWidth);
-
-            if (_topBar != null)
-            {
-                _topBar.Location = new Float2(LeftNavWidth, 0f);
-                _topBar.Size = new Float2(rightWidth, TopBarHeight);
-            }
-
-            if (_backHudButton != null)
-                _backHudButton.Location = new Float2(16f, (TopBarHeight - 32f) * 0.5f);
-
-            if (_backHudDivider != null)
-            {
-                _backHudDivider.Location = new Float2(124f, (TopBarHeight - 24f) * 0.5f);
-                _backHudDivider.Size = new Float2(1f, 24f);
-            }
-
-            if (_avatarBox != null)
-                _avatarBox.Location = new Float2(140f, (TopBarHeight - 36f) * 0.5f);
-
-            if (_playerNameLabel != null)
-            {
-                _playerNameLabel.Location = new Float2(184f, 0f);
-                _playerNameLabel.Size = new Float2(120f, TopBarHeight);
-            }
-
-            if (_playerLevelTag != null)
-            {
-                _playerLevelTag.Location = new Float2(304f, (TopBarHeight - 20f) * 0.5f);
-                _playerLevelTag.Size = new Float2(56f, 20f);
-            }
-
-            // 顶栏右侧簇：右→左依次排布
-            if (_topBarRightItems != null)
-            {
-                float cursor = rightWidth - 24f;
-                for (int i = 0; i < _topBarRightItems.Length; i++)
-                {
-                    var item = _topBarRightItems[i];
-                    if (item?.Control == null)
-                        continue;
-
-                    cursor -= item.Width;
-                    item.Control.Location = new Float2(cursor, item.Top);
-                    item.Control.Size = new Float2(item.Width, item.Height);
-                    cursor -= item.GapAfter;
-                }
-            }
-
-            // ---- 内容区 ----
-            float contentHeight = Mathf.Max(320f, h - TopBarHeight - ActionBarHeight);
-
-            if (_contentArea != null)
-            {
-                _contentArea.Location = new Float2(LeftNavWidth, TopBarHeight);
-                _contentArea.Size = new Float2(rightWidth, contentHeight);
-            }
-
-            // 分类标签栏
-            if (_categoryPanel != null)
-            {
-                _categoryPanel.Location = Float2.Zero;
-                _categoryPanel.Size = new Float2(CategoryTabsWidth, contentHeight);
-            }
-
-            if (_categoryHeader != null)
-            {
-                _categoryHeader.Location = new Float2(20f, 10f);
-                _categoryHeader.Size = new Float2(CategoryTabsWidth - 40f, 20f);
-            }
-
-            if (_categoryHeaderDivider != null)
-            {
-                _categoryHeaderDivider.Location = new Float2(12f, 40f);
-                _categoryHeaderDivider.Size = new Float2(CategoryTabsWidth - 24f, 1f);
-            }
-
-            if (_categoryRows != null)
-            {
-                for (int i = 0; i < _categoryRows.Length; i++)
-                {
-                    if (_categoryRows[i] == null)
-                        continue;
-                    _categoryRows[i].Location = new Float2(0f, CategoryRowTop + i * CategoryRowHeight);
-                    _categoryRows[i].Size = new Float2(CategoryTabsWidth, CategoryRowHeight);
-                }
-            }
-
-            // 设置列表
-            float listWidth = Mathf.Max(560f, rightWidth - CategoryTabsWidth);
-            if (_settingsList != null)
-            {
-                _settingsList.Location = new Float2(CategoryTabsWidth, 0f);
-                _settingsList.Size = new Float2(listWidth, contentHeight);
-            }
-
-            float titleWidth = Mathf.Max(150f, (_listTitle?.Text?.ToString()?.Length ?? 4) * 30f);
-            if (_listTitle != null)
-            {
-                _listTitle.Location = new Float2(ListPadding, 14f);
-                _listTitle.Size = new Float2(titleWidth, 40f);
-            }
-
-            if (_listTag != null)
-            {
-                _listTag.Location = new Float2(ListPadding + titleWidth + 12f, 24f);
-                _listTag.Size = new Float2(78f, 22f);
-            }
-
-            if (_listSubtitle != null)
-            {
-                _listSubtitle.Location = new Float2(ListPadding, 56f);
-                _listSubtitle.Size = new Float2(Mathf.Max(260f, listWidth - ListPadding * 3f - SearchBoxWidth), 20f);
-            }
-
-            if (_searchBox != null)
-            {
-                _searchBox.Location = new Float2(listWidth - ListPadding - SearchBoxWidth, 22f);
-                _searchBox.Size = new Float2(SearchBoxWidth, SearchBoxHeight);
-            }
-
-            if (_searchGlyph != null)
-            {
-                _searchGlyph.Location = new Float2(12f, (SearchBoxHeight - 16f) * 0.5f);
-                _searchGlyph.Size = new Float2(16f, 16f);
-            }
-
-            if (_searchHint != null)
-            {
-                _searchHint.Location = new Float2(36f, 0f);
-                _searchHint.Size = new Float2(SearchBoxWidth - 48f, SearchBoxHeight);
-            }
-
-            // 分组与设置项
-            float rowWidth = Mathf.Max(360f, listWidth - ListPadding * 2f);
-            float y = ListHeaderBottom;
-            int rowIndex = 0;
-
-            int groupCount = _sectionLabels?.Length ?? 0;
-            for (int group = 0; group < groupCount; group++)
-            {
-                if (_sectionLabels[group] != null)
-                {
-                    _sectionLabels[group].Location = new Float2(ListPadding, y);
-                    _sectionLabels[group].Size = new Float2(rowWidth, SectionLabelHeight);
-                }
-
-                y += SectionLabelHeight;
-
-                if (group < GroupRowCounts.Length)
-                {
-                    for (int k = 0; k < GroupRowCounts[group]; k++)
-                    {
-                        if (_rows == null || rowIndex >= _rows.Length)
-                            break;
-
-                        var row = _rows[rowIndex++];
-                        LayoutRow(row, ListPadding, y, rowWidth);
-                        y += (row?.Height ?? RowHeight) + RowGap;
-                    }
-
-                    y += GroupGap;
-                }
-                else if (_infoPanel != null)
-                {
-                    _infoPanel.Location = new Float2(ListPadding, y);
-                    _infoPanel.Size = new Float2(rowWidth, InfoPanelHeight);
-                    LayoutInfoPanel(rowWidth);
-                    y += InfoPanelHeight;
-                }
-            }
-
-            // ---- 底部操作栏 ----
-            if (_actionBar != null)
-            {
-                _actionBar.Location = new Float2(LeftNavWidth, h - ActionBarHeight);
-                _actionBar.Size = new Float2(rightWidth, ActionBarHeight);
-            }
-
-            if (_actionInfoLabel != null)
-            {
-                _actionInfoLabel.Location = new Float2(24f, 0f);
-                _actionInfoLabel.Size = new Float2(420f, ActionBarHeight);
-            }
-
-            float buttonY = (ActionBarHeight - 36f) * 0.5f;
-            float buttonX = rightWidth - 24f;
-
-            if (_restartButton != null)
-            {
-                buttonX -= ActionButtonWidth;
-                _restartButton.Location = new Float2(buttonX, buttonY);
-                buttonX -= 12f;
-            }
-
-            if (_saveButton != null)
-            {
-                buttonX -= ActionButtonWidth;
-                _saveButton.Location = new Float2(buttonX, buttonY);
-                buttonX -= 12f;
-            }
-
-            if (_resetButton != null)
-            {
-                buttonX -= ActionButtonWidth;
-                _resetButton.Location = new Float2(buttonX, buttonY);
-            }
-        }
-
-        /// <summary>
-        /// 排布单个设置项内部的标题 / 说明 / 角标 / 右侧控件 / 预览胶囊。
-        /// </summary>
-        /// <param name="row">设置项</param>
-        /// <param name="x">设置项 X 坐标</param>
-        /// <param name="y">设置项 Y 坐标</param>
-        /// <param name="width">设置项宽度</param>
-        private void LayoutRow(SettingRow row, float x, float y, float width)
-        {
-            if (row?.Panel == null)
-                return;
-
-            row.Panel.Location = new Float2(x, y);
-            row.Panel.Size = new Float2(width, row.Height);
-
-            string title = row.TitleLabel?.Text ?? string.Empty;
-
-            // 标题按 18px/字估算：15f Heading 的中文实宽约 17~18px，按 15 估算会让标签压到标题上（截图实证）。
-            float titleWidth = Mathf.Max(60f, title.Length * 18f + 8f);
-            if (row.TitleLabel != null)
-            {
-                row.TitleLabel.Location = new Float2(RowInnerPadding, 7f);
-                row.TitleLabel.Size = new Float2(titleWidth, 22f);
-            }
-
-            if (row.Tag != null)
-            {
-                string tagText = row.Tag.Text ?? string.Empty;
-                row.Tag.Location = new Float2(RowInnerPadding + titleWidth + 8f, 9f);
-                row.Tag.Size = new Float2(Mathf.Max(34f, tagText.Length * 12f + 12f), 20f);
-            }
-
-            if (row.DescLabel != null)
-            {
-                row.DescLabel.Location = new Float2(RowInnerPadding, 29f);
-                row.DescLabel.Size = new Float2(Mathf.Max(220f, Mathf.Min(560f, width - 300f)), 20f);
-            }
-
-            switch (row.Kind)
-            {
-                case SettingRowKind.Dropdown:
-                    if (row.Trigger != null)
-                    {
-                        row.Trigger.Location = new Float2(width - RowInnerPadding - DropdownWidth, (row.Height - DropdownHeight) * 0.5f);
-                        row.Trigger.Size = new Float2(DropdownWidth, DropdownHeight);
-                    }
-                    break;
-
-                case SettingRowKind.Slider:
-                    if (row.Slider != null)
-                    {
-                        row.Slider.Location = new Float2(
-                            width - RowInnerPadding - SliderValueWidth - 12f - SliderWidth,
-                            (row.Height - SliderHeight) * 0.5f);
-                        row.Slider.Size = new Float2(SliderWidth, SliderHeight);
-                    }
-                    if (row.ValueLabel != null)
-                    {
-                        row.ValueLabel.Location = new Float2(width - RowInnerPadding - SliderValueWidth, 0f);
-                        row.ValueLabel.Size = new Float2(SliderValueWidth, row.Height);
-                    }
-                    break;
-
-                default:
-                    if (row.Toggle != null)
-                    {
-                        row.Toggle.Location = new Float2(width - RowInnerPadding - ToggleWidth, (row.Height - ToggleHeight) * 0.5f);
-                        row.Toggle.Size = new Float2(ToggleWidth, ToggleHeight);
-                    }
-                    if (row.StatusLabel != null)
-                    {
-                        row.StatusLabel.Location = new Float2(
-                            width - RowInnerPadding - ToggleWidth - 8f - ToggleStatusWidth, 0f);
-                        row.StatusLabel.Size = new Float2(ToggleStatusWidth, row.Height);
-                    }
-                    break;
-            }
-
-            if (row.Chips != null)
-            {
-                for (int i = 0; i < row.Chips.Length; i++)
-                {
-                    if (row.Chips[i] == null)
-                        continue;
-                    row.Chips[i].Location = new Float2(RowInnerPadding + i * (ChipWidth + 8f), row.Height - ChipHeight - 8f);
-                    row.Chips[i].Size = new Float2(ChipWidth, ChipHeight);
+                    _dirty = false;
+                    if (service.SaveCurrentSettings())
+                        _footerLabel.Text = "正在同步设置…";
+                    else
+                        _footerLabel.Text = "当前离线，设置已保存在本机";
                 }
             }
         }
 
-        /// <summary>
-        /// 排布画面信息面板的三列（显卡 / 显存占用 / 当前帧率）。
-        /// </summary>
-        /// <param name="width">面板宽度</param>
-        private void LayoutInfoPanel(float width)
-        {
-            if (_infoLabels == null || _infoValues == null)
-                return;
-
-            int count = Mathf.Min(_infoLabels.Length, _infoValues.Length);
-            if (count <= 0)
-                return;
-
-            float columnWidth = width / count;
-            for (int i = 0; i < count; i++)
-            {
-                if (_infoLabels[i] != null)
-                {
-                    _infoLabels[i].Location = new Float2(24f + i * columnWidth, 16f);
-                    _infoLabels[i].Size = new Float2(columnWidth - 24f, 18f);
-                }
-
-                if (_infoValues[i] != null)
-                {
-                    _infoValues[i].Location = new Float2(24f + i * columnWidth, 40f);
-                    _infoValues[i].Size = new Float2(columnWidth - 24f, 20f);
-                }
-            }
-
-            if (_infoFootnote != null)
-            {
-                _infoFootnote.Location = new Float2(24f, 72f);
-                _infoFootnote.Size = new Float2(Mathf.Max(200f, width - 48f), 18f);
-            }
-        }
-
-        /// <summary>
-        /// 基于当前控件实际尺寸刷新布局。
-        /// 由 <see cref="InkPageShell"/> 在页面挂载后与父容器尺寸变化时调用。
-        /// </summary>
         public void RefreshLayout()
         {
             float w = Width;
             float h = Height;
-            if (w <= 0f || h <= 0f)
-            {
-                var screen = FlaxEngine.Screen.Size;
-                w = screen.X;
-                h = screen.Y;
-            }
-            if (w <= 0f)
-                w = 1920f;
-            if (h <= 0f)
-                h = 1080f;
-
-            _screenSize = new Float2(w, h);
-            ApplyLayout();
+            if (w <= 0f) w = DesignWidth;
+            if (h <= 0f) h = DesignHeight;
+            float scale = Math.Min(w / DesignWidth, h / DesignHeight);
+            _root.Scale = new Float2(scale, scale);
+            _root.Location = new Float2((w - DesignWidth * scale) * 0.5f, (h - DesignHeight * scale) * 0.5f);
         }
 
-        // ===================================================================
-        // 辅助
-        // =======================================================================
-
-        /// <summary>
-        /// 创建统一风格的文本标签。
-        /// </summary>
-        /// <param name="text">文本</param>
-        /// <param name="role">字体角色</param>
-        /// <param name="fontSize">字号</param>
-        /// <param name="color">文字色（必须取自设计 Token）</param>
-        /// <param name="horizontal">水平对齐</param>
-        /// <param name="vertical">垂直对齐</param>
-        /// <returns>标签控件</returns>
-        private static Label CreateLabel(string text, InkWashTheme.FontRole role, float fontSize, Color color,
-            TextAlignment horizontal, TextAlignment vertical)
+        private static Label CreateLabel(string text, InkWashTheme.FontRole role, float size, Color color)
         {
             return new Label
             {
                 Text = text,
-                Font = InkRenderHelper.GetFontRef(role, fontSize),
+                Font = InkRenderHelper.GetFontRef(role, size),
                 TextColor = color,
-                HorizontalAlignment = horizontal,
-                VerticalAlignment = vertical,
+                VerticalAlignment = TextAlignment.Center,
             };
         }
 
-        // ===================================================================
-        // 数据结构
-        // =======================================================================
-
-        /// <summary>设置项右侧控件类型</summary>
-        private enum SettingRowKind
+        private static void AddLine(ContainerControl parent, float x, float y, float width, Color color)
         {
-            /// <summary>下拉选择器</summary>
-            Dropdown,
-
-            /// <summary>滑动条</summary>
-            Slider,
-
-            /// <summary>开关</summary>
-            Toggle,
-        }
-
-        /// <summary>
-        /// 单个设置项的数据结构（设计稿 .setting-item）。
-        /// </summary>
-        private sealed class SettingRow
-        {
-            /// <summary>设置项键（用于回调分发与持久化）</summary>
-            public string Key;
-
-            /// <summary>右侧控件类型</summary>
-            public SettingRowKind Kind;
-
-            /// <summary>行高</summary>
-            public float Height = RowHeight;
-
-            /// <summary>卡片面板</summary>
-            public InkPanel Panel;
-
-            /// <summary>设置项名称</summary>
-            public Label TitleLabel;
-
-            /// <summary>设置项说明</summary>
-            public Label DescLabel;
-
-            /// <summary>可选角标（推荐 / 实验）</summary>
-            public InkItemTag Tag;
-
-            /// <summary>下拉触发器（Dropdown）</summary>
-            public InkDropdown Trigger;
-
-            /// <summary>下拉选项（Dropdown）</summary>
-            public string[] Options;
-
-            /// <summary>下拉当前档位（Dropdown）</summary>
-            public int OptionIndex;
-
-            /// <summary>滑动条（Slider）</summary>
-            public Slider Slider;
-
-            /// <summary>滑动条数值文字（Slider）</summary>
-            public Label ValueLabel;
-
-            /// <summary>滑动条单位（Slider）</summary>
-            public string Unit = string.Empty;
-
-            /// <summary>开关（Toggle）</summary>
-            public InkToggle Toggle;
-
-            /// <summary>开关状态文字（Toggle）</summary>
-            public Label StatusLabel;
-
-            /// <summary>画质预览胶囊（仅画面质量行）</summary>
-            public InkChip[] Chips;
-        }
-
-        /// <summary>
-        /// 顶栏右侧簇的排布项（右→左依次摆放）。
-        /// </summary>
-        private sealed class TopBarItem
-        {
-            /// <summary>控件</summary>
-            public readonly Control Control;
-
-            /// <summary>宽度</summary>
-            public readonly float Width;
-
-            /// <summary>高度</summary>
-            public readonly float Height;
-
-            /// <summary>顶栏内的 Y 坐标</summary>
-            public readonly float Top;
-
-            /// <summary>与左侧相邻元素之间的间距</summary>
-            public readonly float GapAfter;
-
-            /// <summary>
-            /// 构造排布项。
-            /// </summary>
-            public TopBarItem(Control control, float width, float height, float top, float gapAfter)
+            var line = new ContainerControl
             {
-                Control = control;
-                Width = width;
-                Height = height;
-                Top = top;
-                GapAfter = gapAfter;
-            }
+                Parent = parent,
+                Location = new Float2(x, y),
+                Size = new Float2(width, 1f),
+                BackgroundColor = color,
+            };
         }
 
-        // ===================================================================
-        // 私有控件
-        // =======================================================================
-
-        /// <summary>
-        /// 侧栏导航行 / 分类标签行（设计稿 .nav-item / .cat-tab）。
-        /// 激活态绘制左侧 3px 金竖线与微金底，可选右侧计数徽章。
-        /// </summary>
-        private sealed class InkNavRow : ContainerControl
+        private static int IndexOfClamped(int value, int length)
         {
-            /// <summary>图标槽中心 X 坐标</summary>
-            private const float IconCenterX = 28f;
+            if (length <= 0) return 0;
+            return value < 0 ? 0 : (value >= length ? length - 1 : value);
+        }
 
-            /// <summary>文字左边距（图标之后）</summary>
-            private const float TextLeft = 46f;
+        private static int FindResolutionIndex()
+        {
+            var s = GameStateManager.Instance.Settings;
+            for (int i = 0; i < ResolutionWidths.Length; i++)
+                if (s.ResolutionWidth == ResolutionWidths[i] && s.ResolutionHeight == ResolutionHeights[i]) return i;
+            return 2;
+        }
 
-            /// <summary>激活态左竖线宽度</summary>
-            private const float ActiveBarWidth = 3f;
+        private static int FindFpsIndex()
+        {
+            int fps = GameStateManager.Instance.Settings.TargetFPS;
+            for (int i = 0; i < FpsValues.Length; i++)
+                if (fps == FpsValues[i]) return i;
+            return 1;
+        }
 
-            /// <summary>徽章宽度</summary>
-            private const float BadgeWidth = 34f;
+        private static int FindChatFontIndex()
+        {
+            string value = GameStateManager.Instance.Settings.ChatFontSize;
+            for (int i = 0; i < ChatFontValues.Length; i++)
+                if (value == ChatFontValues[i]) return i;
+            return 1;
+        }
 
+        private static string FormatSliderValue(float value)
+        {
+            if (Math.Abs(value) <= 1.0001f) return value.ToString("P0");
+            return value.ToString("0.##");
+        }
+
+        private sealed class InkCategoryButton : ContainerControl
+        {
+            private readonly Label _icon;
             private readonly Label _text;
-            private readonly Label _badge;
             private bool _active;
             private bool _hovered;
-            private bool _pressed;
 
-            /// <summary>点击事件</summary>
             public event Action Clicked;
 
-            /// <summary>是否激活</summary>
             public bool Active
             {
                 get => _active;
                 set
                 {
                     _active = value;
-                    ApplyTextColors();
+                    _text.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.PaperAged;
+                    _icon.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
                 }
             }
 
-            /// <summary>行文案</summary>
-            public string Text
-            {
-                get => _text.Text;
-                set => _text.Text = value;
-            }
-
-            /// <summary>
-            /// 构造导航行。
-            /// </summary>
-            /// <param name="text">文案</param>
-            /// <param name="badge">右侧计数徽章文案（可空）</param>
-            /// <param name="fontSize">字号</param>
-            public InkNavRow(string text, string badge, float fontSize)
+            public InkCategoryButton(string icon, string text)
             {
                 BackgroundColor = Color.Transparent;
                 ClipChildren = false;
 
+                _icon = new Label
+                {
+                    Text = icon,
+                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
+                    TextColor = InkWashTheme.TextTertiary,
+                    HorizontalAlignment = TextAlignment.Center,
+                    VerticalAlignment = TextAlignment.Center,
+                    Location = new Float2(12f, 10f),
+                    Size = new Float2(34f, 34f),
+                };
+                AddChild(_icon);
+
                 _text = new Label
                 {
                     Text = text,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, fontSize),
+                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 15f),
                     TextColor = InkWashTheme.PaperAged,
-                    HorizontalAlignment = TextAlignment.Near,
                     VerticalAlignment = TextAlignment.Center,
+                    Location = new Float2(58f, 0f),
                 };
                 AddChild(_text);
-
-                if (!string.IsNullOrEmpty(badge))
-                {
-                    _badge = new Label
-                    {
-                        Text = badge,
-                        Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f),
-                        TextColor = InkWashTheme.TextTertiary,
-                        HorizontalAlignment = TextAlignment.Center,
-                        VerticalAlignment = TextAlignment.Center,
-                    };
-                    AddChild(_badge);
-                }
-
-                ApplyTextColors();
             }
 
-            /// <inheritdoc />
             protected override void OnSizeChanged()
             {
                 base.OnSizeChanged();
-
-                if (_text != null)
-                {
-                    float reserved = _badge != null ? BadgeWidth + 16f : 12f;
-                    _text.Location = new Float2(TextLeft, 0f);
-                    _text.Size = new Float2(Mathf.Max(0f, Width - TextLeft - reserved), Height);
-                }
-
-                if (_badge != null)
-                {
-                    _badge.Location = new Float2(Mathf.Max(0f, Width - BadgeWidth - 16f), (Height - 20f) * 0.5f);
-                    _badge.Size = new Float2(BadgeWidth, 20f);
-                }
+                if (_text != null) _text.Size = new Float2(Mathf.Max(0f, Width - 70f), Height);
             }
 
-            /// <summary>
-            /// 依据激活态刷新文字与徽章配色。
-            /// </summary>
-            private void ApplyTextColors()
-            {
-                if (_text != null)
-                    _text.TextColor = _active ? InkWashTheme.GoldBright : InkWashTheme.PaperAged;
-
-                if (_badge != null)
-                {
-                    _badge.TextColor = _active ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
-                    _badge.BackgroundColor = Color.Transparent;
-                }
-            }
-
-            /// <inheritdoc />
             public override void OnMouseEnter(Float2 location)
             {
                 base.OnMouseEnter(location);
                 _hovered = true;
             }
 
-            /// <inheritdoc />
             public override void OnMouseLeave()
             {
                 base.OnMouseLeave();
                 _hovered = false;
-                _pressed = false;
             }
 
-            /// <inheritdoc />
             public override bool OnMouseDown(Float2 location, MouseButton button)
             {
                 if (button == MouseButton.Left)
                 {
-                    _pressed = true;
+                    Clicked?.Invoke();
                     return true;
                 }
                 return base.OnMouseDown(location, button);
             }
 
-            /// <inheritdoc />
-            public override bool OnMouseUp(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left && _pressed)
-                {
-                    _pressed = false;
-                    if (ContainsPoint(ref location))
-                    {
-                        try
-                        {
-                            Clicked?.Invoke();
-                        }
-                        catch (Exception ex)
-                        {
-                            FlaxEngine.Debug.LogError($"[SettingsPage] 导航行点击失败: {ex.Message}");
-                        }
-                    }
-                    return true;
-                }
-                return base.OnMouseUp(location, button);
-            }
-
-            /// <inheritdoc />
             public override void Draw()
             {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                // 背景（激活态微金底 / 悬停态淡金底）
-                if (_active)
+                if (_active || _hovered)
                 {
-                    Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), InkWashTheme.GoldPrimary * 0.1f);
+                    var rect = new Rectangle(0f, 0f, Width, Height);
+                    InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusMd,
+                        _active ? InkWashTheme.GoldTrace : InkWashTheme.BgHover);
+                    if (_active)
+                        InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 10f, 3f, Height - 20f), 1.5f, InkWashTheme.GoldPrimary);
                 }
-                else if (_hovered)
-                {
-                    Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), InkWashTheme.GoldPrimary * 0.05f);
-                }
-
-                // 图标槽：金色菱形轮廓（设计稿 svg 图标的等价占位）
-                DrawDiamond(new Float2(IconCenterX, Height * 0.5f), 6f,
-                    _active ? InkWashTheme.GoldBright : InkWashTheme.PaperDark);
-
-                // 计数徽章底
-                if (_badge != null && Width > 0f)
-                {
-                    InkRenderHelper.FillRoundedRectangle(
-                        new Rectangle(_badge.Location.X, _badge.Location.Y, _badge.Size.X, _badge.Size.Y),
-                        InkWashTheme.RadiusSm,
-                        _active ? InkWashTheme.GoldPrimary * 0.12f : InkWashTheme.BaseElevated);
-                }
-
                 base.Draw();
-
-                // 激活态左竖线
-                if (_active)
-                {
-                    Render2D.FillRectangle(new Rectangle(0f, 0f, ActiveBarWidth, Height), InkWashTheme.GoldPrimary);
-                }
-            }
-
-            /// <summary>
-            /// 绘制菱形轮廓图标。
-            /// </summary>
-            private static void DrawDiamond(Float2 center, float radius, Color color)
-            {
-                var top = new Float2(center.X, center.Y - radius);
-                var right = new Float2(center.X + radius, center.Y);
-                var bottom = new Float2(center.X, center.Y + radius);
-                var left = new Float2(center.X - radius, center.Y);
-
-                Render2D.DrawLine(top, right, color, 1f);
-                Render2D.DrawLine(right, bottom, color, 1f);
-                Render2D.DrawLine(bottom, left, color, 1f);
-                Render2D.DrawLine(left, top, color, 1f);
             }
         }
 
-        /// <summary>
-        /// 下拉选择触发器（设计稿 .dropdown-trigger）：左侧当前值文字 + 右侧金线雪佛龙。
-        /// 点击切换至下一档选项。
-        /// </summary>
         private sealed class InkDropdown : ContainerControl
         {
+            private readonly string[] _options;
             private readonly Label _valueLabel;
+            private int _selectedIndex;
             private bool _hovered;
-            private bool _pressed;
 
-            /// <summary>点击事件</summary>
-            public event Action Clicked;
+            public event Action<int> Changed;
 
-            /// <summary>当前值文字</summary>
-            public string Text
+            public int SelectedIndex
             {
-                get => _valueLabel.Text;
-                set => _valueLabel.Text = value;
+                get => _selectedIndex;
+                set
+                {
+                    if (_options.Length == 0) return;
+                    _selectedIndex = value < 0 ? 0 : (value >= _options.Length ? _options.Length - 1 : value);
+                    _valueLabel.Text = _options[_selectedIndex];
+                }
             }
 
-            /// <summary>
-            /// 构造下拉触发器。
-            /// </summary>
-            public InkDropdown()
+            public InkDropdown(string[] options, int selected)
             {
+                _options = options ?? Array.Empty<string>();
                 BackgroundColor = Color.Transparent;
                 ClipChildren = false;
-
                 _valueLabel = new Label
                 {
                     Text = string.Empty,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 13f),
                     TextColor = InkWashTheme.PaperBright,
-                    HorizontalAlignment = TextAlignment.Near,
                     VerticalAlignment = TextAlignment.Center,
                     Location = new Float2(14f, 0f),
                 };
                 AddChild(_valueLabel);
+                SelectedIndex = selected;
             }
 
-            /// <inheritdoc />
             protected override void OnSizeChanged()
             {
                 base.OnSizeChanged();
-                if (_valueLabel != null)
-                {
-                    _valueLabel.Location = new Float2(14f, 0f);
-                    _valueLabel.Size = new Float2(Mathf.Max(0f, Width - 36f), Height);
-                }
+                if (_valueLabel != null) _valueLabel.Size = new Float2(Mathf.Max(0f, Width - 40f), Height);
             }
 
-            /// <inheritdoc />
             public override void OnMouseEnter(Float2 location)
             {
                 base.OnMouseEnter(location);
                 _hovered = true;
             }
 
-            /// <inheritdoc />
             public override void OnMouseLeave()
             {
                 base.OnMouseLeave();
                 _hovered = false;
-                _pressed = false;
             }
 
-            /// <inheritdoc />
             public override bool OnMouseDown(Float2 location, MouseButton button)
             {
                 if (button == MouseButton.Left)
                 {
-                    _pressed = true;
+                    if (_options.Length > 0)
+                    {
+                        SelectedIndex = (_selectedIndex + 1) % _options.Length;
+                        Changed?.Invoke(_selectedIndex);
+                    }
                     return true;
                 }
                 return base.OnMouseDown(location, button);
             }
 
-            /// <inheritdoc />
-            public override bool OnMouseUp(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left && _pressed)
-                {
-                    _pressed = false;
-                    if (ContainsPoint(ref location))
-                    {
-                        try
-                        {
-                            Clicked?.Invoke();
-                        }
-                        catch (Exception ex)
-                        {
-                            FlaxEngine.Debug.LogError($"[SettingsPage] 下拉切换失败: {ex.Message}");
-                        }
-                    }
-                    return true;
-                }
-                return base.OnMouseUp(location, button);
-            }
-
-            /// <inheritdoc />
             public override void Draw()
             {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
                 var rect = new Rectangle(0f, 0f, Width, Height);
                 InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                    _hovered ? InkWashTheme.GoldTrace : InkWashTheme.BaseTertiary);
+                    _hovered ? InkWashTheme.BaseElevated : InkWashTheme.BaseTertiary);
                 InkRenderHelper.DrawRoundedRectangle(rect, InkWashTheme.RadiusSm,
                     _hovered ? InkWashTheme.BorderGold : InkWashTheme.BorderNeutralL2, 1f);
-
                 base.Draw();
-
-                // 雪佛龙（下拉指示）
-                var color = _hovered ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
-                float cx = Width - 18f;
+                float cx = Width - 17f;
                 float cy = Height * 0.5f - 2f;
+                Color color = _hovered ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
                 Render2D.DrawLine(new Float2(cx - 5f, cy), new Float2(cx, cy + 5f), color, 1.5f);
                 Render2D.DrawLine(new Float2(cx, cy + 5f), new Float2(cx + 5f, cy), color, 1.5f);
             }
         }
 
-        /// <summary>
-        /// 开关（设计稿 .toggle-switch）：48×24 胶囊 + 圆形滑块，点击切换。
-        /// </summary>
         private sealed class InkToggle : ContainerControl
         {
             private bool _checked;
 
-            /// <summary>状态变化事件</summary>
             public event Action<bool> CheckedChanged;
 
-            /// <summary>是否开启</summary>
             public bool Checked
             {
                 get => _checked;
                 set => _checked = value;
             }
 
-            /// <summary>
-            /// 构造开关。
-            /// </summary>
             public InkToggle()
             {
                 BackgroundColor = Color.Transparent;
@@ -2236,375 +1068,30 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AutoFocus = false;
             }
 
-            /// <inheritdoc />
             public override bool OnMouseDown(Float2 location, MouseButton button)
             {
                 if (button == MouseButton.Left)
                 {
                     _checked = !_checked;
-                    try
-                    {
-                        CheckedChanged?.Invoke(_checked);
-                    }
-                    catch (Exception ex)
-                    {
-                        FlaxEngine.Debug.LogError($"[SettingsPage] 开关切换失败: {ex.Message}");
-                    }
+                    CheckedChanged?.Invoke(_checked);
                     return true;
                 }
                 return base.OnMouseDown(location, button);
             }
 
-            /// <inheritdoc />
             public override void Draw()
             {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
                 var rect = new Rectangle(0f, 0f, Width, Height);
                 float radius = Height * 0.5f;
-
                 InkRenderHelper.FillRoundedRectangle(rect, radius,
                     _checked ? InkWashTheme.GoldPrimary * 0.3f : InkWashTheme.BaseElevated);
                 InkRenderHelper.DrawRoundedRectangle(rect, radius,
                     _checked ? InkWashTheme.GoldDeep : InkWashTheme.BorderNeutralL2, 1f);
-
                 float thumbRadius = (Height - 4f) * 0.5f;
-                var center = new Float2(
-                    _checked ? Width - 2f - thumbRadius : 2f + thumbRadius,
-                    Height * 0.5f);
+                var center = new Float2(_checked ? Width - 2f - thumbRadius : 2f + thumbRadius, Height * 0.5f);
                 InkRenderHelper.FillCircle(center, thumbRadius,
                     _checked ? InkWashTheme.GoldBright : InkWashTheme.PaperDark);
             }
         }
-
-        /// <summary>
-        /// 画质预览胶囊（设计稿 .quality-preview-item）。
-        /// </summary>
-        private sealed class InkChip : ContainerControl
-        {
-            private readonly Label _label;
-            private bool _active;
-            private bool _hovered;
-            private bool _pressed;
-
-            /// <summary>点击事件</summary>
-            public event Action Clicked;
-
-            /// <summary>是否激活</summary>
-            public bool Active
-            {
-                get => _active;
-                set
-                {
-                    _active = value;
-                    if (_label != null)
-                        _label.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
-                }
-            }
-
-            /// <summary>胶囊文案</summary>
-            public string Text
-            {
-                get => _label.Text;
-                set => _label.Text = value;
-            }
-
-            /// <summary>
-            /// 构造胶囊。
-            /// </summary>
-            public InkChip()
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                _label = new Label
-                {
-                    Text = string.Empty,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 10f),
-                    TextColor = InkWashTheme.TextTertiary,
-                    HorizontalAlignment = TextAlignment.Center,
-                    VerticalAlignment = TextAlignment.Center,
-                    AnchorPreset = AnchorPresets.StretchAll,
-                    Offsets = Margin.Zero,
-                };
-                AddChild(_label);
-            }
-
-            /// <inheritdoc />
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                _hovered = true;
-            }
-
-            /// <inheritdoc />
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                _hovered = false;
-                _pressed = false;
-            }
-
-            /// <inheritdoc />
-            public override bool OnMouseDown(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left)
-                {
-                    _pressed = true;
-                    return true;
-                }
-                return base.OnMouseDown(location, button);
-            }
-
-            /// <inheritdoc />
-            public override bool OnMouseUp(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left && _pressed)
-                {
-                    _pressed = false;
-                    if (ContainsPoint(ref location))
-                    {
-                        try
-                        {
-                            Clicked?.Invoke();
-                        }
-                        catch (Exception ex)
-                        {
-                            FlaxEngine.Debug.LogError($"[SettingsPage] 画质胶囊点击失败: {ex.Message}");
-                        }
-                    }
-                    return true;
-                }
-                return base.OnMouseUp(location, button);
-            }
-
-            /// <inheritdoc />
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                var rect = new Rectangle(0f, 0f, Width, Height);
-                InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                    _active ? InkWashTheme.GoldPrimary * 0.12f : InkWashTheme.Void);
-                InkRenderHelper.DrawRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                    _active ? InkWashTheme.GoldPrimary
-                        : (_hovered ? InkWashTheme.BorderGold : InkWashTheme.BorderNeutralL2), 1f);
-
-                base.Draw();
-            }
-        }
-
-        /// <summary>
-        /// 分组标题（设计稿 .setting-section-label）：金色竖条 + 标题 + 右侧渐隐金线。
-        /// </summary>
-        private sealed class InkSectionLabel : ContainerControl
-        {
-            /// <summary>金色竖条高度</summary>
-            private const float BarHeight = 14f;
-
-            /// <summary>金色竖条宽度</summary>
-            private const float BarWidth = 3f;
-
-            /// <summary>标题与金线之间的间距</summary>
-            private const float GapAfterText = 24f;
-
-            private readonly Label _text;
-            private readonly InkDivider _line;
-
-            /// <summary>标题文案</summary>
-            public string Text
-            {
-                get => _text.Text;
-                set
-                {
-                    _text.Text = value;
-                    Relayout();
-                }
-            }
-
-            /// <summary>
-            /// 构造分组标题。
-            /// </summary>
-            public InkSectionLabel()
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                _text = new Label
-                {
-                    Text = string.Empty,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 15f),
-                    TextColor = InkWashTheme.GoldPrimary,
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(BarWidth + 9f, 0f),
-                };
-                AddChild(_text);
-
-                _line = new InkDivider();
-                AddChild(_line);
-            }
-
-            /// <inheritdoc />
-            protected override void OnSizeChanged()
-            {
-                base.OnSizeChanged();
-                Relayout();
-            }
-
-            /// <summary>
-            /// 依据标题文字长度重排标题与右侧金线。
-            /// </summary>
-            private void Relayout()
-            {
-                if (_text == null || _line == null)
-                    return;
-
-                float textWidth = Mathf.Max(60f, (_text.Text?.ToString()?.Length ?? 0) * 16f);
-
-                _text.Location = new Float2(BarWidth + 9f, 0f);
-                _text.Size = new Float2(textWidth, Height);
-
-                float lineX = BarWidth + 9f + textWidth + GapAfterText;
-                _line.Location = new Float2(lineX, Height * 0.5f);
-                _line.Size = new Float2(Mathf.Max(0f, Width - lineX), 1f);
-            }
-
-            /// <inheritdoc />
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                float barY = (Height - BarHeight) * 0.5f;
-                Render2D.FillRectangle(new Rectangle(0f, barY, BarWidth, BarHeight * 0.5f), InkWashTheme.GoldBright);
-                Render2D.FillRectangle(new Rectangle(0f, barY + BarHeight * 0.5f, BarWidth, BarHeight * 0.5f), InkWashTheme.GoldDeep);
-
-                base.Draw();
-            }
-        }
-
-        /// <summary>
-        /// 设置项角标（设计稿 .setting-tag-recommend / .setting-tag-experimental）。
-        /// 底色与边框由 <see cref="Accent"/> 派生，文字色即 Accent 本身。
-        /// </summary>
-        private sealed class InkItemTag : Label
-        {
-            private Color _accent = InkWashTheme.JadeBright;
-
-            /// <summary>强调色（推荐=翡翠亮，实验=朱红亮，画质推荐=鎏金）</summary>
-            public Color Accent
-            {
-                get => _accent;
-                set
-                {
-                    _accent = value;
-                    TextColor = value;
-                }
-            }
-
-            /// <summary>
-            /// 构造角标。
-            /// </summary>
-            public InkItemTag()
-            {
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f);
-                HorizontalAlignment = TextAlignment.Center;
-                VerticalAlignment = TextAlignment.Center;
-                TextColor = _accent;
-            }
-
-            /// <inheritdoc />
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                var rect = new Rectangle(0f, 0f, Width, Height);
-                InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                    new Color(_accent.R, _accent.G, _accent.B, 0.12f));
-                InkRenderHelper.DrawRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                    new Color(_accent.R, _accent.G, _accent.B, 0.55f), 1f);
-
-                base.Draw();
-            }
-        }
-
-        /// <summary>
-        /// 搜索框放大镜图标（设计稿 .settings-search 的 svg 图标等价绘制）。
-        /// </summary>
-        private sealed class InkSearchGlyph : ContainerControl
-        {
-            /// <summary>
-            /// 构造图标。
-            /// </summary>
-            public InkSearchGlyph()
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-            }
-
-            /// <inheritdoc />
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                InkRenderHelper.DrawCircle(new Float2(6.5f, 6.5f), 5f, InkWashTheme.TextTertiary, 1.4f);
-                Render2D.DrawLine(new Float2(10.5f, 10.5f), new Float2(14.5f, 14.5f), InkWashTheme.TextTertiary, 1.4f);
-            }
-        }
-
-        /// <summary>
-        /// 底部操作栏修改提示圆点（设计稿 .change-dot，朱红带辉光）。
-        /// </summary>
-        private float _fpsRefreshTimer;
-
-        /// <summary>顶栏是否已经拿到真实玩家信息（进世界瞬间构造的页面会拿不到，需自愈一次）。</summary>
-        private bool _headerBound;
-        private float _headerBindTimer;
-        private int _headerBindAttempts;
-
-        /// <summary>当前帧率每 0.5 秒刷一次；顺带在玩家就绪后补绑一次顶栏身份。</summary>
-        public override void Update(float deltaTime)
-        {
-            base.Update(deltaTime);
-
-            if (!_headerBound)
-            {
-                _headerBindTimer += deltaTime;
-                if (_headerBindTimer >= 0.5f && _headerBindAttempts < 20)
-                {
-                    _headerBindTimer = 0f;
-                    _headerBindAttempts++;
-                    InkPlayerHeaderBinder.Bind(_playerNameLabel, _playerLevelTag, _coinValueLabel);
-                    _headerBound = _playerNameLabel != null
-                        && !string.IsNullOrEmpty(_playerNameLabel.Text)
-                        && _playerNameLabel.Text != "—";
-                }
-            }
-
-            if (!VisibleInHierarchy || _infoValues == null || _infoValues.Length < 3 || _infoValues[2] == null)
-                return;
-
-            _fpsRefreshTimer += deltaTime;
-            if (_fpsRefreshTimer < 0.5f)
-                return;
-            _fpsRefreshTimer = 0f;
-
-            try
-            {
-                _infoValues[2].Text = $"{Engine.FramesPerSecond} fps";
-                if (_infoValues[1] != null)
-                    _infoValues[1].Text = ReadGpuInfo().Vram;
-            }
-            catch
-            {
-                _infoValues[2].Text = "—";
-            }
-        }
-
     }
 }

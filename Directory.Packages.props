@@ -117,18 +117,25 @@
     <PackageVersion Include="Microsoft.SemanticKernel" Version="1.57.0" />
 
     <!-- ======================== UI (Avalonia / Blazor) ======================== -->
-    <PackageVersion Include="Avalonia" Version="11.3.12" />
-    <PackageVersion Include="Avalonia.Desktop" Version="11.3.12" />
-    <PackageVersion Include="Avalonia.Diagnostics" Version="11.3.12" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="11.3.12" />
-    <PackageVersion Include="Avalonia.Skia" Version="11.3.12" />
-    <PackageVersion Include="Avalonia.Controls.ColorPicker" Version="11.3.12" />
-    <PackageVersion Include="Avalonia.Controls.DataGrid" Version="11.3.12" />
-    <PackageVersion Include="Avalonia.Controls.ItemsRepeater" Version="11.3.12" />
+    <PackageVersion Include="Avalonia" Version="11.3.13" />
+    <PackageVersion Include="Avalonia.Desktop" Version="11.3.13" />
+    <PackageVersion Include="Avalonia.Diagnostics" Version="11.3.13" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="11.3.13" />
+    <PackageVersion Include="Avalonia.Skia" Version="11.3.13" />
+    <PackageVersion Include="Avalonia.Controls.ColorPicker" Version="11.3.13" />
+    <PackageVersion Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
+    <PackageVersion Include="Avalonia.Controls.ItemsRepeater" Version="11.3.13" />
+    <!-- 平台宿主项目（Android/iOS）直接引用这两个包，CM 下必须有同名 PackageVersion，否则 NU1010 还原失败 -->
+    <PackageVersion Include="Avalonia.Android" Version="11.3.13" />
+    <PackageVersion Include="Avalonia.iOS" Version="11.3.13" />
     <PackageVersion Include="AntDesign" Version="1.5.1" />
     <PackageVersion Include="AntDesign.ProLayout" Version="1.4.0" />
     <PackageVersion Include="LiveChartsCore.SkiaSharpView.Avalonia" Version="2.0.0-rc5.4" />
     <PackageVersion Include="WebViewControl-Avalonia" Version="3.120.11" />
+    <!-- 新闻模块内嵌视频：LibVLCSharp.Avalonia 3.10.x 按 Avalonia 11.3.13 编译，
+         因此上面 Avalonia 全家必须保持 11.3.13 或更高，否则 CS0012（Window 在未引用的 Avalonia.Controls 中定义）。 -->
+    <PackageVersion Include="LibVLCSharp.Avalonia" Version="3.10.2" />
+    <PackageVersion Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <PackageVersion Include="MicroCom.CodeGenerator.MSBuild" Version="0.11.0" />
     <PackageVersion Include="MicroCom.Runtime" Version="0.11.0" />
 

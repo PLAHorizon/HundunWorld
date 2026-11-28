@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using FlaxEngine;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Message.Enums;
 using ManagedHundunWorld.Network.Handlers;
 
 namespace HundunWorld.Game.Network
@@ -29,6 +30,7 @@ namespace HundunWorld.Game.Network
         private List<FriendInfo> _friends = new List<FriendInfo>();
         private FriendMessageHandler _handler;
         private int _revision;
+        private int _noticeRevision;
         private string _lastNotice = string.Empty;
         private double _lastRequestAt = -1d;
 
@@ -39,6 +41,8 @@ namespace HundunWorld.Game.Network
 
         /// <summary>最近一次好友操作的服务端回执文本（失败原因要能看见，别静默）。</summary>
         public string LastNotice { get { lock (_gate) return _lastNotice; } }
+
+        public int NoticeRevision { get { lock (_gate) return _noticeRevision; } }
 
         /// <summary>已经拿到过服务端名单（false = 还没回包，界面应显示"同步中/空态"而不是假数据）。</summary>
         public bool HasServerData { get { lock (_gate) return _receivedOnce; } }
@@ -58,12 +62,14 @@ namespace HundunWorld.Game.Network
                 _handler.FriendListUpdated -= OnList;
                 _handler.FriendStatusChanged -= OnStatus;
                 _handler.FriendOperationResolved -= OnOperation;
+                _handler.FriendAdded -= OnAdded;
             }
 
             _handler = handler;
             _handler.FriendListUpdated += OnList;
             _handler.FriendStatusChanged += OnStatus;
             _handler.FriendOperationResolved += OnOperation;
+            _handler.FriendAdded += OnAdded;
         }
 
         /// <summary>
@@ -95,6 +101,36 @@ namespace HundunWorld.Game.Network
 
             EnsureAttached();
             _ = nm.SendAsync(new RemoveFriendRequest { CharacterId = game.PlayerId, TargetId = targetId });
+            return true;
+        }
+
+        public bool GiftItem(ulong targetId, int templateId, int quantity)
+        {
+            var game = HundunWorldGame.Instance;
+            if (game?.NetworkManager == null || game.PlayerId == 0UL || targetId == 0UL || templateId <= 0 || quantity <= 0)
+                return false;
+            EnsureAttached();
+            _ = game.NetworkManager.SendAsync(new FriendOperationMessage
+            {
+                Operation = FriendOperationType.Gift,
+                TargetCharacterId = targetId,
+                ItemTemplateId = templateId,
+                Quantity = quantity,
+            });
+            return true;
+        }
+
+        public bool ResolveFriendRequest(Guid requestId, ulong requesterId, bool accept)
+        {
+            var game = HundunWorldGame.Instance;
+            if (game?.NetworkManager == null || requestId == Guid.Empty) return false;
+            EnsureAttached();
+            _ = game.NetworkManager.SendAsync(new FriendOperationMessage
+            {
+                Operation = accept ? FriendOperationType.Accept : FriendOperationType.Reject,
+                RequestId = requestId,
+                TargetCharacterId = requesterId,
+            });
             return true;
         }
 
@@ -143,16 +179,24 @@ namespace HundunWorld.Game.Network
         private void OnOperation(FriendOperationResponse response)
         {
             if (response == null) return;
-            Note(response.Success
-                ? (response.Op == 2 ? "已删除好友" : "好友操作已受理")
-                : "好友操作失败：" + response.Message);
-            // 操作完回源要一份权威名单：本地不猜删除结果
+            Note(response.Success ? response.Message : "好友操作失败：" + response.Message);
+            RequestList(force: true);
+        }
+
+        private void OnAdded(AddFriendResponse response)
+        {
+            if (response == null) return;
+            Note(response.Message);
             RequestList(force: true);
         }
 
         private void Note(string text)
         {
-            lock (_gate) _lastNotice = text ?? string.Empty;
+            lock (_gate)
+            {
+                _lastNotice = text ?? string.Empty;
+                _noticeRevision++;
+            }
             Debug.Log("[FriendClientService] " + text);
         }
     }

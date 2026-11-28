@@ -104,6 +104,35 @@ public sealed class ReconciliationSystem : ArchSystemBase
     public long TruncatedReplayCount => _truncatedReplayCount;
     private long _truncatedReplayCount;
 
+    /// <summary>
+    /// 快速旅行（主动传送）形成的修正屏障：<c>LastProcessedClientTick</c> 不大于此值的修正包一律跳过。
+    /// <para>
+    /// 传送是一次性的位置替换，客户端与权威侧同时跳。但网络上仍有"传送之前"发出的修正包在途，
+    /// 它们携带的是传送前的权威位置；照旧应用就会把刚落地的人平滑拽回原处
+    /// （现场表现："跳一段距离又回到原地"）。这类修正的判据是
+    /// <c>CorrectionPacket.LastProcessedClientTick &lt;= 传送时刻的客户端 tick</c>——
+    /// 权威侧在处理到传送之后的输入之前，不可能产出与传送后位置一致的修正。
+    /// </para>
+    /// </summary>
+    private long _teleportBarrierClientTick;
+
+    /// <summary>
+    /// 通知一次主动传送：丢弃此刻在途的旧修正包，并把输入历史清到传送 tick。
+    /// <para>
+    /// 调用方（HundunWorldGame 的快速旅行处理）已经把 pred 写成了目标位置，
+    /// 这里只负责"别让传送之前的回执把它拉回去"。
+    /// </para>
+    /// </summary>
+    /// <param name="clientTick">传送发生时的客户端 tick（来自 PredictedTransformComponent.ClientTick）。</param>
+    public void NotifyTeleport(long clientTick)
+    {
+        if (clientTick > _teleportBarrierClientTick)
+            _teleportBarrierClientTick = clientTick;
+
+        // 传送前的修正包一律作废：它们的位置基准已被传送整体替换。
+        CorrectionReceiveBuffer.Instance.Clear();
+    }
+
     // ─── 修正风暴抑制 ───
 
     /// <summary>
@@ -161,6 +190,7 @@ public sealed class ReconciliationSystem : ArchSystemBase
         _stormCooldownUntil = 0f;
         _lastTickTimestamp = Environment.TickCount64;
         _lastAckedClientTick = 0;
+        _teleportBarrierClientTick = 0;
         StormSuppressedCount = 0;
         TotalCorrectionsApplied = 0;
         LastPredictionError = 0f;
@@ -232,6 +262,14 @@ public sealed class ReconciliationSystem : ArchSystemBase
         }
         if (correction == null)
         {
+            return;
+        }
+
+        // 快速旅行屏障：传送前在途的修正包带的是旧权威位置，应用它等于把刚落地的人拽回去。
+        // 与下面"过期 Correction"判定同一性质（位置基准已失效），只是判据换成了传送 tick。
+        if (_teleportBarrierClientTick > 0 && correction.LastProcessedClientTick <= _teleportBarrierClientTick)
+        {
+            Diagnostics?.OnStaleCorrectionSkipped(correction.EntityId, correction.LastProcessedClientTick, _teleportBarrierClientTick);
             return;
         }
 

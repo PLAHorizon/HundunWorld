@@ -103,6 +103,33 @@ public sealed class NpcStore : IDisposable
             .ToList();
     }
 
+    /// <summary>
+    /// 资源字段候选（编辑器「模型 key / 预制体 GUID」下拉的数据源）：库里已经填过的非空取值。
+    /// <para>
+    /// <b>以库为权威，不扫描美术目录</b>：目录里存在但从未被任何模板引用的资源不一定进包，
+    /// 而库里出现过的值至少被配置过一次，选它是安全的。空库时返回空数组，编辑器仍可手填。
+    /// </para>
+    /// </summary>
+    public Dictionary<string, string[]> AssetCatalog()
+    {
+        return new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["modelKeys"] = NpcAssetValues(_db.NpcTemplates.AsNoTracking().Select(t => t.ModelKey)),
+            ["prefabGuids"] = NpcAssetValues(_db.NpcTemplates.AsNoTracking().Select(t => t.PrefabGuid)),
+        };
+    }
+
+    /// <summary>去空白、去空串、去重并按序排好。分步 ToList 是为了不把 Trim 的排序语义押在 SQL 翻译上。</summary>
+    private static string[] NpcAssetValues(IQueryable<string> source)
+        => source.Where(v => v != null && v != string.Empty)
+            .Distinct()
+            .ToList()
+            .Select(v => v.Trim())
+            .Where(v => v.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(v => v, StringComparer.Ordinal)
+            .ToArray();
+
     /// <summary>目录行（只读投影，够列表/下拉用）。</summary>
     public sealed class NpcCatalogRow
     {
@@ -242,8 +269,27 @@ public sealed class NpcStore : IDisposable
             {
                 RecipeId = r.Id, Name = r.Name, ProductItemId = r.ProductItemId,
                 CostGold = r.CostGold, StationNpcId = r.StationNpcId, SkillReq = r.SkillReq,
-                LearnSourceKind = r.LearnSourceKind,
+                LearnSourceKind = r.LearnSourceKind, CraftKind = r.CraftKind,
             };
+
+            if (!string.IsNullOrWhiteSpace(r.AlchemyMetadataJson))
+            {
+                try
+                {
+                    dto.Alchemy = JsonSerializer.Deserialize<NpcAlchemyMetadata>(r.AlchemyMetadataJson,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (dto.Alchemy == null || !dto.Alchemy.IsUsable)
+                        problems.Add($"recipe_alchemy_json_bad:{r.Id}");
+                }
+                catch (JsonException ex)
+                {
+                    problems.Add($"recipe_alchemy_json_bad:{r.Id}:{ex.Message}");
+                }
+            }
+            else if (r.CraftKind == NpcCraftKind.Alchemy)
+            {
+                problems.Add($"recipe_alchemy_json_missing:{r.Id}");
+            }
 
             if (!TryParseMaterials(r.MaterialsJson, out var materials, out var matError))
             {
@@ -1108,11 +1154,15 @@ public sealed class NpcStore : IDisposable
     /// </summary>
     private static void ApplyRecipeFields(NpcCraftRecipeEntity recipe, NpcRecipeSnapshotDto dto, int contentVersion)
     {
-        var materials = new List<Dictionary<string, int>>(dto.Materials.Count);
+        var materials = new List<Dictionary<string, object>>(dto.Materials.Count);
         foreach (var m in dto.Materials)
         {
             if (m.ItemId <= 0 || m.Count <= 0) continue;
-            materials.Add(new Dictionary<string, int> { ["item"] = m.ItemId, ["count"] = m.Count });
+            var row = new Dictionary<string, object> { ["item"] = m.ItemId, ["count"] = m.Count };
+            if (!string.IsNullOrWhiteSpace(m.Name)) row["name"] = m.Name;
+            if (!string.IsNullOrWhiteSpace(m.Season)) row["season"] = m.Season;
+            if (m.IsFuel) row["isFuel"] = true;
+            materials.Add(row);
         }
 
         recipe.Name = string.IsNullOrWhiteSpace(dto.Name) ? ("配方#" + dto.RecipeId) : dto.Name;
@@ -1124,6 +1174,10 @@ public sealed class NpcStore : IDisposable
         recipe.QualityGapCapsJson = JsonSerializer.Serialize(dto.QualityGapCaps);
         recipe.QualityChanceBpsJson = JsonSerializer.Serialize(dto.QualityChanceBps);
         recipe.LearnSourceKind = dto.LearnSourceKind;
+        recipe.CraftKind = dto.CraftKind;
+        recipe.AlchemyMetadataJson = dto.Alchemy == null
+            ? ""
+            : JsonSerializer.Serialize(dto.Alchemy, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         // 配方今天不在"保存即下线"的发布开关里（SetPublishState 只管模板/刷点/路线），
         // 所以保存时直接置发布态，免得"改了配方、游戏里还是旧的"。
         recipe.PublishState = 1;
@@ -1201,7 +1255,17 @@ public sealed class NpcStore : IDisposable
             {
                 var item = e.TryGetProperty("item", out var i) ? i.GetInt32() : 0;
                 var count = e.TryGetProperty("count", out var c) ? c.GetInt32() : 0;
-                materials.Add(new NpcMaterialNeedDto { ItemId = item, Count = count });
+                var name = e.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                var season = e.TryGetProperty("season", out var s) ? s.GetString() ?? "" : "";
+                var isFuel = e.TryGetProperty("isFuel", out var f) && f.ValueKind == JsonValueKind.True;
+                materials.Add(new NpcMaterialNeedDto
+                {
+                    ItemId = item,
+                    Count = count,
+                    Name = name,
+                    Season = season,
+                    IsFuel = isFuel
+                });
             }
 
             // 空数组不是"解析成功但没材料"：它是空配方，必须让调用方按坏数据报出来。

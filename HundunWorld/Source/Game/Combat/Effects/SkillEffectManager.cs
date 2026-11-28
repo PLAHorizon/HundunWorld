@@ -609,6 +609,41 @@ namespace Game.Combat.Effects
         }
 
         /// <summary>
+        /// 退出世界前的主动释放：停止并销毁所有活跃特效与池内 Actor。
+        /// <para>
+        /// <b>必须在玩法场景仍然加载时调用</b>（Actor 有效，销毁安全）。
+        /// 若留给 <see cref="OnDisable"/> 在场景卸载过程中处理，就是"引擎正在销毁这些 Actor"
+        /// 与"脚本再 Destroy 一次"叠加——打过怪（场上有活跃技能特效）的客户端正好会踩这条路径，
+        /// 表现为切场景时原生访问违例。
+        /// </para>
+        /// </summary>
+        public void ReleaseForWorldExit()
+        {
+            try
+            {
+                StopAllEffects();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SkillEffectManager] 退出世界停止特效失败（忽略）: {ex.Message}");
+            }
+
+            foreach (var pool in effectPool.Values)
+            {
+                while (pool.Count > 0)
+                {
+                    var actor = pool.Dequeue();
+                    if (actor != null)
+                    {
+                        Destroy(actor);
+                    }
+                }
+            }
+            effectPool.Clear();
+            activeEffects.Clear();
+        }
+
+        /// <summary>
         /// 清理对象池
         /// </summary>
         public override void OnDisable()
@@ -618,22 +653,11 @@ namespace Game.Combat.Effects
             {
                 _instance = null;
             }
-            
-            // 停止所有活跃特效
-            StopAllEffects();
 
-            // 销毁对象池中的所有对象
-            foreach (var pool in effectPool.Values)
-            {
-                while (pool.Count > 0)
-                {
-                    Actor actor = pool.Dequeue();
-                    if (actor != null && actor.IsActiveInHierarchy)
-                    {
-                        Destroy(actor);
-                    }
-                }
-            }
+            // 场景卸载阶段只清托管引用，不再对 Actor 调 Destroy：
+            // 这些 Actor 随场景卸载由引擎销毁，脚本再销毁一次会重复释放并崩溃。
+            // 正常退出世界时由 ReleaseForWorldExit 在卸载前完成真正的销毁。
+            activeEffects.Clear();
             effectPool.Clear();
         }
     }

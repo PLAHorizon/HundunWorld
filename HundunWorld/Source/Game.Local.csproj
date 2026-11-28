@@ -1,0 +1,92 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    本地独立编译工程（不依赖 Flax 编辑器 / Flax.Build）。
+
+    为什么要这个工程：
+      Source/Game.csproj 通过 CustomAfterMicrosoftCommonTargets 挂上
+      Cache/Projects/Flax.Build.CSharp.targets，每次 build 都会 Exec 调用
+      "C:\Program Files (x86)\Flax\Flax_1.13\Binaries\Tools\Flax.Build"，
+      而该工具又要求编辑器侧的 FlaxEngine.CSharp.dll 等二进制。结果：
+        · 没装 Flax 编辑器 → 编不了；
+        · 编辑器版本与项目不一致（1.12 / 1.13）→ 编不了；
+        · 编辑器在跑 → Flax.Build -mutex 抢锁，收尾报 MSB3073。
+      本工程把所需 DLL 一次性固化到 ..\LocalLib\，用纯 MSBuild/csc 编译，
+      产出与 Flax.Build 同名的 Game.CSharp.dll，落到同一个输出目录，
+      因此编辑器/运行时加载的仍是同一份产物，行为不变。
+
+    用法：
+      dotnet build Source/Game.Local.csproj -c Local
+    产物：
+      ..\Binaries\GameEditorTarget\Windows\x64\Development\Game.CSharp.dll
+
+    边界（重要，别把 Flax 当运行载体）：
+      · 本产物是 **Flax 开发期仿真宿主** 的程序集，只用于开发/联调。
+      · 真正的运行载体是 UE5 游戏客户端 + UE5 DS（HundunWorld.uproject），
+        权威模拟在 Horizon.DsHost —— 三者均不引用 FlaxEngine（已由
+        20260801/HundunWorld/scripts/verify-no-flax-runtime.py 守护）。
+      · LocalLib 里只放**托管** DLL（FlaxEngine.CSharp 是编译期元数据来源）；
+        FlaxEngine.dll / OpenAL32.dll 等原生库一概不放。
+      · 所有引用都带 <Private>false</Private>：不复制到输出目录，
+        因此本工程的产物不会把 Flax 引擎二进制带进任何运行/部署路径。
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <!-- 独立配置名：避免 SDK 在 Debug 配置下自动往 DefineConstants 追加 DEBUG;TRACE，
+         那会与 Flax.Build 的 BUILD_DEVELOPMENT 口径不一致，可能改变 #if 分支。 -->
+    <Configurations>Local</Configurations>
+    <AssemblyName>Game.CSharp</AssemblyName>
+    <RootNamespace>Game</RootNamespace>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <EnableBaseIntermediateOutputPathMismatchWarning>false</EnableBaseIntermediateOutputPathMismatchWarning>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+    <NoWarn>1591</NoWarn>
+    <WarningLevel>4</WarningLevel>
+
+    <!-- 与 Game.csproj 的 Editor.Windows.Development 保持完全一致。
+         这些宏决定 #if 分支走哪条，漏一个就可能编译出行为不同的 DLL。 -->
+    <DefineConstants>REVERSE_Z;BUILD_DEVELOPMENT;PLATFORM_WINDOWS;FLAX_EDITOR;FLAX;FLAX_ASSERTIONS;DOTNET_HOST_CORECLR;USE_NETCORE;NET;NET10_0;NET5_0_OR_GREATER;NET6_0_OR_GREATER;NET7_0_OR_GREATER;NET8_0_OR_GREATER;NET9_0_OR_GREATER;NET10_0_OR_GREATER;NETCOREAPP;NETCOREAPP3_1_OR_GREATER;NETCOREAPP3_0_OR_GREATER;NETCOREAPP2_2_OR_GREATER;NETCOREAPP2_1_OR_GREATER;NETCOREAPP2_0_OR_GREATER;NETCOREAPP1_1_OR_GREATER;NETCOREAPP1_0_OR_GREATER;FLAX_1;FLAX_1_13;FLAX_1_1_OR_NEWER;FLAX_1_2_OR_NEWER;FLAX_1_3_OR_NEWER;FLAX_1_4_OR_NEWER;FLAX_1_5_OR_NEWER;FLAX_1_6_OR_NEWER;FLAX_1_7_OR_NEWER;FLAX_1_8_OR_NEWER;FLAX_1_9_OR_NEWER;FLAX_1_10_OR_NEWER;FLAX_1_11_OR_NEWER;FLAX_1_12_OR_NEWER;FLAX_1_13_OR_NEWER</DefineConstants>
+
+    <DebugType>portable</DebugType>
+    <DebugSymbols>true</DebugSymbols>
+    <Optimize>false</Optimize>
+
+    <!-- 产物落到 Flax 编辑器实际加载的位置（与 Flax.Build 输出同目录），
+         这样「本地重建」之后编辑器下次启动/重载脚本拿到的就是新 DLL。 -->
+    <OutputPath>..\Binaries\GameEditorTarget\Windows\x64\Development\</OutputPath>
+    <IntermediateOutputPath>..\Cache\LocalBuild\obj\</IntermediateOutputPath>
+    <BaseIntermediateOutputPath>..\Cache\LocalBuild\obj\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+
+  <!-- 源文件：与 Game.csproj 的 Compile 清单口径一致 —— 只编 Game\ 子树 + Game.Gen.cs。
+       不能用 Source\**\*.cs：Source 下还躺着其它 target 的源码树
+       （ServerGame\、HundunWorld\Plugins\HundunAgent\ 等），它们依赖 DsHost / Flax.Build，
+       属于 ServerTarget 的编译单元，混进来会报 AssemblyInfo 重复与 DsHost 类型缺失。
+       好处：以后在 Game\ 下新增 .cs 会自动纳入，不必再手工改 csproj。 -->
+  <ItemGroup>
+    <Compile Include="Game\**\*.cs" Exclude="Game\**\*.Build.cs" />
+    <Compile Include="Game.Gen.cs" />
+  </ItemGroup>
+
+  <!-- 引用：LocalLib 下全部托管 DLL（引擎 + 第三方 + Horizon.* + 插件）。
+       直接用通配符 Include（ResolveAssemblyReference 原生支持，会自动从文件名推断程序集名）；
+       之前用 item transform 生成 Reference 名 + HintPath 的写法没有把程序集带进编译，
+       表现为 FlaxEngine 的 Panel/Vector3/World 等类型全部 CS0246。 -->
+  <ItemGroup>
+    <Reference Include="$(MSBuildThisFileDirectory)..\LocalLib\*.dll">
+      <Private>false</Private>
+      <SpecificVersion>false</SpecificVersion>
+    </Reference>
+  </ItemGroup>
+
+</Project>

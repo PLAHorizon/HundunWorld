@@ -20,6 +20,14 @@ public sealed class HeightSampler
     private int _originRow = int.MinValue;
     private int _originCol = int.MinValue;
 
+    /// <summary>上一次 <see cref="BaseElevationCm"/> 是否走了窗口快路（即 <see cref="_cache"/> 是否正罩着该点）。
+    /// <para>细节层的平原闸门要从这 16 个抽头算基场坡度；只有快路时抽头才是"当前点那一份"。
+    /// 委托路（极边/跨窗口/模板含 nodata）时缓存里躺的是别的点的数据，绝不能拿来算坡度。</para></summary>
+    private bool _windowMatches;
+    private double _lastFx;
+    private double _lastFy;
+    private double _lastCosLat;
+
     /// <summary>走了窗口缓存的次数（判据要能看见快速路径真的被跑到）。</summary>
     public long CachedSamples { get; private set; }
 
@@ -42,6 +50,7 @@ public sealed class HeightSampler
     public double BaseElevationCm(in PlanetVector3 unitDirection)
     {
         Geodetic.LatLonFromDirection(unitDirection, out double latRad, out double lonRad);
+        _windowMatches = false;             // 只有下面真正走快路并成功返回时才置真
         double latDeg = latRad * 180.0 / Math.PI;
         double lonDeg = NormalizeLongitude(lonRad * 180.0 / Math.PI);
 
@@ -96,6 +105,15 @@ public sealed class HeightSampler
             if (!hasNodata && (catmull || Math.Abs(weight - 1.0) < 1e-12))
             {
                 CachedSamples++;
+                if (catmull)
+                {
+                    // 闸门只在双三次口径下走缓存：双线性档下坡度也必须由双三次抽头算（DetailGate 就是这么算的），
+                    // 用双线性曲面求梯度会让两条路径的平原判定不一致。
+                    _lastFx = fx;
+                    _lastFy = fy;
+                    _lastCosLat = Math.Cos(latRad);
+                    _windowMatches = true;
+                }
                 return catmull ? total * 100.0 : total / weight * 100.0;
             }
         }
@@ -113,10 +131,28 @@ public sealed class HeightSampler
         if (_hybrid is null) return BaseElevationCm(unitDirection);
 
         double baseCm = BaseElevationCm(unitDirection);
-        double detailCm = _hybrid.Profile.DetailUnderWater || baseCm >= -_hybrid.Profile.IntertidalBandCm
-            ? _hybrid.SampleDetailCm(unitDirection * _hybrid.Profile.RadiusCm)
-            : 0.0;
-        return _hybrid.Profile.BaseGain * baseCm + detailCm;
+        if (!(_hybrid.Profile.DetailUnderWater || baseCm >= -_hybrid.Profile.IntertidalBandCm))
+            return _hybrid.Profile.BaseGain * baseCm;
+
+        // 平原闸门要基场坡度。刚跑完的 BaseElevationCm 如果走了窗口快路，4×4 抽头就在 _cache 里，
+        // 直接从它算（零 IO，且与 DemGrid.TryReadBicubicTaps 同址同序 ⇒ 两条路径逐位同值）；
+        // 走了委托路（极边/跨窗口/模板含 nodata）就交回 DemGrid 自己读一次。
+        double gate;
+        if (_windowMatches)
+        {
+            Span<short> taps = stackalloc short[16];
+            for (int iy = 0; iy < 4; iy++)
+                for (int ix = 0; ix < 4; ix++)
+                    taps[iy * 4 + ix] = _cache[iy, ix];     // 缓存的 5×5 左上角＝(row0-1, col0-1)
+            gate = _hybrid.GateFromSlope(_hybrid.SlopeFromTaps(taps, _lastFx, _lastFy, _lastCosLat));
+        }
+        else
+        {
+            gate = _hybrid.DetailGate(unitDirection);
+        }
+
+        return _hybrid.Profile.BaseGain * baseCm
+             + _hybrid.SampleDetailCm(unitDirection * _hybrid.Profile.RadiusCm, gate);
     }
 
     private static double NormalizeLongitude(double lonDeg)

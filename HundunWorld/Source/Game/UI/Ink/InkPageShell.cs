@@ -18,7 +18,7 @@ namespace HundunWorld.Game.UI.Ink
     /// </list>
     /// 子控件按添加顺序确定 z-index（后添加者在上层）。
     /// 粒子层位于内容层之上、返回按钮之下，既能在所有页面之上播放粒子动效，
-    /// 又不会拦截按钮交互（<see cref="InkParticleSystem.Enabled"/>=false）。
+    /// 又不会拦截按钮交互（<see cref="InkParticleSystem.ContainsPoint"/> 恒为 false）。
     /// </summary>
     public class InkPageShell : ContainerControl
     {
@@ -116,6 +116,9 @@ namespace HundunWorld.Game.UI.Ink
         /// </summary>
         public InkParticleSystem ParticleSystem => _particleSystem;
 
+        /// <summary>内容层当前挂载的页面控件（没有页面时为 null）。中央 Esc 链路据此询问页面内弹层。</summary>
+        public Control CurrentPage => _currentPage;
+
         /// <summary>
         /// 返回按钮点击事件。
         /// 由 <see cref="InkPageRouter"/> 在 <c>Initialize</c> 中订阅，
@@ -198,7 +201,7 @@ namespace HundunWorld.Game.UI.Ink
 
                 // 5. 粒子动效层（z-index 5，全屏覆盖层，不接收鼠标事件）
                 //    位于内容层之上、返回按钮之下，播放金粉/涟漪/萤光/环境微粒。
-                //    Enabled=false 防止拦截鼠标，Draw 仍会被引擎调用进行自定义渲染。
+                //    ContainsPoint 恒为 false，绘制保留但命中穿透到下层页面。
                 //    Visible 默认 true，由 InkPageRouter 在导航时通过粒子系统自动触发涟漪。
                 _particleSystem = new InkParticleSystem
                 {
@@ -225,6 +228,17 @@ namespace HundunWorld.Game.UI.Ink
             {
                 FlaxEngine.Debug.LogError($"[InkPageShell] 初始化失败: {ex.Message}");
             }
+        }
+
+        public override bool ContainsPoint(ref Float2 location, bool precise = false)
+        {
+            // 精确命中（RayCast / ui_pick）：外壳自身不作为命中结果，空壳不会被当成目标。
+            // 非精确（真实鼠标派发）：必须按 bounds 返回 true。引擎派发鼠标时是逐层
+            // child.ContainsPoint() 下钻，这一层恒为 false 会让内容层里的所有控件都收不到
+            // 鼠标事件——页面照常绘制、键盘快捷键照常生效，唯独鼠标点不动。
+            if (precise)
+                return false;
+            return base.ContainsPoint(ref location, precise);
         }
 
         /// <summary>

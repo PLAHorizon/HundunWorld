@@ -141,13 +141,14 @@ public sealed class CombatProfile
     /// <param name="extraAffinity">不属于加点的五行属性值（装备/宝石亲和），与加点折算的亲和合并后一起兜底</param>
     public static CombatProfile FromAllocation(
         AttributeAllocationData? allocation,
+        int level = 1,
         float baseDefense = 0f,
         float baseAttack = 0f,
         int element = 0,
         ElementStatVector extraAffinity = default,
         params CombatContribution[] extraSources)
     {
-        var bonuses = AttributeDerivation.Derive(allocation);
+        var bonuses = AttributeDerivation.Derive(allocation, level);
         var vectors = AttributeDerivation.DeriveElementVectors(allocation);
         var contributions = new List<CombatContribution>(extraSources?.Length + 1 ?? 1)
         {

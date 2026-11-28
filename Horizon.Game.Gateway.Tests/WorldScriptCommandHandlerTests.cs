@@ -129,7 +129,7 @@ public class WorldScriptCommandHandlerTests
         grain.Setup(g => g.RevokeScriptAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>()))
             .ReturnsAsync(new GmOperationResult { Success = true, OperationId = "op-revoke-1" });
 
-        grain.Setup(g => g.QueryScriptAuditAsync(It.IsAny<long?>(), It.IsAny<int>()))
+        grain.Setup(g => g.QueryScriptAuditAsync(It.IsAny<long?>(), It.IsAny<int>(), It.IsAny<long>()))
             .ReturnsAsync(new[]
             {
                 new GmAuditEntry

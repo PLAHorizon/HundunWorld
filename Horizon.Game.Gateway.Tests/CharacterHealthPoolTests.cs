@@ -72,15 +72,24 @@ public class CharacterHealthPoolTests
     [Fact]
     public void DerivedHealthPool_FollowsBasePlusAllocation_AndHonoursAnAuthoritativeRow()
     {
+        // 2026-11-19 起派生吃的是「设计基线 + 加点」的总值：白板角色也要把
+        // 力量 68 / 根骨 74 / 木 3 折成气血，否则面板写着 68 力量、血却只有 1000
+        // （"初始化属性没有折算"就是这个）。
+        var baseline = AttributeDerivation.TotalAllocation(null);
+        var baselineBonus = baseline.Strength * AttributeDerivation.StrengthHealthPerPoint
+                            + baseline.Health * AttributeDerivation.ConstitutionHealthPerPoint
+                            + baseline.Wood * AttributeDerivation.WoodHealthPerPoint;
+        Assert.True(baselineBonus > 0f, "设计基线必须折进气血，否则这条断言没有意义");
+
         var empty = new Horizon.Game.Message.Network.AttributeAllocationData();
-        Assert.Equal(AttributeDerivation.HealthBaseValue,
+        Assert.Equal(AttributeDerivation.HealthBaseValue + baselineBonus,
             AttributeDerivation.DeriveMaxHealth(empty), 3);
 
         var alloc = new Horizon.Game.Message.Network.AttributeAllocationData
         {
             Strength = 2, Health = 3, Wood = 1,
         };
-        var expected = AttributeDerivation.HealthBaseValue
+        var expected = AttributeDerivation.HealthBaseValue + baselineBonus
                        + 2 * AttributeDerivation.StrengthHealthPerPoint
                        + 3 * AttributeDerivation.ConstitutionHealthPerPoint
                        + 1 * AttributeDerivation.WoodHealthPerPoint;
@@ -93,7 +102,7 @@ public class CharacterHealthPoolTests
                      AttributeDerivation.DeriveMaxHealth(alloc, rowMaxHealth: 5000f, equipmentMaxHealth: 250f), 3);
 
         // 表里的 0 是"没写过"，不是"上限为 0"
-        Assert.Equal(AttributeDerivation.HealthBaseValue,
+        Assert.Equal(AttributeDerivation.HealthBaseValue + baselineBonus,
             AttributeDerivation.DeriveMaxHealth(null, rowMaxHealth: 0f), 3);
     }
 

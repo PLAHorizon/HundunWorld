@@ -52,11 +52,8 @@ namespace HundunWorld.Game.Services
         /// <summary>一次穿戴/卸下/使用操作的服务端回执（成功时 Changed 随后也会触发）。</summary>
         public event Action<ItemOperationResult> OperationFinished;
 
-        /// <summary>
-        /// 基础背包格数：108 格（参考魔兽世界"基础背包 + 扩展背包"的口径）。
-        /// 服务端快照里的容量会覆盖它（扩展背包/扩容道具由此生效），此处只是未收到快照前的默认值。
-        /// </summary>
-        public const int BaseCapacity = 108;
+        /// <summary>基础背包格数：540 格（每页 12×5，共 9 页）。</summary>
+        public const int BaseCapacity = 540;
 
         public int Capacity { get; private set; } = BaseCapacity;
 
@@ -102,6 +99,17 @@ namespace HundunWorld.Game.Services
             // 穿戴快照即权威装备态：先重算属性加成，再发 Changed，
             // 保证 UI 刷新时读到的组件数值已经包含本次穿戴/卸下。
             HundunWorld.Game.Character.EquipmentAttributeBridge.RefreshFromEquipped();
+            Changed?.Invoke();
+        }
+
+        /// <summary>服务端权威金币余额（与行囊同一份快照下发；GM 发钱后由推送刷新）。</summary>
+        public long Gold { get; private set; }
+
+        /// <summary>落地服务端钱包余额（金币）。变化时触发 <see cref="Changed"/>，金币类 UI 与行囊一起刷新。</summary>
+        public void ApplyWallet(long gold)
+        {
+            if (Gold == gold) return;
+            Gold = gold;
             Changed?.Invoke();
         }
 
@@ -283,6 +291,16 @@ namespace HundunWorld.Game.Services
             {
                 effectText = ApplyPendingUseEffect();
                 RequestFullRefresh();
+
+                // 研读秘籍会按当前经验两成扣修为：先落本地读数（权威画像同级只接受上涨），再重拉画像对齐。
+                if (response.ConsumedCultivation > 0)
+                {
+                    var player = HundunWorldGame.Instance;
+                    var actor = player != null ? player.LocalPlayerActor : null;
+                    actor?.GetScript<CharacterAttributesComponent>()?.ApplyExperienceSpent(response.ConsumedCultivation);
+                    if (player != null)
+                        _ = CharacterAttributeRefreshHandler.RequestAsync(player.PlayerId);
+                }
             }
             else
             {

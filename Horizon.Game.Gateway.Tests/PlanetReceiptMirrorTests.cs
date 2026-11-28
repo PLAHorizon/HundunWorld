@@ -68,8 +68,10 @@ public class PlanetReceiptMirrorTests
         "crossing", "crossing_multi_tile", "crossings_total", "engine", "engine_residency", "final_window",
         "frames", "gravity", "height_field_error", "marker_parse_error", "plan_lag_frames", "policy",
         "prime", "pump", "pump_equation", "region", "settle_timeout", "settling", "swap_begin", "swap_repair",
-        "terrain_created_by_script", "tick_crash_message", "tick_crash_type", "transfer_policy", "upload_ms",
+        "terrain_anchor", "terrain_anchor_error", "terrain_created_by_script", "tick_crash_message", "tick_crash_type",
+        "transfer_policy", "upload_ms",
         "uploader", "uploader_equation", "uploader_mode_warning",
+        "world_window", "world_window_verdict",
     };
 
     [Fact]

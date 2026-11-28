@@ -202,18 +202,24 @@ public static class ElementalDamageResolver
     /// <param name="attackElement">攻方所用元素（0 = 无属性，按守方最高防御行处理）</param>
     public static float Mitigate(float incomingDamage, in ElementStatVector defense,
         in ElementStatVector attackerPenetration, int attackElement)
-        => Mitigate(incomingDamage, 0f, defense, attackerPenetration, attackElement);
+        => Mitigate(incomingDamage, 0f, defense, attackerPenetration, attackElement, DefenseCurveConstant);
 
     /// <inheritdoc cref="Mitigate(float,in ElementStatVector,in ElementStatVector,int)"/>
     /// <param name="baseDefense">守方通用防御（非五行层）</param>
+    /// <param name="curveConstant">
+    /// 减伤曲线常数 K（<c>减伤 = 防御/(防御+K)</c>）。默认取历史值 100；
+    /// 真实角色结算必须传 <see cref="AttributeDerivation.DefenseCurveConstantFor"/>（随等级增长），
+    /// 否则低量纲体系下高等级角色会拿到 94% 减伤。
+    /// </param>
     public static float Mitigate(float incomingDamage, float baseDefense, in ElementStatVector defense,
-        in ElementStatVector attackerPenetration, int attackElement)
+        in ElementStatVector attackerPenetration, int attackElement, float curveConstant = DefenseCurveConstant)
     {
         if (incomingDamage <= 0f) return 0f;
 
         int element = attackElement == 0 ? HighestDefenseElement(defense) : attackElement;
         float eff = EffectiveDefenseValue(defense, attackerPenetration, element, baseDefense);
-        float reduction = eff / (eff + DefenseCurveConstant);
+        float k = curveConstant > 0f ? curveConstant : DefenseCurveConstant;
+        float reduction = eff / (eff + k);
         float result = incomingDamage * (1f - reduction);
         return result < 0f ? 0f : result;
     }

@@ -164,6 +164,43 @@ namespace HundunWorld.Game
         /// </summary>
         private const float ClickToMoveRayDistance = 100000f;
 
+        /// <summary>双击判定窗口（秒）。两次左键按下必须落在这个窗口内。</summary>
+        private const float ClickToMoveDoubleClickWindow = 0.35f;
+
+        /// <summary>双击允许的指针位移（像素）。超出就当成两次独立点击（一次点选 + 一次转视角）。</summary>
+        private const float ClickToMoveDoubleClickMaxMovePixels = 12f;
+
+        /// <summary>避障前探距离（厘米，250 = 2.5 米）：留出一个半身位的提前量，够转开。</summary>
+        private const float AvoidanceProbeDistance = 250f;
+
+        /// <summary>避障前探的射线高度（厘米，80 = 0.8 米，腰以下）：水平前探，坡地不会被误判成墙。</summary>
+        private const float AvoidanceProbeHeight = 80f;
+
+        /// <summary>绕行候选偏角（度），由小到大：先小幅偏转，贴近障碍再加大。</summary>
+        private static readonly float[] AvoidanceAngleSteps = { 35f, 65f, 95f, 130f };
+
+        /// <summary>自动移动多久没有实际位移就判定被卡住（秒）。</summary>
+        private const float ClickToMoveStuckSeconds = 2f;
+
+        /// <summary>算作"仍在推进"的最小累计水平位移（厘米）。</summary>
+        private const float ClickToMoveStuckProgress = 60f;
+
+        /// <summary>
+        /// 上一次左键按下的时间与位置（双击配对用；时间 &lt; 0 = 没有待配对的那一次）。
+        /// </summary>
+        private float _lastLeftClickTime = -1f;
+        private Float2 _lastLeftClickPosition;
+
+        /// <summary>上一次绕行选择的侧向：+1 左、-1 右、0 未定。优先沿同侧继续，避免在障碍前左右摇摆。</summary>
+        private int _avoidanceSide;
+
+        /// <summary>卡住判定的基准点与累计时间。</summary>
+        private Vector3 _clickToMoveProgressAnchor;
+        private float _clickToMoveStuckElapsed;
+
+        /// <summary>本次自动移动的路径是否来自导航网格（是则局部避障不再叠加，避免偏离绕障拐点）。</summary>
+        private bool _clickToMoveUsesNavMesh;
+
         /// <summary>
         /// 地面样条相对地面的抬升（厘米）。贴地画会被地形起伏切断，抬一点即可整条可读。
         /// </summary>
@@ -369,6 +406,13 @@ namespace HundunWorld.Game
         /// 是否启用输入（当UI激活时禁用）
         /// </summary>
         public bool EnableInput { get; set; } = true;
+
+        /// <summary>
+        /// 是否启用局部避障：导航网格不可用（无烘焙产物）时，点击移动用前探射线绕开静态障碍。
+        /// 导航网格可用时由导航路径负责绕障，本开关不再叠加，避免角色偏离拐点。
+        /// </summary>
+        [Tooltip("导航网格不可用时，点击移动是否用前探射线绕开静态障碍")]
+        public bool EnableLocalAvoidance { get; set; } = true;
 
         /// <summary>
         /// 滑行速度倍数
@@ -1104,7 +1148,7 @@ namespace HundunWorld.Game
                 baseSpeed *= _clickToMoveSpeedScale;
             }
 
-            return baseSpeed;
+            return baseSpeed * HundunWorld.Game.Network.MountClientService.Instance.MovementSpeedMultiplier;
         }
 
         /// <summary>
@@ -1166,11 +1210,15 @@ namespace HundunWorld.Game
         }
 
         /// <summary>
-        /// 点击移动：Alt + 左键 点击地面 → 设定目标点并规划路径。
+        /// 点击移动：左键双击地面 → 设定目标点并规划路径（Alt+左键 单击仍保留为兼容入口）。
         /// <para>
         /// 刻意不直接改 Actor 位置/朝向：本地移动的唯一事实源是 ECS（LocalSimulationSystem 步进、
         /// InputSendSystem 打包发送并登记 InputHistoryBuffer），所以这里只产出"虚拟的 WASD 方向"。
         /// 旧实现直接写 Actor.Position/Orientation 会与 ECS 双轨脱节，故早先被禁用。
+        /// </para>
+        /// <para>
+        /// 单击不触发移动：左键在本作里还兼着"点选对象"与"按住拖视角"，
+        /// 单击就走路会把这两件事一起抢掉，所以要求双击且两次按下必须落在同一处。
         /// </para>
         /// </summary>
         private void HandleClickToMove()
@@ -1179,12 +1227,51 @@ namespace HundunWorld.Game
             if (!Input.GetMouseButtonDown(MouseButton.Left)) return;
 
             // 光标落在 UI 上（按钮/输入框/技能格等）时不驱动世界：鼠标事件归界面。
-            if (UIMouseCapture.Captured) return;
+            // 同时清掉双击配对，避免"在界面里点一下 + 在场景里点一下"被拼成一次双击。
+            if (UIMouseCapture.Captured)
+            {
+                _lastLeftClickTime = -1f;
+                return;
+            }
 
-            // 分级日志：三个环节任一失败都能立刻分辨（无日志=OnUpdate 被 EnableInput 挡住或代码未编译进去）
             bool altDown = Input.GetKey(KeyboardKeys.Alt);
-            Debug.Log($"[ClickToMove] 左键按下 altDown={altDown}");
-            if (!altDown) return;
+            if (altDown)
+            {
+                // Alt+左键：既有的单击寻路入口，保留（世界地图与自动化脚本都在用同一套落点语义）。
+                _lastLeftClickTime = -1f;
+                Debug.Log("[ClickToMove] Alt+左键，开始自动导航");
+                if (TryResolveGroundTarget(out var altTarget))
+                    BeginMoveTo(altTarget);
+                return;
+            }
+
+            var mousePos = Input.MousePosition;
+            var now = Time.GameTime;
+            bool doubleClick = _lastLeftClickTime >= 0f
+                               && now - _lastLeftClickTime <= ClickToMoveDoubleClickWindow
+                               && (mousePos - _lastLeftClickPosition).Length <= ClickToMoveDoubleClickMaxMovePixels;
+
+            if (!doubleClick)
+            {
+                // 第一次点击只记录配对信息，不做任何世界操作。
+                _lastLeftClickTime = now;
+                _lastLeftClickPosition = mousePos;
+                return;
+            }
+
+            _lastLeftClickTime = -1f;
+            Debug.Log("[ClickToMove] 左键双击，开始自动导航");
+            if (TryResolveGroundTarget(out var target))
+                BeginMoveTo(target);
+        }
+
+        /// <summary>
+        /// 把当前鼠标位置解析成地面目标点（点击移动唯一的取点入口）。
+        /// 失败时打一条分级日志：双击与 Alt+左键都走这里，能立刻分辨是"射线打空"还是"相机缺失"。
+        /// </summary>
+        private bool TryResolveGroundTarget(out Vector3 target)
+        {
+            target = Vector3.Zero;
 
             // 必须用 Input.MousePosition（游戏窗口坐标）而不是 MouseScreenPosition（桌面屏幕坐标）：
             // PIE 的 Game 窗口是带偏移的浮动窗口，后者会把整条射线打偏，
@@ -1192,19 +1279,19 @@ namespace HundunWorld.Game
             // 工程内两个能正常工作的鼠标→世界系统都用的 MousePosition
             // （AOEIndicatorSystem.cs:116、TargetSelectionSystem.cs:205）。
             var mousePos = Input.MousePosition;
-            if (!PerformGroundRaycast(mousePos, out var hitPoint))
+            if (!PerformGroundRaycast(mousePos, out target))
             {
                 Debug.LogWarning($"[ClickToMove] 射线未命中地面 mouse={mousePos} " +
                                  $"mainCamera={(FlaxEngine.Camera.MainCamera == null ? "null" : "存在")}");
-                return;
+                return false;
             }
 
-            BeginMoveTo(hitPoint);
+            return true;
         }
 
         /// <summary>
         /// 开始走向目标：优先用 NarrativePro 导航层求路径并按等弧长重采样为跟随点列，
-        /// 导航未就绪（工程当前没有烘焙产物）时退化为单点直线。
+        /// 导航未就绪（工程当前没有烘焙产物）时退化为单点目标 + <see cref="ApplyObstacleAvoidance"/> 局部避障。
         /// <para>
         /// 同时把目的地登记给 <c>PluginNavigationBridge</c>：NarrativePro 的标记管线会在小地图 /
         /// 世界地图 / 罗盘上显示同一个点并绘制面包屑，因此"地图上看到的路径"与"角色实际走的路径"
@@ -1220,6 +1307,9 @@ namespace HundunWorld.Game
             _clickToMoveBestFinalDistance = float.MaxValue;
             _clickToMoveFinalStallElapsed = 0f;
             _clickToMoveSpeedScale = 1f;
+            _clickToMoveProgressAnchor = Actor != null ? Actor.Position : Vector3.Zero;
+            _clickToMoveStuckElapsed = 0f;
+            _avoidanceSide = 0;
 
             // 移动侧：与地图同源的导航路径
             bool useNavMesh = false;
@@ -1236,6 +1326,7 @@ namespace HundunWorld.Game
 
             if (!useNavMesh)
                 _clickToMovePath.Enqueue(target);
+            _clickToMoveUsesNavMesh = useNavMesh;
 
             // 地图标记钉在"角色真的会停到的那一点"上，而不是鼠标点中的那一处地面：
             // 导航网格会把终点吸附进多边形，点击落在网格外（石头顶部、墙后、网格边缘）时
@@ -1251,12 +1342,13 @@ namespace HundunWorld.Game
             _clickToMoveElapsed = 0f;
             FlaxEngine.Debug.Log($"[ClickToMove] 点击=({target.X:F0},{target.Y:F0},{target.Z:F0}) " +
                                  $"落点=({destination.X:F0},{destination.Y:F0},{destination.Z:F0}) " +
-                                 $"路径点={_clickToMovePath.Count} 导航网格={(useNavMesh ? "有" : "无（直线）")}");
+                                 $"路径点={_clickToMovePath.Count} " +
+                                 $"导航网格={(useNavMesh ? "有（绕障拐点）" : (EnableLocalAvoidance ? "无（局部避障）" : "无（直线）"))}");
         }
 
         /// <summary>
         /// 产出这一帧的移动方向：水平指向当前路径点的单位向量（与 GetInputDirection 同量纲、同坐标系）。
-        /// 到达/超时/路径耗尽即结束本次自动移动。
+        /// 到达/超时/路径耗尽/被卡住即结束本次自动移动。
         /// </summary>
         private Vector3 SteerClickToMove()
         {
@@ -1268,6 +1360,16 @@ namespace HundunWorld.Game
             }
 
             var position = Actor != null ? Actor.Position : Vector3.Zero;
+
+            // 被障碍物顶住时路径点永远到不了：按"一段时间内没有实际前进"判定卡住，
+            // 而不是一直空转到 25 秒的总超时。局部避障保证不了必定绕过（三面被围/夹缝就过不去）。
+            if (UpdateClickToMoveProgress(position))
+            {
+                FlaxEngine.Debug.LogWarning($"[ClickToMove] 自动移动被卡住（连续 {ClickToMoveStuckSeconds:F0} 秒没有前进），" +
+                                            "结束本次移动");
+                CancelClickToMove();
+                return Vector3.Zero;
+            }
 
             while (_clickToMovePath.Count > 0)
             {
@@ -1308,12 +1410,115 @@ namespace HundunWorld.Game
                     _clickToMoveSpeedScale = 1f;
                 }
 
+                // 避障：前方有静态障碍就改走侧向。探测距离不超过剩余距离，
+                // 否则目标就在跟前时会拿障碍去绕一段根本不存在的路。
+                heading = ApplyObstacleAvoidance(heading, distance);
+
                 UpdateClickToMoveFacing(heading);
                 return heading;
             }
 
             CancelClickToMove();
             return Vector3.Zero;
+        }
+
+        /// <summary>
+        /// 记录自动移动的实际推进量；返回 true 表示已经卡住（调用方结束本次移动）。
+        /// <para>只看水平位移：垂直方向由服务端权威的地面采样与重力决定，上下抖动不该被当成"在走"。</para>
+        /// </summary>
+        private bool UpdateClickToMoveProgress(Vector3 position)
+        {
+            float dx = position.X - _clickToMoveProgressAnchor.X;
+            float dz = position.Z - _clickToMoveProgressAnchor.Z;
+            if (dx * dx + dz * dz >= ClickToMoveStuckProgress * ClickToMoveStuckProgress)
+            {
+                _clickToMoveProgressAnchor = position;
+                _clickToMoveStuckElapsed = 0f;
+                return false;
+            }
+
+            _clickToMoveStuckElapsed += Time.DeltaTime;
+            return _clickToMoveStuckElapsed >= ClickToMoveStuckSeconds;
+        }
+
+        /// <summary>
+        /// 局部避障：前方有静态障碍时，按由小到大的偏角依次向左/右试探，返回第一个可通行的方向。
+        /// <para>
+        /// 只在导航网格不可用（无烘焙产物）时才有实际意义——导航网格可用时
+        /// <see cref="BeginMoveTo"/> 已经给出绕障拐点，再叠一层会让角色偏离拐点。
+        /// </para>
+        /// </summary>
+        private Vector3 ApplyObstacleAvoidance(Vector3 heading, float remainingDistance)
+        {
+            // 导航网格路径已经含绕障拐点，再叠加一层侧向偏转会把角色带离拐点。
+            if (_clickToMoveUsesNavMesh || !EnableLocalAvoidance || Actor == null) return heading;
+
+            float probeDistance = Mathf.Min(AvoidanceProbeDistance, remainingDistance);
+            if (probeDistance < 50f) return heading;
+
+            var origin = Actor.Position + Vector3.Up * AvoidanceProbeHeight;
+            if (!IsObstacleAhead(origin, heading, probeDistance))
+            {
+                // 前方畅通时保留上一次的绕行侧：贴着长墙走会反复"正视畅通→再探到墙"，
+                // 每次清零就会在墙前左右摇摆。侧向记忆只在开始/结束本次移动时重置换边。
+                return heading;
+            }
+
+            // 先沿上次的绕行侧继续：每次都在障碍前重新选边会左右摇摆，看起来像原地抖。
+            int firstSide = _avoidanceSide >= 0 ? 1 : -1;
+            for (int s = 0; s < 2; s++)
+            {
+                int side = s == 0 ? firstSide : -firstSide;
+                for (int i = 0; i < AvoidanceAngleSteps.Length; i++)
+                {
+                    var candidate = RotateHeadingXZ(heading, side * AvoidanceAngleSteps[i]);
+                    if (!IsObstacleAhead(origin, candidate, probeDistance))
+                    {
+                        _avoidanceSide = side;
+                        return candidate;
+                    }
+                }
+            }
+
+            // 四面都被挡（墙角/夹缝）：保持原方向，交给卡住判定结束本次移动。
+            return heading;
+        }
+
+        /// <summary>
+        /// 前探一次：命中"真正的静态障碍"返回 true。
+        /// <para>
+        /// 排除三类命中，否则正常人走路会被自己人挡住绕圈：
+        /// 自己与其它角色的身体（<see cref="HundunWorld.Game.Selection.WorldSelectionService.IsCharacterBodyCollider"/>）、
+        /// 可选中实体（怪/NPC/掉落）、以及地面（法线朝上）与天花板（法线朝下）。
+        /// </para>
+        /// </summary>
+        private bool IsObstacleAhead(Vector3 origin, Vector3 direction, float distance)
+        {
+            // hitTriggers 传 false：POI 的发现球形触发器会以距离 0 退化命中，那不是障碍。
+            if (!Physics.RayCast(origin, direction, out RayCastHit hit, distance, LayersMask.Default, false))
+                return false;
+
+            var owner = hit.Collider != null ? hit.Collider.Parent : null;
+
+            if (HundunWorld.Game.Selection.WorldSelectionService.IsCharacterBodyCollider(owner, Actor))
+                return false;
+            if (HundunWorld.Game.Selection.WorldSelectionService.IsPartOfSelectable(owner))
+                return false;
+
+            // 朝上的面是地面与缓坡（上坡不是障碍），朝下的是天花板（不挡水平行走）。
+            if (hit.Normal.Y > 0.5f || hit.Normal.Y < -0.5f)
+                return false;
+
+            return true;
+        }
+
+        /// <summary>把水平方向绕 Y 轴旋转指定角度（度）。</summary>
+        private static Vector3 RotateHeadingXZ(Vector3 heading, float degrees)
+        {
+            float rad = degrees * Mathf.DegreesToRadians;
+            float sin = Mathf.Sin(rad);
+            float cos = Mathf.Cos(rad);
+            return new Vector3(heading.X * cos - heading.Z * sin, 0f, heading.X * sin + heading.Z * cos);
         }
 
         /// <summary>
@@ -1391,6 +1596,9 @@ namespace HundunWorld.Game
             _clickToMoveBestFinalDistance = float.MaxValue;
             _clickToMoveFinalStallElapsed = 0f;
             _hasClickToMoveLookYaw = false;
+            _avoidanceSide = 0;
+            _clickToMoveStuckElapsed = 0f;
+            _clickToMoveUsesNavMesh = false;
             HundunWorld.Game.Navigation.PluginNavigationBridge.ClearMoveDestination();
         }
 
@@ -1696,6 +1904,21 @@ namespace HundunWorld.Game
         #endregion
 
         #region 公共方法
+
+        /// <summary>
+        /// 取消一切"自动移动"意图（点击移动 / 地图"前往"的目的地与寻路样条）。
+        /// <para>
+        /// 传送类操作必须调用：目的地是相对**旧位置**表达的意图，传送后若不撤销，
+        /// 角色会在新落点继续朝旧目标走（现场表现："传过去又被走回来一段"）。
+        /// 玩家手动移动不需要调用——<see cref="HandleClickToMove"/> 检测到键盘输入时会自行取消。
+        /// </para>
+        /// </summary>
+        public void CancelAutoMove()
+        {
+            if (!_isMovingToTarget) return;
+            CancelClickToMove();
+            Debug.Log("[PlayerController] 已取消自动移动（传送/外部位置接管）");
+        }
 
         /// <summary>
         /// 获取当前角色状态

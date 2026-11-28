@@ -82,6 +82,16 @@ public struct CombatRequest
     /// <summary>技能附加基础伤害（普通攻击为 0）。</summary>
     public float SkillRawDamage;
 
+    /// <summary>
+    /// 技能伤害倍率（1 = 与普攻同系数；0/缺失按 1.0）。
+    /// <para>
+    /// 技能总系数 = <c>攻击力 × 0.5 × 本倍率</c>（与 Orleans <c>CombatGrain</c> 的
+    /// <c>AttackPower × 0.5 × DamageMultiplier</c> 同一把尺子）。此前 DS 用
+    /// <see cref="SkillRawDamage"/> 塞一个全局常量，导致技能伤害与角色攻击力脱钩。
+    /// </para>
+    /// </summary>
+    public float SkillMultiplier;
+
     /// <summary>结算时的服务器 tick。</summary>
     public long ServerTick;
 
@@ -162,6 +172,8 @@ public static class CombatCore
     /// <summary>
     /// 战斗内核版本。任何影响命中/伤害/暴击/闪避的改动都必须递增（金轨迹对拍锚点）。
     /// <para>v1：首版——确定性掷骰 + 范围/扇区判定 + 防御/五行减免 + 暴击 + 闪避。</para>
+    /// <para>v19 协议追加的 <see cref="CombatRequest.SkillMultiplier"/> 不升版本：缺省（0）按 1.0 结算，
+    /// 既有请求（含金轨迹回放）逐值不变；只有显式带倍率的新请求才走"攻击力 × 0.5 × 倍率"。</para>
     /// </summary>
     public const int Version = 1;
 
@@ -250,7 +262,11 @@ public static class CombatCore
         }
 
         // --- 伤害计算（照搬既有数值公式）---
-        var baseDamage = attacker.AttackPower * 0.5f + (request.SkillRawDamage > 0f ? request.SkillRawDamage : 0f);
+        // 技能倍率只作用于"攻击力 × 0.5"这一项：1.0（普攻/老请求）= 与改造前逐值一致，
+        // 技能则把角色攻击力与技能阶梯倍率结合起来（此前 DS 只用全局常量，角色攻击力完全不参与）。
+        var skillMultiplier = request.SkillMultiplier > 0f ? request.SkillMultiplier : 1f;
+        var baseDamage = attacker.AttackPower * 0.5f * skillMultiplier
+                         + (request.SkillRawDamage > 0f ? request.SkillRawDamage : 0f);
         var wuxing = GetWuxingMultiplier(attacker.Element, target.Element);
         var defenseReduction = CalculateDefenseReduction(target.Defense);
         var damage = baseDamage * wuxing * (1f - defenseReduction);

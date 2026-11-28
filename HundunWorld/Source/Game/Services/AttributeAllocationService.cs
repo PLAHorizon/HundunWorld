@@ -63,6 +63,32 @@ namespace HundunWorld.Game.Services
             Debug.Log($"[AttributeAllocation] 登录下发: 已用 {Spent(Allocation)} / {TotalPoints}");
         }
 
+        /// <summary>
+        /// 权威画像下行入口：同步分配、点池与可用点数。
+        /// <para>
+        /// 升级只推 <c>CharacterAttributeRefresh</c>、不重发进场包；不在这里刷新点池，
+        /// 加点面板的"可用点数"会停在上一次进场/加点的旧池——表现为"升级了却看不到新潜力点"。
+        /// </para>
+        /// </summary>
+        public void ApplyAuthoritativeProfile(AttributeAllocationData allocation, int totalPoints, int availablePoints)
+        {
+            if (allocation != null)
+                Allocation = allocation;
+
+            // 旧服务端/旧协议可能不带点池字段（0 = 未下发）：保留上一次的权威点池，
+            // 否则会把"未下发"当成"点池为 0"，后续加点全部被判超池。
+            if (totalPoints > 0)
+            {
+                TotalPoints = totalPoints;
+                AvailablePoints = Math.Max(0, availablePoints);
+            }
+
+            HasServerData = true;
+
+            ApplyToComponent();
+            Changed?.Invoke();
+        }
+
         /// <summary>提交期望终态（九项全量；全零即重置）。返回是否成功发出，结果走 <see cref="OperationFinished"/>。</summary>
         public async Task<bool> RequestAllocateAsync(AttributeAllocationData desired)
         {
@@ -72,6 +98,16 @@ namespace HundunWorld.Game.Services
                 OperationFinished?.Invoke(false, "角色未就绪");
                 return false;
             }
+
+            // 客户端兜底：超池请求不必上行——服务端会整单拒绝，玩家看到的只是"加完点应用无效"。
+            // 点池由权威画像保持最新（ApplyAuthoritativeProfile），这里拦下的都是真正的超支。
+            if (HasServerData && Spent(desired) > TotalPoints)
+            {
+                OperationFinished?.Invoke(false,
+                    $"可用点数不足：已分配 {Spent(desired)} 点 / 点池 {TotalPoints} 点");
+                return false;
+            }
+
             if (HundunWorldGame.Instance?.NetworkManager == null)
             {
                 OperationFinished?.Invoke(false, "网络未连接");
@@ -156,7 +192,7 @@ namespace HundunWorld.Game.Services
                     Water = Allocation.Water,
                     Fire = Allocation.Fire,
                     Earth = Allocation.Earth,
-                });
+                }, TotalPoints);
             }
             catch (Exception ex)
             {

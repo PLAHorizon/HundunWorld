@@ -19,9 +19,12 @@ public interface ILootTableGrain : IGrainWithIntegerKey
     /// 执行一次掉落计算。
     /// </summary>
     /// <param name="killerId">击杀者 ID（用于保底计数）。</param>
-    /// <param name="luckBonus">幸运加成（0-1，影响概率）。</param>
+    /// <param name="luck">
+    /// 击杀者幸运值本身（10~100，<b>不是</b> 0~1 的比例）。按
+    /// <c>实际爆率 = 原始爆率 + 幸运 × 0.01%</c> 以<b>加法</b>叠加（与 <c>MonsterLootCore</c> 同一口径）。
+    /// </param>
     /// <returns>掉落结果列表。</returns>
-    Task<LootDropResult[]> RollLootAsync(long killerId, float luckBonus = 0f);
+    Task<LootDropResult[]> RollLootAsync(long killerId, float luck = 0f);
 
     /// <summary>获取掉落表配置。</summary>
     Task<LootTableConfig> GetConfigAsync();

@@ -380,6 +380,9 @@ namespace HundunWorld.Game.Selection
             return false;
         }
 
+        /// <summary>位图：可对话（<c>NpcServiceBits.Gossip</c>，1&lt;&lt;0）。所有服务入口的外壳。</summary>
+        public const uint ServiceGossip = 1u << 0;
+
         /// <summary>位图：任务发布者（<c>NpcServiceBits.QuestGiver</c>，1&lt;&lt;1）。</summary>
         public const uint ServiceQuestGiver = 1u << 1;
 
@@ -394,6 +397,9 @@ namespace HundunWorld.Game.Selection
 
         /// <summary>位图：制作设施（<c>NpcServiceBits.CraftStation</c>，1&lt;&lt;6）。</summary>
         public const uint ServiceCraftStation = 1u << 6;
+
+        /// <summary>炼丹设施（与 <c>NpcServiceBits.AlchemyStation</c> 同值 1&lt;&lt;7）。</summary>
+        public const uint ServiceAlchemyStation = 1u << 7;
 
         /// <summary>
         /// 这个 NPC 是不是商人（决定"交互时要不要开商店"）。
@@ -440,6 +446,9 @@ namespace HundunWorld.Game.Selection
 
         /// <summary>是制作设施（决定能不能在这里做东西）。</summary>
         public static bool IsCraftStation(int npcId, string? modelKey) => HasService(npcId, modelKey, ServiceCraftStation);
+
+        /// <summary>是百草炉（与普通锻造设施分开）。</summary>
+        public static bool IsAlchemyStation(int npcId, string? modelKey) => HasService(npcId, modelKey, ServiceAlchemyStation);
 
         /// <summary>
         /// 服务位判定的<b>唯一入口</b>：服务端下发了位图（≥0）就以它为准，未下发（−1）才退到本目录。

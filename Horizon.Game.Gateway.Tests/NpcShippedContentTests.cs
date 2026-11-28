@@ -137,6 +137,88 @@ public class NpcShippedContentTests
         }
     }
 
+    [Fact]
+    public void ShippedExport_RoutedMerchantRefreshesInteractionPosition()
+    {
+        var receipt = NpcContentLoader.LoadFile(ShippedContentPath(), out var error);
+        Assert.NotNull(receipt);
+        Assert.Equal(0, receipt!.ProblemCount);
+
+        try
+        {
+            var world = new DsWorldSession(Options());
+            Assert.True(world.AddPlayer(1001, 1001, 15008f, 15000f, 1327f, out var reason), reason);
+            Assert.Equal(6, world.ApplyNpcContentSpawns().Spawned);
+
+            var registry = new DsEntityRegistry();
+            ulong merchantId = 0;
+            float spawnX = 0f, spawnY = 0f, spawnZ = 0f;
+            var sawLiveMovement = false;
+            var sawMovingReport = false;
+
+            for (var tick = 0; tick < 240; tick++)
+            {
+                var result = world.Tick();
+                if (result.EntityDescriptors.Count > 0)
+                {
+                    var descriptors = new DsEntityDescriptorDto[result.EntityDescriptors.Count];
+                    for (var i = 0; i < descriptors.Length; i++)
+                        descriptors[i] = DsEntityDescriptorDto.FromCore(result.EntityDescriptors[i]);
+                    registry.Apply(new DsEntityDescriptorBatch
+                    {
+                        ShardId = 0,
+                        Descriptors = descriptors,
+                    });
+                }
+
+                if (merchantId != 0 && world.TryGetMonster(merchantId, out var merchant))
+                {
+                    var live = merchant.Ai;
+                    if (live.X != spawnX || live.Y != spawnY || live.Z != spawnZ)
+                        sawLiveMovement = true;
+
+                    foreach (var descriptor in result.EntityDescriptors)
+                    {
+                        if (descriptor.EntityId != merchantId
+                            || descriptor.ScriptedKind != (byte)ScriptedKind.Npc
+                            || descriptor.TemplateId != 3) continue;
+
+                        Assert.Equal(live.X, descriptor.X, 3);
+                        Assert.Equal(live.Z, descriptor.Y, 3);
+                        Assert.Equal(live.Y, descriptor.Z, 3);
+
+                        var verdict = QuestInteractionAuthority.Evaluate(
+                            registry, 0, merchantId,
+                            QuestInteractionAuthority.ToFlax(live.X, live.Y, live.Z));
+                        Assert.True(verdict.Ok, verdict.Reason);
+                        if (live.X != spawnX || live.Y != spawnY || live.Z != spawnZ)
+                            sawMovingReport = true;
+                    }
+                }
+
+                foreach (var descriptor in result.EntityDescriptors)
+                {
+                    if (merchantId != 0
+                        || descriptor.ScriptedKind != (byte)ScriptedKind.Npc
+                        || descriptor.TemplateId != 3) continue;
+                    merchantId = descriptor.EntityId;
+                    Assert.True(world.TryGetMonster(merchantId, out var spawnedMerchant));
+                    spawnX = spawnedMerchant.Ai.X;
+                    spawnY = spawnedMerchant.Ai.Y;
+                    spawnZ = spawnedMerchant.Ai.Z;
+                }
+            }
+
+            Assert.NotEqual(0UL, merchantId);
+            Assert.True(sawLiveMovement, "随包商贩配置了路线，DS 权威位置应发生移动");
+            Assert.True(sawMovingReport, "DS 必须上送巡游商人移动后的交互坐标");
+        }
+        finally
+        {
+            NpcContent.ResetToHardcoded();
+        }
+    }
+
     /// <summary>
     /// 随包货架的"商品清单"本身：三家商人各 4 格，买价/收购价/库存都与入库数据一致。
     /// 只断言总条数不够——价格或槽位漂了，玩家看到的仍是另一家店。

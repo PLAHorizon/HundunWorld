@@ -13,7 +13,7 @@ namespace HundunWorld.Game.UI.Authentication
     /// 登录面板组件 — 浅色「水墨青绿」全屏三栏布局。
     /// 100% 还原设计稿 hundun-login/pages/login.html：
     ///   1. 全屏水墨背景 + 遮罩；2. 左侧品牌意境区（印章/游戏名/水墨笔触/诗句/灵光粒子）；
-    ///   3. 右侧毛玻璃登录卡（欢迎语/底线输入/密码显隐/记住密码+自动登录/进入江湖/注册-找回密码/状态）；
+    ///   3. 右侧毛玻璃登录卡（欢迎语/描边输入/密码显隐/记住密码+自动登录/进入江湖/注册-找回密码/状态）；
     ///   4. 底部辅助栏（服务器状态点+文案/版本号/版权）。
     /// 仅重构表现层；公共成员、事件、输入验证、网络连接回调、自动登录、注册切换等业务逻辑保持不变。
     /// </summary>
@@ -52,9 +52,9 @@ namespace HundunWorld.Game.UI.Authentication
         private Label _welcomeSub;
         private Label _accountLabel;
         private Label _passwordLabel;
-        private LoginUnderline _accountUnderline;
-        private LoginUnderline _passwordUnderline;
-        private Button _eyeButton;
+        private LoginInputField _accountField;
+        private LoginInputField _passwordField;
+        private LoginPasswordToggleButton _eyeButton;
         private CheckBox _autoLoginCheckBox;
         private Label _rememberLabel;
         private Label _autoLoginLabel;
@@ -68,7 +68,7 @@ namespace HundunWorld.Game.UI.Authentication
 
         private const string BgTexturePath = "Content/Textures/login-bg.flax";
         private float _cardWidth = LoginInkTokens.CardMaxWidth;
-        private const float CardHeight = 470f;
+        private const float CardHeight = 500f;
         // 内容层设计基准分辨率（UI 以此坐标系布局，运行时等比缩放以“随窗口缩小”）
         private const float DesignW = 1920f;
         private const float DesignH = 1080f;
@@ -177,38 +177,45 @@ namespace HundunWorld.Game.UI.Authentication
             _welcomeSub = MakeLabel("请登录您的账号", LoginInkTokens.FontBodySm, LoginInkTokens.Ink500, TextAlignment.Near);
             _welcomeSub.Parent = _card;
 
-            _accountLabel = MakeLabel("账号", LoginInkTokens.FontBodySm, LoginInkTokens.Ink500, TextAlignment.Near);
+            _accountLabel = MakeLabel("账号", LoginInkTokens.FontBodySm, LoginInkTokens.Ink700, TextAlignment.Near);
             _accountLabel.Parent = _card;
 
+            _accountField = new LoginInputField(LoginFieldIcon.Account) { Parent = _card };
             UsernameInput = ValidatedTextBox.CreateUsernameInput();
             UsernameInput.WatermarkText = "请输入账号";
             UsernameInput.InputBackgroundColor = Color.Transparent;
-            UsernameInput.TextColor = LoginInkTokens.Ink800;
-            UsernameInput.Parent = _card;
-            _accountUnderline = new LoginUnderline { Parent = _card };
-            _accountUnderline.Watch(UsernameInput);
+            UsernameInput.InputBackgroundSelectedColor = Color.Transparent;
+            UsernameInput.InputHasBorder = false;
+            UsernameInput.TextColor = LoginInkTokens.Ink900;
+            UsernameInput.WatermarkTextColor = LoginInkTokens.Ink500;
+            UsernameInput.SelectionColor = LoginInkTokens.FieldSelection;
+            UsernameInput.CaretColor = LoginInkTokens.Primary700;
+            UsernameInput.Font = UIHelper.SetFont(size: LoginInkTokens.FontBodyLg);
+            UsernameInput.PaddingLeft = 44f;
+            UsernameInput.PaddingRight = 14f;
+            UsernameInput.Parent = _accountField;
+            _accountField.Watch(UsernameInput);
 
-            _passwordLabel = MakeLabel("密码", LoginInkTokens.FontBodySm, LoginInkTokens.Ink500, TextAlignment.Near);
+            _passwordLabel = MakeLabel("密码", LoginInkTokens.FontBodySm, LoginInkTokens.Ink700, TextAlignment.Near);
             _passwordLabel.Parent = _card;
 
+            _passwordField = new LoginInputField(LoginFieldIcon.Password) { Parent = _card };
             PasswordInput = ValidatedTextBox.CreatePasswordInput();
             PasswordInput.WatermarkText = "请输入密码";
             PasswordInput.InputBackgroundColor = Color.Transparent;
-            PasswordInput.TextColor = LoginInkTokens.Ink800;
-            PasswordInput.Parent = _card;
-            _passwordUnderline = new LoginUnderline { Parent = _card };
-            _passwordUnderline.Watch(PasswordInput);
+            PasswordInput.InputBackgroundSelectedColor = Color.Transparent;
+            PasswordInput.InputHasBorder = false;
+            PasswordInput.TextColor = LoginInkTokens.Ink900;
+            PasswordInput.WatermarkTextColor = LoginInkTokens.Ink500;
+            PasswordInput.SelectionColor = LoginInkTokens.FieldSelection;
+            PasswordInput.CaretColor = LoginInkTokens.Primary700;
+            PasswordInput.Font = UIHelper.SetFont(size: LoginInkTokens.FontBodyLg);
+            PasswordInput.PaddingLeft = 44f;
+            PasswordInput.PaddingRight = 50f;
+            PasswordInput.Parent = _passwordField;
+            _passwordField.Watch(PasswordInput);
 
-            // 密码显隐切换按钮（轻量近似眼睛图标，用中文「显/隐」）
-            _eyeButton = new Button
-            {
-                Text = "显",
-                BackgroundColor = Color.Transparent,
-                BorderColor = Color.Transparent,
-                TextColor = LoginInkTokens.Ink400,
-                Font = UIHelper.SetFont(size: LoginInkTokens.FontBodySm),
-                Parent = _card
-            };
+            _eyeButton = new LoginPasswordToggleButton { Parent = _passwordField };
             _eyeButton.ButtonClicked += OnTogglePasswordClicked;
 
             RememberPasswordCheckBox = new CheckBox
@@ -217,7 +224,7 @@ namespace HundunWorld.Game.UI.Authentication
                 ImageColor = LoginInkTokens.Primary500,
                 Parent = _card
             };
-            _rememberLabel = MakeLabel("记住密码", LoginInkTokens.FontBody, LoginInkTokens.Ink600, TextAlignment.Near);
+            _rememberLabel = MakeLabel("记住密码", LoginInkTokens.FontBody, LoginInkTokens.Ink700, TextAlignment.Near);
             _rememberLabel.Parent = _card;
             // 自动登录没有任何实现（PassportInfo 里也没有对应字段）：勾选状态无处可存，
             // 保持可见但不可点，并在文案里说明未开放，避免让人以为勾了就会自动登录。
@@ -228,7 +235,7 @@ namespace HundunWorld.Game.UI.Authentication
                 ImageColor = LoginInkTokens.Ink400,
                 Parent = _card
             };
-            _autoLoginLabel = MakeLabel("自动登录·未开放", LoginInkTokens.FontBody, LoginInkTokens.Ink400, TextAlignment.Near);
+            _autoLoginLabel = MakeLabel("自动登录·未开放", LoginInkTokens.FontBody, LoginInkTokens.Ink500, TextAlignment.Near);
             _autoLoginLabel.Parent = _card;
 
             // 主 CTA「进 入 江 湖」（悬停微缩放）
@@ -240,7 +247,7 @@ namespace HundunWorld.Game.UI.Authentication
                 BackgroundColorSelected = LoginInkTokens.Primary700,
                 BorderColor = Color.Transparent,
                 TextColor = LoginInkTokens.Paper,
-                Font = UIHelper.SetFont(size: LoginInkTokens.FontBody),
+                Font = UIHelper.SetFont(size: LoginInkTokens.FontButton),
                 Parent = _card
             };
             LoginButton.ButtonClicked += OnLoginButtonClicked;
@@ -251,7 +258,7 @@ namespace HundunWorld.Game.UI.Authentication
                 Text = "注册账号",
                 BackgroundColor = Color.Transparent,
                 BorderColor = Color.Transparent,
-                TextColor = LoginInkTokens.Primary600,
+                TextColor = LoginInkTokens.Primary700,
                 Font = UIHelper.SetFont(size: LoginInkTokens.FontBodySm),
                 Parent = _card
             };
@@ -262,7 +269,7 @@ namespace HundunWorld.Game.UI.Authentication
                 Text = "找回密码",
                 BackgroundColor = Color.Transparent,
                 BorderColor = Color.Transparent,
-                TextColor = LoginInkTokens.Primary600,
+                TextColor = LoginInkTokens.Primary700,
                 Font = UIHelper.SetFont(size: LoginInkTokens.FontBodySm),
                 Parent = _card
             };
@@ -276,11 +283,11 @@ namespace HundunWorld.Game.UI.Authentication
             _footer.Parent = _content;
             _statusDot = new LoginPulseDot { DotColor = LoginInkTokens.StateSuccess, Parent = _footer };
             // 服务器行只反映真实连接状态（旧文案写死"烽火连城 · 流畅"，与实际连接无关）
-            _serverLabel = MakeLabel("服务器：未连接", LoginInkTokens.FontBodySm, LoginInkTokens.Ink500, TextAlignment.Near);
+            _serverLabel = MakeLabel("服务器：未连接", LoginInkTokens.FontBodySm, LoginInkTokens.Ink700, TextAlignment.Near);
             _serverLabel.Parent = _footer;
-            _versionLabel = MakeLabel("v1.2.0", LoginInkTokens.FontBodySm, LoginInkTokens.Ink400, TextAlignment.Center);
+            _versionLabel = MakeLabel("v1.2.0", LoginInkTokens.FontBodySm, LoginInkTokens.Ink600, TextAlignment.Center);
             _versionLabel.Parent = _footer;
-            _copyrightLabel = MakeLabel("© 混沌世界", LoginInkTokens.FontBodySm, LoginInkTokens.Ink400, TextAlignment.Far);
+            _copyrightLabel = MakeLabel("© 混沌世界", LoginInkTokens.FontBodySm, LoginInkTokens.Ink600, TextAlignment.Far);
             _copyrightLabel.Parent = _footer;
         }
 
@@ -364,47 +371,45 @@ namespace HundunWorld.Game.UI.Authentication
         private void LayoutCard(float padX, float iw)
         {
             float y = LoginInkTokens.CardPadY;
-            const float inputH = 30f;
 
-            _welcomeTitle.Location = new Float2(padX, y); _welcomeTitle.Size = new Float2(iw, 34);
-            y += 34 + 8;
-            _welcomeSub.Location = new Float2(padX, y); _welcomeSub.Size = new Float2(iw, 18);
-            y += 18 + 32;
+            _welcomeTitle.Location = new Float2(padX, y); _welcomeTitle.Size = new Float2(iw, 36);
+            y += 36 + 8;
+            _welcomeSub.Location = new Float2(padX, y); _welcomeSub.Size = new Float2(iw, 20);
+            y += 20 + 26;
 
-            // 账号
-            _accountLabel.Location = new Float2(padX, y); _accountLabel.Size = new Float2(iw, 16);
-            y += 16 + 8;
-            UsernameInput.Location = new Float2(padX, y); UsernameInput.Size = new Float2(iw, inputH);
-            _accountUnderline.Location = new Float2(padX, y + inputH); _accountUnderline.Size = new Float2(iw, 1);
-            y += inputH + 1 + LoginInkTokens.InputGap;
+            _accountLabel.Location = new Float2(padX, y); _accountLabel.Size = new Float2(iw, 18);
+            y += 18 + 8;
+            _accountField.Location = new Float2(padX, y);
+            _accountField.Size = new Float2(iw, LoginInkTokens.InputHeight);
+            UsernameInput.Location = Float2.Zero;
+            UsernameInput.Size = _accountField.Size;
+            y += LoginInkTokens.InputHeight + LoginInkTokens.InputGap;
 
-            // 密码
-            _passwordLabel.Location = new Float2(padX, y); _passwordLabel.Size = new Float2(iw, 16);
-            y += 16 + 8;
-            PasswordInput.Location = new Float2(padX, y); PasswordInput.Size = new Float2(iw, inputH);
-            _passwordUnderline.Location = new Float2(padX, y + inputH); _passwordUnderline.Size = new Float2(iw, 1);
-            _eyeButton.Location = new Float2(padX + iw - 30, y + 2); _eyeButton.Size = new Float2(30, inputH - 4);
-            y += inputH + 1 + 20;
+            _passwordLabel.Location = new Float2(padX, y); _passwordLabel.Size = new Float2(iw, 18);
+            y += 18 + 8;
+            _passwordField.Location = new Float2(padX, y);
+            _passwordField.Size = new Float2(iw, LoginInkTokens.InputHeight);
+            PasswordInput.Location = Float2.Zero;
+            PasswordInput.Size = _passwordField.Size;
+            _eyeButton.Location = new Float2(iw - 46f, 5f);
+            _eyeButton.Size = new Float2(38f, LoginInkTokens.InputHeight - 10f);
+            y += LoginInkTokens.InputHeight + LoginInkTokens.InputGap;
 
-            // 记住密码 + 自动登录（复选框为纯方框，配独立标签）
-            float boxSize = 20f;
+            float boxSize = LoginInkTokens.CheckboxSize;
             RememberPasswordCheckBox.Location = new Float2(padX, y); RememberPasswordCheckBox.Size = new Float2(boxSize, boxSize);
-            _rememberLabel.Location = new Float2(padX + boxSize + 6, y); _rememberLabel.Size = new Float2(iw * 0.5f - boxSize - 6, boxSize);
+            _rememberLabel.Location = new Float2(padX + boxSize + 8f, y - 1f); _rememberLabel.Size = new Float2(iw * 0.5f - boxSize - 8f, boxSize + 2f);
             _autoLoginCheckBox.Location = new Float2(padX + iw * 0.5f, y); _autoLoginCheckBox.Size = new Float2(boxSize, boxSize);
-            _autoLoginLabel.Location = new Float2(padX + iw * 0.5f + boxSize + 6, y); _autoLoginLabel.Size = new Float2(iw * 0.5f - boxSize - 6, boxSize);
-            y += 20 + LoginInkTokens.ButtonMarginTop;
+            _autoLoginLabel.Location = new Float2(padX + iw * 0.5f + boxSize + 8f, y - 1f); _autoLoginLabel.Size = new Float2(iw * 0.5f - boxSize - 8f, boxSize + 2f);
+            y += boxSize + LoginInkTokens.ButtonMarginTop;
 
-            // 登录主按钮
             LoginButton.Location = new Float2(padX, y); LoginButton.Size = new Float2(iw, LoginInkTokens.ButtonHeight);
-            y += LoginInkTokens.ButtonHeight + 20;
+            y += LoginInkTokens.ButtonHeight + 16f;
 
-            // 注册 / 找回密码
-            SwitchToRegisterButton.Location = new Float2(padX, y); SwitchToRegisterButton.Size = new Float2(iw * 0.5f, 20);
-            _forgotButton.Location = new Float2(padX + iw * 0.5f, y); _forgotButton.Size = new Float2(iw * 0.5f, 20);
-            y += 20 + 4;
+            SwitchToRegisterButton.Location = new Float2(padX, y); SwitchToRegisterButton.Size = new Float2(iw * 0.5f, 22f);
+            _forgotButton.Location = new Float2(padX + iw * 0.5f, y); _forgotButton.Size = new Float2(iw * 0.5f, 22f);
+            y += 22f + 6f;
 
-            // 状态标签
-            StatusLabel.Location = new Float2(padX, y); StatusLabel.Size = new Float2(iw, 18);
+            StatusLabel.Location = new Float2(padX, y); StatusLabel.Size = new Float2(iw, 20f);
         }
 
         /// <summary>
@@ -511,7 +516,7 @@ namespace HundunWorld.Game.UI.Authentication
             if (PasswordInput != null)
                 PasswordInput.IsPassword = !_passwordRevealed;
             if (_eyeButton != null)
-                _eyeButton.Text = _passwordRevealed ? "隐" : "显";
+                _eyeButton.IsRevealed = _passwordRevealed;
         }
 
         private void OnLoginButtonClicked(Button sender)
@@ -549,6 +554,15 @@ namespace HundunWorld.Game.UI.Authentication
         /// <summary>设置状态消息。</summary>
         public void SetStatus(string message, Color color)
         {
+            if (color == UIStyleTokens.StatusAlert || color == UIStyleTokens.StatusWarning)
+                color = LoginInkTokens.StateWarning;
+            else if (color == UIStyleTokens.StatusSuccess)
+                color = LoginInkTokens.StateSuccess;
+            else if (color == UIStyleTokens.StatusError)
+                color = LoginInkTokens.StateError;
+            else if (color == UIStyleTokens.StatusInfo)
+                color = LoginInkTokens.StateInfo;
+
             FlaxEngine.Debug.Log($"[LoginPanel] 设置状态: {message}, 颜色: {color}");
             StatusLabel.Text = message;
             StatusLabel.TextColor = color;
@@ -561,6 +575,10 @@ namespace HundunWorld.Game.UI.Authentication
         {
             UsernameInput.Text = string.Empty;
             PasswordInput.Text = string.Empty;
+            PasswordInput.IsPassword = true;
+            _passwordRevealed = false;
+            if (_eyeButton != null)
+                _eyeButton.IsRevealed = false;
             RememberPasswordCheckBox.Checked = false;
             SetStatus("请输入账户信息", UIStyleTokens.StatusAlert);
         }

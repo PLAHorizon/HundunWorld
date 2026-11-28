@@ -20,9 +20,8 @@ namespace Horizon.Game.Core.Sim.Server;
 /// 因此不会残留"上个 DS 的鬼对象"。
 /// </para>
 /// <para>
-/// <b>位置新鲜度</b>：条目记录的是**生成时刻**的位置。NPC（脚本 <c>Npc</c>）被强制
-/// <c>MoveSpeed=0</c> 站定不动，这个近似是准的；会游荡的怪物只适合做粗粒度邻近判断，
-/// 需要精确距离的判定应回到 DS 内做。
+/// <b>位置新鲜度</b>：生成与离场上报身份；移动中的友好 NPC 每 30 tick 刷新坐标。
+/// 会游荡的怪物仍只适合粗粒度邻近判断，精确距离判定应回到 DS 内做。
 /// </para>
 /// </summary>
 public sealed class DsEntityRegistry

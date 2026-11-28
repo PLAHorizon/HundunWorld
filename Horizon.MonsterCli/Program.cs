@@ -63,12 +63,14 @@ public static class Program
             return verb switch
             {
                 "help" or "--help" or "-h" => Run(verb, true,
-                    "怪物模板 CLI：catalog | list | get <id> | validate - | save - | publish <id> | retire <id> | delete <id> | "
+                    "怪物模板 CLI：catalog | assets | list | get <id> | validate - | save - | publish <id> | retire <id> | delete <id> | "
                     + "draft save|list|get|delete | preview-xp --mob L --player L [--rank R] [--sweep] | preview-drop --mob <id> | "
                     + "export-content --out <path> | export-visuals --out <path> | audit | "
                     + "export-texts [--out <path>] [--texts <源文件>] | set-text --monster=N --say=N --text=<文案> [--emote=N] [--group=N] | get-texts [--monster=N] | "
-                    + "bake-nav --out <path> --width N --height M --cell 米 --origin X Y --mask - | spawn list [--mob <id>]", null),
+                    + "bake-nav --out <path> --width N --height M --cell 米 --origin X Y --mask - | spawn list [--mob <id>] | "
+                    + "runtime-status", null),
                 "catalog" => RunCatalog(),
+                "assets" => RunAssets(),
                 "audit" => RunAudit(),
                 "list" => RunList(),
                 "get" => RunGet(rest),
@@ -87,6 +89,7 @@ public static class Program
                 "get-texts" => RunGetTexts(rest),
                 "bake-nav" => RunBakeNav(rest),
                 "spawn" => RunSpawn(rest),
+                "runtime-status" => RunRuntimeStatus(),
                 _ => Run(verb, false, "未知动词：" + verb + "（跑 help 看用法）", null),
             };
         }
@@ -102,6 +105,29 @@ public static class Program
     }
 
     // ---------- 动词 ----------
+
+    /// <summary>
+    /// 资源字段候选：库里已经填过的模型键 / 预制体 GUID / prefab 路径。
+    /// <para>编辑器的这几格改成「下拉选择」，选项来自这里；库为空时如实报错，编辑器退回手填。</para>
+    /// </summary>
+    private static int RunAssets()
+    {
+        if (!TryOpenStore(out var store, out var error)) return Run("assets", false, error, null);
+
+        using (store)
+        {
+            try
+            {
+                var data = store!.AssetCatalog();
+                var total = data.Values.Sum(values => values.Length);
+                return Run("assets", true, $"资源候选 {total} 条（库中已用过的值）", data);
+            }
+            catch (Exception ex)
+            {
+                return Run("assets", false, "读资源候选失败：" + ex.GetBaseException().Message, null);
+            }
+        }
+    }
 
     private static int RunCatalog()
     {
@@ -210,8 +236,16 @@ public static class Program
                 new Dictionary<string, object?> { ["errors"] = validation.Errors }, validation.Warnings);
 
         var result = store.SetPublishState(id, state);
+        var warnings = new List<string>(validation.Warnings);
+        var push = PushRuntime(store, "publish");
+        warnings.AddRange(push.Warnings);
         return Run("publish", result.Ok, result.Message,
-            new Dictionary<string, object?> { ["contentVersion"] = result.ContentVersion }, validation.Warnings);
+            new Dictionary<string, object?>
+            {
+                ["contentVersion"] = result.ContentVersion,
+                ["runtimeRevision"] = push.Revision,
+                ["runtimeDetail"] = push.Detail,
+            }, warnings);
     }
 
     private static int RunRetire(string[] rest)
@@ -219,7 +253,11 @@ public static class Program
         if (!TryParseInt(rest, out var id)) return Run("retire", false, "用法：retire <monsterId>", null);
         if (!TryOpenStore(out var store, out var error)) return Run("retire", false, error, null);
         var result = store!.Retire(id);
-        return Run("retire", result.Ok, result.Message);
+        // 下线也要推：移除一只怪是内容变化里最容易被忘的一种（库里没了、世界里还在）。
+        var push = PushRuntime(store, "retire");
+        return Run("retire", result.Ok, result.Message,
+            new Dictionary<string, object?> { ["runtimeRevision"] = push.Revision, ["runtimeDetail"] = push.Detail },
+            push.Warnings);
     }
 
     private static int RunDelete(string[] rest)
@@ -546,6 +584,22 @@ public static class Program
             assemblyOnly++;
         }
 
+        // 导出即发布：编辑器「导出内容包」也是把内容带到运行中的一条路，
+        // 只落到文件而不同步总线，热更状态就会取决于策划点的是哪个按钮。
+        var busReceipt = ContentBus.Publish(
+            Horizon.Game.Sim.Content.ContentDomains.Monster,
+            snapshot.ToJson(),
+            "Horizon.MonsterCli",
+            "export-content",
+            new Dictionary<string, int>
+            {
+                ["templates"] = snapshot.Templates.Count,
+                ["spawnPoints"] = snapshot.SpawnPoints.Count,
+                ["routes"] = snapshot.Routes.Count,
+                ["texts"] = snapshot.Texts.Count,
+            });
+        if (!busReceipt.Ok) problems.Add(busReceipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Monster));
+
         return Run("export-content", true,
             string.Format("已导出 rev={0}：模板 {1}、刷怪点 {2}、路线 {3}、掉落绑定 {4}、技能挂载 {5} 行（其中 {6} 只怪的技能位是开的）、文本 {7} 条{8}",
                 snapshot.ContentRevision, snapshot.Templates.Count, snapshot.SpawnPoints.Count,
@@ -568,6 +622,73 @@ public static class Program
                 ["assemblyProblems"] = assemblyProblems.Count,
                 ["problems"] = problems,
             });
+    }
+
+    // ---------------- 实时通道（编辑器发布 → 运行中 DS ≤2 秒装载） ----------------
+
+    /// <summary>当前发布版本与每个运行中实例的装载回执（编辑器「发布」后用它回答"生效了没有"）。</summary>
+    private static int RunRuntimeStatus()
+    {
+        var line = ContentBus.DescribeRuntime(Horizon.Game.Sim.Content.ContentDomains.Monster);
+        return Run("runtime-status", true, line, new Dictionary<string, object?>
+        {
+            ["domain"] = Horizon.Game.Sim.Content.ContentDomains.Monster,
+            ["publishedRevision"] = ContentBus.ReadRevision(Horizon.Game.Sim.Content.ContentDomains.Monster),
+            ["summary"] = line,
+        });
+    }
+
+    /// <summary>
+    /// 把**当前库里已发布**的内容整包推到实时通道。
+    /// <para>
+    /// 推的是"已发布的全量"，不是"刚改的那一只"：DS 侧装载是整包替换，
+    /// 只推增量会让世界里的内容取决于历史上谁先谁后，而不是库里的现状。
+    /// </para>
+    /// <para>失败只产出一条警告：写库已经成功，实时通道不可用不该让发布看起来失败。</para>
+    /// </summary>
+    private static (int Revision, string Detail, List<string> Warnings) PushRuntime(MonsterStore store, string verb)
+    {
+        var warnings = new List<string>();
+        try
+        {
+            var snapshot = store.BuildContentSnapshot();
+
+            // 文本与 export-content 读同一个源（服务端认号、客户端查文案，两边必须同源）。
+            var textSource = MonsterTextsExport.LoadSource(MonsterTextsExport.ResolveSourcePath(null));
+            foreach (var t in textSource.Rows)
+            {
+                snapshot.Texts.Add(new Horizon.Game.Core.Sim.Server.MonsterTextSnapshotDto
+                {
+                    MonsterTemplateId = t.MonsterId,
+                    SayId = t.SayId,
+                    Group = t.Group,
+                    Seq = t.Seq,
+                    Text = t.Text,
+                    Emote = t.Emote,
+                });
+            }
+
+            var receipt = ContentBus.Publish(
+                Horizon.Game.Sim.Content.ContentDomains.Monster,
+                snapshot.ToJson(),
+                "Horizon.MonsterCli",
+                verb,
+                new Dictionary<string, int>
+                {
+                    ["templates"] = snapshot.Templates.Count,
+                    ["spawnPoints"] = snapshot.SpawnPoints.Count,
+                    ["routes"] = snapshot.Routes.Count,
+                    ["texts"] = snapshot.Texts.Count,
+                });
+
+            if (!receipt.Ok) warnings.Add(receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Monster));
+            return (receipt.Revision, receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Monster), warnings);
+        }
+        catch (Exception ex)
+        {
+            warnings.Add("实时通道发布异常：" + ex.GetBaseException().Message);
+            return (0, "实时通道发布异常", warnings);
+        }
     }
 
     /// <summary>

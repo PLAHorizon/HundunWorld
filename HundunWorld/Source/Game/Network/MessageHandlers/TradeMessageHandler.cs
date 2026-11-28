@@ -19,7 +19,8 @@ namespace ManagedHundunWorld.Network.Handlers
             MessageType.TradeRequest,
             MessageType.TradeResponse,
             MessageType.TradeUpdateNotify,
-            MessageType.MarketSearchResponse
+            MessageType.MarketSearchResponse,
+            MessageType.TradeHouse
         };
 
         public override ServiceType ServiceType => ServiceType.Trade;
@@ -43,6 +44,9 @@ namespace ManagedHundunWorld.Network.Handlers
         /// 市场搜索结果事件
         /// </summary>
         public event Action<MarketSearchResponseMessage> MarketSearchResultReceived;
+
+        /// <summary>交易行统一回执（搜索/上架/购买/撤单/我的挂单/行情）。</summary>
+        public event Action<MarketOperationResponse> MarketOperationResponded;
 
         public TradeMessageHandler() : base(MessageType.TradeRequest)
         {
@@ -72,6 +76,10 @@ namespace ManagedHundunWorld.Network.Handlers
 
                 case MarketSearchResponseMessage marketSearch:
                     HandleMarketSearchResult(marketSearch);
+                    break;
+
+                case MarketOperationResponse marketOperation:
+                    MarketOperationResponded?.Invoke(marketOperation);
                     break;
 
                 default:

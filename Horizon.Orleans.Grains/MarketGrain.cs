@@ -43,11 +43,19 @@ namespace Horizon.Orleans.Grains
 
             if (_marketState.State.Listings == null)
                 _marketState.State.Listings = new Dictionary<long, MarketListing>();
+            if (_marketState.State.PriceHistory == null)
+                _marketState.State.PriceHistory = new List<MarketPricePoint>();
 
             await base.OnActivateAsync(cancellationToken);
         }
 
-        public async Task<MarketListing> ListItemAsync(Guid sellerId, long itemId, int quantity, long price, int currencyType)
+        /// <summary>旧调用方保留：没有目录元数据时按"未标注"上架。</summary>
+        public Task<MarketListing> ListItemAsync(Guid sellerId, long itemId, int quantity, long price, int currencyType)
+            => ListNamedItemAsync(sellerId, "", itemId, "", "", 0, 0, quantity, price, currencyType);
+
+        public async Task<MarketListing> ListNamedItemAsync(Guid sellerId, string sellerName, long itemId,
+            string itemName, string description, int category, int quality,
+            int quantity, long price, int currencyType)
         {
             try
             {
@@ -76,15 +84,17 @@ namespace Horizon.Orleans.Grains
                 {
                     ListingId = listingId,
                     SellerId = sellerId,
-                    SellerName = "",
+                    SellerName = sellerName ?? "",
                     ItemId = itemId,
-                    ItemName = "",
+                    ItemName = string.IsNullOrWhiteSpace(itemName) ? "未命名物品" : itemName,
                     Quantity = quantity,
                     Price = price,
                     CurrencyType = currencyType,
                     ListTime = DateTime.Now,
                     Status = (int)MarketListingStatus.Active,
-                    Category = 0
+                    Category = category,
+                    Quality = quality,
+                    Description = description ?? "",
                 };
 
                 state.Listings[listingId] = listing;
@@ -200,6 +210,17 @@ namespace Horizon.Orleans.Grains
                 listing.Status = (int)MarketListingStatus.Sold;
                 state.TotalTransactions++;
                 state.TotalVolume += totalAmount;
+                state.PriceHistory ??= new List<MarketPricePoint>();
+                state.PriceHistory.Add(new MarketPricePoint
+                {
+                    ItemId = listing.ItemId,
+                    Price = listing.Price,
+                    Quantity = listing.Quantity,
+                    TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                });
+                // 采样只用于画七日曲线，不能让长期运行的服务器无限膨胀。
+                if (state.PriceHistory.Count > 512)
+                    state.PriceHistory.RemoveRange(0, state.PriceHistory.Count - 512);
 
                 await _marketState.WriteStateAsync();
 
@@ -265,6 +286,44 @@ namespace Horizon.Orleans.Grains
                 _logger.LogError(ex, "搜索商品失败: Keyword={Keyword}", keyword);
                 throw;
             }
+        }
+
+        public Task<MarketListing?> GetListingAsync(long listingId)
+        {
+            var state = _marketState.State;
+            state.Listings.TryGetValue(listingId, out var listing);
+            return Task.FromResult(listing);
+        }
+
+        public async Task<bool> RestoreListingAsync(long listingId)
+        {
+            try
+            {
+                var state = _marketState.State;
+                if (!state.Listings.TryGetValue(listingId, out var listing)) return false;
+                if (listing.Status != (int)MarketListingStatus.Sold &&
+                    listing.Status != (int)MarketListingStatus.Delisted &&
+                    listing.Status != (int)MarketListingStatus.Expired)
+                    return false;
+
+                listing.Status = (int)MarketListingStatus.Active;
+                await _marketState.WriteStateAsync();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "恢复挂单失败: ListingId={ListingId}", listingId);
+                throw;
+            }
+        }
+
+        public Task<List<MarketPricePoint>> GetPriceHistoryAsync(int itemId)
+        {
+            var history = _marketState.State.PriceHistory ?? new List<MarketPricePoint>();
+            var query = itemId == 0
+                ? history.AsEnumerable()
+                : history.Where(point => point.ItemId == itemId);
+            return Task.FromResult(query.OrderBy(point => point.TimestampMs).ToList());
         }
 
         public Task<List<MarketListing>> GetPlayerListingsAsync(Guid playerId)

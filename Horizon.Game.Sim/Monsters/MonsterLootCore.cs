@@ -262,11 +262,21 @@ public static class MonsterLootCore
     /// <param name="killerCharacterId">击杀者角色（掷骰输入；0 = 没有归属，整轮不发）。</param>
     /// <param name="monsterTemplateId">怪物模板（掷骰输入，保证不同怪不同结果）。</param>
     /// <param name="serverTick">服务器 tick（同 tick 重放一致）。</param>
+    /// <param name="luckBps">
+    /// 击杀者幸运折算的<b>基点加成</b>（1 点幸运 = 1 bps = 0.01%，加法叠加到每件的机会值上）。
+    /// 0 = 不参与（旧调用方与"没有玩家属性下行"的 DS 路径都走这个）。
+    /// <para>
+    /// 为什么是加法不是乘法：乘性 <c>chance × (1 + luck)</c> 会随原始爆率放大
+    /// （1% 的表加 5%、50% 的表加 250%），常见物品会被刷爆；加法对所有品质一视同仁，
+    /// 正好对应"提高高品质物品爆率"的诉求。口径见 <c>AttributeDerivation.LuckDropBonus</c>。
+    /// </para>
+    /// </param>
     public static MonsterLootRollResult Roll(
         IReadOnlyList<MonsterLootBindingSnapshot>? bindings,
         ulong killerCharacterId,
         int monsterTemplateId,
-        long serverTick)
+        long serverTick,
+        int luckBps = 0)
     {
         var result = new MonsterLootRollResult();
         if (bindings == null || bindings.Count == 0) return result;
@@ -298,7 +308,7 @@ public static class MonsterLootCore
                 if (GroupIdOf(entry) != 0) continue;
                 result.EntriesRolled++;
                 var roll = Roll01(killerCharacterId, monsterTemplateId, serverTick, b, e + 1, LootSaltBase);
-                var chance = ClampBps(entry.ChanceBps);
+                var chance = EffectiveChanceBps(entry.ChanceBps, luckBps);
                 if (chance < BasisPointsMax && roll * BasisPointsMax >= chance)
                 {
                     result.EntriesMissedChance++;
@@ -320,7 +330,7 @@ public static class MonsterLootCore
                 for (var g = 0; g < groupIds.Count; g++)
                 {
                     RollGroup(result, binding, entries, grantedOnce, b, groupIds[g], rounds,
-                              killerCharacterId, monsterTemplateId, serverTick);
+                              killerCharacterId, monsterTemplateId, serverTick, luckBps);
                 }
             }
 
@@ -527,10 +537,21 @@ public static class MonsterLootCore
     /// </summary>
     private static void RollGroup(
         MonsterLootRollResult result, in MonsterLootBindingSnapshot binding, MonsterDropSnapshot[] entries, bool[] grantedOnce,
-        int bindingIndex, int groupId, int rounds, ulong killerCharacterId, int monsterTemplateId, long serverTick)
+        int bindingIndex, int groupId, int rounds, ulong killerCharacterId, int monsterTemplateId, long serverTick,
+        int luckBps = 0)
     {
         var explicitCount = 0;
         var equalCount = 0;
+        // 幸运把每件的机会值都抬高后，组内总和可能超过 100%。轮盘式掷骰必须保持"总宽 = 100%"，
+        // 否则靠后的成员永远抽不到（剩余额度在前面就被耗尽）。超了等比压缩，相对权重仍然按幸运倾斜。
+        long luckSum = 0;
+        for (var e = 0; e < entries.Length; e++)
+        {
+            if (GroupIdOf(entries[e]) != groupId) continue;
+            luckSum += EffectiveChanceBps(entries[e].ChanceBps, luckBps);
+        }
+        var chanceScale = luckSum > BasisPointsMax ? BasisPointsMax / (double)luckSum : 1.0;
+
         for (var e = 0; e < entries.Length; e++)
         {
             if (GroupIdOf(entries[e]) != groupId) continue;
@@ -555,7 +576,9 @@ public static class MonsterLootCore
             for (var e = 0; e < entries.Length; e++)
             {
                 if (GroupIdOf(entries[e]) != groupId) continue;
-                var chance = ClampBps(entries[e].ChanceBps);
+                var chance = chanceScale >= 1.0
+                    ? EffectiveChanceBps(entries[e].ChanceBps, luckBps)
+                    : (int)Math.Round(EffectiveChanceBps(entries[e].ChanceBps, luckBps) * chanceScale);
                 if (chance <= 0) continue;   // 等概率档要等显式档全落空才轮到
                 reached++;
                 if (chance >= BasisPointsMax)
@@ -695,6 +718,21 @@ public static class MonsterLootCore
     }
 
     private static int ClampBps(int bps) => bps < 0 ? 0 : (bps > BasisPointsMax ? BasisPointsMax : bps);
+
+    /// <summary>
+    /// 条目在"幸运加成"下的有效机会值（基点）。1 点幸运 = 1 bps = 0.01%，<b>加法</b>叠加。
+    /// <para>
+    /// 机会值为 0 的条目是"等概率档"（组内显式档全落空后均分剩余概率）——这些条目
+    /// <b>不</b>吃幸运，否则"等概率"会被抬成"显式档"，组的结构当场变掉。
+    /// </para>
+    /// </summary>
+    private static int EffectiveChanceBps(int rawBps, int luckBps)
+    {
+        if (rawBps <= 0) return 0;
+        if (luckBps <= 0) return ClampBps(rawBps);
+        var sum = (long)rawBps + luckBps;
+        return ClampBps(sum > BasisPointsMax ? BasisPointsMax : (int)sum);
+    }
 
     /// <summary>
     /// 把 (击杀者, 模板, tick, 绑定序号, 条目序号) 混进同一支确定性掷骰。

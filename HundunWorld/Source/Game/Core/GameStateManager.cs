@@ -52,6 +52,9 @@ namespace HundunWorld.Game.Core
         public bool AntiAliasing { get; set; } = true;
         public bool MotionBlur { get; set; } = false;
         public bool Bloom { get; set; } = true;
+        public bool DepthOfField { get; set; } = true;
+        public bool DynamicLighting { get; set; } = false;
+        public bool UiAnimations { get; set; } = true;
 
         // ===== 音频设置 =====
         public float MasterVolume { get; set; } = 1.0f;
@@ -377,7 +380,7 @@ namespace HundunWorld.Game.Core
         public void SetVoiceChatEnabled(bool on) => UpdateSettings(s => s.VoiceChatEnabled = on);
         public void SetQualityPreset(int preset) => UpdateSettings(s => s.QualityPreset = Mathf.Clamp(preset, 0, 3));
         public void SetFullscreen(bool fs) => UpdateSettings(s => s.Fullscreen = fs);
-        public void SetMouseSensitivity(float sens) => UpdateSettings(s => s.MouseSensitivity = Mathf.Clamp(sens, 0.1f, 3f));
+        public void SetMouseSensitivity(float sens) => UpdateSettings(s => s.MouseSensitivity = Mathf.Clamp(sens, 0.1f, 5f));
         public void ToggleAutoPickup() => UpdateSettings(s => s.AutoPickup = !s.AutoPickup);
         public void ToggleDamageNumbers() => UpdateSettings(s => s.ShowDamageNumbers = !s.ShowDamageNumbers);
     }

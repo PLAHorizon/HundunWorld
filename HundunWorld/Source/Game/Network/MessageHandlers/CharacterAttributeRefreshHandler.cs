@@ -89,7 +89,26 @@ namespace HundunWorld.Game.Network.MessageHandlers
 
             component.ApplyAuthoritativeProfile(
                 ToRows(response.ElementAttack), ToRows(response.ElementDefense), ToRows(response.ElementPenetration),
-                response.Attack, response.Defense);
+                response.Attack, response.Defense,
+                response.MaxHealth, response.MaxEnergy, response.CurrentHealth,
+                response.WhiteAttack, response.WhiteDefense, response.WhiteMaxHealth, response.WhiteMaxEnergy,
+                response.CurrentEnergy);
+
+            // 成长轴（等级 / 当前等级内经验 / 升级所需经验）同在这份画像里：
+            // GM 加经验、任务或杀怪升级后服务端只推画像，不落这三格 HUD 会一直停在进场值。
+            bool leveledUp = component.ApplyAuthoritativeGrowth(
+                response.Level, response.Experience, response.ExpToNext);
+            if (leveledUp)
+            {
+                // 升级是必须立刻可见的反馈：右上角 toast（HUD 的等级徽章与修为条则由组件值下一帧刷新）。
+                HundunWorld.Game.UI.UIHelper.ShowSuccess($"修为精进，等级提升至 {response.Level}");
+            }
+
+            // 点池随等级走：等级已落地后再同步权威分配与点池，
+            // 否则加点面板的"可用点数"会停在上一次进场/加点的旧池（升级了看不到新潜力点）。
+            // 必须放在 ApplyAuthoritativeGrowth 之后——ApplyAllocation 会用等级 × 每级点数校验分配是否超池。
+            HundunWorld.Game.Services.AttributeAllocationService.Instance.ApplyAuthoritativeProfile(
+                response.Allocation, response.AllocationPointsTotal, response.AllocationAvailablePoints);
 
             // 宠物栏是同行下行的另一份账：它不是"合算后的攻防"，而是"攻防里宠物占多少"。
             // 逐字段赋值（不是按位置传八个整数），并把 Issues 原样带上——

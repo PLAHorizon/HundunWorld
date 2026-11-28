@@ -78,7 +78,7 @@ public static class Program
             }
             return verb switch
             {
-                "help" or "--help" or "-h" => Run(verb, true, "任务模板 CLI：catalog | list | get <id> | validate <file|-> | draft save|list|get|delete | publish <id> | online <id> | unpublish <id> [--force] | retire <id> | delete <id>（只允许删已作废的；已接该任务的角色不受影响）。草稿住 Redis（72 小时、每次保存续期），只有 publish 会把内容写进 SQL Server 并置为已发布。", null),
+                "help" or "--help" or "-h" => Run(verb, true, "任务模板 CLI：catalog | list | get <id> | validate <file|-> | draft save|list|get|delete | publish <id> | online <id> | unpublish <id> [--force] | retire <id> | delete <id>（只允许删已作废的；已接该任务的角色不受影响）。草稿住 Redis（72 小时、每次保存续期），只有 publish 会把内容写进 SQL Server 并置为已发布；runtime-status 回报运行期装载版本。", null),
                 "catalog" => RunCatalog(rest),
                 "list" => RunList(rest),
                 "get" => RunGet(rest),
@@ -92,6 +92,7 @@ public static class Program
                 "unpublish" => RunSetState(rest, (int)QuestPublishState.Offline),
                 "retire" => RunRetire(rest),
                 "delete" => RunDelete(rest),
+                "runtime-status" => RunRuntimeStatus(),
                 _ => Run(verb, false, "未知动词：" + verb + "（跑 help 看用法）", null),
             };
         }
@@ -375,6 +376,9 @@ public static class Program
 
                 // 内容权威权此刻交给 SQL：草稿退场，避免同一任务短期存在两份可能不一致的内容。
                 drafts.Delete(questId);
+                // 实时通道：任务目录由 QuestManagerGrain 按 TTL 重读，这里登记版本并广播一条
+                // 变更通知，客户端/编辑器据此知道"该刷新了"。
+                var push = PushRuntime(questId, (int)QuestPublishState.Online, content.ContentVersion, "publish");
                 return Run("publish", true, "已落库并发布；Redis 草稿已删除。",
                     new
                     {
@@ -382,6 +386,9 @@ public static class Program
                         contentVersion = content.ContentVersion,
                         publishState = (int)QuestPublishState.Online,
                         catalogHint = "正在跑的 Grain 会在目录缓存 TTL 内自行看见这条（不必重启）。",
+                        runtimeRevision = push.Revision,
+                        runtimeDetail = push.Detail,
+                        warnings = push.Warnings,
                     });
             }
         }
@@ -434,11 +441,14 @@ public static class Program
                 warnings.Add("[F001] force: CLI 只改库；要真的强制放弃玩家身上进行中的实例，须调 IQuestManagerGrain.UnpublishAsync(questId, forceAbandonActive:true)。");
             }
             warnings.Add("[F002] 运行时缓存默认 10 秒后生效；立即生效可调 IQuestManagerGrain.GetCatalogAsync(forceRefresh:true)。");
+            var push = PushRuntime(result.QuestId, publishState, result.ContentVersion, verbName);
+            warnings.AddRange(push.Warnings);
             return Run(verbName, result.Ok, result.Message, new
             {
                 questId = result.QuestId,
                 publishState,
                 contentVersion = result.ContentVersion,
+                runtimeRevision = push.Revision,
                 warnings,
             });
         }
@@ -452,7 +462,16 @@ public static class Program
         {
             var result = store!.Retire(questId);
             if (result.Ok)
-                return Run("retire", true, result.Message, new { questId = result.QuestId, contentVersion = result.ContentVersion });
+            {
+                var push = PushRuntime(result.QuestId, (int)QuestPublishState.Offline, result.ContentVersion, "retire");
+                return Run("retire", true, result.Message, new
+                {
+                    questId = result.QuestId,
+                    contentVersion = result.ContentVersion,
+                    runtimeRevision = push.Revision,
+                    warnings = push.Warnings,
+                });
+            }
 
             // 库里没有这一行时，最可能的情况是"它只是一份从未发布的草稿"——那不需要作废，直接删即可。
             // 光回一句"任务模板不存在"，作者会以为是系统出了问题。
@@ -558,6 +577,59 @@ public static class Program
             store = null;
             error = "打不开数据库：" + ex.GetBaseException().Message;
             return false;
+        }
+    }
+
+    // ---------------- 实时通道（编辑器发布 → 运行时 / 客户端刷新） ----------------
+
+    /// <summary>当前发布版本与运行中实例的回执（编辑器发布后用它回答"生效了没有"）。</summary>
+    private static int RunRuntimeStatus()
+    {
+        var line = ContentBus.DescribeRuntime(Horizon.Game.Sim.Content.ContentDomains.Quest);
+        return Run("runtime-status", true, line, new Dictionary<string, object?>
+        {
+            ["domain"] = Horizon.Game.Sim.Content.ContentDomains.Quest,
+            ["publishedRevision"] = ContentBus.ReadRevision(Horizon.Game.Sim.Content.ContentDomains.Quest),
+            ["summary"] = line,
+        });
+    }
+
+    /// <summary>
+    /// 把一条任务的发布状态变化推到实时通道。
+    /// <para>
+    /// 任务目录的权威仍在 SQL（<c>QuestManagerGrain</c> 按 TTL 重读），所以这里不装模板；
+    /// 推的是一条<b>变更通知</b>：哪个任务、什么状态、哪个内容版本。
+    /// 客户端/编辑器据此知道"该刷新了"，而不必等下一次登录。
+    /// </para>
+    /// </summary>
+    private static (int Revision, string Detail, List<string> Warnings) PushRuntime(
+        int questId, int publishState, int contentVersion, string verb)
+    {
+        var warnings = new List<string>();
+        try
+        {
+            var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["questId"] = questId,
+                ["publishState"] = publishState,
+                ["contentVersion"] = contentVersion,
+                ["changedAt"] = DateTimeOffset.UtcNow.ToString("O"),
+            }, OutputOptions);
+
+            var receipt = ContentBus.Publish(
+                Horizon.Game.Sim.Content.ContentDomains.Quest,
+                payload,
+                "Horizon.QuestCli",
+                verb,
+                new Dictionary<string, int> { ["quests"] = 1 });
+
+            if (!receipt.Ok) warnings.Add(receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Quest));
+            return (receipt.Revision, receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Quest), warnings);
+        }
+        catch (Exception ex)
+        {
+            warnings.Add("实时通道发布异常：" + ex.GetBaseException().Message);
+            return (0, "实时通道发布异常", warnings);
         }
     }
 

@@ -23,7 +23,24 @@ namespace Game.UI.Character
     public class CharacterManager
     {
         private static CharacterManager _instance;
-        public static CharacterManager Instance => _instance ??= new CharacterManager();
+        public static CharacterManager Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    _instance = new CharacterManager();
+                }
+                else
+                {
+                    // 本单例是纯 C# static，跨 Play 存活；而 UIStateManager 是场景脚本，
+                    // 每轮 Play 都是新实例。不重绑就会一直监听上一轮已禁用的那个管理器，
+                    // 角色列表回执只更新新实例 → 选角页永远停在"尚无侠客"。
+                    _instance.EnsureStateManagerBinding();
+                }
+                return _instance;
+            }
+        }
 
         /// <summary>
         /// 重置单例实例，取消所有事件订阅以防止跨Play/Stop周期的事件处理器积累
@@ -62,6 +79,12 @@ namespace Game.UI.Character
         private List<CharacterInfo> _characterList = new List<CharacterInfo>();
         private CharacterInfo _selectedCharacter = null;
 
+        /// <summary>
+        /// 进入游戏时等待"连接可用"的上限（毫秒）。
+        /// 超过这个窗口仍未连上就直接报错，避免点击后长时间无反馈、后续点击又被 _isEnteringGame 吞掉。
+        /// </summary>
+        private const int EnterGameConnectGraceMs = 8000;
+
         // 事件
         public event Action<List<CharacterInfo>> CharacterListUpdated;
         public event Action<CharacterInfo> CharacterSelected;
@@ -78,7 +101,6 @@ namespace Game.UI.Character
         /// </summary>
         private void InitializeManager()
         {
-            _stateManager = HundunWorld.Game.UI.UIStateManager.Instance;
             _eventBus = UIEventBus.Instance;
             _errorHandler = ErrorHandler.Instance;
             // UISwitchController（第三台状态机）不再由本管理器触发：见 CreateCharacterAsync 的收敛说明
@@ -87,20 +109,36 @@ namespace Game.UI.Character
             _eventBus.Subscribe<UserSessionChangedEvent>(OnUserSessionChanged, subscriberName: "CharacterManager");
             _eventBus.Subscribe<SceneTransitionCompletedEvent>(OnSceneTransitionCompleted, subscriberName: "CharacterManager");
 
-            // 订阅状态管理器的角色列表更新事件，确保数据同步
-            if (_stateManager != null)
-            {
-                _stateListHandler = OnStateManagerCharacterListUpdated;
-                _stateManager.CharacterListUpdated += _stateListHandler;
-
-                // 角色列表回执可能比本单例的首次访问更早到：这里先采纳一次快照，
-                // 否则镜像永远是空表——选角页渲染成 0 行、点"进入游戏"也选不中（2026-10-29 PIE 实测 mgr=0 state=3）。
-                var existing = _stateManager.CharacterList;
-                if (existing != null && existing.Count > 0)
-                    _characterList = new List<CharacterInfo>(existing);
-            }
+            EnsureStateManagerBinding();
 
             // 网络管理器会自动注册消息处理器，这里不需要手动处理
+        }
+
+        /// <summary>
+        /// 把角色列表订阅重绑到当前存活的状态管理器。
+        /// 角色列表回执可能比本单例的首次访问更早到：重绑时先采纳一次快照，
+        /// 否则镜像永远是空表——选角页渲染成 0 行、点"进入游戏"也选不中。
+        /// </summary>
+        private void EnsureStateManagerBinding()
+        {
+            var current = HundunWorld.Game.UI.UIStateManager.AliveInstance;
+            if (current == null || ReferenceEquals(current, _stateManager))
+                return;
+
+            if (_stateManager != null && _stateListHandler != null)
+                _stateManager.CharacterListUpdated -= _stateListHandler;
+
+            _stateManager = current;
+            _stateListHandler ??= OnStateManagerCharacterListUpdated;
+            _stateManager.CharacterListUpdated += _stateListHandler;
+
+            var state = _stateManager.GetCurrentState();
+            _characterList = state.Characters ?? new List<CharacterInfo>();
+            _selectedCharacter = state.SelectedCharacter;
+
+            // 重绑前页面可能已错过上一轮广播（例如别的调用方先摸了一次 Instance），补发一次。
+            FlaxEngine.Debug.Log($"[CharacterManager] Rebound to live UIStateManager, roles={_characterList.Count}");
+            CharacterListUpdated?.Invoke(_characterList);
         }
 
         /// <summary>对 UIStateManager 角色列表事件的处理器引用（保存下来才能在重置时摘掉）。</summary>
@@ -151,6 +189,15 @@ namespace Game.UI.Character
             {
                 FlaxEngine.Debug.Log("[CharacterManager] 角色列表加载正在处理中，跳过重复调用");
                 return true;
+            }
+
+            // 登录事件走的是 UIEventBus，不经过 Instance getter：
+            // 若本单例跨 Play 存活，必须在这里先把订阅重绑到本轮的状态管理器。
+            EnsureStateManagerBinding();
+            if (_stateManager == null)
+            {
+                FlaxEngine.Debug.LogWarning("[CharacterManager] 状态管理器不可用，跳过角色列表加载");
+                return false;
             }
 
             var currentState = _stateManager.GetCurrentState();
@@ -218,10 +265,28 @@ namespace Game.UI.Character
             try
             {
                 var networkManager = HundunWorldGame.Instance?.NetworkManager;
-                if (networkManager == null || !networkManager.CanSendMessage())
+                if (networkManager == null)
                 {
-                    FlaxEngine.Debug.LogWarning("[CharacterManager] 网络未连接，跳过角色列表刷新");
+                    FlaxEngine.Debug.LogWarning("[CharacterManager] 网络管理器为空，跳过角色列表刷新");
                     return;
+                }
+
+                // 修复 BUG（返回登录/选角界面后刷新不到角色列表）：
+                // 断线超时（OnDisconnectTimedOut）退回选角界面时 TCP 已断开，且 ReconnectionManager
+                // 已进入 _disconnectTimedOut 永久停止自动重连（只做网关 RST 探查、不建立持久连接）。
+                // 原实现直接 return，列表因此永远为空——而列表为空又意味着没有角色可点，
+                // 玩家无法通过"进入游戏"这条唯一路径重新建连，形成死锁。
+                // 修复：刷新角色列表本身就是明确的业务意图，未连接时按需拉起连接（内部会重置断线超时标记）。
+                if (!networkManager.CanSendMessage())
+                {
+                    FlaxEngine.Debug.Log("[CharacterManager] 网络未连接，按需拉起网关连接后刷新角色列表");
+                    // 并发刷新时另一路径可能已在建连/刚建连成功，ConnectOnDemandAsync 返回 false
+                    // 不代表不可用，这里再确认一次连接状态，避免把可用连接误判为失败。
+                    if (!await networkManager.ConnectOnDemandAsync() && !networkManager.CanSendMessage())
+                    {
+                        FlaxEngine.Debug.LogWarning("[CharacterManager] 网关不可达，角色列表刷新失败");
+                        return;
+                    }
                 }
 
                 var packet = new HorizonMessagePacket
@@ -334,6 +399,10 @@ namespace Game.UI.Character
                 if (!networkManager.CanSendMessage())
                 {
                     FlaxEngine.Debug.Log("[CharacterManager] 网关不在线，尝试按需拉起连接...");
+                    // 建连本身可能耗时数秒：先给玩家一个"已受理"的反馈，
+                    // 否则这段时间界面毫无变化，点「进入游戏」看起来就是点了没反应。
+                    UIHelper.ShowInfo("正在连接服务器…");
+
                     // [连接精简治理 spec 5.1.1] 经单连接协调器编排进游戏建连：
                     // 返回 false 表示连接已在线被复用或另有路径在建连，直接复用/等待。
                     var coordinator = HundunWorldGame.Instance.ConnectionCoordinator;
@@ -351,6 +420,18 @@ namespace Game.UI.Character
                     {
                         // 实际执行建连成功：调用方发送 EnterGameRequest 首包（下方继续执行）。
                         coordinator.MarkFirstPacketSent();
+                    }
+
+                    // 无论由哪条路径建连（本方法 / 并发请求 / 重连），都要等到真的可发送才继续：
+                    // 原先 coordinator != null 且 acquired == false 时会直接放行，既不建连也不提示，
+                    // 玩家点「进入游戏」毫无反应；后续点击又会被 _isEnteringGame 吞掉。
+                    if (!networkManager.CanSendMessage()
+                        && !(await networkManager.WaitForConnectionAsync(EnterGameConnectGraceMs)))
+                    {
+                        EnterGameProbe("gateway-offline");
+                        FlaxEngine.Debug.LogWarning("[CharacterManager] 等待建连超时，停留在角色选择界面");
+                        _errorHandler.HandleError(UIErrorType.Network, "服务器当前不在线，无法进入游戏。请稍后重试。", null, "enter_game_gateway_offline");
+                        return false;
                     }
                     FlaxEngine.Debug.Log("[CharacterManager] 按需连接成功，继续进入游戏");
                 }

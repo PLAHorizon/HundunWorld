@@ -182,12 +182,15 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
     private readonly IExperienceWriter? _experience;
     private readonly IPlayerProgressNotifier? _progress;
     private readonly ICurrencyWriter? _currency;
+    private readonly IAchievementProgressWriter? _achievements;
+    private readonly Horizon.Game.Core.Handlers.IPlayerPushService? _pushService;
     private readonly IQuestStateReader? _questStates;
     private readonly int _capacity;
     private readonly System.Threading.Channels.Channel<DsGameplayEvent> _channel;
     private readonly System.Threading.Tasks.Task _pump;
     private readonly CancellationTokenSource _cts = new();
     private readonly Action<string>? _log;
+    private int _processingCount;
 
     /// <summary>单次击杀累积的好感点数。</summary>
     /// <remarks>
@@ -213,7 +216,9 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
         IExperienceWriter? experience = null,
         IQuestStateReader? questStates = null,
         ICurrencyWriter? currency = null,
-        IPlayerProgressNotifier? progress = null)
+        IPlayerProgressNotifier? progress = null,
+        IAchievementProgressWriter? achievements = null,
+        Horizon.Game.Core.Handlers.IPlayerPushService? pushService = null)
     {
         if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
         _inventory = inventory;
@@ -224,6 +229,8 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
         _questStates = questStates;
         _currency = currency;
         _progress = progress;
+        _achievements = achievements;
+        _pushService = pushService;
         _log = log;
         _capacity = capacity;
 
@@ -312,11 +319,13 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
         {
-            if (_channel.Reader.Count == 0)
+            if (System.Threading.Volatile.Read(ref _processingCount) == 0
+                && _channel.Reader.Count == 0)
             {
-                // 再等一拍，确保最后一条已被泵取走并落库。
+                // 再等一拍，确保没有事件刚被泵取走但尚未开始处理。
                 await System.Threading.Tasks.Task.Delay(30).ConfigureAwait(false);
-                if (_channel.Reader.Count == 0) return;
+                if (System.Threading.Volatile.Read(ref _processingCount) == 0
+                    && _channel.Reader.Count == 0) return;
             }
             await System.Threading.Tasks.Task.Delay(15).ConfigureAwait(false);
         }
@@ -342,7 +351,15 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
                     return;
                 }
 
-                await HandleAsync(evt).ConfigureAwait(false);
+                System.Threading.Interlocked.Increment(ref _processingCount);
+                try
+                {
+                    await HandleAsync(evt).ConfigureAwait(false);
+                }
+                finally
+                {
+                    System.Threading.Interlocked.Decrement(ref _processingCount);
+                }
             }
         }
         catch (Exception ex)
@@ -365,6 +382,25 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
                         var advanced = await _quests.AdvanceKillObjectiveAsync(
                             evt.ActorCharacterId, evt.MonsterTemplateId, 1, _cts.Token).ConfigureAwait(false);
                         QuestObjectiveAdvances += advanced;
+                    }
+
+                    if (_achievements is not null && evt.ActorCharacterId != 0UL)
+                    {
+                        try
+                        {
+                            var unlocked = await _achievements.AdvanceKillAsync(
+                                evt.ActorCharacterId, 1, _cts.Token).ConfigureAwait(false);
+                            if (unlocked.Count > 0 && _pushService != null)
+                            {
+                                var ids = new ulong[] { evt.ActorCharacterId };
+                                foreach (var notification in unlocked)
+                                    await _pushService.PushAsync(notification, ids).ConfigureAwait(false);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _log?.Invoke($"OrleansGameplayEventSink：成就推进失败：{ex.Message}");
+                        }
                     }
 
                     // 击杀 → 该怪所属五行域的好感（§14"中级靠区域生物好感"的动态来源）。

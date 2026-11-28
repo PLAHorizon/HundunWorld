@@ -71,6 +71,8 @@ namespace Horizon.Game.Core.Handlers
                 if (!resolve.Ok)
                 {
                     response.Reason = resolve.Reason;
+                    Logger.LogInformation("[SHOP] open_reject char={Char} entity={Entity} reason={Reason}",
+                        request.CharacterId, request.EntityId, resolve.Reason);
                     return (true, CreateHorizonMessage(response));
                 }
 
@@ -79,6 +81,8 @@ namespace Horizon.Game.Core.Handlers
                 if (rows.Count == 0)
                 {
                     response.Reason = "not_a_vendor";
+                    Logger.LogInformation("[SHOP] open_reject char={Char} entity={Entity} npc={Npc} reason=not_a_vendor",
+                        request.CharacterId, request.EntityId, npcId);
                     return (true, CreateHorizonMessage(response));
                 }
 

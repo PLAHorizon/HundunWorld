@@ -224,7 +224,9 @@ namespace Horizon.Game.Message.Network
         public long ItemId { get; set; }
 
         /// <summary>
-        /// 装备槽位
+        /// 装备槽位。语义由服务端按物品模板解析后裁决：
+        /// <c>-1</c> = 由服务端读模板 <c>inventory_type</c> 自动选槽（客户端不知道部位时的默认值）；
+        /// <c>0..15</c> = 指定槽位（须与模板部位一致，否则拒绝）。
         /// </summary>
         [MemoryPackOrder(2)]
         [Id(2)]
@@ -319,6 +321,14 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(5)]
         [Id(5)]
         public List<int> Gems { get; set; } = new();
+
+        /// <summary>
+        /// 装备名（服务端背包条目里的模板名）。客户端行囊页的 16 个插槽直接用它显示，
+        /// 否则只能拿 TemplateId 伪造名字；旧存档缺名时为空串，界面按"已装备"占位。
+        /// </summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public string Name { get; set; } = "";
     }
 
     /// <summary>
@@ -405,6 +415,17 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public ServiceType ServiceType { get; set; } = ServiceType.Game;
+
+        /// <summary>
+        /// 钱包金币余额（服务端权威，<c>ICurrencyGrain</c>）；仅 <see cref="Success"/>=true 时有效。
+        /// <para>
+        /// 行囊顶栏要显示金币，而协议里没有独立的钱包查询消息 —— 金币随背包快照一起回，
+        /// 打开行囊/重开页面即可看到 GM 发放、商店买卖后的最新余额。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public long Gold { get; set; }
     }
 
     /// <summary>批量发放条目：只带模板 ID 与数量（客户端编号空间）。</summary>
@@ -597,6 +618,27 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(5)]
         [Id(5)]
         public ServiceType ServiceType { get; set; } = ServiceType.Game;
+
+        /// <summary>
+        /// 本次使用若成功习得了技能，这里是技能 id（否则 0）。
+        /// <para>
+        /// 秘籍研读走的是"使用背包物品"这条上行，客户端原本只看 <c>Success</c>，
+        /// 既不会刷新技能目录也不会提示"学会了"——玩家点完书界面毫无变化，只能重登才发现。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public int LearnedSkillId { get; set; }
+
+        /// <summary>习得的技能名（服务端模板名；未知时为空串）。</summary>
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public string LearnedSkillName { get; set; } = "";
+
+        /// <summary>研读这本秘籍实际扣掉的修为（0 = 没扣）；客户端据此更新顶部修为读数。</summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public long ConsumedCultivation { get; set; }
     }
 
     /// <summary>

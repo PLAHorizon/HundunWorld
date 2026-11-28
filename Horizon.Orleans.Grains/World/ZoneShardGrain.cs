@@ -18,6 +18,7 @@ using Horizon.Game.Message.Sync;
 using Horizon.Game.Message.Sync.Components;
 using Horizon.Orleans.Interface.World;
 using Horizon.Orleans.Interface;
+using Horizon.Planet;
 
 namespace Horizon.Orleans.Grains.World;
 
@@ -49,6 +50,17 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
     // Tick 周期状态字段
     private double _lastTickTime;
     private readonly Dictionary<ulong, SimulatedEntity> _simulatedEntities = new();
+
+    /// <summary>
+    /// 客户端最近一次上报的权威位置（ECS Z-up，米），按实体 Id 索引。
+    /// <para>
+    /// 只用于"落库时优先采用"：Pawn 驱动模式下本地位置由客户端 CharacterMovement 推进，
+    /// 服务端的并行模拟会与之漂开（实测退出点差 40 m），而离线位置正是从实体位置归档的。
+    /// 刻意不写回模拟状态（那需要 <c>SimWorld.SetPosition</c>，会重置垂直速度、打断跳跃）。
+    /// </para>
+    /// </summary>
+    private readonly Dictionary<ulong, (float X, float Y, float Z)> _lastClientEcs = new();
+
     private long _tickCount;
     private int _processedInputs;
     private int _correctionsIssued;
@@ -152,6 +164,9 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
     // Task C.4：场景对象状态表（key: objectId），由 HandleSceneObjectInteract 维护。
     private readonly Dictionary<ulong, SceneObjectStateData> _sceneObjectStates = new();
 
+    // v18：玩家当前选中目标（key: characterId）。DS 权威模式下由 DS 维护，此处仅 Orleans 回退使用。
+    private readonly Dictionary<ulong, (ulong targetId, byte targetKind)> _clientTargets = new();
+
     // Task C.5：场景对象持久化存储（可选，为 null 时跳过持久化；测试环境可不注入）。
     private readonly ISceneObjectPersistenceStore? _sceneObjectPersistence;
     private IDisposable? _sceneObjectSaveTimer;
@@ -240,12 +255,14 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
         [PersistentState("zoneshard", "GameStore")] IPersistentState<ZoneShardState> zoneState,
         ISceneObjectPersistenceStore? sceneObjectPersistence = null,
         ISyncInterestGradeStrategy? interestGradeStrategy = null,
-        ITickLoop? tickLoop = null)
+        ITickLoop? tickLoop = null,
+        IPlanetGroundSource? planetGroundSource = null)
     {
         _logger = logger;
         _zoneState = zoneState;
         _sceneObjectPersistence = sceneObjectPersistence;
         _interestGradeStrategy = interestGradeStrategy;
+        _planetGroundSource = planetGroundSource;
         // 阶段 3.4：外部注入优先；未注入时在激活时创建默认 Orleans 定时器实现（_ownsTickLoop=true）。
         _tickLoop = tickLoop;
         _ownsTickLoop = tickLoop == null;
@@ -255,11 +272,46 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
             HardSpeedCap = MovementValidator.DefaultHardSpeedCap,
             MaxSpeed = MovementFormula.DefaultMaxSpeed,
             TickDtSeconds = 1f / 60f,
-            // 服务端没有地面采样器，权威 Z 必须由世界底限兜住，否则下坠值会被持久化并反向拽落客户端
-            // （详见 MovementValidator.Options.WorldFloorZ）。玩法区地面碰撞体顶面在 Z=0，与客户端
-            // HundunWorldGame.TryLayRuntimeGround 铺的那块板同高；真实地形碰撞恢复后此项应换成高度图采样。
+            // 世界底限只作"客户端还没上报星球帧/没挂基场"时的兜底。一旦 SetPlanetLocalFrameAsync
+            // 装上按实体地面采样器，权威 Z 每 tick 吸附到真实星球地面，不再依赖这个 0 地板
+            // （2026-11-08 实测：地板 0 与地形 111m 的缺口跨不过信任门槛，是相机上下抖的根因）。
             WorldFloorZ = 0f,
         });
+        // 按实体查它上报的 (regionId, 锚点) 重建星球地面映射；未上报的实体返回 NaN（跳过约束、走兜底）。
+        _simWorld.Validator.EntityGroundHeightSampler = SampleEntityPlanetGround;
+    }
+
+    /// <summary>星球高度场来源（可空：没挂基场的部署保持原有兜底行为）。</summary>
+    private readonly IPlanetGroundSource? _planetGroundSource;
+
+    /// <summary>每实体客户端上报的星球局部帧（区域 + Flax 锚点）。换区时整体替换。</summary>
+    private readonly Dictionary<ulong, PlanetAnchorGroundSampler> _planetFrames = new();
+
+    /// <inheritdoc />
+    public Task SetPlanetLocalFrameAsync(ulong entityId, long regionId, float anchorX, float anchorY, float anchorZ)
+    {
+        _logger.LogInformation("ZoneShard {ShardId}: SetPlanetLocalFrame 收到 entity={EntityId} region={Region} groundSource={HasSource}",
+            this.GetPrimaryKeyLong(), entityId, regionId, _planetGroundSource is not null);
+        if (_planetGroundSource is null)
+        {
+            _logger.LogDebug("ZoneShard {ShardId}: 未挂星球基场，忽略实体 {EntityId} 的局部帧上报", this.GetPrimaryKeyLong(), entityId);
+            return Task.CompletedTask;
+        }
+        var frame = RegionFrame.Build(RegionKey.FromId(regionId), PlanetConstants.PlanetRadiusCm);
+        var anchor = new PlanetVector3(anchorX, anchorY, anchorZ);
+        _planetFrames[entityId] = new PlanetAnchorGroundSampler(
+            frame, anchor, new PlanetGroundSourceHeightAdapter(_planetGroundSource));
+        _logger.LogInformation(
+            "ZoneShard {ShardId}: 实体 {EntityId} 星球局部帧已装 region={Region} anchor=({AX:F1},{AY:F1},{AZ:F1})",
+            this.GetPrimaryKeyLong(), entityId, regionId, anchorX, anchorY, anchorZ);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>权威地面采样：按实体查帧；没上报或取不到高程返回 NaN（调用方跳过约束）。</summary>
+    private float SampleEntityPlanetGround(ulong entityId, float ecsX, float ecsY)
+    {
+        if (!_planetFrames.TryGetValue(entityId, out var sampler)) return float.NaN;
+        return sampler.TryGroundEcsZ(ecsX, ecsY, out double z) ? (float)z : float.NaN;
     }
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
@@ -581,6 +633,19 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
         var ecsX = x;
         var ecsY = z; // Flax Z → ECS Y
         var ecsZ = y; // Flax Y → ECS Z
+
+        // 记录客户端上报的权威位置（2026-11-15）。
+        // 背景：本方法原本只用于刷新 AOI，服务端实体位置另由独立模拟推进。两套位置一旦漂开，
+        // "离线位置"（从实体位置归档）就与玩家真正站立的位置不符 —— 实测退出点 ECS(34.8,149.0,8.2)，
+        // 而服务端实体当时在 (12.8,112.8,10.2)，下次登录就落回 40 m 前。
+        // 这里**不改模拟状态**（那需要 SetPosition，会重置垂直速度打断跳跃），
+        // 只把上报值记下来，供落库时优先采用。
+        ulong selfEntityId = unchecked((ulong)sessionId);
+        if (_simulatedEntities.ContainsKey(selfEntityId))
+        {
+            _lastClientEcs[selfEntityId] = (ecsX, ecsY, ecsZ);
+        }
+
         var chunkCoord = WorldCoord.ToChunk(ecsX, ecsY, ecsZ);
         WorldChunkAoi.FillChunksInView(_aoiViewBuffer, chunkCoord.X, chunkCoord.Y, chunkCoord.Z, SessionAoiRadiusChunks);
 
@@ -1313,7 +1378,17 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
                     var e = kv.Value;
                     if (e.LastSyncTick <= 0) continue; // 跳过未被同步的实体
                     var eid = kv.Key;
-                    var px = e.X; var py = e.Y; var pz = e.Z; var pyaw = e.Yaw;
+                    // 玩家自己的位置以客户端上报为准（Pawn 驱动模式，客户端权威）；
+                    // 没有上报的实体（怪物/NPC/尚未上报的玩家）才用模拟位置。
+                    float px, py, pz, pyaw;
+                    if (_lastClientEcs.TryGetValue(eid, out var reported))
+                    {
+                        px = reported.X; py = reported.Y; pz = reported.Z; pyaw = e.Yaw;
+                    }
+                    else
+                    {
+                        px = e.X; py = e.Y; pz = e.Z; pyaw = e.Yaw;
+                    }
                     GrainFactory.GetGrain<ICharacterGrain>((long)eid)
                         .UpdateLastPositionAsync(px, py, pz, pyaw)
                         .Ignore(); // fire-and-forget，不等待回调
@@ -1510,6 +1585,38 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
         if (_simulatedEntities.TryGetValue(entityId, out var leaving))
         {
             x = leaving.X; y = leaving.Y; z = leaving.Z;
+
+            // 离场即落库（2026-11-14）：位置缓存平时只在 TickAsync 里每 60 tick 写一次
+            // （≈1 秒），而 UnregisterEntityAsync 之后实体会立刻从 _simulatedEntities 移除，
+            // 于是"玩家停下的最后位置"常常落在归档间隔里丢掉 —— 实测退出点在 X=146.7，
+            // 下次登录却恢复成 48 m 之前的 X=112.0（正是 AOI 分块迟滞 3×16 m 的窗口）。
+            // 2026-11-15 修正：优先用客户端最后上报的位置（Pawn 驱动模式下客户端权威），
+            // 服务端模拟位置与客户端会漂开（实测差 40 m），只有上报值才是"玩家真正站的那一点"。
+            if (_lastClientEcs.TryGetValue(entityId, out var reported))
+            {
+                x = reported.X; y = reported.Y; z = reported.Z;
+            }
+
+            // 实体已离场，清掉上报缓存
+            _lastClientEcs.Remove(entityId);
+
+            try
+            {
+                await GrainFactory.GetGrain<ICharacterGrain>((long)entityId)
+                    .UpdateLastPositionAsync(x, y, z, leaving.Yaw)
+                    .ConfigureAwait(false);
+
+                _logger.LogInformation(
+                    "ZoneShard {ShardId}: 实体 {EntityId} 离场落库 ECS({X:F2},{Y:F2},{Z:F2},Yaw={Yaw:F3})。",
+                    this.GetPrimaryKeyLong(), entityId, x, y, z, leaving.Yaw);
+            }
+            catch (Exception ex)
+            {
+                // 落库失败不能阻断下线流程，只记录
+                _logger.LogWarning(ex,
+                    "ZoneShard {ShardId}: 实体 {EntityId} 离场落库失败（不影响下线）。",
+                    this.GetPrimaryKeyLong(), entityId);
+            }
 
             // 修复 BUG：先广播 Despawn，再移除实体。
             // 原实现先 _simulatedEntities.Remove 再广播，当 _fanoutObservers 为空（订阅断开）时
@@ -2833,6 +2940,76 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
         };
 
         await BroadcastInteractionSyncAsync(packet).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task SetClientTargetAsync(ulong characterId, ulong targetId, byte targetKind)
+    {
+        if (characterId == 0)
+        {
+            return;
+        }
+
+        if (targetId != 0 && !await HasEntityAsync(targetId))
+        {
+            _logger.LogWarning(
+                "ZoneShard {ShardId}: 目标选中校验失败 — 目标实体 {TargetId} 不在本分片。CharacterId={CharacterId}",
+                this.GetPrimaryKeyLong(), targetId, characterId);
+            return;
+        }
+
+        if (targetId == 0)
+        {
+            _clientTargets.Remove(characterId);
+        }
+        else
+        {
+            _clientTargets[characterId] = (targetId, targetKind);
+        }
+
+        var packet = new TargetStatePacket
+        {
+            CharacterId = characterId,
+            TargetId = targetId,
+            TargetKind = targetKind,
+            ServerTick = _tickCount,
+        };
+
+        await BroadcastTargetStateAsync(packet).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// v18：广播目标选中状态（AOI：按选中者所在 chunk 查订阅者，查不到回退全部订阅者）。
+    /// </summary>
+    private async Task BroadcastTargetStateAsync(TargetStatePacket packet)
+    {
+        if (_fanoutObservers.Count == 0)
+        {
+            LogNoObserverWarn("BroadcastTargetState");
+            return;
+        }
+
+        var chunkKey = GetChunkMortonKeyForEntity((long)packet.CharacterId);
+        IReadOnlyCollection<long> sessionIds = chunkKey.HasValue
+            ? _aoi.GetSubscribers(chunkKey.Value)
+            : _aoi.GetAllSubscribers();
+
+        if (sessionIds.Count == 0)
+        {
+            return;
+        }
+
+        var diff = new WorldChunkDiffPacket
+        {
+            ChunkMortonKey = chunkKey ?? 0,
+            DiffSeqStart = _tickCount,
+            DiffSeqEnd = _tickCount,
+            Payload = MemoryPack.MemoryPackSerializer.Serialize(packet),
+            PayloadType = WorldChunkDiffPayloadType.TargetState,
+        };
+
+        EnqueueFanoutDiff(diff, sessionIds);
+        await FlushFanoutBatchAsync().ConfigureAwait(false);
     }
 
     /// <summary>

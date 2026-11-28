@@ -268,6 +268,111 @@ public class PlanetShellPlannerTests
         Assert.Throws<ArgumentException>(() => planner.Build(new PlanetVector3(0, 0, 0)));
     }
 
+    // ---- 世界尺度常驻用的两个新能力：近区强制细化、按中心剪洞 ----
+
+    [Fact]
+    public void 世界尺度_近区强制细化到层级上限_远处保持基准计划()
+    {
+        var player = PlayerAt(30, 110);
+        const double within = 1_000_000;   // 10 km：洞半径 4 km 外面再留两三块宽的过渡带
+        var basePlan = NewPlanner(maxLevel: 15).Build(player);
+        var finePlanner = new PlanetShellPlanner(Radius, Quads, 15, 1.0, 60.0, 1080.0,
+                                                 PlanetShellPlanner.DefaultMaxTiles,
+                                                 forceFineWithinCm: within, forceFineEdgeCm: 350_000);
+        var finePlan = finePlanner.Build(player);
+
+        // ① 近区（最近弧长 < 10 km）的块边长必须 ≤ 3.5 km。像素判据在这个距离上会放水到 100 km 的块，
+        //    这条是"挖洞/接近景"需要的几何上限，不是画质偏好。
+        var near = finePlan.Tiles.Where(t => ClosestApproachCm(t.Key, player) < within).ToList();
+        Assert.True(near.Count > 20, $"近区块太少（{near.Count}），这条判据等于没跑");
+        foreach (var t in near)
+            Assert.True(RegionMetrics.CenterWidthCm(t.Key, (long)Radius) <= 350_000,
+                        $"{t.Key} 在近区却还有 {RegionMetrics.CenterWidthCm(t.Key, (long)Radius) / 100000.0:0.###} km 边长");
+
+        // ② 远处不许被"高质量"污染：30 km 外每一块的弦高仍要 ≤ 该距离允许的像素值。
+        //    不逐块和基准比：强制细化必然要拆开与近区相交的**祖先**，拆开后它那些远处的兄弟块
+        //    自然从"一个粗块"变成"几条粗块"（实测 102→127），这是结构变化，不是画质泄漏。
+        const double farArc = 3_000_000;
+        var baseFarCount = basePlan.Tiles.Count(t => ArcToCenterCm(t.Key, player) > farArc);
+        var fineFar = finePlan.Tiles.Where(t => ArcToCenterCm(t.Key, player) > farArc).ToList();
+        Assert.True(baseFarCount > 50, $"远处基准块太少（{baseFarCount}）");
+        Assert.True(fineFar.Count < baseFarCount * 1.5,
+                    $"远处块数 {baseFarCount}→{fineFar.Count}，强制细化把整颗星都抬细了");
+        foreach (var t in fineFar)
+        {
+            double sag = PlanetRegionSeams.ChordSagCm(t.Key, Quads, Radius);
+            double allowed = PlanetRegionSeams.AllowedSagCm(ViewDistance(t.Key, player), 1.0, 60.0, 1080.0);
+            Assert.True(sag <= allowed, $"{t.Key} 在 30 km 外弦高 {sag / 100.0:0.#} m > 允许 {allowed / 100.0:0.#} m");
+        }
+    }
+
+    [Fact]
+    public void 世界尺度_洞里不画块_洞沿补裙边()
+    {
+        var frame = RegionFrame.Build(RegionKey.FromDirection(PlayerAt(30, 110), PlanetConstants.DefaultRegionLevel));
+        const double hole = 400_000;
+        var planner = new PlanetShellPlanner(Radius, Quads, 15, 1.0, 60.0, 1080.0,
+                                             PlanetShellPlanner.DefaultMaxTiles,
+                                             forceFineWithinCm: 1_000_000, forceFineEdgeCm: 350_000);
+        var plan = planner.Build(frame.Up, centerDir =>
+        {
+            var global = centerDir * Radius;
+            var local = frame.LocalFromGlobalCm(global);
+            return Math.Sqrt(local.X * local.X + local.Z * local.Z) >= hole;
+        });
+
+        // ① 洞里确实没有块——而且洞不是整球：面积必须小于 24（铺满）但接近 24
+        var inside = plan.Tiles.Where(t =>
+        {
+            var local = frame.LocalFromGlobalCm(CenterDirection(t.Key) * Radius);
+            return Math.Sqrt(local.X * local.X + local.Z * local.Z) < hole;
+        }).ToList();
+        Assert.Empty(inside);
+        double area = plan.Tiles.Sum(t => CellUvArea(t.Key));
+        Assert.True(area < 24.0, $"洞没剪出来：面积={area}");
+        Assert.True(area > 24.0 - 0.01, $"洞剪得太大：面积={area}");
+
+        // ② 洞沿必须有墙：中心落在"洞外一个块宽"以内的块里，至少要有带裙边的
+        var lip = plan.Tiles.Where(t =>
+        {
+            var local = frame.LocalFromGlobalCm(CenterDirection(t.Key) * Radius);
+            double d = Math.Sqrt(local.X * local.X + local.Z * local.Z);
+            return d < hole + RegionMetrics.CenterWidthCm(t.Key, (long)Radius);
+        }).ToList();
+        Assert.True(lip.Count > 0, "洞沿一块都没有");
+        Assert.Contains(lip, t => t.Skirts.Count > 0);
+
+        // ③ 近区强制细化仍然生效（洞沿不能用 100 km 的块去切）
+        int deepest = plan.Tiles.Max(t => t.Key.Level);
+        Assert.Equal(RegionKey.MaxLevel, deepest);
+    }
+
+    [Fact]
+    public void 强制细化参数为0时_计划与基准逐块相同()
+    {
+        var player = PlayerAt(-12, 77);
+        var baseline = NewPlanner(maxLevel: 15).Build(player);
+        var explicitOff = new PlanetShellPlanner(Radius, Quads, 15, 1.0, 60.0, 1080.0,
+                                                 PlanetShellPlanner.DefaultMaxTiles, 0.0, 0.0).Build(player);
+        Assert.Equal(baseline.Tiles.Count, explicitOff.Tiles.Count);
+        Assert.Equal(baseline.TotalVertices, explicitOff.TotalVertices);
+        var a = new HashSet<(int, int, int, int)>(baseline.Tiles.Select(Key4));
+        foreach (var t in explicitOff.Tiles) Assert.Contains(Key4(t), a);
+    }
+
+    private static (int, int, int, int) Key4(ShellTile t) => (t.Key.Face, t.Key.Level, t.Key.X, t.Key.Y);
+
+    /// <summary>块到玩家的最近弧长：中心弧长减去半条边（不小于 0）。</summary>
+    private static double ClosestApproachCm(RegionKey key, in PlanetVector3 player)
+        => Math.Max(0.0, ArcToCenterCm(key, player) - RegionMetrics.CenterWidthCm(key, (long)Radius) * 0.5);
+
+    private static double ArcToCenterCm(RegionKey key, in PlanetVector3 player)
+    {
+        var dir = CenterDirection(key);
+        double dot = Math.Clamp(PlanetVector3.Dot(player, dir), -1.0, 1.0);
+        return Radius * Math.Acos(dot);
+    }
+
     /// <summary>判据用的视距：到块中心的弧长，但不小于半个块的边长（理由见上）。</summary>
     private static double ViewDistance(RegionKey key, in PlanetVector3 player)
     {

@@ -14,7 +14,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
         private Float2 _screenSize;
 
         private InkButton _backButton;
-        private InkPanel _leftNav;
         private InkPanel _topBar;
         private InkPanel _contentArea;
 
@@ -212,7 +211,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             try
             {
                 BuildBackButton();
-                BuildLeftNav();
                 BuildTopBar();
                 BuildContentArea();
                 BuildDailySummary();
@@ -242,138 +240,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             };
             // 返回战斗 HUD（设计隐藏出口 back-hud）
             _backButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
-        }
-
-        private void BuildLeftNav()
-        {
-            _leftNav = new InkPanel
-            {
-                Width = 240f,
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseDefault,
-                Parent = this
-            };
-
-            var logoMark = new ContainerControl
-            {
-                Size = new Float2(36f, 36f),
-                Location = new Float2(16f, 20f),
-                BackgroundColor = InkWashTheme.GoldPrimary * 0.12f,
-                Parent = _leftNav
-            };
-
-            var logoText = new Label
-            {
-                Text = "混沌世界",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 18f),
-                TextColor = InkWashTheme.GoldBright,
-                Size = new Float2(164f, 22f),
-                Location = new Float2(60f, 20f),
-                Parent = _leftNav
-            };
-
-            var logoSub = new Label
-            {
-                Text = "HUNDUN WORLD",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 8f),
-                TextColor = InkWashTheme.TextDisabled,
-                Size = new Float2(164f, 12f),
-                Location = new Float2(60f, 42f),
-                Parent = _leftNav
-            };
-
-            var divider = new InkDivider
-            {
-                Width = 208f,
-                Height = 1f,
-                Location = new Float2(16f, 66f),
-                Parent = _leftNav
-            };
-
-            string[] navItems = { "不肝", "抽卡", "活动", "通行证", "属性", "奇珍阁", "设置" };
-
-            // 左侧导航即设计链路（批次5 §3.2）：不肝→抽卡→活动→通行证→属性→奇珍阁→设置
-            string[] navTargets =
-            {
-                InkPageDomIds.NavCasualMode,
-                InkPageDomIds.NavGacha,
-                InkPageDomIds.NavActivities,
-                InkPageDomIds.NavBattlePass,
-                InkPageDomIds.NavCharacterV2,
-                InkPageDomIds.NavShopRare,
-                InkPageDomIds.NavSettings,
-            };
-
-            float navY = 78f;
-            for (int i = 0; i < navItems.Length; i++)
-            {
-                var navItem = new InkButton
-                {
-                    Width = 240f,
-                    Height = 52f,
-                    Text = navItems[i],
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(0f, navY),
-                    Parent = _leftNav
-                };
-
-                if (i == 0)
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.BackgroundColor = InkWashTheme.GoldPrimary * 0.1f;
-                    navItem.TextColor = InkWashTheme.GoldBright;
-                }
-                else
-                {
-                    navItem.Variant = InkButtonVariant.Ghost;
-                    navItem.TextColor = InkWashTheme.TextSecondary;
-                }
-
-                // 活动/通行证等待办数没有服务端来源：左栏不再挂写死的角标（原为 不肝 6 / 活动 3）
-
-                // 左栏项直达对应菜单（设计链路）
-                int navIndex = i;
-                navItem.Clicked += () => NavigationRequested?.Invoke(navTargets[navIndex]);
-                navY += 52f;
-            }
-
-            float navH = _screenSize.Y;
-            var footerDivider = new InkDivider
-            {
-                Width = 208f,
-                Height = 1f,
-                Location = new Float2(16f, navH - 70f),
-                Parent = _leftNav
-            };
-
-            var serverDot = new ContainerControl
-            {
-                Size = new Float2(6f, 6f),
-                Location = new Float2(16f, navH - 53f),
-                BackgroundColor = InkWashTheme.JadeBright,
-                Parent = _leftNav
-            };
-
-            var serverName = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.TextDisabled,
-                Size = new Float2(196f, 16f),
-                Location = new Float2(28f, navH - 59f),
-                Parent = _leftNav
-            };
-
-            var versionLabel = new Label
-            {
-                Text = "混沌世界 v1.2.0",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 10f),
-                TextColor = InkWashTheme.TextDisabled,
-                Size = new Float2(208f, 14f),
-                Location = new Float2(16f, navH - 38f),
-                Parent = _leftNav
-            };
         }
 
         private void BuildTopBar()
@@ -1100,28 +966,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             float sh = _screenSize.Y;
 
             if (_backButton != null)
-                _backButton.Location = new Float2(252f, 14f);
-
-            if (_leftNav != null)
-            {
-                _leftNav.Size = new Float2(240f, sh);
-                _leftNav.Location = new Float2(0f, 0f);
-            }
+                _backButton.Location = new Float2(12f, 14f);
 
             if (_topBar != null)
             {
-                _topBar.Size = new Float2(sw - 240f, 60f);
-                _topBar.Location = new Float2(240f, 0f);
+                _topBar.Size = new Float2(sw, 60f);
+                _topBar.Location = new Float2(0f, 0f);
             }
 
             if (_contentArea != null)
             {
-                _contentArea.Size = new Float2(sw - 240f, sh - 60f);
-                _contentArea.Location = new Float2(240f, 60f);
+                _contentArea.Size = new Float2(sw, sh - 60f);
+                _contentArea.Location = new Float2(0f, 60f);
             }
 
             // 顶栏一行：头像 → 姓名/等级/门派 → 体力条 → 时辰/货币（靠右）
-            float barW = sw - 240f;
+            float barW = sw;
             if (_avatarBox != null) _avatarBox.Bounds = new Rectangle(16f, 12f, 36f, 36f);
             if (_charNameLabel != null) _charNameLabel.Bounds = new Rectangle(64f, 8f, 140f, 20f);
             if (_charLevelLabel != null) _charLevelLabel.Bounds = new Rectangle(64f, 30f, 70f, 18f);
@@ -1137,7 +997,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
 
             if (_dailySummaryPanel != null)
             {
-                _dailySummaryPanel.Size = new Float2(sw - 240f - padding * 2f, 120f);
+                _dailySummaryPanel.Size = new Float2(sw - padding * 2f, 120f);
                 _dailySummaryPanel.Location = new Float2(padding, padding);
             }
 
@@ -1152,7 +1012,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             }
 
             // 筛选按钮贴内容区右缘，样例说明放在它左边（避免与按钮重叠）
-            float contentRight = padding + (sw - 240f - padding * 2f);
+            float contentRight = padding + (sw - padding * 2f);
             if (_filterButton != null)
             {
                 _filterButton.Location = new Float2(contentRight - 60f, 166f);
@@ -1163,7 +1023,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
                 _sampleNote.Size = new Float2(320f, 40f);
             }
 
-            float cardWidth = (sw - 240f - padding * 2f - 24f) / 3f;
+            float cardWidth = (sw - padding * 2f - 24f) / 3f;
             float cardHeight = 220f;
             float cardGridX = padding;
             float cardGridY = 220f;
@@ -1197,7 +1057,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
 
             if (_rewardPreviewBar != null)
             {
-                _rewardPreviewBar.Size = new Float2(sw - 240f - padding * 2f, 80f);
+                _rewardPreviewBar.Size = new Float2(sw - padding * 2f, 80f);
                 _rewardPreviewBar.Location = new Float2(padding, cardGridY + 20f);
             }
 

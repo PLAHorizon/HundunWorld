@@ -133,6 +133,13 @@ public sealed class SyncInputHandler : SyncPacketFlowHandlerBase
             };
         }
 
+        // 「附近」频道等需要网关侧实时玩家位置的业务：记录该角色本帧上报的预测位置
+        // （ECS Z-up，米）。DS 权威模式下玩家实体不在 ZoneShardGrain，grain 侧查不到，
+        // 高频输入包是网关手里唯一的位置源。放在会话绑定校验与旧会话过滤之后，
+        // 避免伪造/残留的 characterId 位置污染邻近判定。
+        SessionState.RecordPlayerPosition(
+            input.CharacterId, input.PredictedEndX, input.PredictedEndY, input.PredictedEndZ);
+
         if (dedupDecision == InputDedupDecision.Duplicate)
         {
             Logger.LogDebug(

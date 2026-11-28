@@ -58,13 +58,14 @@ public static class Program
             return verb switch
             {
                 "help" or "--help" or "-h" => Run(verb, true,
-                    "物品 CLI：catalog | list [--class N] [--quality N] [--segment N] | get <id> | "
+                    "物品 CLI：catalog | assets | list [--class N] [--quality N] [--segment N] | get <id> | "
                     + "validate - | save - | publish <id> | retire <id> | delete <id> | "
                     + "draft save|list|get|delete | export-client --out <path> | "
                     + "preview-tooltip - [--level N] [--setPieces N] | preview-budget --ilvl N --quality Q [--sweep] | "
-                    + "preview-random - --seed N | references <id>", null),
+                    + "preview-random - --seed N | references <id> | runtime-status", null),
 
                 "catalog" => RunCatalog(),
+                "assets" => RunAssets(),
                 "list" => RunList(rest),
                 "get" => RunGet(rest),
                 "validate" => RunValidate(rest),
@@ -78,6 +79,7 @@ public static class Program
                 "preview-budget" => RunPreviewBudget(rest),
                 "preview-random" => RunPreviewRandom(rest),
                 "references" => RunReferences(rest),
+                "runtime-status" => RunRuntimeStatus(),
                 _ => Run(verb, false, "未知动词：" + verb + "（跑 help 看用法）", null),
             };
         }
@@ -164,6 +166,29 @@ public static class Program
         };
 
         return Run("catalog", true, "号段与内核默认值（不依赖数据库）", data);
+    }
+
+    /// <summary>
+    /// 资源字段候选：库里已经填过的图标路径 / 模型路径。
+    /// <para>编辑器的这两格改成「下拉选择」，选项来自这里；库为空时如实报错，编辑器退回手填。</para>
+    /// </summary>
+    private static int RunAssets()
+    {
+        if (!TryOpenStore(out var store, out var error)) return Run("assets", false, error, null);
+
+        using (store)
+        {
+            try
+            {
+                var data = store!.AssetCatalog();
+                var total = data.Values.Sum(values => values.Length);
+                return Run("assets", true, $"资源候选 {total} 条（库中已用过的值）", data);
+            }
+            catch (Exception ex)
+            {
+                return Run("assets", false, "读资源候选失败：" + ex.GetBaseException().Message, null);
+            }
+        }
     }
 
     private static int RunPreviewBudget(string[] args)
@@ -411,8 +436,14 @@ public static class Program
         using (store)
         {
             var result = store!.SetPublishState(templateId, publishState);
+            var push = PushRuntime(store, verb);
             return Run(verb, result.Ok, result.Message,
-                new Dictionary<string, object?> { ["writtenRows"] = result.WrittenRows });
+                new Dictionary<string, object?>
+                {
+                    ["writtenRows"] = result.WrittenRows,
+                    ["runtimeRevision"] = push.Revision,
+                    ["runtimeDetail"] = push.Detail,
+                }, push.Warnings);
         }
     }
 
@@ -423,8 +454,14 @@ public static class Program
         using (store)
         {
             var result = store!.Delete(templateId);
+            // 删掉一件已作废的物品同样是内容变化：世界里/客户端的目录要跟着少一条。
+            var push = PushRuntime(store, "delete");
             return Run("delete", result.Ok, result.Message,
-                new Dictionary<string, object?> { ["writtenRows"] = result.WrittenRows });
+                new Dictionary<string, object?>
+                {
+                    ["writtenRows"] = result.WrittenRows,
+                    ["runtimeRevision"] = push.Revision,
+                }, push.Warnings);
         }
     }
 
@@ -489,11 +526,21 @@ public static class Program
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
             File.WriteAllText(path, json, new UTF8Encoding(false));
 
+            // 导出即发布：与 publish 走同一条总线，DS 侧回执才不会被"点了哪个按钮"左右。
+            var bus = ContentBus.Publish(
+                Horizon.Game.Sim.Content.ContentDomains.Item,
+                json,
+                "Horizon.ItemCli",
+                "export-client",
+                new Dictionary<string, int> { ["items"] = published });
+            if (!bus.Ok) problems.Add(bus.Describe(Horizon.Game.Sim.Content.ContentDomains.Item));
+
             return Run("export-client", published > 0,
                 published > 0 ? $"导出 {published} 件已发布物品、{problems.Count} 条问题" : "没有任何已发布物品可导出",
                 new Dictionary<string, object?>
                 {
                     ["path"] = path, ["count"] = published, ["problems"] = problems,
+                    ["runtimeRevision"] = bus.Revision,
                 });
         }
     }
@@ -511,6 +558,52 @@ public static class Program
             var references = store!.ReferencesOf(templateId);
             return Run("references", true, $"物品 {templateId} 被 {references.Count} 处引用",
                 new Dictionary<string, object?> { ["rows"] = references, ["count"] = references.Count });
+        }
+    }
+
+    // ---------------- 实时通道（编辑器发布 → 运行中 DS ≤2 秒装载） ----------------
+
+    /// <summary>当前发布版本与运行中实例的回执（编辑器发布后用它回答"生效了没有"）。</summary>
+    private static int RunRuntimeStatus()
+    {
+        var line = ContentBus.DescribeRuntime(Horizon.Game.Sim.Content.ContentDomains.Item);
+        return Run("runtime-status", true, line, new Dictionary<string, object?>
+        {
+            ["domain"] = Horizon.Game.Sim.Content.ContentDomains.Item,
+            ["publishedRevision"] = ContentBus.ReadRevision(Horizon.Game.Sim.Content.ContentDomains.Item),
+            ["summary"] = line,
+        });
+    }
+
+    /// <summary>
+    /// 把已发布物品整包推到实时通道（与 <c>export-client</c> 同一份产物）。
+    /// <para>物品模板由权威 Grain 按需读库，DS 侧只登记版本；这个包是给客户端目录热刷新用的。</para>
+    /// </summary>
+    private static (int Revision, string Detail, List<string> Warnings) PushRuntime(ItemStore store, string verb)
+    {
+        var warnings = new List<string>();
+        try
+        {
+            var bundle = store.BuildClientBundle(out var published, out var problems);
+            bundle["contentRevision"] = 1;
+            bundle["exportedAt"] = DateTimeOffset.UtcNow.ToString("O");
+
+            var json = JsonSerializer.Serialize(bundle, OutputOptions);
+            var receipt = ContentBus.Publish(
+                Horizon.Game.Sim.Content.ContentDomains.Item,
+                json,
+                "Horizon.ItemCli",
+                verb,
+                new Dictionary<string, int> { ["items"] = published });
+
+            if (!receipt.Ok) warnings.Add(receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Item));
+            foreach (var problem in problems) warnings.Add("[内容] " + problem);
+            return (receipt.Revision, receipt.Describe(Horizon.Game.Sim.Content.ContentDomains.Item), warnings);
+        }
+        catch (Exception ex)
+        {
+            warnings.Add("实时通道发布异常：" + ex.GetBaseException().Message);
+            return (0, "实时通道发布异常", warnings);
         }
     }
 

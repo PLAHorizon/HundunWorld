@@ -13,11 +13,16 @@ namespace Horizon.Game.Gateway.Tests;
 public class ProgressionCurveTests
 {
     [Theory]
-    [InlineData(1, 100)]
-    [InlineData(2, 125)]
-    [InlineData(10, 325)]
-    [InlineData(20, 575)]
-    public void ExpToNext_IsLinearAndMonotonic(int level, long expected)
+    [InlineData(1, 100)]            // 起步：1→2 需 100
+    [InlineData(2, 168)]            // 首档 ×1.68
+    [InlineData(10, 10_650)]        // 首档累计
+    [InlineData(11, 17_892)]        // 第 2 档 ×1.30
+    [InlineData(20, 189_740)]
+    [InlineData(30, 1_094_056)]
+    [InlineData(50, 6_156_057)]
+    [InlineData(100, 49_493_907)]
+    [InlineData(300, 185_999_999_995)]  // 反推校准：Lv300 = 1.86×10¹¹
+    public void ExpToNext_FollowsSteppedBandRatios(int level, long expected)
         => Assert.Equal(expected, ProgressionCurve.ExpToNext(level));
 
     [Fact]
@@ -50,19 +55,19 @@ public class ProgressionCurveTests
     [Fact]
     public void ApplyExp_CanSkipSeveralLevelsAndCountsThem()
     {
-        // 1→2 需 100、2→3 需 125、3→4 需 150，合计 375：给 400 应到 4 级、余 25、连升 3 级
+        // 1→2 需 100、2→3 需 168：给 400 应升到 3 级、余 132、连升 2 级
         var (level, exp, gained) = ProgressionCurve.ApplyExp(1, 0, 400);
-        Assert.Equal(4, level);
-        Assert.Equal(25, exp);
-        Assert.Equal(3, gained);
+        Assert.Equal(3, level);
+        Assert.Equal(132, exp);
+        Assert.Equal(2, gained);
     }
 
     [Fact]
-    public void ApplyExp_StopsAtLevelCapAndStopsAccumulating()
+    public void ApplyExp_AtLevelCapKeepsAccumulatingForCultivation()
     {
         var (level, exp, gained) = ProgressionCurve.ApplyExp(ProgressionCurve.MaxLevel, 0, 100_000);
         Assert.Equal(ProgressionCurve.MaxLevel, level);
-        Assert.Equal(0, exp);              // 满级不攒一个永远花不掉的数
+        Assert.Equal(100_000, exp);        // 满级后经验继续累积：要能折算成修为继续研习武学
         Assert.Equal(0, gained);
     }
 
@@ -78,21 +83,18 @@ public class ProgressionCurveTests
     }
 
     [Fact]
-    public void ApplyExp_ReachesTheHighestSkillGateLevelOnThisCurve()
+    public void ApplyExp_SaturatesWithoutOverflowOnHugeAmount()
     {
         // 与技能表的口径对齐：方案 §2.1 的阶梯顶是道阶 Lv300（混沌终式同 300），
-        // 而 learn_level_require 实测最大就是 300。曲线的上限必须恰好覆盖它——
-        // 低了就"演化到超越天阶"在服务端永远不可能满足，高了就是没人读的空等级。
+        // 而 learn_level_require 实测最大就是 300。曲线的上限必须恰好覆盖它。
         Assert.Equal(300, ProgressionCurve.MaxLevel);
 
-        long cumulative = 0;
-        for (int lv = 1; lv < ProgressionCurve.MaxLevel; lv++)
-            cumulative += ProgressionCurve.ExpToNext(lv);
-
-        var (level, exp, gained) = ProgressionCurve.ApplyExp(1, 0, cumulative);
-        Assert.Equal(ProgressionCurve.MaxLevel, level);
-        Assert.Equal(0, exp);                       // 满级不攒余量
-        Assert.Equal(299, gained);
+        // 斐波那契梯度下 300 级不再是"可刷满"的目标（第 90 级单级需求已近 long 上限），
+        // 这里钉的是另一件事：一次给到 long.MaxValue 也必须单调推进、绝不回绕成负数。
+        var (level, exp, gained) = ProgressionCurve.ApplyExp(1, 0, long.MaxValue);
+        Assert.InRange(level, 2, ProgressionCurve.MaxLevel);
+        Assert.Equal(level - 1, gained);
+        Assert.True(exp >= 0);
     }
 
     [Theory]

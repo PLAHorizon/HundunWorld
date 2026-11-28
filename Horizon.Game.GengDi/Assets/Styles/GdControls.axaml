@@ -1148,4 +1148,113 @@
         <Setter Property="Padding" Value="16" />
     </Style>
 
+    <!-- ══════════════════════════════════════════════════════════════
+         藏书阁 · 典籍模块（书封 / 卡片 / 进度）
+         ══════════════════════════════════════════════════════════════ -->
+
+    <!-- 衬线文本（书名 / 正文 / 名句） -->
+    <Style Selector="TextBlock.GdSerif">
+        <Setter Property="FontFamily" Value="{DynamicResource GdFontSerif}" />
+    </Style>
+
+    <!-- 无图书封：渐变底 + 内嵌书框 + 藏书印 -->
+    <Style Selector="Border.GdBookCover">
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BoxShadow" Value="0 6 18 0 #44000000" />
+    </Style>
+    <Style Selector="Border.GdBookCover.GdBookCoverLarge">
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BoxShadow" Value="0 12 28 0 #66000000" />
+    </Style>
+
+    <!-- 竖排书名（VM 在字符间插入换行，TextBlock 居中渲染） -->
+    <Style Selector="TextBlock.GdBookCoverTitle">
+        <Setter Property="FontFamily" Value="{DynamicResource GdFontSerif}" />
+        <Setter Property="Foreground" Value="{DynamicResource GdBookCoverTextBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineHeight" Value="19" />
+        <Setter Property="TextAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- 藏书印（朱文小印） -->
+    <Style Selector="Border.GdBookSeal">
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="CornerRadius" Value="2" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GdBookSealBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource GdBookSealSurfaceBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="Margin" Value="0 8 8 0" />
+    </Style>
+    <Style Selector="Border.GdBookSeal TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource GdFontSerif}" />
+        <Setter Property="FontSize" Value="8" />
+        <Setter Property="Foreground" Value="{DynamicResource GdBookSealTextBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- 典籍卡片（整卡可点击，保留键盘焦点语义） -->
+    <Style Selector="Button.GdBookCard">
+        <Setter Property="Background" Value="{DynamicResource GdCardBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GdBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource GdRadiusLg}" />
+        <Setter Property="Padding" Value="14 14 14 18" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Stretch" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                <BrushTransition Property="Background" Duration="0:0:0.15" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.GdBookCard:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource GdPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.GdBookCard:pressed">
+        <Setter Property="Background" Value="{DynamicResource GdMutedBrush}" />
+    </Style>
+
+    <!-- 阅读进度条（紧凑 4px） -->
+    <Style Selector="ProgressBar.GdLibraryProgress">
+        <Setter Property="Height" Value="4" />
+        <Setter Property="MinHeight" Value="4" />
+        <Setter Property="Maximum" Value="100" />
+        <Setter Property="Foreground" Value="{DynamicResource GdPrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource GdMutedBrush}" />
+    </Style>
+
+    <!-- 行按钮（列表行 / 最近研读：透明底，hover muted，整行可点） -->
+    <Style Selector="Button.GdRowButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="6" />
+        <Setter Property="CornerRadius" Value="{DynamicResource GdRadiusMd}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.15" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Button.GdRowButton:pointerover">
+        <Setter Property="Background" Value="{DynamicResource GdMutedBrush}" />
+    </Style>
+    <Style Selector="Button.GdRowButton.GdRowActive">
+        <Setter Property="Background" Value="{DynamicResource GdInfoSurfaceBrush}" />
+    </Style>
+    <Style Selector="Button.GdRowButton.GdRowActive:pointerover">
+        <Setter Property="Background" Value="{DynamicResource GdInfoSurfaceBrush}" />
+    </Style>
+
 </Styles>

@@ -1,0 +1,370 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Horizon.Game.GengDi.Core.ViewModels"
+             xmlns:models="using:Horizon.Game.GengDi.Models"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:controls="using:Horizon.Game.GengDi.Core.Controls"
+             x:Class="Horizon.Game.GengDi.Core.Views.NewsArticleView"
+             x:DataType="vm:NewsArticleViewModel"
+             Background="{DynamicResource GdBackgroundBrush}"
+             Foreground="{DynamicResource GdForegroundBrush}">
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.GdTraceLabel">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource GdMutedForegroundBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Width" Value="52" />
+        </Style>
+        <Style Selector="TextBlock.GdTraceValue">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource GdForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.GdRelatedCard">
+            <Setter Property="Background" Value="{DynamicResource GdCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GdBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource GdRadiusMd}" />
+            <Setter Property="Padding" Value="12 10" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.GdRelatedCard:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource GdPrimaryBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="52,*">
+
+        <!-- ═══════════ 阅读工具条 ═══════════ -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource GdCardBrush}"
+                BorderBrush="{DynamicResource GdBorderBrush}"
+                BorderThickness="0 0 0 1"
+                Padding="18 0">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="GdGhost" Padding="8 5" Command="{Binding BackCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <ui:SymbolIcon Symbol="Back" FontSize="12" />
+                            <TextBlock Text="返回新闻" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Border Width="1" Height="18" Background="{DynamicResource GdBorderBrush}" Margin="2 0" />
+                    <ui:SymbolIcon Symbol="Document" FontSize="12"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                   VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding SourceName}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource GdForegroundBrush}" />
+                    <TextBlock Text="{Binding IssueText}"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                </StackPanel>
+
+                <TextBlock Grid.Column="1"
+                           Text="{Binding ReprintBadge}"
+                           FontSize="10.5"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource GdSuccessBrush}" />
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                    <Button Classes="GdGhost" Padding="6 4"
+                            Command="{Binding DecreaseFontCommand}"
+                            IsEnabled="{Binding CanDecreaseFont}"
+                            ToolTip.Tip="减小字号">
+                        <ui:SymbolIcon Symbol="FontDecrease" FontSize="12" />
+                    </Button>
+                    <TextBlock Text="{Binding FontSizeText}"
+                               FontSize="11"
+                               MinWidth="20"
+                               TextAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontFamily="{DynamicResource GdFontMono}"
+                               Foreground="{DynamicResource GdForegroundBrush}" />
+                    <Button Classes="GdGhost" Padding="6 4"
+                            Command="{Binding IncreaseFontCommand}"
+                            IsEnabled="{Binding CanIncreaseFont}"
+                            ToolTip.Tip="增大字号">
+                        <ui:SymbolIcon Symbol="FontIncrease" FontSize="12" />
+                    </Button>
+                    <Border Width="1" Height="18" Background="{DynamicResource GdBorderBrush}" Margin="5 0" />
+                    <Button Classes="GdGhost" Padding="8 5" Command="{Binding ToggleFavoriteCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <ui:SymbolIcon Symbol="Favorite" FontSize="12" />
+                            <TextBlock Text="{Binding FavoriteText}" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="GdGhost" Padding="8 5"
+                            Command="{Binding OpenOriginalCommand}"
+                            IsVisible="{Binding HasOriginalUrl}"
+                            ToolTip.Tip="{Binding OriginalUrl}">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <ui:SymbolIcon Symbol="Link" FontSize="12" />
+                            <TextBlock Text="原文" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ═══════════ 正文区 ═══════════ -->
+        <ScrollViewer Grid.Row="1"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="780" Margin="40 26 40 56" HorizontalAlignment="Center">
+
+                <!-- 未找到 -->
+                <StackPanel IsVisible="{Binding NotFound}" Spacing="10" Margin="0 60">
+                    <TextBlock Text="未找到该篇报道" FontSize="18" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource GdForegroundBrush}" />
+                    <TextBlock Text="可能转载库已更新，请返回列表重新选择。"
+                               FontSize="12" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    <Button Classes="GdPrimary" HorizontalAlignment="Center" Margin="0 8"
+                            Command="{Binding BackCommand}">
+                        <TextBlock Text="返回新闻列表" FontSize="12" />
+                    </Button>
+                </StackPanel>
+
+                <StackPanel IsVisible="{Binding HasArticle}" Spacing="0">
+
+                    <!-- 报头行 -->
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Border Background="{DynamicResource GdInfoSurfaceBrush}"
+                                CornerRadius="{DynamicResource GdRadiusSm}"
+                                Padding="9 3">
+                            <TextBlock Text="{Binding SourceName}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       FontFamily="{DynamicResource GdFontSerif}"
+                                       Foreground="{DynamicResource GdPrimaryBrush}" />
+                        </Border>
+                        <Border Classes="GdChip">
+                            <TextBlock Text="{Binding IssueText}" FontSize="10.5" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- 标题 -->
+                    <TextBlock Text="{Binding Title}"
+                               FontSize="29"
+                               FontWeight="SemiBold"
+                               LineHeight="42"
+                               TextWrapping="Wrap"
+                               FontFamily="{DynamicResource GdFontSerif}"
+                               Margin="0 14 0 0"
+                               Foreground="{DynamicResource GdForegroundBrush}" />
+
+                    <!-- 导语 -->
+                    <TextBlock Text="{Binding Lead}"
+                               FontSize="13.5"
+                               LineHeight="24"
+                               TextWrapping="Wrap"
+                               IsVisible="{Binding Lead, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               Margin="0 10 0 0"
+                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+
+                    <!-- 溯源栏：来源 / 日期 / 期号 / 版次 / 作者 / 字数 -->
+                    <Border Background="{DynamicResource GdCardBrush}"
+                            BorderBrush="{DynamicResource GdBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource GdRadiusMd}"
+                            Padding="14 12"
+                            Margin="0 16 0 0">
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="7">
+                            <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="GdTraceLabel" Text="来源" />
+                                <TextBlock Classes="GdTraceValue" Text="{Binding SourceName}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="GdTraceLabel" Text="日期" />
+                                <TextBlock Classes="GdTraceValue"
+                                           Text="{Binding PublishDateText}"
+                                           FontFamily="{DynamicResource GdFontMono}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="GdTraceLabel" Text="{Binding IssueLabel}" />
+                                <TextBlock Classes="GdTraceValue" Text="{Binding IssueText}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="GdTraceLabel" Text="作者" />
+                                <TextBlock Classes="GdTraceValue" Text="{Binding AuthorText}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="GdTraceLabel" Text="篇幅" />
+                                <TextBlock Classes="GdTraceValue" Text="{Binding WordCountText}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <TextBlock Classes="GdTraceLabel" Text="转载" />
+                                <TextBlock Classes="GdTraceValue" Text="{Binding ReprintBadge}" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Spacing="8"
+                                        IsVisible="{Binding HasMedia}">
+                                <TextBlock Classes="GdTraceLabel" Text="媒体" />
+                                <TextBlock Classes="GdTraceValue" Text="{Binding MediaSummary}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border Height="1" Background="{DynamicResource GdBorderBrush}" Margin="0 20" />
+
+                    <!-- 正文（完整转载，文字与图片/视频按原顺序呈现，不做截断） -->
+                    <ItemsControl ItemsSource="{Binding Blocks}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:NewsBlockItem">
+                                <StackPanel Margin="0 0 0 18">
+
+                                    <!-- 文字段落 -->
+                                    <TextBlock IsVisible="{Binding IsText}"
+                                               Text="{Binding Text}"
+                                               TextWrapping="Wrap"
+                                               FontFamily="{DynamicResource GdFontSerif}"
+                                               FontSize="{Binding $parent[UserControl].((vm:NewsArticleViewModel)DataContext).FontSize}"
+                                               LineHeight="{Binding $parent[UserControl].((vm:NewsArticleViewModel)DataContext).LineHeight}"
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
+
+                                    <!-- 配图块 -->
+                                    <StackPanel IsVisible="{Binding IsImage}" Spacing="7">
+                                        <Border Background="{DynamicResource GdMutedBrush}"
+                                                BorderBrush="{DynamicResource GdBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="{DynamicResource GdRadiusMd}"
+                                                ClipToBounds="True"
+                                                MinHeight="160">
+                                            <Grid>
+                                                <Image Source="{Binding Image}"
+                                                       Stretch="Uniform"
+                                                       MaxHeight="460" />
+                                                <TextBlock Text="{Binding PlaceholderText}"
+                                                           IsVisible="{Binding ShowPlaceholder}"
+                                                           FontSize="11.5"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                            </Grid>
+                                        </Border>
+                                        <TextBlock Text="{Binding CaptionLine}"
+                                                   IsVisible="{Binding HasCaptionLine}"
+                                                   FontSize="11.5"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   HorizontalAlignment="Center"
+                                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                    </StackPanel>
+
+                                    <!-- 视频块 -->
+                                    <StackPanel IsVisible="{Binding IsVideo}" Spacing="7">
+                                        <controls:NewsVideoPlayer Media="{Binding Media}"
+                                                                  Poster="{Binding Poster}"
+                                                                  Height="380" />
+                                        <TextBlock Text="{Binding CaptionLine}"
+                                                   IsVisible="{Binding HasCaptionLine}"
+                                                   FontSize="11.5"
+                                                   TextAlignment="Center"
+                                                   TextWrapping="Wrap"
+                                                   HorizontalAlignment="Center"
+                                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- 转载说明 -->
+                    <Border Background="{DynamicResource GdMutedBrush}"
+                            CornerRadius="{DynamicResource GdRadiusMd}"
+                            Padding="14 12"
+                            Margin="0 8 0 0">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="转载说明" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                            <TextBlock Text="{Binding ReprintNote}"
+                                       FontSize="11.5"
+                                       LineHeight="19"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource GdForegroundMutedBrush}" />
+                            <TextBlock Text="{Binding OriginalUrl}"
+                                       FontSize="10.5"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding HasOriginalUrl}"
+                                       Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 上下篇 -->
+                    <Grid ColumnDefinitions="*,Auto" Margin="0 22 0 0">
+                        <Button Grid.Column="0"
+                                Classes="GdGhost"
+                                HorizontalAlignment="Left"
+                                Padding="0"
+                                Command="{Binding PreviousCommand}"
+                                IsEnabled="{Binding CanNavigatePrevious}"
+                                ToolTip.Tip="{Binding PreviousLabel}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:SymbolIcon Symbol="ChevronLeft" FontSize="11" />
+                                <TextBlock Text="上一篇" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="1"
+                                Classes="GdGhost"
+                                HorizontalAlignment="Right"
+                                Padding="0"
+                                Command="{Binding NextCommand}"
+                                IsEnabled="{Binding CanNavigateNext}"
+                                ToolTip.Tip="{Binding NextLabel}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="下一篇" FontSize="12" VerticalAlignment="Center" />
+                                <ui:SymbolIcon Symbol="ChevronRight" FontSize="11" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <!-- 相关篇目 -->
+                    <StackPanel IsVisible="{Binding HasRelated}" Spacing="8" Margin="0 26 0 0">
+                        <Border Height="1" Background="{DynamicResource GdBorderBrush}" Margin="0 0 0 4" />
+                        <TextBlock Text="相关篇目" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                        <ItemsControl ItemsSource="{Binding RelatedArticles}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:News">
+                                    <Button Classes="GdRelatedCard"
+                                            Command="{Binding $parent[UserControl].((vm:NewsArticleViewModel)DataContext).OpenRelatedCommand}"
+                                            CommandParameter="{Binding}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <StackPanel Grid.Column="0" Spacing="4">
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontSize="12.5"
+                                                           MaxLines="1"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource GdForegroundBrush}" />
+                                                <TextBlock Text="{Binding MetaLine}"
+                                                           FontSize="10"
+                                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                            </StackPanel>
+                                            <ui:SymbolIcon Grid.Column="1"
+                                                           Symbol="ChevronRight"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

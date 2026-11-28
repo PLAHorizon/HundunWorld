@@ -116,6 +116,22 @@ namespace Horizon.Orleans.Grains
         }
 
         /// <summary>
+        /// 实战命中判定（v1）：命中与闪避<b>相互抵消折算</b>，不是两次独立掷骰。
+        /// <code>P(命中) = clamp(攻方命中评分 − 守方闪避评分 + 0.05, 0.30, 0.99)</code>
+        /// 两边评分吃同一个每点系数（敏捷 × 0.0006），所以同敏对打恒为 90%，
+        /// 敏捷高于对手才有额外收益 —— 这是"命中和闪避不冲突"的设计兑现处。
+        /// </summary>
+        public static bool RollHit(float attackerHitRating, float defenderDodgeRating)
+        {
+            // 旧状态（本字段上线前落 Redis 的 CombatInfo）反序列化后 HitRating = 0，
+            // 若直接代入会算成 30% 下限命中，表现为"老角色突然打不中人"。缺省按基线补。
+            if (attackerHitRating <= 0f) attackerHitRating = 0.90f;
+            if (defenderDodgeRating < 0f) defenderDodgeRating = 0f;
+            float p = Math.Clamp(attackerHitRating - defenderDodgeRating + 0.05f, 0.30f, 0.99f);
+            return Random.Shared.NextDouble() < p;
+        }
+
+        /// <summary>
         /// 判断是否闪避
         /// </summary>
         /// <param name="dodgeRate">闪避率 (0-1)</param>
@@ -255,10 +271,14 @@ namespace Horizon.Orleans.Grains
         public static float SkillLadderFactor(SkillTemplateEntity? template, out float multiplier)
         {
             multiplier = 1f;
+            // 基座 0.5 = 与普攻同一把尺子（普攻路径也是 AttackPower × 0.5）。
+            // 旧值 0.25 是"再叠一次 AttackPower × 0.5"时代的产物：那时技能总系数 = 0.5 + 0.25m，
+            // 去重后若仍用 0.25，白·初技能（m≈1.10）只有普攻的 0.55 倍 —— 技能比平砍还弱。
+            // 现在总系数 = 0.5 × m：初阶 0.55、道·极 2.38，随品质单调走强。
             if (template == null || template.SkillGrade <= 0) return 0.6f;
 
             multiplier = template.DamageMultiplier > 0f ? (float)template.DamageMultiplier : 1f;
-            return 0.25f;
+            return 0.5f;
         }
 
         /// <summary>

@@ -9,6 +9,7 @@ using Horizon.Orleans.Interface;
 using Microsoft.Extensions.Logging;
 
 using Orleans;
+using Orleans.Runtime.Messaging;
 
 namespace Horizon.IM.Gateway.Services;
 
@@ -139,6 +140,18 @@ public class IMGatewayPushService
             _logger.LogWarning(ex, "同步 IM 用户会话被瞬时取消，本次跳过并等待后续消息重试: UserId={UserId}", userId);
             return;
         }
+        catch (Exception ex) when (IsTransientClusterFailure(ex))
+        {
+            // 修复 BUG（Silo 未启动/重启期间心跳丢帧并打断接收循环）：
+            // Silo 不可达时 Grain 调用抛 ConnectionFailedException（"Unable to connect to S192.168.1.78:30000:0"），
+            // Silo 重启过程中抛 OrleansMessageRejectionException。二者都是瞬时故障，
+            // 原实现未捕获导致异常穿透 TouchSocket 接收回调（OnTcpReceived 层）。
+            // 此处降级为告警并返回：不阻塞接收循环，下一次心跳（15s）自动重试。
+            _logger.LogWarning(
+                "同步 IM 用户会话失败（Orleans 集群暂不可达，等待下次心跳重试）: UserId={UserId}, Error={Error}",
+                userId, ex.Message);
+            return;
+        }
 
         if (_observerReference == null)
         {
@@ -158,6 +171,27 @@ public class IMGatewayPushService
         {
             _logger.LogWarning(ex, "订阅 IM 主动推送被瞬时取消，本次跳过并等待后续消息重试: UserId={UserId}", userId);
         }
+        catch (Exception ex) when (IsTransientClusterFailure(ex))
+        {
+            // 同上：订阅失败不写 _subscribedUsers，下一次心跳会重新走订阅流程。
+            _logger.LogWarning(
+                "订阅 IM 主动推送失败（Orleans 集群暂不可达，等待下次心跳重试）: UserId={UserId}, Error={Error}",
+                userId, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 判断异常是否为 Orleans 瞬时集群故障（可等待重试）。
+    /// 覆盖：Silo 不可达（ConnectionFailedException）、Silo 重启（OrleansMessageRejectionException），
+    /// 以及被 OrleansException 包装的形式（与 Horizon.Game.Gateway 的重试判定保持一致）。
+    /// </summary>
+    private static bool IsTransientClusterFailure(Exception ex)
+    {
+        if (ex is ConnectionFailedException) return true;
+        if (ex is OrleansMessageRejectionException) return true;
+        if (ex is OrleansException && ex.InnerException is not null)
+            return IsTransientClusterFailure(ex.InnerException);
+        return false;
     }
 
     public async Task HandleUserDisconnectedAsync(ulong userId, CancellationToken cancellationToken = default)

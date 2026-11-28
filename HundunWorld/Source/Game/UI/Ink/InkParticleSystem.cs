@@ -125,7 +125,6 @@ namespace HundunWorld.Game.UI.Ink
                 BackgroundColor = Color.Transparent;
                 ClipChildren = false;
                 AutoFocus = false;
-                // Enabled=false 防止拦截鼠标事件，Draw 仍会被引擎调用
                 Enabled = false;
                 _ambientEnabled = false;
                 _nextAmbientEmit = 0f;
@@ -134,6 +133,11 @@ namespace HundunWorld.Game.UI.Ink
             {
                 FlaxEngine.Debug.LogError($"[InkParticleSystem] 初始化失败: {ex.Message}");
             }
+        }
+
+        public override bool ContainsPoint(ref Float2 location, bool precise = false)
+        {
+            return false;
         }
 
         /// <summary>

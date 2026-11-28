@@ -51,6 +51,8 @@ namespace Horizon.Orleans.Grains
         /// </summary>
         private readonly IDataContext<GameEntityContext, ItemTemplateEntity, int>? _itemTemplateContext;
 
+        private readonly Dictionary<(ulong Attacker, ulong Target), (int Bonus, long Expires)> _bondCache = new();
+
         /// <summary>
         /// 技能模板按 Grain 激活期缓存（内容表几乎不变，每次施法查库会把热路径压到 DB 上）。
         /// 可空 + 就地建：测试用 <c>FormatterServices.GetUninitializedObject</c> 造 Grain 时
@@ -128,10 +130,11 @@ namespace Horizon.Orleans.Grains
                 RefreshElementVectors(attackerInfo);
                 var targetBuffDefense = RefreshElementVectors(targetInfo);
 
-                // 闪避判定
-                if (CombatCalculator.RollDodge(targetInfo.DodgeRate))
+                // 命中判定（v1：命中评分 − 闪避评分抵消折算，不是单掷守方闪避率）
+                if (!CombatCalculator.RollHit(attackerInfo.HitRating, targetInfo.DodgeRating))
                 {
-                    _logger.LogInformation("攻击被闪避: {AttackerId} -> {TargetId}", request.AttackerId, request.TargetId);
+                    _logger.LogInformation("攻击未命中: {AttackerId} -> {TargetId}（命中 {Hit} / 闪避 {Dodge}）",
+                        request.AttackerId, request.TargetId, attackerInfo.HitRating, targetInfo.DodgeRating);
                     return new DamageMessage
                     {
                         AttackerId = request.AttackerId,
@@ -148,6 +151,7 @@ namespace Horizon.Orleans.Grains
                 // 计算伤害（攻击侧五行权威口径，防御减免在 CharacterGrain 裁决）
                 int attackElement = ResolveAttackElement(request.ElementType, attackerInfo);
                 float damage = CalculateDamage(attackerInfo.ElementAttack, attackerInfo, targetInfo, request.Damage, attackElement);
+                damage *= 1f + await GetCompanionAttackBonusPercentAsync(request.AttackerId, request.TargetId) / 100f;
 
                 // 格挡判定
                 var (blockedDamage, isBlocked) = CombatCalculator.ApplyBlock(damage, targetInfo.BlockRate);
@@ -252,7 +256,8 @@ namespace Horizon.Orleans.Grains
                     var targetInfo = await GetOrCreateCombatInfo(request.TargetEntityId);
                     var skillTargetBuffDefense = RefreshElementVectors(targetInfo);
 
-                    if (CombatCalculator.RollDodge(targetInfo.DodgeRate))
+                    // 命中判定（与普攻同一口径：命中评分 − 闪避评分抵消折算）
+                    if (!CombatCalculator.RollHit(casterInfo.HitRating, targetInfo.DodgeRating))
                     {
                         await EnterCombatAsync(request.CasterId);
                         await EnterCombatAsync(request.TargetEntityId);
@@ -266,7 +271,11 @@ namespace Horizon.Orleans.Grains
                             Message = "技能被闪避",
                             CastTime = request.CastTime,
                             Range = request.Range,
-                            TargetEntityId = request.TargetEntityId
+                            TargetEntityId = request.TargetEntityId,
+                            // 被闪避也照样付了内力：回执必须带上付了多少、还剩多少，
+                            // 否则客户端只在"打中"时才掉蓝，闪避一次就等于白嫖。
+                            EnergyCost = energyCost,
+                            RemainingEnergy = casterInfo.Energy
                         };
                     }
 
@@ -291,7 +300,11 @@ namespace Horizon.Orleans.Grains
                     var castAttack = casterInfo.ElementAttack.WithRowAdded(skillElement, skillAttack);
                     var castPenetration = casterInfo.ElementPenetration.WithRowMax(skillElement, skillPenetration);
 
-                    float damage = CalculateDamage(castAttack, casterInfo, targetInfo, baseDamage, skillElement);
+                    // baseDamage 已经含"攻击力 × 阶梯倍率 × 技能倍率 × 循环节"，再叠加
+                    // AttackPower × 0.5 就是把力量算两遍（v2 修正：includesAttackPower = true）。
+                    float damage = CalculateDamage(castAttack, casterInfo, targetInfo, baseDamage, skillElement,
+                        includesAttackPower: true);
+                    damage *= 1f + await GetCompanionAttackBonusPercentAsync(request.CasterId, request.TargetEntityId) / 100f;
 
                     bool isCritical = Random.Shared.NextDouble() < casterInfo.CritRate;
                     damage = CombatCalculator.ApplyCriticalDamage(damage, isCritical, casterInfo.CritDamageMultiplier);
@@ -350,7 +363,11 @@ namespace Horizon.Orleans.Grains
                     LoopCompletionCount = request.LoopCompletionCount,
                     CastTime = request.CastTime,
                     Range = request.Range,
-                    TargetEntityId = request.TargetEntityId
+                    TargetEntityId = request.TargetEntityId,
+                    // 本次实际扣掉的内力与施法后的剩余量（服务端权威）：客户端 HUD 据此直接落值，
+                    // 不再"本地池 − 消耗"另算一套。
+                    EnergyCost = energyCost,
+                    RemainingEnergy = casterInfo.Energy
                 };
 
                 // 进入战斗状态
@@ -824,6 +841,7 @@ namespace Horizon.Orleans.Grains
             // AttackPower/Defense 直接取画像结果，避免与加点派生各算一遍产生漂移。
             var profile = CombatAttributeProfiles.Build(
                 ToAllocation(attrRow), attrRow,
+                level: characterEntity?.Level ?? 1,
                 baseDefense: (characterEntity?.Defense ?? AttributeDerivation.DefaultBaseDefense) + equipment.PhysicalDefense,
                 baseAttack: (characterEntity?.AttackPower ?? AttributeDerivation.DefaultBaseAttack) + equipment.PhysicalAttack,
                 element: characterEntity?.WuxingElement ?? 0,
@@ -834,33 +852,39 @@ namespace Horizon.Orleans.Grains
             info.AttackPower = profile.BaseAttack;
             info.Defense = profile.BaseDefense;
             info.WuxingElement = characterEntity?.WuxingElement ?? 0;
-            // 角色表里的 max_health 是 0 时，那是"从没写过"，不是"这个角色的上限就是 0/100"：
-            // 缺省必须回到与客户端同一个基值，否则服务端算出的血池永远比面板小一个数量级。
-            var rowMaxHealth = characterEntity != null && characterEntity.MaxHealth > 0f
-                ? characterEntity.MaxHealth
-                : AttributeDerivation.HealthBaseValue;
-            info.MaxHealth = rowMaxHealth + bonuses.MaxHealthBonus + equipment.MaxHealth;
-            info.MaxEnergy = AttributeDerivation.EnergyBaseValue + bonuses.MaxEnergyBonus + equipment.MaxEnergy;
+            // 角色表 max_health 是 0 = "从没写过"；有正数 = 已由 RefreshServerHealthPoolAsync 写成
+            // 含等级/加点/装备的完整上限。后者<b>不能再叠加任何派生</b>，否则每刷新一次就多叠一层，
+            // 低量纲下这种翻倍会直接毁掉平衡（DeriveMaxHealth 内部已收口这条判断）。
+            var rowMaxHealth = characterEntity?.MaxHealth ?? 0f;
+            info.MaxHealth = AttributeDerivation.DeriveMaxHealth(
+                ToAllocation(attrRow), characterEntity?.Level ?? 1, rowMaxHealth, equipment.MaxHealth);
+            info.MaxEnergy = AttributeDerivation.EnergyBaseline + bonuses.MaxEnergyBonus + equipment.MaxEnergy;
             info.ElementSources = profile.Sources;
             info.ElementAffinity = profile.Affinity;
 
             if (characterEntity != null)
             {
-                var baseCritRate = attrRow != null && attrRow.CriticalRate > 0f ? attrRow.CriticalRate : 0.1f;
-                var baseDodgeRate = attrRow != null && attrRow.DodgeRate > 0f ? attrRow.DodgeRate : 0.05f;
                 var baseBlockRate = attrRow != null && attrRow.BlockRate > 0f ? attrRow.BlockRate : 0.1f;
-                var baseCritDamage = attrRow != null && attrRow.CriticalDamage > 0f ? attrRow.CriticalDamage : 0f;
-
-                info.DodgeRate = Clamp01(baseDodgeRate);
+                // v1：命中/闪避走评分制（敏捷 × 0.0006，两边同系数 → 同敏对打恒 90%）。
+                // 属性表里的 dodge_rate 列从无写入方，不再当作权威值参与结算。
+                var totals = AttributeDerivation.Totals(ToAllocation(attrRow));
+                info.HitRating = AttributeDerivation.HitRating(totals.Agility);
+                info.DodgeRating = AttributeDerivation.DodgeRating(totals.Agility);
+                // DodgeRate 留给面板/旧路径：存"对同阶目标的实战闪避率"。
+                info.DodgeRate = Clamp01(AttributeDerivation.DodgeRateVsPeer(totals.Agility, characterEntity.Level));
                 info.BlockRate = Clamp01(baseBlockRate);
-                info.CritRate = Clamp01(baseCritRate + bonuses.CritRateBonus + equipment.CritRate);
-                info.CritDamageMultiplier = 1.5f + baseCritDamage + bonuses.CritDamageBonus;
+                // 暴击率/暴伤一律取派生值（bonuses 里已含基线 5% 与金行加成），
+                // 旧代码再叠一次 baseCritRate(0.1) 会让暴击从 5% 变成 15%。
+                info.CritRate = Clamp01(bonuses.CritRate + equipment.CritRate);
+                info.CritDamageMultiplier = bonuses.CritDamage;
             }
             else
             {
                 // 角色表无此 id（怪物/占位实体）：保留历史默认命中参数，
                 // 攻防与五行三行仍走同一份画像，不另开一套数。
                 info.DodgeRate = 0.05f;
+                info.HitRating = AttributeDerivation.BaseHitRating;
+                info.DodgeRating = AttributeDerivation.BaseDodgeRating;
                 info.BlockRate = 0.1f;
                 info.CritRate = 0.1f;
                 info.CritDamageMultiplier = 1.5f;
@@ -874,8 +898,10 @@ namespace Horizon.Orleans.Grains
                 // 真正打过之后的血是由 HP 裁决写回的，那时 max_health 也已随之落库。
                 var rowHealth = characterEntity?.Health ?? 0f;
                 var rowMax = characterEntity?.MaxHealth ?? 0f;
+                // 角色表没有血池（null 实体 / 两列都是 0）：按刚算出的权威上限起满血，
+                // 不能退回"零属性基数"——那个数（120）是皮囊，不是角色该有的血量。
                 info.Health = characterEntity is null
-                    ? AttributeDerivation.HealthBaseValue
+                    ? info.MaxHealth
                     : rowMax > 0f || rowHealth > 0f
                         ? rowHealth
                         : info.MaxHealth;
@@ -1064,17 +1090,57 @@ namespace Horizon.Orleans.Grains
         /// 没有五行数据的角色逐值不变。
         /// </para>
         /// </summary>
+        /// <param name="rawDamage">原始伤害。普攻路径是客户端上报的固定值，技能路径已含"攻击力 × 倍率"。</param>
+        /// <param name="includesAttackPower">
+        /// <c>true</c> = <paramref name="rawDamage"/> 里已经算过攻击力（技能路径），
+        /// <b>不再</b>叠加 <c>AttackPower × 0.5</c>。
+        /// <para>
+        /// 旧实现两条路径共用一份 <c>AttackPower × 0.5 + rawDamage</c>，而技能路径的 rawDamage
+        /// 本身就是 <c>AttackPower × ladderFactor × skillMultiplier</c> —— 攻击力被算了两遍，
+        /// 力量收益凭空翻倍（低量纲体系下这个误差会直接把平衡打穿）。2026-11-19 v2 修正。
+        /// </para>
+        /// </param>
         private static float CalculateDamage(in ElementStatVector elementAttack, CombatInfo attacker, CombatInfo defender,
-            float baseDamage, int attackElement)
+            float baseDamage, int attackElement, bool includesAttackPower = false)
         {
             var atk = ElementalDamageResolver.ResolveAttackSide(elementAttack, attackElement, defender.WuxingElement);
-            float physical = CombatCalculator.CalculateBaseDamage(attacker.AttackPower, baseDamage);
+            float physical = includesAttackPower
+                ? baseDamage
+                : CombatCalculator.CalculateBaseDamage(attacker.AttackPower, baseDamage);
             return (physical + atk.Attack) * atk.Multiplier;
         }
 
         /// <summary>
         /// 本次攻击所用五行：请求显式指定优先，否则退化为攻方命行（都为 0 即无属性）。
         /// </summary>
+        private async Task<int> GetCompanionAttackBonusPercentAsync(ulong attackerId, ulong targetId)
+        {
+            if (attackerId == 0UL || targetId == 0UL || attackerId == targetId) return 0;
+            var key = (attackerId, targetId);
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (_bondCache.TryGetValue(key, out var cached) && cached.Expires > now) return cached.Bonus;
+            try
+            {
+                var intimacy = await GrainFactory.GetGrain<ISocialGrain>(ToSocialKey(attackerId))
+                    .GetIntimacyAsync(ToSocialKey(targetId));
+                var bonus = CompanionBondRules.AttackBonusPercent(intimacy);
+                _bondCache[key] = (bonus, now + 30_000);
+                return bonus;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "读取知己羁绊失败: AttackerId={AttackerId}, TargetId={TargetId}", attackerId, targetId);
+                return 0;
+            }
+        }
+
+        private static Guid ToSocialKey(ulong id)
+        {
+            Span<byte> bytes = stackalloc byte[16];
+            BitConverter.TryWriteBytes(bytes, id);
+            return new Guid(bytes);
+        }
+
         private static int ResolveAttackElement(int requestedElement, CombatInfo attacker)
             => requestedElement > 0 ? requestedElement : attacker.WuxingElement;
 

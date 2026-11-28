@@ -10,6 +10,7 @@ using HundunWorld.Game.UI.Authentication;
 using HundunWorld.Game.UI.ErrorHandling;
 using HundunWorld.Game.UI.Guidance;
 using HundunWorld.Game.UI.States;
+using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -121,7 +122,7 @@ public class AuthenticationController : Script
                     var passportId = AuthenticationManager.Instance.Passport?.PassportId;
                     if (!string.IsNullOrEmpty(passportId))
                         _loginPanel.UsernameInput.Text = passportId;
-                    _loginPanel.SetStatus("请登录后选择角色", UIStyleTokens.StatusWarning);
+                    _loginPanel.SetStatus("请登录后选择角色", LoginInkTokens.StateInfo);
                 }
             });
         }

@@ -38,7 +38,7 @@ namespace Horizon.Game.Gateway.Services
 
         private DsUplinkServer Uplink => _uplink ??= _uplinkFactory();
 
-        public void Notify(long characterId, int level, long exp)
+        public void Notify(long characterId, int level, long exp, float luck = -1f)
         {
             if (characterId <= 0) return;
             try
@@ -48,7 +48,7 @@ namespace Horizon.Game.Gateway.Services
                 if (_dataPlane is not null && !_dataPlane.IsSessionDsAuthoritative(shardId, characterId))
                     return;
 
-                if (!Uplink.NotifyPlayerProgress(shardId, characterId, level, exp))
+                if (!Uplink.NotifyPlayerProgress(shardId, characterId, level, exp, luck))
                     _logger.LogDebug("玩家进度未送达 DS（无可用 DS/未连接）。CharacterId={CharacterId}", characterId);
             }
             catch (System.Exception ex)

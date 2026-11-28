@@ -519,24 +519,223 @@ namespace HundunWorld.Game
             // 退出回角色选择场景（而非登录场景），等待用户主动选择进入游戏时再按需拉起连接。
             if (status == ConnectionStatus.Failed)
             {
-                _wasReconnecting = false;
+                ExitGameWorldToCharacterSelect("网关离线超过阈值时间");
+            }
+        }
 
-                var gameState = HundunWorld.Game.Core.GameStateManager.Instance;
-                // 暂停态（Esc 系统菜单盖着）也算"还在游戏世界里"：只看 IsInGame 会让断线兜底
-                // 在菜单开着时静默跳过，玩家就被留在一个连不上服务器的菜单里。
-                if (gameState != null && (gameState.IsInGame || gameState.IsPaused))
+        /// <summary>退出世界回退流程是否已排队（避免 Failed 与 DisconnectTimedOut 双路径重复清理）。</summary>
+        private bool _worldExitQueued;
+
+        /// <summary>世界是否已进入退出挂起态（挂起期间停止 ECS tick 与世界特效更新）。</summary>
+        private volatile bool _worldSuspended;
+
+        /// <summary>是否还有"场景卸载后"的 ECS 实体清理未执行。</summary>
+        private volatile bool _worldCleanupPending;
+
+        /// <summary>退出世界时被摘掉引用的本地玩家 Actor（若不在玩法场景，需在下次进入时兜底销毁）。</summary>
+        private Actor _orphanLocalPlayerActorForExit;
+
+        /// <summary>
+        /// 世界是否处于退出挂起态。ECS 更新驱动据此跳过 Arch tick 与同步上行，
+        /// 避免在切场景期间继续访问正在被销毁的世界对象。
+        /// </summary>
+        public bool IsWorldSuspended => _worldSuspended;
+
+        /// <summary>
+        /// 服务端不可达时退出游戏世界，回到角色选择界面等待玩家重新进入（幂等）。
+        /// <para>
+        /// 只做「标记 + 主线程清理」，不做任何网络请求：连接已经不可用，
+        /// ReconnectionManager 也已进入永久停止状态，重新建连由玩家在选角界面主动触发。
+        /// </para>
+        /// <para>
+        /// 清理必须在切场景之前完成：World 场景卸载会销毁其中的本地玩家 Actor，
+        /// 但常驻 RootScene 的同步系统仍持有它的托管引用，清理不到位会在下一帧访问到已释放对象，
+        /// 表现为 EXCEPTION_ACCESS_VIOLATION（reading address 0x8）崩溃。
+        /// </para>
+        /// </summary>
+        private void ExitGameWorldToCharacterSelect(string reason)
+        {
+            var gameState = HundunWorld.Game.Core.GameStateManager.Instance;
+            var sceneManager = HundunWorld.Game.UI.GameSceneManager.Instance;
+
+            bool inGameWorld = (sceneManager != null && sceneManager.CurrentSceneType == SceneType.GameWorld)
+                               || (gameState != null && (gameState.IsInGame || gameState.IsPaused));
+            if (!inGameWorld)
+            {
+                Debug.Log($"[HundunWorldGame] {reason}：当前不在游戏世界中，保持原界面");
+                return;
+            }
+
+            if (_worldExitQueued)
+            {
+                Debug.Log($"[HundunWorldGame] {reason}：退出世界流程已排队，跳过重复请求");
+                return;
+            }
+            _worldExitQueued = true;
+            _wasReconnecting = false;
+
+            Debug.LogWarning($"[HundunWorldGame] {reason}，退出游戏世界，返回角色选择界面");
+
+            Scripting.InvokeOnUpdate(() =>
+            {
+                try
                 {
-                    Debug.Log("[HundunWorldGame] 网关离线超过阈值时间，退出游戏世界，返回角色选择界面");
-                    Scripting.InvokeOnUpdate(() =>
-                    {
-                        var sceneManager = HundunWorld.Game.UI.GameSceneManager.Instance;
-                        if (sceneManager != null)
-                        {
-                            sceneManager.TransitionTo(Horizon.Game.Message.Enums.SceneType.CharacterSelection);
-                        }
-                        gameState.ChangeState(HundunWorld.Game.Core.GameState.CharacterSelect);
-                    });
+                    CleanupWorldRuntimeForExit();
                 }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[HundunWorldGame] 退出世界运行时清理失败（继续切场景）: {ex.Message}");
+                }
+
+                var sc = HundunWorld.Game.UI.GameSceneManager.Instance;
+                bool transitionAccepted = false;
+                if (sc != null)
+                {
+                    transitionAccepted = sc.TransitionTo(SceneType.CharacterSelection);
+                }
+
+                if (!transitionAccepted)
+                {
+                    // 切换没有被受理（例如切换状态机异常）：不要留在挂起态，否则整个世界会被永久冻结。
+                    Debug.LogWarning("[HundunWorldGame] 退回角色选择的场景切换未被受理，恢复世界更新");
+                    _worldSuspended = false;
+                    _worldCleanupPending = false;
+                    var flaxSync = FlaxActorSyncSystem.Instance;
+                    if (flaxSync != null) flaxSync.IsPaused = false;
+                }
+
+                var gs = HundunWorld.Game.Core.GameStateManager.Instance;
+                if (gs != null)
+                {
+                    gs.ChangeState(HundunWorld.Game.Core.GameState.CharacterSelect);
+                }
+            });
+        }
+
+        /// <summary>
+        /// 退出世界前清理本地运行时状态。
+        /// 必须在主线程调用（Flax 场景图/资源操作仅允许主线程）。
+        /// <para>
+        /// <b>分两阶段</b>：本方法只做"场景卸载前必须完成且安全"的部分（停特效、断引用、清网络缓冲），
+        /// ECS 实体与远程 Actor 的销毁推迟到场景卸载完成之后（<see cref="ClearEntitiesAfterSceneUnload"/>）。
+        /// 原因：操作过的客户端在 ECS 里还有输入历史/技能效果等活跃实体，若在这里（可能正处在
+        /// ECS tick 或渲染提交流程内）直接销毁实体和 Actor，会与引擎/Arch 的正在进行的遍历竞争，
+        /// 表现为原生访问违例或托管 InvalidOperationException。
+        /// </para>
+        /// </summary>
+        private void CleanupWorldRuntimeForExit()
+        {
+            _worldSuspended = true;
+
+            // 取消所有挂起的创建/对齐请求，避免退出后又被兜底逻辑拉起一个本地玩家
+            _hasPendingLocalPlayerActorRequest = false;
+            _pendingRequestTime = 0f;
+            _hasPendingGroundRealign = false;
+
+            // 暂停远程同步，避免清理后到场景真正卸载之间的间隙再次补建远程 Actor
+            var flaxSync = FlaxActorSyncSystem.Instance;
+            if (flaxSync != null)
+            {
+                flaxSync.IsPaused = true;
+            }
+
+            // 先停世界特效：此刻场景仍完整、Actor 有效，停止并销毁是安全的。
+            // 若留到场景卸载时由 OnDisable 处理，就是"引擎正在销毁 Actor"与"脚本再 Destroy 一次"叠加，
+            // 打过怪（场上有活跃技能特效）的客户端正好会踩到这条路径。
+            try
+            {
+                global::Game.Combat.Effects.SkillEffectManager.Instance?.ReleaseForWorldExit();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] 退出世界清理技能特效失败（忽略）: {ex.Message}");
+            }
+
+            // 本地玩家 Actor 交给场景卸载销毁，这里只摘掉托管引用：
+            // 自行 Destroy + 随后的 UnloadSceneAsync 会在同一次卸载里重复释放它（及其动画/蒙皮资源）。
+            if (_localPlayerActor != null)
+            {
+                _orphanLocalPlayerActorForExit = _localPlayerActor;
+                _localPlayerActor = null;
+                Debug.Log("[HundunWorldGame] 退出世界清理：已摘除本地玩家 Actor 引用（随场景卸载销毁）");
+            }
+
+            // 近景地形流送：先让驱动停掉后台泵线程与上传队列，再卸载玩法场景。
+            // 走动过的客户端才有在飞的地形 patch 生成/上传任务；若直接卸载场景，
+            // 引擎销毁 Terrain 与后台任务写 patch 会并发访问同一对象，触发原生访问违例。
+            try
+            {
+                var nearFieldDriver = Level.FindScript<HundunWorld.Game.Planet.PlanetNearFieldDriver>();
+                if (nearFieldDriver != null)
+                {
+                    nearFieldDriver.Enabled = false; // 触发 OnDisable → TeardownWorkers
+                    Debug.Log("[HundunWorldGame] 退出世界清理：已停止近景地形流送驱动");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] 退出世界停止近景地形流送失败（忽略）: {ex.Message}");
+            }
+
+            // 技能效果按实体 ID 记账：不清会让上一会话的 DoT/HoT 在下次进世界时落到新实体上。
+            try
+            {
+                HundunWorld.Game.Combat.Effects.SkillEffectSystem.Instance.ClearAll();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] 退出世界清理技能效果失败（忽略）: {ex.Message}");
+            }
+
+            // 纯托管状态：网络缓冲、快照基线、AOI 等（不触碰 ECS 实体与 Actor）
+            ClearNetworkBuffersForExit();
+            HundunWorld.Game.Navigation.MapDiscoveryDriver.Reset();
+
+            // 选中目标/脚底光圈属于上一会话的世界对象，退出时一并清掉，
+            // 避免 HUD 与光圈在 Actor 销毁后继续渲染。
+            try
+            {
+                HundunWorld.Game.Selection.WorldSelectionService.Instance?.ClearSelection();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] 退出世界清理选中目标失败（忽略）: {ex.Message}");
+            }
+
+            // 世界会话已结束：清掉 NetworkManager 上的角色身份，
+            // 否则 ReconnectConnectFunction 会把它当成"仍在游戏中"，在选角界面也走真实建连分支，
+            // 且新连接建立后还会误发 ReconnectResumePacket。
+            if (_networkManager != null)
+            {
+                _networkManager.CharacterId = 0;
+            }
+
+            _worldCleanupPending = true;
+            Debug.Log("[HundunWorldGame] 退出世界第一阶段清理完成（ECS/Actor 销毁已延后到场景卸载之后）");
+        }
+
+        /// <summary>
+        /// 场景卸载完成后清理实体与 Actor 映射（第二阶段，安全点）。
+        /// 由 <see cref="OnSceneTransitionCompleted"/> 在离开游戏世界时调用。
+        /// </summary>
+        private void ClearEntitiesAfterSceneUnload()
+        {
+            if (!_worldCleanupPending)
+                return;
+
+            _worldCleanupPending = false;
+            try
+            {
+                ClearLocalEntitiesOnDisconnect();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[HundunWorldGame] 场景卸载后清理 ECS 实体失败: {ex.Message}");
+            }
+            finally
+            {
+                // 已经离开世界：恢复驱动，让选角界面里的常驻 ECS 系统空跑而不是永久冻结。
+                _worldSuspended = false;
             }
         }
 
@@ -547,22 +746,7 @@ namespace HundunWorld.Game
         private void OnDisconnectTimedOut()
         {
             Debug.LogWarning("[HundunWorldGame] 断线超时，网关长时间不可达，退回角色选择界面");
-            _wasReconnecting = false;
-
-            Scripting.InvokeOnUpdate(() =>
-            {
-                var gameState = HundunWorld.Game.Core.GameStateManager.Instance;
-                var sceneManager = HundunWorld.Game.UI.GameSceneManager.Instance;
-
-                if (sceneManager != null)
-                {
-                    sceneManager.TransitionTo(Horizon.Game.Message.Enums.SceneType.CharacterSelection);
-                }
-                if (gameState != null)
-                {
-                    gameState.ChangeState(HundunWorld.Game.Core.GameState.CharacterSelect);
-                }
-            });
+            ExitGameWorldToCharacterSelect("断线超时");
         }
 
         /// <summary>
@@ -578,6 +762,10 @@ namespace HundunWorld.Game
             {
                 flaxActorSync.ClearAllActors();
             }
+
+            // 1.5 地面包裹表现与经验浮字：断线/退世界后不能留在屏幕上（重连会由服务端重发）。
+            HundunWorld.Game.Combat.LootBagClient.ResetAll();
+            HundunWorld.Game.Combat.ExperienceFloatingText.ResetAll();
 
             // 2. 清理 SnapshotApplySystem 的实体映射
             if (_archWorldHost != null)
@@ -609,21 +797,55 @@ namespace HundunWorld.Game
                     Debug.Log($"[HundunWorldGame] 断线清理：销毁了 {toDestroy.Count} 个远程 ECS 实体");
             }
 
-            // 3. 清理快照接收缓冲区，避免断线期间积压的旧快照在重连后污染状态
+            // 2.6 销毁本地玩家 ECS 实体：退出世界后会话已结束，若保留旧实体，
+            // 下次进入世界时 CreateLocalPlayerEntity 会因"同 CharacterId 已存在"直接跳过，
+            // 导致新会话沿用旧位置/旧输入历史。
+            if (_archWorld != null)
+            {
+                var localQuery = new Arch.Core.QueryDescription()
+                    .WithAll<Horizon.Game.ECS.Arch.Components.NetworkIdentityComponent>();
+                var localToDestroy = new List<Arch.Core.Entity>();
+                _archWorld.Query(in localQuery, (Arch.Core.Entity e, ref Horizon.Game.ECS.Arch.Components.NetworkIdentityComponent nid) =>
+                {
+                    if (nid.IsLocalPlayer)
+                        localToDestroy.Add(e);
+                });
+                foreach (var e in localToDestroy)
+                {
+                    if (_archWorld.IsAlive(e))
+                        _archWorld.Destroy(e);
+                }
+                if (localToDestroy.Count > 0)
+                    Debug.Log($"[HundunWorldGame] 断线清理：销毁了 {localToDestroy.Count} 个本地玩家 ECS 实体");
+            }
+
+            // 3~5. 纯托管的网络同步状态（缓冲、快照基线、AOI 订阅等）
+            ClearNetworkBuffersForExit();
+
+            Debug.Log("[HundunWorldGame] 断线清理完成");
+        }
+
+        /// <summary>
+        /// 清理纯托管的网络同步状态：接收/发送缓冲、去重指纹、重放状态、快照基线、AOI 订阅。
+        /// 不触碰 Actor 与 ECS 实体，可在退出流程的第一阶段（场景仍加载时）安全调用。
+        /// </summary>
+        private void ClearNetworkBuffersForExit()
+        {
+            // 清理快照接收缓冲区，避免断线期间积压的旧快照在重连后污染状态
             Horizon.Game.ECS.Arch.Network.SnapshotReceiveBuffer.Instance.ClearQueue();
 
-            // 3.5 清空所有网络同步缓冲区，避免旧会话残留数据在重连后干扰新会话
+            // 清空所有网络同步缓冲区，避免旧会话残留数据在重连后干扰新会话
             Horizon.Game.ECS.Arch.Network.InputHistoryBuffer.Instance.Clear();
             Horizon.Game.ECS.Arch.Network.InputSendQueue.Instance.ClearQueue();
             Horizon.Game.ECS.Arch.Network.EventReceiveBuffer.Instance.ClearQueue();
             Horizon.Game.ECS.Arch.Network.CorrectionReceiveBuffer.Instance.Clear();
             Horizon.Game.ECS.Arch.Network.InputAckReceiveBuffer.Instance.Clear();
 
-            // 3.7 清空下行去重指纹环形缓冲区，避免跨会话误判（新会话的同指纹 diff 被误判为重复）
+            // 清空下行去重指纹环形缓冲区，避免跨会话误判（新会话的同指纹 diff 被误判为重复）
             Array.Clear(_chunkDiffDedupFingerprints, 0, _chunkDiffDedupFingerprints.Length);
             _chunkDiffDedupIndex = 0;
 
-            // 3.6 重置 ReconciliationSystem 状态（风暴检测/冷却/统计），避免旧会话历史影响新会话
+            // 重置 ReconciliationSystem 状态（风暴检测/冷却/统计），避免旧会话历史影响新会话
             if (_archWorldHost != null)
             {
                 var reconciliationSys = _archWorldHost.GetSystems(Horizon.Game.ECS.Arch.Core.SystemGroup.FixedUpdate)
@@ -632,17 +854,15 @@ namespace HundunWorld.Game
                 reconciliationSys?.ResetState();
             }
 
-            // 4. 重置快照基线缓存，确保重连后首个全量快照重建 baseline
+            // 重置快照基线缓存，确保重连后首个全量快照重建 baseline
             // 阶段 6.4 起 ResetLastAppliedSnapshot 为实例方法（静态竞态修复）：取当前系统实例调用。
             GetSnapshotApplySystemInstance()?.ResetLastAppliedSnapshot();
 
-            // 5. 重置 AOI 订阅状态，确保重连后重新全量订阅（而非被滞后防抖跳过）
+            // 重置 AOI 订阅状态，确保重连后重新全量订阅（而非被滞后防抖跳过）
             _localPlayerSubscribedChunks = null;
             _lastSubCenterCX = int.MinValue;
             _lastSubCenterCY = int.MinValue;
             _lastSubCenterCZ = int.MinValue;
-
-            Debug.Log("[HundunWorldGame] 断线清理完成");
         }
 
         /// <summary>
@@ -724,12 +944,26 @@ namespace HundunWorld.Game
         /// </summary>
         private void OnHandshakeReceived(HandshakePacket handshake)
         {
+            // 修复 BUG（握手已成功但客户端每 3 秒重发一次，服务端日志刷"重复 Sync握手 幂等拒绝"）：
+            // 原实现把 MarkSyncHandshakeComplete() 放在方法末尾，任何前置步骤抛异常都会让它被跳过，
+            // 客户端于是永远认为握手未完成（NetworkManager.TryEnsureSyncHandshakeAsync 每 3s 重发）。
+            // 握手确认是"连接可用"的权威信号，必须最先落位且不受后续清理/日志逻辑影响。
+            _networkManager?.MarkSyncHandshakeComplete();
+
             // 重连场景下重置快照基线缓存：ECS World 销毁重建后，上一会话应用的 baseline 会残留，
             // 导致增量快照重建基于过期 baseline。
             // 每次握手都重置是安全的：首个全量快照（BaselineTick=0）会重新建立 baseline。
             // 阶段 6.4 起 ResetLastAppliedSnapshot 为实例方法（静态竞态修复）：取当前系统实例调用。
-            GetSnapshotApplySystemInstance()?.ResetLastAppliedSnapshot();
-            Debug.Log("[HundunWorldGame] 已重置快照基线缓存（重连/握手场景）");
+            // 这里单独 try/catch：ECS 系统可能尚未就绪（场景切换中），不能因此中断握手确认链路。
+            try
+            {
+                GetSnapshotApplySystemInstance()?.ResetLastAppliedSnapshot();
+                Debug.Log("[HundunWorldGame] 已重置快照基线缓存（重连/握手场景）");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] 重置快照基线缓存失败（忽略）: {ex.Message}");
+            }
 
             // 确保本地玩家 ID 已设置
             if (handshake.LocalCharacterId != 0 && _playerId == 0)
@@ -737,9 +971,6 @@ namespace HundunWorld.Game
                 SetPlayerId(handshake.LocalCharacterId);
                 Debug.Log($"[HundunWorldGame] 握手响应设置本地玩家ID: {handshake.LocalCharacterId}");
             }
-
-            // 收到服务端握手确认，标记同步握手完成
-            _networkManager?.MarkSyncHandshakeComplete();
 
             Debug.Log($"[HundunWorldGame] 收到握手响应: CharacterId={handshake.LocalCharacterId}");
         }
@@ -776,15 +1007,36 @@ namespace HundunWorld.Game
         /// </summary>
         private void OnDsDamageReceived(Horizon.Game.Message.Sync.DamagePacket damage)
         {
-            var actor = FindWorldActorByEntityId(damage.TargetId);
-            if (actor == null) return;
-
-            var attrs = actor.GetScript<global::Game.Character.Attributes.CharacterAttributesComponent>();
-            if (attrs != null)
+            // 包可能来自网络线程：飘字要建 UI、血条要写 Flax 组件，统一搬到更新线程再做。
+            Scripting.InvokeOnUpdate(() =>
             {
-                if (damage.MaxHp > 0) attrs.MaxHealth = damage.MaxHp;
-                attrs.CurrentHealth = damage.RemainingHp;
-            }
+                try
+                {
+                    var actor = damage.TargetId == _playerId
+                        ? LocalPlayerActor
+                        : FindWorldActorByEntityId(damage.TargetId);
+                    if (actor == null) return;
+
+                    var attrs = actor.GetScript<global::Game.Character.Attributes.CharacterAttributesComponent>();
+                    if (attrs != null)
+                    {
+                        if (damage.MaxHp > 0) attrs.MaxHealth = damage.MaxHp;
+                        attrs.CurrentHealth = damage.RemainingHp;
+                    }
+
+                    // 只给"我打出去的"和"打在我身上的"飘字，避免几十个玩家的伤害数字糊满屏幕。
+                    if (damage.AttackerId != _playerId && damage.TargetId != _playerId) return;
+
+                    var head = actor.Position + Vector3.Up * 200f;
+                    bool heal = damage.DamageAmount < 0;
+                    global::Game.Combat.Effects.CombatFloatingText.ShowDamage(
+                        damage.DamageAmount, head, damage.IsCritical, heal);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[HundunWorldGame] DS 伤害飘字失败: {ex.Message}");
+                }
+            });
         }
 
         /// <summary>
@@ -793,6 +1045,57 @@ namespace HundunWorld.Game
         /// </summary>
         private void OnTraversalResultReceived(Horizon.Game.Message.Sync.TraversalResultPacket result)
             => _localTraversalDriver?.OnAuthorityResult(result);
+
+        /// <summary>
+        /// v20 快速旅行裁决回执。
+        /// <para>
+        /// 受理：本地预测已经落在目标点，权威坐标与之一致 → 无需动作（只记一条日志便于对账）。
+        /// </para>
+        /// <para>
+        /// 拒绝：权威侧没看到这个会话（典型成因是会话落在另一台 DS 上）。
+        /// 此时客户端已经把自己挪过去了，必须按回执里的权威坐标把预测位置回正，
+        /// 否则会一直悬在错误的位置直到下一次修正包。
+        /// </para>
+        /// </summary>
+        private void OnFastTravelResultReceived(Horizon.Game.Message.Sync.FastTravelResultPacket result)
+        {
+            if (result == null) return;
+
+            if (result.Accepted)
+            {
+                Debug.Log($"[FastTravel] 权威已应用传送：Pos=({result.X:F1},{result.Y:F1},{result.Z:F1}) " +
+                          $"ClientTick={result.ClientTick}, ServerTick={result.ServerTick}");
+                return;
+            }
+
+            Debug.LogWarning($"[FastTravel] 权威未受理传送（会话不在该 DS 上？），按权威坐标回正：" +
+                             $"({result.X:F1},{result.Y:F1},{result.Z:F1})");
+
+            if (_archWorld == null) return;
+
+            var query = new Arch.Core.QueryDescription()
+                .WithAll<Horizon.Game.ECS.Arch.Components.NetworkIdentityComponent,
+                         Horizon.Game.ECS.Arch.Components.PredictedTransformComponent>();
+
+            _archWorld.Query(in query,
+                (Arch.Core.Entity e,
+                 ref Horizon.Game.ECS.Arch.Components.NetworkIdentityComponent nid,
+                 ref Horizon.Game.ECS.Arch.Components.PredictedTransformComponent pred) =>
+                {
+                    if (!nid.IsLocalPlayer) return;
+                    pred.X = result.X;
+                    pred.Y = result.Z;   // Flax Z（前后） → ECS Y
+                    pred.Z = result.Y;   // Flax Y（上下） → ECS Z
+                    pred.Yaw = result.Yaw;
+                    pred.Vz = 0f;
+                    pred.ReconcileVelX = 0f;
+                    pred.ReconcileVelY = 0f;
+                    pred.ReconcileVelZ = 0f;
+                });
+
+            if (_localPlayerActor != null)
+                _localPlayerActor.Position = new Vector3(result.X, result.Y, result.Z);
+        }
 
         /// <summary>
         /// DS 权威死亡包 → 客户端立刻进入"尸体"表现：不可再选中、收掉读条。
@@ -818,7 +1121,7 @@ namespace HundunWorld.Game
         }
 
         /// <summary>按服务端实体 id 找客户端 Actor（怪物/NPC 都在选中标记表里；数量级很小，线性扫足够）。</summary>
-        private static Actor FindWorldActorByEntityId(ulong entityId)
+        internal static Actor FindWorldActorByEntityId(ulong entityId)
         {
             if (entityId == 0UL) return null;
             foreach (var t in HundunWorld.Game.Selection.SelectableEntityTag.Active)
@@ -1111,10 +1414,20 @@ namespace HundunWorld.Game
                 syncHandler.DeathReceived += OnDsDeathReceived;
                 // CORPSE-LOOT-PATCH：拾取回执与"到期没拿完"都交给选中层在主线程弹提示。
                 syncHandler.CorpseLootResultReceived += p =>
+                {
                     HundunWorld.Game.Selection.WorldSelectionService.NotifyCorpseLootResult(p);
+                    HundunWorld.Game.Combat.LootBagClient.OnLootTakeResult(p);
+                };
+                // 击杀掉落的地面包裹：生成/移除进客户端表现层，打开后的物品列表交给包裹面板。
+                syncHandler.WorldObjectStateReceived += p =>
+                    HundunWorld.Game.Combat.LootBagClient.OnWorldObjectState(p);
+                syncHandler.LootBagContentsReceived += p =>
+                    HundunWorld.Game.Combat.LootBagClient.OnLootBagContents(p);
                 syncHandler.ChunkDiffReceived += OnChunkDiffReceived;
                 // v17：翻越裁决回执 → 本地翻越驱动（拒绝时撤销预测并结束动画）。
                 syncHandler.TraversalResultReceived += OnTraversalResultReceived;
+                // v20：快速旅行裁决回执（拒绝时把预测位置回正到权威坐标，否则会停在客户端自己猜的落点上）。
+                syncHandler.FastTravelResultReceived += OnFastTravelResultReceived;
                 // 修复（静置断线后输入断流 — "无法移动 + 闪跳回原地"根因之一）：
                 // 重连恢复确认（服务端对 ResumeIncremental/ResendFullChunks 的 HandshakePacket 确认，
                 // 或兼容路径的 WorldPatchManifestPacket）到达时恢复同步握手门控 IsSyncHandshakeComplete。
@@ -1307,8 +1620,11 @@ namespace HundunWorld.Game
             // （本工程曾在无地面区域一路下坠，实测相机到过 -999m），"角色上方 5m"就整段在地面以下，
             // 射线再也打不到地面 → 永远拉不回来。故取"角色上方 5m"与 +2000m 中的较高者，
             // 并一直射到 -2000m：既覆盖山地高度，也能把已经坠落的角色捞回地面。
-            const float probeTopY = 200000f;      // +2000m
-            const float probeBottomY = -200000f;  // -2000m
+            // 探针上下界按星球纵向比例尺放大：高程基场按 PlanetRadiusToEarthRadiusRatio（10×）放大后，
+            // 山体可达数万米，"±2 km"的射线起点会落在山体内部、整条射线打空（表现为地面采样 MISS →
+            // 角色按重力下沉 → 服务端 correction 拉回 → 相机跟着上下跳）。
+            const float probeTopY = 200000f * (float)Horizon.Planet.PlanetConstants.PlanetRadiusToEarthRadiusRatio;
+            const float probeBottomY = -200000f * (float)Horizon.Planet.PlanetConstants.PlanetRadiusToEarthRadiusRatio;
             var standY = _localPlayerActor != null ? _localPlayerActor.Position.Y : 0f;
             var rayStart = new Vector3(ecsX, Mathf.Max(standY + 500f, probeTopY), ecsY);
             float rayLength = rayStart.Y - probeBottomY;
@@ -1343,24 +1659,30 @@ namespace HundunWorld.Game
                     // 2026-10-23 实机根因：NPC 的 CombatCollider 是个朝上的盒子（nY=1.00），
                     // 仰角射击时它比角色高 1.8m+，被当成"地面"逐 tick 把角色抬上去
                     // （GroundProbe HIT owner=NPC_… groundY=4181 standY=4000，Y 直冲 7986）。
-                    // 规则：高于脚下"一步"的面不是地面；只有 Terrain / 运行期地面在角色
-                    // 明显陷到其下方时才作为救援接受（保留原来的"从地下捞回"能力）。
+                    // 规则：高于脚下"一步"的面不是地面；Terrain 与运行期地面作为救援接受。
                     const float MaxStepUp = 80f;
                     if (hit.Point.Y > standY + MaxStepUp)
                     {
+                        // Terrain 的 Collider 就是 Terrain 本身（Terrain : PhysicsColliderActor），
+                        // 它的 Parent 才是场景父 Actor——只判 owner 永远认不出地形。运行期脚本自建的
+                        // PlanetNearFieldTerrain 挂在 PlanetProbeHost（EmptyActor）下时，整块 DEM 地表被
+                        // 当成"头顶障碍"跳过，角色只能落在 Y=0 的兜底平面上，而地表在它上方 2.58 m
+                        //（2026-11-06 实测 SKIP-OVERHEAD groundY=258 standY=0）——登录后整个人埋进球形地形。
+                        // 高度场没有"头顶"面：命中点在地表上方，只可能是角色已经陷到地里，一律当救援。
+                        bool isTerrain = hit.Collider is Terrain || owner is Terrain;
                         // 运行期地面的 Collider 是挂在场景根下的独立 Actor，Parent 读出来是 Scene，
                         // 所以还要看 Collider 自己的名字（实测日志 owner=Scene type=Scene groundY=0）。
                         string colliderName = hit.Collider != null ? hit.Collider.Name : null;
-                        bool terrainLike = owner is Terrain
-                                           || colliderName == RuntimeGroundName
-                                           || (owner != null && owner.Name == RuntimeGroundName);
-                        bool rescue = terrainLike && standY < hit.Point.Y - 200f;
+                        bool isRuntimeGround = colliderName == RuntimeGroundName
+                                               || (owner != null && owner.Name == RuntimeGroundName);
+                        bool rescue = isTerrain || (isRuntimeGround && standY < hit.Point.Y - 200f);
                         if (!rescue)
                         {
                             if (bLog)
                             {
                                 Debug.Log($"[GroundProbe] SKIP-OVERHEAD x={ecsX:F0} z={ecsY:F0} owner={owner?.Name} " +
-                                          $"type={owner?.GetType().Name} groundY={hit.Point.Y:F0} standY={standY:F0}");
+                                          $"type={owner?.GetType().Name} colliderType={hit.Collider?.GetType().Name} " +
+                                          $"groundY={hit.Point.Y:F0} standY={standY:F0}");
                             }
 
                             continue;
@@ -1453,6 +1775,12 @@ namespace HundunWorld.Game
             // FindActor(type,name) 按名字递归查子树，被销毁的 Actor 不在树里，因此能正确反映"地面又没了"。
             if (scene.FindActor<Collider>(RuntimeGroundName) != null) return;
 
+            // 场景里已有真实地形（含 PlanetNearFieldDriver 运行期自建的 PlanetNearFieldTerrain）时
+            // 不铺 Y=0 的隐形平板：它会被地面采样当成地面命中，把角色托在真实地表的上方/下方。
+            // 2026-11-06 实机：登录时地形块还没上传，平板先铺了出来；地形进引擎后（该点地表 Y=258）
+            // 角色仍站在平板顶面 Y=0，整个人埋在地表以下。
+            if (scene.FindActor<Terrain>() != null) return;
+
             var ground = new BoxCollider
             {
                 Name = RuntimeGroundName,
@@ -1462,6 +1790,60 @@ namespace HundunWorld.Game
             // 上表面正好在 Y=0；覆盖 ±500m，真实地形恢复后应按地图高度图重做或撤掉这块板。
             SpawnActorToGameplayScene(ground, RuntimeGroundName);
             Debug.LogWarning($"[HundunWorldGame] 玩法区无地面碰撞体，已补铺 {RuntimeGroundName}（顶面 Y=0，覆盖 ±500m）");
+        }
+
+        /// <summary>
+        /// 远端实体落点对齐用的地面高度采样（返回 Flax Y，cm；采样不到返回 <see cref="float.NaN"/>）。
+        /// <para>
+        /// 远端实体（NPC/怪物）的高度来自服务端内容与导航基准，与客户端当前地形基准并不一致
+        /// （实测相差 ≈1323cm，表现为 NPC 与怪物悬在地面上方十几米）。本地玩家已经由
+        /// <see cref="SampleGroundHeightEcs"/> 贴地，远端实体没有这条通路；这里提供同一套判据的
+        /// 精简入口（不刷日志、不带救援启发式），供同步层把远端实体落到客户端地面上。
+        /// </para>
+        /// <para>
+        /// 判据与本地采样一致：跳过角色身体碰撞体（本机 + 远端角色都不用胶囊当地面）、
+        /// 只认朝上的可站立面、高于"脚下一步"的面不算地面（NPC 的 CombatCollider 盒子朝上）。
+        /// </para>
+        /// </summary>
+        /// <param name="flaxX">Flax 世界 X（左右，cm）</param>
+        /// <param name="flaxZ">Flax 世界 Z（前后，cm）</param>
+        /// <param name="standY">采样点当前高度（Flax Y，cm）：射线从这里往上取起点、并用于"头顶面"判据</param>
+        public float SampleGroundYForRemote(float flaxX, float flaxZ, float standY)
+        {
+            const float probeTopY = 200000f * (float)Horizon.Planet.PlanetConstants.PlanetRadiusToEarthRadiusRatio;
+            const float probeBottomY = -200000f * (float)Horizon.Planet.PlanetConstants.PlanetRadiusToEarthRadiusRatio;
+
+            var rayStart = new Vector3(flaxX, Mathf.Max(standY + 500f, probeTopY), flaxZ);
+            float rayLength = rayStart.Y - probeBottomY;
+
+            // hitTriggers=false：POI 的 Discover 触发器半径很大，从球体内部返回的退化命中外会
+            // 把一个不存在的地面当成地面（与 SampleGroundHeightEcs 同一条纪律）。
+            if (!Physics.RayCastAll(rayStart, Vector3.Down, out RayCastHit[] hits, rayLength, LayersMask.Default, false))
+                return float.NaN;
+
+            System.Array.Sort(hits, (a, b) => a.Distance.CompareTo(b.Distance));
+
+            for (var i = 0; i < hits.Length; i++)
+            {
+                var hit = hits[i];
+                var owner = hit.Collider != null ? hit.Collider.Parent : null;
+
+                // 角色胶囊不是地形：本机与远端角色的 BodyCollider 都必须跳过。
+                if (HundunWorld.Game.Selection.WorldSelectionService.IsCharacterBodyCollider(owner, _localPlayerActor))
+                    continue;
+
+                // 只认朝上的可站立面：竖直墙面、朝下的天花板都不算地面。
+                if (hit.Normal.Y < 0.5f)
+                    continue;
+
+                // 高于"脚下一步"的面不是地面（NPC 头顶的 CombatCollider 盒会被误判成地形）。
+                if (hit.Point.Y > standY + 80f)
+                    continue;
+
+                return hit.Point.Y;
+            }
+
+            return float.NaN;
         }
 
         /// <summary>
@@ -1528,7 +1910,7 @@ namespace HundunWorld.Game
             // 会覆盖握手里已贴地的 InitialY）。玩家一移动 drift 即超阈值 → Correction 风暴
             // 把角色反复拉回半空。复用快速旅行通道上报权威贴地（理由见 OnFastTravelRequested 注释）。
             // 坐标：Flax X=ECS X（左右）、Flax Y=ECS Z（上下=groundEcsZ）、Flax Z=ECS Y（前后）。
-            SendFastTravelRequest(null, predEcsX, groundEcsZ, predEcsY, predYaw);
+            SendFastTravelRequest(string.Empty, predEcsX, groundEcsZ, predEcsY, predYaw);
         }
 
         // 地面重对齐重试状态：Actor 创建瞬间地形碰撞体可能未就绪（流式 chunk 未加载），
@@ -1570,30 +1952,61 @@ namespace HundunWorld.Game
         /// </summary>
         private void OnFastTravelRequested(NarrativePro.Navigation.POIData poi, Transform destination)
         {
+            var translation = destination.Translation;
+            TeleportLocalPlayer(
+                translation.X,
+                translation.Z,
+                translation.Y,
+                destination.Orientation.EulerAngles.Y * Mathf.DegreesToRadians,
+                poi?.POITag.TagName ?? string.Empty,
+                poi?.POIDisplayName ?? string.Empty);
+        }
+
+        /// <summary>
+        /// 把本地玩家传送到指定 Flax 世界坐标（世界地图自建标记的"传送至此"）。
+        /// <para>
+        /// 必须复用与 POI 快速旅行完全相同的链路：写 ECS 预测变换 → 清残留意图 → 通知 Reconciliation →
+        /// 上报服务端权威应用。只改客户端位置会被 MovementValidator 判为瞬移并下发纠正拉回。
+        /// </para>
+        /// </summary>
+        /// <param name="flaxPosition">目标位置（Flax Y-up，cm）</param>
+        /// <param name="yawRadians">目标朝向（弧度）</param>
+        /// <param name="tag">上报服务端用的标签（仅日志/审计用）</param>
+        /// <returns>本地传送是否生效</returns>
+        public bool TryTeleportLocalPlayerTo(Vector3 flaxPosition, float yawRadians, string tag = "MapMarker")
+        {
+            return TeleportLocalPlayer(flaxPosition.X, flaxPosition.Z, flaxPosition.Y,
+                yawRadians, tag ?? string.Empty, "地图标记");
+        }
+
+        /// <summary>
+        /// 传送核心实现（POI 快速旅行与地图标记传送共用）。
+        /// </summary>
+        private bool TeleportLocalPlayer(float flaxX, float flaxZ, float preferredY, float yawRadians,
+            string poiTag, string poiDisplayName)
+        {
             var player = _localPlayerActor;
             if (player == null)
             {
-                Debug.LogWarning($"[FastTravel] 找不到本地玩家 Actor，取消传送到 {poi?.POITag}");
-                return;
+                Debug.LogWarning($"[FastTravel] 找不到本地玩家 Actor，取消传送到 {poiTag}");
+                return false;
             }
 
             if (_archWorld == null)
             {
                 Debug.LogWarning("[FastTravel] ECS World 未就绪，取消传送");
-                return;
+                return false;
             }
 
-            float flaxX = destination.Translation.X;
-            float flaxZ = destination.Translation.Z;
-
-            // 高度优先贴合地面；采样失败（NaN，例如该点无地形）时退回 POI 配置高度
+            // 高度优先贴合地面；采样失败（NaN，例如该点无地形/该处 chunk 还没加载）时先用给定的高度，
+            // 随后由地面重对齐重试把它拉到真实地面（否则 LocalSimulationSystem 在 NaN 处会冻结垂直位置，
+            // 角色就一直悬停在半空）。
             float sampledEcsZ = SampleGroundHeightEcs(flaxX, flaxZ);
             bool grounded = !float.IsNaN(sampledEcsZ);
-            float flaxY = grounded ? sampledEcsZ : destination.Translation.Y;
-
-            float yawRadians = destination.Orientation.EulerAngles.Y * Mathf.DegreesToRadians;
+            float flaxY = grounded ? sampledEcsZ : preferredY;
 
             bool applied = false;
+            long teleportClientTick = 0;
             var query = new Arch.Core.QueryDescription()
                 .WithAll<Horizon.Game.ECS.Arch.Components.NetworkIdentityComponent,
                          Horizon.Game.ECS.Arch.Components.PredictedTransformComponent>();
@@ -1610,6 +2023,13 @@ namespace HundunWorld.Game
                     pred.Z = flaxY;
                     pred.Yaw = yawRadians;
                     pred.Vz = 0f; // 清零垂直速度，避免残留重力把玩家拽离落点
+                    // 上一次修正的平滑追平速度也要清零：不清零的话它会继续把 pred 从新位置往
+                    // 旧的重放目标推（修正过程正好被打断时，表现为"传过去又被拖回来一点"）。
+                    pred.ReconcileVelX = 0f;
+                    pred.ReconcileVelY = 0f;
+                    pred.ReconcileVelZ = 0f;
+                    pred.NeedsReconciliation = false;
+                    teleportClientTick = pred.ClientTick;
                     applied = true;
                 });
 
@@ -1620,19 +2040,73 @@ namespace HundunWorld.Game
 
             player.Position = new Vector3(flaxX, flaxY, flaxZ);
 
+            // 传送是"位置整体替换"：把走路相关的残留意图一起收掉，否则它们会在新位置继续生效。
+            // 1) 点击移动 / 地图"前往"的旧目的地：不收会让角色刚落地就朝旧目标走回去。
+            var controller = player.GetScript<PlayerController>();
+            controller?.CancelAutoMove();
+            HundunWorld.Game.Navigation.PluginNavigationBridge.ClearMoveDestination();
+
+            // 2) 传送前的输入历史与待发队列：它们记录的是旧位置的移动，重放会把玩家推离落点。
+            Horizon.Game.ECS.Arch.Network.InputHistoryBuffer.Instance.Clear();
+            Horizon.Game.ECS.Arch.Network.InputSendQueue.Instance.ClearQueue();
+
+            // 3) 在途的旧修正包：携带传送前的权威位置，应用它等于把刚落地的人拽回原处。
+            //    ReconciliationSystem 记下传送 tick 作为屏障，后续更早的修正一律跳过。
+            var reconciliation = _archWorldHost?.GetSystems(Horizon.Game.ECS.Arch.Core.SystemGroup.FixedUpdate)
+                .OfType<Horizon.Game.ECS.Arch.Systems.ReconciliationSystem>()
+                .FirstOrDefault();
+            reconciliation?.NotifyTeleport(teleportClientTick);
+
             // 上报服务端做权威应用：只改客户端预测会被 MovementValidator 判为瞬移（位移 > 100m）
             // 并下发纠正把玩家拉回，因此必须让服务端也把权威位置对齐到目标点。
-            SendFastTravelRequest(poi, flaxX, flaxY, flaxZ, yawRadians);
+            SendFastTravelRequest(poiTag, flaxX, flaxY, flaxZ, yawRadians, teleportClientTick);
 
-            Debug.Log($"[FastTravel] 已传送至 {poi?.POITag}（{poi?.POIDisplayName}）" +
+            // 4) 落点贴地兜底：采样失败时角色会停在 POI 配置高度（可能是触发器中心而非地面），
+            //    而 LocalSimulationSystem 在"地面未知"处不施加重力 → 永久悬停。
+            //    复用登录时那条每秒重试的贴地通道，等流式 chunk 的碰撞体就绪后自动落到地面。
+            if (!grounded && PlayerId != 0)
+            {
+                ScheduleGroundRealignRetry(PlayerId, flaxX, flaxZ);
+            }
+
+            Debug.Log($"[FastTravel] 已传送至 {poiTag}（{poiDisplayName}）" +
                       $"Flax=({flaxX:F1},{flaxY:F1},{flaxZ:F1})" +
-                      (grounded ? "，高度已贴地" : "，地面采样失败→使用配置高度"));
+                      (grounded ? "，高度已贴地" : "，地面采样失败→使用配置高度并排队贴地重试") +
+                      $"，ClientTick={teleportClientTick}");
+            return true;
         }
+
+        /// <summary>
+        /// 出生点模式开关。
+        /// <para><c>false</c>（默认）：使用服务端持久化的上次真实位置（离线后回到上次所在点）。新角色因服务端
+        /// 默认位置为 (0,0,0)，会自然落到下方新手村原点，符合预期。</para>
+        /// <para><c>true</c>：强制出生在成都平原·新都斑竹园镇新手村（Flax 原点 + <see cref="SpawnOffsetCm"/>），
+        /// 忽略服务端持久化位置。仅用于测试 / 重置出生点，不应在正式流程开启——否则会复现
+        /// "每次进入都回到起点" 的问题。</para>
+        /// <para>世界形态下星球近景驱动把地表锚点对齐到世界原点（<c>surface_at=0,0,0</c>），Flax 原点即区域中心，
+        /// 也是成都平原最平处（斑竹园镇，对应 PlanetNearFieldDriver.LatDeg=30.83 / LonDeg=120.0）。</para>
+        /// </summary>
+        public static bool SpawnAtFlaxOrigin = false;
+
+        /// <summary>新手村出生点相对区域中心（成都平原·新都斑竹园镇）的水平偏移（厘米）。
+        /// 0 = 正对区域中心（世界原点那一点也放着创角预览模型/占位方块，会与它们重叠）；
+        /// 调到几米可挪到同一片平地的空地。仅当 <see cref="SpawnAtFlaxOrigin"/>=true 或新角色无持久化位置时生效。</summary>
+        public static float SpawnOffsetCm = 0f;
 
         /// <summary>
         /// 向服务端上报快速旅行请求（fire-and-forget；失败只告警，不影响本地预测表现）。
         /// </summary>
-        private void SendFastTravelRequest(NarrativePro.Navigation.POIData poi, float flaxX, float flaxY, float flaxZ, float yawRadians)
+        /// <param name="poi">目标传送点（贴地重对齐上报时为 null）。</param>
+        /// <param name="flaxX">Flax 世界 X（左右，cm）。</param>
+        /// <param name="flaxY">Flax 世界 Y（上下，cm）。</param>
+        /// <param name="flaxZ">Flax 世界 Z（前后，cm）。</param>
+        /// <param name="yawRadians">目标朝向（弧度）。</param>
+        /// <param name="clientTick">
+        /// 发起时的客户端 tick（0 = 由服务端按"当前"处理）。
+        /// 权威侧（DS）用它划出"传送前输入"的分界线；不带上它，传送瞬间在途的旧输入
+        /// 会被当成漂移证据，把刚落地的人拽回原地。
+        /// </param>
+        private void SendFastTravelRequest(string poiTag, float flaxX, float flaxY, float flaxZ, float yawRadians, long clientTick = 0)
         {
             if (_networkManager == null)
             {
@@ -1650,11 +2124,12 @@ namespace HundunWorld.Game
             var request = new Horizon.Game.Message.Network.FastTravelRequestMessage
             {
                 EntityId = entityId,
-                PoiTag = poi?.POITag.TagName ?? "",
+                PoiTag = poiTag ?? string.Empty,
                 X = flaxX,
                 Y = flaxY,
                 Z = flaxZ,
                 Yaw = yawRadians,
+                ClientTick = clientTick,
             };
 
             _ = SendFastTravelRequestAsync(request);
@@ -1802,14 +2277,21 @@ namespace HundunWorld.Game
                 }
 
                 // 异步发送位置驱动订阅更新（非阻塞，避免影响 FixedUpdate 节奏）
-                // 只传玩家位置（24 字节），不传 chunk key 数组（~416KB），零主线程分配
+                // 只传玩家位置（24 字节），不传 chunk key 数组（~416KB），零主线程分配。
+                //
+                // 换轴：本回调的 (x,y,z) 是 ECS Z-up（y=前后, z=上下），而
+                // SubscribeUpdatePacket.PositionX/Y/Z 的协议口径是 **Flax Y-up**（y=上下），
+                // 网关/CharacterGrain 收到后会再做一次 Flax→ECS 换轴（ecsX=X, ecsY=Z, ecsZ=Y）。
+                // 此前这里直接送 ECS，等于被换轴两次：落库的"高度"变成前后坐标，
+                // 于是 /gm spawn 以该位置建刷怪点时，怪物被种到地面以下（z≈-91）——
+                // 与握手那条 SendSyncHandshakeAsync(charId, ecsX, ecsZ, ecsY) 对称。
                 _ = Task.Run(async () =>
                 {
                     try
                     {
                         await _networkManager.SendSubscriptionUpdateAsync(
                             Array.Empty<ulong>(), Array.Empty<ulong>(),
-                            x, y, z, hasPosition: true);
+                            x, z, y, hasPosition: true);
                     }
                     catch (Exception ex)
                     {
@@ -1999,6 +2481,9 @@ namespace HundunWorld.Game
         /// </summary>
         public void RequestCreateLocalPlayerActor(ulong characterId, float x, float y, float z)
         {
+            // 新会话开始：解除上一次"退出世界回退"的排队标记，允许下次断线再次触发回退。
+            _worldExitQueued = false;
+
             // 新会话开始：清掉上一会话遗留的远程角色 Actor。
             // FlaxActorSyncSystem 挂在常驻 RootScene 上，退世界不会触发其 OnDestroy，
             // 旧 Actor 若不在此处主动清理，会跨会话堆积成"离线/不存在角色"的幽灵。
@@ -2007,6 +2492,8 @@ namespace HundunWorld.Game
             if (flaxSyncForPurge != null)
             {
                 flaxSyncForPurge.ClearAllActors();
+                // 上一次退出世界时暂停过远程同步，新会话必须恢复，否则远程角色永不更新。
+                flaxSyncForPurge.IsPaused = false;
                 Debug.Log("[HundunWorldGame] 新会话开始，已清理上一会话遗留的远程角色 Actor");
             }
 
@@ -2016,6 +2503,34 @@ namespace HundunWorld.Game
                 DestroyActorRecursive(_localPlayerActor);
                 _localPlayerActor = null;
             }
+
+            // 上一次断线回退时摘掉引用的旧角色 Actor（若它不在玩法场景、没被场景卸载销毁）在这里兜底清掉
+            if (_orphanLocalPlayerActorForExit != null)
+            {
+                DestroyActorRecursive(_orphanLocalPlayerActorForExit);
+                _orphanLocalPlayerActorForExit = null;
+                Debug.Log("[HundunWorldGame] 新会话开始，已销毁上一会话遗留的本地玩家 Actor");
+            }
+
+            // 兜底：上一会话的第二阶段清理若未执行（例如回退时场景切换未被受理），
+            // 在进入新世界前补做。否则旧 ECS 实体仍在，CreateLocalPlayerEntity 会因
+            // "同 CharacterId 已存在"直接跳过，新会话会沿用旧位置与旧输入历史。
+            if (_worldCleanupPending)
+            {
+                _worldCleanupPending = false;
+                try
+                {
+                    ClearLocalEntitiesOnDisconnect();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[HundunWorldGame] 进入世界前补做清理失败: {ex.Message}");
+                }
+            }
+
+            // 新会话开始：解除退出挂起态，让 ECS 驱动与世界系统恢复正常更新。
+            _worldSuspended = false;
+            _worldCleanupPending = false;
 
             // 检查当前是否已在 GameWorld 场景
             var sceneManager = UI.GameSceneManager.Instance;
@@ -2136,20 +2651,22 @@ namespace HundunWorld.Game
         /// </summary>
         private void OnSceneTransitionCompleted(SceneType previousScene, SceneType targetScene)
         {
+            // 离开游戏世界（含断线回退）后解除"退出世界"排队标记，保证后续会话仍能再次触发回退。
             if (targetScene != SceneType.GameWorld)
+            {
+                _worldExitQueued = false;
+
+                // 第二阶段清理：此刻玩法场景已卸载，Actor 已被引擎销毁，
+                // 再销毁 ECS 实体/清映射不会与场景卸载或渲染提交竞争。
+                ClearEntitiesAfterSceneUnload();
                 return;
+            }
 
             if (!_hasPendingLocalPlayerActorRequest)
                 return;
 
-            // 取消订阅（一次性）
-            var sceneManager = UI.GameSceneManager.Instance;
-            if (sceneManager != null)
-            {
-                sceneManager.TransitionCompleted -= OnSceneTransitionCompleted;
-            }
-
-            // 执行创建
+            // 执行创建（订阅保持常驻：后续每次离开游戏世界都要靠它触发第二阶段清理，
+            // 此前在这里退订，导致断线回退永远等不到清理时机）。
             _hasPendingLocalPlayerActorRequest = false;
             var characterId = _pendingLocalPlayerCharacterId;
             var x = _pendingLocalPlayerX;
@@ -2212,10 +2729,20 @@ namespace HundunWorld.Game
             // 技能效果计时：SkillEffectSystem 自己不驱动，唯一入口是 CombatSystemManager.Update，
             // 而它此前没有任何调用方（原先的转发者 CombatSystemCoordinator 本身是零引用死链），
             // 于是 DoT/HoT/增益既不跳伤也不到期。挂在这个每帧点上，效果才会真正走完生命周期。
-            Combat.CombatSystemManager.Instance.Update(Time.DeltaTime);
+            // 退出世界挂起态不推进：效果结算会按实体 ID 反查 Actor/属性，
+            // 此刻玩法场景与本地角色正在销毁，继续跑只会在已释放对象上取值。
+            if (!_worldSuspended)
+            {
+                Combat.CombatSystemManager.Instance.Update(Time.DeltaTime);
+            }
 
-            // POI 发现：玩家进入 POI 的发现半径即标记已发现（内部自行限频）
-            Navigation.MapDiscoveryDriver.Tick(Time.DeltaTime, _localPlayerActor);
+            // POI 发现：玩家进入 POI 的发现半径即标记已发现（内部自行限频）。
+            // 仅在游戏世界且本地玩家 Actor 有效时推进：退出世界/断线回退后场景已卸载，
+            // 旧的 Actor 引用不能再访问，否则会在原生侧访问已释放对象并崩溃。
+            if (UI.GameSceneManager.IsInGameWorld && _localPlayerActor != null)
+            {
+                Navigation.MapDiscoveryDriver.Tick(Time.DeltaTime, _localPlayerActor);
+            }
 
             // 设置的 5s 自动保存（GameStateManager 内部节流）：此前没有任何调用方，
             // 自动保存写了却永远不会触发；挂在唯一每帧点上，改完音量不点"保存"也不会丢。
@@ -2735,11 +3262,11 @@ namespace HundunWorld.Game
                         // 与 Ada 同骨架按骨名跟随（不在运行中换模型，避免动画竞态断言）。
                         worldHead = actor.AddChild<AnimatedModel>();
                         worldHead.Name = $"LocalPlayerHead_{characterId}";
+                        // 先关逐骨运动模糊再赋模型：缓冲在 OnSet 里就申请，写在赋值后面挡不住断言（#76）
+                        worldHead.PerBoneMotionBlur = false;
                         worldHead.SkinnedModel = headModel;
                         worldHead.Scale = Vector3.One;
                         worldHead.LocalPosition = Vector3.Zero;
-                        // 490 骨头资产同理：关掉逐骨运动模糊，避免首次蒙皮时撞 AnimatedModel.cpp:82（#76）。
-                        worldHead.PerBoneMotionBlur = false;
                         worldHead.AddScript<HundunWorld.Game.Character.WorldHeadMasterPose>();
                         Debug.Log($"[HundunWorldGame] 世界头已创建（master pose）: {headModel.Path}");
                     }
@@ -3310,6 +3837,12 @@ namespace HundunWorld.Game
             animatedModel.IsActive = false;
             animatedModel.AnimationGraph = null;
 
+            // 必须在赋 SkinnedModel **之前**关：引擎在 OnSet → PreInitSkinningData → SkinnedBones::Update
+            // 里就按“骨数×48×(PerBoneMotionBlur?2:1)”申请缓冲（AnimatedModel.cpp:82 只翻倍一次，
+            // 490 骨 ×48×2 ≈ 47KB > 32KB 就断言）。写在赋值后面等于没写——2026-11-07 重启后第一次
+            // PIE 就是被这个模态断言框钉住主线程、game_screenshot 全部超时。
+            animatedModel.PerBoneMotionBlur = false;
+
             // 只有目标与当前引用不同才修改，避免不必要的 OnSkinnedModelChanged 回调
             if (animatedModel.SkinnedModel != targetSkinnedModel)
             {
@@ -3322,11 +3855,6 @@ namespace HundunWorld.Game
             // 设置 RootMotionTarget
             if (animatedModel.RootMotionTarget == null && rootActor != null)
                 animatedModel.RootMotionTarget = rootActor;
-
-            // 490 骨模型首次蒙皮时，引擎按“骨数×48×(PerBoneMotionBlur?2:1)”申请骨骼缓冲；
-            // 冷缓冲 16KB 只翻倍一次到 32KB，而 490 骨 ×48×2 ≈ 47KB 会触发 AnimatedModel.cpp:82 断言（#76）。
-            // 逐骨运动模糊在这里没有收益，关掉后需求减半（≈23KB），运行时不再撞断言。
-            animatedModel.PerBoneMotionBlur = false;
 
             // 手动刷新
             if (animatedModel.SkinnedModel != null && animatedModel.SkinnedModel.IsLoaded)

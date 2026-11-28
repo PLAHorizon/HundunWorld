@@ -77,7 +77,7 @@ public class PlanetCaliberTests : IDisposable
         Assert.True(PlanetCaliber.TryFromDem(manifest, out var caliber, out string why), why);
 
         // 用同一份 manifest 走客户端真实那条构造链：profile → grid → hybrid
-        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+        var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);   // 与 PlanetCaliber 同一工厂
         using var grid = new DemGrid(manifest);
         var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
 
@@ -107,7 +107,7 @@ public class PlanetCaliberTests : IDisposable
         Assert.True(PlanetCaliber.TryFromDem(manifest, out var caliber, out string why), why);
         Assert.Equal(unchecked((uint)-1), caliber.BasefieldVersion);
 
-        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+        var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);   // 与 PlanetCaliber 同一工厂
         using var grid = new DemGrid(manifest);
         var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
 

@@ -56,7 +56,9 @@ public static class PlanetCaliber
         TerrainProfile profile;
         try
         {
-            profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, manifest.ArcSecond / 3600.0);
+            // 必须与 PlanetHeightField 用同一个工厂：口径进 terrainVersion，两处各写一遍
+            // 会让"握手信 A 套地形、实际算 B 套地形"，而两边各自都自洽（MatchesHeightSource 会红）
+            profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
         }
         catch (ArgumentException ex)
         {

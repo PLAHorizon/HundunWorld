@@ -11,8 +11,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
     /// <summary>
     /// 菜单·营生（采集制造，谋生之道）。
     /// 对应设计稿 hundun-yy-ui/pages/menu-livelihood.html：
-    /// 240px 侧边导航栏（主菜单 7 项 / 角色 4 项 / 底部设置）
-    /// + 60px 顶栏（返回 / 头像 / 名号与门派 / 三种货币）
+    /// 60px 顶栏（返回 / 头像 / 名号与门派 / 三种货币）
     /// + 页面标题行（营生 + 「采集制造，谋生之道」+ 技能总数 / 已掌握 标签）
     /// + 左 35% 营生技能列表面板（6 项技能，含等级标签与经验条，点击切换）
     /// + 右 65% 技能详情面板（经验值 / 可采集配方列表 / 工具耐久底栏 + 修理按钮）
@@ -230,15 +229,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
 
         // 背景/暗角由外壳提供，页面不再持有对应字段
 
-        // 侧边导航栏
-        private Panel _sidebar;
-        private Label _logoLabel;
-        private Panel _navDivider;
-        private Panel _settingsDivider;
-        private InkButton _settingsButton;
-        private readonly List<InkButton> _navButtons = new List<InkButton>();
-        private readonly List<InkButton> _navMutedButtons = new List<InkButton>();
-
         // 主区域
         private Panel _mainArea;
 
@@ -302,7 +292,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
         private int _activeSkillIdx;
 
         // 尺寸常量
-        private const float SidebarW = 240f;
         private const float TopBarH = 60f;
         private const float FooterH = 28f;
         private const float ContentPad = 24f;
@@ -315,9 +304,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
         private const float RecipeItemGap = 8f;
         private const float DetailHeaderH = 96f;
         private const float ToolBarH = 64f;
-        private const float NavItemH = 36f;
-        private const float NavItemStep = 40f;
-        private const float NavSidePad = 12f;
 
         public event Action<string> NavigationRequested;
 
@@ -345,7 +331,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             try
             {
                 BuildBackground();
-                BuildSidebar();
                 BuildMainArea();
                 BuildTopBar();
                 BuildPageHeader();
@@ -535,101 +520,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
         private void BuildBackground()
         {
             // 背景层/暗角由外壳统一提供（本页为沉浸式全屏页），页面不再自绘。
-        }
-
-        // ───────────── Build: 侧边导航栏 ─────────────
-
-        private void BuildSidebar()
-        {
-            _sidebar = new Panel
-            {
-                BackgroundColor = InkWashTheme.Void,
-                Parent = this
-            };
-
-            _logoLabel = new Label
-            {
-                Text = "混沌世界",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f),
-                TextColor = InkWashTheme.TextBrand,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _sidebar
-            };
-
-            string[] mainItems = { "任务", "博物志", "武林录", "营生", "组队", "邮箱", "商店" };
-            string[] mainPaths =
-            {
-                InkPageDomIds.NavQuests, InkPageDomIds.NavBestiary, InkPageDomIds.NavMartialRecord,
-                InkPageDomIds.NavLivelihood, InkPageDomIds.NavTeam, InkPageDomIds.NavMail, InkPageDomIds.NavShop
-            };
-
-            for (int i = 0; i < mainItems.Length; i++)
-            {
-                bool active = mainPaths[i] == InkPageDomIds.NavLivelihood;
-                string path = mainPaths[i];
-                var btn = new InkButton
-                {
-                    Text = mainItems[i],
-                    ButtonSize = InkButtonSize.Sm,
-                    Variant = InkButtonVariant.Ghost,
-                    BackgroundColor = active ? Tint(InkWashTheme.GoldPrimary, 0.1f) : Color.Transparent,
-                    TextColor = active ? InkWashTheme.TextBrand : InkWashTheme.TextSecondary,
-                    BorderColor = active ? InkWashTheme.GoldPrimary : Color.Transparent,
-                    Parent = _sidebar
-                };
-                if (!active)
-                    btn.Clicked += () => NavigationRequested?.Invoke(path);
-                _navButtons.Add(btn);
-            }
-
-            _navDivider = new Panel
-            {
-                BackgroundColor = InkWashTheme.Divider,
-                Parent = _sidebar
-            };
-
-            string[] mutedItems = { "角色", "装备", "武学", "好友" };
-            string[] mutedPaths =
-            {
-                InkPageDomIds.NavPersonalInfo, InkPageDomIds.NavEquipment,
-                InkPageDomIds.NavSkillTree, InkPageDomIds.NavFriends
-            };
-
-            for (int i = 0; i < mutedItems.Length; i++)
-            {
-                string path = mutedPaths[i];
-                var btn = new InkButton
-                {
-                    Text = mutedItems[i],
-                    ButtonSize = InkButtonSize.Sm,
-                    Variant = InkButtonVariant.Ghost,
-                    BackgroundColor = Color.Transparent,
-                    TextColor = InkWashTheme.TextTertiary,
-                    BorderColor = Color.Transparent,
-                    Parent = _sidebar
-                };
-                btn.Clicked += () => NavigationRequested?.Invoke(path);
-                _navMutedButtons.Add(btn);
-            }
-
-            _settingsDivider = new Panel
-            {
-                BackgroundColor = InkWashTheme.Divider,
-                Parent = _sidebar
-            };
-
-            _settingsButton = new InkButton
-            {
-                Text = "设置",
-                ButtonSize = InkButtonSize.Sm,
-                Variant = InkButtonVariant.Ghost,
-                BackgroundColor = Color.Transparent,
-                TextColor = InkWashTheme.TextTertiary,
-                BorderColor = Color.Transparent,
-                Parent = _sidebar
-            };
-            _settingsButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.NavSettings);
         }
 
         // ───────────── Build: 主区域 ─────────────
@@ -1297,9 +1187,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
         {
             float sw = _screenSize.X;
             float sh = _screenSize.Y;
-            float mainW = sw - SidebarW;
+            float mainW = sw;
 
-            LayoutSidebar(sh);
             LayoutMainArea(mainW, sh);
             LayoutTopBar(mainW);
 
@@ -1321,64 +1210,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             LayoutFooter(mainW, sh);
         }
 
-        private void LayoutSidebar(float sh)
-        {
-            if (_sidebar == null)
-                return;
-
-            _sidebar.Location = Float2.Zero;
-            _sidebar.Size = new Float2(SidebarW, sh);
-
-            if (_logoLabel != null)
-            {
-                _logoLabel.Location = Float2.Zero;
-                _logoLabel.Size = new Float2(SidebarW, TopBarH);
-            }
-
-            float navW = SidebarW - NavSidePad * 2f;
-            float navY = TopBarH + 12f;
-
-            foreach (InkButton btn in _navButtons)
-            {
-                btn.Location = new Float2(NavSidePad, navY);
-                btn.Size = new Float2(navW, NavItemH);
-                navY += NavItemStep;
-            }
-
-            navY += 4f;
-            if (_navDivider != null)
-            {
-                _navDivider.Location = new Float2(NavSidePad + 4f, navY);
-                _navDivider.Size = new Float2(navW - 8f, 1f);
-            }
-            navY += 12f;
-
-            foreach (InkButton btn in _navMutedButtons)
-            {
-                btn.Location = new Float2(NavSidePad, navY);
-                btn.Size = new Float2(navW, NavItemH);
-                navY += NavItemStep;
-            }
-
-            float settingsTop = sh - 8f - NavItemH;
-            if (_settingsDivider != null)
-            {
-                _settingsDivider.Location = new Float2(NavSidePad + 4f, settingsTop - 10f);
-                _settingsDivider.Size = new Float2(navW - 8f, 1f);
-            }
-            if (_settingsButton != null)
-            {
-                _settingsButton.Location = new Float2(NavSidePad, settingsTop);
-                _settingsButton.Size = new Float2(navW, NavItemH);
-            }
-        }
-
         private void LayoutMainArea(float mainW, float sh)
         {
             if (_mainArea == null)
                 return;
 
-            _mainArea.Location = new Float2(SidebarW, 0f);
+            _mainArea.Location = Float2.Zero;
             _mainArea.Size = new Float2(mainW, sh);
         }
 

@@ -139,6 +139,13 @@ namespace Horizon.Model.GameModel
         [Column("phone", TypeName = "varchar(100)", Order = 17), TableDescription(TypeName = "varchar(100)", Name = "phone", Order = "17", Description = "手机号")]
         [Comment("手机号")]
         public string Phone { get; set; }
+
+        /// <summary>
+        /// 账号级游戏设置（JSON 字符串）
+        /// </summary>
+        [Column("game_settings", TypeName = "nvarchar(max)", Order = 19), TableDescription(TypeName = "nvarchar(max)", Name = "game_settings", Order = "19", Description = "账号级游戏设置")]
+        [Comment("账号级游戏设置（JSON 字符串）")]
+        public string[] GameSettings { get; set; } = Array.Empty<string>();
         
         /// <summary>
         /// 是否已删除

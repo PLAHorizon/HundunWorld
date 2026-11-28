@@ -39,6 +39,14 @@ namespace Horizon.Orleans.Interface
         /// </summary>
         /// <param name="amount">经验增量，必须为正；一次可跨多级。</param>
         Task<AddExpResult> AddExpAsync(long amount);
+
+        Task<AddExpResult> AddExpWithOperationAsync(long amount, string operationId);
+
+        /// <summary>
+        /// 扣除当前等级内的经验余量（修为研习的结算口）。不足则原样拒绝、不改任何状态；
+        /// 回执里的 <see cref="AddExpResult.Experience"/> 是扣完之后的余量。
+        /// </summary>
+        Task<AddExpResult> SpendExperienceAsync(long amount);
         /// <summary>
         /// 获取用户所有角色
         /// </summary>
@@ -51,6 +59,16 @@ namespace Horizon.Orleans.Interface
         /// <param name="request">进入游戏请求</param>
         /// <returns>进入游戏响应</returns>
         Task<EnterGameResponse> EnterGameAsync(EnterGameRequest request);
+
+        /// <summary>
+        /// 角色进入游戏（带权威归属校验）。
+        /// <para>
+        /// <paramref name="expectedUserId"/> 必须由网关从<b>已验签 AuthToken</b> 解析出的通行证
+        /// 反查得到的游戏用户 ID；&gt;0 时角色必须属于该用户，否则拒绝。
+        /// 传 0 表示旧链路不做归属校验（仅供内部/兼容调用）。
+        /// </para>
+        /// </summary>
+        Task<EnterGameResponse> EnterGameAsync(EnterGameRequest request, long expectedUserId);
 
         /// <summary>
         /// 角色离线
@@ -156,6 +174,25 @@ namespace Horizon.Orleans.Interface
         Task UpdateLastPositionAsync(float x, float y, float z, float yaw);
 
         /// <summary>
+        /// 更新角色位置——<b>客户端上报</b>来源（Pawn 驱动模式下客户端才是位置真相）。
+        /// <para>
+        /// 与 <see cref="UpdateLastPositionAsync"/> 的区别：本方法写入后会记录"客户端上报时刻"，
+        /// 之后一段时间内 <see cref="UpdateLastPositionAsync"/>（DS 快照写回）<b>不再覆盖</b>本次值。
+        /// </para>
+        /// <para>
+        /// 为什么需要区分：DS 通道下 DsPositionWritebackService 每几秒用 DS 快照位置刷缓存，
+        /// 而 DS 的玩家实体是**另一套模拟**（Flax 地形 vs UE 地形），实测与客户端 Pawn 相差
+        /// 数十米（退出点客户端 (-75.5,-4.3)，DS 认为在 (-5.1,-89.0)）。两者混写会让
+        /// "离线位置"反复被拉回 DS 的漂移值。
+        /// </para>
+        /// </summary>
+        /// <param name="x">ECS Z-up 左右。</param>
+        /// <param name="y">ECS Z-up 前后。</param>
+        /// <param name="z">ECS Z-up 上下（地面高度）。</param>
+        /// <param name="yaw">朝向；传 <see cref="float.NaN"/> 表示"客户端未上报"，保留原值。</param>
+        Task UpdateLastPositionFromClientAsync(float x, float y, float z, float yaw);
+
+        /// <summary>
         /// 获取角色最后已知位置。
         /// 返回 null 表示无有效位置数据（首次创建角色或数据过期）。
         /// </summary>
@@ -170,6 +207,27 @@ namespace Horizon.Orleans.Interface
         /// </para>
         /// </summary>
         Task<CharacterSyncProfile> GetSyncProfileAsync();
+
+        /// <summary>
+        /// 取角色进入 DS 战斗结算所需的**权威战斗属性**（等级 / 攻击力 / 防御 / 生命上限 / 暴击 / 闪避 / 累计经验）。
+        /// <para>
+        /// DS 权威世界的伤害内核以它为攻方数值：此前 DS 只有一份全局常量攻击力（10），
+        /// 于是"角色面板攻上万、打怪每刀仍个位数"——技能与普攻都没把角色攻击力算进去。
+        /// </para>
+        /// <para>
+        /// <see cref="CharacterCombatAttributes.AttackPower"/> =
+        /// 角色表基值 <b>+ 当前穿戴装备物理攻击 + 加点/等级派生攻击增量</b>
+        /// （后者取自 <c>AttributeDerivation.Derive(...).AttackBonus</c>，已含等级成长，与面板/受击画像同源）；
+        /// <see cref="CharacterCombatAttributes.Defense"/> 已并入装备物理防御；
+        /// 生命上限沿用已落库的血池（装备加成早已包含在其中），不重复叠加。
+        /// </para>
+        /// <para>
+        /// 与 <c>GetCombatProfileSnapshotAsync</c> 的区别：本方法只给"战斗内核要的那几格"，
+        /// 不含五行三行（DS 的 CombatCore v1 只结算通用攻防），供 <c>OrleansCharacterStatsSource</c>
+        /// 直接映射为 DS 的逐玩家属性快照。查不到角色行返回 <c>null</c>（DS 侧回退全局默认，绝不编造）。
+        /// </para>
+        /// </summary>
+        Task<CharacterCombatAttributes?> GetCombatAttributesAsync();
 
         /// <summary>
         /// 属性加点：提交**期望终态**（九项全量，全零即重置），服务端校验后写 grain 状态（Redis 缓存）
@@ -192,6 +250,65 @@ namespace Horizon.Orleans.Interface
 
         /// <summary>外观是否已发布（服务端判定，不是客户端 UI 判定；否则改包就能绕过）。</summary>
         Task<bool> IsAppearancePublishedAsync();
+
+        /// <summary>
+        /// 读回底部技能盘绑定（登录恢复）。返回的是权威快照的副本，<c>Success=true</c>；
+        /// 从未保存过时 <c>Bindings</c> 为空表（同样是成功——"确知没有绑定"）。
+        /// </summary>
+        Task<Horizon.Game.Message.Network.HotkeyConfigMessage> GetHotkeyConfigAsync();
+
+        /// <summary>
+        /// 全量保存底部技能盘绑定。服务端做格位/类型/重复技能归一化后写 grain 状态，
+        /// 回执带回归一化后的权威快照（客户端据此对齐，而不是假设自己传的都被原样收下）。
+        /// </summary>
+        Task<Horizon.Game.Message.Network.HotkeyConfigMessage> SaveHotkeyConfigAsync(
+            System.Collections.Generic.List<Horizon.Game.Message.Network.HotkeyBinding> bindings);
+
+        /// <summary>读取账号级游戏设置与设置页账号信息。首次读取返回服务端默认值。</summary>
+        Task<Horizon.Game.Message.Network.PlayerSettingsSyncMessage> GetPlayerSettingsAsync();
+
+        /// <summary>归一化并保存账号级游戏设置，回执携带权威终态。</summary>
+        Task<Horizon.Game.Message.Network.PlayerSettingsSyncMessage> SavePlayerSettingsAsync(
+            Horizon.Game.Message.Network.PlayerSettingsData settings);
+    }
+
+    /// <summary>
+    /// 角色战斗属性（DS 权威伤害内核的攻方数值来源）。
+    /// <para>
+    /// 字段与 <c>CharacterEntity</c>（角色表）逐字对应：<c>AttackPower</c>/<c>Defense</c> 就是
+    /// <c>CombatGrain</c> 算伤害时读的那两格（见 CharacterGrain 的 baseAttack 派生），
+    /// 因此 DS 用它算出来的刀伤与 Orleans 侧同源。
+    /// </para>
+    /// </summary>
+    [GenerateSerializer]
+    public sealed class CharacterCombatAttributes
+    {
+        /// <summary>角色 ID（= 实体 ID）。</summary>
+        [Id(0)] public ulong CharacterId { get; set; }
+
+        /// <summary>等级（快照下发给远端名牌）。</summary>
+        [Id(1)] public int Level { get; set; }
+
+        /// <summary>通用攻击力（角色表基值；伤害 = 攻击力 × 系数）。</summary>
+        [Id(2)] public float AttackPower { get; set; }
+
+        /// <summary>通用防御力。</summary>
+        [Id(3)] public float Defense { get; set; }
+
+        /// <summary>生命上限。</summary>
+        [Id(4)] public float MaxHealth { get; set; }
+
+        /// <summary>当前生命。</summary>
+        [Id(5)] public float CurrentHealth { get; set; }
+
+        /// <summary>暴击率 [0,1]（角色表暂无独立列，取业务默认）。</summary>
+        [Id(6)] public float CritRate { get; set; }
+
+        /// <summary>闪避率 [0,1]（角色表暂无独立列，取业务默认）。</summary>
+        [Id(7)] public float DodgeRate { get; set; }
+
+        /// <summary>累计经验（-1 = 未读到；0 是合法值）。</summary>
+        [Id(8)] public long Experience { get; set; }
     }
 
     /// <summary>
@@ -211,6 +328,15 @@ namespace Horizon.Orleans.Interface
 
         /// <summary>阵营（0 未入 / 1 正派 / 2 邪派）。PvP 敌对判定的唯一权威输入。</summary>
         [Id(3)] public int Faction { get; set; }
+
+        /// <summary>
+        /// 幸运值（10~100，见 <c>AttributeDerivation.LuckFromSum</c>；0 = 未算出来）。
+        /// <para>
+        /// 与昵称/等级同一条通道下发：DS 侧掷掉落时要按它加成爆率，
+        /// 而 DS 没有加点数据，只能由 Grain 算完随握手带过去。
+        /// </para>
+        /// </summary>
+        [Id(4)] public float Luck { get; set; }
     }
 
 

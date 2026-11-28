@@ -104,3 +104,47 @@ public partial class GmScriptGrantState
     [Id(8)]
     public long IssuedTokenCounter { get; set; }
 }
+
+/// <summary>
+/// 通行证 GM 能力缓存条目（Redis 热层，随 GmScriptAuthorityState 持久化）。
+/// <para>
+/// 权威层是 Basic 库的 <c>Basic_Sys_User</c>（GM 标记已从通行证表迁入通用用户表）；
+/// 本条目只是「按通行证聚合后的只读快照」，用于避免每条 GM 指令都查一次库。
+/// 授予/撤销/熔断后立即写穿缓存，登录时强制刷新一次；其余读路径按 TTL 判新旧。
+/// </para>
+/// <para>项目规范：随 Grain 状态序列化的类型需同时标注 <c>MemoryPackable</c> 与 <c>MemoryPackOrder</c>。</para>
+/// </summary>
+[MemoryPackable]
+[GenerateSerializer]
+public partial class GmPassportGmCacheEntry
+{
+    /// <summary>该通行证是否存在用户记录（false = 查不到，属负缓存，同样受 TTL 约束）。</summary>
+    [MemoryPackOrder(0)]
+    [Id(0)]
+    public bool Exists { get; set; }
+
+    /// <summary>是否具备 GM 指令权限（任一行 IsGm 且未熔断即为 true）。</summary>
+    [MemoryPackOrder(1)]
+    [Id(1)]
+    public bool IsGm { get; set; }
+
+    /// <summary>GM 等级（取该通行证下用户行的最大等级）。</summary>
+    [MemoryPackOrder(2)]
+    [Id(2)]
+    public int GmLevel { get; set; }
+
+    /// <summary>最近一次熔断时刻（UTC）；null = 未熔断。</summary>
+    [MemoryPackOrder(3)]
+    [Id(3)]
+    public DateTime? RevokedAt { get; set; }
+
+    /// <summary>最近一次熔断/撤销原因。</summary>
+    [MemoryPackOrder(4)]
+    [Id(4)]
+    public string RevokedReason { get; set; } = string.Empty;
+
+    /// <summary>本条目写入缓存的时间（UTC），用于 TTL 判定。</summary>
+    [MemoryPackOrder(5)]
+    [Id(5)]
+    public DateTime CachedAtUtc { get; set; }
+}

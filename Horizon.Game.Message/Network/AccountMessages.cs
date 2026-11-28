@@ -152,6 +152,17 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(13)]
         [Id(13)]
         public string AuthToken { get; set; } = "";
+
+        /// <summary>
+        /// 账号能力位：服务端下发的无状态中性标记，按位解释；
+        /// 客户端只用于本地界面取舍，不参与任何鉴权。
+        /// </summary>
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public int AccountFlags { get; set; }
+
+        /// <summary>能力位：账号具备管理侧特权（客户端据此隐藏管理入口）。</summary>
+        public const int FlagElevated = 1;
     }
 
     #endregion

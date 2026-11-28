@@ -210,6 +210,11 @@ namespace Horizon.Game.Core.Handlers
             var grain = _cluster.GetGrain<IGmCommandGrain>(0);
             var target = cmd.TargetOperatorId > 0 ? cmd.TargetOperatorId : callerId;
 
+            // 身份不可用（令牌缺失/无效）时直接拒绝，避免把 0 当作操作者去查审计。
+            if (callerId <= 0)
+                return (false, Result(cmd.RequestId, false, ScriptRejectReason.InsufficientPermission,
+                    "身份无效，请重新登录。", 0, 0));
+
             try
             {
                 switch (cmd.Op)
@@ -239,7 +244,22 @@ namespace Horizon.Game.Core.Handlers
 
                     default:
                     {
-                        var entries = await grain.QueryScriptAuditAsync(target, Math.Clamp(cmd.AuditLimit, 1, 200));
+                        // 越权防护：/audit 默认只允许查自己；查他人必须持 GmOps 位。
+                        // Grain 内还会再校验一次（不依赖调用方自觉），这里先给出明确提示。
+                        if (target != callerId)
+                        {
+                            var perms = await grain.GetScriptPermissionsAsync(callerId);
+                            bool hasGmOps = perms != null && !perms.IsExpired
+                                && ((ScriptPermissionFlags)perms.Flags & ScriptPermissionFlags.GmOps) == ScriptPermissionFlags.GmOps;
+                            if (!hasGmOps)
+                            {
+                                Logger.LogWarning("脚本审计查询被拒绝。Caller={Caller} Target={Target}", callerId, target);
+                                return (false, Result(cmd.RequestId, false, ScriptRejectReason.InsufficientPermission,
+                                    "权限不足：仅可查询本人审计，或需 GmOps 权限。", 0, 0));
+                            }
+                        }
+
+                        var entries = await grain.QueryScriptAuditAsync(target, Math.Clamp(cmd.AuditLimit, 1, 200), callerId);
                         var text = entries.Length == 0
                             ? $"{target} 暂无脚本操作审计记录。"
                             : string.Join(System.Environment.NewLine, entries.Select(e2 =>

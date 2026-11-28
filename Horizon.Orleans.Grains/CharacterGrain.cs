@@ -5,6 +5,7 @@ using Horizon.Core.Helper;
 using Horizon.Entities;
 using Horizon.Game.Core.Combat;
 using Horizon.Game.Core.Interfaces;
+using Horizon.Game.Core.Handlers;
 using Horizon.Game.Core.Sim.Server;
 using Horizon.Game.Message;
 using Horizon.Game.Message.Combat;
@@ -24,6 +25,7 @@ using Orleans.Runtime;
 using Orleans.Storage;
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using TouchSocket.Core;
@@ -63,6 +65,18 @@ namespace Horizon.Orleans.Grains
         /// <summary>属性点池：每级发放的自由点数（与客户端展示口径一致，服务端为权威）。</summary>
         private const int AllocationPointsPerLevel = 5;
         private const int AllocationKindCount = 9;
+
+        /// <summary>
+        /// 当前加点口径版本（写进 <c>CharacterState.AllocationEpoch</c>）。
+        /// <para>
+        /// 1 = 2026-11-19 之前的成长体系（出生资质 312 点、每点换算旧口径）；
+        /// 2 = v2（资质 40 点 + 五行各 3、命中闪避双向折算、防御曲线按等级）。
+        /// 版本不符时激活即重置加点为 0——点池按等级自动补满，玩家在加点面板重新投一遍。
+        /// 见 <c>docs/CHARACTER_GROWTH_SYSTEM_PLAN_20261119.md</c> §6。
+        /// </para>
+        /// </summary>
+        private const int CurrentAllocationEpoch = 2;
+
         private readonly IMapper _mapper;
 
         private ulong CharacterId { get; set; } = 0;
@@ -160,6 +174,14 @@ namespace Horizon.Orleans.Grains
             // ===== 属性加点：grain 状态为空时从 SQL 权威层回填（Redis 只是热缓存） =====
             // 典型触发场景：Redis 被清空/换环境、或该角色首次启用加点功能。
             await EnsureAllocationLoadedAsync();
+
+            // 技能盘绑定：null 与空表同义（"确知没有绑定"），统一成非 null 避免消费方到处判空。
+            _characterState.State.HotbarBindings ??= new List<HotkeyBinding>();
+
+            // ===== 加点口径迁移（v1 → v2）=====
+            // 必须在"回填之后、任何派生计算之前"跑：回填拿到的是旧口径的加点，
+            // 而 v2 的资质、每点换算全变了，留着旧加点只会得到一堆对不上的数。
+            await MigrateAllocationEpochAsync();
 
             // ===== 从 Redis 永久存储加载角色位置（双轨制架构） =====
             // 服务器重启后 Grain 重新激活时，从 Redis 恢复角色最后位置到内存缓存。
@@ -328,9 +350,27 @@ namespace Horizon.Orleans.Grains
         /// 但这条必须报出来——它是"重启后等级回落"的唯一线索。
         /// </para>
         /// </summary>
-        public async Task<AddExpResult> AddExpAsync(long amount)
+        public Task<AddExpResult> AddExpAsync(long amount)
+            => AddExpCoreAsync(amount, null);
+
+        public Task<AddExpResult> AddExpWithOperationAsync(long amount, string operationId)
         {
-            var info = _characterState.State.CharacterInfo;
+            if (string.IsNullOrWhiteSpace(operationId))
+                return Task.FromResult(new AddExpResult { Success = false, Message = "经验操作号无效" });
+            return AddExpCoreAsync(amount, operationId);
+        }
+
+        private async Task<AddExpResult> AddExpCoreAsync(long amount, string? operationId)
+        {
+            var state = _characterState.State;
+            if (!string.IsNullOrEmpty(operationId))
+            {
+                state.ExperienceOperations ??= new Dictionary<string, AddExpResult>();
+                if (state.ExperienceOperations.TryGetValue(operationId, out var existing))
+                    return existing;
+            }
+
+            var info = state.CharacterInfo;
             if (info == null)
                 return new AddExpResult { Success = false, Message = "角色状态未就绪" };
 
@@ -348,6 +388,20 @@ namespace Horizon.Orleans.Grains
 
             info.Level = applied.Level;
             info.Experience = applied.Experience;
+
+            AddExpResult? operationResult = null;
+            if (!string.IsNullOrEmpty(operationId))
+            {
+                operationResult = new AddExpResult
+                {
+                    Success = true,
+                    Message = "经验已增加",
+                    Level = applied.Level,
+                    Experience = applied.Experience,
+                    LevelsGained = applied.LevelsGained,
+                };
+                state.ExperienceOperations![operationId] = operationResult;
+            }
             await _characterState.WriteStateAsync();
 
             bool persisted = true;
@@ -371,10 +425,26 @@ namespace Horizon.Orleans.Grains
             }
 
             if (applied.LevelsGained > 0)
+            {
                 _logger.LogInformation("角色 {CharacterId} 升级: {From} → {To}（连升 {Gained} 级）",
                     CharacterId, fromLevel, applied.Level, applied.LevelsGained);
 
-            return new AddExpResult
+                // 等级成长（每级 +45 血 / +12 内 / +3.5 攻 / +2.2 防）由 AttributeDerivation 按 level 派生，
+                // 但画像与血池都有缓存。不在这里失效重算，"升级"就只涨可加点数，
+                // 面板攻防/血上限与战斗结算都停在旧等级（本次修复的 bug）。
+                try
+                {
+                    await RefreshCombatProfileAsync();
+                }
+                catch (Exception ex)
+                {
+                    // 经验与等级已落库成功：重算失败不能让调用方以为升级失败，下次进场/换装会再算。
+                    _logger.LogWarning(ex,
+                        "升级后重算战斗画像失败（等级已生效，等待下次刷新）: CharacterId={CharacterId}", CharacterId);
+                }
+            }
+
+            return operationResult ?? new AddExpResult
             {
                 Success = true,
                 Message = persisted
@@ -383,6 +453,64 @@ namespace Horizon.Orleans.Grains
                 Level = applied.Level,
                 Experience = applied.Experience,
                 LevelsGained = applied.LevelsGained,
+            };
+        }
+
+        /// <summary>
+        /// 扣除当前等级内的经验余量（修为研习的结算口）。不足则一票否决、不改状态；
+        /// 等级不变，所以不触发画像重算——经验只影响修为折算，不参与战斗数值。
+        /// </summary>
+        public async Task<AddExpResult> SpendExperienceAsync(long amount)
+        {
+            var info = _characterState.State.CharacterInfo;
+            if (info == null)
+                return new AddExpResult { Success = false, Message = "角色状态未就绪" };
+
+            if (amount <= 0)
+                return new AddExpResult
+                {
+                    Success = false,
+                    Message = "修为消耗必须为正",
+                    Level = info.Level,
+                    Experience = info.Experience,
+                };
+
+            if (info.Experience < amount)
+                return new AddExpResult
+                {
+                    Success = false,
+                    Message = "修为不足",
+                    Level = info.Level,
+                    Experience = info.Experience,
+                };
+
+            info.Experience -= amount;
+            await _characterState.WriteStateAsync();
+
+            bool persisted = true;
+            try
+            {
+                var entity = await _gameCharacterContext.QueryFirstOrDefaultAsync(c => c.Id == (long)CharacterId);
+                if (entity != null)
+                {
+                    entity.Experience = info.Experience;
+                    await _gameCharacterContext.UpdateAsync(entity, entity.Id);
+                }
+                else persisted = false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "角色 {CharacterId} 修为扣除落库失败（状态已生效，重启后会回落）: {Exp}",
+                    CharacterId, info.Experience);
+                persisted = false;
+            }
+
+            return new AddExpResult
+            {
+                Success = true,
+                Message = persisted ? "修为已扣除" : "修为已在本次会话生效，但未能落库",
+                Level = info.Level,
+                Experience = info.Experience,
             };
         }
 
@@ -409,7 +537,11 @@ namespace Horizon.Orleans.Grains
             return Task.FromResult(_characterState.State.CharacterInfo);
         }
 
-        public async Task<EnterGameResponse> EnterGameAsync(EnterGameRequest request)
+        public Task<EnterGameResponse> EnterGameAsync(EnterGameRequest request)
+            => EnterGameAsync(request, 0);
+
+        /// <inheritdoc />
+        public async Task<EnterGameResponse> EnterGameAsync(EnterGameRequest request, long expectedUserId)
         {
             try
             {
@@ -427,6 +559,34 @@ namespace Horizon.Orleans.Grains
                     {
                         Success = false,
                         Message = "角色不存在或已被删除。"
+                    };
+                }
+
+                // 0.1 归属校验：expectedUserId 由网关从已验签 AuthToken 的 PassportId 反查得到。
+                //     为 0 表示旧链路未提供权威用户，保持兼容；>0 时角色必须属于该用户。
+                if (expectedUserId > 0 && persisted.UserId != expectedUserId)
+                {
+                    _logger.LogWarning(
+                        "拒绝角色进入游戏：归属不匹配。CharacterId={CharacterId}, OwnerUserId={Owner}, ExpectedUserId={Expected}",
+                        CharacterId, persisted.UserId, expectedUserId);
+                    return new EnterGameResponse
+                    {
+                        Success = false,
+                        Message = "角色不属于当前登录账号。"
+                    };
+                }
+
+                // 0.2 封禁拦截：封禁记录持久化在 GmCommandGrain，重启后仍然生效。
+                var ban = await GrainFactory.GetGrain<IGmCommandGrain>(0L).GetActiveBanAsync((long)CharacterId);
+                if (ban != null)
+                {
+                    _logger.LogWarning(
+                        "拒绝已封禁角色进入游戏。CharacterId={CharacterId}, Reason={Reason}, Expiry={Expiry}",
+                        CharacterId, ban.Reason, ban.Expiry);
+                    return new EnterGameResponse
+                    {
+                        Success = false,
+                        Message = $"该角色已被封禁：{ban.Reason}"
                     };
                 }
 
@@ -851,22 +1011,28 @@ namespace Horizon.Orleans.Grains
 
         /// <summary>
         /// 丰富角色信息（添加额外的运时数据）。
-        /// 当前实现：从 Redis 永久存储读取角色离线位置，填充到 <see cref="CharacterInfo.Position"/>，
-        /// 供客户端在角色选择界面展示角色最后所在位置。
+        /// 当前实现：把角色离线位置填充到 <see cref="CharacterInfo.Position"/>，
+        /// 供客户端在登录/选择角色时用该坐标初始化角色与握手包。
         /// </summary>
         private async Task EnrichCharacterInfo(CharacterInfo characterInfo)
         {
             try
             {
                 // ===== 填充离线位置信息 =====
-                // ICharacterPositionStore 存储的是 ECS Z-up 坐标（X=左右, Y=前后, Z=上下）。
-                // CharacterInfo.Position 使用 Flax Y-up 坐标系（X=左右, Y=上下, Z=前后），
-                // 需做 Y/Z 互换：Flax Y = ECS Z, Flax Z = ECS Y。
+                // [修复 2026-11-14] 必须走 GetLastPositionAsync 的**三级回退**（Redis → SQL Server 归档 → 内存），
+                // 不能只读 _positionStore（Redis）。
+                // 实测：登录瞬间 Redis 里没有该角色的 key（被归档清理/新激活），但 SQL 归档里有真实位置，
+                // 于是这条路径返回 null → CharacterInfo.Position 保持 (0,0,0) → 客户端出生在原点的同时，
+                // ZoneShardGrain.EnterWorldAsync 却用 GetLastPositionAsync 把实体注册在 SQL 里的位置，
+                // 两端从此错位（客户端视觉在原点、服务端实体在 y≈100）。
+                // 两条路径必须共用同一个解析器，"位置"才只有一个事实源。
                 try
                 {
-                    var savedPosition = await _positionStore.GetPositionAsync((long)characterInfo.CharacterId);
+                    var savedPosition = await GetLastPositionAsync();
                     if (savedPosition.HasValue)
                     {
+                        // ICharacterPositionStore / GetLastPositionAsync 返回 ECS Z-up 坐标（X=左右, Y=前后, Z=上下）。
+                        // CharacterInfo.Position 使用 Flax Y-up 坐标系（X=左右, Y=上下, Z=前后），需 Y/Z 互换。
                         characterInfo.Position = new Position
                         {
                             X = savedPosition.Value.X,   // 左右（不变）
@@ -874,7 +1040,7 @@ namespace Horizon.Orleans.Grains
                             Z = savedPosition.Value.Y,   // ECS Y（前后）→ Flax Z
                             Yaw = savedPosition.Value.Yaw,
                         };
-                        _logger.LogDebug(
+                        _logger.LogInformation(
                             "EnrichCharacterInfo: 角色 {CharacterId} 离线位置 ECS({EX:F2},{EY:F2},{EZ:F2},Yaw={Yaw:F2}) → Flax({FX:F2},{FY:F2},{FZ:F2})",
                             characterInfo.CharacterId,
                             savedPosition.Value.X, savedPosition.Value.Y, savedPosition.Value.Z, savedPosition.Value.Yaw,
@@ -882,15 +1048,14 @@ namespace Horizon.Orleans.Grains
                     }
                     else
                     {
-                        // 无离线位置数据（首次创建的角色），Position 保持默认值 (0,0,0)
-                        _logger.LogDebug(
-                            "EnrichCharacterInfo: 角色 {CharacterId} 无离线位置数据（首次创建或未进入过游戏）",
+                        // 三级回退全空（首次创建的角色），Position 保持默认值 (0,0,0)
+                        _logger.LogInformation(
+                            "EnrichCharacterInfo: 角色 {CharacterId} 无任何离线位置数据（新建角色或从未落位），下发原点。",
                             characterInfo.CharacterId);
                     }
                 }
                 catch (Exception posEx)
                 {
-                    // Redis 不可用时降级：位置信息缺失不影响角色列表正常返回
                     _logger.LogWarning(posEx,
                         "EnrichCharacterInfo: 读取角色 {CharacterId} 离线位置失败，Position 将使用默认值",
                         characterInfo.CharacterId);
@@ -968,6 +1133,25 @@ namespace Horizon.Orleans.Grains
             // 但必须显式告警——否则玩家下次冷启动会看到点数"缩水"回旧值。
             var persisted = await PersistAllocationToDatabaseAsync(characterId, desired);
 
+            // 加点改变血上限与攻防基值：必须在这里把血池按新分配重算并落库。
+            // 只调 InvalidateCombatProfile() 是不够的 —— 它只清缓存，info.MaxHealth 仍是
+            // 进场那一刻算出来的数；而 GetCombatProfileSnapshotAsync 读的正是 info.MaxHealth，
+            // 于是表现成"根骨 +1 已成功、气血上限一动不动"（2026-11-19 实测）。
+            // RefreshCombatProfileAsync 内部走 RefreshServerHealthPoolAsync（含着装生命）
+            // → 写 Redis → 写角色表 max_health 列，三处一起收敛。
+            //
+            // 单独兜住异常：加点本身已经落库成功，血池重算失败（例如跨 Grain 取装备超时）
+            // 不该让玩家看到"加点失败"。缓存已失效，下次进场/换装/看面板都会再算一次。
+            try
+            {
+                await RefreshCombatProfileAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "加点后重算血池失败（加点已生效，等待下次刷新）: CharacterId={CharacterId}", CharacterId);
+            }
+
             _logger.LogInformation(
                 "属性加点: CharacterId={CharacterId}, 已用 {Spent}/{Total}, 落库={Persisted}",
                 characterId, spent, total, persisted);
@@ -979,6 +1163,20 @@ namespace Horizon.Orleans.Grains
         /// <summary>当前权威分配（grain 状态；为空按未分配处理）。</summary>
         private AttributeAllocationData CurrentAllocation()
             => _characterState.State.Allocation ??= new AttributeAllocationData();
+
+        /// <summary>加点九项深拷贝（下发给客户端的副本，grain 状态对象不外泄）。</summary>
+        private static AttributeAllocationData CloneAllocation(AttributeAllocationData a) => new()
+        {
+            Strength = a.Strength,
+            Agility = a.Agility,
+            Health = a.Health,
+            Intelligence = a.Intelligence,
+            Metal = a.Metal,
+            Wood = a.Wood,
+            Water = a.Water,
+            Fire = a.Fire,
+            Earth = a.Earth,
+        };
 
         private static int AllocationSpent(AttributeAllocationData a)
             => a.Strength + a.Agility + a.Health + a.Intelligence + a.Metal + a.Wood + a.Water + a.Fire + a.Earth;
@@ -1028,6 +1226,66 @@ namespace Horizon.Orleans.Grains
                 // 属性表可能尚未应用迁移（列不存在）：降级为"未分配"，不阻断角色激活。
                 _logger.LogWarning(ex, "加载属性加点失败，按未分配处理: CharacterId={CharacterId}", CharacterId);
                 _characterState.State.Allocation = new AttributeAllocationData();
+            }
+        }
+
+        /// <summary>
+        /// 把加点数据迁到当前口径版本（v1 → v2）：重置九项加点为 0，并落库 + 写回状态。
+        /// <para>
+        /// <b>为什么要重置而不是"按等级补点"</b>：点池本来就是 <c>等级 × 5</c>（公式没变），
+        /// 重置之后玩家手上的可用点数自动等于满池，等于一次免费洗点；
+        /// 反过来若保留旧加点，旧点数是在"出生资质 312 点"的换算下投的，落在 v2 的 40 点资质上
+        /// 会得到一套既非旧也非新的中间值，谁也说不清该显示多少。
+        /// </para>
+        /// <para>
+        /// <b>幂等</b>：版本号已经对齐时直接返回（每次激活都跑一遍是常态，不能每次都写库）。
+        /// 迁移失败只记日志并保持旧版本号，下次激活重试——绝不在半途把版本号先写上去。
+        /// </para>
+        /// </summary>
+        private async Task MigrateAllocationEpochAsync()
+        {
+            var state = _characterState.State;
+            if (state == null || state.AllocationEpoch >= CurrentAllocationEpoch) return;
+
+            // 角色不存在/没加载出来时不写状态：给一个空状态写 Redis 会在下次激活时
+            // 变成"有状态但没角色"，把 OnActivate 里那条"从数据库回退读"的分支整段跳过。
+            if (state.CharacterInfo == null) return;
+
+            var previous = state.Allocation;
+            var spent = previous == null ? 0 : AllocationSpent(previous);
+
+            try
+            {
+                if (spent > 0)
+                {
+                    // 先落库再改内存：反过来一旦落库失败，"内存已清、库里还在"会让玩家
+                    // 下次冷启动看到加点又回来了（与 PersistAllocationToDatabaseAsync 的注释同一条理由）。
+                    var zeroed = new AttributeAllocationData();
+                    var persisted = await PersistAllocationToDatabaseAsync(CharacterId, zeroed);
+                    if (!persisted)
+                    {
+                        // 落库没成：内存/Redis 一律保持原样、版本号也不推进，下次激活整段重试。
+                        // 最坏的形态是"这次迁移没做"，而不是"三份状态各说各话"。
+                        _logger.LogWarning(
+                            "加点迁移 v2：落库失败，本次跳过（下次激活重试）。CharacterId={CharacterId} Spent={Spent}",
+                            CharacterId, spent);
+                        return;
+                    }
+
+                    state.Allocation = zeroed;
+                    InvalidateCombatProfile();
+                    _logger.LogInformation(
+                        "加点迁移 v2：已重置 {Spent} 点。CharacterId={CharacterId}（点池由等级重算，无需补发）",
+                        spent, CharacterId);
+                }
+
+                state.AllocationEpoch = CurrentAllocationEpoch;
+                await _characterState.WriteStateAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex,
+                    "加点迁移 v2 失败（保持旧版本号，下次激活重试）。CharacterId={CharacterId}", CharacterId);
             }
         }
 
@@ -1114,6 +1372,7 @@ namespace Horizon.Orleans.Grains
             _combatProfileCache = CombatAttributeProfiles.Build(
                 CurrentAllocation(),
                 await LoadAttributeRowForProfileAsync(),
+                level: info?.Level ?? 1,
                 baseDefense: (info?.Defense ?? AttributeDerivation.DefaultBaseDefense) + equipment.PhysicalDefense,
                 baseAttack: (characterRow?.AttackPower ?? AttributeDerivation.DefaultBaseAttack) + equipment.PhysicalAttack,
                 extraAffinity: equipment.Affinity,
@@ -1145,23 +1404,34 @@ namespace Horizon.Orleans.Grains
             // 装备生命必须计入权威血池：客户端血条读的就是这份 MaxHealth，
             // 不算进来的表现是"装备写着 +5000 生命，血条仍 100/100"（已实测）。
             var equipment = await GatherEquipmentAsync();
-            var maxHealth = AttributeDerivation.DeriveMaxHealth(allocation, 0f, equipment.MaxHealth);
+            // 等级必须传进来：v1 起气血含"每级 +45"的自动成长，不传等级会让高等级角色
+            // 的血池永远停在 Lv1 的量级（表现是"升了 50 级，血条一点没长"）。
+            var maxHealth = AttributeDerivation.DeriveMaxHealth(allocation, info.Level, 0f, equipment.MaxHealth);
             if (maxHealth <= 0f) return false;
 
             var previousMax = info.MaxHealth;
+            // 原本满血的角色，在上限被重算（折入设计基线 / 加根骨 / 换装）之后必须还是满血。
+            // 否则这次"初始化属性折入基线"会把老角色从 1000/1000 直接变成 1000/10660 ——
+            // 玩家一进游戏就看到一条只剩 9% 的血条，像是被打过。
+            bool wasFull = previousMax > 0f && info.CurrentHealth >= previousMax - 0.5f;
             info.MaxHealth = maxHealth;
             if (!previousMax.Equals(maxHealth))
             {
                 // 留一条可对账的回执：装备生命是否真的进了血池，看这一行就能判。
                 _logger.LogInformation(
-                    "血池重算: CharacterId={CharacterId} 上限 {Old}->{New} 装备生命={Equipment} 当前={Current}",
-                    CharacterId, previousMax, maxHealth, equipment.MaxHealth, info.CurrentHealth);
+                    "血池重算: CharacterId={CharacterId} 上限 {Old}->{New} 装备生命={Equipment} 当前={Current} 满血={WasFull}",
+                    CharacterId, previousMax, maxHealth, equipment.MaxHealth, info.CurrentHealth, wasFull);
             }
             if (previousMax <= 0f)
             {
                 // 上限从没建立过时，"血为 0"同样是缺失而不是死亡：按满池起。
                 if (info.CurrentHealth <= 0f) info.CurrentHealth = maxHealth;
                 info.IsAlive = true;
+            }
+            else if (wasFull)
+            {
+                // 满血 → 新上限下仍满血（比例 100%）。死亡（血=0）不在此列。
+                info.CurrentHealth = maxHealth;
             }
             else if (info.CurrentHealth > maxHealth)
             {
@@ -1248,13 +1518,56 @@ namespace Horizon.Orleans.Grains
             var characterRow = await LoadCharacterRowForProfileAsync();
             var pet = await GatherPetBonusAsync();
 
+            // 血池上限优先取状态里的 info.MaxHealth：它由 RefreshServerHealthPoolAsync 在进场/
+            // 加点/装备变更时按权威 DeriveMaxHealth 重算（含加点/装备），是本 Grain 内最新的值。
+            // 角色表行只是冷启动兜底——它落库有延迟，且此前被缓存成进场快照，优先读它会让
+            // "加点后 HP 上限不联动"。角色表仍作为 info 缺失时的后备，最后才是派生基线。
+            var level = info?.Level ?? 1;
+            var maxHealth = info?.MaxHealth ?? characterRow?.MaxHealth ?? 0f;
+            if (maxHealth <= 0f) maxHealth = characterRow?.MaxHealth ?? 0f;
+            // 兜底也要按等级算：v1 起气血含"每级 +45"，退回零属性基数（120）会让高等级角色
+            // 在一次冷启动里突然只剩三位数的血池。
+            if (maxHealth <= 0f)
+                maxHealth = AttributeDerivation.DeriveMaxHealth(CurrentAllocation(), level, 0f, 0f);
+            var currentHealth = info?.CurrentHealth ?? maxHealth;
+            // 服务端持久化的是 MaxHealth；当前血在本次会话内由 Damage/治疗裁决维护，
+            // 进场与刷新时按"不高于上限"夹取。死亡（CurrentHealth==0）语义保留，不在这里扶起。
+            if (currentHealth > maxHealth) currentHealth = maxHealth;
+
+            // 加点标量派生（攻速/命中/暴击/暴伤/闪避/回复）来自画像同一份 Derive 结果，
+            // 与受击结算共用，面板/HUD 只读不臆造（2026-11-19）。
+            var bonuses = profile.Bonuses;
+            var maxEnergy = AttributeDerivation.EnergyBaseline + bonuses.MaxEnergyBonus;
+            // 四维/五行的"总值"（资质 + 加点）一并下发：客户端不再自己拿资质表做加法，
+            // 从根本上消掉"面板显示 88 智力、服务端按 10 派生命运"这类两端各算一套的问题。
+            var totals = AttributeDerivation.Totals(CurrentAllocation());
+            var totalValues = AttributeDerivation.TotalAllocation(CurrentAllocation());
+            // 加点池与已用：池只随等级变（每级 5 点），与 AllocateAttributeAsync 同一口径。
+            // 不随画像下发，升级后客户端只能拿进场时的旧池，加点面板"可用潜力点"不会涨。
+            var allocationPool = AllocationPointsPerLevel * Math.Max(1, level);
+            var allocationSpent = AllocationSpent(CurrentAllocation());
+
+            // 白板（等级成长 + 出生资质，不含加点、不含装备）：面板在总值后用括号标注，
+            // 升级后随 level 自动增长。用同一份 Derive（allocation 传 null = 只有资质与等级成长），
+            // 避免客户端再复制一套派生常数。
+            var white = AttributeDerivation.Derive(null, level);
+
             return new Horizon.Game.Message.Network.CharacterAttributeRefreshResponse
             {
                 Success = true,
                 CharacterId = CharacterId,
+                // 成长轴：等级已在下方 Level(36) 下发；经验余量/当级需求是新增字段，
+                // 登录后涨经验（GM/任务/杀怪）不会再有进场包，只能随画像刷新下发。
+                Experience = info?.Experience ?? 0L,
+                ExpToNext = level >= ProgressionCurve.MaxLevel ? 0L : ProgressionCurve.ExpToNext(level),
                 Attack = profile.BaseAttack,
                 Defense = profile.BaseDefense,
-                MaxHealth = characterRow?.MaxHealth ?? info?.MaxHealth ?? 0f,
+                MaxHealth = maxHealth,
+                // 战力总评：协议字段此前从无写入方（行囊/角色面板恒显示「—」）。
+                // 口径沿用客户端既有加权式，见 AttributeDerivation.CombatPowerOf。
+                CombatPower = AttributeDerivation.CombatPowerOf(profile.BaseAttack, profile.BaseDefense, maxHealth),
+                // 之前 MaxEnergy 从不下发（客户端蓝条 0/100 占位），这里补上权威上限。
+                MaxEnergy = maxEnergy,
                 ElementAttack = profile.Attack,
                 ElementDefense = profile.Defense,
                 ElementPenetration = profile.Penetration,
@@ -1270,6 +1583,52 @@ namespace Horizon.Orleans.Grains
                 PetBonusContributors = pet.Contributors,
                 PetRosterCount = pet.RosterCount,
                 PetBonusIssues = pet.Issues,
+
+                // ── 动态表现量（2026-11-19）──
+                CurrentHealth = currentHealth,
+                CurrentEnergy = maxEnergy, // 当前内力客户端本地回复；刷新点按满池下发，HUD 不覆盖战斗中的实时值。
+                AttackSpeed = bonuses.AttackSpeed,
+                HitRate = bonuses.HitRate,
+                CritRate = bonuses.CritRate,
+                CritDamage = bonuses.CritDamage,
+                DodgeRate = bonuses.DodgeRate,
+                // 通用破防取五行破防向量之和（各来源已按"已高者计"聚合），作为单一标量展示。
+                Penetration = profile.Penetration.Total,
+                HealthRegen = bonuses.HealthRegen,
+                EnergyRegen = bonuses.EnergyRegen,
+                // 幸运：只吃 智力 + 木 + 水（v2），白板由角色 Id 稳定随机落在 10~35。
+                // 用 Grain 的 CharacterId 而不是 Random：同角色每次进场必须同一个数，
+                // 否则服务端按一个值结算爆率、客户端按另一个值显示面板。
+                Luck = AttributeDerivation.LuckFromSum(
+                    totals.Intelligence, totals.Wood, totals.Water,
+                    AttributeDerivation.LuckFate(CharacterId)),
+                // 成长率（v2）：1.0000~9.0000 的等级幂曲线，中项 3.512。纯展示量。
+                GrowthRate = AttributeDerivation.GrowthRateOf(level),
+                // 画像必须自带"基于哪份分配算的"：客户端加点面板的实时预览要拿它当基准，
+                // 否则提交后本地 Allocation 先变、快照后到，增量算成 0，预览当场退回旧值。
+                Allocation = CloneAllocation(CurrentAllocation()),
+
+                // ── 等级与总值（v1）──
+                Level = level,
+                StrengthTotal = (int)totals.Strength,
+                ConstitutionTotal = (int)totals.Constitution,
+                IntelligenceTotal = (int)totals.Intelligence,
+                AgilityTotal = (int)totals.Agility,
+                MetalTotal = totalValues.Metal,
+                WoodTotal = totalValues.Wood,
+                WaterTotal = totalValues.Water,
+                FireTotal = totalValues.Fire,
+                EarthTotal = totalValues.Earth,
+
+                // ── 加点池（2026-11-21）──
+                AllocationPointsTotal = allocationPool,
+                AllocationAvailablePoints = Math.Max(0, allocationPool - allocationSpent),
+
+                // ── 白板属性（2026-11-25）──
+                WhiteAttack = AttributeDerivation.AttackBaseline + white.AttackBonus,
+                WhiteDefense = AttributeDerivation.DefenseBaseline + white.DefenseBonus,
+                WhiteMaxHealth = AttributeDerivation.HealthBaseline + white.MaxHealthBonus,
+                WhiteMaxEnergy = AttributeDerivation.EnergyBaseline + white.MaxEnergyBonus,
             };
         }
 
@@ -1312,6 +1671,10 @@ namespace Horizon.Orleans.Grains
             _combatProfileCache = null;
             _attributeRowLoaded = false;
             _attributeRowCache = null;
+            // 角色表行缓存着 AttackPower / MaxHealth / 命行——加点/装备会改 MaxHealth（血池重算落库），
+            // 不清这层就会一直读到进场那一刻的旧血上限/旧攻击基值，表现为"加点后 HP 上限不联动"。
+            _characterRowLoaded = false;
+            _characterRowCache = null;
             _itemTemplateCache?.Clear();   // 测试用裸对象构造时字段初始化器不跑，别在这里炸
 
             // 装备/宝石/加点变更同时影响血池上限：重算并落库，
@@ -1332,6 +1695,10 @@ namespace Horizon.Orleans.Grains
             _combatProfileCache = null;
             _attributeRowLoaded = false;
             _attributeRowCache = null;
+            // 同 RefreshCombatProfileAsync：角色表行（AttackPower/MaxHealth/命行）必须一起失效，
+            // 否则每次画像重建都复用进场时的旧行，加点/装备后的血上限与攻击基值永远不刷新。
+            _characterRowLoaded = false;
+            _characterRowCache = null;
             _itemTemplateCache?.Clear();   // 测试用裸对象构造时字段初始化器不跑，别在这里炸
         }
 
@@ -1428,6 +1795,67 @@ namespace Horizon.Orleans.Grains
                 Level = info.Level,
                 Title = await ResolveCurrentTitleNameAsync(),
                 Faction = info.Faction,
+                // 幸运随档案一起给 DS：掉落那一拍在 DS 侧，而加点只有这里知道。
+                // 口径与面板完全同一份派生（AttributeDerivation.Derive → Luck），不另算一套。
+                Luck = AttributeDerivation.Derive(
+                    CurrentAllocation(), info.Level, AttributeDerivation.LuckFate(CharacterId)).Luck,
+            };
+        }
+
+        /// <inheritdoc />
+        public async Task<CharacterCombatAttributes?> GetCombatAttributesAsync()
+        {
+            var entity = await _gameCharacterContext.QueryFirstOrDefaultAsync(c => c.Id == (long)CharacterId);
+            if (entity == null)
+            {
+                _logger.LogWarning(
+                    "CharacterGrain {CharacterId}: 角色表无此行，无法提供战斗属性（DS 侧回退全局默认）。",
+                    CharacterId);
+                return null;
+            }
+
+            // 装备的物理攻击/防御增量必须并进来：角色表只存**基值**，
+            // CombatGrain 算刀伤时是"角色表基值 + 装备 PhysicalAttack"两段相加；
+            // DS 若只拿基值，就是"面板穿了一身装、打怪还按白板算"。
+            // 模板上下文缺失（未迁移/服务不可用）时 GatherEquipmentAsync 自身降级为无贡献，不抛。
+            var equipment = await GatherEquipmentAsync();
+
+            // 加点 + 等级成长派生的攻击增量：与面板/受击画像同一份 AttributeDerivation.Derive
+            // （AttackBonus 已含等级成长），不在这里另写一套公式。
+            // 读不到 Grain 状态（单测未激活的实例）或加点读取失败时按 0 降级，
+            // 属性下发是战斗的增强而不是前提——不能因为一次加点读取抖动让 DS 拿不到任何数值。
+            float derivedAttackBonus = 0f;
+            if (_characterState != null)
+            {
+                try
+                {
+                    await EnsureAllocationLoadedAsync();
+                    // 等级优先取 Grain 状态里的权威值（与画像派生同源），缺失再退角色表。
+                    int level = _characterState.State?.CharacterInfo?.Level ?? 0;
+                    if (level <= 0) level = entity.Level;
+                    derivedAttackBonus = AttributeDerivation.Derive(CurrentAllocation(), level).AttackBonus;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex,
+                        "CharacterGrain {CharacterId}: 读取加点派生攻击失败，本次按 0 处理。", CharacterId);
+                }
+            }
+
+            return new CharacterCombatAttributes
+            {
+                CharacterId = CharacterId,
+                Level = entity.Level,
+                AttackPower = entity.AttackPower + equipment.PhysicalAttack + derivedAttackBonus,
+                Defense = entity.Defense + equipment.PhysicalDefense,
+                // 生命上限**不再叠装备**：血池（含装备 MaxHealth）在 RefreshServerHealthPoolAsync
+                // 已重算并落库到角色表这一格，再叠一次就是双计。
+                MaxHealth = entity.MaxHealth,
+                CurrentHealth = entity.Health,
+                // 角色表暂无独立的暴击/闪避列：取业务默认（与 CombatGrain 对新角色的默认一致）。
+                CritRate = 0.1f,
+                DodgeRate = 0.05f,
+                Experience = entity.Experience,
             };
         }
 
@@ -1476,9 +1904,8 @@ namespace Horizon.Orleans.Grains
             {
                 // 五行权威减免（ElementalDamageResolver 单点口径）：
                 // 有效防御 = max(0, 通用防御 + 守方命中行五行防御(已高者计) - 攻方破防(已高者计))，
-                // 曲线 100/(100+eff)；无属性攻击退化为守方最高防御行。
-                // Buff 防御由战斗侧随请求带入，作为一份独立来源与常驻来源一起聚合——
-                // 全项目只有 CombatProfile.Aggregate 一处实现"已高者计"，两侧各算一遍必然漂移。
+                // 曲线 eff/(eff+K)，K 随等级增长（Lv1 155 / Lv300 1650）——
+                // 固定 K=100 在新量纲下会让 Lv300 减伤 94%，高等级角色直接无敌。
                 var profile = await GetCombatProfileAsync();
                 var sources = new List<CombatContribution>(profile.Sources)
                 {
@@ -1488,7 +1915,8 @@ namespace Horizon.Orleans.Grains
                 var defense = CombatProfile.Aggregate(sources, profile.Affinity).Defense;
 
                 float mitigated = -ElementalDamageResolver.Mitigate(
-                    -actualDelta, profile.BaseDefense, defense, attackerPenetration, attackElement);
+                    -actualDelta, profile.BaseDefense, defense, attackerPenetration, attackElement,
+                    AttributeDerivation.DefenseCurveConstantFor(info.Level));
 
                 // 减伤 Buff 叠加（0~1）。
                 if (info.DamageReduction > 0)
@@ -1557,6 +1985,271 @@ namespace Horizon.Orleans.Grains
             }
 
             return new HpChangeResult(actualDelta, currentHp, maxHp, isDead, false);
+        }
+
+        #endregion
+
+        #region 底部技能盘（热键栏）持久化
+
+        /// <summary>技能盘几何（与客户端 <c>SkillWheelViewModel.RowCount/SlotsPerRow</c> 同值）。</summary>
+        private const int HotbarRowCount = 6;
+        private const int HotbarSlotsPerRow = 10;
+        private const int HotbarSlotCount = HotbarRowCount * HotbarSlotsPerRow;
+
+        /// <summary>绑定类型（与客户端 <c>HotbarSlotKind</c> 同值）。</summary>
+        private const int HotbarKindSkill = 1;
+        private const int HotbarKindItem = 2;
+
+        /// <inheritdoc />
+        public Task<HotkeyConfigMessage> GetHotkeyConfigAsync()
+        {
+            var state = _characterState.State;
+            if (state == null)
+            {
+                return Task.FromResult(new HotkeyConfigMessage
+                {
+                    CharacterId = CharacterId,
+                    Success = false,
+                    Message = "角色状态未加载",
+                    SnapshotRequest = true,
+                });
+            }
+
+            return Task.FromResult(new HotkeyConfigMessage
+            {
+                CharacterId = CharacterId,
+                Success = true,
+                Message = string.Empty,
+                SnapshotRequest = true,
+                Bindings = CloneHotbar(state.HotbarBindings),
+            });
+        }
+
+        /// <inheritdoc />
+        public async Task<HotkeyConfigMessage> SaveHotkeyConfigAsync(List<HotkeyBinding> bindings)
+        {
+            var state = _characterState.State;
+            if (state == null)
+            {
+                return new HotkeyConfigMessage
+                {
+                    CharacterId = CharacterId,
+                    Success = false,
+                    Message = "角色状态未加载",
+                };
+            }
+
+            var normalized = NormalizeHotbar(bindings);
+            state.HotbarBindings = normalized;
+            await _characterState.WriteStateAsync();
+
+            _logger.LogInformation(
+                "技能盘绑定已保存: CharacterId={CharacterId}, 非空格数={Count}（提交 {Submitted}）",
+                CharacterId, normalized.Count, bindings?.Count ?? 0);
+
+            return new HotkeyConfigMessage
+            {
+                CharacterId = CharacterId,
+                Success = true,
+                Message = $"已保存 {normalized.Count} 个绑定",
+                Bindings = CloneHotbar(normalized),
+            };
+        }
+
+        /// <summary>
+        /// 归一化客户端提交的全量快照：丢弃越界/重复格位、推断缺失的类型、
+        /// 同一技能只保留最靠前的一格（与客户端"一个技能只占一个槽"同一口径）。
+        /// <para>
+        /// 不做"非法就整包拒绝"：绑定是展示/操作偏好，服务端把它夹到合法形状比让玩家整个栏位清零更合理；
+        /// 归一回执照实返回，客户端可据此对齐。
+        /// </para>
+        /// </summary>
+        private static List<HotkeyBinding> NormalizeHotbar(List<HotkeyBinding>? bindings)
+        {
+            var result = new List<HotkeyBinding>();
+            if (bindings == null) return result;
+
+            var usedSlots = new HashSet<int>();
+            var usedSkills = new HashSet<int>();
+
+            foreach (var b in bindings.OrderBy(x => x?.SlotIndex ?? int.MaxValue))
+            {
+                if (b == null) continue;
+                if (b.SlotIndex < 0 || b.SlotIndex >= HotbarSlotCount) continue;
+                if (!usedSlots.Add(b.SlotIndex)) continue;
+
+                int kind = b.Kind;
+                if (kind != HotbarKindSkill && kind != HotbarKindItem)
+                {
+                    kind = b.SkillId > 0 ? HotbarKindSkill
+                        : (b.ItemInstanceId > 0 || b.ItemTemplateId > 0) ? HotbarKindItem
+                        : 0;
+                }
+
+                if (kind == HotbarKindSkill)
+                {
+                    if (b.SkillId <= 0 || !usedSkills.Add(b.SkillId)) continue;
+                    result.Add(new HotkeyBinding
+                    {
+                        SlotIndex = b.SlotIndex,
+                        Kind = HotbarKindSkill,
+                        SkillId = b.SkillId,
+                        KeyName = ClampText(b.KeyName, 16),
+                        Name = ClampText(b.Name, 32),
+                        Glyph = ClampText(b.Glyph, 8),
+                    });
+                }
+                else if (kind == HotbarKindItem)
+                {
+                    if (b.ItemInstanceId <= 0 && b.ItemTemplateId <= 0) continue;
+                    result.Add(new HotkeyBinding
+                    {
+                        SlotIndex = b.SlotIndex,
+                        Kind = HotbarKindItem,
+                        ItemInstanceId = b.ItemInstanceId,
+                        ItemTemplateId = b.ItemTemplateId,
+                        KeyName = ClampText(b.KeyName, 16),
+                        Name = ClampText(b.Name, 32),
+                        Glyph = ClampText(b.Glyph, 8),
+                    });
+                }
+            }
+
+            return result;
+        }
+
+        private static List<HotkeyBinding> CloneHotbar(List<HotkeyBinding>? source)
+        {
+            var copy = new List<HotkeyBinding>();
+            if (source == null) return copy;
+
+            foreach (var b in source)
+            {
+                if (b == null) continue;
+                copy.Add(new HotkeyBinding
+                {
+                    SlotIndex = b.SlotIndex,
+                    Kind = b.Kind,
+                    SkillId = b.SkillId,
+                    ItemInstanceId = b.ItemInstanceId,
+                    ItemTemplateId = b.ItemTemplateId,
+                    KeyName = b.KeyName ?? string.Empty,
+                    Name = b.Name ?? string.Empty,
+                    Glyph = b.Glyph ?? string.Empty,
+                });
+            }
+
+            return copy;
+        }
+
+        private static string ClampText(string? text, int max)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            return text!.Length <= max ? text : text.Substring(0, max);
+        }
+
+        private static readonly JsonSerializerOptions PlayerSettingsJsonOptions = new()
+        {
+            PropertyNameCaseInsensitive = true,
+        };
+
+        /// <inheritdoc />
+        public async Task<PlayerSettingsSyncMessage> GetPlayerSettingsAsync()
+        {
+            var owner = await ResolvePlayerSettingsOwnerAsync();
+            var response = new PlayerSettingsSyncMessage
+            {
+                CharacterId = (ulong)CharacterId,
+                SnapshotRequest = true,
+                Success = owner.Ok,
+                Message = owner.Message,
+                Settings = owner.Settings ?? new PlayerSettingsData(),
+                Account = owner.Account ?? new PlayerSettingsAccountInfo
+                {
+                    CharacterId = (ulong)CharacterId,
+                },
+            };
+            return response;
+        }
+
+        /// <inheritdoc />
+        public async Task<PlayerSettingsSyncMessage> SavePlayerSettingsAsync(PlayerSettingsData settings)
+        {
+            var owner = await ResolvePlayerSettingsOwnerAsync();
+            if (!owner.Ok || owner.User == null)
+            {
+                return new PlayerSettingsSyncMessage
+                {
+                    CharacterId = (ulong)CharacterId,
+                    Success = false,
+                    Message = owner.Message,
+                    Settings = owner.Settings ?? new PlayerSettingsData(),
+                    Account = owner.Account ?? new PlayerSettingsAccountInfo
+                    {
+                        CharacterId = (ulong)CharacterId,
+                    },
+                };
+            }
+
+            var normalized = PlayerSettingsNormalizer.Normalize(settings);
+            owner.User.GameSettings = new[] { JsonSerializer.Serialize(normalized, PlayerSettingsJsonOptions) };
+            await _gameUserContext.UpdateAsync(owner.User, owner.User.Id);
+
+            _logger.LogInformation("账号游戏设置已保存: CharacterId={CharacterId}, UserId={UserId}",
+                CharacterId, owner.User.Id);
+
+            return new PlayerSettingsSyncMessage
+            {
+                CharacterId = (ulong)CharacterId,
+                Success = true,
+                Message = "设置已保存",
+                Settings = normalized,
+                Account = owner.Account!,
+            };
+        }
+
+        private async Task<(bool Ok, string Message, UserEntity? User, PlayerSettingsData? Settings,
+            PlayerSettingsAccountInfo? Account)> ResolvePlayerSettingsOwnerAsync()
+        {
+            var character = await _gameCharacterContext.QueryFirstOrDefaultAsync(c => c.Id == (long)CharacterId);
+            if (character == null || character.GameUserId <= 0)
+                return (false, "角色档案不存在", null, null, null);
+
+            var user = await _gameUserContext.QueryFirstOrDefaultAsync(
+                u => u.Id == character.GameUserId && !u.IsDeleted && u.IsValid);
+            if (user == null)
+                return (false, "账号不存在或已被禁用", null, null, null);
+
+            var account = new PlayerSettingsAccountInfo
+            {
+                CharacterId = (ulong)CharacterId,
+                CharacterName = character.CharacterName ?? string.Empty,
+                UserId = user.Id,
+                ServerId = user.ServerId,
+                PhoneBound = !string.IsNullOrWhiteSpace(user.Phone),
+                EmailBound = !string.IsNullOrWhiteSpace(user.Email),
+            };
+
+            var settings = new PlayerSettingsData();
+            if (user.GameSettings != null)
+            {
+                foreach (var payload in user.GameSettings)
+                {
+                    if (string.IsNullOrWhiteSpace(payload)) continue;
+                    try
+                    {
+                        settings = JsonSerializer.Deserialize<PlayerSettingsData>(payload, PlayerSettingsJsonOptions)
+                                   ?? new PlayerSettingsData();
+                        break;
+                    }
+                    catch (JsonException ex)
+                    {
+                        _logger.LogWarning(ex, "账号游戏设置 JSON 损坏，回退默认值: UserId={UserId}", user.Id);
+                    }
+                }
+            }
+
+            return (true, string.Empty, user, PlayerSettingsNormalizer.Normalize(settings), account);
         }
 
         #endregion
@@ -1852,23 +2545,71 @@ namespace Horizon.Orleans.Grains
             }
         }
 
+        /// <summary>
+        /// 本激活期内是否已收到过客户端自身的位置上报（客户端权威 = true）。
+        /// <para>
+        /// 一旦置位，<see cref="UpdateLastPositionAsync"/>（DS 快照写回）在本 grain 实例的整个
+        /// 生命周期内一律丢弃。**不用时间窗口**：曾用 30 秒窗口，但 DS 的快照写回是每 3 秒一次的
+        /// 常驻通道，客户端退场 30 秒后照旧把存档盖掉（实测 11:26 退场值 ECS(-127.9,-104.5,30.1)
+        /// 被 DS 的 (-33.41,-18.81,10.18) 覆盖，下次登录就落回 DS 认为的那个点）。
+        /// 玩家实体的 DS 模拟位置与客户端本地预测本就相差数十米，它永远不该成为存档来源。
+        /// 关闭粒激活后自然归零，不影响"从未有客户端上报"的角色（如脚本 bot / 旧版客户端）。
+        /// </para>
+        /// </summary>
+        private bool _clientPositionAuthoritative;
+
         public async Task UpdateLastPositionAsync(float x, float y, float z, float yaw)
         {
-            var state = _characterState.State;
-            if (state == null) return;
+            // DS 快照写回（DsPositionWritebackService / ZoneShardGrain 定期归档）：仅作兜底。
+            // 客户端一旦上报过，存档就以客户端为准，这里直接丢弃。
+            if (_clientPositionAuthoritative)
+            {
+                return;
+            }
 
-            // 更新内存缓存（CharacterState.LastPosition*，作为 Redis 不可用时的降级兜底）
-            state.LastPositionX = x;
-            state.LastPositionY = y;
-            state.LastPositionZ = z;
-            state.LastYaw = yaw;
-            state.LastPositionUpdateUtc = DateTime.UtcNow;
+            await ApplyPositionAsync(x, y, z, yaw).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc />
+        public async Task UpdateLastPositionFromClientAsync(float x, float y, float z, float yaw)
+        {
+            _clientPositionAuthoritative = true;
+            await ApplyPositionAsync(x, y, z, yaw).ConfigureAwait(false);
+        }
+
+        /// <summary>真正落库（内存缓存 + Redis 热缓存）。</summary>
+        private async Task ApplyPositionAsync(float x, float y, float z, float yaw)
+        {
+            var state = _characterState.State;
+
+            // 内存缓存只是"Redis 不可用时的降级兜底"，State 未就绪就跳过它，
+            // 但**不能**因此跳过 Redis 写入（原实现 `if (state == null) return;` 会静默丢位置，
+            // 而调用方——包括落库日志——都以为写成功了）。Redis 才是位置的权威存储。
+            float effectiveYaw = yaw;
+            if (state != null)
+            {
+                state.LastPositionX = x;
+                state.LastPositionY = y;
+                state.LastPositionZ = z;
+                // yaw 传 NaN 表示"调用方不掌握朝向"（客户端位置包里没有朝向字段），保留原值，
+                // 避免把朝向重置成 0 让角色下次登录面朝正北。
+                if (!float.IsNaN(yaw))
+                {
+                    state.LastYaw = yaw;
+                }
+                effectiveYaw = state.LastYaw;
+                state.LastPositionUpdateUtc = DateTime.UtcNow;
+            }
+            if (float.IsNaN(effectiveYaw))
+            {
+                effectiveYaw = 0f;
+            }
 
             // 写入 Redis 永久存储（双轨制：不再调用 WriteStateAsync 持久化整个 CharacterState）
             // CharacterState 含 CharacterInfo 大对象，每秒一次 WriteState 性能开销大且与业务数据写入争抢锁
             try
             {
-                await _positionStore.SavePositionAsync((long)CharacterId, x, y, z, yaw);
+                await _positionStore.SavePositionAsync((long)CharacterId, x, y, z, effectiveYaw);
             }
             catch (Exception ex)
             {

@@ -30,6 +30,7 @@ namespace HundunWorld.Game.UI
         #region 单例
 
         private static GameSceneManager _instance;
+        private static int _mainThreadId = -1;
         public static GameSceneManager Instance => _instance;
 
         public static GameSceneManager GetOrCreate()
@@ -61,6 +62,14 @@ namespace HundunWorld.Game.UI
             }
 
             Debug.Log("[GameSceneManager] 未找到现有实例，创建新实例...");
+            // SpawnActor/AddScript 改场景图：非主线程调用会与主线程 tick 并发改场景，
+            // 当帧 tick 数组里留下已释放脚本（2026-11-07 TickScripts 访问违例的窗口）。
+            if (_mainThreadId >= 0 && System.Environment.CurrentManagedThreadId != _mainThreadId)
+            {
+                Debug.LogWarning("[GameSceneManager] GetOrCreate 在非主线程被调：创建排队到主线程，本次返回 null");
+                Scripting.InvokeOnUpdate(() => { if (_instance == null) GetOrCreate(); });
+                return null;
+            }
             var actor = new EmptyActor { Name = "GameSceneManager" };
             actor.SetStaticFlag(StaticFlags.FullyStatic, true);
             // 有意常驻 RootScene（0 号场景）：GameSceneManager 是全局共享宿主脚本。
@@ -185,6 +194,7 @@ namespace HundunWorld.Game.UI
         public override void OnStart()
         {
             base.OnStart();
+            _mainThreadId = System.Environment.CurrentManagedThreadId;
             LoadProgress += GameSceneManager_LoadProgress;
         }
 
@@ -1282,6 +1292,14 @@ namespace HundunWorld.Game.UI
             if (scene == null)
             {
                 Debug.LogWarning("[GameSceneManager] SafeUnloadScene: 场景为 null，跳过卸载");
+                return;
+            }
+
+            // 卸载改场景图：await 续体/网络回调在线程池上，直接调引擎 API 会与主线程 tick
+            // 并发改场景，当帧 tick 数组里留下已释放脚本（2026-11-07 TickScripts 访问违例）。
+            if (_mainThreadId >= 0 && System.Environment.CurrentManagedThreadId != _mainThreadId)
+            {
+                Scripting.InvokeOnUpdate(() => SafeUnloadScene(scene));
                 return;
             }
 

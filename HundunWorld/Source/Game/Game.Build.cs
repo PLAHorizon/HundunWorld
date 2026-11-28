@@ -109,7 +109,16 @@ public class Game : GameModule
                 }
             }
 
-            foreach (string dir in new[] { outputPath, Path.Combine(outputPath, "Tools") })
+            // ⚠️ 项目自身的 Output\Windows 必须排在引擎目录之前（与 ServerGame.Build.cs 的 V5 教训同源）：
+            //    引擎 Binaries\Tools 里那份第三方 DLL 是手工拷进去的，引擎升级/重装会整批丢失，
+            //    丢失时本项目只剩静默跳过 → 表现为 CS0246「World/Entity/QueryDescription 找不到」；
+            //    而未丢失时又可能残留旧版本抢先命中。故以 dotnet build 产物优先，引擎目录仅兜底。
+            foreach (string dir in new[]
+            {
+                Path.Combine(projectDir, "Output", "Windows"),
+                outputPath,
+                Path.Combine(outputPath, "Tools"),
+            })
             {
                 if (found != null) break;
                 string candidate = Path.Combine(dir, dll);
