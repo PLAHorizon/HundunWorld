@@ -197,6 +197,15 @@ public sealed class DsPlayer
     public int MaxHp { get; set; }
 
     /// <summary>
+    /// 当前内力/真气。由客户端 <see cref="Horizon.Game.Message.Sync.InputPacket"/> 镜像上来
+    /// （内力消耗与回复都在客户端），服务端只负责随快照下发给队友 HUD，不参与结算。
+    /// </summary>
+    public int Mana { get; set; }
+
+    /// <summary>内力上限（客户端镜像；0 = 尚未上报，不下发蓝条）。</summary>
+    public int MaxMana { get; set; }
+
+    /// <summary>
     /// 角色昵称（网关在握手时从 CharacterGrain 取的权威值）。
     /// 空 = 档案未取到，spawn 时由客户端回退 <c>Player_&lt;id&gt;</c> 占位。
     /// </summary>
@@ -244,6 +253,30 @@ public sealed class DsPlayer
     public float Luck { get; set; }
 
     /// <summary>
+    /// 所在队伍 ID（0 = 未组队）。权威来自网关：进世界时随握手带入，之后每次队伍变更走
+    /// <see cref="DsTeamRosterNotice"/>。
+    /// <para>
+    /// 为什么 DS 必须自己持有一份：击杀经验的分配与地面包裹的归属判据都在 60Hz tick 里，
+    /// 而队伍名册住在 Orleans——每只怪死一次去问一次 Grain，等于把网络抖动塞进战斗结算。
+    /// </para>
+    /// </summary>
+    public long TeamId { get; set; }
+
+    /// <summary>
+    /// 队友角色 ID 快照（含自己；空 = 无队伍/未知）。
+    /// <para>
+    /// 之所以存一份名单而不是只比对 <see cref="TeamId"/>：经验分配要<b>枚举</b>队友
+    /// （把没出手的人也拉进分母），只比 ID 只能回答"是不是同队"。
+    /// </para>
+    /// </summary>
+    public ulong[] TeamMembers { get; set; } = Array.Empty<ulong>();
+
+    /// <summary>
+    /// 已应用的名册版本（网关单调递增）。更旧的包直接丢弃，见 <see cref="DsTeamRosterNotice.Version"/>。
+    /// </summary>
+    public long TeamRosterVersion { get; set; }
+
+    /// <summary>
     /// 业务层下发的逐玩家权威战斗属性（<c>CharacterGrain</c> 的角色表攻防/生命/暴击/闪避）。
     /// <para>null = 未接线（沿用 <see cref="DsWorldSessionOptions"/> 的全局默认，行为与改造前逐值一致）。</para>
     /// </summary>
@@ -283,6 +316,19 @@ public sealed class DsPlayer
     /// <see cref="DsWorldSession"/> 的会话级首包强制 Spawn 补发（<c>InitialSpawnSnapshots</c>）覆盖。
     /// </remarks>
     public bool SpawnedToClients { get; set; }
+
+    /// <summary>
+    /// 上一次真正下发给客户端的属性快照（null = 还没发过）。
+    /// <para>
+    /// 快照节拍是 20Hz，但血/等级/状态位绝大多数时候并不变。以前每一拍都无条件重发一份同样的
+    /// <c>State</c>，客户端拿同样的值反复写血条（队伍面板表现为"血条一直在刷新"）。
+    /// 下发判据改成"值变了才发"：没变就发 <c>null</c>，客户端保留原值、不重绘。
+    /// </para>
+    /// </summary>
+    public EntityStateAuthComponent? LastSentState { get; set; }
+
+    /// <summary>上一次下发属性快照的服务器 tick（1 秒自愈心跳的比对基准）。</summary>
+    public long LastStateSentTick { get; set; }
 
     /// <summary>出生点 X（复活锚点）。</summary>
     public float SpawnX { get; set; }
@@ -362,6 +408,13 @@ public sealed class DsMonster
     /// <summary>是否已在**共享广播路径**下发过 Spawn。</summary>
     /// <remarks>同 <see cref="DsPlayer.SpawnedToClients"/>：实体级全局标志，晚加入者由会话级补发覆盖。</remarks>
     public bool SpawnedToClients { get; set; }
+
+    /// <summary>上一次真正下发过的属性快照（变化驱动下发的比对基准；null = 没发过）。</summary>
+    /// <remarks>同 <see cref="DsPlayer.LastSentState"/>：没变就不发，别拿同样的血条数值刷客户端。</remarks>
+    public EntityStateAuthComponent? LastSentState { get; set; }
+
+    /// <summary>上一次下发属性快照的服务器 tick（1 秒自愈心跳的比对基准）。</summary>
+    public long LastStateSentTick { get; set; }
 
     /// <summary>
     /// 客户端头顶是否正挂着这只怪的施法条（服务端侧的记账位）。
@@ -713,6 +766,15 @@ public sealed class DsLootBag
     /// <summary>归属角色 ID（最后一击者；0 = 无归属）。</summary>
     public ulong OwnerCharacterId { get; init; }
 
+    /// <summary>
+    /// 击杀那一刻归属者所在的队伍 ID（0 = 当时未组队）。
+    /// <para>
+    /// 记在包裹上而不是每次去查归属者当前的队伍：拾取权是**击杀那一刻**定下的
+    /// （与 AC 的 tag 同形），否则"先打出包裹、再拉一个人进队"就能让他拿走已经属于别人的东西。
+    /// </para>
+    /// </summary>
+    public long OwnerTeamId { get; init; }
+
     /// <summary>生成 tick。</summary>
     public long CreatedTick { get; init; }
 
@@ -888,6 +950,18 @@ public sealed class DsWorldSession
 
     /// <summary>属性队列硬顶（防御性：来源异常刷屏时不得把上行队列撑爆）。</summary>
     private const int MaxPendingCharacterStats = 4096;
+
+    /// <summary>
+    /// 距上次周期重拉权威属性的累计 tick 数（到 <see cref="StatsRefreshIntervalTicks"/> 归零）。
+    /// </summary>
+    private int _statsRefreshAccumTicks;
+
+    /// <summary>
+    /// 权威战斗属性重拉间隔（tick）：2 秒一拍。装备/加点只在 <c>CharacterGrain</c> 侧变化，
+    /// DS 不重拉就会一直用进世界时那份攻方数值（脱下装备后伤害不回落）。
+    /// <para><see cref="DsWorldSessionOptions.TicksPerSecond"/> 非法（&lt;=0）时退化为每 tick 一次。</para>
+    /// </summary>
+    private int StatsRefreshIntervalTicks => Math.Max(1, 2 * _options.TicksPerSecond);
 
     /// <summary>
     /// 待全广播的离线实体 ID（<see cref="RemovePlayer"/> 登记，下一 tick 产出 Despawn 广播）。
@@ -1353,8 +1427,11 @@ public sealed class DsWorldSession
     /// <param name="z">初始 Z。</param>
     /// <param name="reason">失败原因。</param>
     /// <param name="luck">角色幸运值（网关权威下发；0 = 未知，掉落不吃加成）。</param>
+    /// <param name="teamId">所在队伍 ID（0 = 未组队；网关权威下发，见 <see cref="DsTeamRosterNotice"/>）。</param>
+    /// <param name="teamMembers">队友角色 ID（含自己；null/空 = 无队伍或未知）。</param>
     public bool AddPlayer(long sessionId, ulong characterId, float x, float y, float z, out string reason,
-        string nickname = "", int level = 0, string title = "", int faction = 0, float luck = 0f)
+        string nickname = "", int level = 0, string title = "", int faction = 0, float luck = 0f,
+        long teamId = 0L, ulong[]? teamMembers = null)
     {
         reason = string.Empty;
 
@@ -1404,6 +1481,13 @@ public sealed class DsWorldSession
                 if (!string.IsNullOrEmpty(title)) existing.Title = title;
                 // 幸运 0 = 未下发，不覆盖已有值（与上面三格同一口径）。
                 if (luck > 0f) existing.Luck = luck;
+                // 队伍名册随重连重新对齐：重连前可能刚入队/刚被踢，DS 手里那份已经过期。
+                // 0/空 = 未下发（旧网关），保留原值而不是把人误判成"已离队"。
+                if (teamId != 0L || teamMembers is { Length: > 0 })
+                {
+                    existing.TeamId = teamId;
+                    existing.TeamMembers = teamMembers ?? Array.Empty<ulong>();
+                }
                 _pendingInitialSpawnSessions.Add(sessionId);
                 // v18：重连同样补发世界物品/宝箱（客户端已重建本地世界）。
                 SendWorldObjectsToSession(sessionId);
@@ -1427,6 +1511,8 @@ public sealed class DsWorldSession
             Title = title ?? "",
             Faction = faction,
             Luck = luck > 0f ? luck : 0f,
+            TeamId = teamId,
+            TeamMembers = teamMembers ?? Array.Empty<ulong>(),
             // 去重水位初始为 -1：客户端首帧的 ClientTick 可能为 0，
             // 若从 0 起算会把**第一帧输入**误判为重复而丢弃（角色"起步不动"）。
             LastQueuedClientTick = -1L,
@@ -1478,6 +1564,147 @@ public sealed class DsWorldSession
         if (exp >= 0) player.Exp = exp;
         if (luck >= 0f) player.Luck = luck;
         return true;
+    }
+
+    // ===== 队伍名册（击杀经验共享 / 队友包裹拾取权的唯一依据） =====
+
+    /// <summary>累计应用的队伍名册帧。</summary>
+    public long TeamRosterApplied { get; private set; }
+
+    /// <summary>因"该角色不在本世界"丢弃的名册帧（他可能被分到别的 DS，属正常）。</summary>
+    public long TeamRosterMissed { get; private set; }
+
+    /// <summary>因版本更旧被丢弃的名册帧（乱序保护，见 <see cref="DsTeamRosterNotice.Version"/>）。</summary>
+    public long TeamRosterStale { get; private set; }
+
+    /// <summary>
+    /// 写入某角色的队伍名册（网关在入队/离队/踢人/解散后推下来）。
+    /// <para>
+    /// <b>为什么 DS 需要它</b>：队伍权威在 Orleans，而"击杀经验按队伍分池"与"队友的包裹谁能开"
+    /// 这两条判据都在 60Hz tick 里。DS 不知道队伍时的症状玩家一眼可见：
+    /// 队友把怪打死，我只看到怪倒地、经验条纹丝不动；队友打出的包裹，我点开只会被拒。
+    /// </para>
+    /// </summary>
+    /// <param name="characterId">接收者角色 ID。</param>
+    /// <param name="teamId">队伍 ID（0 = 已离队/解散）。</param>
+    /// <param name="memberCharacterIds">全员角色 ID（含自己；离队时为空）。</param>
+    /// <param name="version">网关单调递增的版本号；&lt;= 0 表示不校验（老网关）。</param>
+    /// <returns>true = 找到该角色并已写入。</returns>
+    public bool ApplyTeamRoster(long characterId, long teamId, long[]? memberCharacterIds, long version = 0L)
+    {
+        if (characterId <= 0 || !_sessionByEntityId.TryGetValue((ulong)characterId, out var sessionId)
+            || !_playersBySession.TryGetValue(sessionId, out var player))
+        {
+            TeamRosterMissed++;
+            return false;
+        }
+
+        // 乱序保护：入队/离队背靠背时两帧走两条独立的异步写，后发的可能先到。
+        // 丢掉旧帧的代价是"晚一拍跟上"，收下旧帧的代价是"已离队的人还能拿前队友的包裹"。
+        if (version > 0L && version < player.TeamRosterVersion)
+        {
+            TeamRosterStale++;
+            return true;
+        }
+
+        if (version > 0L) player.TeamRosterVersion = version;
+        player.TeamId = teamId;
+        player.TeamMembers = BuildTeamMemberArray(memberCharacterIds, player.CharacterId);
+        TeamRosterApplied++;
+        return true;
+    }
+
+    private static ulong[] BuildTeamMemberArray(long[]? memberCharacterIds, ulong self)
+    {
+        if (memberCharacterIds is not { Length: > 0 }) return self != 0UL ? new[] { self } : Array.Empty<ulong>();
+        var result = new ulong[memberCharacterIds.Length];
+        var n = 0;
+        var hasSelf = false;
+        for (var i = 0; i < memberCharacterIds.Length; i++)
+        {
+            var id = memberCharacterIds[i];
+            if (id <= 0L) continue;
+            var value = (ulong)id;
+            if (value == self) hasSelf = true;
+            var duplicate = false;
+            for (var j = 0; j < n; j++)
+            {
+                if (result[j] != value) continue;
+                duplicate = true;
+                break;
+            }
+            if (!duplicate) result[n++] = value;
+        }
+        if (n == 0) return Array.Empty<ulong>();
+        if (hasSelf || self == 0UL)
+        {
+            if (n == result.Length) return result;
+            var trimmed = new ulong[n];
+            Array.Copy(result, trimmed, n);
+            return trimmed;
+        }
+        // 名册里没有自己（网关漏填）时补上：经验分配要把"我自己"也算进分母。
+        var withSelf = new ulong[n + 1];
+        withSelf[0] = self;
+        Array.Copy(result, 0, withSelf, 1, n);
+        return withSelf;
+    }
+
+    /// <summary>这两个角色是不是同一支队伍的人（任一方未组队 = false）。</summary>
+    private bool IsSameTeam(ulong a, ulong b)
+    {
+        if (a == b) return true;
+        if (a == 0UL || b == 0UL) return false;
+        if (!_sessionByEntityId.TryGetValue(a, out var sa) || !_playersBySession.TryGetValue(sa, out var pa)) return false;
+        if (!_sessionByEntityId.TryGetValue(b, out var sb) || !_playersBySession.TryGetValue(sb, out var pb)) return false;
+        return pa.TeamId != 0L && pa.TeamId == pb.TeamId;
+    }
+
+    /// <summary>
+    /// 这个地面包裹的拾取权归不归这个人。
+    /// <para>归属者本人 / 与归属者同队（击杀那一刻的队伍）都能开、都能取；否则 <c>NotYours</c>。
+    /// 无归属（环境击杀）对所有人开放。</para>
+    /// </summary>
+    private static bool CanTakeLootBag(DsLootBag bag, DsPlayer player)
+    {
+        if (bag.OwnerCharacterId == 0UL) return true;
+        if (bag.OwnerCharacterId == player.CharacterId) return true;
+        return bag.OwnerTeamId != 0L && bag.OwnerTeamId == player.TeamId;
+    }
+
+    /// <summary>某角色此刻的队伍 ID（0 = 未组队 / 不在本世界）。</summary>
+    private long TeamIdOf(ulong characterId)
+    {
+        if (!_sessionByEntityId.TryGetValue(characterId, out var sessionId)) return 0L;
+        return _playersBySession.TryGetValue(sessionId, out var player) ? player.TeamId : 0L;
+    }
+
+    /// <summary>
+    /// 这次击杀的合法拾取者名单：击杀者 + 与其同队的在线成员（按击杀那一刻的队伍）。
+    /// <para>
+    /// 顺序按角色 ID 升序，保证同一场战斗在任何机器上产出同一份名单
+    /// （名单会被写进登记帧与持久层，顺序不同会让"谁先谁后"这类断言漂移）。
+    /// </para>
+    /// </summary>
+    private ulong[] BuildLootEligibleCharacters(ulong killerCharacterId)
+    {
+        if (killerCharacterId == 0UL) return Array.Empty<ulong>();
+
+        var teamId = TeamIdOf(killerCharacterId);
+        if (teamId == 0L) return new[] { killerCharacterId };
+
+        List<ulong>? mates = null;
+        foreach (var kv in _playersBySession)
+        {
+            var mate = kv.Value;
+            if (mate == null || mate.TeamId != teamId || mate.CharacterId == killerCharacterId) continue;
+            (mates ??= new List<ulong>()).Add(mate.CharacterId);
+        }
+        if (mates == null) return new[] { killerCharacterId };
+
+        mates.Add(killerCharacterId);
+        mates.Sort();
+        return mates.ToArray();
     }
 
     // ===== 逐玩家权威战斗属性（攻方数值来源） =====
@@ -1609,9 +1836,12 @@ public sealed class DsWorldSession
         if (stats.Level > 0) player.Level = stats.Level;
         if (stats.Exp >= 0) player.Exp = stats.Exp;
 
-        // 攻击力为 0 的行按"未提供"处理：0 攻会让这一号彻底打不动怪（比不接线更糟）。
+        // 攻击力以来源为准：来源给 0（未提供/裸装未算）时回退默认白板攻击，
+        // 而不是保留上一次（旧装备）的值——否则脱下装备后伤害会一直停在高位。
         var merged = player.CombatStats ?? default;
-        if (stats.AttackPower > 0f) merged.AttackPower = stats.AttackPower;
+        merged.AttackPower = stats.AttackPower > 0f
+            ? stats.AttackPower
+            : Horizon.Game.Core.Combat.AttributeDerivation.DefaultBaseAttack;
         merged.Defense = stats.Defense;
         merged.CritRate = stats.CritRate;
         merged.DodgeRate = stats.DodgeRate;
@@ -1704,6 +1934,15 @@ public sealed class DsWorldSession
 
         player.LastQueuedClientTick = input.ClientTick;
         player.LastInputUtc = DateTime.UtcNow;
+
+        // 内力镜像：内力是客户端本地权威（消耗/回复都在本地算），随输入包上送；
+        // 变化驱动下只有整数档位真的变了才会随快照下发，队友蓝条据此显示真实值。
+        if (input.MaxEnergy > 0f)
+        {
+            var maxMana = Math.Max(0, (int)MathF.Round(input.MaxEnergy));
+            player.MaxMana = maxMana;
+            player.Mana = Math.Clamp((int)MathF.Round(input.CurrentEnergy), 0, maxMana);
+        }
 
         // 控制状态：被封腿时把**交给 sim 的那一份**换掉（不动调用方的对象——那是数据面刚反序列化的包）。
         // 客户端不知道自己被晕了，仍会照常发"往前跑"；我们这里把它降成"原地不动"，
@@ -1950,6 +2189,15 @@ public sealed class DsWorldSession
         // 属性落地必须排在所有读取方（刷怪/战斗/快照）之前：本拍之后的伤害与快照都该用新数值。
         DrainPendingStats();
 
+        // 周期重拉在线玩家的权威战斗属性（2 秒一次）：穿/脱装备与加点只在 CharacterGrain 侧变化，
+        // 不重拉则本 DS 会一直按进世界时那份攻方数值结算，脱下装备后伤害不回落。
+        // 拉取结果经 QueueCharacterStats 入队，下一 tick 的 DrainPendingStats 落地。
+        if (++_statsRefreshAccumTicks >= StatsRefreshIntervalTicks)
+        {
+            _statsRefreshAccumTicks = 0;
+            _ = RequestStatsForAllPlayersAsync();
+        }
+
         // 注意：**不要**在这里清空事件缓冲。
         // SubmitCombatAction 是在两次 Tick 之间被调用的，它产生的事件必须搭上"下一班车"
         // 被下发出去；若在 Tick 开头清空，这些事件会被静默吞掉（玩家看到怪掉血却没收到伤害包）。
@@ -2144,7 +2392,9 @@ public sealed class DsWorldSession
         var range = _options.PlayerAttackRange;
         var dx = monster.Ai.X - ax;
         var dy = monster.Ai.Y - ay;
-        if (range > 0f && dx * dx + dy * dy > range * range)
+        // 射程是米、坐标是厘米：同样先换算（与拾取距离同一口径），否则 3 米射程实际只有 3 厘米。
+        var rangeWorld = range * WorldUnitsPerMeter;
+        if (range > 0f && dx * dx + dy * dy > rangeWorld * rangeWorld)
         {
             MonsterInterruptRejectedOutOfRangeCount++;
             return new CombatResolution { Outcome = CombatOutcome.OutOfRange };
@@ -2618,17 +2868,10 @@ public sealed class DsWorldSession
     /// </summary>
     private int ResolveMonsterMaxHp(DsMonster monster)
     {
-        var level = MonsterLevelOf(monster);
-        var pointCfg = FindConfigForSpawnPoint(monster.SpawnPointId);
-        if (MonsterContent.TryGetConfig(monster.TemplateId, out var content) && content != null)
-        {
-            var cfg = BuildAiConfigFromContent(content, pointCfg, level);
-            return cfg.MaxHp > 0
-                ? cfg.MaxHp
-                : MonsterStatsCore.Compute(MonsterStatsConfig.Default, level, cfg.Rank).MaxHp;
-        }
-
-        return MonsterStatsCore.Compute(MonsterStatsConfig.Default, level, pointCfg.Rank).MaxHp;
+        // 直接复用战斗层出口：BuildMonsterStats 已按"内容缺失/占位→等级公式"兜底，
+        // 快照上限与战斗上限因此天然同源，也不再另开一个 BuildAiConfigFromContent 消费者
+        // （契约用例只允许"定义 + tick／生成／战斗层"四处调用投影）。
+        return BuildMonsterStats(monster).MaxHp;
     }
 
     /// <summary>把怪物数值投影为战斗内核入参。</summary>
@@ -2875,6 +3118,15 @@ public sealed class DsWorldSession
                 registration.Contributors.Add(id);
             }
         }
+        // 队友同样可以取（FREE_FOR_ALL）：只把"摸过怪的人"写进名单时，
+        // "我负责引、队友负责打"这种配合里引怪的人连自己应得的那份都点不开。
+        // 用击杀者那一刻的队伍（与地面包裹同一条判据），之后入队的人不追溯。
+        var eligibleMates = BuildLootEligibleCharacters(killerCharacterId);
+        for (var i = 0; i < eligibleMates.Length; i++)
+        {
+            if (!registration.Contributors.Contains(eligibleMates[i]))
+                registration.Contributors.Add(eligibleMates[i]);
+        }
         monster.CorpseLootContributors = registration.Contributors.Count > 0
             ? registration.Contributors.ToArray()
             : null;
@@ -3031,25 +3283,76 @@ public sealed class DsWorldSession
             denial = new DsCorpseLootResult { SessionId = sessionId, Status = (byte)CorpseLootTakeStatus.UnknownCorpse };
             return CorpseLootTakeStatus.UnknownCorpse;
         }
-        float distance = float.MaxValue;
-        if (_lootBags.TryGetValue(corpseEntityId, out var bag) && bag != null)
+        // 地面包裹：DS 自己就是这具包裹的权威持有者（_lootBags 就在本会话里）。
+        // 直接本地裁决 + 发放，不再走「登记 → 转发 → 等 Grain 回执」——
+        // 那条链只要 register 没到权威侧，Grain 就永远回 UnknownCorpse，客户端只会显示"取不了"。
+        if (_lootBags.TryGetValue(corpseEntityId, out var lootBag) && lootBag != null)
         {
-            // 地面包裹：距离按包裹自己的坐标量（它不在 _monstersById 里）。
-            var pos = _simWorld.GetEntity(player.EntityId);
-            var px = pos?.X ?? player.SpawnX;
-            var py = pos?.Y ?? player.SpawnY;
-            var dx = bag.X - px;
-            var dy = bag.Y - py;
-            distance = MathF.Sqrt(dx * dx + dy * dy);
+            var bagPos = _simWorld.GetEntity(player.EntityId);
+            var bx = bagPos?.X ?? player.SpawnX;
+            var by = bagPos?.Y ?? player.SpawnY;
+            var bdx = lootBag.X - bx;
+            var bdy = lootBag.Y - by;
+            var bagDistanceMeters = MathF.Sqrt(bdx * bdx + bdy * bdy) / WorldUnitsPerMeter;
+
+            byte failStatus = 0;
+            if (!CanTakeLootBag(lootBag, player))
+                failStatus = (byte)CorpseLootTakeStatus.NotYours;
+            else if (!lootBag.HasRemaining)
+                failStatus = (byte)CorpseLootTakeStatus.Empty;
+            else if (lootBag.ExpireTick > 0 && _tick >= lootBag.ExpireTick)
+                failStatus = (byte)CorpseLootTakeStatus.Expired;
+            else if (bagDistanceMeters > _options.LootBagPickupDistanceMeters)
+                failStatus = (byte)CorpseLootTakeStatus.TooFar;
+            else if (slotIndex < 0 || slotIndex >= lootBag.Slots.Count || lootBag.Slots[slotIndex].Taken)
+                failStatus = (byte)CorpseLootTakeStatus.InvalidSlot;
+
+            if (failStatus != 0)
+            {
+                var reject = new DsCorpseLootResult
+                {
+                    SessionId = sessionId,
+                    RequestId = ++_nextCorpseLootRequestId,
+                    Status = failStatus,
+                };
+                QueueCorpseLootResultPacket(player.CharacterId, corpseEntityId, slotIndex, reject, new CorpseLootSlotDto());
+                denial = reject;
+                return (CorpseLootTakeStatus)failStatus;
+            }
+
+            var takenSlot = lootBag.Slots[slotIndex];
+            var slotDto = new CorpseLootSlotDto
+            {
+                ItemId = takenSlot.ItemId,
+                Count = takenSlot.Count,
+                ConditionKind = takenSlot.ConditionKind,
+                QuestId = takenSlot.QuestId,
+                Money = takenSlot.Money,
+            };
+            // EmitCorpseLootGrant 内部会把该槽标记为 Taken，并发金币/物品入包事件；
+            // 取空后的包裹销毁交给 TickLootBags 下一拍统一处理（同一 tick 内不互相踩枚举）。
+            EmitCorpseLootGrant(player.CharacterId, corpseEntityId, lootBag.TemplateId, slotIndex, slotDto);
+            var taken = new DsCorpseLootResult
+            {
+                SessionId = sessionId,
+                RequestId = ++_nextCorpseLootRequestId,
+                Status = (byte)CorpseLootTakeStatus.Taken,
+                SlotIndex = slotIndex,
+            };
+            QueueCorpseLootResultPacket(player.CharacterId, corpseEntityId, slotIndex, taken, slotDto);
+            return CorpseLootTakeStatus.Taken;
         }
-        else if (_monstersById.TryGetValue(corpseEntityId, out var monster) && monster != null)
+
+        // 旧尸体（monster）：仍走既有的「本地门槛 + 转发权威」链路。
+        float distance = float.MaxValue;
+        if (_monstersById.TryGetValue(corpseEntityId, out var monster) && monster != null)
         {
             var pos = _simWorld.GetEntity(player.EntityId);
             var px = pos?.X ?? player.SpawnX;
             var py = pos?.Y ?? player.SpawnY;
             var dx = monster.Ai.X - px;
             var dy = monster.Ai.Y - py;
-            distance = MathF.Sqrt(dx * dx + dy * dy);
+            distance = MathF.Sqrt(dx * dx + dy * dy) / WorldUnitsPerMeter;
         }
         var request = new DsCorpseLootRequest
         {
@@ -3124,7 +3427,7 @@ public sealed class DsWorldSession
         // 与旧尸体链路同一口径，但窗口与距离取包裹自己的配置。
         if (bag != null)
         {
-            if (bag.OwnerCharacterId != 0UL && bag.OwnerCharacterId != player.CharacterId)
+            if (!CanTakeLootBag(bag, player))
             {
                 CorpseLootRejectedNotYours++;
                 denial = new DsCorpseLootResult
@@ -3465,7 +3768,14 @@ public sealed class DsWorldSession
             MonsterTemplateId = creditTemplateId,
         });
 
-        if (!deferLootToCorpse)
+        // 掉落的三条出路必须**恰好走一条**：
+        //   ① 生成独立包裹（useLootBag，默认路径）→ 击杀只掷骰，拾取时才发入包事件；
+        //   ② 尸体拾取（deferLootToCorpse）→ 同样等取走才发；
+        //   ③ 两者都不成立（包裹关闭且无权威存储）→ 击杀即时入包。
+        // 这里漏判 !useLootBag 过的缺陷：默认 SpawnLootBagOnKill=true 时既在击杀瞬间发了
+        // Loot/KillMoney/LootConditional，又生成了装着同一份东西的包裹——玩家拾取时再拿一次，
+        // 钱与物品都变双份。判据必须与下方 SpawnLootBag/RegisterCorpseLoot 互斥。
+        if (!deferLootToCorpse && !useLootBag)
         {
         for (var i = 0; i < drops.Count; i++)
         {
@@ -3558,6 +3868,7 @@ public sealed class DsWorldSession
             Yaw = monster.Ai.Yaw,
             TemplateId = monster.TemplateId,
             OwnerCharacterId = killerCharacterId,
+            OwnerTeamId = TeamIdOf(killerCharacterId),
             CreatedTick = _tick,
             ExpireTick = ttlTicks > 0 ? _tick + ttlTicks : 0,
         };
@@ -3584,14 +3895,17 @@ public sealed class DsWorldSession
         LootBagsSpawned++;
 
         // 权威侧登记：键用包裹 ID，槽位与"谁能取"一次带齐。
-        // 归属按 2026-11-28 拍板：**最后一击者**独得；未打开到期时也只自动存入他一个人的背包。
+        // 归属按 2026-11-28 拍板：**最后一击者**为归属人；未打开到期时只自动存入他一个人的背包。
+        // 队友（击杀那一刻同队的人）在名单里同样可开可取——这就是 FREE_FOR_ALL 那一档：
+        // 名单不带上队友时的症状是"队友打出的包裹，我点开只得到 NotYours"（玩家报的就是这一条）。
+        var eligible = BuildLootEligibleCharacters(killerCharacterId);
         var registration = new DsCorpseLootRegister
         {
             CorpseEntityId = bagId,
             ExpireTick = bag.ExpireTick,
             PickupDistanceMeters = _options.LootBagPickupDistanceMeters,
             Slots = new CorpseLootSlotWire[bag.Slots.Count],
-            Contributors = killerCharacterId != 0UL ? new[] { killerCharacterId } : Array.Empty<ulong>(),
+            Contributors = eligible,
         };
         for (var i = 0; i < bag.Slots.Count; i++)
         {
@@ -3619,6 +3933,10 @@ public sealed class DsWorldSession
                 });
             }
             if (killerCharacterId != 0UL) local.Contributors.Add(killerCharacterId);
+            for (var i = 0; i < eligible.Length; i++)
+            {
+                if (!local.Contributors.Contains(eligible[i])) local.Contributors.Add(eligible[i]);
+            }
             _ = _corpseLootStore.RegisterAsync(local);
         }
 
@@ -3664,10 +3982,17 @@ public sealed class DsWorldSession
         // `Player::IsAtGroupRewardDistance` + `_RewardXP` 里那句 `player->IsAlive()`）。
         // 这一步必须在进分母之前做：把死掉/跑远的人算进等级和，会稀释在场活着的人那一份，
         // 而"队友躺尸我经验变少"是玩家立刻能察觉的错。三类跳过各自计数。
-        var mobPos = _simWorld.GetEntity(monster.EntityId);
-        var mobX = mobPos?.X ?? 0f;
-        var mobY = mobPos?.Y ?? 0f;
-        var limit = MonsterXpCore.GroupRewardDistance;
+        // 怪物位置只能读 AI 内核那一份：`_simWorld` 里**只登记玩家实体**
+        // （唯一写点是 AddPlayer 里的 AddOrUpdateEntity），GetEntity(怪物 ID) 恒为 null。
+        // 以前取它的 X/Y 会把怪物当成站在坐标原点，玩家一离开原点 74 米内，
+        // 每个贡献者都被判"超出奖励距离"→ 一条 KillXp 事件都不发（表现就是"杀怪没有经验"）。
+        var mobX = monster.Ai.X;
+        var mobY = monster.Ai.Y;
+        // GroupRewardDistance 是"米"（MonsterXpCore 定义 =74f）；DS 世界坐标是厘米
+        // （WorldUnitsPerMeter=100，与 PlayerAttackRange 等同一换算），比较前必须×100。
+        // 否则 74 被当成 74 厘米：玩家站在 1~3 米攻击距离内，距离平方(厘米²)恒大于 74²，
+        // 每个贡献者都被判"超出奖励距离"(KillXpSkippedOutOfRange)，经验事件一条都不发。
+        var limit = MonsterXpCore.GroupRewardDistance * WorldUnitsPerMeter;
         var limitSq = limit * limit;
         var present = new List<MonsterXpParticipant>(collected.Count);
         for (var i = 0; i < collected.Count; i++)
@@ -3695,6 +4020,13 @@ public sealed class DsWorldSession
             present.Add(p);
         }
         if (present.Count == 0) return;
+
+        // 队友并入分母（AC `Player::_RewardXP` 的组队形状）：站在奖励距离内、还活着的队友，
+        // 即使这一只怪一下都没摸，也按队伍分池拿自己那份。
+        // 不并入的症状正是"队友把怪打死，我只看到怪倒地、经验条纹丝不动"——
+        // 因为 DS 的账本（MonsterContributors）只记"摸过怪的人"，队伍对它根本不存在。
+        AppendTeamMatesToXpPool(present, mobX, mobY, limitSq);
+
         // 内核的排序/截断按 Span 收（确定性要求就地、无堆分配），这里做一次 List→数组的落地。
         var participants = present.ToArray();
         MonsterXpCore.SortParticipantsByPriority(participants);
@@ -3740,6 +4072,79 @@ public sealed class DsWorldSession
                 MonsterTemplateId = monster.TemplateId,
                 ItemCount = (int)Math.Min(int.MaxValue, xpBuffer[i]),
             });
+        }
+    }
+
+    /// <summary>被队伍名册拉进经验池的队友数（诊断：0 且击杀无经验 = 名册没到）。</summary>
+    public int KillXpTeammatesAdded { get; private set; }
+
+    /// <summary>因站在奖励距离外没被拉进池子的队友数。</summary>
+    public int KillXpTeammatesOutOfRange { get; private set; }
+
+    /// <summary>
+    /// 把参与者的队友并进经验池（**已按"在线 + 活着 + 在奖励距离内"过滤**）。
+    /// <para>
+    /// 三条判据与贡献者那一侧完全同源（AC：<c>IsAtGroupRewardDistance</c> + <c>player->IsAlive()</c>）：
+    /// 队友躺尸或跑远还占分母，会让在场的人分到的变少，而"队友死了我经验变少"是玩家立刻能察觉的错。
+    /// </para>
+    /// <para>
+    /// <b>为什么优先级给 0</b>：分经验的参与人数上限是 5，超出按"最后贡献时刻"截断。
+    /// 没出手的人排在末尾，被截掉的才是"没贡献的"，而不是那个真的在打的。
+    /// </para>
+    /// </summary>
+    private void AppendTeamMatesToXpPool(List<MonsterXpParticipant> present, float mobX, float mobY, float limitSq)
+    {
+        // 只有已有参与者确实在某支队伍里时才需要枚举：单人刷怪不产生任何额外开销。
+        List<long>? teamIds = null;
+        for (var i = 0; i < present.Count; i++)
+        {
+            var tid = TeamIdOf(present[i].CharacterId);
+            if (tid == 0L) continue;
+            if (teamIds == null) teamIds = new List<long>(2);
+            else if (teamIds.Contains(tid)) continue;
+            if (!teamIds.Contains(tid)) teamIds.Add(tid);
+        }
+        if (teamIds == null || teamIds.Count == 0) return;
+
+        List<KeyValuePair<long, DsPlayer>>? mates = null;
+        foreach (var kv in _playersBySession)
+        {
+            var mate = kv.Value;
+            if (mate == null || mate.TeamId == 0L || !teamIds.Contains(mate.TeamId)) continue;
+            var alreadyIn = false;
+            for (var i = 0; i < present.Count; i++)
+            {
+                if (present[i].CharacterId != mate.CharacterId) continue;
+                alreadyIn = true;
+                break;
+            }
+            if (alreadyIn) continue;
+            (mates ??= new List<KeyValuePair<long, DsPlayer>>()).Add(kv);
+        }
+        if (mates == null) return;
+
+        // 字典枚举顺序不稳定：按角色 ID 升序落地，与内核的"同刻按 CharacterId 升序"对齐，
+        // 保证同一场战斗在任何机器上截断掉的是同一个人。
+        mates.Sort(static (a, b) => a.Value.CharacterId.CompareTo(b.Value.CharacterId));
+        for (var i = 0; i < mates.Count; i++)
+        {
+            var mate = mates[i].Value;
+            if (mate.Hp <= 0) continue;   // 躺尸不占分母（与贡献者同一口径，不算"超距"）
+            var pos = _simWorld.GetEntity(mate.EntityId);
+            var dx = (pos?.X ?? mate.SpawnX) - mobX;
+            var dy = (pos?.Y ?? mate.SpawnY) - mobY;
+            if (dx * dx + dy * dy > limitSq)
+            {
+                KillXpTeammatesOutOfRange++;
+                continue;
+            }
+            present.Add(new MonsterXpParticipant
+            {
+                CharacterId = mate.CharacterId,
+                Level = mate.Level > 0 ? mate.Level : 1,
+                LastContributionTick = 0L,
+            });
+            KillXpTeammatesAdded++;
         }
     }
 
@@ -5587,17 +5992,8 @@ public sealed class DsWorldSession
                     Yaw = e?.Yaw ?? 0f,
                     ServerTick = _tick,
                 },
-                State = new EntityStateAuthComponent
-                {
-                    Health = player.Hp,
-                    MaxHealth = player.MaxHp,
-                    Level = player.Level,
-                    // 累计经验：网关在 KillXp 落库后回合推下来的权威值（-1 = 未知，保持 0 不下发）。
-                    Exp = player.Exp > 0 ? player.Exp : 0,
-                    // 死亡位由 DS 权威血量决定：远程客户端据此立刻看到倒下/复活（v13）。
-                    // 控制状态位与死亡位同一个写口（`PlayerStateBitsOf`）：分成两处写迟早分叉。
-                    StateBits = PlayerStateBitsOf(player),
-                },
+                // 变化驱动：没变就 null（客户端保留原值），不再每拍重发同样的血/等级。
+                State = BuildPlayerStateDelta(player, isSpawn),
                 MovementState = new MovementStateAuthComponent
                 {
                     // 注意：MovementMode 枚举没有 Idle（0 = Walk）——"站立"在协议里由
@@ -5646,22 +6042,8 @@ public sealed class DsWorldSession
                     Yaw = monster.Ai.Yaw,
                     ServerTick = _tick,
                 },
-                State = new EntityStateAuthComponent
-                {
-                    Health = monster.Ai.Hp,
-                    MaxHealth = ResolveMonsterMaxHp(monster),
-                    // 尸体的"已经死了"必须自己带在状态位上：以前怪一死就直接 Despawn，
-                    // 客户端只需要"Actor 没了"这一种信息；现在尸体会继续出现在快照里，
-                    // 只给 Health=0 的话客户端分不清"残血"和"尸体"，名牌、动画、可选中都全错。
-                    StateBits = MonsterStateBitsOf(monster, _tick),
-                    // 头顶信息卡与血条读同一个生效等级：以前这里读代码目录的模板等级，
-                    // 于是"刷怪点覆盖 25 级"的怪会**顶着 12 级名字**挨 25 级的打。
-                    Level = MonsterLevelOf(monster),
-                    // 身份增量：姿态随作息时段变、服务位图供客户端画"能干什么"，两者都每快照下发。
-                    // 非内容 NPC 给 −1（未下发），客户端保留自己的旧口径。
-                    NpcStandState = npcIdentity.StandState,
-                    NpcServiceFlags = npcIdentity.ServiceFlags,
-                },
+                // 变化驱动：血/状态位/等级/姿态没变就是 null（见 BuildMonsterStateDelta）。
+                State = BuildMonsterStateDelta(monster, isSpawn, (npcIdentity.StandState, npcIdentity.ServiceFlags)),
                 MovementState = new MovementStateAuthComponent
                 {
                     // 怪物一律 Walk（无奔跑/跳跃语义）；真正区分"是否在动"的是速度字段。
@@ -6043,6 +6425,100 @@ public sealed class DsWorldSession
         return result.Count > 0 ? result : null;
     }
 
+    /// <summary>两次属性快照是否等价（变化驱动下发的比对口径：字段一个不差才算"没变"）。</summary>
+    private static bool EntityStateEquals(in EntityStateAuthComponent a, in EntityStateAuthComponent b)
+        => a.Health == b.Health
+           && a.MaxHealth == b.MaxHealth
+           && a.StateBits == b.StateBits
+           && a.Mana == b.Mana
+           && a.MaxMana == b.MaxMana
+           && a.Level == b.Level
+           && a.Exp == b.Exp
+           && a.Stamina == b.Stamina
+           && a.MaxStamina == b.MaxStamina
+           && a.NpcStandState == b.NpcStandState
+           && a.NpcServiceFlags == b.NpcServiceFlags;
+
+    /// <summary>
+    /// 玩家属性增量：<b>spawn、首次下发、或值真的变了</b>才返回 State，否则返回 <c>null</c>。
+    /// <para>
+    /// 为什么不是"每拍都发"：快照 20Hz，血/等级/状态位一秒里通常一个都不变。无条件重发等于让
+    /// 服务端替客户端轮询——客户端只能拿同样的值反复写控件（血条动画被反复重启）。
+    /// 这里把"值没变"这件事在服务端判掉，没变化就一个字节都不发。
+    /// </para>
+    /// <para>
+    /// 晚加入/重连的会话走会话级首包强制 Spawn（<c>forceSpawn = true</c> → <paramref name="isSpawn"/>）
+    /// 拿到完整属性，不依赖后续重发，所以去掉周期重发不会让新人看到 0 血。
+    /// </para>
+    /// </summary>
+    private EntityStateAuthComponent? BuildPlayerStateDelta(DsPlayer player, bool isSpawn)
+    {
+        var state = new EntityStateAuthComponent
+        {
+            Health = player.Hp,
+            MaxHealth = player.MaxHp,
+            // 内力/上限（客户端随输入镜像）：队友 HUD 的蓝条读这两格；
+            // 0 上限 = 客户端还没上报过，客户端按"无蓝条"处理，不编造。
+            Mana = player.Mana,
+            MaxMana = player.MaxMana,
+            Level = player.Level,
+            // 累计经验：网关在 KillXp 落库后回合推下来的权威值（-1 = 未知，保持 0 不下发）。
+            Exp = player.Exp > 0 ? player.Exp : 0,
+            // 死亡位由 DS 权威血量决定：远程客户端据此立刻看到倒下/复活（v13）。
+            // 控制状态位与死亡位同一个写口（`PlayerStateBitsOf`）：分成两处写迟早分叉。
+            StateBits = PlayerStateBitsOf(player),
+        };
+
+        // 变化驱动 + 1 秒自愈心跳：
+        // 早期版本"每拍都发"是轮询，会让客户端血条动画反复重启；但完全去掉周期重发又会
+        // 让"漏过 Spawn / 中途重连 / 快照丢弃"的客户端永远拿不到属性（血条空、0/N）。
+        // 折中：值变了立即发；没变时每秒补发一次（客户端已按值去重，不会重启动画）。
+        var heartbeatDue = !isSpawn && _tick - player.LastStateSentTick >= Math.Max(1, _options.TicksPerSecond);
+        if (!isSpawn && !heartbeatDue && player.LastSentState is { } last && EntityStateEquals(last, state))
+            return null;
+
+        player.LastSentState = state;
+        player.LastStateSentTick = _tick;
+        return state;
+    }
+
+    /// <summary>
+    /// 怪物属性增量：判据同 <see cref="BuildPlayerStateDelta"/>（没变不发）。
+    /// <para>
+    /// <paramref name="npcProfile"/> 只给共享快照路径用（NPC 姿态/服务位随快照下发）；
+    /// AOI 分桶路径与晚加入补发历来不带这两项，传 <c>null</c> 即保持原样（0 = 未下发）。
+    /// </para>
+    /// </summary>
+    private EntityStateAuthComponent? BuildMonsterStateDelta(DsMonster monster, bool isSpawn,
+        (int StandState, int ServiceFlags)? npcProfile = null)
+    {
+        var state = new EntityStateAuthComponent
+        {
+            Health = monster.Ai.Hp,
+            MaxHealth = ResolveMonsterMaxHp(monster),
+            // 尸体的"已经死了"必须自己带在状态位上：只给 Health=0 的话客户端分不清"残血"和"尸体"。
+            StateBits = MonsterStateBitsOf(monster, _tick),
+            // 头顶信息卡与血条读同一个生效等级（刷怪点覆盖等级后不能退回去读模板等级）。
+            Level = MonsterLevelOf(monster),
+        };
+
+        if (npcProfile is { } profile)
+        {
+            // 姿态随作息时段变、服务位图供客户端画"能干什么"：改了才发（值没变就不占带宽）。
+            state.NpcStandState = profile.StandState;
+            state.NpcServiceFlags = profile.ServiceFlags;
+        }
+
+        // 与玩家同一条判据：变化立即发；没变时每秒补发一次自愈（客户端按值去重，不重启动画）。
+        var heartbeatDue = !isSpawn && _tick - monster.LastStateSentTick >= Math.Max(1, _options.TicksPerSecond);
+        if (!isSpawn && !heartbeatDue && monster.LastSentState is { } last && EntityStateEquals(last, state))
+            return null;
+
+        monster.LastSentState = state;
+        monster.LastStateSentTick = _tick;
+        return state;
+    }
+
     /// <summary>构建单个玩家的 EntityDelta（与 <see cref="BuildSnapshot"/> 中的玩家分支镜像；顺带置 SpawnedToClients）。</summary>
     /// <param name="forceSpawn">true = 本 delta 强制 Spawn（会话级首包补发专用；全局标志仍按共享路径语义置位）。</param>
     private EntityDelta BuildPlayerDelta(DsPlayer player, bool forceSpawn = false)
@@ -6077,15 +6553,8 @@ public sealed class DsWorldSession
                 Yaw = e?.Yaw ?? 0f,
                 ServerTick = _tick,
             },
-            State = new EntityStateAuthComponent
-            {
-                Health = player.Hp,
-                MaxHealth = player.MaxHp,
-                Level = player.Level,
-                Exp = player.Exp > 0 ? player.Exp : 0,
-                // 死亡位由 DS 权威血量决定：远程客户端据此立刻看到倒下/复活（v13）。
-                StateBits = PlayerStateBitsOf(player),
-            },
+            // 变化驱动：与上一次下发的值一致就发 null（客户端不重绘血条）。
+            State = BuildPlayerStateDelta(player, isSpawn),
             MovementState = new MovementStateAuthComponent
             {
                 MovementMode = e?.MovementMode ?? MovementMode.Walk,
@@ -6226,18 +6695,10 @@ public sealed class DsWorldSession
                 Yaw = monster.Ai.Yaw,
                 ServerTick = _tick,
             },
-            State = new EntityStateAuthComponent
-            {
-                Health = monster.Ai.Hp,
-                MaxHealth = ResolveMonsterMaxHp(monster),
-                // 与共享路径同一个状态位：本方法是 **AOI 分组路径**和**晚加入者补发**唯一的写方，
-                // 漏在这里等于开着 AOI 的玩家永远看不到"这是一具尸体"。
-                StateBits = MonsterStateBitsOf(monster, _tick),
-                // 等级口径必须和共享路径一致，否则"刷怪点覆盖等级"只在关掉 AOI 时才生效：
-                // 这里以前读代码目录的 template.Level，而 2177 那份已改成生效等级——
-                // 同一个产物的两个写方漏改一个，是这类"改了没反应"最省钱的查法。
-                Level = MonsterLevelOf(monster),
-            },
+            // 变化驱动：与上一次下发的值一致就发 null（客户端保留原值）。
+            // 本方法是 **AOI 分组路径**与**晚加入者补发**唯一的写方：AOI 路径不带 NPC 姿态/服务位
+            // （传 null 保持原语义），Spawn/补发时 isSpawn=true 强制带全量属性。
+            State = BuildMonsterStateDelta(monster, isSpawn),
             MovementState = new MovementStateAuthComponent
             {
                 MovementMode = MovementMode.Walk,
@@ -7705,7 +8166,7 @@ public sealed class DsWorldSession
             QueueLootBagContents(sessionId, bagId, null, 2);
             return;
         }
-        if (bag.OwnerCharacterId != 0UL && bag.OwnerCharacterId != player.CharacterId)
+        if (!CanTakeLootBag(bag, player))
         {
             QueueLootBagContents(sessionId, bagId, bag, 1);
             return;
@@ -7721,7 +8182,10 @@ public sealed class DsWorldSession
         var py = pos?.Y ?? player.SpawnY;
         var dx = bag.X - px;
         var dy = bag.Y - py;
-        if (MathF.Sqrt(dx * dx + dy * dy) > _options.LootBagPickupDistanceMeters)
+        // 世界坐标单位是厘米（WorldUnitsPerMeter=100），而 LootBagPickupDistanceMeters 是**米**。
+        // 必须先换算再比，否则 5.5 米会被当成 5.5 厘米——玩家无论站哪都只会收到"离包裹太远"。
+        var pickupRangeWorld = _options.LootBagPickupDistanceMeters * WorldUnitsPerMeter;
+        if (MathF.Sqrt(dx * dx + dy * dy) > pickupRangeWorld)
         {
             QueueLootBagContents(sessionId, bagId, bag, 3);
             return;

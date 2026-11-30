@@ -397,6 +397,133 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
         }
 
         // ===================================================================
+        // 法则技（C-LAWSKILL@1）
+        // ===================================================================
+
+        /// <summary>
+        /// 发送法则技施放请求（lawId 1 时序 / 2 空间 / 3 因果 / 4 罡劲）。
+        /// 结果由服务端回执（<c>LawCastResultMessage</c>）裁决，这里仅负责把请求送上链路。
+        /// </summary>
+        public bool SendLawSkillCast(int lawId, out string reason)
+        {
+            reason = null;
+            if (lawId < 1 || lawId > 4)
+            {
+                reason = "未知法则键";
+                return false;
+            }
+
+            var network = HundunWorldGame.Instance?.NetworkManager;
+            if (network == null || !network.CanSendMessage())
+            {
+                reason = "网络未就绪";
+                return false;
+            }
+
+            _ = SendLawSkillCastAsync(lawId);
+            return true;
+        }
+
+        private static async System.Threading.Tasks.Task SendLawSkillCastAsync(int lawId)
+        {
+            try
+            {
+                var network = HundunWorldGame.Instance?.NetworkManager;
+                if (network == null) return;
+
+                bool sent = await network.SendAsync(new LawSkillCastMessage { LawId = lawId });
+                if (!sent)
+                    Debug.LogWarning($"[ActionBarService] 法则技 {lawId} 上报失败：连接不可用或未就绪。");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[ActionBarService] 法则技 {lawId} 上报异常: {ex.Message}");
+            }
+        }
+
+        // ===================================================================
+        // 秘法（C-RADIAL-MENU@1）
+        // ===================================================================
+
+        /// <summary>固定 4 个秘法位（tier 1..4），预设索引同值域。</summary>
+        private const int MifaSectorCount = 4;
+
+        /// <summary>
+        /// 每个法术的默认秘法索引（0..3）。客户端本地状态，只影响轮盘默认位与短按施放，
+        /// 不参与服务端判定；进程重启回到第 1 式。
+        /// </summary>
+        private readonly Dictionary<int, int> _mifaPresets = new();
+
+        /// <summary>该法术的秘法变体，按 tier 升序（tier 1..4 → 上下左右），最多 4 个。</summary>
+        public List<SkillConfig> CollectMifaVariants(int spellSkillId)
+        {
+            var result = new List<SkillConfig>();
+            if (spellSkillId <= 0) return result;
+
+            var all = SkillDatabase.GetAllSkills();
+            if (all == null) return result;
+
+            for (int i = 0; i < all.Count; i++)
+            {
+                var cfg = all[i];
+                if (cfg == null || cfg.VariantOf != spellSkillId) continue;
+                if (cfg.Era < 3) continue;            // 秘法属于仙侠期以上（契约 C-MIFA-VARIANT@1）
+                result.Add(cfg);
+            }
+
+            result.Sort((a, b) => a.Tier.CompareTo(b.Tier));
+            if (result.Count > MifaSectorCount)
+                result.RemoveRange(MifaSectorCount, result.Count - MifaSectorCount);
+            return result;
+        }
+
+        public int GetMifaPreset(int spellSkillId) =>
+            Mathf.Clamp(_mifaPresets.TryGetValue(spellSkillId, out var value) ? value : 0, 0, MifaSectorCount - 1);
+
+        /// <summary>切到下一个预设（长按 Tab），返回切换后的索引。</summary>
+        public int CycleMifaPreset(int spellSkillId)
+        {
+            int next = (GetMifaPreset(spellSkillId) + 1) % MifaSectorCount;
+            _mifaPresets[spellSkillId] = next;
+            return next;
+        }
+
+        /// <summary>预设索引解析成变体 skill_id；无变体数据或索引越界时回落父法术/钳制。</summary>
+        public int ResolveMifaSkillId(int spellSkillId, int presetIndex)
+        {
+            var variants = CollectMifaVariants(spellSkillId);
+            if (variants.Count == 0) return spellSkillId;
+            return variants[Mathf.Clamp(presetIndex, 0, variants.Count - 1)].SkillId;
+        }
+
+        /// <summary>施放预设位上的秘法；无变体数据时直接施放父法术（契约 Failure semantics）。</summary>
+        public bool TryCastMifa(int spellSkillId, int presetIndex, out string reason)
+        {
+            int skillId = ResolveMifaSkillId(spellSkillId, presetIndex);
+            return skillId == spellSkillId
+                ? TryCastSkill(spellSkillId, out reason)
+                : TryCastMifaVariant(skillId, out reason);
+        }
+
+        /// <summary>按轮盘选中的变体 id 施放；冷却挂在父法术上，避免四个秘法各自一套冷却。</summary>
+        public bool TryCastMifaVariant(int mifaSkillId, out string reason)
+        {
+            reason = null;
+            var cfg = SkillDatabase.GetSkill(mifaSkillId);
+            int parentId = cfg?.VariantOf ?? 0;
+
+            if (parentId > 0 && IsOnCooldown(ActionBarSlotContent.OfSkill(parentId)))
+            {
+                reason = "冷却中";
+                return false;
+            }
+
+            if (!TryCastSkill(mifaSkillId, out reason)) return false;
+            if (parentId > 0) StartCooldown(parentId);
+            return true;
+        }
+
+        // ===================================================================
         // 选择器数据源
         // ===================================================================
 

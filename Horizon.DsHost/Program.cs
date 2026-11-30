@@ -289,6 +289,9 @@ public static class Program
         // 击杀经验落库后的权威进度（等级+累计经验）：DS 自己只发经验、不知道绝对值，
         // 不接这条经验条就永远停在登录时的数。
         uplink.PlayerProgressReceived += runner.NotifyPlayerProgress;
+        // 队伍名册（入队/离队/踢人/解散）：DS 的击杀经验分池与队友包裹拾取权都只认这一份。
+        // 不接这条的表现：组队刷怪时队友拿不到经验、也点不开队友打出的包裹。
+        uplink.TeamRosterReceived += runner.NotifyTeamRoster;
         // 链路断开（网关崩溃/强杀/重启）：不会再有任何"会话结束"通知到达，
         // DS 必须全量回收玩家会话，否则离线角色作为幽灵永久驻留并被广播（服务端残留根因）。
         uplink.LinkLost += runner.NotifyLinkLost;

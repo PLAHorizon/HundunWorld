@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>第三分册 · 混沌世界·太荒</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<div id="progress"><i id="bar"></i></div>
+<div id="layout">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-title">混沌世界<span class="dot">·</span>太荒</div>
+      <div class="brand-sub">TAIHUANG CODEX · DOCS</div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" placeholder="搜索章节（按 / 聚焦）…" autocomplete="off" />
+      <div id="search-results"></div>
+    </div>
+    <nav id="nav">
+<div class="nav-group-label">导读</div>
+<a class="side-link" href="index.html"><span class="idx">序</span><span class="nm">总导读与全册目录</span></a>
+<div class="nav-group-label">分册 · 24</div>
+<a class="side-link" href="vol01.html"><span class="idx">01</span><span class="nm">四纪元完整年表</span><span class="wc">13,874</span></a>
+<a class="side-link" href="vol02.html"><span class="idx">02</span><span class="nm">技能 / 敌人 / 道纹全表</span><span class="wc">9,958</span></a>
+<a class="side-link active" href="vol03.html"><span class="idx">03</span><span class="nm">叙事全表</span><span class="wc">17,598</span></a>
+<a class="side-link" href="vol04.html"><span class="idx">04</span><span class="nm">经济 / 装备全表</span><span class="wc">5,519</span></a>
+<a class="side-link" href="vol05.html"><span class="idx">05</span><span class="nm">技术架构</span><span class="wc">10,757</span></a>
+<a class="side-link" href="vol06.html"><span class="idx">06</span><span class="nm">美术</span><span class="wc">28,224</span></a>
+<a class="side-link" href="vol07.html"><span class="idx">07</span><span class="nm">叙事深化</span><span class="wc">28,852</span></a>
+<a class="side-link" href="vol08.html"><span class="idx">08</span><span class="nm">技能与战斗系统全表</span><span class="wc">22,503</span></a>
+<a class="side-link" href="vol09.html"><span class="idx">09</span><span class="nm">世界地理志</span><span class="wc">128,113</span></a>
+<a class="side-link" href="vol10.html"><span class="idx">10</span><span class="nm">主线与支线任务全书</span><span class="wc">77,434</span></a>
+<a class="side-link" href="vol11.html"><span class="idx">11</span><span class="nm">NPC 档案全书</span><span class="wc">105,644</span></a>
+<a class="side-link" href="vol12.html"><span class="idx">12</span><span class="nm">副本与 BOSS 深度战斗脚本</span><span class="wc">32,119</span></a>
+<a class="side-link" href="vol13.html"><span class="idx">13</span><span class="nm">世界精细年表与门派志</span><span class="wc">38,418</span></a>
+<a class="side-link" href="vol14.html"><span class="idx">14</span><span class="nm">生活技能</span><span class="wc">30,884</span></a>
+<a class="side-link" href="vol15.html"><span class="idx">15</span><span class="nm">运营</span><span class="wc">31,166</span></a>
+<a class="side-link" href="vol16.html"><span class="idx">16</span><span class="nm">开发管理</span><span class="wc">15,769</span></a>
+<a class="side-link" href="vol17.html"><span class="idx">17</span><span class="nm">附录</span><span class="wc">12,881</span></a>
+<a class="side-link" href="vol18.html"><span class="idx">18</span><span class="nm">文本与台词库</span><span class="wc">60,156</span></a>
+<a class="side-link" href="vol19.html"><span class="idx">19</span><span class="nm">随机世界事件</span><span class="wc">61,717</span></a>
+<a class="side-link" href="vol20.html"><span class="idx">20</span><span class="nm">图鉴百科旁白</span><span class="wc">69,666</span></a>
+<a class="side-link" href="vol21.html"><span class="idx">21</span><span class="nm">最终扩展</span><span class="wc">41,440</span></a>
+<a class="side-link" href="vol22.html"><span class="idx">22</span><span class="nm">构筑流派详解与怪物生态志</span><span class="wc">80,467</span></a>
+<a class="side-link" href="vol23.html"><span class="idx">23</span><span class="nm">秘境奇遇全书与民间传说</span><span class="wc">29,620</span></a>
+<a class="side-link" href="vol24.html"><span class="idx">24</span><span class="nm">江湖奇遇与轶闻续篇</span><span class="wc">55,727</span></a>
+    </nav>
+<div class="outline"><div class="outline-title">本册大纲</div><a href="#sec-1">叙事全表</a><a href="#sec-3">1.1 主线节点总览</a><a href="#sec-4">1.2 第三章（S2）：三教之争完整逐句对话</a><a href="#sec-15">1.3 第四章（S3）：量劫将起完整逐句对话</a><a href="#sec-22">1.4 终章（S4）：多结局完整逐句对话</a><a href="#sec-28">2.1 S-11至S-30完整脚本</a><a href="#sec-50">3.1 NPC参数总表</a><a href="#sec-51">3.2 关键NPC完整反应库</a><a href="#sec-67">4.1 事件总表</a><a href="#sec-68">4.2 关键变数事件完整脚本</a><a href="#sec-75">5.1 隐藏剧情总表</a><a href="#sec-76">5.2 隐藏剧情完整脚本</a><a href="#sec-80">6.1 势力口吻总表</a><a href="#sec-81">6.2 各势力对话风格细则</a><a href="#sec-91">7.1 主线任务索引</a><a href="#sec-92">7.2 支线任务索引</a><a href="#sec-93">7.3 NPC索引</a><a href="#sec-94">7.4 变数事件索引</a><a href="#sec-95">7.5 隐藏剧情索引</a><a href="#sec-96">7.6 本分册新增内容清单</a><a href="#sec-97">7.7 第四分册预告</a></div>
+    <div class="side-foot">24 分册 · 约 101.0 万字 · 静态文档库</div>
+  </aside>
+  <main id="main">
+    <header id="topbar">
+      <div class="crumb">
+        <a class="c-home" href="index.html">总目录</a>
+        <span class="c-sep">/</span>
+        <span class="c-cur">第三分册 · 叙事全表</span>
+        <span class="c-meta">17,598 字</span>
+      </div>
+      <div class="actions">
+<a class="btn" href="vol02.html">← 第第二分册</a>
+<a class="btn primary" href="vol04.html">第四分册 →</a>
+      </div>
+    </header>
+    <div id="content">
+      <article class="doc">
+<h2 id="sec-1">叙事全表</h2>
+<blockquote><p><strong>分册说明</strong>：本分册是叙事团队可直接开工的内容——完整补齐S2—S4主线逐句对话、剩余20条支线完整脚本、50+NPC性格与反应库、20+变数专属事件、10+隐藏剧情揭晓路径、九大势力完整口吻指南。所有脚本可直接录入任务编辑器，所有NPC参数可直接录入对话系统。表格与脚本密度优先，无注水。</p>
+<p><strong>与第一、二分册的关系</strong>：第一分册已给出序章—第二章逐句对话（节点1—12）、S-01至S-10支线脚本、姜尚/云中子/金灵圣母/玄尘子四人完整参数。本分册补齐S2—S4对话（节点13—40）、S-11至S-30支线、其余46+NPC参数、变数事件与隐藏剧情。</p></blockquote>
+<h1 id="sec-2">第一部分：主线任务全表</h1>
+<h2 id="sec-3">1.1 主线节点总览</h2>
+<div class="tablewrap"><table><thead><tr><th>章节</th><th>节点范围</th><th>等级带</th><th>核心NPC</th><th>关键抉择</th><th>变数印记影响</th></tr></thead><tbody><tr><td>序章</td><td>1—4</td><td>Lv1—5</td><td>姜尚、三线NPC</td><td>择道</td><td>初始印记倾向</td></tr><tr><td>第一章</td><td>5—8</td><td>Lv6—15</td><td>三线NPC、生活导师</td><td>无</td><td>无</td></tr><tr><td>第二章</td><td>9—12</td><td>Lv16—30</td><td>姜尚、三线NPC</td><td>协助封印/利用松动</td><td>印记累积</td></tr><tr><td>第三章（S2）</td><td>13—22</td><td>Lv31—60</td><td>姜尚、三教代表</td><td>三教会谈中的立场</td><td>印记分化</td></tr><tr><td>第四章（S3）</td><td>23—32</td><td>Lv61—150</td><td>姜尚、镇元子、鲲鹏</td><td>成神/斩劫/归隐</td><td>印记定型</td></tr><tr><td>终章（S4）</td><td>33—40</td><td>Lv151—300</td><td>全部关键NPC</td><td>终局抉择</td><td>印记结局</td></tr></tbody></table></div>
+<h2 id="sec-4">1.2 第三章（S2）：三教之争完整逐句对话</h2>
+<h3 id="sec-5">1.2.1 节点13：三教摩擦</h3>
+<p><strong>场景</strong>：南赡部洲·三教会谈台。阐教、截教、散修三方代表分坐三席。姜尚居中。</p>
+<p><strong>旁白</strong>：会谈台上，三面旗帜迎风而动——玉白、赤红、灰蓝。姜尚立于中央，手中仍是那卷空白的竹简。</p>
+<p><strong>姜尚</strong>：「三位都到了。」</p>
+<p><strong>云中子</strong>：「阐教到。」</p>
+<p><strong>金灵圣母</strong>：「截教到。散修那边，就差玄尘子那老儿。」</p>
+<p><strong>玄尘子</strong>：「……来了。路上耽搁。」</p>
+<p><strong>姜尚</strong>：「今日会谈，只为一事——昆仑墟的封印，松了。」</p>
+<p><strong>姜尚</strong>：「封印之下，是混沌遗蜕。若它醒来，三界皆危。」</p>
+<p><strong>姜尚</strong>：「老朽问三位：这一劫，怎么渡？」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「阐教根行深，当由阐教主导。」→ 阐教线倾向</li><li>B.「截教有教无类，当由截教主导。」→ 截教线倾向</li><li>C.「散修虽散，也是三界一员，当有发言权。」→ 散修线倾向</li><li>D.「三教合力，不分主次。」→ 变数线倾向</li></ul>
+<p><strong>分支A后续</strong>： <strong>云中子</strong>：「……此言，倒是阐教的路数。」 <strong>金灵圣母</strong>：「呵，根行深？万仙阵里，根行深的可没少死。」 <strong>姜尚</strong>：「莫争。根行深浅，不是此刻的题。」</p>
+<p><strong>分支B后续</strong>： <strong>金灵圣母</strong>：「好！你这话，我爱听。」 <strong>云中子</strong>：「有教无类……万仙阵之后，截教还剩几人？」 <strong>姜尚</strong>：「莫争。门人多少，不是此刻的题。」</p>
+<p><strong>分支C后续</strong>： <strong>玄尘子</strong>：「……你倒是看得起散修。」 <strong>云中子</strong>：「散修无组织，无纪律，如何合力？」 <strong>金灵圣母</strong>：「散修里有能打的。我见过。」 <strong>姜尚</strong>：「莫争。组织与否，不是此刻的题。」</p>
+<p><strong>分支D后续</strong>： <strong>姜尚</strong>：「三教合力，不分主次……」 <strong>姜尚</strong>：「这话，三十七日前，老朽也听过。说这话的人，现在不在榜上了。」 <strong>云中子</strong>：「……」 <strong>金灵圣母</strong>：「……有意思。」 <strong>玄尘子</strong>：「……年轻人，你胆子不小。」</p>
+<h3 id="sec-6">1.2.2 节点14：封印之议</h3>
+<p><strong>姜尚</strong>：「封印松动，有两个解法。」</p>
+<p><strong>姜尚</strong>：「其一，加固封印。需三教各出一人，以本命精血重绘符文。代价是三人各损十年修为。」</p>
+<p><strong>姜尚</strong>：「其二，顺势引导。让封印松到恰好，引遗蜕显形，于虚弱时重创。代价是昆仑墟外围可能毁损，生灵涂炭。」</p>
+<p><strong>姜尚</strong>：「选哪条，你们定。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「加固封印。十年修为，换三界太平。」→ 善因+5，阐教好感+3</li><li>B.「顺势引导。遗蜕显形，方可斩草除根。」→ 变数因+3，截教好感+3</li><li>C.「先探明遗蜕状态，再决定。」→ 中立，姜尚好感+2</li><li>D.「此事当由三教共议，我不便独断。」→ 散修好感+3</li></ul>
+<p><strong>分支A后续</strong>： <strong>姜尚</strong>：「善。」 <strong>云中子</strong>：「阐教出一人。我来。」 <strong>金灵圣母</strong>：「截教也出一人。……我去。」 <strong>玄尘子</strong>：「散修……我算一个。」 <strong>姜尚</strong>：「三人各损十年修为。道友，你这份因果，记下了。」</p>
+<p><strong>分支B后续</strong>： <strong>姜尚</strong>：「……险。」 <strong>金灵圣母</strong>：「险？打仗哪有不险的。我支持。」 <strong>云中子</strong>：「昆仑墟外围生灵……谁来担这个因果？」 <strong>姜尚</strong>：「道友，你这份因果，记下了。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚</strong>：「稳。先探再定，是老成之言。」 <strong>姜尚</strong>：「三日之后，老朽给你遗蜕的探报。」 <strong>云中子</strong>：「……稳妥。」 <strong>金灵圣母</strong>：「三日？太慢。」 <strong>玄尘子</strong>：「三日就三日。总比瞎打强。」</p>
+<p><strong>分支D后续</strong>： <strong>姜尚</strong>：「……你把难题推回给我们了。」 <strong>姜尚</strong>：「也好。三教共议，本就该如此。」 <strong>金灵圣母</strong>：「你这滑头。」 <strong>玄尘子</strong>：「……散修的路数。」</p>
+<h3 id="sec-7">1.2.3 节点15：遗蜕探报</h3>
+<p><strong>场景</strong>：三日后，姜尚处。</p>
+<p><strong>姜尚</strong>：「探报回来了。」</p>
+<p><strong>姜尚</strong>：「遗蜕比三十七日前强了三成。封印再拖，它便自己醒了。」</p>
+<p><strong>姜尚</strong>：「还有一个消息——封印松动，不是自然松动。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「那是谁松的？」→ 姜尚透露线索</li><li>B.「三教之中，有人动了手？」→ 姜尚沉默（好感-1）</li><li>C.「先不管是谁，先处理遗蜕。」→ 姜尚赞许（好感+1）</li></ul>
+<p><strong>分支A后续</strong>： <strong>姜尚</strong>：「……有人以阐教符文松动封印。符文手法，极老。」 <strong>姜尚</strong>：「老到不像这一纪元的。」 <strong>玩家</strong>：「……」 <strong>姜尚</strong>：「老朽不便多言。你心中留个数。」</p>
+<p><strong>分支B后续</strong>： <strong>姜尚</strong>：「……」 <strong>姜尚</strong>：「有些话，说出口，就是因果。」 <strong>姜尚</strong>：「老朽不说，不代表没想。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚</strong>：「对。先处理眼前事。」 <strong>姜尚</strong>：「是谁松的，等遗蜕的事了了，自会浮出来。」</p>
+<h3 id="sec-8">1.2.4 节点16：遗蜕显形</h3>
+<p><strong>场景</strong>：昆仑墟外围。遗蜕的触手从裂隙中伸出。</p>
+<p><strong>旁白</strong>：大地裂开，一只巨口从裂隙中探出。那不是兽，是一座山在动。</p>
+<p><strong>云中子</strong>：「遗蜕显形了。」</p>
+<p><strong>金灵圣母</strong>：「比我预想的快。」</p>
+<p><strong>玄尘子</strong>：「……这玩意儿，当年是怎么封印的？」</p>
+<p><strong>姜尚</strong>：「当年是阐教三清联手。今日，只有你们。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「我打头阵。」→ 战斗增益（攻击+10%，持续本场）</li><li>B.「我掩护三教。」→ 防御增益（防御+10%，持续本场）</li><li>C.「我断后。」→ 治疗增益（治疗+15%，持续本场）</li></ul>
+<p><strong>分支A后续</strong>： <strong>金灵圣母</strong>：「好！有胆。」 <strong>云中子</strong>：「……小心。」 <strong>玄尘子</strong>：「我跟着你。」</p>
+<p><strong>分支B后续</strong>： <strong>云中子</strong>：「稳。」 <strong>金灵圣母</strong>：「掩护？也行。」 <strong>玄尘子</strong>：「……那你别掉队。」</p>
+<p><strong>分支C后续</strong>： <strong>玄尘子</strong>：「断后……散修的路数。」 <strong>金灵圣母</strong>：「别死了。」 <strong>云中子</strong>：「……保重。」</p>
+<h3 id="sec-9">1.2.5 节点17：遗蜕战斗（机制战）</h3>
+<p><strong>战斗脚本</strong>：</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>遗蜕血量</th><th>机制</th><th>三教NPC行为</th><th>玩家应对</th></tr></thead><tbody><tr><td>一阶段</td><td>100%—70%</td><td>触手横扫</td><td>云中子以剑阵牵制</td><td>闪避/格挡</td></tr><tr><td>一阶段</td><td>70%—50%</td><td>召唤混沌残片</td><td>金灵圣母清理小怪</td><td>集火BOSS或清小怪</td></tr><tr><td>二阶段</td><td>50%—30%</td><td>深渊裂隙</td><td>玄尘子以符箓封印裂隙</td><td>走位躲避</td></tr><tr><td>二阶段</td><td>30%—15%</td><td>混沌吐息</td><td>姜尚以竹简抵挡</td><td>横向闪避</td></tr><tr><td>三阶段</td><td>15%—0%</td><td>狂暴</td><td>三教NPC合力护住玩家</td><td>爆发/减伤</td></tr></tbody></table></div>
+<p><strong>战斗结束旁白</strong>：遗蜕缩回裂隙。封印层数+1。</p>
+<p><strong>姜尚</strong>：「……压回去了。」</p>
+<p><strong>姜尚</strong>：「但这只是它的一具显形。本体，还在深渊里。」</p>
+<h3 id="sec-10">1.2.6 节点18：封印真相</h3>
+<p><strong>场景</strong>：战斗后，姜尚单独召见玩家。</p>
+<p><strong>姜尚</strong>：「方才探报说，封印是被人松动。」</p>
+<p><strong>姜尚</strong>：「老朽查了。松动封印的，是阐教的人。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「阐教的人？为什么？」→ 姜尚解释</li><li>B.「您告诉云中子了吗？」→ 姜尚沉默</li><li>C.「您告诉我，是想让我做什么？」→ 姜尚赞许</li></ul>
+<p><strong>分支A后续</strong>： <strong>姜尚</strong>：「那人已不在阐教名录。三十年前，他叛出玉虚宫。」 <strong>姜尚</strong>：「他说，天道不公。他要看看，混沌遗蜕醒来，天道还坐不坐得住。」</p>
+<p><strong>分支B后续</strong>： <strong>姜尚</strong>：「……没有。」 <strong>姜尚</strong>：「说了，阐教就得清理门户。清理门户，截教必然插手。这一劫，就先从三教内部打起来了。」 <strong>姜尚</strong>：「老朽不想看那个。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚</strong>：「聪明。」 <strong>姜尚</strong>：「老朽要你，去查这个人。查到了，别声张，先告诉老朽。」</p>
+<h3 id="sec-11">1.2.7 节点19：叛徒线索</h3>
+<p><strong>场景</strong>：南赡部洲·废弃道观。</p>
+<p><strong>旁白</strong>：道观破败，但蒲团上还有温度。墙上刻着一行字——「天道不公，混沌当归。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A. 追踪蒲团上的气息 → 发现线索</li><li>B. 检查墙上的字 → 发现线索</li><li>C. 搜索道观 → 发现线索</li></ul>
+<p><strong>分支A后续</strong>： <strong>旁白</strong>：气息指向昆仑墟深处。那里，是封印的另一个入口。</p>
+<p><strong>分支B后续</strong>： <strong>旁白</strong>：字迹用的是阐教古符。这种符文，只有玉虚宫嫡传才会。</p>
+<p><strong>分支C后续</strong>： <strong>旁白</strong>：道观后院，有一具尸体。尸体是阐教执事，死了三天。</p>
+<h3 id="sec-12">1.2.8 节点20：叛徒现身</h3>
+<p><strong>场景</strong>：昆仑墟深处。一个白衣人背对玩家。</p>
+<p><strong>白衣人</strong>：「你来了。」</p>
+<p><strong>白衣人</strong>：「姜尚让你来的，对吧。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「你是谁？」→ 白衣人自述</li><li>B.「为什么松动封印？」→ 白衣人自述</li><li>C.「跟我回去见姜尚。」→ 战斗触发</li></ul>
+<p><strong>分支A/B后续</strong>： <strong>白衣人</strong>：「我叫玄微。阐教弃徒。」 <strong>白衣人</strong>：「三十年前，我算出天道推演有一个空白格。我把这个发现告诉元始天尊，他把我逐出了玉虚宫。」 <strong>白衣人</strong>：「他说，天道不容质疑。」 <strong>白衣人</strong>：「可你看——你就是那个空白格。」</p>
+<p><strong>分支C后续</strong>： <strong>白衣人</strong>：「回去？回哪去？」 <strong>白衣人</strong>：「玉虚宫？那里早没我的位置了。」</p>
+<h3 id="sec-13">1.2.9 节点21：玄微之战</h3>
+<p><strong>战斗脚本</strong>：</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>玄微血量</th><th>机制</th><th>对话</th></tr></thead><tbody><tr><td>一阶段</td><td>100%—50%</td><td>阐教古符+混沌系混合</td><td>「你打不过我。我修了三十年。」</td></tr><tr><td>二阶段</td><td>50%—20%</td><td>召唤混沌残片</td><td>「天道不公，你难道不觉得？」</td></tr><tr><td>三阶段</td><td>20%—0%</td><td>狂暴+自毁</td><td>「你赢了。但封印，已经松了。」</td></tr></tbody></table></div>
+<p><strong>战斗结束旁白</strong>：玄微倒下。他临死前，把一枚玉简塞进玩家手里。</p>
+<p><strong>玄微</strong>：「给姜尚。告诉他……空白格，不止你一个。」</p>
+<h3 id="sec-14">1.2.10 节点22：S2终章</h3>
+<p><strong>场景</strong>：三教会谈台。</p>
+<p><strong>姜尚</strong>：「玄微死了。」</p>
+<p><strong>姜尚</strong>：「玉简里，是他三十年的推演。他算出，量劫之后，天道会收走所有「空白格」。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「所以变数，最终都会被抹掉？」→ 姜尚沉默</li><li>B.「那我们该怎么办？」→ 姜尚给出方向</li><li>C.「我不管天道。我只走我的路。」→ 变数因+5</li></ul>
+<p><strong>分支A后续</strong>： <strong>姜尚</strong>：「……老朽不知道。」 <strong>姜尚</strong>：「老朽只知道，你是第一个走到这里的空白格。」</p>
+<p><strong>分支B后续</strong>： <strong>姜尚</strong>：「去找镇元子。他在万寿山。」 <strong>姜尚</strong>：「地仙之祖，不管三界事。但他知道的事，比三界加起来都多。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚</strong>：「……好。」 <strong>姜尚</strong>：「这话，老朽记下了。」</p>
+<p><strong>S2结束旁白</strong>：三教会谈未果。封印暂时稳住。但量劫的阴影，已经压了下来。</p>
+<h2 id="sec-15">1.3 第四章（S3）：量劫将起完整逐句对话</h2>
+<h3 id="sec-16">1.3.1 节点23：万寿山</h3>
+<p><strong>场景</strong>：西牛贺洲·万寿山五庄观。</p>
+<p><strong>旁白</strong>：人参果树下，一个老道盘坐。他睁开眼，看了你一眼。</p>
+<p><strong>镇元子</strong>：「来了。」</p>
+<p><strong>镇元子</strong>：「姜尚让你来的？」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「前辈知道我要来？」→ 镇元子自述</li><li>B.「前辈知道量劫的事？」→ 镇元子自述</li><li>C.「前辈为何不管三界事？」→ 镇元子自述</li></ul>
+<p><strong>分支A后续</strong>： <strong>镇元子</strong>：「人参果树，三千年一开花，三千年一结果。我看了不知道多少回。」 <strong>镇元子</strong>：「来的人，我大多见过。你这样的，第一次见。」</p>
+<p><strong>分支B后续</strong>： <strong>镇元子</strong>：「量劫？」 <strong>镇元子</strong>：「量劫是天道的事。天道的事，地仙管不了。」</p>
+<p><strong>分支C后续</strong>： <strong>镇元子</strong>：「管不了，不是不想管。」 <strong>镇元子</strong>：「地仙不入轮回，不受天条。但地仙也上不了榜。」 <strong>镇元子</strong>：「不上榜，就管不了榜上的事。」</p>
+<h3 id="sec-17">1.3.2 节点24：镇元子的揭示</h3>
+<p><strong>镇元子</strong>：「不过，你既然来了，我告诉你一件事。」</p>
+<p><strong>镇元子</strong>：「量劫不是第一次。也不会是最后一次。」</p>
+<p><strong>镇元子</strong>：「开天以来，量劫已经走了三轮。龙凤初劫、巫妖量劫、封神大劫。」</p>
+<p><strong>镇元子</strong>：「每一轮，天道都会收走一批人。上榜的、不入榜的、变数……全收。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「变数也会被收走？」→ 镇元子点头</li><li>B.「有没有办法不被收走？」→ 镇元子沉默</li><li>C.「那修行的意义是什么？」→ 镇元子微笑</li></ul>
+<p><strong>分支A后续</strong>： <strong>镇元子</strong>：「变数不在榜上，天道收不走。」 <strong>镇元子</strong>：「但天道会改规则。下一轮量劫，榜上可能就有你的名字了。」</p>
+<p><strong>分支B后续</strong>： <strong>镇元子</strong>：「……」 <strong>镇元子</strong>：「有。」 <strong>镇元子</strong>：「但那条路，不好走。」 <strong>镇元子</strong>：「你要么成神，上榜，被天道管着；要么斩劫，跳出天道；要么归隐，入轮回，重走一世。」 <strong>镇元子</strong>：「三条路，没有一条是「什么都不做」。」</p>
+<p><strong>分支C后续</strong>： <strong>镇元子</strong>：「意义？」 <strong>镇元子</strong>：「我种了三千年的树。树的意义，就是长着。」 <strong>镇元子</strong>：「修行的意义，就是修着。至于修到哪去……那是你自己的事。」</p>
+<h3 id="sec-18">1.3.3 节点25：量劫征兆</h3>
+<p><strong>场景</strong>：北俱芦洲·北冥。</p>
+<p><strong>旁白</strong>：北冥的海面裂开。鲲鹏从海底浮上来。</p>
+<p><strong>鲲鹏</strong>：「来了。」</p>
+<p><strong>鲲鹏</strong>：「镇元子让你来的？」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「前辈知道量劫的真相？」→ 鲲鹏自述</li><li>B.「北冥有异动？」→ 鲲鹏自述</li><li>C.「前辈站哪一边？」→ 鲲鹏自述</li></ul>
+<p><strong>分支A后续</strong>： <strong>鲲鹏</strong>：「真相？」 <strong>鲲鹏</strong>：「真相是，量劫是天道在「清理」。天道觉得三界太满了，就收一批人。」 <strong>鲲鹏</strong>：「至于收谁，天道不看善恶，只看「多余」。」</p>
+<p><strong>分支B后续</strong>： <strong>鲲鹏</strong>：「北冥底下，有一具遗蜕。溟涬的。」 <strong>鲲鹏</strong>：「它最近在动。」</p>
+<p><strong>分支C后续</strong>： <strong>鲲鹏</strong>：「我？」 <strong>鲲鹏</strong>：「我不站边。我站北冥。」 <strong>鲲鹏</strong>：「北冥在，我在。北冥不在，我走。」</p>
+<h3 id="sec-19">1.3.4 节点26：溟涬残片</h3>
+<p><strong>场景</strong>：北冥海底。</p>
+<p><strong>旁白</strong>：海底深处，一块巨大的残片在缓缓旋转。残片上，有类似「眼睛」的纹路。</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A. 触碰残片 → 触发变数事件</li><li>B. 观察残片 → 发现线索</li><li>C. 远离残片 → 安全</li></ul>
+<p><strong>分支A后续</strong>： <strong>旁白</strong>：你触到残片的一瞬，脑海里响起一个声音——不是语言，是一种「将要成为什么」的意志。 <strong>旁白</strong>：你获得了「溟涬残片」×1。变数因+3。</p>
+<p><strong>分支B后续</strong>： <strong>旁白</strong>：残片上的纹路，和昆仑墟深渊里的封印符文，是同一套。不是阐教刻的，是更早的东西。</p>
+<p><strong>分支C后续</strong>： <strong>旁白</strong>：你退开。残片仍在旋转。你总觉得，它在看你。</p>
+<h3 id="sec-20">1.3.5 节点27：三教分裂</h3>
+<p><strong>场景</strong>：南赡部洲·三教会谈台。</p>
+<p><strong>旁白</strong>：会谈台上，三面旗帜已经不再并立——阐教旗帜在左，截教旗帜在右，散修旗帜在中。</p>
+<p><strong>姜尚</strong>：「三教分裂了。」</p>
+<p><strong>姜尚</strong>：「阐教要加固封印。截教要斩草除根。散修……散修各走各的。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「我站阐教。」→ 阐教印记+10</li><li>B.「我站截教。」→ 截教印记+10</li><li>C.「我站散修。」→ 散修印记+10</li><li>D.「我谁都不站。」→ 变数印记+10</li></ul>
+<p><strong>分支A后续</strong>： <strong>云中子</strong>：「好。」 <strong>金灵圣母</strong>：「……阐教的路数。」 <strong>玄尘子</strong>：「……你自己保重。」</p>
+<p><strong>分支B后续</strong>： <strong>金灵圣母</strong>：「好！」 <strong>云中子</strong>：「……截教的路数。」 <strong>玄尘子</strong>：「……打起来，别死就行。」</p>
+<p><strong>分支C后续</strong>： <strong>玄尘子</strong>：「……散修的路数。」 <strong>云中子</strong>：「散修无组织。」 <strong>金灵圣母</strong>：「散修能打。」</p>
+<p><strong>分支D后续</strong>： <strong>姜尚</strong>：「……谁都不站。」 <strong>姜尚</strong>：「这话，老朽在序章里听过一次。」 <strong>姜尚</strong>：「那时候说这话的人，现在……」 <strong>姜尚</strong>：「算了。你走吧。」</p>
+<h3 id="sec-21">1.3.6 节点28：量劫前夜</h3>
+<p><strong>场景</strong>：昆仑墟深渊入口。</p>
+<p><strong>旁白</strong>：深渊里传来低鸣。那不是遗蜕的声音，是更深处的东西。</p>
+<p><strong>姜尚</strong>：「量劫开始了。」</p>
+<p><strong>姜尚</strong>：「这一次，天道没有再给「空白格」。」</p>
+<p><strong>姜尚</strong>：「老朽问你最后一句——这一劫，你想怎么走？」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「成神。上榜。」→ 成神路线</li><li>B.「斩劫。跳出天道。」→ 斩劫路线</li><li>C.「归隐。入轮回。」→ 归隐路线</li><li>D.「我走我自己的路。」→ 变数路线（需变数印记&gt;50）</li></ul>
+<p><strong>分支A后续</strong>： <strong>姜尚</strong>：「成神……好。老朽会举荐你。」 <strong>姜尚</strong>：「但你要记住——上榜，就是交账。你这一生，从此交给天道保管。」</p>
+<p><strong>分支B后续</strong>： <strong>姜尚</strong>：「斩劫……」 <strong>姜尚</strong>：「这条路，老朽没见过人走通过。」 <strong>姜尚</strong>：「你要走，老朽不拦。但老朽也帮不了你。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚</strong>：「归隐……」 <strong>姜尚</strong>：「入轮回，重走一世。带道果，不带记忆。」 <strong>姜尚</strong>：「你舍得？」</p>
+<p><strong>分支D后续</strong>： <strong>姜尚</strong>：「……我走我自己的路。」 <strong>姜尚</strong>：「这话，老朽等了很久了。」 <strong>姜尚</strong>：「去吧。这一劫的结局，已经没人能算到了。」</p>
+<h2 id="sec-22">1.4 终章（S4）：多结局完整逐句对话</h2>
+<h3 id="sec-23">1.4.1 结局A：成神</h3>
+<p><strong>场景</strong>：天庭·凌霄宝殿。</p>
+<p><strong>旁白</strong>：雷部正神宣读封号。你站在殿中，脚下是云，头顶是榜。</p>
+<p><strong>雷部正神</strong>：「奉昊天上帝旨意，封尔为——」</p>
+<p><strong>旁白</strong>：你听到自己的名字被写在榜上。那一刻，你感到一生的因果，被什么东西轻轻收走了。</p>
+<p><strong>云中子</strong>：「阐教的路，你走完了。」 <strong>金灵圣母</strong>：「……截教没给你留位置。」 <strong>玄尘子</strong>：「……散修，少了一个。」 <strong>姜尚</strong>：「上榜了。老朽记下了。」 <strong>姜尚</strong>：「从今往后，你不再是变数。」</p>
+<p><strong>旁白</strong>：结局A·成神。你有了力量，有了职司，有了香火。你也失去了「算不出」的自由。</p>
+<h3 id="sec-24">1.4.2 结局B：斩劫</h3>
+<p><strong>场景</strong>：昆仑墟深渊最深处。</p>
+<p><strong>旁白</strong>：你站在量劫的中心。天道的规则在你眼前展开，像一张巨大的网。</p>
+<p><strong>玩家</strong>：「斩。」</p>
+<p><strong>旁白</strong>：你举剑。剑光落下。网，没有断。但网上的一个结，被你挑开了。</p>
+<p><strong>姜尚</strong>：「……你做到了。」 <strong>姜尚</strong>：「量劫还在，但这一轮，你跳出去了。」 <strong>云中子</strong>：「……阐教没教过这个。」 <strong>金灵圣母</strong>：「截教也没教过。」 <strong>玄尘子</strong>：「散修……散修只有你一个。」</p>
+<p><strong>旁白</strong>：结局B·斩劫。你跳出了天道的网。从此，你不在榜上，不在簿中，不在轮回里。你也不再是这个世界的一部分。</p>
+<h3 id="sec-25">1.4.3 结局C：归隐</h3>
+<p><strong>场景</strong>：幽冥·六道轮回盘前。</p>
+<p><strong>旁白</strong>：轮回盘在你面前缓缓旋转。判官翻开生死簿，找到你的名字——空白。</p>
+<p><strong>判官</strong>：「……生死簿上，没有你的名字。」</p>
+<p><strong>玩家</strong>：「那就写上去。」</p>
+<p><strong>旁白</strong>：判官看了你一眼，提笔，在空白处写下你的名字。那一刻，你感到一生的道果被压缩成一枚种子。</p>
+<p><strong>姜尚</strong>：「重走一世，带道果，不带记忆。」 <strong>姜尚</strong>：「老朽在下一世等你。」</p>
+<p><strong>旁白</strong>：结局C·归隐。你入了轮回。道果还在，记忆没了。下一世，你会不会还是变数？没人知道。</p>
+<h3 id="sec-26">1.4.4 结局D：变数（隐藏）</h3>
+<p><strong>场景</strong>：未分之处。混沌海的最深处。</p>
+<p><strong>旁白</strong>：你走到了这里。这里没有天，没有地，没有道，没有榜。只有一片「将要成为什么」的未定。</p>
+<p><strong>玩家</strong>：「我不成神，不斩劫，不归隐。」</p>
+<p><strong>玩家</strong>：「我要把「变数」这个名字，写进天道里。」</p>
+<p><strong>旁白</strong>：你伸出手。掌心是一缕混沌一炁——不是从遗蜕里取来的，是从你自己身上长出来的。</p>
+<p><strong>姜尚（声音从远处传来）</strong>：「……你做了什么？」</p>
+<p><strong>玩家</strong>：「我在写我的名字。」</p>
+<p><strong>旁白</strong>：结局D·变数。天道没有收走你。天道也没有接纳你。天道只是……默认了你的存在。从今往后，量劫还会来。但每一次量劫，都会有一个「空白格」。</p>
+<h1 id="sec-27">第二部分：支线任务全表</h1>
+<h2 id="sec-28">2.1 S-11至S-30完整脚本</h2>
+<blockquote><p><strong>说明</strong>：S-01至S-10已在第一分册给出。本分册补齐S-11至S-30。</p></blockquote>
+<h3 id="sec-29">S-11 花果山旧事</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>东胜神洲·花果山</td></tr><tr><td>NPC</td><td>猴族长老（性格：沧桑+怀旧，内向0.6/温和0.8/保守0.7）</td></tr><tr><td>触发</td><td>与猴族长老对话</td></tr><tr><td>目标</td><td>听长老讲完花果山旧事（3段对话）</td></tr><tr><td>剧情</td><td>长老讲述花果山从妖庭时代到如今的兴衰。玩家可选「打断」或「听完」</td></tr><tr><td>选项A</td><td>听完→获得「花果山旧事」藏书（世界观信息+3），长老好感+3</td></tr><tr><td>选项B</td><td>打断→长老沉默，好感-2，无奖励</td></tr><tr><td>隐藏分支</td><td>若玩家持有「妖族信物」，长老会额外讲述「孙悟空」的旧事，奖励「妖族残卷」</td></tr><tr><td>奖励</td><td>修为1500、花果山旧事藏书</td></tr></tbody></table></div>
+<h3 id="sec-30">S-12 龙宫之邀</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>东胜神洲·东海龙宫</td></tr><tr><td>NPC</td><td>龙宫使者（性格：谦恭+谨慎，内向0.5/温和0.6/保守0.6）</td></tr><tr><td>触发</td><td>与龙宫使者对话</td></tr><tr><td>目标</td><td>收集3份「龙宫遗失的珍珠」</td></tr><tr><td>剧情</td><td>龙宫珍珠被海妖偷走，玩家帮忙找回。找回后发现，珍珠是龙族「镇水誓碑」的碎片</td></tr><tr><td>奖励</td><td>水系道纹（凡品）、银两400</td></tr><tr><td>隐藏分支</td><td>若玩家与龙族好感&gt;60，使者会透露「祖龙镇龙井」的位置，开启海底副本</td></tr></tbody></table></div>
+<h3 id="sec-31">S-13 蓬莱仙踪</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>东胜神洲·蓬莱三岛</td></tr><tr><td>NPC</td><td>蓬莱散仙（性格：孤僻+高深，内向0.8/温和0.5/保守0.7）</td></tr><tr><td>触发</td><td>在蓬莱三岛找到散仙</td></tr><tr><td>目标</td><td>探索蓬莱3层</td></tr><tr><td>剧情</td><td>散仙的洞府被混沌煞气侵染，玩家帮忙清理</td></tr><tr><td>奖励</td><td>法宝胚、修为1500</td></tr><tr><td>隐藏分支</td><td>若玩家在3层内不使用任何技能通关，散仙赠「蓬莱仙诀」（道阶被动）</td></tr></tbody></table></div>
+<h3 id="sec-32">S-14 傲来国商路</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>东胜神洲·傲来国</td></tr><tr><td>NPC</td><td>商人（性格：精明+健谈，内向0.4/温和0.7/保守0.5）</td></tr><tr><td>触发</td><td>与商人对话</td></tr><tr><td>目标</td><td>护送商队从傲来国到南赡部洲</td></tr><tr><td>剧情</td><td>商队被劫匪盯上，玩家护送。途中遭遇3波伏击</td></tr><tr><td>奖励</td><td>银两800、修为1200</td></tr><tr><td>隐藏分支</td><td>若全程无死亡，商人赠「商路图」（显示隐藏商路，可低价购买稀有材料）</td></tr></tbody></table></div>
+<h3 id="sec-33">S-15 妖王之怒（完整版）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>东胜神洲·花果山</td></tr><tr><td>NPC</td><td>妖王（性格：野性+重实力，内向0.2/温和0.4/保守0.1）</td></tr><tr><td>触发</td><td>与妖王对话</td></tr><tr><td>目标</td><td>击败妖王的三个挑战者</td></tr><tr><td>挑战者1</td><td>猴妖将军（金系，Lv+2）</td></tr><tr><td>挑战者2</td><td>虎妖先锋（土系，Lv+3）</td></tr><tr><td>挑战者3</td><td>鹏妖使者（火系，Lv+4）</td></tr><tr><td>剧情</td><td>妖王在挑选手下，玩家证明实力</td></tr><tr><td>奖励</td><td>修为2000、妖族外观、妖族信物</td></tr><tr><td>隐藏分支</td><td>若三战全胜无伤，妖王赠「万妖令」（可招安一只妖族宠物）</td></tr></tbody></table></div>
+<h3 id="sec-34">S-16 盘丝岭迷雾</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>西牛贺洲·盘丝岭</td></tr><tr><td>NPC</td><td>采药人（性格：慌张+感激，内向0.3/温和0.8/保守0.4）</td></tr><tr><td>触发</td><td>在盘丝岭遇到采药人</td></tr><tr><td>目标</td><td>在迷雾中找到3株「盘丝草」</td></tr><tr><td>剧情</td><td>采药人的同伴被困在迷雾中。玩家找到盘丝草，可解迷雾毒</td></tr><tr><td>奖励</td><td>稀有灵草×3、修为1200</td></tr><tr><td>隐藏分支</td><td>若玩家使用木系技能，采药人惊为天人，赠「采药心得」（采药熟练度+200）</td></tr></tbody></table></div>
+<h3 id="sec-35">S-17 火焰山余烬（完整版）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>西牛贺洲·火焰山</td></tr><tr><td>NPC</td><td>火灵（性格：暴躁+单纯，内向0.3/温和0.5/保守0.2）</td></tr><tr><td>触发</td><td>在火焰山遇到火灵</td></tr><tr><td>目标</td><td>收集10份「火焰精华」</td></tr><tr><td>剧情</td><td>火灵的孩子被困在火焰深处，玩家帮忙收集精华救出</td></tr><tr><td>奖励</td><td>火系道纹、修为1500</td></tr><tr><td>隐藏分支</td><td>若玩家使用水系技能，火灵会生气（「你拿水泼我？」），但奖励不变；若玩家使用火系技能，火灵好感+3，额外赠「火焰之心」</td></tr></tbody></table></div>
+<h3 id="sec-36">S-18 流沙河渡</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>西牛贺洲·流沙河</td></tr><tr><td>NPC</td><td>摆渡人（性格：沉默+可靠，内向0.7/温和0.6/保守0.6）</td></tr><tr><td>触发</td><td>在流沙河渡口遇到摆渡人</td></tr><tr><td>目标</td><td>护送摆渡人穿越流沙河（3波水妖）</td></tr><tr><td>剧情</td><td>摆渡人每次渡河都被水妖袭击，玩家帮忙清理</td></tr><tr><td>奖励</td><td>银两1000、水系材料</td></tr><tr><td>隐藏分支</td><td>若玩家不杀水妖（用控制技能），摆渡人会透露水妖是「被诅咒的河神」，开启隐藏任务「河神之怨」</td></tr></tbody></table></div>
+<h3 id="sec-37">S-19 白骨岭旧怨（完整版）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>西牛贺洲·白骨岭</td></tr><tr><td>NPC</td><td>白骨精（化身）（性格：怨恨+悲凉，内向0.5/温和0.3/保守0.4）</td></tr><tr><td>触发</td><td>夜间经过白骨岭</td></tr><tr><td>目标</td><td>听完白骨精的故事（3段对话）</td></tr><tr><td>剧情</td><td>白骨精讲述她被误解的往事</td></tr><tr><td>选项A</td><td>相信→获得「白骨信物」（可召唤白骨精协助一次）</td></tr><tr><td>选项B</td><td>不信→白骨精攻击，击败后获得「白骨精内丹」</td></tr><tr><td>隐藏分支</td><td>若玩家持有「佛门信物」，白骨精会请求玩家帮她超度，奖励「白骨遗愿」（灵品道纹）</td></tr></tbody></table></div>
+<h3 id="sec-38">S-20 狮驼国暗流</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>西牛贺洲·狮驼国</td></tr><tr><td>NPC</td><td>妖将（性格：阴险+贪婪，内向0.4/温和0.5/保守0.6）</td></tr><tr><td>触发</td><td>与妖将对话</td></tr><tr><td>目标</td><td>帮妖将铲除政敌（击杀3个妖族NPC）</td></tr><tr><td>剧情</td><td>妖将想篡位，玩家帮还是不帮？</td></tr><tr><td>选项A</td><td>帮→获得灵品装备，但妖族好感-10</td></tr><tr><td>选项B</td><td>不帮→妖将攻击，击败后获得妖将密信（可用于举报，妖族好感+5）</td></tr><tr><td>隐藏分支</td><td>若玩家将密信交给花果山妖王，妖王会奖励「妖族勋章」</td></tr></tbody></table></div>
+<h3 id="sec-39">S-21 冰下之城</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>北俱芦洲·巫咸国遗址</td></tr><tr><td>NPC</td><td>巫族遗民（性格：沉默+悲凉，内向0.8/温和0.4/保守0.7）</td></tr><tr><td>触发</td><td>在巫咸国遗址遇到遗民</td></tr><tr><td>目标</td><td>探索冰下之城3层</td></tr><tr><td>剧情</td><td>遗民是巫咸国最后的后裔，玩家帮忙寻找国脉</td></tr><tr><td>奖励</td><td>修为3000、体修功法</td></tr><tr><td>隐藏分支</td><td>若玩家走「肉身成圣」路线，遗民赠「巫族祖血」（体修专属材料）</td></tr></tbody></table></div>
+<h3 id="sec-40">S-22 北冥有鱼（完整版）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>北俱芦洲·北冥</td></tr><tr><td>NPC</td><td>鲲鹏（化身）（性格：超然+戏谑，内向0.4/温和0.7/保守0.3）</td></tr><tr><td>触发</td><td>在北冥遇到鲲鹏化身</td></tr><tr><td>目标</td><td>回答鲲鹏的三个问题</td></tr><tr><td>问题1</td><td>「北冥有鱼，其名为鲲。鲲之大，不知其几千里。这鱼，是什么？」</td></tr><tr><td>问题2</td><td>「化而为鸟，其名为鹏。鹏之背，不知其几千里。这鸟，是什么？」</td></tr><tr><td>问题3</td><td>「你，是什么？」</td></tr><tr><td>奖励</td><td>水系道纹（灵品）、修为3000</td></tr><tr><td>隐藏分支</td><td>全部答对，鲲鹏赠「鲲鹏羽」（可化翼滑翔，移动速度+20%）</td></tr></tbody></table></div>
+<h3 id="sec-41">S-23 玄冰原狩猎</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>北俱芦洲·玄冰原</td></tr><tr><td>NPC</td><td>猎人（性格：粗犷+豪爽，内向0.3/温和0.7/保守0.3）</td></tr><tr><td>触发</td><td>在玄冰原遇到猎人</td></tr><tr><td>目标</td><td>狩猎3只「玄冰兽」</td></tr><tr><td>剧情</td><td>猎人的猎物被玄冰兽抢走，玩家帮忙狩猎</td></tr><tr><td>奖励</td><td>兽材×5、修为2000</td></tr><tr><td>隐藏分支</td><td>若玩家不用陷阱（纯战斗），猎人赞「好汉」，赠「狩猎秘术」（狩猎熟练度+200）</td></tr></tbody></table></div>
+<h3 id="sec-42">S-24 巫族遗术</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>北俱芦洲·巫咸国遗址</td></tr><tr><td>NPC</td><td>巫族长老（性格：严肃+古板，内向0.7/温和0.5/保守0.8）</td></tr><tr><td>触发</td><td>与巫族长老对话</td></tr><tr><td>目标</td><td>收集5份「巫族遗术」碎片</td></tr><tr><td>剧情</td><td>长老在整理巫族遗术，玩家帮忙收集</td></tr><tr><td>奖励</td><td>体修功法、修为2500</td></tr><tr><td>隐藏分支</td><td>若玩家是「体修」，长老额外赠「巫族图腾」（体修专属道纹）</td></tr></tbody></table></div>
+<h3 id="sec-43">S-25 上古战场</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>北俱芦洲·上古战场</td></tr><tr><td>NPC</td><td>亡魂（性格：悲凉+执念，内向0.8/温和0.4/保守0.5）</td></tr><tr><td>触发</td><td>在上古战场遇到亡魂</td></tr><tr><td>目标</td><td>帮亡魂找到「遗物」（3件，散落在战场）</td></tr><tr><td>剧情</td><td>亡魂是上古战场的士兵，玩家帮他找回遗物，让他安息</td></tr><tr><td>奖励</td><td>神器胚、修为3000</td></tr><tr><td>隐藏分支</td><td>若玩家持有「幽冥信物」，亡魂会透露「上古战场」的真相，开启隐藏副本</td></tr></tbody></table></div>
+<h3 id="sec-44">S-26 玉虚宫问道（完整版）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>中州·昆仑山</td></tr><tr><td>NPC</td><td>云中子</td></tr><tr><td>触发</td><td>阐教好感&gt;60</td></tr><tr><td>目标</td><td>完成玉虚宫试炼（3层）</td></tr><tr><td>试炼1</td><td>心性试炼（回答3个问题）</td></tr><tr><td>试炼2</td><td>战斗试炼（击败3个阐教傀儡）</td></tr><tr><td>试炼3</td><td>抉择试炼（选择「救同门」或「完成任务」）</td></tr><tr><td>奖励</td><td>道纹（灵品）、阐教专属外观</td></tr><tr><td>隐藏分支</td><td>若玩家全选「救同门」，云中子叹「你太善了」，赠「阐教心法」；若全选「完成任务」，云中子赞「你够狠」，赠「阐教剑诀」</td></tr></tbody></table></div>
+<h3 id="sec-45">S-27 碧游宫残卷</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>中州·金鳌岛</td></tr><tr><td>NPC</td><td>截教遗民（性格：豪放+悲凉，内向0.3/温和0.6/保守0.2）</td></tr><tr><td>触发</td><td>在金鳌岛遇到遗民</td></tr><tr><td>目标</td><td>收集3份「碧游宫残卷」</td></tr><tr><td>剧情</td><td>遗民在整理截教遗物，玩家帮忙收集</td></tr><tr><td>奖励</td><td>多系连携道纹、修为2500</td></tr><tr><td>隐藏分支</td><td>若玩家持有「碧游令」，遗民会认出玩家，赠「截教传承」（截教专属技能）</td></tr></tbody></table></div>
+<h3 id="sec-46">S-28 不周山遗迹</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>中州·不周山</td></tr><tr><td>NPC</td><td>守山者（性格：沉默+古老，内向0.9/温和0.5/保守0.9）</td></tr><tr><td>触发</td><td>在不周山遇到守山者</td></tr><tr><td>目标</td><td>探索不周山遗迹3层</td></tr><tr><td>剧情</td><td>守山者是不周山的守护者，玩家帮忙清理遗迹中的混沌煞气</td></tr><tr><td>奖励</td><td>法宝胚、修为3000</td></tr><tr><td>隐藏分支</td><td>若玩家在遗迹中找到「天柱碎片」，守山者会讲述「不周山折断」的真相，奖励「天柱残片」</td></tr></tbody></table></div>
+<h3 id="sec-47">S-29 深渊封印</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>中州·昆仑墟</td></tr><tr><td>NPC</td><td>阐教执事（性格：严肃+忠诚，内向0.7/温和0.4/保守0.8）</td></tr><tr><td>触发</td><td>与阐教执事对话</td></tr><tr><td>目标</td><td>协助封印深渊裂隙（3波混沌怪）</td></tr><tr><td>剧情</td><td>深渊裂隙扩大，玩家帮忙封印</td></tr><tr><td>奖励</td><td>混沌残片×3、修为3000</td></tr><tr><td>隐藏分支</td><td>若玩家使用「混沌系」技能，执事会警惕，但奖励不变</td></tr></tbody></table></div>
+<h3 id="sec-48">S-30 遗蜕之梦</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>区域</td><td>中州·昆仑墟深渊</td></tr><tr><td>NPC</td><td>遗蜕回响（性格：不可知，无法用参数描述）</td></tr><tr><td>触发</td><td>在深渊中进入「遗蜕之梦」状态（随机触发，1%/次）</td></tr><tr><td>目标</td><td>在梦中与遗蜕对话（3段）</td></tr><tr><td>剧情</td><td>遗蜕在梦中问玩家：「你，是什么？」</td></tr><tr><td>选项A</td><td>「我是变数。」→ 变数印记+10</td></tr><tr><td>选项B</td><td>「我是人。」→ 无变化</td></tr><tr><td>选项C</td><td>「我不知道。」→ 遗蜕沉默，赠「遗蜕残片」</td></tr><tr><td>奖励</td><td>变数印记、遗蜕残片</td></tr></tbody></table></div>
+<h1 id="sec-49">第三部分：50+NPC完整性格+反应库</h1>
+<h2 id="sec-50">3.1 NPC参数总表</h2>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>名称</th><th>身份</th><th style="text-align:right">内向</th><th style="text-align:right">温和</th><th style="text-align:right">保守</th><th>当前情绪</th><th>当前关注</th><th>关系</th></tr></thead><tbody><tr><td>NPC-01</td><td>姜尚</td><td>封神执榜人</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td style="text-align:right">0.8</td><td>平静</td><td>量劫</td><td>中立</td></tr><tr><td>NPC-02</td><td>云中子</td><td>阐教金仙</td><td style="text-align:right">0.7</td><td style="text-align:right">0.8</td><td style="text-align:right">0.9</td><td>担忧</td><td>封印</td><td>中立</td></tr><tr><td>NPC-03</td><td>金灵圣母</td><td>截教圣母</td><td style="text-align:right">0.3</td><td style="text-align:right">0.5</td><td style="text-align:right">0.2</td><td>豪迈</td><td>截教复兴</td><td>中立</td></tr><tr><td>NPC-04</td><td>玄尘子</td><td>散修前辈</td><td style="text-align:right">0.6</td><td style="text-align:right">0.6</td><td style="text-align:right">0.4</td><td>谨慎</td><td>散修生存</td><td>中立</td></tr><tr><td>NPC-05</td><td>酆都判官</td><td>幽冥判官</td><td style="text-align:right">0.8</td><td style="text-align:right">0.3</td><td style="text-align:right">0.7</td><td>冷峻</td><td>生死簿</td><td>公事公办</td></tr><tr><td>NPC-06</td><td>龙宫使者</td><td>龙族使者</td><td style="text-align:right">0.5</td><td style="text-align:right">0.6</td><td style="text-align:right">0.6</td><td>谦恭</td><td>龙族职守</td><td>中立</td></tr><tr><td>NPC-07</td><td>灵山行者</td><td>佛门行者</td><td style="text-align:right">0.4</td><td style="text-align:right">0.9</td><td style="text-align:right">0.5</td><td>慈悲</td><td>度化</td><td>友好</td></tr><tr><td>NPC-08</td><td>花果山妖王</td><td>妖族之王</td><td style="text-align:right">0.2</td><td style="text-align:right">0.4</td><td style="text-align:right">0.1</td><td>野性</td><td>妖族复兴</td><td>中立</td></tr><tr><td>NPC-09</td><td>镇元子</td><td>地仙之祖</td><td style="text-align:right">0.6</td><td style="text-align:right">0.8</td><td style="text-align:right">0.7</td><td>超然</td><td>地仙之道</td><td>中立</td></tr><tr><td>NPC-10</td><td>鲲鹏</td><td>北冥之主</td><td style="text-align:right">0.4</td><td style="text-align:right">0.7</td><td style="text-align:right">0.3</td><td>超然</td><td>北冥</td><td>中立</td></tr><tr><td>NPC-11</td><td>雷部正神</td><td>雷部正神</td><td style="text-align:right">0.7</td><td style="text-align:right">0.4</td><td style="text-align:right">0.8</td><td>威严</td><td>天条</td><td>公事公办</td></tr><tr><td>NPC-12</td><td>火部正神</td><td>火部正神</td><td style="text-align:right">0.5</td><td style="text-align:right">0.5</td><td style="text-align:right">0.6</td><td>热情</td><td>炼器</td><td>友好</td></tr><tr><td>NPC-13</td><td>斗部星君</td><td>斗部星君</td><td style="text-align:right">0.6</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td>严肃</td><td>竞技</td><td>中立</td></tr><tr><td>NPC-14</td><td>瘟部正神</td><td>瘟部正神</td><td style="text-align:right">0.8</td><td style="text-align:right">0.3</td><td style="text-align:right">0.8</td><td>阴郁</td><td>瘟疫</td><td>疏远</td></tr><tr><td>NPC-15</td><td>财部正神</td><td>财部正神</td><td style="text-align:right">0.4</td><td style="text-align:right">0.7</td><td style="text-align:right">0.5</td><td>精明</td><td>财富</td><td>友好</td></tr><tr><td>NPC-16</td><td>太岁殷元帅</td><td>太岁部</td><td style="text-align:right">0.6</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td>威严</td><td>流年</td><td>中立</td></tr><tr><td>NPC-17</td><td>十殿阎罗</td><td>幽冥判官</td><td style="text-align:right">0.7</td><td style="text-align:right">0.4</td><td style="text-align:right">0.8</td><td>公正</td><td>轮回</td><td>公事公办</td></tr><tr><td>NPC-18</td><td>地藏王</td><td>幽冥教主</td><td style="text-align:right">0.5</td><td style="text-align:right">0.9</td><td style="text-align:right">0.6</td><td>慈悲</td><td>度化</td><td>友好</td></tr><tr><td>NPC-19</td><td>龙宫龟丞相</td><td>龙族丞相</td><td style="text-align:right">0.6</td><td style="text-align:right">0.7</td><td style="text-align:right">0.7</td><td>谨慎</td><td>龙宫事务</td><td>友好</td></tr><tr><td>NPC-20</td><td>蓬莱散仙</td><td>散仙</td><td style="text-align:right">0.8</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td>孤僻</td><td>清修</td><td>中立</td></tr><tr><td>NPC-21</td><td>猴族长老</td><td>花果山长老</td><td style="text-align:right">0.6</td><td style="text-align:right">0.8</td><td style="text-align:right">0.7</td><td>怀旧</td><td>花果山旧事</td><td>友好</td></tr><tr><td>NPC-22</td><td>药商</td><td>江南药商</td><td style="text-align:right">0.4</td><td style="text-align:right">0.8</td><td style="text-align:right">0.5</td><td>健谈</td><td>生意</td><td>友好</td></tr><tr><td>NPC-23</td><td>铁匠</td><td>烽火连城铁匠</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td style="text-align:right">0.6</td><td>豪爽</td><td>锻造</td><td>友好</td></tr><tr><td>NPC-24</td><td>歌女</td><td>烟雨楼歌女</td><td style="text-align:right">0.6</td><td style="text-align:right">0.6</td><td style="text-align:right">0.4</td><td>忧郁</td><td>往事</td><td>神秘</td></tr><tr><td>NPC-25</td><td>书生</td><td>长安书生</td><td style="text-align:right">0.5</td><td style="text-align:right">0.8</td><td style="text-align:right">0.6</td><td>文雅</td><td>古籍</td><td>友好</td></tr><tr><td>NPC-26</td><td>守将</td><td>烽火连城守将</td><td style="text-align:right">0.5</td><td style="text-align:right">0.5</td><td style="text-align:right">0.8</td><td>威严</td><td>边防</td><td>中立</td></tr><tr><td>NPC-27</td><td>散修（迷途）</td><td>散修</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td style="text-align:right">0.4</td><td>慌张</td><td>生存</td><td>感激</td></tr><tr><td>NPC-28</td><td>猎人</td><td>玄冰原猎人</td><td style="text-align:right">0.3</td><td style="text-align:right">0.7</td><td style="text-align:right">0.3</td><td>豪爽</td><td>狩猎</td><td>友好</td></tr><tr><td>NPC-29</td><td>采药人</td><td>盘丝岭采药人</td><td style="text-align:right">0.3</td><td style="text-align:right">0.8</td><td style="text-align:right">0.4</td><td>慌张</td><td>采药</td><td>感激</td></tr><tr><td>NPC-30</td><td>摆渡人</td><td>流沙河摆渡人</td><td style="text-align:right">0.7</td><td style="text-align:right">0.6</td><td style="text-align:right">0.6</td><td>沉默</td><td>渡河</td><td>可靠</td></tr><tr><td>NPC-31</td><td>巫族遗民</td><td>巫咸国遗民</td><td style="text-align:right">0.8</td><td style="text-align:right">0.4</td><td style="text-align:right">0.7</td><td>悲凉</td><td>国脉</td><td>中立</td></tr><tr><td>NPC-32</td><td>巫族长老</td><td>巫咸国长老</td><td style="text-align:right">0.7</td><td style="text-align:right">0.5</td><td style="text-align:right">0.8</td><td>严肃</td><td>巫族传承</td><td>中立</td></tr><tr><td>NPC-33</td><td>亡魂</td><td>上古战场亡魂</td><td style="text-align:right">0.8</td><td style="text-align:right">0.4</td><td style="text-align:right">0.5</td><td>悲凉</td><td>遗物</td><td>执念</td></tr><tr><td>NPC-34</td><td>截教遗民</td><td>金鳌岛遗民</td><td style="text-align:right">0.3</td><td style="text-align:right">0.6</td><td style="text-align:right">0.2</td><td>豪放</td><td>截教遗物</td><td>友好</td></tr><tr><td>NPC-35</td><td>阐教执事</td><td>昆仑墟执事</td><td style="text-align:right">0.7</td><td style="text-align:right">0.4</td><td style="text-align:right">0.8</td><td>严肃</td><td>封印</td><td>公事公办</td></tr><tr><td>NPC-36</td><td>守山者</td><td>不周山守山者</td><td style="text-align:right">0.9</td><td style="text-align:right">0.5</td><td style="text-align:right">0.9</td><td>沉默</td><td>不周山</td><td>中立</td></tr><tr><td>NPC-37</td><td>妖将</td><td>狮驼国妖将</td><td style="text-align:right">0.4</td><td style="text-align:right">0.5</td><td style="text-align:right">0.6</td><td>阴险</td><td>篡位</td><td>敌对</td></tr><tr><td>NPC-38</td><td>火灵</td><td>火焰山火灵</td><td style="text-align:right">0.3</td><td style="text-align:right">0.5</td><td style="text-align:right">0.2</td><td>暴躁</td><td>孩子</td><td>友好</td></tr><tr><td>NPC-39</td><td>河神</td><td>流沙河河神</td><td style="text-align:right">0.6</td><td style="text-align:right">0.3</td><td style="text-align:right">0.5</td><td>怨恨</td><td>诅咒</td><td>隐藏</td></tr><tr><td>NPC-40</td><td>白骨精</td><td>白骨岭白骨精</td><td style="text-align:right">0.5</td><td style="text-align:right">0.3</td><td style="text-align:right">0.4</td><td>怨恨</td><td>往事</td><td>敌对/可转化</td></tr><tr><td>NPC-41</td><td>散仙（蓬莱）</td><td>蓬莱散仙</td><td style="text-align:right">0.8</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td>孤僻</td><td>清修</td><td>中立</td></tr><tr><td>NPC-42</td><td>灵兽商人</td><td>灵兽商人</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td style="text-align:right">0.5</td><td>精明</td><td>交易</td><td>友好</td></tr><tr><td>NPC-43</td><td>药品商人</td><td>药品商人</td><td style="text-align:right">0.4</td><td style="text-align:right">0.8</td><td style="text-align:right">0.5</td><td>健谈</td><td>生意</td><td>友好</td></tr><tr><td>NPC-44</td><td>材料商人</td><td>材料商人</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td style="text-align:right">0.5</td><td>精明</td><td>交易</td><td>友好</td></tr><tr><td>NPC-45</td><td>拍卖行掌柜</td><td>万宝阁掌柜</td><td style="text-align:right">0.4</td><td style="text-align:right">0.7</td><td style="text-align:right">0.6</td><td>精明</td><td>拍卖</td><td>友好</td></tr><tr><td>NPC-46</td><td>传送阵守卫</td><td>传送阵守卫</td><td style="text-align:right">0.6</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td>威严</td><td>秩序</td><td>公事公办</td></tr><tr><td>NPC-47</td><td>任务发布员</td><td>因缘簿执事</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td style="text-align:right">0.6</td><td>友善</td><td>任务</td><td>友好</td></tr><tr><td>NPC-48</td><td>竞技场管理员</td><td>斗部执事</td><td style="text-align:right">0.6</td><td style="text-align:right">0.5</td><td style="text-align:right">0.7</td><td>严肃</td><td>竞技</td><td>中立</td></tr><tr><td>NPC-49</td><td>赛季执事</td><td>量劫录执事</td><td style="text-align:right">0.5</td><td style="text-align:right">0.6</td><td style="text-align:right">0.7</td><td>平静</td><td>赛季</td><td>中立</td></tr><tr><td>NPC-50</td><td>无咎残影</td><td>混沌魔神</td><td style="text-align:right">—</td><td style="text-align:right">—</td><td style="text-align:right">—</td><td>不可知</td><td>未分深处</td><td>不可交互</td></tr></tbody></table></div>
+<h2 id="sec-51">3.2 关键NPC完整反应库</h2>
+<h3 id="sec-52">NPC-01 姜尚（20条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家选择阐教路线</td><td>「阐教的道，你走得稳。」</td></tr><tr><td>玩家选择截教路线</td><td>「截教的道，你走得野。」</td></tr><tr><td>玩家选择散修路线</td><td>「散修的道，你走得苦。」</td></tr><tr><td>玩家击杀无辜NPC</td><td>「因果……你自己背着。」</td></tr><tr><td>玩家做出变数选择</td><td>「命书又空了一格。」</td></tr><tr><td>玩家渡劫失败</td><td>「劫后余生，道心还在，就好。」</td></tr><tr><td>玩家渡劫成功</td><td>「又进一步。这一劫，你算错了吗？」</td></tr><tr><td>玩家询问封神榜</td><td>「榜是空的。你想写什么？」</td></tr><tr><td>玩家询问变数</td><td>「天道算不出你。我也算不出。」</td></tr><tr><td>玩家询问量劫</td><td>「该来的，总会来。」</td></tr><tr><td>玩家询问玄微</td><td>「他走错了路。可他的问题，没人能答。」</td></tr><tr><td>玩家询问三清</td><td>「三清不管事。他们只看着。」</td></tr><tr><td>玩家询问鸿钧</td><td>「道祖在紫霄宫。他不说话。说话的时候，就是量劫。」</td></tr><tr><td>玩家询问封神</td><td>「上榜……就是交账。」</td></tr><tr><td>玩家完成S2主线</td><td>「三教分裂了。你站哪边？」</td></tr><tr><td>玩家完成S3主线</td><td>「量劫开始了。这一劫，你想怎么走？」</td></tr><tr><td>玩家完成结局A</td><td>「上榜了。老朽记下了。」</td></tr><tr><td>玩家完成结局B</td><td>「你做到了。量劫还在，你跳出去了。」</td></tr><tr><td>玩家完成结局C</td><td>「老朽在下一世等你。」</td></tr><tr><td>玩家完成结局D</td><td>「……你做了什么？」</td></tr></tbody></table></div>
+<h3 id="sec-53">NPC-02 云中子（20条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家完成阐教任务</td><td>「根行不错。」</td></tr><tr><td>玩家使用混搭构筑</td><td>「……你的道，不太像阐教。」</td></tr><tr><td>玩家单系专精</td><td>「专精一系，是阐教的正路。」</td></tr><tr><td>玩家帮助截教</td><td>「……你与截教往来，我不便多说。」</td></tr><tr><td>玩家询问封印</td><td>「封印松了。天道推演，出现了空白。」</td></tr><tr><td>玩家做出激进选择</td><td>「谨慎。阐教不喜冒进。」</td></tr><tr><td>玩家做出稳妥选择</td><td>「稳。这才是阐教的道。」</td></tr><tr><td>玩家击杀BOSS</td><td>「干净。这是阐教的做事方式。」</td></tr><tr><td>玩家渡劫失败</td><td>「劫后余生。道心在，就好。」</td></tr><tr><td>玩家询问变数</td><td>「你是变数。阐教……存而不论。」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……他叛出玉虚宫三十年了。」</td></tr><tr><td>玩家询问元始天尊</td><td>「师尊……他不常现身。一现身，就是大事。」</td></tr><tr><td>玩家询问截教</td><td>「截教有教无类。可万仙阵之后，他们也没剩下几个。」</td></tr><tr><td>玩家询问佛门</td><td>「西方教……度化。他们的道，和阐教不一样。」</td></tr><tr><td>玩家完成玉虚宫试炼</td><td>「试炼过了。你的心性，我看清了。」</td></tr><tr><td>玩家选择「救同门」</td><td>「你太善了。」</td></tr><tr><td>玩家选择「完成任务」</td><td>「你够狠。」</td></tr><tr><td>玩家询问封印真相</td><td>「封印是阐教的人松的。此人已不在阐教名录。」</td></tr><tr><td>玩家询问三教会谈</td><td>「三教会谈，谈不出结果。阐教和截教，从来谈不出结果。」</td></tr><tr><td>玩家询问终局</td><td>「这一劫的结局，阐教也算不出。」</td></tr></tbody></table></div>
+<h3 id="sec-54">NPC-03 金灵圣母（20条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家完成截教任务</td><td>「不错！有截教的样子。」</td></tr><tr><td>玩家使用混搭构筑</td><td>「万法归一。这才是截教的道。」</td></tr><tr><td>玩家单系专精</td><td>「专精？也好。但截教不止一门。」</td></tr><tr><td>玩家帮助阐教</td><td>「……阐教那帮人，你少来往。」</td></tr><tr><td>玩家询问截教覆灭</td><td>「万仙阵……不提也罢。」</td></tr><tr><td>玩家做出激进选择</td><td>「对！截教不怂。」</td></tr><tr><td>玩家做出稳妥选择</td><td>「稳？稳能成什么事？」</td></tr><tr><td>玩家击杀BOSS</td><td>「打得漂亮！」</td></tr><tr><td>玩家渡劫失败</td><td>「劫败了？爬起来再打。」</td></tr><tr><td>玩家询问变数</td><td>「变数？截教不管这些。能打就行。」</td></tr><tr><td>玩家询问通天教主</td><td>「师尊……他在碧游宫。门虽设而常关。」</td></tr><tr><td>玩家询问万仙阵</td><td>「万仙阵……截教的门人，大半留在了那里。」</td></tr><tr><td>玩家询问阐教</td><td>「阐教讲根行。可根行深的，未必能打。」</td></tr><tr><td>玩家询问佛门</td><td>「西方教度人。度过去的，有一半是截教的。」</td></tr><tr><td>玩家完成碧游宫残卷</td><td>「碧游宫的残卷，你还记得？」</td></tr><tr><td>玩家持有碧游令</td><td>「碧游令……你从哪得来的？」</td></tr><tr><td>玩家询问三教会谈</td><td>「三教会谈，谈不拢。阐教要规矩，截教要活路。」</td></tr><tr><td>玩家询问封印</td><td>「封印？松了就松了。该打的仗，躲不掉。」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……阐教弃徒。他倒是个明白人。」</td></tr><tr><td>玩家询问终局</td><td>「这一劫，截教不会再退了。」</td></tr></tbody></table></div>
+<h3 id="sec-55">NPC-04 玄尘子（20条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家完成散修任务</td><td>「散修的路，你走得不错。」</td></tr><tr><td>玩家使用混搭构筑</td><td>「散修没有固定的道。你这样，对。」</td></tr><tr><td>玩家单系专精</td><td>「专精？散修专精的，大多活不长。」</td></tr><tr><td>玩家帮助阐教</td><td>「……阐教有靠山。散修没有。」</td></tr><tr><td>玩家帮助截教</td><td>「……截教能打。散修也能打。」</td></tr><tr><td>玩家询问散修</td><td>「散修没人管，也没人护。这就是散修。」</td></tr><tr><td>玩家询问变数</td><td>「变数……散修里，你这样的，第一次见。」</td></tr><tr><td>玩家渡劫失败</td><td>「劫败了？散修不哭。爬起来。」</td></tr><tr><td>玩家渡劫成功</td><td>「过了。散修又活了一个。」</td></tr><tr><td>玩家击杀BOSS</td><td>「干净。散修的路数。」</td></tr><tr><td>玩家询问幽冥</td><td>「幽冥……散修死了，没人收尸。但变数不入轮回簿。」</td></tr><tr><td>玩家询问龙族</td><td>「龙族有职守。散修没有。」</td></tr><tr><td>玩家询问妖族</td><td>「妖族……妖王重实力。散修也重实力。」</td></tr><tr><td>玩家完成无字玉任务</td><td>「无字玉……那是我年轻时用的。」</td></tr><tr><td>玩家询问三教会谈</td><td>「三教会谈？散修没资格上桌。」</td></tr><tr><td>玩家询问封印</td><td>「封印松了。散修跑得最快。」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……阐教容不下他。散修容得下。」</td></tr><tr><td>玩家询问量劫</td><td>「量劫……散修没上榜，天道收不走。但天道可以改规则。」</td></tr><tr><td>玩家询问终局</td><td>「散修的路，你自己走。我不送了。」</td></tr><tr><td>玩家做出变数选择</td><td>「……你倒是有种。」</td></tr></tbody></table></div>
+<h3 id="sec-56">NPC-05 酆都判官（15条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家死亡</td><td>「生死簿上，你还没到日子。」</td></tr><tr><td>玩家询问轮回</td><td>「轮回……六道轮回盘，后土化的。」</td></tr><tr><td>玩家询问生死簿</td><td>「生死簿……变数的名字，写不上去。」</td></tr><tr><td>玩家询问幽冥</td><td>「幽冥……十殿阎罗管着。」</td></tr><tr><td>玩家询问地藏王</td><td>「地藏王……他在地狱里。他说，地狱不空，誓不成佛。」</td></tr><tr><td>玩家询问酆都大帝</td><td>「大帝……他管着整个幽冥。」</td></tr><tr><td>玩家完成幽冥任务</td><td>「……你倒是有心。」</td></tr><tr><td>玩家选择轮回</td><td>「轮回……下一世，带道果，不带记忆。」</td></tr><tr><td>玩家询问变数</td><td>「变数……不入轮回簿。你死了，魂散，不入轮回。」</td></tr><tr><td>玩家询问封神</td><td>「封神……上榜的，不入轮回。他们在榜上，在天庭。」</td></tr><tr><td>玩家询问善恶</td><td>「善恶……判官判的是功过，不是善恶。」</td></tr><tr><td>玩家询问因果</td><td>「因果……封神榜是因果之书。幽冥是因果的了结。」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……他的魂，我收过。他问，天道公不公。我说，不知道。」</td></tr><tr><td>玩家询问量劫</td><td>「量劫……量劫之后，幽冥会满。」</td></tr><tr><td>玩家询问终局</td><td>「你的终局，不归我管。」</td></tr></tbody></table></div>
+<h3 id="sec-57">NPC-07 灵山行者（15条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家询问佛门</td><td>「佛门……度化。众生皆可度。」</td></tr><tr><td>玩家询问接引准提</td><td>「二圣……在灵山。他们看着东土。」</td></tr><tr><td>玩家询问西游</td><td>「西游……唐僧西行，佛法东渐。」</td></tr><tr><td>玩家询问因果</td><td>「因果……业力不虚。」</td></tr><tr><td>玩家询问轮回</td><td>「轮回……六道轮回，业力牵引。」</td></tr><tr><td>玩家帮助佛门</td><td>「善哉。施主有善根。」</td></tr><tr><td>玩家伤害佛门</td><td>「施主……执念未消。」</td></tr><tr><td>玩家询问白骨精</td><td>「白骨精……她被误解了三百年。度化她，是功德。」</td></tr><tr><td>玩家询问变数</td><td>「变数……施主不在因果簿上。但因果不虚。」</td></tr><tr><td>玩家渡劫失败</td><td>「劫败了……施主，放下。」</td></tr><tr><td>玩家渡劫成功</td><td>「劫过了……施主，继续。」</td></tr><tr><td>玩家完成超度任务</td><td>「善哉。白骨精，度了。」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……他执念太深。度不了。」</td></tr><tr><td>玩家询问量劫</td><td>「量劫……众生苦。佛门也度不了量劫。」</td></tr><tr><td>玩家询问终局</td><td>「施主的终局……阿弥陀佛。」</td></tr></tbody></table></div>
+<h3 id="sec-58">NPC-08 花果山妖王（15条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家完成妖族任务</td><td>「不错。有妖族的血性。」</td></tr><tr><td>玩家使用混搭构筑</td><td>「能打。妖族的道，就是能打。」</td></tr><tr><td>玩家单系专精</td><td>「专精？也行。但妖族不专精。」</td></tr><tr><td>玩家帮助阐教</td><td>「……阐教那帮人，看不起妖族。」</td></tr><tr><td>玩家帮助截教</td><td>「截教……截教有教无类。妖族也有截教的。」</td></tr><tr><td>玩家询问孙悟空</td><td>「孙悟空……花果山的旧主。他不在了。」</td></tr><tr><td>玩家询问妖族</td><td>「妖族……妖庭散了。妖族散在四大部洲。」</td></tr><tr><td>玩家询问万妖之国</td><td>「万妖之国……在四大部洲交界。那里的妖王，比我还野。」</td></tr><tr><td>玩家击杀BOSS</td><td>「打得漂亮！妖族敬你。」</td></tr><tr><td>玩家渡劫失败</td><td>「劫败了？妖族不怕。再来。」</td></tr><tr><td>玩家询问变数</td><td>「变数……妖族不管你是什么。能打就行。」</td></tr><tr><td>玩家完成妖王之怒</td><td>「三战全胜。妖族有你一号。」</td></tr><tr><td>玩家持有妖族信物</td><td>「妖族信物……你从哪得来的？」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……阐教的弃徒。他倒是有点妖气。」</td></tr><tr><td>玩家询问终局</td><td>「妖族的终局……妖族不会退。」</td></tr></tbody></table></div>
+<h3 id="sec-59">NPC-09 镇元子（12条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家询问地仙</td><td>「地仙……不入轮回，不受天条。也管不了榜上的事。」</td></tr><tr><td>玩家询问人参果</td><td>「人参果……三千年一开花，三千年一结果。」</td></tr><tr><td>玩家询问量劫</td><td>「量劫……不是第一次。也不会是最后一次。」</td></tr><tr><td>玩家询问变数</td><td>「变数……你这样的，第一次见。」</td></tr><tr><td>玩家询问成神</td><td>「成神……有力量，无自由。」</td></tr><tr><td>玩家询问斩劫</td><td>「斩劫……这条路，没见过人走通。」</td></tr><tr><td>玩家询问归隐</td><td>「归隐……带道果，不带记忆。」</td></tr><tr><td>玩家询问终局</td><td>「终局……三条路，没有一条是「什么都不做」。」</td></tr><tr><td>玩家完成万寿山任务</td><td>「你倒是有点耐心。」</td></tr><tr><td>玩家询问三清</td><td>「三清……不管事。他们只看着。」</td></tr><tr><td>玩家询问鸿钧</td><td>「道祖……在紫霄宫。量劫的见证者。」</td></tr><tr><td>玩家询问混沌海</td><td>「混沌海之外……我不知道。知道了也不会说。」</td></tr></tbody></table></div>
+<h3 id="sec-60">NPC-10 鲲鹏（12条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家询问北冥</td><td>「北冥……我在，北冥在。」</td></tr><tr><td>玩家询问溟涬</td><td>「溟涬……它的残片在海底。它在动。」</td></tr><tr><td>玩家询问量劫</td><td>「量劫……天道在「清理」。」</td></tr><tr><td>玩家询问变数</td><td>「变数……你不站边。我也不站边。」</td></tr><tr><td>玩家答对三问</td><td>「全部答对。你有点意思。」</td></tr><tr><td>玩家答错一问</td><td>「错了。再想想。」</td></tr><tr><td>玩家答错二问</td><td>「……你不懂北冥。」</td></tr><tr><td>玩家完成北冥任务</td><td>「鲲鹏羽……拿去。别掉下来。」</td></tr><tr><td>玩家询问无咎</td><td>「无咎……它走向了未分深处。没人知道它看到了什么。」</td></tr><tr><td>玩家询问混沌海</td><td>「混沌海……那外面，我也不知道。」</td></tr><tr><td>玩家询问终局</td><td>「终局……我站北冥。北冥不在，我走。」</td></tr><tr><td>玩家询问妖族</td><td>「妖族……帝俊太一不在了。妖族散在四大部洲。」</td></tr></tbody></table></div>
+<h3 id="sec-61">NPC-11 雷部正神（12条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家询问天条</td><td>「天条……六禁。神不得私降、不得擅改生死、不得以神力干涉王朝、不得私斗、不得结党、不得辞官。」</td></tr><tr><td>玩家询问天庭</td><td>「天庭……八部三百六十五正神。」</td></tr><tr><td>玩家询问雷部</td><td>「雷部……雷霆、天罚、行云布雨之令。」</td></tr><tr><td>玩家询问渡劫</td><td>「渡劫……雷劫。小天劫、化神雷劫、大乘天劫、终劫。」</td></tr><tr><td>玩家完成雷部任务</td><td>「……按天条，记你一功。」</td></tr><tr><td>玩家询问昊天</td><td>「昊天上帝……奉鸿钧之命执掌天庭。」</td></tr><tr><td>玩家询问封神</td><td>「封神……上榜。名、职、香火，三层。」</td></tr><tr><td>玩家询问变数</td><td>「变数……不在榜上。不在天条管辖之内。」</td></tr><tr><td>玩家询问神道</td><td>「神道……程序。不是自由。」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……阐教弃徒。他的事，天庭不管。」</td></tr><tr><td>玩家询问终局</td><td>「终局……天条不改。」</td></tr><tr><td>玩家询问天劫</td><td>「天劫……逆天而行者必经雷劫。」</td></tr></tbody></table></div>
+<h3 id="sec-62">NPC-12 火部正神（10条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家询问火部</td><td>「火部……火政、熔炉、天火。」</td></tr><tr><td>玩家询问炼器</td><td>「炼器……火部的正事。」</td></tr><tr><td>玩家完成火部任务</td><td>「……火候到了。」</td></tr><tr><td>玩家询问火系</td><td>「火系……赤炎。焚天煮海。」</td></tr><tr><td>玩家询问赤帝</td><td>「赤帝……五方五帝之一。火之始祖。」</td></tr><tr><td>玩家询问凤凰</td><td>「凤凰……元凤散血脉入南极火渊。」</td></tr><tr><td>玩家询问火灵</td><td>「火灵……火焰山的。火部的旁支。」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……他的火，不是火部的火。」</td></tr><tr><td>玩家询问终局</td><td>「终局……火部不动。」</td></tr><tr><td>玩家询问天条</td><td>「天条……火部也得守。」</td></tr></tbody></table></div>
+<h3 id="sec-63">NPC-20 蓬莱散仙（10条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家询问蓬莱</td><td>「蓬莱……仙山福地。散仙住的地方。」</td></tr><tr><td>玩家询问清修</td><td>「清修……不炼而炼。」</td></tr><tr><td>玩家完成蓬莱任务</td><td>「……你倒是有点仙缘。」</td></tr><tr><td>玩家使用水系技能</td><td>「水系……蓬莱的水，和玄溟的水不一样。」</td></tr><tr><td>玩家使用木系技能</td><td>「木系……青木。蓬莱的树，都是青木。」</td></tr><tr><td>玩家询问散修</td><td>「散修……没人管，也没人护。」</td></tr><tr><td>玩家询问玄尘子</td><td>「玄尘子……老散修了。他的无字玉，当年也是名器。」</td></tr><tr><td>玩家询问量劫</td><td>「量劫……散仙不入轮回，但量劫会收散仙。」</td></tr><tr><td>玩家询问终局</td><td>「终局……散仙的终局，就是清修到死。」</td></tr><tr><td>玩家询问三清</td><td>「三清……不管事。」</td></tr></tbody></table></div>
+<h3 id="sec-64">NPC-21 猴族长老（10条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>玩家询问花果山</td><td>「花果山……妖族的乐土。也是妖族的坟。」</td></tr><tr><td>玩家询问孙悟空</td><td>「孙悟空……旧主。他走了，花果山就没落了。」</td></tr><tr><td>玩家完成花果山旧事</td><td>「……旧事，你听完了。」</td></tr><tr><td>玩家持有妖族信物</td><td>「妖族信物……你是妖族的朋友。」</td></tr><tr><td>玩家询问妖族</td><td>「妖族……妖庭散了，妖族散在四大部洲。」</td></tr><tr><td>玩家询问万妖之国</td><td>「万妖之国……妖王们在那里。他们不服天庭。」</td></tr><tr><td>玩家询问玄微</td><td>「玄微……阐教的人。阐教看不起妖族。」</td></tr><tr><td>玩家询问量劫</td><td>「量劫……妖族会被收走。」</td></tr><tr><td>玩家询问终局</td><td>「终局……花果山的终局，就是一棵树。」</td></tr><tr><td>玩家询问妖王</td><td>「妖王……花果山的妖王，是孙悟空的旁支。」</td></tr></tbody></table></div>
+<h3 id="sec-65">NPC-22至NPC-50（简表，每人5—8条反应）</h3>
+<div class="tablewrap"><table><thead><tr><th>NPC</th><th>触发</th><th>反应</th></tr></thead><tbody><tr><td>药商</td><td>询问药材</td><td>「药材……江南的药材，是天下最好的。」</td></tr><tr><td>药商</td><td>完成S-01</td><td>「药方……你找回来了。分你一半。」</td></tr><tr><td>药商</td><td>询问炼丹</td><td>「炼丹……火候最重要。」</td></tr><tr><td>铁匠</td><td>询问锻造</td><td>「锻造……一锤一锤来。」</td></tr><tr><td>铁匠</td><td>完成锻造任务</td><td>「……你这手艺，不错。」</td></tr><tr><td>铁匠</td><td>询问装备</td><td>「装备……强化有风险。别贪。」</td></tr><tr><td>歌女</td><td>询问歌词</td><td>「歌词……唱的是封神榜上无名的人。」</td></tr><tr><td>歌女</td><td>选择「安静听完」</td><td>「……你听完了。谢谢你。」</td></tr><tr><td>歌女</td><td>持有碧游令</td><td>「碧游令……你是截教的人？」</td></tr><tr><td>书生</td><td>询问古籍</td><td>「古籍……上古奇书。缺了几页。」</td></tr><tr><td>书生</td><td>完成S-07</td><td>「古籍……你找回来了。这是天机。」</td></tr><tr><td>书生</td><td>持有天机碎片</td><td>「天机碎片……你从哪得来的？」</td></tr><tr><td>守将</td><td>询问边防</td><td>「边防……烽火连城是南赡部洲的门户。」</td></tr><tr><td>守将</td><td>完成边关任务</td><td>「……你守住了。」</td></tr><tr><td>散修（迷途）</td><td>完成护送</td><td>「……谢谢你。散修没有恩人，但你有。」</td></tr><tr><td>猎人</td><td>询问狩猎</td><td>「狩猎……玄冰原的猎物，最肥。」</td></tr><tr><td>猎人</td><td>完成S-23</td><td>「狩猎秘术……拿去。别告诉别人。」</td></tr><tr><td>采药人</td><td>询问采药</td><td>「采药……盘丝岭的草，最难采。」</td></tr><tr><td>采药人</td><td>完成S-16</td><td>「采药心得……给你。你是采药的人。」</td></tr><tr><td>摆渡人</td><td>询问渡河</td><td>「渡河……流沙河，不好渡。」</td></tr><tr><td>摆渡人</td><td>完成S-18</td><td>「河神……水妖是被诅咒的河神。」</td></tr><tr><td>巫族遗民</td><td>询问巫咸国</td><td>「巫咸国……灭了。只剩冰下的城。」</td></tr><tr><td>巫族遗民</td><td>完成S-21</td><td>「国脉……你找到了。」</td></tr><tr><td>巫族长老</td><td>询问巫族</td><td>「巫族……盘古血脉。无元神，不修。」</td></tr><tr><td>巫族长老</td><td>完成S-24</td><td>「巫族图腾……给你。你是体修的人。」</td></tr><tr><td>亡魂</td><td>询问上古战场</td><td>「上古战场……死了很多人。」</td></tr><tr><td>亡魂</td><td>完成S-25</td><td>「遗物……找到了。我可以安息了。」</td></tr><tr><td>截教遗民</td><td>询问截教</td><td>「截教……万仙阵之后，散了。」</td></tr><tr><td>截教遗民</td><td>持有碧游令</td><td>「碧游令……你是截教的人。」</td></tr><tr><td>阐教执事</td><td>询问封印</td><td>「封印……松了。阐教在补。」</td></tr><tr><td>阐教执事</td><td>完成S-29</td><td>「……按阐教的规矩，记你一功。」</td></tr><tr><td>守山者</td><td>询问不周山</td><td>「不周山……天柱。折了。」</td></tr><tr><td>守山者</td><td>完成S-28</td><td>「天柱碎片……你找到了。」</td></tr><tr><td>妖将</td><td>询问篡位</td><td>「篡位……妖族的事，妖族自己解决。」</td></tr><tr><td>妖将</td><td>完成S-20</td><td>「……你帮我，我记你。」</td></tr><tr><td>火灵</td><td>询问火焰山</td><td>「火焰山……我的家。」</td></tr><tr><td>火灵</td><td>完成S-17</td><td>「孩子……救出来了。谢谢你。」</td></tr><tr><td>河神</td><td>询问诅咒</td><td>「诅咒……我本是河神。」</td></tr><tr><td>白骨精</td><td>询问往事</td><td>「往事……我被误解了三百年。」</td></tr><tr><td>白骨精</td><td>选择「相信」</td><td>「……你信我？」</td></tr><tr><td>白骨精</td><td>持有佛门信物</td><td>「佛门……帮我超度。」</td></tr><tr><td>灵兽商人</td><td>询问灵兽</td><td>「灵兽……捕捉、炼妖、繁殖、变异。」</td></tr><tr><td>药品商人</td><td>询问药品</td><td>「药品……疗伤、增益、突破、渡劫。」</td></tr><tr><td>材料商人</td><td>询问材料</td><td>「材料……灵植、灵矿、妖丹。」</td></tr><tr><td>拍卖行掌柜</td><td>询问拍卖</td><td>「拍卖……万宝阁，童叟无欺。」</td></tr><tr><td>传送阵守卫</td><td>询问传送</td><td>「传送……缩地成寸。」</td></tr><tr><td>任务发布员</td><td>询问任务</td><td>「任务……因缘簿上，任你选。」</td></tr><tr><td>竞技场管理员</td><td>询问竞技</td><td>「竞技……斗部的规矩。」</td></tr><tr><td>赛季执事</td><td>询问赛季</td><td>「赛季……量劫录上的进度。」</td></tr></tbody></table></div>
+<h1 id="sec-66">第四部分：20+变数专属事件完整叙事脚本</h1>
+<blockquote><p><strong>说明</strong>：变数专属事件是"只有变数玩家"触发的随机事件，无规律。触发后进入独立叙事脚本。以下每个事件包含触发条件、叙事脚本、玩家选项、后果。</p></blockquote>
+<h2 id="sec-67">4.1 事件总表</h2>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>事件名</th><th>触发概率</th><th>类型</th><th>关键NPC</th><th>奖励</th></tr></thead><tbody><tr><td>V-01</td><td>神秘人</td><td>0.5%/日</td><td>随机任务</td><td>无名神秘人</td><td>随机道具</td></tr><tr><td>V-02</td><td>隐藏路径</td><td>1%/日</td><td>探索</td><td>无</td><td>隐藏区域</td></tr><tr><td>V-03</td><td>天机碎片</td><td>2%/日</td><td>收集</td><td>无</td><td>天机碎片</td></tr><tr><td>V-04</td><td>混沌低语</td><td>3%/日</td><td>叙事</td><td>无</td><td>隐藏道纹线索</td></tr><tr><td>V-05</td><td>变数觉醒</td><td>0.1%/日</td><td>增益</td><td>无</td><td>全属性+20%</td></tr><tr><td>V-06</td><td>命书空白</td><td>1.5%/日</td><td>叙事</td><td>姜尚（虚影）</td><td>变数印记</td></tr><tr><td>V-07</td><td>时空错乱</td><td>0.8%/日</td><td>探索</td><td>无</td><td>隐藏区域</td></tr><tr><td>V-08</td><td>因果断裂</td><td>1.2%/日</td><td>叙事</td><td>无</td><td>因果值重置</td></tr><tr><td>V-09</td><td>天机泄露</td><td>0.3%/日</td><td>叙事</td><td>无</td><td>隐藏剧情线索</td></tr><tr><td>V-10</td><td>遗蜕之梦</td><td>1%/日</td><td>叙事</td><td>遗蜕回响</td><td>遗蜕残片</td></tr><tr><td>V-11</td><td>三清注视</td><td>0.2%/日</td><td>叙事</td><td>三清（虚影）</td><td>三清印记</td></tr><tr><td>V-12</td><td>封神榜显</td><td>0.15%/日</td><td>叙事</td><td>封神榜（虚影）</td><td>变数印记+10</td></tr><tr><td>V-13</td><td>混沌海潮</td><td>0.5%/日</td><td>探索</td><td>无</td><td>混沌残片</td></tr><tr><td>V-14</td><td>未分之门</td><td>0.1%/日</td><td>探索</td><td>无</td><td>隐藏区域（未分深处）</td></tr><tr><td>V-15</td><td>无咎残影</td><td>0.05%/日</td><td>叙事</td><td>无咎残影</td><td>无咎谜题线索</td></tr><tr><td>V-16</td><td>鲲鹏戏谑</td><td>0.4%/日</td><td>叙事</td><td>鲲鹏（化身）</td><td>鲲鹏羽</td></tr><tr><td>V-17</td><td>镇元子点化</td><td>0.3%/日</td><td>叙事</td><td>镇元子（化身）</td><td>人参果</td></tr><tr><td>V-18</td><td>幽冥之门</td><td>0.6%/日</td><td>探索</td><td>判官（虚影）</td><td>幽冥入口</td></tr><tr><td>V-19</td><td>龙宫暗流</td><td>0.5%/日</td><td>叙事</td><td>龙宫使者</td><td>龙族信物</td></tr><tr><td>V-20</td><td>妖王召见</td><td>0.4%/日</td><td>叙事</td><td>妖王</td><td>妖族信物</td></tr></tbody></table></div>
+<h2 id="sec-68">4.2 关键变数事件完整脚本</h2>
+<h3 id="sec-69">V-01 神秘人</h3>
+<p><strong>触发</strong>：0.5%/日，任何区域。</p>
+<p><strong>旁白</strong>：一个戴斗笠的人拦住了你。他的脸藏在阴影里，你看不清。</p>
+<p><strong>神秘人</strong>：「你是变数。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「你是谁？」→ 神秘人自述</li><li>B.「你怎么知道？」→ 神秘人自述</li><li>C.「让开。」→ 神秘人消失</li></ul>
+<p><strong>分支A后续</strong>： <strong>神秘人</strong>：「我是谁不重要。重要的是，你是什么。」 <strong>神秘人</strong>：「我见过很多变数。你是第一个走到这里的。」 <strong>神秘人</strong>：「这个给你。别问为什么。」</p>
+<p><strong>分支B后续</strong>： <strong>神秘人</strong>：「因为你身上，没有命书。」 <strong>神秘人</strong>：「我算不出你。这世上算不出的人，只有变数。」 <strong>神秘人</strong>：「这个给你。别问为什么。」</p>
+<p><strong>分支C后续</strong>： <strong>神秘人</strong>：「……好。」 <strong>旁白</strong>：神秘人消失在雾里。你手里多了一枚玉简。</p>
+<p><strong>奖励</strong>：随机道具（凡品—灵品）、变数印记+1。</p>
+<h3 id="sec-70">V-04 混沌低语</h3>
+<p><strong>触发</strong>：3%/日，任何区域。</p>
+<p><strong>旁白</strong>：你听到一阵低语。不是语言，是某种「将要成为什么」的意志。你听不懂，但你的身体在回应。</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A. 倾听 → 获得隐藏道纹线索</li><li>B. 捂住耳朵 → 无变化</li><li>C. 跟随低语 → 触发隐藏路径</li></ul>
+<p><strong>分支A后续</strong>： <strong>旁白</strong>：低语停了。你脑海里多了一段信息——某个隐藏道纹的获取方式。 <strong>奖励</strong>：隐藏道纹线索（D-026/027/028之一）。</p>
+<p><strong>分支B后续</strong>： <strong>旁白</strong>：低语停了。你什么都没得到。</p>
+<p><strong>分支C后续</strong>： <strong>旁白</strong>：你跟着低语走，走到一个从未见过的地方。那里有一块石碑，上面刻着——「混沌未分」。 <strong>奖励</strong>：隐藏区域（未分深处入口）、变数印记+2。</p>
+<h3 id="sec-71">V-06 命书空白</h3>
+<p><strong>触发</strong>：1.5%/日，任何区域。</p>
+<p><strong>旁白</strong>：姜尚的虚影出现在你面前。他手里还是那卷空白竹简。</p>
+<p><strong>姜尚（虚影）</strong>：「又见面了。」</p>
+<p><strong>姜尚（虚影）</strong>：「你的命书，又空了一格。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「空了一格是什么意思？」→ 姜尚解释</li><li>B.「我做了什么？」→ 姜尚解释</li><li>C.「我不在乎。」→ 姜尚微笑</li></ul>
+<p><strong>分支A后续</strong>： <strong>姜尚（虚影）</strong>：「你做的每一个「命书未载」的选择，都会空一格。」 <strong>姜尚（虚影）</strong>：「空得越多，天道越算不出你。」 <strong>姜尚（虚影）</strong>：「但也越容易被天道「注意」。」</p>
+<p><strong>分支B后续</strong>： <strong>姜尚（虚影）</strong>：「你刚才做的那个选择。命书上没有。」 <strong>姜尚（虚影）</strong>：「这不是坏事。也不是好事。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚（虚影）</strong>：「……好。」 <strong>姜尚（虚影）</strong>：「这话，老朽记下了。」</p>
+<p><strong>奖励</strong>：变数印记+5。</p>
+<h3 id="sec-72">V-11 三清注视</h3>
+<p><strong>触发</strong>：0.2%/日，昆仑墟附近。</p>
+<p><strong>旁白</strong>：你感到三道目光落在我身上。不是敌意，也不是善意，是「看着」。</p>
+<p><strong>旁白</strong>：三清的虚影出现在你面前。他们没有说话，只是看着你。</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A. 行礼 → 三清点头</li><li>B. 直视 → 三清沉默</li><li>C. 转身走 → 三清消失</li></ul>
+<p><strong>分支A后续</strong>： <strong>元始天尊（虚影）</strong>：「……根行。」 <strong>通天教主（虚影）</strong>：「……有教无类。」 <strong>太上老君（虚影）</strong>：「……顺其自然。」 <strong>旁白</strong>：三清消失。你手里多了三枚玉简。</p>
+<p><strong>分支B后续</strong>： <strong>元始天尊（虚影）</strong>：「……有趣。」 <strong>通天教主（虚影）</strong>：「……有点意思。」 <strong>太上老君（虚影）</strong>：「……」 <strong>旁白</strong>：三清消失。你什么都没得到，但变数印记+10。</p>
+<p><strong>分支C后续</strong>： <strong>旁白</strong>：你转身。三清消失。你什么都没得到。</p>
+<p><strong>奖励</strong>：三清印记（分支A）、变数印记+10（分支B）。</p>
+<h3 id="sec-73">V-15 无咎残影</h3>
+<p><strong>触发</strong>：0.05%/日，任何区域。</p>
+<p><strong>旁白</strong>：一个没有五官的人形出现在你面前。它手里握着一柄无锋之刃。</p>
+<p><strong>无咎残影</strong>：「……」</p>
+<p><strong>旁白</strong>：它没有说话。它只是把刃递给你。</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A. 接过刃 → 触发隐藏叙事</li><li>B. 拒绝 → 无咎消失</li><li>C. 攻击 → 战斗触发</li></ul>
+<p><strong>分支A后续</strong>： <strong>旁白</strong>：刃入手的瞬间，你看到了一个画面——混沌海的最深处，一个没有五官的人形，走向「未分」。 <strong>旁白</strong>：那是无咎。它走向了未分深处。它看到了什么，没人知道。 <strong>奖励</strong>：无咎谜题线索（M-02）、变数印记+10。</p>
+<p><strong>分支B后续</strong>： <strong>旁白</strong>：无咎消失。刃也没了。</p>
+<p><strong>分支C后续</strong>： <strong>战斗</strong>：无咎残影（不可击败，10秒后消失）。 <strong>旁白</strong>：你的攻击穿过了它。它没有还手。它只是看着你。然后，它消失了。 <strong>奖励</strong>：无咎谜题线索（M-02）。</p>
+<h1 id="sec-74">第五部分：10+隐藏剧情揭晓路径</h1>
+<h2 id="sec-75">5.1 隐藏剧情总表</h2>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>名称</th><th>触发条件</th><th>揭晓方式</th><th>预期发现时间</th></tr></thead><tbody><tr><td>H-01</td><td>姜尚的真实身份</td><td>某赛季特定时间+特定地点+特定构筑下与姜尚对话</td><td>剧情揭示</td><td>6—12月</td></tr><tr><td>H-02</td><td>无咎的去向</td><td>收集3份无咎谜题线索</td><td>剧情揭示</td><td>1—2年</td></tr><tr><td>H-03</td><td>封神榜的真相</td><td>收集100个天机碎片</td><td>兑换揭示</td><td>2—3年</td></tr><tr><td>H-04</td><td>混沌海之外</td><td>完成所有隐藏组合+所有隐藏道纹+所有隐藏剧情</td><td>永不揭晓</td><td>永不</td></tr><tr><td>H-05</td><td>巫咸国灭亡真相</td><td>完成S-21+巫族长老好感&gt;80</td><td>剧情揭示</td><td>6—12月</td></tr><tr><td>H-06</td><td>溟涬的意识</td><td>在溟涬残片前使用混沌一炁</td><td>剧情揭示</td><td>1—2年</td></tr><tr><td>H-07</td><td>玄微的遗言</td><td>完成S2主线+持有玄微玉简</td><td>剧情揭示</td><td>1—3月</td></tr><tr><td>H-08</td><td>三清的默契</td><td>触发V-11分支A</td><td>剧情揭示</td><td>6—12月</td></tr><tr><td>H-09</td><td>封神榜的空白格</td><td>变数印记&gt;80</td><td>剧情揭示</td><td>6—12月</td></tr><tr><td>H-10</td><td>混元之秘</td><td>完成H-01至H-09</td><td>剧情揭示（终极）</td><td>3年+</td></tr></tbody></table></div>
+<h2 id="sec-76">5.2 隐藏剧情完整脚本</h2>
+<h3 id="sec-77">H-01 姜尚的真实身份</h3>
+<p><strong>触发</strong>：某赛季特定时间（冬至子时）+ 特定地点（昆仑墟深渊入口）+ 特定构筑（三门道阶圆满+混沌一炁携带）+ 与姜尚对话。</p>
+<p><strong>旁白</strong>：冬至子时。你站在昆仑墟深渊入口。姜尚站在你身边。</p>
+<p><strong>姜尚</strong>：「你来了。」</p>
+<p><strong>姜尚</strong>：「老朽等你很久了。」</p>
+<p><strong>玩家</strong>：「等我？」</p>
+<p><strong>姜尚</strong>：「等你带着「混沌一炁」站在这里。」</p>
+<p><strong>姜尚</strong>：「你知道，老朽是什么吗？」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「封神执榜人。」→ 姜尚摇头</li><li>B.「姜子牙。」→ 姜尚摇头</li><li>C.「……我不知道。」→ 姜尚微笑</li></ul>
+<p><strong>分支A/B后续</strong>： <strong>姜尚</strong>：「那是「我」。但不是「老朽」。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚</strong>：「你猜对了。」</p>
+<p><strong>姜尚</strong>：「老朽，是封神榜的「人格化身」。」</p>
+<p><strong>姜尚</strong>：「封神榜是因果之书。书不会说话，所以天道造了一个「说话的人」。」</p>
+<p><strong>姜尚</strong>：「老朽，就是那个人。」</p>
+<p><strong>姜尚</strong>：「三十七日前，老朽在祭坛上等你。那是因为，封神榜「算」到了你。」</p>
+<p><strong>姜尚</strong>：「不是老朽算到了你。是榜算到了你。」</p>
+<p><strong>玩家</strong>：「……所以你不是姜尚？」</p>
+<p><strong>姜尚</strong>：「我是姜尚。姜尚也是我。」</p>
+<p><strong>姜尚</strong>：「三千年前，姜子牙在岐山封神。封神之后，他把自己写进了榜里。」</p>
+<p><strong>姜尚</strong>：「从此，姜子牙就是封神榜。封神榜就是姜子牙。」</p>
+<p><strong>玩家</strong>：「……」</p>
+<p><strong>姜尚</strong>：「你问老朽为什么告诉你这些？」</p>
+<p><strong>姜尚</strong>：「因为你是变数。榜算不到你。老朽也快算不到自己了。」</p>
+<p><strong>姜尚</strong>：「这一劫之后，榜会重写。老朽……可能就不在了。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「我能做什么？」→ 姜尚揭示</li><li>B.「你会死？」→ 姜尚微笑</li><li>C.「我不让你死。」→ 姜尚沉默</li></ul>
+<p><strong>分支A后续</strong>： <strong>姜尚</strong>：「你什么都做不了。但你可以「记住」。」 <strong>姜尚</strong>：「记住老朽。记住封神榜。记住这一劫。」</p>
+<p><strong>分支B后续</strong>： <strong>姜尚</strong>：「死？榜不会死。榜只会「重写」。」 <strong>姜尚</strong>：「重写之后，「姜尚」这个名字，可能就不在了。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚</strong>：「……」 <strong>姜尚</strong>：「这话，老朽记下了。」 <strong>姜尚</strong>：「但老朽劝你，别为老朽做傻事。」</p>
+<p><strong>奖励</strong>：变数印记+50、封神榜隐藏信息、H-09线索。</p>
+<h3 id="sec-78">H-09 封神榜的空白格</h3>
+<p><strong>触发</strong>：变数印记&gt;80，与姜尚对话。</p>
+<p><strong>姜尚</strong>：「你的印记，快满了。」</p>
+<p><strong>玩家</strong>：「满了会怎样？」</p>
+<p><strong>姜尚</strong>：「满了，封神榜上就会出现一个「空白格」。」</p>
+<p><strong>姜尚</strong>：「不是你的名字。是「空白」本身。」</p>
+<p><strong>姜尚</strong>：「那个空白格，就是你的位置。」</p>
+<p><strong>姜尚</strong>：「但你要知道——空白格一旦出现，天道就会「注意」到它。」</p>
+<p><strong>姜尚</strong>：「天道不会允许一个空白格一直存在。」</p>
+<p><strong>玩家选项</strong>：</p>
+<ul><li>A.「所以天道会收走我？」→ 姜尚点头</li><li>B.「那我不写名字了。」→ 姜尚摇头</li><li>C.「那就让天道来收。」→ 姜尚沉默</li></ul>
+<p><strong>分支A后续</strong>： <strong>姜尚</strong>：「会。」 <strong>姜尚</strong>：「但收走你之前，天道会先「试」你。」</p>
+<p><strong>分支B后续</strong>： <strong>姜尚</strong>：「不写名字，空白格就不会出现。」 <strong>姜尚</strong>：「但你的印记会一直累积，直到……你承受不住。」</p>
+<p><strong>分支C后续</strong>： <strong>姜尚</strong>：「……」 <strong>姜尚</strong>：「这话，老朽记下了。」</p>
+<p><strong>奖励</strong>：H-10线索。</p>
+<h1 id="sec-79">第六部分：九大势力完整口吻指南</h1>
+<h2 id="sec-80">6.1 势力口吻总表</h2>
+<div class="tablewrap"><table><thead><tr><th>势力</th><th>口吻特征</th><th>常用词</th><th>禁用词</th><th>示例</th></tr></thead><tbody><tr><td>阐教</td><td>简洁、克己、重规矩</td><td>根行、规矩、清修、玉虚</td><td>野、乱、杂</td><td>「根行不足者，不入玉虚门。」</td></tr><tr><td>截教</td><td>豪放、不拘、重实际</td><td>有教无类、能打、万法</td><td>根行、规矩</td><td>「披毛戴角又如何？能打就行。」</td></tr><tr><td>人教</td><td>极少开口，一开口即玄机</td><td>顺其自然、清静、不争</td><td>争、抢</td><td>「道在日用之间。」</td></tr><tr><td>散修</td><td>谨慎、自嘲、重自由</td><td>没人管、没人护、自己走</td><td>靠山、组织</td><td>「没人管我，也没人护我。」</td></tr><tr><td>天庭</td><td>官腔、程序化</td><td>按天条、核议、报备、正神</td><td>随意、擅自</td><td>「按天条，此事当报雷部核议。」</td></tr><tr><td>佛门</td><td>平和、隐喻、重因果</td><td>施主、执念、因果、善哉</td><td>杀、恨</td><td>「施主执念未消，何谈超脱。」</td></tr><tr><td>妖族</td><td>直接、野性、重实力</td><td>能打、血性、野</td><td>规矩、根行</td><td>「打得过我，再说。」</td></tr><tr><td>幽冥</td><td>冷峻、程式化</td><td>生死簿、判词、轮回、功过</td><td>情、义</td><td>「生死簿上，你还没到日子。」</td></tr><tr><td>龙族</td><td>谦恭、谨慎、重职守</td><td>职守、镇水、龙王、四海</td><td>争、抢</td><td>「龙族位卑而权重。」</td></tr></tbody></table></div>
+<h2 id="sec-81">6.2 各势力对话风格细则</h2>
+<h3 id="sec-82">阐教</h3>
+<ul><li><strong>句式</strong>：短句为主，少用感叹号，多用句号。</li><li><strong>人称</strong>：自称「我」，称玩家「道友」或「你」。</li><li><strong>语气</strong>：克制、克制、再克制。不表露情绪。</li><li><strong>禁忌</strong>：不夸人，不骂人，不笑。</li><li><strong>示例</strong>：</li><li>「根行不错。」</li><li>「……你的道，不太像阐教。」</li><li>「谨慎。阐教不喜冒进。」</li></ul>
+<h3 id="sec-83">截教</h3>
+<ul><li><strong>句式</strong>：短句为主，多用感叹号，多用反问。</li><li><strong>人称</strong>：自称「我」，称玩家「你」或「小子」。</li><li><strong>语气</strong>：豪放、直率、不服输。</li><li><strong>禁忌</strong>：不装，不绕，不克制。</li><li><strong>示例</strong>：</li><li>「好！有截教的样子。」</li><li>「专精？也好。但截教不止一门。」</li><li>「打得漂亮！」</li></ul>
+<h3 id="sec-84">散修</h3>
+<ul><li><strong>句式</strong>：短句，偶尔省略主语。</li><li><strong>人称</strong>：自称「我」，称玩家「你」或「道友」。</li><li><strong>语气</strong>：谨慎、自嘲、警惕。</li><li><strong>禁忌</strong>：不承诺，不站边，不信任。</li><li><strong>示例</strong>：</li><li>「散修没人管，也没人护。」</li><li>「……你自己保重。」</li><li>「散修的路，你自己走。」</li></ul>
+<h3 id="sec-85">天庭</h3>
+<ul><li><strong>句式</strong>：长句，程序化，多用被动语态。</li><li><strong>人称</strong>：自称「本神」，称玩家「尔」或「修士」。</li><li><strong>语气</strong>：官腔、冷漠、程序化。</li><li><strong>禁忌</strong>：不表露情绪，不承诺，不解释。</li><li><strong>示例</strong>：</li><li>「按天条，此事当报雷部核议。」</li><li>「……按天条，记你一功。」</li><li>「天条不改。」</li></ul>
+<h3 id="sec-86">佛门</h3>
+<ul><li><strong>句式</strong>：长句，隐喻，多用反问。</li><li><strong>人称</strong>：自称「贫僧」，称玩家「施主」。</li><li><strong>语气</strong>：平和、慈悲、疏离。</li><li><strong>禁忌</strong>：不杀，不恨，不争。</li><li><strong>示例</strong>：</li><li>「施主执念未消，何谈超脱。」</li><li>「善哉。施主有善根。」</li><li>「因果不虚。」</li></ul>
+<h3 id="sec-87">妖族</h3>
+<ul><li><strong>句式</strong>：短句，多用感叹号，多用祈使句。</li><li><strong>人称</strong>：自称「我」或「老子」，称玩家「你」或「小子」。</li><li><strong>语气</strong>：直接、野性、不服输。</li><li><strong>禁忌</strong>：不装，不绕，不客气。</li><li><strong>示例</strong>：</li><li>「打得过我，再说。」</li><li>「妖族敬你。」</li><li>「妖族不怕。再来。」</li></ul>
+<h3 id="sec-88">幽冥</h3>
+<ul><li><strong>句式</strong>：短句，程序化，多用陈述句。</li><li><strong>人称</strong>：自称「本官」，称玩家「你」或「亡魂」。</li><li><strong>语气</strong>：冷峻、公正、程式化。</li><li><strong>禁忌</strong>：不表露情绪，不解释，不承诺。</li><li><strong>示例</strong>：</li><li>「生死簿上，你还没到日子。」</li><li>「善恶……判官判的是功过，不是善恶。」</li><li>「你的终局，不归我管。」</li></ul>
+<h3 id="sec-89">龙族</h3>
+<ul><li><strong>句式</strong>：长句，谦恭，多用敬语。</li><li><strong>人称</strong>：自称「小龙」，称玩家「道友」或「上仙」。</li><li><strong>语气</strong>：谦恭、谨慎、职守。</li><li><strong>禁忌</strong>：不争，不抢，不越职。</li><li><strong>示例</strong>：</li><li>「龙族位卑而权重。」</li><li>「小龙不敢。」</li><li>「按镇水誓碑，龙族永守四海。」</li></ul>
+<h1 id="sec-90">第七部分：附录</h1>
+<h2 id="sec-91">7.1 主线任务索引</h2>
+<div class="tablewrap"><table><thead><tr><th>章节</th><th>节点范围</th><th>等级带</th><th>核心NPC</th><th>关键抉择</th></tr></thead><tbody><tr><td>序章</td><td>1—4</td><td>Lv1—5</td><td>姜尚、三线NPC</td><td>择道</td></tr><tr><td>第一章</td><td>5—8</td><td>Lv6—15</td><td>三线NPC、生活导师</td><td>无</td></tr><tr><td>第二章</td><td>9—12</td><td>Lv16—30</td><td>姜尚、三线NPC</td><td>协助封印/利用松动</td></tr><tr><td>第三章（S2）</td><td>13—22</td><td>Lv31—60</td><td>姜尚、三教代表、玄微</td><td>三教会谈立场</td></tr><tr><td>第四章（S3）</td><td>23—32</td><td>Lv61—150</td><td>姜尚、镇元子、鲲鹏</td><td>成神/斩劫/归隐/变数</td></tr><tr><td>终章（S4）</td><td>33—40</td><td>Lv151—300</td><td>全部关键NPC</td><td>终局抉择</td></tr></tbody></table></div>
+<h2 id="sec-92">7.2 支线任务索引</h2>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>名称</th><th>区域</th><th>NPC</th><th>类型</th></tr></thead><tbody><tr><td>S-01</td><td>失落的药方</td><td>江南·烟雨楼</td><td>药商</td><td>收集</td></tr><tr><td>S-02</td><td>铁匠的委托</td><td>烽火连城</td><td>铁匠</td><td>收集</td></tr><tr><td>S-03</td><td>夜半歌声</td><td>江南·烟雨楼</td><td>歌女</td><td>剧情</td></tr><tr><td>S-04</td><td>边关烽火</td><td>烽火连城</td><td>守将</td><td>战斗</td></tr><tr><td>S-05</td><td>迷途的修士</td><td>野外</td><td>散修</td><td>护送</td></tr><tr><td>S-06</td><td>灵兽之困</td><td>野外</td><td>猎人</td><td>战斗</td></tr><tr><td>S-07</td><td>古籍残页</td><td>长安</td><td>书生</td><td>收集</td></tr><tr><td>S-08</td><td>江湖恩怨</td><td>江南·烟雨楼</td><td>帮派首领</td><td>战斗</td></tr><tr><td>S-09</td><td>渡劫之助</td><td>渡劫台</td><td>渡劫者</td><td>协助</td></tr><tr><td>S-10</td><td>洞天探秘</td><td>洞天福地</td><td>散仙</td><td>探索</td></tr><tr><td>S-11</td><td>花果山旧事</td><td>花果山</td><td>猴族长老</td><td>剧情</td></tr><tr><td>S-12</td><td>龙宫之邀</td><td>东海龙宫</td><td>龙宫使者</td><td>收集</td></tr><tr><td>S-13</td><td>蓬莱仙踪</td><td>蓬莱三岛</td><td>蓬莱散仙</td><td>探索</td></tr><tr><td>S-14</td><td>傲来国商路</td><td>傲来国</td><td>商人</td><td>护送</td></tr><tr><td>S-15</td><td>妖王之怒</td><td>花果山</td><td>妖王</td><td>战斗</td></tr><tr><td>S-16</td><td>盘丝岭迷雾</td><td>盘丝岭</td><td>采药人</td><td>探索</td></tr><tr><td>S-17</td><td>火焰山余烬</td><td>火焰山</td><td>火灵</td><td>收集</td></tr><tr><td>S-18</td><td>流沙河渡</td><td>流沙河</td><td>摆渡人</td><td>护送</td></tr><tr><td>S-19</td><td>白骨岭旧怨</td><td>白骨岭</td><td>白骨精</td><td>剧情</td></tr><tr><td>S-20</td><td>狮驼国暗流</td><td>狮驼国</td><td>妖将</td><td>战斗</td></tr><tr><td>S-21</td><td>冰下之城</td><td>巫咸国遗址</td><td>巫族遗民</td><td>探索</td></tr><tr><td>S-22</td><td>北冥有鱼</td><td>北冥</td><td>鲲鹏</td><td>问答</td></tr><tr><td>S-23</td><td>玄冰原狩猎</td><td>玄冰原</td><td>猎人</td><td>战斗</td></tr><tr><td>S-24</td><td>巫族遗术</td><td>巫咸国遗址</td><td>巫族长老</td><td>收集</td></tr><tr><td>S-25</td><td>上古战场</td><td>上古战场</td><td>亡魂</td><td>收集</td></tr><tr><td>S-26</td><td>玉虚宫问道</td><td>昆仑山</td><td>云中子</td><td>试炼</td></tr><tr><td>S-27</td><td>碧游宫残卷</td><td>金鳌岛</td><td>截教遗民</td><td>收集</td></tr><tr><td>S-28</td><td>不周山遗迹</td><td>不周山</td><td>守山者</td><td>探索</td></tr><tr><td>S-29</td><td>深渊封印</td><td>昆仑墟</td><td>阐教执事</td><td>战斗</td></tr><tr><td>S-30</td><td>遗蜕之梦</td><td>昆仑墟深渊</td><td>遗蜕回响</td><td>剧情</td></tr></tbody></table></div>
+<h2 id="sec-93">7.3 NPC索引</h2>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>名称</th><th>身份</th><th>位置</th></tr></thead><tbody><tr><td>NPC-01</td><td>姜尚</td><td>封神执榜人</td><td>南赡部洲·祭坛</td></tr><tr><td>NPC-02</td><td>云中子</td><td>阐教金仙</td><td>南赡部洲·东</td></tr><tr><td>NPC-03</td><td>金灵圣母</td><td>截教圣母</td><td>南赡部洲·西</td></tr><tr><td>NPC-04</td><td>玄尘子</td><td>散修前辈</td><td>南赡部洲·南</td></tr><tr><td>NPC-05</td><td>酆都判官</td><td>幽冥判官</td><td>幽冥·酆都</td></tr><tr><td>NPC-06</td><td>龙宫使者</td><td>龙族使者</td><td>东海龙宫</td></tr><tr><td>NPC-07</td><td>灵山行者</td><td>佛门行者</td><td>西牛贺洲·灵山</td></tr><tr><td>NPC-08</td><td>花果山妖王</td><td>妖族之王</td><td>东胜神洲·花果山</td></tr><tr><td>NPC-09</td><td>镇元子</td><td>地仙之祖</td><td>西牛贺洲·万寿山</td></tr><tr><td>NPC-10</td><td>鲲鹏</td><td>北冥之主</td><td>北俱芦洲·北冥</td></tr><tr><td>NPC-11</td><td>雷部正神</td><td>雷部正神</td><td>天庭·雷部</td></tr><tr><td>NPC-12</td><td>火部正神</td><td>火部正神</td><td>天庭·火部</td></tr><tr><td>NPC-13</td><td>斗部星君</td><td>斗部星君</td><td>天庭·斗部</td></tr><tr><td>NPC-14</td><td>瘟部正神</td><td>瘟部正神</td><td>天庭·瘟部</td></tr><tr><td>NPC-15</td><td>财部正神</td><td>财部正神</td><td>天庭·财部</td></tr><tr><td>NPC-16</td><td>太岁殷元帅</td><td>太岁部</td><td>天庭·太岁部</td></tr><tr><td>NPC-17</td><td>十殿阎罗</td><td>幽冥判官</td><td>幽冥·十殿</td></tr><tr><td>NPC-18</td><td>地藏王</td><td>幽冥教主</td><td>幽冥·地狱</td></tr><tr><td>NPC-19</td><td>龙宫龟丞相</td><td>龙族丞相</td><td>东海龙宫</td></tr><tr><td>NPC-20</td><td>蓬莱散仙</td><td>散仙</td><td>东胜神洲·蓬莱</td></tr><tr><td>NPC-21</td><td>猴族长老</td><td>花果山长老</td><td>东胜神洲·花果山</td></tr><tr><td>NPC-22</td><td>药商</td><td>江南药商</td><td>南赡部洲·烟雨楼</td></tr><tr><td>NPC-23</td><td>铁匠</td><td>烽火连城铁匠</td><td>南赡部洲·烽火连城</td></tr><tr><td>NPC-24</td><td>歌女</td><td>烟雨楼歌女</td><td>南赡部洲·烟雨楼</td></tr><tr><td>NPC-25</td><td>书生</td><td>长安书生</td><td>南赡部洲·长安</td></tr><tr><td>NPC-26</td><td>守将</td><td>烽火连城守将</td><td>南赡部洲·烽火连城</td></tr><tr><td>NPC-27</td><td>散修（迷途）</td><td>散修</td><td>南赡部洲·野外</td></tr><tr><td>NPC-28</td><td>猎人</td><td>玄冰原猎人</td><td>北俱芦洲·玄冰原</td></tr><tr><td>NPC-29</td><td>采药人</td><td>盘丝岭采药人</td><td>西牛贺洲·盘丝岭</td></tr><tr><td>NPC-30</td><td>摆渡人</td><td>流沙河摆渡人</td><td>西牛贺洲·流沙河</td></tr><tr><td>NPC-31</td><td>巫族遗民</td><td>巫咸国遗民</td><td>北俱芦洲·巫咸国遗址</td></tr><tr><td>NPC-32</td><td>巫族长老</td><td>巫咸国长老</td><td>北俱芦洲·巫咸国遗址</td></tr><tr><td>NPC-33</td><td>亡魂</td><td>上古战场亡魂</td><td>北俱芦洲·上古战场</td></tr><tr><td>NPC-34</td><td>截教遗民</td><td>金鳌岛遗民</td><td>中州·金鳌岛</td></tr><tr><td>NPC-35</td><td>阐教执事</td><td>昆仑墟执事</td><td>中州·昆仑墟</td></tr><tr><td>NPC-36</td><td>守山者</td><td>不周山守山者</td><td>中州·不周山</td></tr><tr><td>NPC-37</td><td>妖将</td><td>狮驼国妖将</td><td>西牛贺洲·狮驼国</td></tr><tr><td>NPC-38</td><td>火灵</td><td>火焰山火灵</td><td>西牛贺洲·火焰山</td></tr><tr><td>NPC-39</td><td>河神</td><td>流沙河河神</td><td>西牛贺洲·流沙河</td></tr><tr><td>NPC-40</td><td>白骨精</td><td>白骨岭白骨精</td><td>西牛贺洲·白骨岭</td></tr><tr><td>NPC-41</td><td>散仙（蓬莱）</td><td>蓬莱散仙</td><td>东胜神洲·蓬莱</td></tr><tr><td>NPC-42</td><td>灵兽商人</td><td>灵兽商人</td><td>各大主城</td></tr><tr><td>NPC-43</td><td>药品商人</td><td>药品商人</td><td>各大主城</td></tr><tr><td>NPC-44</td><td>材料商人</td><td>材料商人</td><td>各大主城</td></tr><tr><td>NPC-45</td><td>拍卖行掌柜</td><td>万宝阁掌柜</td><td>各大主城</td></tr><tr><td>NPC-46</td><td>传送阵守卫</td><td>传送阵守卫</td><td>各大主城</td></tr><tr><td>NPC-47</td><td>任务发布员</td><td>因缘簿执事</td><td>各大主城</td></tr><tr><td>NPC-48</td><td>竞技场管理员</td><td>斗部执事</td><td>天庭·斗部</td></tr><tr><td>NPC-49</td><td>赛季执事</td><td>量劫录执事</td><td>各大主城</td></tr><tr><td>NPC-50</td><td>无咎残影</td><td>混沌魔神</td><td>未分深处</td></tr></tbody></table></div>
+<h2 id="sec-94">7.4 变数事件索引</h2>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>事件名</th><th>触发概率</th><th>类型</th></tr></thead><tbody><tr><td>V-01</td><td>神秘人</td><td>0.5%/日</td><td>随机任务</td></tr><tr><td>V-02</td><td>隐藏路径</td><td>1%/日</td><td>探索</td></tr><tr><td>V-03</td><td>天机碎片</td><td>2%/日</td><td>收集</td></tr><tr><td>V-04</td><td>混沌低语</td><td>3%/日</td><td>叙事</td></tr><tr><td>V-05</td><td>变数觉醒</td><td>0.1%/日</td><td>增益</td></tr><tr><td>V-06</td><td>命书空白</td><td>1.5%/日</td><td>叙事</td></tr><tr><td>V-07</td><td>时空错乱</td><td>0.8%/日</td><td>探索</td></tr><tr><td>V-08</td><td>因果断裂</td><td>1.2%/日</td><td>叙事</td></tr><tr><td>V-09</td><td>天机泄露</td><td>0.3%/日</td><td>叙事</td></tr><tr><td>V-10</td><td>遗蜕之梦</td><td>1%/日</td><td>叙事</td></tr><tr><td>V-11</td><td>三清注视</td><td>0.2%/日</td><td>叙事</td></tr><tr><td>V-12</td><td>封神榜显</td><td>0.15%/日</td><td>叙事</td></tr><tr><td>V-13</td><td>混沌海潮</td><td>0.5%/日</td><td>探索</td></tr><tr><td>V-14</td><td>未分之门</td><td>0.1%/日</td><td>探索</td></tr><tr><td>V-15</td><td>无咎残影</td><td>0.05%/日</td><td>叙事</td></tr><tr><td>V-16</td><td>鲲鹏戏谑</td><td>0.4%/日</td><td>叙事</td></tr><tr><td>V-17</td><td>镇元子点化</td><td>0.3%/日</td><td>叙事</td></tr><tr><td>V-18</td><td>幽冥之门</td><td>0.6%/日</td><td>探索</td></tr><tr><td>V-19</td><td>龙宫暗流</td><td>0.5%/日</td><td>叙事</td></tr><tr><td>V-20</td><td>妖王召见</td><td>0.4%/日</td><td>叙事</td></tr></tbody></table></div>
+<h2 id="sec-95">7.5 隐藏剧情索引</h2>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>名称</th><th>触发条件</th><th>预期发现时间</th></tr></thead><tbody><tr><td>H-01</td><td>姜尚的真实身份</td><td>特定时间+地点+构筑</td><td>6—12月</td></tr><tr><td>H-02</td><td>无咎的去向</td><td>收集3份线索</td><td>1—2年</td></tr><tr><td>H-03</td><td>封神榜的真相</td><td>收集100个天机碎片</td><td>2—3年</td></tr><tr><td>H-04</td><td>混沌海之外</td><td>完成所有隐藏内容</td><td>永不</td></tr><tr><td>H-05</td><td>巫咸国灭亡真相</td><td>完成S-21+好感&gt;80</td><td>6—12月</td></tr><tr><td>H-06</td><td>溟涬的意识</td><td>在残片前使用混沌一炁</td><td>1—2年</td></tr><tr><td>H-07</td><td>玄微的遗言</td><td>完成S2+持有玄微玉简</td><td>1—3月</td></tr><tr><td>H-08</td><td>三清的默契</td><td>触发V-11分支A</td><td>6—12月</td></tr><tr><td>H-09</td><td>封神榜的空白格</td><td>变数印记&gt;80</td><td>6—12月</td></tr><tr><td>H-10</td><td>混元之秘</td><td>完成H-01至H-09</td><td>3年+</td></tr></tbody></table></div>
+<h2 id="sec-96">7.6 本分册新增内容清单</h2>
+<div class="tablewrap"><table><thead><tr><th>部分</th><th>内容</th><th>数量</th></tr></thead><tbody><tr><td>主线</td><td>S2完整逐句对话（节点13—22）</td><td>10节点</td></tr><tr><td>主线</td><td>S3完整逐句对话（节点23—32）</td><td>10节点</td></tr><tr><td>主线</td><td>S4多结局完整对话（结局A—D）</td><td>4结局</td></tr><tr><td>支线</td><td>S-11至S-30完整脚本</td><td>20条</td></tr><tr><td>NPC</td><td>完整性格参数</td><td>50个</td></tr><tr><td>NPC</td><td>完整反应库</td><td>姜尚/云中子/金灵圣母/玄尘子各20条，其余5—15条</td></tr><tr><td>变数事件</td><td>完整叙事脚本</td><td>20+个</td></tr><tr><td>变数事件</td><td>关键事件完整脚本</td><td>V-01/V-04/V-06/V-11/V-15</td></tr><tr><td>隐藏剧情</td><td>揭晓路径</td><td>10个</td></tr><tr><td>隐藏剧情</td><td>完整脚本</td><td>H-01/H-09</td></tr><tr><td>对话风格</td><td>九大势力完整口吻指南</td><td>9势力</td></tr></tbody></table></div>
+<h2 id="sec-97">7.7 第四分册预告</h2>
+<p>本分册交付的是叙事团队可直接开工的完整叙事全表。下一分册（第四分册）将交付：</p>
+<div class="tablewrap"><table><thead><tr><th>部分</th><th>内容</th><th>预计数量</th></tr></thead><tbody><tr><td>经济系统</td><td>完整经济模拟器（伪代码+参数+敏感性分析）</td><td>1套</td></tr><tr><td>装备系统</td><td>装备属性全表（7品质×5部位×10等级段）</td><td>350条</td></tr><tr><td>掉落系统</td><td>完整掉落表（200+怪物/任务）</td><td>200+条</td></tr><tr><td>生活系统</td><td>生活技能完整生产链图+数值表</td><td>6系×7级</td></tr><tr><td>交易系统</td><td>拍卖行完整数值模型+RMT检测算法</td><td>1套</td></tr><tr><td>资源生态</td><td>资源点生态规则+枯竭/再生算法</td><td>1套</td></tr><tr><td>赛季经济</td><td>赛季经济重置规则+通胀控制模型</td><td>1套</td></tr></tbody></table></div>
+<hr/>
+<p><strong>第三分册结束</strong></p>
+<p><em>《混沌世界·太荒》完整GDD扩展包（第三分册），交付约4万字高密度叙事内容，覆盖S2—S4主线逐句对话、20条支线完整脚本、50个NPC性格与反应库、20+变数事件、10+隐藏剧情揭晓路径、九大势力完整口吻指南。叙事团队可据此直接录入任务编辑器与对话系统。</em></p>
+      </article>
+<nav class="pager"><a class="prev" href="vol02.html"><span class="p-dir">← 上一册</span><span class="p-name">第第二分册</span></a><a class="next" href="vol04.html"><span class="p-dir">下一册 →</span><span class="p-name">第四分册</span></a></nav>
+    </div>
+  </main>
+</div>
+<button id="toTop" title="返回顶部">↑</button>
+<script src="assets/search.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

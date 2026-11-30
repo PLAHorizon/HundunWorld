@@ -162,7 +162,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="NarrativePro.csproj">
-      <Project>{850A8616-B07E-4B35-AB03-D0D2C108A462}</Project>
+      <Project>{552F6C07-B937-4FFB-B8BC-1BAC09DC4C2F}</Project>
       <Name>NarrativePro</Name>
     </ProjectReference>
   </ItemGroup>

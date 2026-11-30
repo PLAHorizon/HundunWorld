@@ -32,8 +32,36 @@ namespace ManagedHundunWorld.Network.Handlers
 
         public override async Task HandleAsync(HorizonMessagePacket message)
         {
+            // 服务端下发"通行证已退回登录界面"（同通行证任一角色登出时通知其它客户端）：
+            // 只有**非响应包**才是通知；客户端自己发 Logout 的回执同样带 Logout 头，
+            // 把它误当通知会再触发一次回登录（重复清理/清会话）。
+            if (message.Header.MessageType == MessageType.Logout && !message.Header.IsResponse)
+            {
+                FlaxEngine.Debug.LogWarning("[LoginResponseHandler] 收到服务端登出通知，退回登录界面");
+                Scripting.InvokeOnUpdate(() =>
+                {
+                    // notifyServer=true：本客户端也要把自己的角色下线（服务端不会替别的会话销毁角色）。
+                    HundunWorld.Game.HundunWorldGame.Instance?.ReturnToLoginScreen("账号已退出登录，请重新登录", notifyServer: true);
+                });
+                return;
+            }
+
             if (message.Body is LoginResponse loginResponse)
             {
+                // 会话失效通知（非响应包）：安全退出世界回登录，避免旧会话继续跑导致 AccessViolation。
+                if (!loginResponse.IsSuccess && loginResponse.Code == LoginResponse.SessionInvalidatedCode
+                    && !message.Header.IsResponse)
+                {
+                    FlaxEngine.Debug.LogWarning($"[LoginResponseHandler] 通行证会话结束：{loginResponse.Message}");
+                    Scripting.InvokeOnUpdate(() =>
+                    {
+                        HundunWorld.Game.HundunWorldGame.Instance?.ReturnToLoginScreen(
+                            string.IsNullOrEmpty(loginResponse.Message) ? "账号会话已失效，请重新登录" : loginResponse.Message,
+                            notifyServer: true);
+                    });
+                    return;
+                }
+
                 if (loginResponse.IsSuccess)
                 {
                     FlaxEngine.Debug.Log($"登录成功: UserId={loginResponse.UserId}, PassportId={loginResponse.PassportId}");

@@ -43,6 +43,10 @@ namespace HundunWorld.Game.UI
 
                 // 有模态弹层时世界侧不接鼠标（弹层遮罩本身不在可交互控件白名单内）。
                 if (ui.IsOverlayOpen) return true;
+                if (Ink.PlayerActionMenuOverlay.IsOpen) return true;
+                if (Ink.TeamInvitePromptOverlay.IsOpen) return true;
+                if (Ink.FriendRequestPromptOverlay.IsOpen) return true;
+                if (Ink.TeamApplyPromptOverlay.IsOpen) return true;
 
                 var root = ui.InkUiRoot;
                 if (root == null) return false;
@@ -112,6 +116,10 @@ namespace HundunWorld.Game.UI
                 if (ui == null) return false;
                 if (IsTextInputFocused) return true;
                 if (ui.IsOverlayOpen) return true;
+                if (Ink.PlayerActionMenuOverlay.IsOpen) return true;
+                if (Ink.TeamInvitePromptOverlay.IsOpen) return true;
+                if (Ink.FriendRequestPromptOverlay.IsOpen) return true;
+                if (Ink.TeamApplyPromptOverlay.IsOpen) return true;
                 if (!ui.IsOnCombatHudPage) return true;
                 return false;
             }

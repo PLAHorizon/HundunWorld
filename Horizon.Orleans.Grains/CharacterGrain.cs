@@ -2664,6 +2664,259 @@ namespace Horizon.Orleans.Grains
             return (state.LastPositionX, state.LastPositionY, state.LastPositionZ, state.LastYaw);
         }
 
+        // ===== 终局：道纹位与本命神通（C-ENDGAME-STATE@1）=====
+
+        /// <summary>道纹层数上限：1 时序3 / 2 空间2 / 3 因果1 / 4 生死5 / 5 五行5 / 6 罡劲5；未知键不可累加。</summary>
+        private static int MaxLayers(int markType) => markType switch
+        {
+            1 => 3,
+            2 => 2,
+            3 => 1,
+            4 => 5,
+            5 => 5,
+            6 => 5,
+            _ => 0,
+        };
+
+        public async Task AddDaoMarkLayerAsync(int markType, int delta)
+        {
+            var daoMarks = _characterState.State.DaoMarks ??= new DaoMarkState();
+            int current = daoMarks.Layers.TryGetValue(markType, out var value) ? value : 0;
+            daoMarks.Layers[markType] = Math.Clamp(current + delta, 0, MaxLayers(markType));
+            // 层数变化即重算道纹组合并一并持久化（C-DAOWEN-COMBO@1）。
+            await EvaluateCombosAsync();
+        }
+
+        public Task<DaoMarkState> GetDaoMarkStateAsync()
+        {
+            var daoMarks = _characterState.State.DaoMarks ??= new DaoMarkState();
+            return Task.FromResult(daoMarks);
+        }
+
+        public async Task<bool> ChooseNatalArtAsync(int artId)
+        {
+            var natalArt = _characterState.State.NatalArt ??= new NatalArtState();
+            if (natalArt.ArtId != 0)
+                return false;
+
+            natalArt.ArtId = artId;
+            natalArt.Tier = 0;
+            await _characterState.WriteStateAsync();
+            return true;
+        }
+
+        public async Task<bool> AdvanceNatalArtAsync()
+        {
+            var natalArt = _characterState.State.NatalArt ??= new NatalArtState();
+            if (natalArt.Tier >= 3)
+                return false;
+
+            natalArt.Tier += 1;
+            await _characterState.WriteStateAsync();
+            return true;
+        }
+
+        public Task<NatalArtState> GetNatalArtStateAsync()
+        {
+            var natalArt = _characterState.State.NatalArt ??= new NatalArtState();
+            return Task.FromResult(natalArt);
+        }
+
+        // ===== 终局：法则技施放 / 道纹组合 / 渡劫状态机（C-LAWSKILL@1 / C-DAOWEN-COMBO@1 / C-TRIBULATION@1）=====
+
+        public async Task<LawCastResult> TryCastLawSkillAsync(int lawId)
+        {
+            // lawId → 道纹键：1 时序 / 2 空间 / 3 因果 / 4→6 罡劲；阈值直接取该类道纹的层数上限。
+            int markType = lawId switch { 1 => 1, 2 => 2, 3 => 3, 4 => 6, _ => 0 };
+            if (markType == 0)
+                return new LawCastResult { Success = false, Message = "未知法则技", LawId = lawId };
+
+            var daoMarks = _characterState.State.DaoMarks ??= new DaoMarkState();
+            int required = MaxLayers(markType);
+            int current = daoMarks.Layers.TryGetValue(markType, out var value) ? value : 0;
+            if (current < required)
+                return new LawCastResult { Success = false, Message = "道纹未满", LawId = lawId };
+
+            // 成功：因果（3）消耗 1 层，其余（时序/空间/罡劲）清零。
+            daoMarks.Layers[markType] = markType == 3 ? Math.Max(0, current - 1) : 0;
+
+            // 层数变化会改变道纹组合，重算并持久化。
+            await EvaluateCombosAsync();
+
+            return new LawCastResult
+            {
+                Success = true,
+                Message = "法则技施放成功",
+                LawId = lawId,
+                EffectSeconds = LawEffectSeconds(lawId),
+            };
+        }
+
+        /// <summary>法则技效果持续秒数（§5.4）：F-01 减速 5s / F-02 裂隙 3s / F-03 瞬时 / F-04 法相 10s。</summary>
+        private static int LawEffectSeconds(int lawId) => lawId switch
+        {
+            1 => 5,
+            2 => 3,
+            3 => 0,
+            4 => 10,
+            _ => 0,
+        };
+
+        public async Task<IReadOnlyList<int>> EvaluateCombosAsync()
+        {
+            var daoMarks = _characterState.State.DaoMarks ??= new DaoMarkState();
+
+            int Layer(int markType) => daoMarks.Layers.TryGetValue(markType, out var v) ? v : 0;
+
+            int t1 = Layer(1), t2 = Layer(2), t3 = Layer(3), t4 = Layer(4), t5 = Layer(5), t6 = Layer(6);
+            var combos = new List<int>();
+
+            if (t1 >= 1 && t2 >= 1) combos.Add(6);                    // F-06 时序+空间
+            if (t3 >= 1 && t4 >= 1) combos.Add(7);                    // F-07 因果+生死
+            if (t5 >= 2) combos.Add(8);                               // F-08 五行+五行
+            if (t1 >= 1 && t3 >= 1 && t2 >= 1) combos.Add(9);         // F-09 时序+因果+空间
+            if (t4 >= 1 && t5 >= 2) combos.Add(10);                   // F-10 生死+五行+五行
+            if (t1 >= MaxLayers(1) && t2 >= MaxLayers(2) && t3 >= MaxLayers(3)
+                && t4 >= MaxLayers(4) && t5 >= MaxLayers(5) && t6 >= MaxLayers(6))
+                combos.Add(11);                                       // F-11 全道纹满配
+
+            daoMarks.ActiveCombos = combos;
+            await _characterState.WriteStateAsync();
+            return combos;
+        }
+
+        /// <summary>天劫各阶段时长（秒）：文档 §5.4 Boss 模板 45/60/60/90。</summary>
+        private static int TribulationPhaseSeconds(int phase) => phase switch
+        {
+            1 => 45,
+            2 => 60,
+            3 => 60,
+            4 => 90,
+            _ => 30,
+        };
+
+        public async Task StartTribulationAsync(int bossId)
+        {
+            var tribulation = _characterState.State.Tribulation ??= new TribulationState();
+            tribulation.BossId = bossId;
+            tribulation.Phase = 0;
+            tribulation.PhaseEndUtc = default;
+            tribulation.WindowOpen = false;
+            tribulation.WindowEndUtc = default;
+            tribulation.Completed = false;
+            await _characterState.WriteStateAsync();
+        }
+
+        public async Task<bool> AdvanceTribulationPhaseAsync()
+        {
+            var tribulation = _characterState.State.Tribulation ??= new TribulationState();
+            var now = DateTime.UtcNow;
+
+            if (tribulation.Phase < 5)
+            {
+                tribulation.Phase += 1;
+                tribulation.PhaseEndUtc = now.AddSeconds(TribulationPhaseSeconds(tribulation.Phase));
+                await _characterState.WriteStateAsync();
+                return true;
+            }
+
+            // Phase 5：开启 10s 渡劫窗口（一次性，未完成时）。
+            if (!tribulation.WindowOpen && !tribulation.Completed)
+            {
+                tribulation.WindowOpen = true;
+                tribulation.WindowEndUtc = now.AddSeconds(10);
+                await _characterState.WriteStateAsync();
+                return true;
+            }
+
+            return false;
+        }
+
+        public async Task<bool> TriggerFinalBurstAsync()
+        {
+            var tribulation = _characterState.State.Tribulation ??= new TribulationState();
+            var now = DateTime.UtcNow;
+
+            if (!tribulation.WindowOpen)
+                return false;
+            if (tribulation.WindowEndUtc != default && now > tribulation.WindowEndUtc)
+                return false;
+
+            tribulation.Completed = true;
+            tribulation.WindowOpen = false;
+            await _characterState.WriteStateAsync();
+            return true;
+        }
+
+        public Task<TribulationState> GetTribulationAsync()
+        {
+            var tribulation = _characterState.State.Tribulation ??= new TribulationState();
+            return Task.FromResult(tribulation);
+        }
+
+        // ===== 终局：过渡事件状态机（T-01~T-05，C-TRANSITION-EVENT@1）=====
+
+        /// <summary>
+        /// 过渡事件等级门槛：T-01 内息觉醒 10（肉身期内触发），其余复用世代解锁等级 31/91/166/256。
+        /// </summary>
+        private static int TransitionLevelThreshold(int eventId) => eventId switch
+        {
+            1 => 10,
+            2 => EraCatalog.UnlockLevel(SkillEra.Inner),
+            3 => EraCatalog.UnlockLevel(SkillEra.Grandmaster),
+            4 => EraCatalog.UnlockLevel(SkillEra.Xianxia),
+            5 => EraCatalog.UnlockLevel(SkillEra.Immortal),
+            _ => int.MaxValue,
+        };
+
+        public async Task<bool> TryTriggerTransitionAsync(int eventId)
+        {
+            if (eventId < 1 || eventId > 5)
+                return false;
+
+            var transition = _characterState.State.TransitionEvent ??= new TransitionEventState();
+            transition.Completed ??= new HashSet<int>();
+
+            // 触发门：未完成过、等级达标、前一事件已完成（T-01 无前置）。
+            if (transition.Completed.Contains(eventId))
+                return false;
+            if (eventId > 1 && !transition.Completed.Contains(eventId - 1))
+                return false;
+
+            int level = _characterState.State.CharacterInfo?.Level ?? 0;
+            if (level < TransitionLevelThreshold(eventId))
+                return false;
+
+            transition.CurrentEventId = eventId;
+            transition.Phase = 1;
+            await _characterState.WriteStateAsync();
+            return true;
+        }
+
+        public async Task<bool> CompleteTransitionAsync(int eventId, bool success)
+        {
+            var transition = _characterState.State.TransitionEvent ??= new TransitionEventState();
+            transition.Completed ??= new HashSet<int>();
+
+            // 只结算当前进行中的事件；成功记入已完成，失败只清进行中（失败保护：不扣境界/资源/已完成）。
+            if (transition.CurrentEventId != eventId)
+                return false;
+
+            if (success)
+                transition.Completed.Add(eventId);
+
+            transition.CurrentEventId = 0;
+            await _characterState.WriteStateAsync();
+            return true;
+        }
+
+        public Task<TransitionEventState> GetTransitionAsync()
+        {
+            var transition = _characterState.State.TransitionEvent ??= new TransitionEventState();
+            transition.Completed ??= new HashSet<int>();
+            return Task.FromResult(transition);
+        }
+
         #endregion
     }
 }

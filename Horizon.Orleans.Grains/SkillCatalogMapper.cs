@@ -37,6 +37,7 @@ namespace Horizon.Orleans.Grains
             PreSkillId = t.PreSkillId ?? 0,
             // 演化消耗与周天门槛就存这一列，原文透传：加一条新门槛不用再动契约。
             LearnCostJson = t.LearnCost ?? "",
+            SkillEra = t.SkillEra,
         };
 
         /// <summary>

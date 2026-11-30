@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Game.Character.Attributes;
+using Horizon.Game.Message.Enums;
 
 namespace HundunWorld.Game.Combat.Skills
 {
@@ -38,7 +39,12 @@ namespace HundunWorld.Game.Combat.Skills
         private static readonly string[] GradeCn = { "白", "黄", "玄", "地", "天", "道", "混沌" };
         private static readonly string[] StageCn = { "初", "中", "极" };
 
-        /// <summary>取五行阶梯内的全部模板（1..7 阶），按 行→列→境 稳定排序。</summary>
+        /// <summary>
+        /// 取五行阶梯内的全部模板（1..7 阶），按 行→列→境 稳定排序。
+        /// <para>
+        /// 只收仙侠/修仙两段：肉身/武学的招式不属五行经脉，混进来会被画成"不属于阶梯的格子"。
+        /// </para>
+        /// </summary>
         public static List<SkillConfig> CollectTree()
         {
             var all = SkillDatabase.GetAllSkills();
@@ -47,6 +53,7 @@ namespace HundunWorld.Game.Combat.Skills
             {
                 var cfg = all[i];
                 if (cfg == null || cfg.Grade < 1 || cfg.Grade > ColumnCount) continue;
+                if (cfg.Era != (int)SkillEra.Xianxia && cfg.Era != (int)SkillEra.Immortal) continue;
                 tree.Add(cfg);
             }
 
@@ -59,6 +66,19 @@ namespace HundunWorld.Game.Combat.Skills
                 return a.GradeStage.CompareTo(b.GradeStage);
             });
             return tree;
+        }
+
+        /// <summary>取某一世代的五行阶梯模板（页签按仙侠/修仙分栏时用；非这两段返回空表）。</summary>
+        public static List<SkillConfig> CollectTree(SkillEra era)
+        {
+            var list = new List<SkillConfig>();
+            if (era != SkillEra.Xianxia && era != SkillEra.Immortal) return list;
+
+            int want = (int)era;
+            var tree = CollectTree();
+            for (int i = 0; i < tree.Count; i++)
+                if (tree[i].Era == want) list.Add(tree[i]);
+            return list;
         }
 
         public static int RowOf(SkillConfig cfg)

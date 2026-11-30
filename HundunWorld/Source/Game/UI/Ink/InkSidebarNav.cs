@@ -79,10 +79,9 @@ namespace HundunWorld.Game.UI.Ink
             new InkNavSection("社交", new[]
             {
                 new InkNavItem("组队", InkPageDomIds.NavTeam),
-                new InkNavItem("好友", InkPageDomIds.NavFriends),
-                new InkNavItem("同游知己", InkPageDomIds.NavCompanions),
+                // 好友 / 同游知己 / 结伴江湖 三个入口合并为「同游」一页，内部用 Tab 切换。
+                new InkNavItem("同游", InkPageDomIds.NavCompanions),
                 new InkNavItem("门派", InkPageDomIds.NavSect),
-                new InkNavItem("结伴江湖", InkPageDomIds.NavSocialGuild),
                 new InkNavItem("师徒", InkPageDomIds.NavMentor),
                 new InkNavItem("排行榜", InkPageDomIds.NavLeaderboard),
                 new InkNavItem("成就", InkPageDomIds.NavAchievement),

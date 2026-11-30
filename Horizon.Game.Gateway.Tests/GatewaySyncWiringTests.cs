@@ -429,6 +429,7 @@ public class GatewaySyncWiringTests
         public bool IsConnected { get; private set; }
         public bool IsAuthenticated { get; set; }
         public string AuthToken { get; set; } = string.Empty;
+        public string PassportId { get; set; } = string.Empty;
         public Dictionary<string, object> Properties { get; } = new();
         public event EventHandler<ConnectionClosedEventArgs>? Closed;
 

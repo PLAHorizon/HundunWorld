@@ -98,6 +98,11 @@ namespace HundunWorld.Game.Network.MessageHandlers
             // GM 加经验、任务或杀怪升级后服务端只推画像，不落这三格 HUD 会一直停在进场值。
             bool leveledUp = component.ApplyAuthoritativeGrowth(
                 response.Level, response.Experience, response.ExpToNext);
+            if (response.ExperienceGranted > 0)
+                HundunWorld.Game.Combat.ExperienceFloatingText.ShowAuthoritativeGain(response.ExperienceGranted, component.Exp);
+            else
+                HundunWorld.Game.Combat.ExperienceFloatingText.ObserveExp(component.Exp);
+
             if (leveledUp)
             {
                 // 升级是必须立刻可见的反馈：右上角 toast（HUD 的等级徽章与修为条则由组件值下一帧刷新）。

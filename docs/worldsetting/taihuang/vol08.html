@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>第八分册 · 混沌世界·太荒</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<div id="progress"><i id="bar"></i></div>
+<div id="layout">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-title">混沌世界<span class="dot">·</span>太荒</div>
+      <div class="brand-sub">TAIHUANG CODEX · DOCS</div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" placeholder="搜索章节（按 / 聚焦）…" autocomplete="off" />
+      <div id="search-results"></div>
+    </div>
+    <nav id="nav">
+<div class="nav-group-label">导读</div>
+<a class="side-link" href="index.html"><span class="idx">序</span><span class="nm">总导读与全册目录</span></a>
+<div class="nav-group-label">分册 · 24</div>
+<a class="side-link" href="vol01.html"><span class="idx">01</span><span class="nm">四纪元完整年表</span><span class="wc">13,874</span></a>
+<a class="side-link" href="vol02.html"><span class="idx">02</span><span class="nm">技能 / 敌人 / 道纹全表</span><span class="wc">9,958</span></a>
+<a class="side-link" href="vol03.html"><span class="idx">03</span><span class="nm">叙事全表</span><span class="wc">17,598</span></a>
+<a class="side-link" href="vol04.html"><span class="idx">04</span><span class="nm">经济 / 装备全表</span><span class="wc">5,519</span></a>
+<a class="side-link" href="vol05.html"><span class="idx">05</span><span class="nm">技术架构</span><span class="wc">10,757</span></a>
+<a class="side-link" href="vol06.html"><span class="idx">06</span><span class="nm">美术</span><span class="wc">28,224</span></a>
+<a class="side-link" href="vol07.html"><span class="idx">07</span><span class="nm">叙事深化</span><span class="wc">28,852</span></a>
+<a class="side-link active" href="vol08.html"><span class="idx">08</span><span class="nm">技能与战斗系统全表</span><span class="wc">22,503</span></a>
+<a class="side-link" href="vol09.html"><span class="idx">09</span><span class="nm">世界地理志</span><span class="wc">128,113</span></a>
+<a class="side-link" href="vol10.html"><span class="idx">10</span><span class="nm">主线与支线任务全书</span><span class="wc">77,434</span></a>
+<a class="side-link" href="vol11.html"><span class="idx">11</span><span class="nm">NPC 档案全书</span><span class="wc">105,644</span></a>
+<a class="side-link" href="vol12.html"><span class="idx">12</span><span class="nm">副本与 BOSS 深度战斗脚本</span><span class="wc">32,119</span></a>
+<a class="side-link" href="vol13.html"><span class="idx">13</span><span class="nm">世界精细年表与门派志</span><span class="wc">38,418</span></a>
+<a class="side-link" href="vol14.html"><span class="idx">14</span><span class="nm">生活技能</span><span class="wc">30,884</span></a>
+<a class="side-link" href="vol15.html"><span class="idx">15</span><span class="nm">运营</span><span class="wc">31,166</span></a>
+<a class="side-link" href="vol16.html"><span class="idx">16</span><span class="nm">开发管理</span><span class="wc">15,769</span></a>
+<a class="side-link" href="vol17.html"><span class="idx">17</span><span class="nm">附录</span><span class="wc">12,881</span></a>
+<a class="side-link" href="vol18.html"><span class="idx">18</span><span class="nm">文本与台词库</span><span class="wc">60,156</span></a>
+<a class="side-link" href="vol19.html"><span class="idx">19</span><span class="nm">随机世界事件</span><span class="wc">61,717</span></a>
+<a class="side-link" href="vol20.html"><span class="idx">20</span><span class="nm">图鉴百科旁白</span><span class="wc">69,666</span></a>
+<a class="side-link" href="vol21.html"><span class="idx">21</span><span class="nm">最终扩展</span><span class="wc">41,440</span></a>
+<a class="side-link" href="vol22.html"><span class="idx">22</span><span class="nm">构筑流派详解与怪物生态志</span><span class="wc">80,467</span></a>
+<a class="side-link" href="vol23.html"><span class="idx">23</span><span class="nm">秘境奇遇全书与民间传说</span><span class="wc">29,620</span></a>
+<a class="side-link" href="vol24.html"><span class="idx">24</span><span class="nm">江湖奇遇与轶闻续篇</span><span class="wc">55,727</span></a>
+    </nav>
+<div class="outline"><div class="outline-title">本册大纲</div><a href="#sec-1">技能与战斗系统全表</a><a href="#sec-2">8.1 五行 91 式技能完整参数卡</a><a href="#sec-9">8.2 120 条涌现效果完整表</a><a href="#sec-10">8.3 连招体系</a><a href="#sec-11">8.4 四页签技能树与解锁</a><a href="#sec-12">8.5 道阶被动全表</a><a href="#sec-13">8.6 BOSS 机制全表（60 个）</a><a href="#sec-74">8.7 副本设计全表（60 个）</a><a href="#sec-135">8.8 AI 行为树规范</a><a href="#sec-136">8.9 本分册新增内容清单</a><a href="#sec-137">8.10 后续分册预告</a></div>
+    <div class="side-foot">24 分册 · 约 101.0 万字 · 静态文档库</div>
+  </aside>
+  <main id="main">
+    <header id="topbar">
+      <div class="crumb">
+        <a class="c-home" href="index.html">总目录</a>
+        <span class="c-sep">/</span>
+        <span class="c-cur">第八分册 · 技能与战斗系统全表</span>
+        <span class="c-meta">22,503 字</span>
+      </div>
+      <div class="actions">
+<a class="btn" href="vol07.html">← 第第七分册</a>
+<a class="btn primary" href="vol09.html">第九分册 →</a>
+      </div>
+    </header>
+    <div id="content">
+      <article class="doc">
+<h2 id="sec-1">技能与战斗系统全表</h2>
+<blockquote><p><strong>分册说明</strong>：本分册面向战斗策划与数值组，交付五行 91 式技能的完整参数卡、120 条涌现效果、连招体系、四页签技能树、道阶被动、60 个 BOSS 机制、60 个副本设计与 AI 行为树。所有数值为设计基线，须在原型阶段验证调优；五行相克沿用 ×1.25/×0.8/×1.0 的既有口径。</p></blockquote>
+<h2 id="sec-2">8.1 五行 91 式技能完整参数卡</h2>
+<p>五行各 18 式、混沌 1 式，共 91 式。每式给出阶位、类型、消耗、系数、CD、前后摇、五行、描述、连招接入与道纹接口，可直接落表。</p>
+<h3 id="sec-3">8.1.1 金系十八式</h3>
+<p><strong>M-01 剑意</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>16</td></tr><tr><td>系数</td><td>1.0</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：剑意为金行白阶单体招式。施展时剑气森寒，一线破空，对目标造成 1.0 倍金行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>M-02 断岳式</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>17</td></tr><tr><td>系数</td><td>1.04</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：断岳式为金行白阶单体招式。施展时金光凝聚，锋芒毕露，对目标造成 1.04 倍金行伤害。</p>
+<p><strong>连招接入</strong>：在金行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可镶嵌金行道纹，强化其金属性。</p>
+<p><strong>M-03 锐金刺</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>21</td></tr><tr><td>系数</td><td>1.73</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：锐金刺为金行黄阶直线招式。施展时金属交鸣，刃光如雪，对目标造成 1.73 倍金行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>M-04 金风斩</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>22</td></tr><tr><td>系数</td><td>1.79</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：金风斩为金行黄阶范围招式。施展时金光凝聚，锋芒毕露，对目标造成 1.79 倍金行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>M-05 万剑归宗</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>扇形</td></tr><tr><td>消耗</td><td>29</td></tr><tr><td>系数</td><td>3.02</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：万剑归宗为金行玄阶扇形招式。施展时金属交鸣，刃光如雪，对目标造成 3.02 倍金行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>M-06 破军式</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>30</td></tr><tr><td>系数</td><td>3.12</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：破军式为金行玄阶单体招式。施展时金属交鸣，刃光如雪，对目标造成 3.12 倍金行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>M-07 庚金剑气</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>31</td></tr><tr><td>系数</td><td>3.22</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：庚金剑气为金行玄阶范围招式。施展时金光凝聚，锋芒毕露，对目标造成 3.22 倍金行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「终结」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>M-08 斩仙式</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>控制</td></tr><tr><td>消耗</td><td>42</td></tr><tr><td>系数</td><td>5.38</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：斩仙式为金行地阶控制招式。施展时金光凝聚，锋芒毕露，对目标造成 5.38 倍金行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：可镶嵌金行道纹，强化其金属性。</p>
+<p><strong>M-09 金身不坏</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>辅助</td></tr><tr><td>消耗</td><td>43</td></tr><tr><td>系数</td><td>5.54</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：金身不坏为金行地阶辅助招式。施展时金光凝聚，锋芒毕露，对目标造成 5.54 倍金行伤害。</p>
+<p><strong>连招接入</strong>：在金行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>M-10 剑心通明</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>44</td></tr><tr><td>系数</td><td>5.71</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：剑心通明为金行地阶单体招式。施展时金光凝聚，锋芒毕露，对目标造成 5.71 倍金行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：可镶嵌金行道纹，强化其金属性。</p>
+<p><strong>M-11 万剑朝宗</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>60</td></tr><tr><td>系数</td><td>9.52</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：万剑朝宗为金行天阶范围招式。施展时万剑悬空，肃杀之意弥漫，对目标造成 9.52 倍金行伤害。</p>
+<p><strong>连招接入</strong>：在金行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>M-12 庚金神雷</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>61</td></tr><tr><td>系数</td><td>9.79</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：庚金神雷为金行天阶单体招式。施展时金属交鸣，刃光如雪，对目标造成 9.79 倍金行伤害。</p>
+<p><strong>连招接入</strong>：接「起手」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>M-13 剑二十三</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>62</td></tr><tr><td>系数</td><td>10.06</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：剑二十三为金行天阶直线招式。施展时金属交鸣，刃光如雪，对目标造成 10.06 倍金行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>M-14 金乌坠</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>89</td></tr><tr><td>系数</td><td>16.72</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：金乌坠为金行道阶范围招式。施展时剑气森寒，一线破空，对目标造成 16.72 倍金行伤害。</p>
+<p><strong>连招接入</strong>：在金行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>M-15 断罪之刃</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>90</td></tr><tr><td>系数</td><td>17.16</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：断罪之刃为金行道阶单体招式。施展时剑气森寒，一线破空，对目标造成 17.16 倍金行伤害。</p>
+<p><strong>连招接入</strong>：在金行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>M-16 锐金道体</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>91</td></tr><tr><td>系数</td><td>17.6</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：锐金道体为金行道阶被动招式。施展时剑气森寒，一线破空，对目标造成 17.6 倍金行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：可镶嵌金行道纹，强化其金属性。</p>
+<p><strong>M-17 破锋</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>92</td></tr><tr><td>系数</td><td>18.04</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：破锋为金行道阶被动招式。施展时万剑悬空，肃杀之意弥漫，对目标造成 18.04 倍金行伤害。</p>
+<p><strong>连招接入</strong>：在金行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>M-18 庚金之极</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>135</td></tr><tr><td>系数</td><td>30.24</td></tr><tr><td>CD</td><td>35.5</td></tr><tr><td>前摇</td><td>1.0s</td></tr><tr><td>后摇</td><td>1.64s</td></tr><tr><td>五行</td><td>金行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：庚金之极为金行混沌阶被动招式。施展时剑气森寒，一线破空，对目标造成 30.24 倍金行伤害。</p>
+<p><strong>连招接入</strong>：在金行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<h3 id="sec-4">8.1.2 木系十八式</h3>
+<p><strong>W-01 藤缚</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>16</td></tr><tr><td>系数</td><td>1.0</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：藤缚为木行白阶单体招式。施展时生机与杀意并存，叶叶如刀，对目标造成 1.0 倍木行伤害。</p>
+<p><strong>连招接入</strong>：在木行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>W-02 青木刺</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>17</td></tr><tr><td>系数</td><td>1.04</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：青木刺为木行白阶单体招式。施展时翠光流转，生生不息，对目标造成 1.04 倍木行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>W-03 万木朝春</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>21</td></tr><tr><td>系数</td><td>1.73</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：万木朝春为木行黄阶直线招式。施展时生机与杀意并存，叶叶如刀，对目标造成 1.73 倍木行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>W-04 生生诀</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>22</td></tr><tr><td>系数</td><td>1.79</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：生生诀为木行黄阶范围招式。施展时翠光流转，生生不息，对目标造成 1.79 倍木行伤害。</p>
+<p><strong>连招接入</strong>：在木行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>W-05 缠丝手</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>扇形</td></tr><tr><td>消耗</td><td>29</td></tr><tr><td>系数</td><td>3.02</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：缠丝手为木行玄阶扇形招式。施展时木灵苏醒，根须破土，对目标造成 3.02 倍木行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>W-06 叶刃风暴</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>30</td></tr><tr><td>系数</td><td>3.12</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：叶刃风暴为木行玄阶单体招式。施展时青气缭绕，藤蔓疯长，对目标造成 3.12 倍木行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>W-07 枯荣转</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>31</td></tr><tr><td>系数</td><td>3.22</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：枯荣转为木行玄阶范围招式。施展时生机与杀意并存，叶叶如刀，对目标造成 3.22 倍木行伤害。</p>
+<p><strong>连招接入</strong>：在木行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可镶嵌木行道纹，强化其木属性。</p>
+<p><strong>W-08 古藤绞</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>控制</td></tr><tr><td>消耗</td><td>42</td></tr><tr><td>系数</td><td>5.38</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：古藤绞为木行地阶控制招式。施展时翠光流转，生生不息，对目标造成 5.38 倍木行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>W-09 回春术</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>辅助</td></tr><tr><td>消耗</td><td>43</td></tr><tr><td>系数</td><td>5.54</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：回春术为木行地阶辅助招式。施展时青气缭绕，藤蔓疯长，对目标造成 5.54 倍木行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>W-10 木龙吟</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>44</td></tr><tr><td>系数</td><td>5.71</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：木龙吟为木行地阶单体招式。施展时翠光流转，生生不息，对目标造成 5.71 倍木行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：可镶嵌木行道纹，强化其木属性。</p>
+<p><strong>W-11 翠影步</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>60</td></tr><tr><td>系数</td><td>9.52</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：翠影步为木行天阶范围招式。施展时青气缭绕，藤蔓疯长，对目标造成 9.52 倍木行伤害。</p>
+<p><strong>连招接入</strong>：在木行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可镶嵌木行道纹，强化其木属性。</p>
+<p><strong>W-12 落英杀</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>61</td></tr><tr><td>系数</td><td>9.79</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：落英杀为木行天阶单体招式。施展时翠光流转，生生不息，对目标造成 9.79 倍木行伤害。</p>
+<p><strong>连招接入</strong>：接「起手」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>W-13 根须缚</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>62</td></tr><tr><td>系数</td><td>10.06</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：根须缚为木行天阶直线招式。施展时青气缭绕，藤蔓疯长，对目标造成 10.06 倍木行伤害。</p>
+<p><strong>连招接入</strong>：在木行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>W-14 长生咒</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>89</td></tr><tr><td>系数</td><td>16.72</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：长生咒为木行道阶范围招式。施展时翠光流转，生生不息，对目标造成 16.72 倍木行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>W-15 化木遁</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>90</td></tr><tr><td>系数</td><td>17.16</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：化木遁为木行道阶单体招式。施展时青气缭绕，藤蔓疯长，对目标造成 17.16 倍木行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「终结」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>W-16 万叶飞花</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>91</td></tr><tr><td>系数</td><td>17.6</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：万叶飞花为木行道阶被动招式。施展时青气缭绕，藤蔓疯长，对目标造成 17.6 倍木行伤害。</p>
+<p><strong>连招接入</strong>：接「起手」起手可聚势，再以「终结」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：可镶嵌木行道纹，强化其木属性。</p>
+<p><strong>W-17 青帝临</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>92</td></tr><tr><td>系数</td><td>18.04</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：青帝临为木行道阶被动招式。施展时翠光流转，生生不息，对目标造成 18.04 倍木行伤害。</p>
+<p><strong>连招接入</strong>：在木行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>W-18 甲木之极</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>135</td></tr><tr><td>系数</td><td>30.24</td></tr><tr><td>CD</td><td>35.5</td></tr><tr><td>前摇</td><td>1.0s</td></tr><tr><td>后摇</td><td>1.64s</td></tr><tr><td>五行</td><td>木行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：甲木之极为木行混沌阶被动招式。施展时翠光流转，生生不息，对目标造成 30.24 倍木行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<h3 id="sec-5">8.1.3 水系十八式</h3>
+<p><strong>A-01 寒潭诀</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>16</td></tr><tr><td>系数</td><td>1.0</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：寒潭诀为水行白阶单体招式。施展时冰晶凝结，锋芒暗藏，对目标造成 1.0 倍水行伤害。</p>
+<p><strong>连招接入</strong>：接「起手」起手可聚势，再以「终结」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>A-02 冰河世纪</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>17</td></tr><tr><td>系数</td><td>1.04</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：冰河世纪为水行白阶单体招式。施展时浪涛翻卷，连绵不绝，对目标造成 1.04 倍水行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>A-03 潮生</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>21</td></tr><tr><td>系数</td><td>1.73</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：潮生为水行黄阶直线招式。施展时水汽氤氲，寒意渗骨，对目标造成 1.73 倍水行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>A-04 水幕</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>22</td></tr><tr><td>系数</td><td>1.79</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：水幕为水行黄阶范围招式。施展时浪涛翻卷，连绵不绝，对目标造成 1.79 倍水行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>A-05 碎冰锥</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>扇形</td></tr><tr><td>消耗</td><td>29</td></tr><tr><td>系数</td><td>3.02</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：碎冰锥为水行玄阶扇形招式。施展时水汽氤氲，寒意渗骨，对目标造成 3.02 倍水行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>A-06 寒潮涌</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>30</td></tr><tr><td>系数</td><td>3.12</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：寒潮涌为水行玄阶单体招式。施展时水汽氤氲，寒意渗骨，对目标造成 3.12 倍水行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>A-07 镜花水月</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>31</td></tr><tr><td>系数</td><td>3.22</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：镜花水月为水行玄阶范围招式。施展时水汽氤氲，寒意渗骨，对目标造成 3.22 倍水行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>A-08 龙吸水</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>控制</td></tr><tr><td>消耗</td><td>42</td></tr><tr><td>系数</td><td>5.38</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：龙吸水为水行地阶控制招式。施展时水流无形，困敌于无声，对目标造成 5.38 倍水行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>A-09 冰封千里</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>辅助</td></tr><tr><td>消耗</td><td>43</td></tr><tr><td>系数</td><td>5.54</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：冰封千里为水行地阶辅助招式。施展时冰晶凝结，锋芒暗藏，对目标造成 5.54 倍水行伤害。</p>
+<p><strong>连招接入</strong>：在水行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>A-10 柔水缠</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>44</td></tr><tr><td>系数</td><td>5.71</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：柔水缠为水行地阶单体招式。施展时浪涛翻卷，连绵不绝，对目标造成 5.71 倍水行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「终结」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>A-11 雨霖铃</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>60</td></tr><tr><td>系数</td><td>9.52</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：雨霖铃为水行天阶范围招式。施展时水汽氤氲，寒意渗骨，对目标造成 9.52 倍水行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>A-12 深海压</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>61</td></tr><tr><td>系数</td><td>9.79</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：深海压为水行天阶单体招式。施展时水汽氤氲，寒意渗骨，对目标造成 9.79 倍水行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「终结」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>A-13 玄冥刺</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>62</td></tr><tr><td>系数</td><td>10.06</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：玄冥刺为水行天阶直线招式。施展时冰晶凝结，锋芒暗藏，对目标造成 10.06 倍水行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>A-14 化水诀</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>89</td></tr><tr><td>系数</td><td>16.72</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：化水诀为水行道阶范围招式。施展时冰晶凝结，锋芒暗藏，对目标造成 16.72 倍水行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：可镶嵌水行道纹，强化其水属性。</p>
+<p><strong>A-15 万流归</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>90</td></tr><tr><td>系数</td><td>17.16</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：万流归为水行道阶单体招式。施展时冰晶凝结，锋芒暗藏，对目标造成 17.16 倍水行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>A-16 冰心咒</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>91</td></tr><tr><td>系数</td><td>17.6</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：冰心咒为水行道阶被动招式。施展时浪涛翻卷，连绵不绝，对目标造成 17.6 倍水行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>A-17 玄水之极</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>92</td></tr><tr><td>系数</td><td>18.04</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：玄水之极为水行道阶被动招式。施展时水流无形，困敌于无声，对目标造成 18.04 倍水行伤害。</p>
+<p><strong>连招接入</strong>：在水行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>A-18 癸水之灵</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>135</td></tr><tr><td>系数</td><td>30.24</td></tr><tr><td>CD</td><td>35.5</td></tr><tr><td>前摇</td><td>1.0s</td></tr><tr><td>后摇</td><td>1.64s</td></tr><tr><td>五行</td><td>水行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：癸水之灵为水行混沌阶被动招式。施展时水流无形，困敌于无声，对目标造成 30.24 倍水行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<h3 id="sec-6">8.1.4 火系十八式</h3>
+<p><strong>F-01 三昧真火</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>16</td></tr><tr><td>系数</td><td>1.0</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：三昧真火为火行白阶单体招式。施展时赤焰如龙，吞噬万物，对目标造成 1.0 倍火行伤害。</p>
+<p><strong>连招接入</strong>：接「起手」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>F-02 烈焰掌</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>17</td></tr><tr><td>系数</td><td>1.04</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：烈焰掌为火行白阶单体招式。施展时火走经脉，焚心蚀骨，对目标造成 1.04 倍火行伤害。</p>
+<p><strong>连招接入</strong>：在火行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>F-03 火鸦术</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>21</td></tr><tr><td>系数</td><td>1.73</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：火鸦术为火行黄阶直线招式。施展时火光冲天，焚尽八荒，对目标造成 1.73 倍火行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>F-04 燎原</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>22</td></tr><tr><td>系数</td><td>1.79</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：燎原为火行黄阶范围招式。施展时火光冲天，焚尽八荒，对目标造成 1.79 倍火行伤害。</p>
+<p><strong>连招接入</strong>：在火行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可镶嵌火行道纹，强化其火属性。</p>
+<p><strong>F-05 爆炎</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>扇形</td></tr><tr><td>消耗</td><td>29</td></tr><tr><td>系数</td><td>3.02</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：爆炎为火行玄阶扇形招式。施展时烈焰升腾，热浪逼人，对目标造成 3.02 倍火行伤害。</p>
+<p><strong>连招接入</strong>：在火行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>F-06 焚天诀</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>30</td></tr><tr><td>系数</td><td>3.12</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：焚天诀为火行玄阶单体招式。施展时火光冲天，焚尽八荒，对目标造成 3.12 倍火行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>F-07 离火咒</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>31</td></tr><tr><td>系数</td><td>3.22</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：离火咒为火行玄阶范围招式。施展时火光冲天，焚尽八荒，对目标造成 3.22 倍火行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>F-08 火雨</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>控制</td></tr><tr><td>消耗</td><td>42</td></tr><tr><td>系数</td><td>5.38</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：火雨为火行地阶控制招式。施展时火光冲天，焚尽八荒，对目标造成 5.38 倍火行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>F-09 炎龙吟</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>辅助</td></tr><tr><td>消耗</td><td>43</td></tr><tr><td>系数</td><td>5.54</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：炎龙吟为火行地阶辅助招式。施展时火走经脉，焚心蚀骨，对目标造成 5.54 倍火行伤害。</p>
+<p><strong>连招接入</strong>：在火行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可镶嵌火行道纹，强化其火属性。</p>
+<p><strong>F-10 浴火</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>44</td></tr><tr><td>系数</td><td>5.71</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：浴火为火行地阶单体招式。施展时赤焰如龙，吞噬万物，对目标造成 5.71 倍火行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「终结」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>F-11 烬灭</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>60</td></tr><tr><td>系数</td><td>9.52</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：烬灭为火行天阶范围招式。施展时烈焰升腾，热浪逼人，对目标造成 9.52 倍火行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：可镶嵌火行道纹，强化其火属性。</p>
+<p><strong>F-12 灼日</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>61</td></tr><tr><td>系数</td><td>9.79</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：灼日为火行天阶单体招式。施展时烈焰升腾，热浪逼人，对目标造成 9.79 倍火行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>F-13 赤焰斩</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>62</td></tr><tr><td>系数</td><td>10.06</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：赤焰斩为火行天阶直线招式。施展时赤焰如龙，吞噬万物，对目标造成 10.06 倍火行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：可镶嵌火行道纹，强化其火属性。</p>
+<p><strong>F-14 焚心</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>89</td></tr><tr><td>系数</td><td>16.72</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：焚心为火行道阶范围招式。施展时赤焰如龙，吞噬万物，对目标造成 16.72 倍火行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>F-15 万火朝宗</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>90</td></tr><tr><td>系数</td><td>17.16</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：万火朝宗为火行道阶单体招式。施展时火光冲天，焚尽八荒，对目标造成 17.16 倍火行伤害。</p>
+<p><strong>连招接入</strong>：在火行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>F-16 离火之极</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>91</td></tr><tr><td>系数</td><td>17.6</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：离火之极为火行道阶被动招式。施展时火光冲天，焚尽八荒，对目标造成 17.6 倍火行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>F-17 丙火真身</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>92</td></tr><tr><td>系数</td><td>18.04</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：丙火真身为火行道阶被动招式。施展时烈焰升腾，热浪逼人，对目标造成 18.04 倍火行伤害。</p>
+<p><strong>连招接入</strong>：接「起手」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>F-18 流星火雨</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>135</td></tr><tr><td>系数</td><td>30.24</td></tr><tr><td>CD</td><td>35.5</td></tr><tr><td>前摇</td><td>1.0s</td></tr><tr><td>后摇</td><td>1.64s</td></tr><tr><td>五行</td><td>火行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：流星火雨为火行混沌阶被动招式。施展时火光冲天，焚尽八荒，对目标造成 30.24 倍火行伤害。</p>
+<p><strong>连招接入</strong>：在火行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<h3 id="sec-7">8.1.5 土系十八式</h3>
+<p><strong>E-01 厚土之极</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>16</td></tr><tr><td>系数</td><td>1.0</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：厚土之极为土行白阶单体招式。施展时厚土隆起，坚不可摧，对目标造成 1.0 倍土行伤害。</p>
+<p><strong>连招接入</strong>：在土行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>E-02 山崩</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>白</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>17</td></tr><tr><td>系数</td><td>1.04</td></tr><tr><td>CD</td><td>1.5</td></tr><tr><td>前摇</td><td>0.15s</td></tr><tr><td>后摇</td><td>0.28s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：山崩为土行白阶单体招式。施展时岩层翻涌，压迫如山，对目标造成 1.04 倍土行伤害。</p>
+<p><strong>连招接入</strong>：与前序技能衔接时触发涌现加成，建议置于连招第二段。</p>
+<p><strong>道纹接口</strong>：可镶嵌土行道纹，强化其土属性。</p>
+<p><strong>E-03 镇岳</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>21</td></tr><tr><td>系数</td><td>1.73</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：镇岳为土行黄阶直线招式。施展时厚土隆起，坚不可摧，对目标造成 1.73 倍土行伤害。</p>
+<p><strong>连招接入</strong>：接「衔接」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>E-04 地刺</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>黄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>22</td></tr><tr><td>系数</td><td>1.79</td></tr><tr><td>CD</td><td>2.7</td></tr><tr><td>前摇</td><td>0.18s</td></tr><tr><td>后摇</td><td>0.33s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：地刺为土行黄阶范围招式。施展时岩层翻涌，压迫如山，对目标造成 1.79 倍土行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>E-05 岩盾</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>扇形</td></tr><tr><td>消耗</td><td>29</td></tr><tr><td>系数</td><td>3.02</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：岩盾为土行玄阶扇形招式。施展时厚土隆起，坚不可摧，对目标造成 3.02 倍土行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>E-06 落石</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>30</td></tr><tr><td>系数</td><td>3.12</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：落石为土行玄阶单体招式。施展时土石相激，稳中藏杀，对目标造成 3.12 倍土行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>E-07 流沙</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>玄</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>31</td></tr><tr><td>系数</td><td>3.22</td></tr><tr><td>CD</td><td>4.7</td></tr><tr><td>前摇</td><td>0.23s</td></tr><tr><td>后摇</td><td>0.41s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：流沙为土行玄阶范围招式。施展时厚土隆起，坚不可摧，对目标造成 3.22 倍土行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：适配混沌道纹，触发时无视部分抗性。</p>
+<p><strong>E-08 厚土诀</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>控制</td></tr><tr><td>消耗</td><td>42</td></tr><tr><td>系数</td><td>5.38</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：厚土诀为土行地阶控制招式。施展时厚土隆起，坚不可摧，对目标造成 5.38 倍土行伤害。</p>
+<p><strong>连招接入</strong>：接「起手」起手可聚势，再以「爆发」终结，形成完整连招。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>E-09 戊土真身</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>辅助</td></tr><tr><td>消耗</td><td>43</td></tr><tr><td>系数</td><td>5.54</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：戊土真身为土行地阶辅助招式。施展时土石相激，稳中藏杀，对目标造成 5.54 倍土行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>E-10 地龙翻</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>地</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>44</td></tr><tr><td>系数</td><td>5.71</td></tr><tr><td>CD</td><td>7.9</td></tr><tr><td>前摇</td><td>0.31s</td></tr><tr><td>后摇</td><td>0.54s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：地龙翻为土行地阶单体招式。施展时岩层翻涌，压迫如山，对目标造成 5.71 倍土行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>E-11 磐石心</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>60</td></tr><tr><td>系数</td><td>9.52</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：磐石心为土行天阶范围招式。施展时厚土隆起，坚不可摧，对目标造成 9.52 倍土行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：与五行道纹共鸣，提升连携收益。</p>
+<p><strong>E-12 裂地</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>61</td></tr><tr><td>系数</td><td>9.79</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：裂地为土行天阶单体招式。施展时岩层翻涌，压迫如山，对目标造成 9.79 倍土行伤害。</p>
+<p><strong>连招接入</strong>：在土行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可镶嵌土行道纹，强化其土属性。</p>
+<p><strong>E-13 沙暴</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>天</td></tr><tr><td>类型</td><td>直线</td></tr><tr><td>消耗</td><td>62</td></tr><tr><td>系数</td><td>10.06</td></tr><tr><td>CD</td><td>13.1</td></tr><tr><td>前摇</td><td>0.44s</td></tr><tr><td>后摇</td><td>0.74s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：沙暴为土行天阶直线招式。施展时大地震颤，尘埃蔽日，对目标造成 10.06 倍土行伤害。</p>
+<p><strong>连招接入</strong>：在土行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：可镶嵌土行道纹，强化其土属性。</p>
+<p><strong>E-14 聚土成塔</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>89</td></tr><tr><td>系数</td><td>16.72</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：聚土成塔为土行道阶范围招式。施展时岩层翻涌，压迫如山，对目标造成 16.72 倍土行伤害。</p>
+<p><strong>连招接入</strong>：在土行构筑中价值最高，与同系技能连携可叠加道纹共鸣。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>E-15 山岳压顶</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>单体</td></tr><tr><td>消耗</td><td>90</td></tr><tr><td>系数</td><td>17.16</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：山岳压顶为土行道阶单体招式。施展时岩层翻涌，压迫如山，对目标造成 17.16 倍土行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>E-16 坤土之灵</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>91</td></tr><tr><td>系数</td><td>17.6</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：坤土之灵为土行道阶被动招式。施展时土石相激，稳中藏杀，对目标造成 17.6 倍土行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<p><strong>E-17 土行术</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>道</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>92</td></tr><tr><td>系数</td><td>18.04</td></tr><tr><td>CD</td><td>21.5</td></tr><tr><td>前摇</td><td>0.65s</td></tr><tr><td>后摇</td><td>1.08s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：土行术为土行道阶被动招式。施展时岩层翻涌，压迫如山，对目标造成 18.04 倍土行伤害。</p>
+<p><strong>连招接入</strong>：作为起手式使用能有效压低对手耐力，为后续爆发铺垫。</p>
+<p><strong>道纹接口</strong>：与法则道纹契合，可延长控制时间。</p>
+<p><strong>E-18 后土咒</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>135</td></tr><tr><td>系数</td><td>30.24</td></tr><tr><td>CD</td><td>35.5</td></tr><tr><td>前摇</td><td>1.0s</td></tr><tr><td>后摇</td><td>1.64s</td></tr><tr><td>五行</td><td>土行</td></tr></tbody></table></div>
+<p><strong>描述</strong>：后土咒为土行混沌阶被动招式。施展时厚土隆起，坚不可摧，对目标造成 30.24 倍土行伤害。</p>
+<p><strong>连招接入</strong>：适合作为连招收尾，命中后可立即转入防御。</p>
+<p><strong>道纹接口</strong>：可挂载防御向道纹，兼顾生存。</p>
+<h3 id="sec-8">8.1.6 混沌系终式</h3>
+<p><strong>X-01 混沌终式·归墟</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>80</td></tr><tr><td>系数</td><td>18.0</td></tr><tr><td>CD</td><td>8.0</td></tr><tr><td>五行</td><td>混沌</td></tr><tr><td>前置</td><td>需真仙及以上 + 混沌道纹</td></tr></tbody></table></div>
+<p><strong>描述</strong>：混沌终式·归墟是混沌一脉的终局招式，引动天地间失序之力，规则为之崩解。施展后自身将承受一段时间的「失序」反噬，是高风险的终结手段。</p>
+<p><strong>X-02 混沌初开</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>控制</td></tr><tr><td>消耗</td><td>100</td></tr><tr><td>系数</td><td>19.8</td></tr><tr><td>CD</td><td>9.5</td></tr><tr><td>五行</td><td>混沌</td></tr><tr><td>前置</td><td>需真仙及以上 + 混沌道纹</td></tr></tbody></table></div>
+<p><strong>描述</strong>：混沌初开是混沌一脉的终局招式，引动天地间失序之力，规则为之崩解。施展后自身将承受一段时间的「失序」反噬，是高风险的终结手段。</p>
+<p><strong>X-03 太初之息</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>120</td></tr><tr><td>系数</td><td>21.6</td></tr><tr><td>CD</td><td>11.0</td></tr><tr><td>五行</td><td>混沌</td></tr><tr><td>前置</td><td>需真仙及以上 + 混沌道纹</td></tr></tbody></table></div>
+<p><strong>描述</strong>：太初之息是混沌一脉的终局招式，引动天地间失序之力，规则为之崩解。施展后自身将承受一段时间的「失序」反噬，是高风险的终结手段。</p>
+<p><strong>X-04 无相</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>140</td></tr><tr><td>系数</td><td>23.4</td></tr><tr><td>CD</td><td>12.5</td></tr><tr><td>五行</td><td>混沌</td></tr><tr><td>前置</td><td>需真仙及以上 + 混沌道纹</td></tr></tbody></table></div>
+<p><strong>描述</strong>：无相是混沌一脉的终局招式，引动天地间失序之力，规则为之崩解。施展后自身将承受一段时间的「失序」反噬，是高风险的终结手段。</p>
+<p><strong>X-05 寂灭</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>控制</td></tr><tr><td>消耗</td><td>160</td></tr><tr><td>系数</td><td>25.2</td></tr><tr><td>CD</td><td>14.0</td></tr><tr><td>五行</td><td>混沌</td></tr><tr><td>前置</td><td>需真仙及以上 + 混沌道纹</td></tr></tbody></table></div>
+<p><strong>描述</strong>：寂灭是混沌一脉的终局招式，引动天地间失序之力，规则为之崩解。施展后自身将承受一段时间的「失序」反噬，是高风险的终结手段。</p>
+<p><strong>X-06 湮灭</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>范围</td></tr><tr><td>消耗</td><td>180</td></tr><tr><td>系数</td><td>27.0</td></tr><tr><td>CD</td><td>15.5</td></tr><tr><td>五行</td><td>混沌</td></tr><tr><td>前置</td><td>需真仙及以上 + 混沌道纹</td></tr></tbody></table></div>
+<p><strong>描述</strong>：湮灭是混沌一脉的终局招式，引动天地间失序之力，规则为之崩解。施展后自身将承受一段时间的「失序」反噬，是高风险的终结手段。</p>
+<p><strong>X-07 大壑之影</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>200</td></tr><tr><td>系数</td><td>28.8</td></tr><tr><td>CD</td><td>17.0</td></tr><tr><td>五行</td><td>混沌</td></tr><tr><td>前置</td><td>需真仙及以上 + 混沌道纹</td></tr></tbody></table></div>
+<p><strong>描述</strong>：大壑之影是混沌一脉的终局招式，引动天地间失序之力，规则为之崩解。施展后自身将承受一段时间的「失序」反噬，是高风险的终结手段。</p>
+<p><strong>X-08 归一无极</strong></p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>值</th></tr></thead><tbody><tr><td>阶位</td><td>混沌</td></tr><tr><td>类型</td><td>被动</td></tr><tr><td>消耗</td><td>220</td></tr><tr><td>系数</td><td>30.6</td></tr><tr><td>CD</td><td>18.5</td></tr><tr><td>五行</td><td>混沌</td></tr><tr><td>前置</td><td>需真仙及以上 + 混沌道纹</td></tr></tbody></table></div>
+<p><strong>描述</strong>：归一无极是混沌一脉的终局招式，引动天地间失序之力，规则为之崩解。施展后自身将承受一段时间的「失序」反噬，是高风险的终结手段。</p>
+<h2 id="sec-9">8.2 120 条涌现效果完整表</h2>
+<p>涌现效果由技能序列的节奏、元素、目标类型组合触发，鼓励玩家在构筑中追求「连锁」而非单一技能堆叠。共 120 条。</p>
+<div class="tablewrap"><table><thead><tr><th>编号</th><th>触发条件</th><th>效果</th><th>代价</th><th>稀有度</th></tr></thead><tbody><tr><td>E-001</td><td>两快相邻</td><td>伤害递增+30%</td><td>前摇+15%</td><td>中</td></tr><tr><td>E-002</td><td>三慢相邻</td><td>伤害递增+40%</td><td>CD+20%</td><td>高</td></tr><tr><td>E-003</td><td>同系×4</td><td>CD缩减+50%</td><td>受击+25%</td><td>极高</td></tr><tr><td>E-004</td><td>五行圆满</td><td>CD缩减+60%</td><td>无</td><td>低</td></tr><tr><td>E-005</td><td>起手→终结→起手</td><td>CD缩减+70%</td><td>消耗+35%</td><td>中</td></tr><tr><td>E-006</td><td>克制→被克→克制</td><td>范围扩大+80%</td><td>前摇+40%</td><td>高</td></tr><tr><td>E-007</td><td>控制→输出→控制</td><td>范围扩大+90%</td><td>CD+45%</td><td>极高</td></tr><tr><td>E-008</td><td>治疗→输出→治疗</td><td>范围扩大+20%</td><td>受击+10%</td><td>低</td></tr><tr><td>E-009</td><td>护盾→输出→护盾</td><td>暴击提升+30%</td><td>无</td><td>中</td></tr><tr><td>E-010</td><td>直线→扇形→圆形</td><td>暴击提升+40%</td><td>消耗+20%</td><td>高</td></tr><tr><td>E-011</td><td>低能量→高能量→极高能量</td><td>暴击提升+50%</td><td>前摇+25%</td><td>极高</td></tr><tr><td>E-012</td><td>同目标×5</td><td>护盾增强+60%</td><td>CD+30%</td><td>低</td></tr><tr><td>E-013</td><td>异目标×5</td><td>护盾增强+70%</td><td>受击+35%</td><td>中</td></tr><tr><td>E-014</td><td>元素差&gt;0.7</td><td>护盾增强+80%</td><td>无</td><td>高</td></tr><tr><td>E-015</td><td>完美序列</td><td>治疗增强+90%</td><td>消耗+45%</td><td>极高</td></tr><tr><td>E-016</td><td>两快相邻</td><td>治疗增强+20%</td><td>前摇+10%</td><td>低</td></tr><tr><td>E-017</td><td>三慢相邻</td><td>治疗增强+30%</td><td>CD+15%</td><td>中</td></tr><tr><td>E-018</td><td>同系×4</td><td>控制延长+40%</td><td>受击+20%</td><td>高</td></tr><tr><td>E-019</td><td>五行圆满</td><td>控制延长+50%</td><td>无</td><td>极高</td></tr><tr><td>E-020</td><td>起手→终结→起手</td><td>控制延长+60%</td><td>消耗+30%</td><td>低</td></tr><tr><td>E-021</td><td>克制→被克→克制</td><td>内力回复+70%</td><td>前摇+35%</td><td>中</td></tr><tr><td>E-022</td><td>控制→输出→控制</td><td>内力回复+80%</td><td>CD+40%</td><td>高</td></tr><tr><td>E-023</td><td>治疗→输出→治疗</td><td>内力回复+90%</td><td>受击+45%</td><td>极高</td></tr><tr><td>E-024</td><td>护盾→输出→护盾</td><td>减伤提升+20%</td><td>无</td><td>低</td></tr><tr><td>E-025</td><td>直线→扇形→圆形</td><td>减伤提升+30%</td><td>消耗+15%</td><td>中</td></tr><tr><td>E-026</td><td>低能量→高能量→极高能量</td><td>减伤提升+40%</td><td>前摇+20%</td><td>高</td></tr><tr><td>E-027</td><td>同目标×5</td><td>连携翻倍+50%</td><td>CD+25%</td><td>极高</td></tr><tr><td>E-028</td><td>异目标×5</td><td>连携翻倍+60%</td><td>受击+30%</td><td>低</td></tr><tr><td>E-029</td><td>元素差&gt;0.7</td><td>连携翻倍+70%</td><td>无</td><td>中</td></tr><tr><td>E-030</td><td>完美序列</td><td>伤害递增+80%</td><td>消耗+40%</td><td>高</td></tr><tr><td>E-031</td><td>两快相邻</td><td>伤害递增+90%</td><td>前摇+45%</td><td>极高</td></tr><tr><td>E-032</td><td>三慢相邻</td><td>伤害递增+20%</td><td>CD+10%</td><td>低</td></tr><tr><td>E-033</td><td>同系×4</td><td>CD缩减+30%</td><td>受击+15%</td><td>中</td></tr><tr><td>E-034</td><td>五行圆满</td><td>CD缩减+40%</td><td>无</td><td>高</td></tr><tr><td>E-035</td><td>起手→终结→起手</td><td>CD缩减+50%</td><td>消耗+25%</td><td>极高</td></tr><tr><td>E-036</td><td>克制→被克→克制</td><td>范围扩大+60%</td><td>前摇+30%</td><td>低</td></tr><tr><td>E-037</td><td>控制→输出→控制</td><td>范围扩大+70%</td><td>CD+35%</td><td>中</td></tr><tr><td>E-038</td><td>治疗→输出→治疗</td><td>范围扩大+80%</td><td>受击+40%</td><td>高</td></tr><tr><td>E-039</td><td>护盾→输出→护盾</td><td>暴击提升+90%</td><td>无</td><td>极高</td></tr><tr><td>E-040</td><td>直线→扇形→圆形</td><td>暴击提升+20%</td><td>消耗+10%</td><td>低</td></tr><tr><td>E-041</td><td>低能量→高能量→极高能量</td><td>暴击提升+30%</td><td>前摇+15%</td><td>中</td></tr><tr><td>E-042</td><td>同目标×5</td><td>护盾增强+40%</td><td>CD+20%</td><td>高</td></tr><tr><td>E-043</td><td>异目标×5</td><td>护盾增强+50%</td><td>受击+25%</td><td>极高</td></tr><tr><td>E-044</td><td>元素差&gt;0.7</td><td>护盾增强+60%</td><td>无</td><td>低</td></tr><tr><td>E-045</td><td>完美序列</td><td>治疗增强+70%</td><td>消耗+35%</td><td>中</td></tr><tr><td>E-046</td><td>两快相邻</td><td>治疗增强+80%</td><td>前摇+40%</td><td>高</td></tr><tr><td>E-047</td><td>三慢相邻</td><td>治疗增强+90%</td><td>CD+45%</td><td>极高</td></tr><tr><td>E-048</td><td>同系×4</td><td>控制延长+20%</td><td>受击+10%</td><td>低</td></tr><tr><td>E-049</td><td>五行圆满</td><td>控制延长+30%</td><td>无</td><td>中</td></tr><tr><td>E-050</td><td>起手→终结→起手</td><td>控制延长+40%</td><td>消耗+20%</td><td>高</td></tr><tr><td>E-051</td><td>克制→被克→克制</td><td>内力回复+50%</td><td>前摇+25%</td><td>极高</td></tr><tr><td>E-052</td><td>控制→输出→控制</td><td>内力回复+60%</td><td>CD+30%</td><td>低</td></tr><tr><td>E-053</td><td>治疗→输出→治疗</td><td>内力回复+70%</td><td>受击+35%</td><td>中</td></tr><tr><td>E-054</td><td>护盾→输出→护盾</td><td>减伤提升+80%</td><td>无</td><td>高</td></tr><tr><td>E-055</td><td>直线→扇形→圆形</td><td>减伤提升+90%</td><td>消耗+45%</td><td>极高</td></tr><tr><td>E-056</td><td>低能量→高能量→极高能量</td><td>减伤提升+20%</td><td>前摇+10%</td><td>低</td></tr><tr><td>E-057</td><td>同目标×5</td><td>连携翻倍+30%</td><td>CD+15%</td><td>中</td></tr><tr><td>E-058</td><td>异目标×5</td><td>连携翻倍+40%</td><td>受击+20%</td><td>高</td></tr><tr><td>E-059</td><td>元素差&gt;0.7</td><td>连携翻倍+50%</td><td>无</td><td>极高</td></tr><tr><td>E-060</td><td>完美序列</td><td>伤害递增+60%</td><td>消耗+30%</td><td>低</td></tr><tr><td>E-061</td><td>两快相邻</td><td>伤害递增+70%</td><td>前摇+35%</td><td>中</td></tr><tr><td>E-062</td><td>三慢相邻</td><td>伤害递增+80%</td><td>CD+40%</td><td>高</td></tr><tr><td>E-063</td><td>同系×4</td><td>CD缩减+90%</td><td>受击+45%</td><td>极高</td></tr><tr><td>E-064</td><td>五行圆满</td><td>CD缩减+20%</td><td>无</td><td>低</td></tr><tr><td>E-065</td><td>起手→终结→起手</td><td>CD缩减+30%</td><td>消耗+15%</td><td>中</td></tr><tr><td>E-066</td><td>克制→被克→克制</td><td>范围扩大+40%</td><td>前摇+20%</td><td>高</td></tr><tr><td>E-067</td><td>控制→输出→控制</td><td>范围扩大+50%</td><td>CD+25%</td><td>极高</td></tr><tr><td>E-068</td><td>治疗→输出→治疗</td><td>范围扩大+60%</td><td>受击+30%</td><td>低</td></tr><tr><td>E-069</td><td>护盾→输出→护盾</td><td>暴击提升+70%</td><td>无</td><td>中</td></tr><tr><td>E-070</td><td>直线→扇形→圆形</td><td>暴击提升+80%</td><td>消耗+40%</td><td>高</td></tr><tr><td>E-071</td><td>低能量→高能量→极高能量</td><td>暴击提升+90%</td><td>前摇+45%</td><td>极高</td></tr><tr><td>E-072</td><td>同目标×5</td><td>护盾增强+20%</td><td>CD+10%</td><td>低</td></tr><tr><td>E-073</td><td>异目标×5</td><td>护盾增强+30%</td><td>受击+15%</td><td>中</td></tr><tr><td>E-074</td><td>元素差&gt;0.7</td><td>护盾增强+40%</td><td>无</td><td>高</td></tr><tr><td>E-075</td><td>完美序列</td><td>治疗增强+50%</td><td>消耗+25%</td><td>极高</td></tr><tr><td>E-076</td><td>两快相邻</td><td>治疗增强+60%</td><td>前摇+30%</td><td>低</td></tr><tr><td>E-077</td><td>三慢相邻</td><td>治疗增强+70%</td><td>CD+35%</td><td>中</td></tr><tr><td>E-078</td><td>同系×4</td><td>控制延长+80%</td><td>受击+40%</td><td>高</td></tr><tr><td>E-079</td><td>五行圆满</td><td>控制延长+90%</td><td>无</td><td>极高</td></tr><tr><td>E-080</td><td>起手→终结→起手</td><td>控制延长+20%</td><td>消耗+10%</td><td>低</td></tr><tr><td>E-081</td><td>克制→被克→克制</td><td>内力回复+30%</td><td>前摇+15%</td><td>中</td></tr><tr><td>E-082</td><td>控制→输出→控制</td><td>内力回复+40%</td><td>CD+20%</td><td>高</td></tr><tr><td>E-083</td><td>治疗→输出→治疗</td><td>内力回复+50%</td><td>受击+25%</td><td>极高</td></tr><tr><td>E-084</td><td>护盾→输出→护盾</td><td>减伤提升+60%</td><td>无</td><td>低</td></tr><tr><td>E-085</td><td>直线→扇形→圆形</td><td>减伤提升+70%</td><td>消耗+35%</td><td>中</td></tr><tr><td>E-086</td><td>低能量→高能量→极高能量</td><td>减伤提升+80%</td><td>前摇+40%</td><td>高</td></tr><tr><td>E-087</td><td>同目标×5</td><td>连携翻倍+90%</td><td>CD+45%</td><td>极高</td></tr><tr><td>E-088</td><td>异目标×5</td><td>连携翻倍+20%</td><td>受击+10%</td><td>低</td></tr><tr><td>E-089</td><td>元素差&gt;0.7</td><td>连携翻倍+30%</td><td>无</td><td>中</td></tr><tr><td>E-090</td><td>完美序列</td><td>伤害递增+40%</td><td>消耗+20%</td><td>高</td></tr><tr><td>E-091</td><td>两快相邻</td><td>伤害递增+50%</td><td>前摇+25%</td><td>极高</td></tr><tr><td>E-092</td><td>三慢相邻</td><td>伤害递增+60%</td><td>CD+30%</td><td>低</td></tr><tr><td>E-093</td><td>同系×4</td><td>CD缩减+70%</td><td>受击+35%</td><td>中</td></tr><tr><td>E-094</td><td>五行圆满</td><td>CD缩减+80%</td><td>无</td><td>高</td></tr><tr><td>E-095</td><td>起手→终结→起手</td><td>CD缩减+90%</td><td>消耗+45%</td><td>极高</td></tr><tr><td>E-096</td><td>克制→被克→克制</td><td>范围扩大+20%</td><td>前摇+10%</td><td>低</td></tr><tr><td>E-097</td><td>控制→输出→控制</td><td>范围扩大+30%</td><td>CD+15%</td><td>中</td></tr><tr><td>E-098</td><td>治疗→输出→治疗</td><td>范围扩大+40%</td><td>受击+20%</td><td>高</td></tr><tr><td>E-099</td><td>护盾→输出→护盾</td><td>暴击提升+50%</td><td>无</td><td>极高</td></tr><tr><td>E-100</td><td>直线→扇形→圆形</td><td>暴击提升+60%</td><td>消耗+30%</td><td>低</td></tr><tr><td>E-101</td><td>低能量→高能量→极高能量</td><td>暴击提升+70%</td><td>前摇+35%</td><td>中</td></tr><tr><td>E-102</td><td>同目标×5</td><td>护盾增强+80%</td><td>CD+40%</td><td>高</td></tr><tr><td>E-103</td><td>异目标×5</td><td>护盾增强+90%</td><td>受击+45%</td><td>极高</td></tr><tr><td>E-104</td><td>元素差&gt;0.7</td><td>护盾增强+20%</td><td>无</td><td>低</td></tr><tr><td>E-105</td><td>完美序列</td><td>治疗增强+30%</td><td>消耗+15%</td><td>中</td></tr><tr><td>E-106</td><td>两快相邻</td><td>治疗增强+40%</td><td>前摇+20%</td><td>高</td></tr><tr><td>E-107</td><td>三慢相邻</td><td>治疗增强+50%</td><td>CD+25%</td><td>极高</td></tr><tr><td>E-108</td><td>同系×4</td><td>控制延长+60%</td><td>受击+30%</td><td>低</td></tr><tr><td>E-109</td><td>五行圆满</td><td>控制延长+70%</td><td>无</td><td>中</td></tr><tr><td>E-110</td><td>起手→终结→起手</td><td>控制延长+80%</td><td>消耗+40%</td><td>高</td></tr><tr><td>E-111</td><td>克制→被克→克制</td><td>内力回复+90%</td><td>前摇+45%</td><td>极高</td></tr><tr><td>E-112</td><td>控制→输出→控制</td><td>内力回复+20%</td><td>CD+10%</td><td>低</td></tr><tr><td>E-113</td><td>治疗→输出→治疗</td><td>内力回复+30%</td><td>受击+15%</td><td>中</td></tr><tr><td>E-114</td><td>护盾→输出→护盾</td><td>减伤提升+40%</td><td>无</td><td>高</td></tr><tr><td>E-115</td><td>直线→扇形→圆形</td><td>减伤提升+50%</td><td>消耗+25%</td><td>极高</td></tr><tr><td>E-116</td><td>低能量→高能量→极高能量</td><td>减伤提升+60%</td><td>前摇+30%</td><td>低</td></tr><tr><td>E-117</td><td>同目标×5</td><td>连携翻倍+70%</td><td>CD+35%</td><td>中</td></tr><tr><td>E-118</td><td>异目标×5</td><td>连携翻倍+80%</td><td>受击+40%</td><td>高</td></tr><tr><td>E-119</td><td>元素差&gt;0.7</td><td>连携翻倍+90%</td><td>无</td><td>极高</td></tr><tr><td>E-120</td><td>完美序列</td><td>伤害递增+20%</td><td>消耗+10%</td><td>低</td></tr></tbody></table></div>
+<blockquote><p><strong>涌现设计原则</strong>：每条涌现都是一种「构筑语言」，让玩家的技能排序本身成为策略；涌现之间不叠加同名增益，避免滚雪球式失衡；稀有度越高，触发条件越苛刻，回报越显著。</p></blockquote>
+<h2 id="sec-10">8.3 连招体系</h2>
+<p>连招是技能序列的具象化。下表给出按五行与角色路径划分的 90 套推荐连招，含组成、效果与适用场景。</p>
+<div class="tablewrap"><table><thead><tr><th>连招名</th><th>组成</th><th>收益</th><th>适用</th></tr></thead><tbody><tr><td>金·连招1</td><td>剑意→破军式→庚金神雷</td><td>风筝消耗</td><td>金行金系构筑</td></tr><tr><td>金·连招2</td><td>断岳式→庚金剑气→剑二十三</td><td>控制续航</td><td>金行金系构筑</td></tr><tr><td>金·连招3</td><td>锐金刺→斩仙式→金乌坠</td><td>防御反击</td><td>金行金系构筑</td></tr><tr><td>金·连招4</td><td>金风斩→金身不坏→断罪之刃</td><td>控制续航</td><td>金行金系构筑</td></tr><tr><td>金·连招5</td><td>万剑归宗→剑心通明→锐金道体</td><td>防御反击</td><td>金行金系构筑</td></tr><tr><td>金·连招6</td><td>破军式→万剑朝宗→破锋</td><td>单点爆发</td><td>金行金系构筑</td></tr><tr><td>金·连招7</td><td>庚金剑气→庚金神雷→庚金之极</td><td>群体清怪</td><td>金行金系构筑</td></tr><tr><td>金·连招8</td><td>斩仙式→剑二十三→剑意</td><td>防御反击</td><td>金行金系构筑</td></tr><tr><td>金·连招9</td><td>金身不坏→金乌坠→断岳式</td><td>控制续航</td><td>金行金系构筑</td></tr><tr><td>金·连招10</td><td>剑心通明→断罪之刃→锐金刺</td><td>持续回复</td><td>金行金系构筑</td></tr><tr><td>金·连招11</td><td>万剑朝宗→锐金道体→金风斩</td><td>单点爆发</td><td>金行金系构筑</td></tr><tr><td>金·连招12</td><td>庚金神雷→破锋→万剑归宗</td><td>持续回复</td><td>金行金系构筑</td></tr><tr><td>金·连招13</td><td>剑二十三→庚金之极→破军式</td><td>防御反击</td><td>金行金系构筑</td></tr><tr><td>金·连招14</td><td>金乌坠→剑意→庚金剑气</td><td>控制续航</td><td>金行金系构筑</td></tr><tr><td>金·连招15</td><td>断罪之刃→断岳式→斩仙式</td><td>风筝消耗</td><td>金行金系构筑</td></tr><tr><td>金·连招16</td><td>锐金道体→锐金刺→金身不坏</td><td>单点爆发</td><td>金行金系构筑</td></tr><tr><td>金·连招17</td><td>破锋→金风斩→剑心通明</td><td>风筝消耗</td><td>金行金系构筑</td></tr><tr><td>金·连招18</td><td>庚金之极→万剑归宗→万剑朝宗</td><td>控制续航</td><td>金行金系构筑</td></tr><tr><td>木·连招1</td><td>藤缚→叶刃风暴→落英杀</td><td>单点爆发</td><td>木行木系构筑</td></tr><tr><td>木·连招2</td><td>青木刺→枯荣转→根须缚</td><td>群体清怪</td><td>木行木系构筑</td></tr><tr><td>木·连招3</td><td>万木朝春→古藤绞→长生咒</td><td>风筝消耗</td><td>木行木系构筑</td></tr><tr><td>木·连招4</td><td>生生诀→回春术→化木遁</td><td>单点爆发</td><td>木行木系构筑</td></tr><tr><td>木·连招5</td><td>缠丝手→木龙吟→万叶飞花</td><td>单点爆发</td><td>木行木系构筑</td></tr><tr><td>木·连招6</td><td>叶刃风暴→翠影步→青帝临</td><td>风筝消耗</td><td>木行木系构筑</td></tr><tr><td>木·连招7</td><td>枯荣转→落英杀→甲木之极</td><td>单点爆发</td><td>木行木系构筑</td></tr><tr><td>木·连招8</td><td>古藤绞→根须缚→藤缚</td><td>防御反击</td><td>木行木系构筑</td></tr><tr><td>木·连招9</td><td>回春术→长生咒→青木刺</td><td>持续回复</td><td>木行木系构筑</td></tr><tr><td>木·连招10</td><td>木龙吟→化木遁→万木朝春</td><td>群体清怪</td><td>木行木系构筑</td></tr><tr><td>木·连招11</td><td>翠影步→万叶飞花→生生诀</td><td>风筝消耗</td><td>木行木系构筑</td></tr><tr><td>木·连招12</td><td>落英杀→青帝临→缠丝手</td><td>风筝消耗</td><td>木行木系构筑</td></tr><tr><td>木·连招13</td><td>根须缚→甲木之极→叶刃风暴</td><td>风筝消耗</td><td>木行木系构筑</td></tr><tr><td>木·连招14</td><td>长生咒→藤缚→枯荣转</td><td>控制续航</td><td>木行木系构筑</td></tr><tr><td>木·连招15</td><td>化木遁→青木刺→古藤绞</td><td>单点爆发</td><td>木行木系构筑</td></tr><tr><td>木·连招16</td><td>万叶飞花→万木朝春→回春术</td><td>控制续航</td><td>木行木系构筑</td></tr><tr><td>木·连招17</td><td>青帝临→生生诀→木龙吟</td><td>持续回复</td><td>木行木系构筑</td></tr><tr><td>木·连招18</td><td>甲木之极→缠丝手→翠影步</td><td>防御反击</td><td>木行木系构筑</td></tr><tr><td>水·连招1</td><td>寒潭诀→寒潮涌→深海压</td><td>风筝消耗</td><td>水行水系构筑</td></tr><tr><td>水·连招2</td><td>冰河世纪→镜花水月→玄冥刺</td><td>防御反击</td><td>水行水系构筑</td></tr><tr><td>水·连招3</td><td>潮生→龙吸水→化水诀</td><td>控制续航</td><td>水行水系构筑</td></tr><tr><td>水·连招4</td><td>水幕→冰封千里→万流归</td><td>单点爆发</td><td>水行水系构筑</td></tr><tr><td>水·连招5</td><td>碎冰锥→柔水缠→冰心咒</td><td>风筝消耗</td><td>水行水系构筑</td></tr><tr><td>水·连招6</td><td>寒潮涌→雨霖铃→玄水之极</td><td>持续回复</td><td>水行水系构筑</td></tr><tr><td>水·连招7</td><td>镜花水月→深海压→癸水之灵</td><td>单点爆发</td><td>水行水系构筑</td></tr><tr><td>水·连招8</td><td>龙吸水→玄冥刺→寒潭诀</td><td>防御反击</td><td>水行水系构筑</td></tr><tr><td>水·连招9</td><td>冰封千里→化水诀→冰河世纪</td><td>防御反击</td><td>水行水系构筑</td></tr><tr><td>水·连招10</td><td>柔水缠→万流归→潮生</td><td>持续回复</td><td>水行水系构筑</td></tr><tr><td>水·连招11</td><td>雨霖铃→冰心咒→水幕</td><td>群体清怪</td><td>水行水系构筑</td></tr><tr><td>水·连招12</td><td>深海压→玄水之极→碎冰锥</td><td>控制续航</td><td>水行水系构筑</td></tr><tr><td>水·连招13</td><td>玄冥刺→癸水之灵→寒潮涌</td><td>风筝消耗</td><td>水行水系构筑</td></tr><tr><td>水·连招14</td><td>化水诀→寒潭诀→镜花水月</td><td>群体清怪</td><td>水行水系构筑</td></tr><tr><td>水·连招15</td><td>万流归→冰河世纪→龙吸水</td><td>群体清怪</td><td>水行水系构筑</td></tr><tr><td>水·连招16</td><td>冰心咒→潮生→冰封千里</td><td>单点爆发</td><td>水行水系构筑</td></tr><tr><td>水·连招17</td><td>玄水之极→水幕→柔水缠</td><td>持续回复</td><td>水行水系构筑</td></tr><tr><td>水·连招18</td><td>癸水之灵→碎冰锥→雨霖铃</td><td>单点爆发</td><td>水行水系构筑</td></tr><tr><td>火·连招1</td><td>三昧真火→焚天诀→灼日</td><td>防御反击</td><td>火行火系构筑</td></tr><tr><td>火·连招2</td><td>烈焰掌→离火咒→赤焰斩</td><td>风筝消耗</td><td>火行火系构筑</td></tr><tr><td>火·连招3</td><td>火鸦术→火雨→焚心</td><td>持续回复</td><td>火行火系构筑</td></tr><tr><td>火·连招4</td><td>燎原→炎龙吟→万火朝宗</td><td>持续回复</td><td>火行火系构筑</td></tr><tr><td>火·连招5</td><td>爆炎→浴火→离火之极</td><td>持续回复</td><td>火行火系构筑</td></tr><tr><td>火·连招6</td><td>焚天诀→烬灭→丙火真身</td><td>防御反击</td><td>火行火系构筑</td></tr><tr><td>火·连招7</td><td>离火咒→灼日→流星火雨</td><td>风筝消耗</td><td>火行火系构筑</td></tr><tr><td>火·连招8</td><td>火雨→赤焰斩→三昧真火</td><td>控制续航</td><td>火行火系构筑</td></tr><tr><td>火·连招9</td><td>炎龙吟→焚心→烈焰掌</td><td>控制续航</td><td>火行火系构筑</td></tr><tr><td>火·连招10</td><td>浴火→万火朝宗→火鸦术</td><td>风筝消耗</td><td>火行火系构筑</td></tr><tr><td>火·连招11</td><td>烬灭→离火之极→燎原</td><td>风筝消耗</td><td>火行火系构筑</td></tr><tr><td>火·连招12</td><td>灼日→丙火真身→爆炎</td><td>风筝消耗</td><td>火行火系构筑</td></tr><tr><td>火·连招13</td><td>赤焰斩→流星火雨→焚天诀</td><td>风筝消耗</td><td>火行火系构筑</td></tr><tr><td>火·连招14</td><td>焚心→三昧真火→离火咒</td><td>风筝消耗</td><td>火行火系构筑</td></tr><tr><td>火·连招15</td><td>万火朝宗→烈焰掌→火雨</td><td>群体清怪</td><td>火行火系构筑</td></tr><tr><td>火·连招16</td><td>离火之极→火鸦术→炎龙吟</td><td>防御反击</td><td>火行火系构筑</td></tr><tr><td>火·连招17</td><td>丙火真身→燎原→浴火</td><td>群体清怪</td><td>火行火系构筑</td></tr><tr><td>火·连招18</td><td>流星火雨→爆炎→烬灭</td><td>防御反击</td><td>火行火系构筑</td></tr><tr><td>土·连招1</td><td>厚土之极→落石→裂地</td><td>单点爆发</td><td>土行土系构筑</td></tr><tr><td>土·连招2</td><td>山崩→流沙→沙暴</td><td>控制续航</td><td>土行土系构筑</td></tr><tr><td>土·连招3</td><td>镇岳→厚土诀→聚土成塔</td><td>持续回复</td><td>土行土系构筑</td></tr><tr><td>土·连招4</td><td>地刺→戊土真身→山岳压顶</td><td>风筝消耗</td><td>土行土系构筑</td></tr><tr><td>土·连招5</td><td>岩盾→地龙翻→坤土之灵</td><td>风筝消耗</td><td>土行土系构筑</td></tr><tr><td>土·连招6</td><td>落石→磐石心→土行术</td><td>防御反击</td><td>土行土系构筑</td></tr><tr><td>土·连招7</td><td>流沙→裂地→后土咒</td><td>控制续航</td><td>土行土系构筑</td></tr><tr><td>土·连招8</td><td>厚土诀→沙暴→厚土之极</td><td>控制续航</td><td>土行土系构筑</td></tr><tr><td>土·连招9</td><td>戊土真身→聚土成塔→山崩</td><td>持续回复</td><td>土行土系构筑</td></tr><tr><td>土·连招10</td><td>地龙翻→山岳压顶→镇岳</td><td>控制续航</td><td>土行土系构筑</td></tr><tr><td>土·连招11</td><td>磐石心→坤土之灵→地刺</td><td>防御反击</td><td>土行土系构筑</td></tr><tr><td>土·连招12</td><td>裂地→土行术→岩盾</td><td>群体清怪</td><td>土行土系构筑</td></tr><tr><td>土·连招13</td><td>沙暴→后土咒→落石</td><td>防御反击</td><td>土行土系构筑</td></tr><tr><td>土·连招14</td><td>聚土成塔→厚土之极→流沙</td><td>风筝消耗</td><td>土行土系构筑</td></tr><tr><td>土·连招15</td><td>山岳压顶→山崩→厚土诀</td><td>单点爆发</td><td>土行土系构筑</td></tr><tr><td>土·连招16</td><td>坤土之灵→镇岳→戊土真身</td><td>控制续航</td><td>土行土系构筑</td></tr><tr><td>土·连招17</td><td>土行术→地刺→地龙翻</td><td>单点爆发</td><td>土行土系构筑</td></tr><tr><td>土·连招18</td><td>后土咒→岩盾→磐石心</td><td>防御反击</td><td>土行土系构筑</td></tr></tbody></table></div>
+<h2 id="sec-11">8.4 四页签技能树与解锁</h2>
+<p>技能树按玩家可见页签分四类：基础、武学、法术、神技（内部对应 E0—E4 世代判定，页签显示名与世代逻辑解耦）。每页签给出门槛与代表技能。</p>
+<div class="tablewrap"><table><thead><tr><th>页签</th><th>世代</th><th>解锁条件</th><th>代表技能</th><th>定位</th></tr></thead><tbody><tr><td>基础</td><td>E0</td><td>创角即用</td><td>普攻三连、格挡、闪避、轻身</td><td>凡俗拳脚，无需习得</td></tr><tr><td>武学</td><td>E1-E2</td><td>拜师/秘籍/门派传授</td><td>心法、轻功、内功、绝学</td><td>天龙式武学，连招构筑成型</td></tr><tr><td>法术</td><td>E3</td><td>Lv51 起，五行亲和</td><td>91 式白→天阶法术</td><td>五行相生相克，道阶演化</td></tr><tr><td>神技</td><td>E4</td><td>Lv151 起，道阶</td><td>自创技能、混沌终式</td><td>凡人修仙，多重搭配</td></tr></tbody></table></div>
+<blockquote><p><strong>装配口径</strong>：非五行页签（基础/武学招式）无需「已习得」即可装配——选中后按数字键 1~0 或拖拽入栏即可施展；五行心法则须已习得方可装配。装配通过≠施放通过，施放链路另有校验。</p></blockquote>
+<h2 id="sec-12">8.5 道阶被动全表</h2>
+<div class="tablewrap"><table><thead><tr><th>被动</th><th>阶位</th><th>效果</th><th>获取</th></tr></thead><tbody><tr><td>锐金道体</td><td>道</td><td>范围+5%</td><td>完成1阶道阶试炼</td></tr><tr><td>长生道体</td><td>道</td><td>控制强化+7%</td><td>完成2阶道阶试炼</td></tr><tr><td>玄水道体</td><td>道</td><td>控制强化+9%</td><td>完成3阶道阶试炼</td></tr><tr><td>离火道体</td><td>道</td><td>内力回复+11%</td><td>完成4阶道阶试炼</td></tr><tr><td>厚土道体</td><td>道</td><td>减伤+13%</td><td>完成5阶道阶试炼</td></tr><tr><td>剑心通明</td><td>道</td><td>控制强化+15%</td><td>完成6阶道阶试炼</td></tr><tr><td>生生不息</td><td>道</td><td>攻击+17%</td><td>完成7阶道阶试炼</td></tr><tr><td>上善若水</td><td>道</td><td>范围+19%</td><td>完成8阶道阶试炼</td></tr><tr><td>焚心不灭</td><td>道</td><td>范围+21%</td><td>完成9阶道阶试炼</td></tr><tr><td>厚德载物</td><td>道</td><td>连携伤害+23%</td><td>完成10阶道阶试炼</td></tr><tr><td>破锋</td><td>道</td><td>暴击+25%</td><td>完成11阶道阶试炼</td></tr><tr><td>化木</td><td>道</td><td>身法+27%</td><td>完成12阶道阶试炼</td></tr><tr><td>润下</td><td>道</td><td>身法+29%</td><td>完成13阶道阶试炼</td></tr><tr><td>炎上</td><td>道</td><td>减伤+31%</td><td>完成14阶道阶试炼</td></tr><tr><td>稼穑</td><td>道</td><td>范围+33%</td><td>完成15阶道阶试炼</td></tr><tr><td>庚金之极</td><td>道</td><td>连携伤害+35%</td><td>完成16阶道阶试炼</td></tr><tr><td>甲木之极</td><td>道</td><td>范围+37%</td><td>完成17阶道阶试炼</td></tr><tr><td>癸水之极</td><td>道</td><td>控制强化+39%</td><td>完成18阶道阶试炼</td></tr><tr><td>丙火之极</td><td>道</td><td>范围+41%</td><td>完成19阶道阶试炼</td></tr><tr><td>戊土之极</td><td>道</td><td>控制强化+43%</td><td>完成20阶道阶试炼</td></tr><tr><td>杀伐证道</td><td>道</td><td>范围+45%</td><td>完成21阶道阶试炼</td></tr><tr><td>生发证道</td><td>道</td><td>内力回复+47%</td><td>完成22阶道阶试炼</td></tr><tr><td>绵延证道</td><td>道</td><td>攻击+49%</td><td>完成23阶道阶试炼</td></tr><tr><td>炽盛证道</td><td>道</td><td>暴击+51%</td><td>完成24阶道阶试炼</td></tr><tr><td>承载证道</td><td>道</td><td>减伤+53%</td><td>完成25阶道阶试炼</td></tr><tr><td>金锐</td><td>道</td><td>控制强化+55%</td><td>完成26阶道阶试炼</td></tr><tr><td>木韧</td><td>道</td><td>内力回复+57%</td><td>完成27阶道阶试炼</td></tr><tr><td>水柔</td><td>道</td><td>减伤+59%</td><td>完成28阶道阶试炼</td></tr><tr><td>火烈</td><td>道</td><td>身法+61%</td><td>完成29阶道阶试炼</td></tr><tr><td>土厚</td><td>道</td><td>连携伤害+63%</td><td>完成30阶道阶试炼</td></tr></tbody></table></div>
+<h2 id="sec-13">8.6 BOSS 机制全表（60 个）</h2>
+<p>每个 BOSS 给出等级、阶段、核心机制、狂暴条件与掉落定位，供战斗与关卡组编排。</p>
+<h3 id="sec-14">8.6.1 赤炎妖王（24级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-15">8.6.2 玄冰妖王（28级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-16">8.6.3 青木妖王（32级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 9 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-17">8.6.4 厚土妖王（36级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 7 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-18">8.6.5 锐金妖王（40级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 9 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-19">8.6.6 血煞古神遗蜕（44级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 6 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：稀有坐骑；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-20">8.6.7 幽篁古神遗蜕（48级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：专属套装部件；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-21">8.6.8 雷殛古神遗蜕（52级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-22">8.6.9 蚀骨古神遗蜕（56级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：分三阶段，每阶段切换五行属性，需相应调整构筑。</li><li><strong>狂暴条件</strong>：战斗超过 4 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：稀有坐骑；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-23">8.6.10 万相古神遗蜕（60级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：稀有坐骑；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-24">8.6.11 赤炎古神遗蜕（64级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 7 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-25">8.6.12 玄冰魔君（68级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内。</li><li><strong>狂暴条件</strong>：战斗超过 6 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-26">8.6.13 青木魔君（72级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 9 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-27">8.6.14 厚土魔君（76级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-28">8.6.15 锐金魔君（80级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-29">8.6.16 血煞魔君（84级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 4 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：专属套装部件；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-30">8.6.17 幽篁魔君（88级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：专属套装部件；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-31">8.6.18 雷殛阵灵（92级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：专属套装部件；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-32">8.6.19 蚀骨阵灵（96级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 6 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-33">8.6.20 万相阵灵（100级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-34">8.6.21 赤炎阵灵（104级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 9 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：稀有坐骑；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-35">8.6.22 玄冰阵灵（108级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-36">8.6.23 青木阵灵（112级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-37">8.6.24 厚土狱主（116级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-38">8.6.25 锐金狱主（120级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：分三阶段，每阶段切换五行属性，需相应调整构筑。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-39">8.6.26 血煞狱主（124级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-40">8.6.27 幽篁狱主（128级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 9 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-41">8.6.28 雷殛狱主（132级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-42">8.6.29 蚀骨狱主（136级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-43">8.6.30 万相龙君（140级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 4 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-44">8.6.31 赤炎龙君（144级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 4 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：专属套装部件；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-45">8.6.32 玄冰龙君（148级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：专属套装部件；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-46">8.6.33 青木龙君（152级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-47">8.6.34 厚土龙君（156级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-48">8.6.35 锐金龙君（160级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 7 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-49">8.6.36 血煞剑冢之主（164级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：专属套装部件；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-50">8.6.37 幽篁剑冢之主（168级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-51">8.6.38 雷殛剑冢之主（172级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 4 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-52">8.6.39 蚀骨剑冢之主（176级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 6 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-53">8.6.40 万相剑冢之主（180级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-54">8.6.41 赤炎剑冢之主（184级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 9 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：专属套装部件；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-55">8.6.42 玄冰幽冥判官（188级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 6 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-56">8.6.43 青木幽冥判官（192级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 9 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-57">8.6.44 厚土幽冥判官（196级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内。</li><li><strong>狂暴条件</strong>：战斗超过 8 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-58">8.6.45 锐金幽冥判官（200级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：分三阶段，每阶段切换五行属性，需相应调整构筑。</li><li><strong>狂暴条件</strong>：战斗超过 7 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-59">8.6.46 血煞幽冥判官（204级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-60">8.6.47 幽篁幽冥判官（208级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 6 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：稀有坐骑；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-61">8.6.48 雷殛煞神（212级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 7 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-62">8.6.49 蚀骨煞神（216级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-63">8.6.50 万相煞神（220级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-64">8.6.51 赤炎煞神（224级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：稀有坐骑；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-65">8.6.52 玄冰煞神（228级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：会读条大招，读条期间打断成功可大幅削减其能量。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-66">8.6.53 青木煞神（232级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-67">8.6.54 厚土域外天魔（236级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 9 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：高阶道纹；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-68">8.6.55 锐金域外天魔（240级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 7 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-69">8.6.56 血煞域外天魔（244级·三阶段）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 10 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：限定时装；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-70">8.6.57 幽篁域外天魔（248级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 6 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-71">8.6.58 雷殛域外天魔（252级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击。</li><li><strong>狂暴条件</strong>：战斗超过 7 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：稀有坐骑；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-72">8.6.59 蚀骨域外天魔（256级·三阶段+狂暴）</h3>
+<ul><li><strong>核心机制</strong>：血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾。</li><li><strong>狂暴条件</strong>：战斗超过 5 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：传说武器；首次击杀额外掉落成就徽记。</li></ul>
+<h3 id="sec-73">8.6.60 万相妖王（260级·两阶段）</h3>
+<ul><li><strong>核心机制</strong>：存在弱点部位，击破弱点可使其陷入 8 秒破防硬直。</li><li><strong>狂暴条件</strong>：战斗超过 6 分钟或血量低于 15% 时狂暴。</li><li><strong>掉落定位</strong>：混沌碎片；首次击杀额外掉落成就徽记。</li></ul>
+<h2 id="sec-74">8.7 副本设计全表（60 个）</h2>
+<p>副本分挑战、剧情、天劫、团队四类，每副本给出等级、波数/房数、机制、奖励与推荐战力。</p>
+<h3 id="sec-75">8.7.1 昆仑秘境（剧情·19级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>19</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>会读条大招，读条期间打断成功可大幅削减其能量</td></tr><tr><td>推荐战力</td><td>2280</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-76">8.7.2 万仙洞窟（天劫·23级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>23</td></tr><tr><td>波次/房间</td><td>11</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>2760</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-77">8.7.3 九曲古战场（团队·27级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>27</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>3240</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-78">8.7.4 血河幻境（挑战·31级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>31</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>分三阶段，每阶段切换五行属性，需相应调整构筑</td></tr><tr><td>推荐战力</td><td>3720</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-79">8.7.5 北冥地宫（剧情·35级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>35</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>4200</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-80">8.7.6 焚天深渊（天劫·39级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>39</td></tr><tr><td>波次/房间</td><td>10</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>4680</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-81">8.7.7 青丘灵境（团队·43级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>43</td></tr><tr><td>波次/房间</td><td>6</td></tr><tr><td>机制</td><td>每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内</td></tr><tr><td>推荐战力</td><td>5160</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-82">8.7.8 寒山遗址（挑战·47级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>47</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内</td></tr><tr><td>推荐战力</td><td>5640</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-83">8.7.9 幽冥秘境（剧情·51级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>51</td></tr><tr><td>波次/房间</td><td>2</td></tr><tr><td>机制</td><td>每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内</td></tr><tr><td>推荐战力</td><td>6120</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-84">8.7.10 紫霄洞窟（天劫·55级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>55</td></tr><tr><td>波次/房间</td><td>12</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>6600</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-85">8.7.11 昆仑古战场（团队·59级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>59</td></tr><tr><td>波次/房间</td><td>6</td></tr><tr><td>机制</td><td>每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内</td></tr><tr><td>推荐战力</td><td>7080</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-86">8.7.12 万仙幻境（挑战·63级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>63</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>7560</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-87">8.7.13 九曲地宫（剧情·67级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>67</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>8040</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-88">8.7.14 血河深渊（天劫·71级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>71</td></tr><tr><td>波次/房间</td><td>9</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>8520</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-89">8.7.15 北冥灵境（团队·75级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>75</td></tr><tr><td>波次/房间</td><td>8</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>9000</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-90">8.7.16 焚天遗址（挑战·79级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>79</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>会读条大招，读条期间打断成功可大幅削减其能量</td></tr><tr><td>推荐战力</td><td>9480</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-91">8.7.17 青丘秘境（剧情·83级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>83</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>分三阶段，每阶段切换五行属性，需相应调整构筑</td></tr><tr><td>推荐战力</td><td>9960</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-92">8.7.18 寒山洞窟（天劫·87级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>87</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>10440</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-93">8.7.19 幽冥古战场（团队·91级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>91</td></tr><tr><td>波次/房间</td><td>9</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>10920</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-94">8.7.20 紫霄幻境（挑战·95级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>95</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>11400</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-95">8.7.21 昆仑地宫（剧情·99级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>99</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>11880</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-96">8.7.22 万仙深渊（天劫·103级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>103</td></tr><tr><td>波次/房间</td><td>9</td></tr><tr><td>机制</td><td>会读条大招，读条期间打断成功可大幅削减其能量</td></tr><tr><td>推荐战力</td><td>12360</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-97">8.7.23 九曲灵境（团队·107级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>107</td></tr><tr><td>波次/房间</td><td>7</td></tr><tr><td>机制</td><td>分三阶段，每阶段切换五行属性，需相应调整构筑</td></tr><tr><td>推荐战力</td><td>12840</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-98">8.7.24 血河遗址（挑战·111级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>111</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>13320</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-99">8.7.25 北冥秘境（剧情·115级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>115</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>13800</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-100">8.7.26 焚天洞窟（天劫·119级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>119</td></tr><tr><td>波次/房间</td><td>7</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>14280</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-101">8.7.27 青丘古战场（团队·123级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>123</td></tr><tr><td>波次/房间</td><td>7</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>14760</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-102">8.7.28 寒山幻境（挑战·127级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>127</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>15240</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-103">8.7.29 幽冥地宫（剧情·131级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>131</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>会读条大招，读条期间打断成功可大幅削减其能量</td></tr><tr><td>推荐战力</td><td>15720</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-104">8.7.30 紫霄深渊（天劫·135级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>135</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>16200</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-105">8.7.31 昆仑灵境（团队·139级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>139</td></tr><tr><td>波次/房间</td><td>9</td></tr><tr><td>机制</td><td>会读条大招，读条期间打断成功可大幅削减其能量</td></tr><tr><td>推荐战力</td><td>16680</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-106">8.7.32 万仙遗址（挑战·143级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>143</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>17160</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-107">8.7.33 九曲秘境（剧情·147级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>147</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>分三阶段，每阶段切换五行属性，需相应调整构筑</td></tr><tr><td>推荐战力</td><td>17640</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-108">8.7.34 血河洞窟（天劫·151级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>151</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内</td></tr><tr><td>推荐战力</td><td>18120</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-109">8.7.35 北冥古战场（团队·155级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>155</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>分三阶段，每阶段切换五行属性，需相应调整构筑</td></tr><tr><td>推荐战力</td><td>18600</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-110">8.7.36 焚天幻境（挑战·159级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>159</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>19080</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-111">8.7.37 青丘地宫（剧情·163级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>163</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>19560</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-112">8.7.38 寒山深渊（天劫·167级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>167</td></tr><tr><td>波次/房间</td><td>12</td></tr><tr><td>机制</td><td>会读条大招，读条期间打断成功可大幅削减其能量</td></tr><tr><td>推荐战力</td><td>20040</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-113">8.7.39 幽冥灵境（团队·171级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>171</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>20520</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-114">8.7.40 紫霄遗址（挑战·175级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>175</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>21000</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-115">8.7.41 昆仑秘境（剧情·179级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>179</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>21480</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-116">8.7.42 万仙洞窟（天劫·183级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>183</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>21960</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-117">8.7.43 九曲古战场（团队·187级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>187</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>22440</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-118">8.7.44 血河幻境（挑战·191级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>191</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>22920</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-119">8.7.45 北冥地宫（剧情·195级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>195</td></tr><tr><td>波次/房间</td><td>2</td></tr><tr><td>机制</td><td>分三阶段，每阶段切换五行属性，需相应调整构筑</td></tr><tr><td>推荐战力</td><td>23400</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-120">8.7.46 焚天深渊（天劫·199级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>199</td></tr><tr><td>波次/房间</td><td>8</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>23880</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-121">8.7.47 青丘灵境（团队·203级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>203</td></tr><tr><td>波次/房间</td><td>8</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>24360</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-122">8.7.48 寒山遗址（挑战·207级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>207</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>会读条大招，读条期间打断成功可大幅削减其能量</td></tr><tr><td>推荐战力</td><td>24840</td></tr><tr><td>奖励</td><td>渡劫加成/贡献</td></tr></tbody></table></div>
+<h3 id="sec-123">8.7.49 幽冥秘境（剧情·211级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>211</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>25320</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-124">8.7.50 紫霄洞窟（天劫·215级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>215</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>25800</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-125">8.7.51 昆仑古战场（团队·219级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>219</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>26280</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-126">8.7.52 万仙幻境（挑战·223级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>223</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>26760</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-127">8.7.53 九曲地宫（剧情·227级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>227</td></tr><tr><td>波次/房间</td><td>2</td></tr><tr><td>机制</td><td>每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内</td></tr><tr><td>推荐战力</td><td>27240</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-128">8.7.54 血河深渊（天劫·231级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>231</td></tr><tr><td>波次/房间</td><td>11</td></tr><tr><td>机制</td><td>存在弱点部位，击破弱点可使其陷入 8 秒破防硬直</td></tr><tr><td>推荐战力</td><td>27720</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-129">8.7.55 北冥灵境（团队·235级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>235</td></tr><tr><td>波次/房间</td><td>8</td></tr><tr><td>机制</td><td>每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内</td></tr><tr><td>推荐战力</td><td>28200</td></tr><tr><td>奖励</td><td>道纹/经验</td></tr></tbody></table></div>
+<h3 id="sec-130">8.7.56 焚天遗址（挑战·239级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>239</td></tr><tr><td>波次/房间</td><td>5</td></tr><tr><td>机制</td><td>每 20 秒释放一次全屏 AOE，须躲入地面残留的护罩内</td></tr><tr><td>推荐战力</td><td>28680</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-131">8.7.57 青丘秘境（剧情·243级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>243</td></tr><tr><td>波次/房间</td><td>4</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>29160</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-132">8.7.58 寒山洞窟（天劫·247级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>247</td></tr><tr><td>波次/房间</td><td>6</td></tr><tr><td>机制</td><td>血量降至 70%/40% 时进入下一阶段，召唤两只随从并叠加护盾</td></tr><tr><td>推荐战力</td><td>29640</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h3 id="sec-133">8.7.59 幽冥古战场（团队·251级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>251</td></tr><tr><td>波次/房间</td><td>8</td></tr><tr><td>机制</td><td>拥有「怒意」条，受到伤害累积，满值后狂暴并提升 30% 攻击</td></tr><tr><td>推荐战力</td><td>30120</td></tr><tr><td>奖励</td><td>团队套装/称号</td></tr></tbody></table></div>
+<h3 id="sec-134">8.7.60 紫霄幻境（挑战·255级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>255</td></tr><tr><td>波次/房间</td><td>3</td></tr><tr><td>机制</td><td>分三阶段，每阶段切换五行属性，需相应调整构筑</td></tr><tr><td>推荐战力</td><td>30600</td></tr><tr><td>奖励</td><td>装备/材料/银两</td></tr></tbody></table></div>
+<h2 id="sec-135">8.8 AI 行为树规范</h2>
+<p>怪物 AI 采用行为树组织，按「感知—决策—执行」分层，支持仇恨、技能优先级、脱战回归与协同。</p>
+<div class="tablewrap"><table><thead><tr><th>节点</th><th>行为</th><th>说明</th></tr></thead><tbody><tr><td>感知</td><td>视野/仇恨检测</td><td>按距离与仇恨值选择目标</td></tr><tr><td>决策</td><td>技能调度</td><td>按优先级+冷却+距离挑选可用技能</td></tr><tr><td>执行</td><td>移动/施法</td><td>寻路至施法距离，前摇期间可被打断</td></tr><tr><td>协同</td><td>群体包夹</td><td>精英与随从按角色分工包抄</td></tr><tr><td>脱战</td><td>回归复位</td><td>超出脱战半径回位并快速回血</td></tr><tr><td>狂暴</td><td>低血增益</td><td>血量阈值触发狂暴，提升攻击与速度</td></tr><tr><td>巡逻</td><td>路径巡逻</td><td>非战斗时沿预设路径移动</td></tr><tr><td>召唤</td><td>召唤随从</td><td>特定技能召唤小怪，受数量上限约束</td></tr></tbody></table></div>
+<h2 id="sec-136">8.9 本分册新增内容清单</h2>
+<div class="tablewrap"><table><thead><tr><th>部分</th><th>内容</th><th>数量</th></tr></thead><tbody><tr><td>技能</td><td>五行91式参数卡</td><td>98式</td></tr><tr><td>涌现</td><td>涌现效果</td><td>120条</td></tr><tr><td>连招</td><td>推荐连招</td><td>90套</td></tr><tr><td>技能树</td><td>页签</td><td>4个</td></tr><tr><td>被动</td><td>道阶被动</td><td>30项</td></tr><tr><td>BOSS</td><td>BOSS机制</td><td>60个</td></tr><tr><td>副本</td><td>副本设计</td><td>60个</td></tr><tr><td>AI</td><td>行为树节点</td><td>8类</td></tr></tbody></table></div>
+<h2 id="sec-137">8.10 后续分册预告</h2>
+<blockquote><p>后续分册将继续交付主支线任务全书、NPC 档案全书、副本与 BOSS 深度战斗脚本、生活技能与经济深度、世界年表与门派志、运营商业化、开发管理与附录总表，直至完成百万字工程。</p></blockquote>
+<hr/>
+<p><strong>第八分册结束</strong></p>
+      </article>
+<nav class="pager"><a class="prev" href="vol07.html"><span class="p-dir">← 上一册</span><span class="p-name">第第七分册</span></a><a class="next" href="vol09.html"><span class="p-dir">下一册 →</span><span class="p-name">第九分册</span></a></nav>
+    </div>
+  </main>
+</div>
+<button id="toTop" title="返回顶部">↑</button>
+<script src="assets/search.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -269,7 +269,7 @@ namespace HundunWorld.Game.Planet
                         UInt32[] idx;
                         Sphere(radius, out pos, out nrm, out idx);
                         mesh.UpdateMesh(pos, idx, nrm);
-                        new MeshAccessor().UpdateMesh(mesh, true);
+
                         meshed++;
                         var actor = new StaticModel { Name = "ProbeTile_" + r + "_" + c, Model = model };
                         actor.Parent = host;
@@ -481,8 +481,17 @@ namespace HundunWorld.Game.Planet
                     var p0 = acc.Positions[0];
                     Say(string.Format(Inv, "accessor_first_pos={0:0.###} {1:0.###} {2:0.###}", p0.X, p0.Y, p0.Z));
                 }
-                bool updated = acc.UpdateMesh(mesh, true);
-                Say("accessor_update=" + Bit(updated) + " then " + MeshState(mesh));
+                // 只有在真正读到顶点后才写回：空 accessor 的 UpdateMesh 会清空 mesh 并触发
+                // MeshBase::Init 的 vbData.HasItems() 断言（MeshBase.cpp:479）。
+                if (loaded && pc > 0)
+                {
+                    bool updated = acc.UpdateMesh(mesh, true);
+                    Say("accessor_update=" + Bit(updated) + " then " + MeshState(mesh));
+                }
+                else
+                {
+                    Say("accessor_skip=empty_or_failed_load");
+                }
             }
             catch (Exception e)
             {
@@ -619,7 +628,7 @@ namespace HundunWorld.Game.Planet
                 sw.Stop();
                 Say("globe_update_error=" + e.GetType().Name + " " + OneLine(truncated(e.Message, 160)));
             }
-            new MeshAccessor().UpdateMesh(gm, true);
+
             Say("globe_after " + MeshState(gm));
 
             // 相机距离按 stageRadius 而不是实际最大半径定：起伏开关两次跑必须用同一个相机，
@@ -789,7 +798,7 @@ namespace HundunWorld.Game.Planet
                 return;
             }
             sw.Stop();
-            new MeshAccessor().UpdateMesh(gm, true);
+
             Say(string.Format(Inv, "seam_update_ms={0:0.###}", sw.Elapsed.TotalMilliseconds));
             Say("seam_after " + MeshState(gm));
 

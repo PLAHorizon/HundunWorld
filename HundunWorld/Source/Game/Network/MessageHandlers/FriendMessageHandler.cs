@@ -71,7 +71,15 @@ namespace ManagedHundunWorld.Network.Handlers
                     break;
 
                 case FriendListMessage fullList:
-                    HandleFriendList(new FriendListUpdateMessage { CharacterId = 0, Friends = fullList.Friends });
+                    // 这是旧版好友列表消息（服务端已经不再发送）。它的 PendingRequests 是
+                    // List<FriendInfo>（ulong 好友视图），和 FriendListUpdateMessage 的
+                    // List<FriendRequest>（Guid 申请单）不是同一种东西，硬搬会丢信息，
+                    // 也会让"申请"看起来像好友。申请单只认 FriendListUpdateMessage。
+                    HandleFriendList(new FriendListUpdateMessage
+                    {
+                        CharacterId = 0,
+                        Friends = fullList.Friends,
+                    });
                     break;
 
                 case FriendOperationMessage operation:
@@ -111,7 +119,7 @@ namespace ManagedHundunWorld.Network.Handlers
 
         private void HandleFriendList(FriendListUpdateMessage friendList)
         {
-            Debug.Log($"[FriendMessageHandler] 收到好友列表更新: 好友数量={friendList.Friends.Count}");
+            Debug.Log($"[FriendMessageHandler] 收到好友列表更新: 好友数量={friendList.Friends?.Count ?? 0}, 待处理申请={friendList.PendingRequests?.Count ?? 0}");
             FriendListUpdated?.Invoke(friendList);
         }
 

@@ -4352,3 +4352,74 @@ Correction 把客户端往下拽；客户端地面约束又把它抬回 ⇒ 逐 
 - 云层、球面重力、多层雾/自定义后处理都不在范围内；空气透视只有单层高度雾一种模型。
 - 壳装配尖峰（§13.79 的 `work_ms_max`）未处理，本轮的 rebase 只解决精度不解决耗时。
 - 远侧 rebase 依赖 `RegionFrame` 转换，跨面/极点附近的换算误差仍只有 float32 级保证，未做全局 double 顶点管线。
+
+
+### 13.87.1 实测回执与结论（PIE，2026-11-28）
+
+**编译 / 装配**
+- `dotnet build HundunWorld/Source/Game.csproj` → 0 错误（多轮）。
+- `Horizon.Planet.Tests` → 409/409 通过。
+- `World.scene` 正常加载，无 `Failed to compile scripts`；PIE 回执出现
+  `planet_atmosphere ensure=existing`、`planet_sky found=1 follow=1`、
+  `planet_atmosphere built=1`、`planet_world terrain_created_by_script=1`。
+
+**生效参数（最终）**
+- 远裁剪面：`far_plane applied=87800400 altitude_cm=500000 near=439`（5 km）、
+  `applied=680099000 altitude_cm=30000000 near=3400`（300 km），与 `1.1·sqrt(2Rh)` 一致。
+- 雾：`planet_atmosphere built=1 density=1.48395E-06 falloff=2E-06 color=0.6,0.7,0.82`（5 km）、
+  `density=3.00004E-07`（300 km）。**实测发现 Flax 的 `FogDensity` 按 1/m 解释**（1e-5 级才可见），
+  原 `2.0e-7/cm` 量级在画面上完全无雾；参数已按此重标定。
+- 近景分带：`terrain_bands chunks=16 bands=0,16,0,0,0 failures=0`（阈值校准为 0/550000/700000/900000 cm 后
+  成都平原 5019 m 归 Lowland）。
+- 壳：`world_shell_verdict=PASS`、`world_shell_bands tiles=420 bands=144,9,27,197,43`、
+  `shell_rebase tiles=420`；`world_window checked=25 ray_hits=625 worst_ray_err_cm=0` → PASS。
+
+**验收判据（脚本已按 rev3 量法）**
+- `--decay`：远带 = 地平线下 2%–12%、近带 75%–95%，剔除亮度 <20 的天空像素，
+  唯一强判据 `sat_far ≤ sat_near × 0.8`。
+- `--cutoff-check`：只扫地平线下方（地表侧）3 px。
+- `--self-test` 全绿（曲率/decay/cutoff 各有 PASS 与 FAIL 样例，含"上方黑天空应 PASS"）。
+
+**实测结果**
+
+| 机位 | 截图 | 曲率 | decay | cutoff | 备注 |
+|---|---|---|---|---|---|
+| 5 km, pitch 20° | `C:	mp\planet_final_5km.png` | `sagitta_px=47.0` **PASS** | `sat_far=0.264 > sat_near=0.140` **FAIL** | `cutoff_band_px=47` **FAIL** | 地形可见（亮度 ~150），天空纯黑（3.5） |
+| 50 km | `C:	mp\planet_final_50km.png` | — | — | — | 同 5 km 构图，远景更平 |
+| 300 km, pitch 20° | `C:	mp\planet_final_300km.png` | `coverage=0.000` **FAIL** | 无地表，退出码 2 | — | 画面整体 4.6–9.7（无地形、无天空） |
+| 300 km, pitch 70°（垂直俯视） | `C:	mp\planet_300km_down.png` | — | — | — | 同样全黑，排除俯角因素 |
+
+**仍未做 / 已知根因**
+1. **300 km 高度看不到地面**：近景 Terrain 只覆盖 5×5 patch（2.5 km）且远景壳按 `AllowedPixels=0.4`
+   做 LOD 剔除，从 300 km 看全部低于像素阈值被剔除；需要为高空机位放开壳的像素阈值/强制最低 LOD，
+   并给 Terrain 单独的高空 LOD 策略。
+2. **天空渲染**：引擎 `Sky` 在 `FarPlane ≥ 8.8e7 cm` 时不着色（`planet_sky follow=1` 已确认位置无关）；
+   自建内翻球穹顶已建（`planet_skydome built=1`）但渲染时覆盖地形（全画面无结构、饱和 0.003），
+   已默认关闭（`EnableSkyDome=false`）保留代码待查。
+3. 因此 `--decay` 与 `--cutoff-check` 在 5 km 机位仍 FAIL：可用地表区域与黑天空贴边，
+   远景段被天空边缘像素污染；两者需在天空问题解决后复测。
+4. 近景分带在 5 km 机位只有单一 Lowland 带（该区域海拔方差仅 ~27 m），未达到"≥3 类分带"的画面观感；
+   远景壳有五带但太小看不清。
+
+**结论**：相机远裁剪面、自由飞行、雾机制、分带与壳 rebase 已落地并有回执；
+但"像真实飞机俯瞰"的核心观感（有天空、有远景层次、三高度都能看到地面）尚未达成。
+
+
+### 13.87.2 高空壳 LOD（T20）落地与实测边界
+
+**已落地**（`PlanetShellDriver.cs`，契约 C-HIGHALTLOD@1）：
+- 新增 `EnableHighAltLod=true`、`HighAltTriggerCm=2e6`、`HighAltExitFactor=0.8`、`HighAltAllowedPixels=1.5`；
+- `UpdateHighAltLod()` 在 `FollowWorld()` 之前跑，按相机高度切高空 planner（不传 ForceFine），以相机水平位置为 LOD 中心；滞回退低空。
+- 编译 0 错误。
+
+**实测回执（PIE）**：
+- 低空：`world_shell_live live=420 in_scene=420`、`world_shell_verdict=PASS`。
+- 300 km 触发：`shell_alt mode=high alt_cm=29498092 allowed_pixels=1.5`、
+  `world_plan[high_alt] center=0,0 tiles=57 verts=4905 deepest=3`（早期 12 px 时只有 6 块 level 0）。
+- 50 km 机位：画面下半亮度 121–146，**地面可见**。
+- 300 km 机位（pitch 20°/70°、57 块 level 3）：画面 4.6–9.7 **仍全黑**，`coverage=0.000`。
+
+**结论（本轮新增事实）**：
+- 300 km 全黑**不是壳 LOD 覆盖不足**（已从 6 块提到 57 块 level 3，无改善），而是「300 km 处整个 3D 场景不可见、50 km 可见」。
+- 因此根因在**引擎侧远景渲染边界**（`Camera.FarPlane` 实际上限或超大 far 下的深度/视锥处理），不在本项目 LOD 或几何。
+- 待定：引擎源码该版本不完整（未找到 `Scene/Camera.h`），无法从源码确认 far 上限；若确认有硬上限，则「300 km 看地面」需要换成完全不同的方案（如按高度缩放的局部地球/贴图投影），已超出本轮范围。

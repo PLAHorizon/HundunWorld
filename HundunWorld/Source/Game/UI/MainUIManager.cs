@@ -87,8 +87,7 @@ namespace HundunWorld.Game.UI
         /// <summary>底部滚轮式技能栏（6 行 × 10 槽）。挂在外壳常驻覆盖层上，跨页面长存，
         /// 因此打开背包/武学面板时也能把图标拖到栏上。</summary>
         private InkActionBarControl _inkActionBar;
-        /// <summary>五行循环节指示器（技能栏上方一排相生序节点），与技能栏同生同灭。</summary>
-        private InkWuxingCycleIndicator _inkCycleIndicator;
+
         /// <summary>拖拽幽灵层：画布根最上层，仅拖拽期间可见。</summary>
         private InkDragGhost _inkDragGhost;
         /// <summary>是否已订阅技能/背包变更事件（避免外壳重建时重复挂接）。</summary>
@@ -402,6 +401,12 @@ namespace HundunWorld.Game.UI
                             FlaxEngine.Debug.LogError($"[MainUIManager] SkillTree 重绑失败: {bindEx.Message}");
                         }
                     }
+
+                    // 每个角色进入游戏都重来一次补发/拉取，避免进程级标记把新角色挡在门外。
+                    var characterId = HundunWorldGame.Instance != null ? HundunWorldGame.Instance.PlayerId : 0UL;
+                    Network.MessageHandlers.RoleInventorySyncHandler.ResetForCharacter(characterId);
+                    try { Services.PlayerInventoryService.Instance.RequestFullRefresh(); }
+                    catch (Exception ex) { FlaxEngine.Debug.LogError($"[MainUIManager] 就绪后刷新背包失败: {ex.Message}"); }
                 }
                 else if (!hasAttributes && (_localPlayerReady || _cachedAttributes != null))
                 {
@@ -431,14 +436,32 @@ namespace HundunWorld.Game.UI
                     RefreshCombatHudTraditionalDynamicData();
                 }
 
-                // 2c. 快捷键 C：打开"角色属性"（合并入口 = 角色信息面板，含行囊；与点击头像同一目标；
-                //     仅在战斗 HUD（v1/v2 枢纽）激活时生效，避免与菜单内文本输入冲突）
-                if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.C) && !IsOverlayOpen
-                    && (_inkPageRouter.CurrentPageDomId == InkPageDomIds.CombatHudV2
-                        || _inkPageRouter.CurrentPageDomId == InkPageDomIds.CombatHud
-                        || _inkPageRouter.CurrentPageDomId == InkPageDomIds.CombatHudTraditional))
+                // 2c. 快捷键 C：打开/关闭"角色属性"（合并入口 = 角色信息面板，含行囊；与点击头像同一目标）。
+                //     开关语义与 M 键一致：已在角色面板页时再按一次即关闭并回来源页（返回栈空回战斗 HUD），
+                //     否则在战斗 HUD（v1/v2/传统枢纽）上按下则打开。弹层打开时让位，文本框聚焦时让位给输入。
+                if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.C)
+                    && !IsOverlayOpen
+                    && !UIMouseCapture.IsTextInputFocused
+                    && !HundunWorld.Game.UI.Ink.ActionBar.ActionBarInputGate.IsTextEntryFocused())
                 {
-                    NavigateToPage(InkPageDomIds.NavInventory);
+                    var cPage = _inkPageRouter.CurrentPageDomId;
+                    bool isRolePanel = cPage == InkPageDomIds.NavInventory
+                                       || cPage == InkPageDomIds.NavCharacterV2
+                                       || cPage == InkPageDomIds.NavCharacterPanel
+                                       || cPage == InkPageDomIds.MenuCharAttributes;
+                    bool inCombatHud = cPage == InkPageDomIds.CombatHudV2
+                                       || cPage == InkPageDomIds.CombatHud
+                                       || cPage == InkPageDomIds.CombatHudTraditional;
+                    if (isRolePanel)
+                    {
+                        FlaxEngine.Debug.Log("[MainUIManager] 快捷键 C：关闭角色面板");
+                        NavigateToPage(InkPageDomIds.BackOneLevel);
+                    }
+                    else if (inCombatHud)
+                    {
+                        FlaxEngine.Debug.Log("[MainUIManager] 快捷键 C：打开角色面板");
+                        NavigateToPage(InkPageDomIds.NavInventory);
+                    }
                 }
 
                 // 2d. 快捷键 B：唤出「功能总览」——UI 根界面。已在该页时再按一次回战斗现场。
@@ -473,6 +496,47 @@ namespace HundunWorld.Game.UI
                     {
                         FlaxEngine.Debug.Log("[MainUIManager] 快捷键 M：打开世界地图");
                         NavigateToPage(InkPageDomIds.NavWorldMap);
+                    }
+                }
+
+                // 2f. 快捷键 K：技能（技能树 / 武学）开关。已在技能页再按一次即关闭并回来源页
+                //     （返回栈空回战斗 HUD），与页面自带返回按钮走同一条 BackOneLevel 链路。
+                //     与 M 同口径：仅在世界内响应；弹层打开时让 Esc/返回先关一层，文本框聚焦时让位给输入。
+                if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.K)
+                    && GameSceneManager.IsInGameWorld
+                    && !UIMouseCapture.IsTextInputFocused
+                    && !HundunWorld.Game.UI.Ink.ActionBar.ActionBarInputGate.IsTextEntryFocused()
+                    && !IsOverlayOpen)
+                {
+                    if (_inkPageRouter.CurrentPageDomId == InkPageDomIds.NavSkillTree)
+                    {
+                        FlaxEngine.Debug.Log("[MainUIManager] 快捷键 K：关闭技能");
+                        NavigateToPage(InkPageDomIds.BackOneLevel);
+                    }
+                    else
+                    {
+                        FlaxEngine.Debug.Log("[MainUIManager] 快捷键 K：打开技能");
+                        NavigateToPage(InkPageDomIds.NavSkillTree);
+                    }
+                }
+
+                // 2g. 快捷键 L：任务开关。已在任务页再按一次即关闭并回来源页（栈空回战斗 HUD），
+                //     门禁条件与上面的 K 完全一致，避免两个键在不同场景下表现不一。
+                if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.L)
+                    && GameSceneManager.IsInGameWorld
+                    && !UIMouseCapture.IsTextInputFocused
+                    && !HundunWorld.Game.UI.Ink.ActionBar.ActionBarInputGate.IsTextEntryFocused()
+                    && !IsOverlayOpen)
+                {
+                    if (_inkPageRouter.CurrentPageDomId == InkPageDomIds.NavQuests)
+                    {
+                        FlaxEngine.Debug.Log("[MainUIManager] 快捷键 L：关闭任务");
+                        NavigateToPage(InkPageDomIds.BackOneLevel);
+                    }
+                    else
+                    {
+                        FlaxEngine.Debug.Log("[MainUIManager] 快捷键 L：打开任务");
+                        NavigateToPage(InkPageDomIds.NavQuests);
                     }
                 }
 
@@ -1022,12 +1086,6 @@ namespace HundunWorld.Game.UI
                     _inkActionBar.Visible = false;
                 }
 
-                if (_inkCycleIndicator == null || _inkCycleIndicator.Parent == null)
-                {
-                    _inkCycleIndicator = new InkWuxingCycleIndicator();
-                    _inkCycleIndicator.AttachTo(_inkPageShell);
-                    _inkCycleIndicator.Visible = false;
-                }
 
                 if (_inkDragGhost == null || _inkDragGhost.Parent == null)
                 {
@@ -1086,8 +1144,7 @@ namespace HundunWorld.Game.UI
             bool show = _localPlayerReady && !_photoOverlayHidden && hudContext && !idleHidden;
             if (_inkActionBar.Visible != show)
                 _inkActionBar.Visible = show;
-            if (_inkCycleIndicator != null && _inkCycleIndicator.Visible != show)
-                _inkCycleIndicator.Visible = show;
+
 
             if (!show) return;
 
@@ -1458,9 +1515,10 @@ namespace HundunWorld.Game.UI
             _inkPageRouter.RegisterPage(InkPageDomIds.NavCompass, () => CreateCompassPage(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavDungeonEntry, () => CreateDungeonEntryPage(), InkPageFrame.ImmersiveOwnBack);
 
-            // === 社交与商城子系统（game-ui-system 设计方案要求的 7 个页面） ===
-            _inkPageRouter.RegisterPage(InkPageDomIds.NavSocialGuild, () => CreateSocialGuildPage(), InkPageFrame.ImmersiveOwnBack);
-            _inkPageRouter.RegisterPage(InkPageDomIds.NavFriends, () => CreateFriendsPage(), InkPageFrame.ImmersiveOwnBack);
+            // === 社交与商城子系统 ===
+            // 好友 / 结伴江湖 的旧 NavId 仍可能从邮件等旧跳转进来，统一落到合并后的「同游」页。
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavSocialGuild, () => CreateCompanionsPage(), InkPageFrame.ImmersiveOwnBack);
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavFriends, () => CreateCompanionsPage(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavCompanions, () => CreateCompanionsPage(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavSocialMail, () => CreateSocialMailPage(), InkPageFrame.Immersive);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavMentor, () => CreateMentorPage(), InkPageFrame.Immersive);
@@ -1743,7 +1801,7 @@ namespace HundunWorld.Game.UI
                     _actionBarDataEventsSubscribed = false;
                 }
                 _inkActionBar = null;
-                _inkCycleIndicator = null;
+
                 if (_inkDragGhost != null)
                 {
                     _inkDragGhost.Dispose();
@@ -3709,9 +3767,17 @@ namespace HundunWorld.Game.UI
         /// </summary>
         private void OnCcLogoutRequested()
         {
-            // 只切场景不清缓存时，UIStateManager._characterList 与选中项会跨登录存活
-            // （ClearUserSession 此前全仓零调用方）；下一次重登若没拿到角色列表回执，
-            // 界面就照旧列表渲染，已删除的角色于是「删掉了还在」。
+            // 退出登录统一走 HundunWorldGame.ReturnToLoginScreen：
+            // ① 先给网关发 Logout，让服务端立即把角色下线（否则队伍/好友一直显示在线）；
+            // ② 若当前在世界里，先做两阶段清理再切登录场景——直接 TransitionTo(Login)
+            //    会在场景卸载后留下同步系统访问已销毁 Actor，表现为原生 AccessViolation。
+            var game = HundunWorld.Game.HundunWorldGame.Instance;
+            if (game != null)
+            {
+                game.ReturnToLoginScreen("退出登录", notifyServer: true);
+                return;
+            }
+
             _stateManager?.ClearUserSession();
             GameSceneManager.Instance?.TransitionTo(SceneType.Login);
         }

@@ -1116,7 +1116,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Variant = InkButtonVariant.Default,
                 ButtonSize = InkButtonSize.Md,
-                Text = "好友列表",
+                Text = "同游",
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(NavBtnWidth + NavBtnGap, 0f),
                 Size = new Float2(NavBtnWidth, BottomNavHeight),

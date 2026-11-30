@@ -82,18 +82,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         {
             if (button != MouseButton.Left)
                 return false;
+
+            // 必须先走 base：Flax 靠它建立鼠标捕获。不调 base 时 down 会到本行、
+            // up 却派发给外层（页面/压暗层），_pressed 永远悬着，点击等于没反应。
+            base.OnMouseDown(location, button);
             _pressed = true;
+
+            // 按下即选中：捕获仍可能被上层抢走，不能把选择押在 up 上。
+            Activated?.Invoke();
             return true;
         }
 
         public override bool OnMouseUp(Float2 location, MouseButton button)
         {
+            base.OnMouseUp(location, button);
+
             if (!_pressed)
                 return false;
             _pressed = false;
-
-            if (location.X >= 0f && location.Y >= 0f && location.X <= Width && location.Y <= Height)
-                Activated?.Invoke();
             return true;
         }
 
@@ -133,9 +139,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
 
             if (Selected)
             {
-                const float seal = 20f;
-                var rect = new Rectangle(Width - seal - 10f, 10f, seal, seal);
-                Render2D.FillRectangle(rect, new Color(CcPalette.SealRed.R, CcPalette.SealRed.G, CcPalette.SealRed.B, 0.88f));
+                // 右上角选中标记：青色圆点（原朱红方点）。
+                InkRenderHelper.FillCircle(new Float2(Width - 20f, 20f), 7f, InkWashTheme.JadeBright);
             }
 
             base.Draw();
@@ -153,6 +158,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
     {
         /// <summary>角色数量上限，与服务端 <c>UserCharacterManagerGrain.MAX_CHARACTER_COUNT</c> 保持一致。</summary>
         public const int MaxRoles = 5;
+
+        /// <summary>
+        /// 选角页取景：全身页默认系数 2.0 机位偏远、角色占比偏小（比例不协调），
+        /// 这里按"再拉近 30%"收到 1.4（距离 = 自动取景基准 × 1.4）。
+        /// </summary>
+        protected override float PreviewFramingScale => 1.4f;
+
+        /// <summary>
+        /// 取景焦点放到身高的 75%（略高于躯干中央）：全身页默认 1.0 对准头顶，
+        /// 放大到 1.4 后脚会出画；0.75 让站位仍偏画面下半，但头顶到脚趾完整入画。
+        /// </summary>
+        protected override float PreviewFramingHeight => 0.75f;
 
         private const float RowW = 420f;
         private const float RowH = 84f;

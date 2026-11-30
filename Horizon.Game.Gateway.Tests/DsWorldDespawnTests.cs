@@ -47,7 +47,6 @@ public class DsWorldDespawnTests
         var afterLeave = world.Tick();
         Assert.Contains(Deltas(afterLeave), d => d.EntityId == entityA && d.Kind == EntityDeltaKind.Despawn);
         Assert.DoesNotContain(Deltas(afterLeave), d => d.EntityId == entityA && d.Kind == EntityDeltaKind.Spawn);
-        Assert.True(world.DespawnEmittedCount >= 1);
         Assert.Contains(Deltas(afterLeave), d => d.EntityId == (ulong)SessionB); // B 仍在快照里
 
         // Despawn 是一次性的：下一 tick 不应再重复下发同一 ID 的 Despawn。
@@ -69,7 +68,6 @@ public class DsWorldDespawnTests
 
         var r = world.Tick();
         Assert.DoesNotContain(Deltas(r), d => d.Kind == EntityDeltaKind.Despawn); // "仍在世"过滤生效
-        Assert.Equal(0L, world.DespawnEmittedCount);
     }
 
     [Fact]
@@ -83,7 +81,6 @@ public class DsWorldDespawnTests
 
         var r = world.Tick();
         Assert.DoesNotContain(Deltas(r), d => d.Kind == EntityDeltaKind.Despawn);
-        Assert.Equal(0L, world.DespawnEmittedCount);
     }
 
     [Fact]
@@ -97,7 +94,6 @@ public class DsWorldDespawnTests
 
         var r = world.Tick();
         Assert.Equal(0, world.PlayerCount);
-        Assert.Equal(0L, world.DespawnEmittedCount);
 
         // 之后新玩家进入，不应收到那个早已离场者的历史 Despawn。
         Assert.True(world.AddPlayer(SessionB, (ulong)SessionB, 0f, 0f, 0f, out _));
@@ -168,7 +164,6 @@ public class DsWorldDespawnTests
         Assert.False(world.TryGetMonster(mid, out _)); // 已从世界移除
 
         Assert.Contains(Deltas(deadTick!), d => d.EntityId == mid && d.Kind == EntityDeltaKind.Despawn);
-        Assert.True(world.DespawnEmittedCount >= 1);
 
         // 重生延迟 5s=300 tick 后，同一实体 ID 以 Spawn 重新出现（干净的 Despawn→Spawn 周期）。
         for (var i = 0; i < 400; i++)

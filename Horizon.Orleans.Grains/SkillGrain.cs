@@ -1,5 +1,6 @@
 ﻿using Horizon.Core.Abstract;
 using Horizon.Entities;
+using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
 using Horizon.Model.GameModel;
 using Horizon.Orleans.Interface;
@@ -32,12 +33,14 @@ namespace Horizon.Orleans.Grains
             ILogger<SkillGrain> logger,
             [PersistentState("skill", "GameStore")] IPersistentState<SkillState> skillState,
             IDataContext<GameEntityContext, SkillTemplateEntity, int>? skillTemplateContext = null,
-            IDataContext<GameEntityContext, SkillBookEntity, int>? skillBookContext = null)
+            IDataContext<GameEntityContext, SkillBookEntity, int>? skillBookContext = null,
+            IDataContext<GameEntityContext, CharacterSkillEntity, long>? characterSkillContext = null)
         {
             _logger = logger;
             _skillState = skillState;
             _skillTemplateContext = skillTemplateContext;
             _skillBookContext = skillBookContext;
+            _characterSkillContext = characterSkillContext;
         }
 
         /// <summary>技能模板表上下文。可为 null（未注入/单测）→ 目录下行如实回失败。</summary>
@@ -45,6 +48,13 @@ namespace Horizon.Orleans.Grains
 
         /// <summary>秘籍表上下文。可为 null → 研读路径按"目录不可用"如实失败，不放行学习。</summary>
         private readonly IDataContext<GameEntityContext, SkillBookEntity, int>? _skillBookContext;
+
+        /// <summary>
+        /// 已学技能落库通道（表 <c>Game_HunduShijie_CharacterSkill</c>）。
+        /// Grain 状态是运行时权威，这张表是持久镜像：状态丢了从库回填，学到了/升级了/封存了往库里同步。
+        /// 可为 null（未注入/单测）→ 落库整体跳过，不影响内存态。
+        /// </summary>
+        private readonly IDataContext<GameEntityContext, CharacterSkillEntity, long>? _characterSkillContext;
 
         /// <summary>
         /// 模板与秘籍是静态参考数据，按 Grain 生命周期缓存一份：
@@ -115,6 +125,146 @@ namespace Horizon.Orleans.Grains
             return retired;
         }
 
+        // ===================================================================
+        // 已学技能落库：内存态是权威，CharacterSkill 表是持久镜像
+        // ===================================================================
+
+        /// <summary>
+        /// 本 Grain 主键还原出的角色 ID。
+        /// <para>
+        /// <see cref="ISkillGrain"/> 是 <c>IGrainWithGuidKey</c>（键由 GrainKeys.ForEntity 生成），
+        /// <b>没有 long 主键</b>：在这里调 <c>GetPrimaryKeyLong()</c> 会直接抛异常。
+        /// 之前的升级技能 100% 失败（网关显"处理升级技能消息失败"）就是这条——
+        /// 升级已经写进内存态，却在落库那一行炸掉；重启回填同样死在这里。
+        /// </para>
+        /// <para>解码口径与 GrainKeys.ForEntity 一致：低 8 字节按 <c>BitConverter</c> 编码。</para>
+        /// </summary>
+        private ulong CharacterIdOfKey()
+            => BitConverter.ToUInt64(this.GetPrimaryKey().ToByteArray(), 0);
+
+        /// <summary>
+        /// 重启回填。只在内存技能表为空时执行：状态还在就以状态为准，不拿旧镜像覆盖运行时。
+        /// 回填行只带 id/等级/上限——持久表不存名字与描述，那些由模板重新装配。
+        /// </summary>
+        private async Task BackfillLearnedSkillsAsync()
+        {
+            if (_characterSkillContext == null || _skillState.State.LearnedSkills.Count > 0) return;
+
+            try
+            {
+                await EnsureReferenceDataAsync();
+                var characterKey = CharacterIdOfKey();
+                var rows = await _characterSkillContext.QueryAsync(c => c.CharacterId == characterKey);
+                var list = rows.ToList();
+                if (list.Count == 0) return;
+
+                foreach (var row in list)
+                    _skillState.State.LearnedSkills[row.SkillId] = new SkillInfo
+                    {
+                        SkillId = row.SkillId,
+                        Level = row.SkillLevel,
+                        // 持久表不存技能上限，从模板补；模板未加载时置 0，由后续参考数据加载补齐。
+                        MaxLevel = _templates != null && _templates.TryGetValue(row.SkillId, out var tpl) ? tpl.MaxLevel : 0,
+                    };
+
+                await _skillState.WriteStateAsync();
+                _logger.LogInformation("SkillGrain {GrainKey} 从库回填已学技能 {Count} 式。",
+                    this.GetPrimaryKey(), list.Count);
+            }
+            catch (Exception ex)
+            {
+                // 库读不到时按空技能表启动：内存态本来就没有，抛出去会让整个 Grain 激活失败。
+                _logger.LogError(ex, "SkillGrain {GrainKey} 回填已学技能失败，按空技能表启动。", this.GetPrimaryKey());
+            }
+        }
+
+        /// <summary>封存去向：这一式被哪个已学演化式融合了。未被融合返回 null。</summary>
+        private int? RetiredIntoOf(int skillId)
+        {
+            if (_templates == null) return null;
+
+            foreach (var skillIdOfLearned in _skillState.State.LearnedSkills.Keys)
+            {
+                if (!_templates.TryGetValue(skillIdOfLearned, out var template)) continue;
+                if (LearnCostOf(template).Consume.Contains(skillId)) return skillIdOfLearned;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 把一式的当前内存态写进持久表：有行则更新，无行则插入。
+        /// 落库失败只记日志——不回滚内存态、不改调用方成败（技能已经学到了，不该因为库抖而判失败）。
+        /// </summary>
+        private async Task PersistSkillAsync(long characterId, int skillId)
+        {
+            if (_characterSkillContext == null) return;
+
+            var state = _skillState.State;
+            if (!state.LearnedSkills.TryGetValue(skillId, out var info)) return;
+
+            var characterKey = (ulong)characterId;
+            var retiredInto = RetiredIntoOf(skillId);
+
+            try
+            {
+                var row = await _characterSkillContext.QueryFirstOrDefaultAsync(
+                    c => c.CharacterId == characterKey && c.SkillId == skillId);
+                var now = DateTime.Now;
+
+                if (row == null)
+                {
+                    row = new CharacterSkillEntity
+                    {
+                        CharacterId = characterKey,
+                        SkillId = skillId,
+                        SkillLevel = info.Level,
+                        // 熟练度不由本 Grain 维护，新行如实置 0，留给熟练度系统补写。
+                        Proficiency = 0,
+                        MaxProficiency = 0,
+                        IsRetired = retiredInto.HasValue,
+                        RetiredIntoSkillId = retiredInto,
+                        LearnSource = 1,
+                        LearnTime = now,
+                        UpdateTime = now,
+                    };
+                    await _characterSkillContext.AddAsync(row);
+                }
+                else
+                {
+                    row.SkillLevel = info.Level;
+                    // MaxProficiency 是升级所需熟练度，SkillInfo 不承载它，保留库中原值而不是覆盖成 0。
+                    row.IsRetired = retiredInto.HasValue;
+                    row.RetiredIntoSkillId = retiredInto;
+                    row.LearnSource = 1;
+                    row.UpdateTime = now;
+                    await _characterSkillContext.UpdateAsync(row, row.Id);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "技能落库失败: CharacterId={CharacterId}, SkillId={SkillId}", characterId, skillId);
+            }
+        }
+
+        /// <summary>散功后删除持久行：库里留着这一式而不在内存，重启回填时它会"复活"。</summary>
+        private async Task RemovePersistedSkillAsync(long characterId, int skillId)
+        {
+            if (_characterSkillContext == null) return;
+
+            var characterKey = (ulong)characterId;
+            try
+            {
+                var row = await _characterSkillContext.QueryFirstOrDefaultAsync(
+                    c => c.CharacterId == characterKey && c.SkillId == skillId);
+                if (row != null)
+                    await _characterSkillContext.DeletedAsync<CharacterSkillEntity, long>(row.Id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "散功后删除技能记录失败: CharacterId={CharacterId}, SkillId={SkillId}", characterId, skillId);
+            }
+        }
+
         /// <summary>取该行亲和（五行点），来源是服务端权威加点分配，与客户端雷达图同源。</summary>
         private static int AffinityOf(AttributeAllocationData? allocation, int wuxingElement) => wuxingElement switch
         {
@@ -176,6 +326,11 @@ namespace Horizon.Orleans.Grains
             var level = info?.Level ?? 0;
             if (template.LearnLevelRequire > 0 && level < template.LearnLevelRequire)
                 return $"等级不足：需 {template.LearnLevelRequire}，当前 {level}";
+
+            // 世代门：新增内容（grade=0）只能在本阶段解锁后学。91 式（grade>=1）不在此列，
+            // 它们各自带着世代轴上原有的等级/阶序门槛，零改动。
+            if (template.SkillGrade == 0 && template.SkillEra > (int)EraCatalog.EraForLevel(level))
+                return EraCatalog.GateBlocker((SkillEra)template.SkillEra, level);
 
             // 境界（阶序 1..6）按 §2.1 由等级派生后再判：表里 learn_realm_require 一直有值却没人读过，
             // "数据在、代码不判"的门槛比没有这列更坏——看上去生效了，实际形同虚设。
@@ -288,7 +443,7 @@ namespace Horizon.Orleans.Grains
             LearnSkillResponse learned;
             try
             {
-                learned = await CommitLearnAsync(template, info);
+                learned = await CommitLearnAsync(characterId, template, info);
             }
             catch
             {
@@ -312,11 +467,22 @@ namespace Horizon.Orleans.Grains
 
             state.SkillCooldowns.Remove(skillId);
             await _skillState.WriteStateAsync();
+
+            // 散功：这一式从持久镜像里删除。若它是演化式，被封存的源技随删即解封，封存标记要回落。
+            var sources = new List<int>();
+            await EnsureReferenceDataAsync();
+            if (_templates != null && _templates.TryGetValue(skillId, out var template))
+                sources.AddRange(LearnCostOf(template).Consume);
+
+            await RemovePersistedSkillAsync(characterId, skillId);
+            foreach (var sourceId in sources)
+                await PersistSkillAsync(characterId, sourceId);
+
             _logger.LogInformation("散功成功: SkillId={SkillId}，相关演化源自动解封", skillId);
             return true;
         }
 
-        private async Task<LearnSkillResponse> CommitLearnAsync(SkillTemplateEntity template, CharacterInfo? info)
+        private async Task<LearnSkillResponse> CommitLearnAsync(long characterId, SkillTemplateEntity template, CharacterInfo? info)
         {
             var state = _skillState.State;
             state.LearnedSkills[template.Id] = BuildSkillInfo(template);
@@ -324,6 +490,11 @@ namespace Horizon.Orleans.Grains
 
             _logger.LogInformation("习得技能: SkillId={SkillId}, Name={Name}, Level={Level}",
                 template.Id, template.SkillName, info?.Level ?? 0);
+
+            // 落库：本式之外，被它融合的源技也在这一瞬间封存，封存标记要一并同步到持久镜像。
+            await PersistSkillAsync(characterId, template.Id);
+            foreach (var sourceId in LearnCostOf(template).Consume)
+                await PersistSkillAsync(characterId, sourceId);
 
             // 回执必须带"学到的这一式"：研读秘籍走的是背包使用上行，消费方要靠这一格
             // 判断"这次使用其实是学会了技能"（否则界面只会显示"物品使用成功"）。
@@ -550,6 +721,8 @@ namespace Horizon.Orleans.Grains
 
             if (_skillState.State.SkillDependencies == null)
                 _skillState.State.SkillDependencies = new Dictionary<int, List<int>>();
+
+            await BackfillLearnedSkillsAsync();
 
             await base.OnActivateAsync(cancellationToken);
         }
@@ -868,7 +1041,7 @@ namespace Horizon.Orleans.Grains
                         return FailedLearn(blocker);
                     }
 
-                    var direct = await CommitLearnAsync(template, info);
+                    var direct = await CommitLearnAsync(characterId, template, info);
                     AttachMaterialDemand(direct, template);
                     return direct;
                 }
@@ -897,6 +1070,7 @@ namespace Horizon.Orleans.Grains
                 state.SkillPoints--;
                 state.TotalSkillPointsUsed++;
                 await _skillState.WriteStateAsync();
+                await PersistSkillAsync(characterId, skillId);
 
                 _logger.LogWarning("技能模板缺行，按无模板通道登记: SkillId={SkillId}", skillId);
                 return new LearnSkillResponse
@@ -976,6 +1150,10 @@ namespace Horizon.Orleans.Grains
                 await _skillState.WriteStateAsync();
 
                 _logger.LogInformation("技能升级成功: SkillId={SkillId}, NewLevel={Level}", skillId, skill.Level);
+                // 落库只在通道接好时才取主键解码：没有注入 context（单测/精简部署）时既不落库，
+                // 也不该为了一个不会用的 ID 去碰 Grain 键。
+                if (_characterSkillContext != null)
+                    await PersistSkillAsync(unchecked((long)CharacterIdOfKey()), skillId);
                 return true;
             }
             catch (Exception ex)

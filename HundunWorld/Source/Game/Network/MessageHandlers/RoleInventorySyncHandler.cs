@@ -34,11 +34,22 @@ namespace HundunWorld.Game.Network.MessageHandlers
 
         public override ServiceType ServiceType => ServiceType.Game;
 
-        /// <summary>本次会话是否已发起过迁移，防止 grant→sync→grant 递归。</summary>
-        private static bool _migrationAttemptedThisSession;
+        /// <summary>已发起过迁移的角色，防止 grant→sync→grant 递归。</summary>
+        private static readonly HashSet<ulong> _migrationAttempted = new();
 
-        /// <summary>本次会话是否已做过新手消耗品补发检查（与持久标记双保险，防 grant→sync 递归）。</summary>
-        private static bool _starterKitCheckedThisSession;
+        /// <summary>已做过新手消耗品补发检查的角色（与持久标记双保险，防 grant→sync→grant 递归）。</summary>
+        private static readonly HashSet<ulong> _starterKitChecked = new();
+
+        /// <summary>把某个角色从所有"本会话已检查"集合中移除，进入该角色时强制重新走一遍补发。</summary>
+        public static void ResetForCharacter(ulong characterId)
+        {
+            if (characterId == 0UL) return;
+            _migrationAttempted.Remove(characterId);
+            _starterKitChecked.Remove(characterId);
+            _starterEquipChecked.Remove(characterId);
+            _starterGemsChecked.Remove(characterId);
+            _starterAppearanceChecked.Remove(characterId);
+        }
 
         public RoleInventorySyncHandler() : base(MessageType.RoleInventorySync)
         {
@@ -110,7 +121,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
             }
 
             // 服务端确认背包为空 —— 只有一次机会把本地历史清单迁上去。
-            if (!_migrationAttemptedThisSession)
+            if (!_migrationAttempted.Contains(response.CharacterId))
                 await TryMigrateLocalInventoryAsync(response.CharacterId);
 
             // 迁移标记已有/未能上传的空背包（老角色）：补发一次新手消耗品，保证"使用物品"可用。
@@ -120,8 +131,8 @@ namespace HundunWorld.Game.Network.MessageHandlers
             await TryGrantStarterAppearanceAsync(response.CharacterId);
         }
 
-        /// <summary>本次会话是否已做过新手装备补发检查。</summary>
-        private static bool _starterEquipCheckedThisSession;
+        /// <summary>已做过新手装备补发检查的角色。</summary>
+        private static readonly HashSet<ulong> _starterEquipChecked = new();
 
         /// <summary>
         /// 新手装备一次性补发（长剑/衣服/头巾各 1），让"穿戴/卸下"有可测内容。
@@ -130,14 +141,14 @@ namespace HundunWorld.Game.Network.MessageHandlers
         /// </summary>
         private static async Task TryGrantStarterEquipmentAsync(ulong characterId)
         {
-            if (_starterEquipCheckedThisSession || characterId == 0UL) return;
+            if (_starterEquipChecked.Contains(characterId) || characterId == 0UL) return;
 
             var persistence = Services.CharacterPersistenceService.Instance;
             if (persistence == null) return;
 
             if (await persistence.IsStarterEquipGrantedAsync(characterId))
             {
-                _starterEquipCheckedThisSession = true;
+                _starterEquipChecked.Add(characterId);
                 return;
             }
 
@@ -156,14 +167,14 @@ namespace HundunWorld.Game.Network.MessageHandlers
             });
             if (!sent) return;
 
-            _starterEquipCheckedThisSession = true;
+            _starterEquipChecked.Add(characterId);
             await persistence.MarkStarterEquipGrantedAsync(characterId);
             Debug.Log("[RoleInventorySync] 已补发新手装备（长剑/衣服/头巾各 1）。");
             await RequestAsync(characterId);
         }
 
-        /// <summary>本次会话是否已做过新手宝石补发检查。</summary>
-        private static bool _starterGemsCheckedThisSession;
+        /// <summary>已做过新手宝石补发检查的角色。</summary>
+        private static readonly HashSet<ulong> _starterGemsChecked = new();
 
         /// <summary>
         /// 新手宝石一次性补发（金锐珠×2、木灵珠×1、水华珠×1），保证"镶嵌/交换/卸下"有可测内容。
@@ -171,14 +182,14 @@ namespace HundunWorld.Game.Network.MessageHandlers
         /// </summary>
         private static async Task TryGrantStarterGemsAsync(ulong characterId)
         {
-            if (_starterGemsCheckedThisSession || characterId == 0UL) return;
+            if (_starterGemsChecked.Contains(characterId) || characterId == 0UL) return;
 
             var persistence = Services.CharacterPersistenceService.Instance;
             if (persistence == null) return;
 
             if (await persistence.IsStarterGemsGrantedAsync(characterId))
             {
-                _starterGemsCheckedThisSession = true;
+                _starterGemsChecked.Add(characterId);
                 return;
             }
 
@@ -197,14 +208,14 @@ namespace HundunWorld.Game.Network.MessageHandlers
             });
             if (!sent) return;
 
-            _starterGemsCheckedThisSession = true;
+            _starterGemsChecked.Add(characterId);
             await persistence.MarkStarterGemsGrantedAsync(characterId);
             Debug.Log("[RoleInventorySync] 已补发新手宝石（金锐珠×2、木灵珠×1、水华珠×1）。");
             await RequestAsync(characterId);
         }
 
-        /// <summary>本次会话是否已做过新手外观补发检查。</summary>
-        private static bool _starterAppearanceCheckedThisSession;
+        /// <summary>已做过新手外观补发检查的角色。</summary>
+        private static readonly HashSet<ulong> _starterAppearanceChecked = new();
 
         /// <summary>
         /// 新手外观一次性补发：男女各一件，让"外观页穿戴 → 整体外形改变"开箱即可验证。
@@ -212,14 +223,14 @@ namespace HundunWorld.Game.Network.MessageHandlers
         /// </summary>
         private static async Task TryGrantStarterAppearanceAsync(ulong characterId)
         {
-            if (_starterAppearanceCheckedThisSession || characterId == 0UL) return;
+            if (_starterAppearanceChecked.Contains(characterId) || characterId == 0UL) return;
 
             var persistence = Services.CharacterPersistenceService.Instance;
             if (persistence == null) return;
 
             if (await persistence.IsStarterAppearanceGrantedAsync(characterId))
             {
-                _starterAppearanceCheckedThisSession = true;
+                _starterAppearanceChecked.Add(characterId);
                 return;
             }
 
@@ -239,7 +250,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
             });
             if (!sent) return;
 
-            _starterAppearanceCheckedThisSession = true;
+            _starterAppearanceChecked.Add(characterId);
             await persistence.MarkStarterAppearanceGrantedAsync(characterId);
             Debug.Log("[RoleInventorySync] 已补发新手外观（玄墨劲装/流云霓裳各 1）。");
             await RequestAsync(characterId);
@@ -254,14 +265,14 @@ namespace HundunWorld.Game.Network.MessageHandlers
         /// </summary>
         private static async Task TryGrantStarterKitAsync(ulong characterId, List<ItemInfo> serverItems)
         {
-            if (_starterKitCheckedThisSession || characterId == 0UL) return;
+            if (_starterKitChecked.Contains(characterId) || characterId == 0UL) return;
 
             var persistence = Services.CharacterPersistenceService.Instance;
             if (persistence == null) return;
 
             if (await persistence.IsStarterKitGrantedAsync(characterId))
             {
-                _starterKitCheckedThisSession = true;
+                _starterKitChecked.Add(characterId);
                 return;
             }
 
@@ -271,7 +282,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
                     item.TemplateId == ItemCatalog.EnergyPillTemplateId)
                 {
                     await persistence.MarkStarterKitGrantedAsync(characterId);
-                    _starterKitCheckedThisSession = true;
+                    _starterKitChecked.Add(characterId);
                     return;
                 }
             }
@@ -290,7 +301,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
             });
             if (!sent) return;
 
-            _starterKitCheckedThisSession = true;
+            _starterKitChecked.Add(characterId);
             await persistence.MarkStarterKitGrantedAsync(characterId);
             Debug.Log("[RoleInventorySync] 已补发新手消耗品（金创药×2、回气丹×1）。");
 
@@ -300,7 +311,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
 
         private static async Task TryMigrateLocalInventoryAsync(ulong characterId)
         {
-            _migrationAttemptedThisSession = true;
+            _migrationAttempted.Add(characterId);
 
             if (characterId == 0) return;
 

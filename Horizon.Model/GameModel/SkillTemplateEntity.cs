@@ -295,5 +295,49 @@ namespace Horizon.Model.GameModel
         [Column("damage_multiplier", TypeName = "float", Order = 39), TableDescription(TypeName = "float", Name = "damage_multiplier", Order = "39", Description = "技能伤害倍率")]
         [Comment("技能伤害倍率（权威结算乘算项）")]
         public double DamageMultiplier { get; set; } = 1.0;
+
+        // 世代轴六列：skill_grade 是五行阶梯内的强度档位，era 是跨体系的世代轴，两者正交。
+
+        /// <summary>
+        /// 技能世代（0肉身 1内力 2宗师 3仙侠 4凡人修仙）
+        /// </summary>
+        [Column("skill_era", TypeName = "int", Order = 40), TableDescription(TypeName = "int", Name = "skill_era", Order = "40", Description = "技能世代（0肉身1内力2宗师3仙侠4修仙）")]
+        [Comment("技能世代 0肉身 1内力 2宗师 3仙侠 4凡人修仙")]
+        public int SkillEra { get; set; }
+
+        /// <summary>
+        /// 变体所继承的母技能ID（0 表示非变体）
+        /// </summary>
+        [Column("variant_of", TypeName = "int", Order = 41), TableDescription(TypeName = "int", Name = "variant_of", Order = "41", Description = "变体母技能ID（0非变体）")]
+        [Comment("变体母技能ID（0=非变体）")]
+        public int VariantOf { get; set; }
+
+        /// <summary>
+        /// 变体层级（1/2/3）
+        /// </summary>
+        [Column("tier", TypeName = "int", Order = 42), TableDescription(TypeName = "int", Name = "tier", Order = "42", Description = "变体层级（1/2/3）")]
+        [Comment("变体层级 1/2/3")]
+        public int Tier { get; set; } = 1;
+
+        /// <summary>
+        /// 基准动作标识（变体继承的原式动作，空串表示自身即基准动作）
+        /// </summary>
+        [Column("base_action", TypeName = "nvarchar(50)", Order = 43), TableDescription(TypeName = "nvarchar(50)", Name = "base_action", Order = "43", Description = "基准动作标识")]
+        [Comment("基准动作标识")]
+        public string BaseAction { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 技能键位（-1 非键位；0轻 1重 2格挡 3闪避 4..13 武学槽）
+        /// </summary>
+        [Column("key_slot", TypeName = "int", Order = 44), TableDescription(TypeName = "int", Name = "key_slot", Order = "44", Description = "技能键位（-1非键位）")]
+        [Comment("技能键位 -1非键位 0轻 1重 2格挡 3闪避 4..13武学槽")]
+        public int KeySlot { get; set; } = -1;
+
+        /// <summary>
+        /// 消耗占当前上限的比例（绝对值由当前 MaxEnergy 换算）
+        /// </summary>
+        [Column("cost_ratio", TypeName = "float", Order = 45), TableDescription(TypeName = "float", Name = "cost_ratio", Order = "45", Description = "消耗占当前上限比例")]
+        [Comment("消耗占当前上限的比例（绝对值由当前上限换算）")]
+        public float CostRatio { get; set; }
     }
 }

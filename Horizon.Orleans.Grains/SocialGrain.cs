@@ -149,9 +149,11 @@ namespace Horizon.Orleans.Grains
                 Message = Truncate(message, MaxFriendRequestMessageLength),
                 Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             };
+
+            // 只写对方：申请是"待对方处理"的待办。
+            // 曾经这里同时写进自己的 FriendRequests，于是自己的好友页会把"我申请别人"
+            // 当成"别人申请我"，还会拦住自己二次发送（2026-11-30）。
             if (!await GrainFactory.GetGrain<ISocialGrain>(targetId).ReceiveFriendRequestAsync(request)) return false;
-            _socialState.State.FriendRequests[request.RequestId] = request;
-            await _socialState.WriteStateAsync();
             return true;
         }
 
@@ -166,6 +168,20 @@ namespace Horizon.Orleans.Grains
                 state.FriendRequests.Values.Any(r => r.RequesterId == request.RequesterId && r.TargetId == request.TargetId)) return false;
 
             request.Message = Truncate(request.Message, MaxFriendRequestMessageLength);
+
+            // 名字/等级随记录一起落库：接受方可能隔天才上线，届时只能靠这条记录显示申请人。
+            if (string.IsNullOrWhiteSpace(request.RequesterName) || request.RequesterLevel <= 0)
+            {
+                var profile = await TryGetCharacterInfoAsync(GuidToUInt64(request.RequesterId));
+                if (profile != null)
+                {
+                    if (string.IsNullOrWhiteSpace(request.RequesterName))
+                        request.RequesterName = profile.CharacterName ?? string.Empty;
+                    if (request.RequesterLevel <= 0)
+                        request.RequesterLevel = profile.Level;
+                }
+            }
+
             state.FriendRequests[request.RequestId] = request;
             await _socialState.WriteStateAsync();
             return true;
@@ -173,7 +189,12 @@ namespace Horizon.Orleans.Grains
 
         public Task<List<FriendRequest>> GetFriendRequestsAsync()
         {
-            return Task.FromResult(_socialState.State.FriendRequests.Values.ToList());
+            var self = this.GetPrimaryKey();
+            // 只要入向申请：历史版本曾把出向申请也塞进这张表，按 TargetId 过滤可一并挡住那些脏数据。
+            return Task.FromResult(_socialState.State.FriendRequests.Values
+                .Where(r => r != null && r.TargetId == self)
+                .OrderByDescending(r => r.Timestamp)
+                .ToList());
         }
 
         public async Task<bool> HandleFriendRequestAsync(Guid requestId, bool accept)
@@ -183,9 +204,22 @@ namespace Horizon.Orleans.Grains
             if (accept)
             {
                 if (state.Friends.Count >= state.MaxFriends || state.BlockedPlayers.Contains(request.RequesterId)) return false;
-                if (!await GrainFactory.GetGrain<ISocialGrain>(request.RequesterId)
-                        .OnFriendAddedAsync((long)GuidToUInt64(this.GetPrimaryKey()))) return false;
-                await AddFriendAsync(request.RequesterId);
+
+                // 双方都要有对方。申请方那条边可能是"早已有对方"（历史脏数据 / 先加后申请），
+                // 这时 OnFriendAddedAsync 返回 false 属于"已经是好友"，不该把整次接受判失败。
+                try
+                {
+                    await GrainFactory.GetGrain<ISocialGrain>(request.RequesterId)
+                        .OnFriendAddedAsync((long)GuidToUInt64(this.GetPrimaryKey()));
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "写入申请方好友关系失败: RequesterId={RequesterId}", request.RequesterId);
+                    return false;
+                }
+
+                if (!state.Friends.ContainsKey(request.RequesterId))
+                    await AddFriendAsync(request.RequesterId);
             }
 
             state.FriendRequests.Remove(requestId);
@@ -263,24 +297,42 @@ namespace Horizon.Orleans.Grains
         private async Task<FriendInfo> BuildFriendInfoAsync(Guid friendId)
         {
             var info = new FriendInfo { FriendId = GuidToUInt64(friendId) };
+            var profile = await TryGetCharacterInfoAsync(info.FriendId);
+            if (profile != null)
+            {
+                info.FriendName = profile.CharacterName ?? string.Empty;
+                info.Level = profile.Level;
+                info.Profession = profile.Profession.ToString();
+                info.LastLoginTime = new DateTimeOffset(profile.LastLoginTime.ToUniversalTime()).ToUnixTimeMilliseconds();
+            }
             try
             {
-                var character = GrainFactory.GetGrain<ICharacterGrain>((long)info.FriendId);
-                var profile = await character.GetCharacterInfoAsync(null);
-                if (profile != null)
-                {
-                    info.FriendName = profile.CharacterName ?? string.Empty;
-                    info.Level = profile.Level;
-                    info.Profession = profile.Profession.ToString();
-                    info.LastLoginTime = new DateTimeOffset(profile.LastLoginTime.ToUniversalTime()).ToUnixTimeMilliseconds();
-                }
-                info.IsOnline = await character.IsOnlineAsync();
+                info.IsOnline = await GrainFactory.GetGrain<ICharacterGrain>((long)info.FriendId).IsOnlineAsync();
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "补全好友资料失败: FriendId={FriendId}", friendId);
+                _logger.LogWarning(ex, "补全好友在线状态失败: FriendId={FriendId}", friendId);
             }
             return info;
+        }
+
+        /// <summary>
+        /// 读角色静态资料（名字/等级），失败只回 null —— 好友链路的任何一步
+        /// 都不该因为对方 CharacterGrain 暂时取不到资料而整体失败。
+        /// </summary>
+        private async Task<CharacterInfo> TryGetCharacterInfoAsync(ulong characterId)
+        {
+            if (characterId == 0UL) return null;
+            try
+            {
+                var character = GrainFactory.GetGrain<ICharacterGrain>((long)characterId);
+                return await character.GetCharacterInfoAsync(null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "读取角色资料失败: CharacterId={CharacterId}", characterId);
+                return null;
+            }
         }
 
         private static string Truncate(string value, int max)

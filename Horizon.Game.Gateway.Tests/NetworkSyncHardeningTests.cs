@@ -503,7 +503,6 @@ public class NetworkSyncHardeningTests
             ReportedEndX = es.X, ReportedEndY = es.Y, ReportedEndZ = es.Z,
             PrevIsGrounded = es.IsGrounded,
             LastUpdateBroadcastTick = stateObj.TickCount,
-            LastAttributeHeartbeatTick = stateObj.TickCount,
         };
 
         // 阶段 1.4：权威移动状态在 SimWorld 中，恢复时必须同步注册（与 OnActivateAsync 恢复逻辑一致）。

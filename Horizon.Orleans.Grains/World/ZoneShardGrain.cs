@@ -822,6 +822,8 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
                         Yaw = e.Yaw,
                         Roll = 0f,
                     },
+                    // 新 observer 的首帧就是它唯一的补全通道：不带属性会一直空血条（心跳已取消）。
+                    State = BuildAttributeSnapshot(e),
                 });
             }
 
@@ -1147,6 +1149,9 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
                     ServerTick = _tickCount,
                 };
 
+                // 变化驱动 + 1 秒自愈心跳：值变了立即发；没变时每秒补发一次，
+                // 用于"漏过 Spawn / 观察者中途订阅 / 快照丢弃"的客户端把属性补回来。
+                // 客户端已按值去重（PartyStatusCache / 量化脏检查），周期性重发不会重启动画。
                 bool attributeChanged = entity.Mana != entity.PrevMana
                     || entity.Level != entity.PrevLevel
                     || entity.Exp != entity.PrevExp
@@ -1156,22 +1161,10 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
 
                 bool attributeHeartbeatDue = (_tickCount - entity.LastAttributeHeartbeatTick) >= 60;
 
-                if (attributeChanged || attributeHeartbeatDue)
+                if (attributeChanged || attributeHeartbeatDue || isFullSpawnTrigger)
                 {
-                    delta.State = new EntityStateAuthComponent
-                    {
-                        Health = entity.Hp,
-                        MaxHealth = entity.MaxHp > 0 ? entity.MaxHp : entity.Hp,
-                        StateBits = entity.EntityStateBits,
-                        Mana = entity.Mana,
-                        MaxMana = entity.MaxMana,
-                        Level = entity.Level,
-                        Exp = entity.Exp,
-                        Stamina = entity.Stamina,
-                        MaxStamina = entity.MaxStamina,
-                    };
+                    delta.State = BuildAttributeSnapshot(entity);
                     entity.LastAttributeHeartbeatTick = _tickCount;
-
                     entity.PrevMana = entity.Mana;
                     entity.PrevLevel = entity.Level;
                     entity.PrevExp = entity.Exp;
@@ -1962,7 +1955,9 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
 
         // 1) 给触发方 session 之外的所有订阅者广播触发实体的 Spawn/Despawn。
         var triggerEntityYaw = _simulatedEntities.TryGetValue(entityId, out var triggerEntity) ? triggerEntity.Yaw : 0f;
-        var triggerDelta = BuildEntityDelta(entityId, x, y, z, kind, triggerEntityYaw, triggerEntity.Nickname, triggerEntity.Title);
+        // 变化驱动后属性不再周期重发：Spawn 必须自带完整属性，否则新来的观察者只能看到空血条。
+        EntityStateAuthComponent? triggerState = kind == EntityDeltaKind.Spawn ? BuildAttributeSnapshot(triggerEntity) : null;
+        var triggerDelta = BuildEntityDelta(entityId, x, y, z, kind, triggerEntityYaw, triggerEntity.Nickname, triggerEntity.Title, triggerState);
         var triggerChunkKey = WorldCoord.ToChunkMortonKey(x, y, z);
         var triggerDiff = BuildChunkDiff(new[] { triggerDelta }, triggerChunkKey, _tickCount);
 
@@ -2046,7 +2041,7 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
             foreach (var kv in _simulatedEntities)
             {
                 var e = kv.Value;
-                existingDeltas.Add(BuildEntityDelta(kv.Key, e.X, e.Y, e.Z, EntityDeltaKind.Spawn, e.Yaw, e.Nickname, e.Title));
+                existingDeltas.Add(BuildEntityDelta(kv.Key, e.X, e.Y, e.Z, EntityDeltaKind.Spawn, e.Yaw, e.Nickname, e.Title, BuildAttributeSnapshot(e)));
             }
 
             if (existingDeltas.Count > 0)
@@ -2066,14 +2061,33 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
         return true;
     }
 
+    /// <summary>把实体镜像的权威属性折成下行 State（变化驱动与 Spawn 补发共用同一出口）。</summary>
+    private static EntityStateAuthComponent BuildAttributeSnapshot(in SimulatedEntity entity)
+    {
+        return new EntityStateAuthComponent
+        {
+            Health = entity.Hp,
+            MaxHealth = entity.MaxHp > 0 ? entity.MaxHp : entity.Hp,
+            StateBits = entity.EntityStateBits,
+            Mana = entity.Mana,
+            MaxMana = entity.MaxMana,
+            Level = entity.Level,
+            Exp = entity.Exp,
+            Stamina = entity.Stamina,
+            MaxStamina = entity.MaxStamina,
+        };
+    }
+
     /// <summary>构造单实体 delta（Spawn/Despawn/Update），统一填充 Identity + Transform。</summary>
+    /// <param name="state">随 delta 下发的属性快照；Spawn 必须带（新观察者没有别的补全通道），Despawn 传 null。</param>
     /// <remarks>输入 x/y/z 为 ECS Z-up 坐标（Y=前后, Z=上下），输出 Transform 转换为 Flax Y-up（Y=上下, Z=前后）。</remarks>
-    private static EntityDelta BuildEntityDelta(ulong entityId, float x, float y, float z, EntityDeltaKind kind, float yaw = 0f, string? nickname = null, string? title = null)
+    private static EntityDelta BuildEntityDelta(ulong entityId, float x, float y, float z, EntityDeltaKind kind, float yaw = 0f, string? nickname = null, string? title = null, EntityStateAuthComponent? state = null)
     {
         return new EntityDelta
         {
             EntityId = entityId,
             Kind = kind,
+            State = state,
             Identity = new NetworkIdentityAuthComponent
             {
                 NetworkId = entityId,
@@ -2315,6 +2329,16 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
                 existing.ReportedEndZ = reportedEndZ;
                 _simulatedEntities[entityId] = existing;
             }
+        }
+
+        // 内力镜像：内力消耗/回复都在客户端，服务端只做"转发给队友 HUD"的缓存。
+        // 属性变化检测（attributeChanged 含 Mana/MaxMana）会把新值随快照下发。
+        if (input is { MaxEnergy: > 0f } && _simulatedEntities.TryGetValue(entityId, out var energyEntity))
+        {
+            var maxMana = Math.Max(0, (int)MathF.Round(input.MaxEnergy));
+            energyEntity.MaxMana = maxMana;
+            energyEntity.Mana = Math.Clamp((int)MathF.Round(input.CurrentEnergy), 0, maxMana);
+            _simulatedEntities[entityId] = energyEntity;
         }
 
         return Task.CompletedTask;
@@ -3657,7 +3681,7 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
         public string? PrevNickname;
         public string? PrevTitle;
 
-        /// <summary>上次属性心跳的服务器 tick（用于 1Hz 心跳判断）。</summary>
+        /// <summary>上次属性心跳的服务器 tick（1Hz 自愈，用于漏发/晚订阅的客户端补全属性）。</summary>
         public long LastAttributeHeartbeatTick;
         /// <summary>上次广播 Update delta 的服务器 tick（用于静止实体心跳广播）。</summary>
         public long LastUpdateBroadcastTick;

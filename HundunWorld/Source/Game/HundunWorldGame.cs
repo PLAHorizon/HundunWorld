@@ -169,6 +169,16 @@ namespace HundunWorld.Game
                 _playerPositionUpdater = new PlayerPositionUpdater(_networkManager, _worldManager, _archWorld);
                 _eventBroadcaster = new EventBroadcaster(_networkManager);
                 _worldDataManager = new WorldDataManager("Data/World");
+
+                // 主输入链路由 ECS 的 InputSendSystem 打包 InputPacket（PlayerController 只是兜底路径）。
+                // 这里注入"本地内力"读取器：队友 HUD 的蓝条必须靠输入上行镜像到服务端再下发，
+                // 漏了这一处 = 服务端永远收到 MaxEnergy=0，队友蓝条永远空白。
+                Horizon.Game.ECS.Arch.Systems.InputSendSystem.LocalEnergyProvider = static () =>
+                {
+                    var attrs = HundunWorldGame.Instance?.LocalPlayerActor
+                        ?.GetScript<global::Game.Character.Attributes.CharacterAttributesComponent>();
+                    return attrs != null ? (attrs.CurrentEnergy, attrs.MaxEnergy) : (0f, 0f);
+                };
             }
             catch (System.Reflection.ReflectionTypeLoadException rtle)
             {
@@ -536,6 +546,22 @@ namespace HundunWorld.Game
         private Actor _orphanLocalPlayerActorForExit;
 
         /// <summary>
+        /// 该遗留 Actor 是否需要在下次进入世界时手动销毁。
+        /// 只有**不随玩法场景卸载**的 Actor（兜底生成进 RootScene）才为 true；
+        /// 落在玩法场景的 Actor 已被引擎在切场景时销毁，保留引用再 Destroy 就是二次释放。
+        /// </summary>
+        private bool _orphanLocalPlayerActorNeedsManualDestroy;
+
+        /// <summary>世界会话序号：每次进入世界 +1，用于区分"本会话刚创建的 Actor"与"上一会话遗留的失效引用"。</summary>
+        private int _worldSessionSerial;
+
+        /// <summary>当前本地玩家 Actor 创建时所属的世界会话序号。</summary>
+        private int _localPlayerActorSessionSerial;
+
+        /// <summary>当前本地玩家 Actor 是否生成在玩法场景里（是则随场景卸载被引擎销毁，托管引用随即失效）。</summary>
+        private bool _localPlayerActorInWorldScene;
+
+        /// <summary>
         /// 世界是否处于退出挂起态。ECS 更新驱动据此跳过 Arch tick 与同步上行，
         /// 避免在切场景期间继续访问正在被销毁的世界对象。
         /// </summary>
@@ -613,6 +639,138 @@ namespace HundunWorld.Game
         }
 
         /// <summary>
+        /// 统一"退回登录界面"入口（本地退出登录 / 服务端通知通行证会话结束）。
+        /// <para>
+        /// <b>必须复用断线回退的两阶段清理</b>：先 <see cref="CleanupWorldRuntimeForExit"/>
+        /// （停特效/断 Actor 引用/清网络缓冲），场景卸载完成后由 <see cref="OnSceneTransitionCompleted"/>
+        /// 调 <see cref="ClearEntitiesAfterSceneUnload"/> 清 ECS。直接在 GameWorld 上调
+        /// <c>TransitionTo(Login)</c> 会让常驻同步系统在场景卸载后继续访问已释放的 Actor，
+        /// 表现为 EXCEPTION_ACCESS_VIOLATION（reading address 0x8）。
+        /// </para>
+        /// </summary>
+        /// <param name="reason">原因（日志用）。</param>
+        /// <param name="notifyServer">true = 本地发起的退出：先告知网关，让服务端立即下线角色并联动同通行证的其它会话。</param>
+        public void ReturnToLoginScreen(string reason, bool notifyServer)
+        {
+            Scripting.InvokeOnUpdate(() =>
+            {
+                try
+                {
+                    ReturnToLoginCore(reason, notifyServer);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[HundunWorldGame] 返回登录界面失败: {ex.Message}");
+                }
+            });
+        }
+
+        private void ReturnToLoginCore(string reason, bool notifyServer)
+        {
+            var sceneManager = HundunWorld.Game.UI.GameSceneManager.Instance;
+            var gameState = HundunWorld.Game.Core.GameStateManager.Instance;
+            bool inWorld = (sceneManager != null && sceneManager.CurrentSceneType == SceneType.GameWorld)
+                           || (gameState != null && (gameState.IsInGame || gameState.IsPaused));
+            Debug.LogWarning($"[HundunWorldGame] 返回登录界面：{reason}（inWorld={inWorld}）");
+
+            _wasReconnecting = false;
+
+            if (inWorld)
+            {
+                if (_worldExitQueued)
+                {
+                    Debug.Log($"[HundunWorldGame] 返回登录界面：退出世界流程已排队，跳过重复请求");
+                    return;
+                }
+                _worldExitQueued = true;
+
+                try
+                {
+                    CleanupWorldRuntimeForExit();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[HundunWorldGame] 返回登录前清理世界运行时失败（继续切场景）: {ex.Message}");
+                }
+
+                // 清理已经开始（同步系统已暂停、世界挂起）再通知服务端下线角色：
+                // 顺序反了会让服务端在客户端还在用世界对象时抽走实体，留下无身份/无属性空壳。
+                if (notifyServer)
+                {
+                    SendLogoutRequest();
+                }
+
+                bool accepted = sceneManager != null && sceneManager.TransitionTo(SceneType.Login);
+                if (!accepted)
+                {
+                    // 切登录未被受理：退回选角（至少离开世界），并恢复世界更新，避免永久冻结。
+                    Debug.LogWarning("[HundunWorldGame] 返回登录的场景切换未被受理，退回选角界面");
+                    _worldSuspended = false;
+                    _worldCleanupPending = false;
+                    _worldExitQueued = false;
+                    var flaxSync = FlaxActorSyncSystem.Instance;
+                    if (flaxSync != null) flaxSync.IsPaused = false;
+                    sceneManager?.TransitionTo(SceneType.CharacterSelection);
+                    return;
+                }
+            }
+            else if (sceneManager != null && sceneManager.CurrentSceneType != SceneType.Login)
+            {
+                if (notifyServer) SendLogoutRequest();
+                sceneManager.TransitionTo(SceneType.Login);
+            }
+            else if (notifyServer)
+            {
+                SendLogoutRequest();
+            }
+
+            // 清掉会话身份：下一次登录不再携带旧角色/旧通行证的残留。
+            HundunWorld.Game.UI.UIStateManager.Instance?.ClearUserSession();
+            if (_networkManager != null)
+            {
+                _networkManager.CharacterId = 0;
+            }
+            gameState?.ChangeState(HundunWorld.Game.Core.GameState.Login);
+        }
+
+        /// <summary>
+        /// 本地退出登录时告知网关：服务端据此立即下线本连接的角色，
+        /// 并把同通行证下的其它角色客户端一起请回登录界面。
+        /// </summary>
+        private void SendLogoutRequest()
+        {
+            try
+            {
+                var nm = _networkManager;
+                if (nm == null) return;
+
+                var session = HundunWorld.Game.UI.UIStateManager.Instance?.CurrentUserSession;
+                var packet = new HorizonMessagePacket
+                {
+                    Header = new MessageHeader
+                    {
+                        MessageId = Guid.NewGuid().ToString(),
+                        MessageType = MessageType.Logout,
+                        ServiceType = ServiceType.Account,
+                        Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                        AuthToken = nm.AuthToken ?? "",
+                        GameId = 1,
+                        ServerId = 1,
+                        ZoneId = 1,
+                        UserId = session?.UserId ?? 0UL,
+                    },
+                    ServiceType = ServiceType.Account,
+                    Body = new LoginResponse { IsSuccess = true, Message = "logout" },
+                };
+                _ = nm.SendMessageAsync(packet);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] 发送登出请求失败（忽略）: {ex.Message}");
+            }
+        }
+
+        /// <summary>
         /// 退出世界前清理本地运行时状态。
         /// 必须在主线程调用（Flax 场景图/资源操作仅允许主线程）。
         /// <para>
@@ -655,9 +813,13 @@ namespace HundunWorld.Game
             // 自行 Destroy + 随后的 UnloadSceneAsync 会在同一次卸载里重复释放它（及其动画/蒙皮资源）。
             if (_localPlayerActor != null)
             {
+                // 用创建时就记下的"是否在玩法场景里"判定，绝不能在 Actor 失效后再去读它的 Scene。
+                // 落在玩法场景的由引擎随场景卸载销毁，下一次进入世界绝不能再 Destroy；
+                // 只有兜底生成进常驻场景（RootScene）的那种才需要留到下次进入时手动销毁。
+                _orphanLocalPlayerActorNeedsManualDestroy = !_localPlayerActorInWorldScene;
                 _orphanLocalPlayerActorForExit = _localPlayerActor;
                 _localPlayerActor = null;
-                Debug.Log("[HundunWorldGame] 退出世界清理：已摘除本地玩家 Actor 引用（随场景卸载销毁）");
+                Debug.Log($"[HundunWorldGame] 退出世界清理：已摘除本地玩家 Actor 引用（随场景卸载销毁，需手动销毁={_orphanLocalPlayerActorNeedsManualDestroy}）");
             }
 
             // 近景地形流送：先让驱动停掉后台泵线程与上传队列，再卸载玩法场景。
@@ -734,6 +896,15 @@ namespace HundunWorld.Game
             }
             finally
             {
+                // 玩法场景已卸载：落在这个场景里的遗留 Actor 已被引擎销毁，
+                // 托管引用此时只剩失效句柄，必须立刻丢弃——下次进入世界若拿它 Destroy，
+                // 就是对脚本对象的二次释放（ScriptingObject::ChangeID 空句柄访问违例）。
+                if (_orphanLocalPlayerActorForExit != null && !_orphanLocalPlayerActorNeedsManualDestroy)
+                {
+                    _orphanLocalPlayerActorForExit = null;
+                    Debug.Log("[HundunWorldGame] 场景卸载完成：已丢弃随场景销毁的遗留本地玩家 Actor 引用");
+                }
+
                 // 已经离开世界：恢复驱动，让选角界面里的常驻 ECS 系统空跑而不是永久冻结。
                 _worldSuspended = false;
             }
@@ -756,11 +927,13 @@ namespace HundunWorld.Game
         {
             Debug.Log("[HundunWorldGame] 断线清理：开始清理本地远程角色实体和 Actor");
 
-            // 1. 清理 FlaxActorSyncSystem 的所有远程 Actor
+            // 1. 清理 FlaxActorSyncSystem 的远程 Actor 引用。
+            // 本方法只在"玩法场景已卸载/会话已结束"时调用，远程 Actor 已由引擎销毁，
+            // 只能丢引用，禁止再 Destroy（二次释放脚本对象 → 原生访问违例）。
             var flaxActorSync = FlaxActorSyncSystem.Instance;
             if (flaxActorSync != null)
             {
-                flaxActorSync.ClearAllActors();
+                flaxActorSync.ForgetAllActors("断线/退世界清理");
             }
 
             // 1.5 地面包裹表现与经验浮字：断线/退世界后不能留在屏幕上（重连会由服务端重发）。
@@ -1015,9 +1188,8 @@ namespace HundunWorld.Game
                     var actor = damage.TargetId == _playerId
                         ? LocalPlayerActor
                         : FindWorldActorByEntityId(damage.TargetId);
-                    if (actor == null) return;
 
-                    var attrs = actor.GetScript<global::Game.Character.Attributes.CharacterAttributesComponent>();
+                    var attrs = actor?.GetScript<global::Game.Character.Attributes.CharacterAttributesComponent>();
                     if (attrs != null)
                     {
                         if (damage.MaxHp > 0) attrs.MaxHealth = damage.MaxHp;
@@ -1027,7 +1199,13 @@ namespace HundunWorld.Game
                     // 只给"我打出去的"和"打在我身上的"飘字，避免几十个玩家的伤害数字糊满屏幕。
                     if (damage.AttackerId != _playerId && damage.TargetId != _playerId) return;
 
-                    var head = actor.Position + Vector3.Up * 200f;
+                    // 目标 Actor 未映射（怪物尚未实例化/已出视野）时血条无处可写，但飘字不能丢：
+                    // 依次回退到本地玩家头顶、相机位置，保证本次结算的伤害始终可见。
+                    var anchor = actor ?? LocalPlayerActor;
+                    var head = (anchor != null
+                            ? anchor.Position
+                            : Camera.MainCamera?.Position ?? Vector3.Zero)
+                        + Vector3.Up * 200f;
                     bool heal = damage.DamageAmount < 0;
                     global::Game.Combat.Effects.CombatFloatingText.ShowDamage(
                         damage.DamageAmount, head, damage.IsCritical, heal);
@@ -1393,6 +1571,9 @@ namespace HundunWorld.Game
         private void OnHandlersRegistered()
         {
             TrySubscribeSyncHandler();
+            Network.TeamClientService.Instance.EnsureAttached();
+            Network.TeamClientService.Instance.RefreshCurrentTeam();
+            Network.PlayerInteractionClientService.Instance.EnsureAttached();
         }
 
         /// <summary>
@@ -1516,6 +1697,12 @@ namespace HundunWorld.Game
             if (_networkManager != null)
             {
                 _networkManager.CharacterId = playerId;
+                Network.TeamClientService.Instance.SetCharacter(playerId);
+
+                // 一进世界就拉一次社交快照（好友名单 + 待我处理的好友申请）。
+                // 申请是落库的：离线期间别人发来的申请不会有推送，只能靠这次主动拉取才看得见。
+                if (playerId != 0UL)
+                    Network.FriendClientService.Instance.RequestList(force: true);
             }
 
             // 设置 SnapshotApplySystem 的本地玩家ID，以便区分本地玩家和远程玩家
@@ -2484,32 +2671,53 @@ namespace HundunWorld.Game
             // 新会话开始：解除上一次"退出世界回退"的排队标记，允许下次断线再次触发回退。
             _worldExitQueued = false;
 
+            // 新会话序号 +1：此后所有"上一会话创建的 Actor"都可判定为失效引用（不能碰）。
+            _worldSessionSerial++;
+
             // 新会话开始：清掉上一会话遗留的远程角色 Actor。
-            // FlaxActorSyncSystem 挂在常驻 RootScene 上，退世界不会触发其 OnDestroy，
-            // 旧 Actor 若不在此处主动清理，会跨会话堆积成"离线/不存在角色"的幽灵。
-            // （本地玩家 Actor 有下方的显式销毁，远程角色此前无人负责。）
+            // FlaxActorSyncSystem 挂在常驻 RootScene 上，退世界不会触发其 OnDestroy。
+            // 远程角色一律生成在玩法场景里，退世界时已随场景卸载销毁，因此这里**只能丢引用**：
+            // 拿失效句柄调 Destroy 会造成脚本对象二次释放，打开游戏就闪崩
+            // （ScriptingObject::ChangeID ← ManagedScriptingObject::OnScriptingDispose）。
             var flaxSyncForPurge = FlaxActorSyncSystem.Instance;
             if (flaxSyncForPurge != null)
             {
-                flaxSyncForPurge.ClearAllActors();
+                flaxSyncForPurge.ForgetAllActors("进入新会话");
                 // 上一次退出世界时暂停过远程同步，新会话必须恢复，否则远程角色永不更新。
                 flaxSyncForPurge.IsPaused = false;
                 Debug.Log("[HundunWorldGame] 新会话开始，已清理上一会话遗留的远程角色 Actor");
             }
 
-            // 若已存在本地玩家 Actor，先销毁
+            // 若已存在本地玩家 Actor，先销毁——但只限"本会话刚创建、确定还活着"的那个。
+            // 跨会话遗留的引用的 native 对象已随场景卸载销毁，只能丢弃。
             if (_localPlayerActor != null)
             {
-                DestroyActorRecursive(_localPlayerActor);
+                if (_localPlayerActorSessionSerial == _worldSessionSerial)
+                {
+                    DestroyActorRecursive(_localPlayerActor);
+                }
+                else
+                {
+                    Debug.Log("[HundunWorldGame] 新会话开始，丢弃上一会话遗留的本地玩家 Actor 引用（已随场景卸载销毁）");
+                }
                 _localPlayerActor = null;
             }
 
-            // 上一次断线回退时摘掉引用的旧角色 Actor（若它不在玩法场景、没被场景卸载销毁）在这里兜底清掉
+            // 上一会话遗留的旧角色 Actor：只有"不随玩法场景卸载"（兜底生成在常驻场景）的才需要手动销毁，
+            // 其余已在场景卸载时由引擎销毁，这里只丢引用。
             if (_orphanLocalPlayerActorForExit != null)
             {
-                DestroyActorRecursive(_orphanLocalPlayerActorForExit);
+                if (_orphanLocalPlayerActorNeedsManualDestroy)
+                {
+                    DestroyActorRecursive(_orphanLocalPlayerActorForExit);
+                    Debug.Log("[HundunWorldGame] 新会话开始，已销毁上一会话遗留的本地玩家 Actor（不在玩法场景内）");
+                }
+                else
+                {
+                    Debug.Log("[HundunWorldGame] 新会话开始，丢弃上一会话遗留的本地玩家 Actor 引用（已随场景卸载销毁）");
+                }
                 _orphanLocalPlayerActorForExit = null;
-                Debug.Log("[HundunWorldGame] 新会话开始，已销毁上一会话遗留的本地玩家 Actor");
+                _orphanLocalPlayerActorNeedsManualDestroy = false;
             }
 
             // 兜底：上一会话的第二阶段清理若未执行（例如回退时场景切换未被受理），
@@ -2751,6 +2959,10 @@ namespace HundunWorld.Game
             // 控制状态倒计时：本地技能效果（3s 眩晕等）与权威状态 TTL 都靠它到期回收，
             // 此前同样零调用方——状态一旦施加就永远挂着。
             HundunWorld.Game.Character.ControlStateManager.Instance.Update(Time.DeltaTime);
+            Network.TeamClientService.Instance.Update(Time.DeltaTime);
+            HundunWorld.Game.UI.Ink.TeamInvitePromptOverlay.Tick();
+            HundunWorld.Game.UI.Ink.FriendRequestPromptOverlay.Tick();
+            HundunWorld.Game.UI.Ink.TeamApplyPromptOverlay.Tick();
         }
 
         /// <summary>
@@ -3042,11 +3254,19 @@ namespace HundunWorld.Game
         /// </summary>
         public Actor CreateLocalPlayerActor(ulong characterId, float x, float y, float z)
         {
-            // 若已存在本地玩家 Actor，先销毁以避免重复创建
+            // 若已存在本地玩家 Actor，先销毁以避免重复创建；
+            // 但跨会话遗留的引用其 native 对象已随场景卸载销毁，碰一下就是二次释放，只能丢弃。
             if (_localPlayerActor != null)
             {
-                Debug.LogWarning($"[HundunWorldGame] 本地玩家 Actor 已存在，将销毁旧 Actor 后重建: CharacterId={characterId}");
-                DestroyActorRecursive(_localPlayerActor);
+                if (_localPlayerActorSessionSerial == _worldSessionSerial)
+                {
+                    Debug.LogWarning($"[HundunWorldGame] 本地玩家 Actor 已存在，将销毁旧 Actor 后重建: CharacterId={characterId}");
+                    DestroyActorRecursive(_localPlayerActor);
+                }
+                else
+                {
+                    Debug.LogWarning("[HundunWorldGame] 丢弃上一会话遗留的本地玩家 Actor 引用后重建");
+                }
                 _localPlayerActor = null;
             }
 
@@ -3160,6 +3380,11 @@ namespace HundunWorld.Game
             actor.Name = $"LocalPlayer_{characterId}";
             actor.Position = position;
             _localPlayerActor = actor;
+            _localPlayerActorSessionSerial = _worldSessionSerial;
+            // 记下创建时的归属场景（此刻 Actor 一定有效）：决定它是否随玩法场景卸载一起销毁。
+            // 用场景资产路径判定（World.scene），不依赖托管包装引用是否同一实例。
+            var spawnScene = actor.Scene;
+            _localPlayerActorInWorldScene = spawnScene != null && IsWorldScenePath(spawnScene);
 
             // 挂上动画控制器：CharacterRoot.prefab 本身没带这个脚本（日志里 AnimationController=False 即此因），
             // 而两个同步系统都是用 GetScript<CharacterAnimationController>() 去找它来驱动状态的。

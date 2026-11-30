@@ -920,5 +920,157 @@ namespace HundunWorld.Game.UI.StyleSystem
         }
 
         #endregion
+
+
+        #region 掉落包裹（Loot Bag）
+
+        /// <summary>掉落包裹面板底色 rgba(18,18,18,0.92)</summary>
+        public static readonly Color LootBagPanelBg = new Color(18f / 255f, 18f / 255f, 18f / 255f, 0.92f);
+
+        /// <summary>掉落包裹面板暗金描边 rgba(212,175,55,0.25)</summary>
+        public static readonly Color LootBagPanelBorder = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.25f);
+
+        /// <summary>掉落包裹标题金 #E6C27A</summary>
+        public static readonly Color LootBagTitle = new Color(230f / 255f, 194f / 255f, 122f / 255f, 1f);
+
+        /// <summary>物品卡常态填充 rgba(255,255,255,0.02)</summary>
+        public static readonly Color LootBagRowBg = new Color(1f, 1f, 1f, 0.02f);
+
+        /// <summary>物品卡悬停填充 rgba(255,255,255,0.06)</summary>
+        public static readonly Color LootBagRowHoverBg = new Color(1f, 1f, 1f, 0.06f);
+
+        /// <summary>物品卡描边 rgba(255,255,255,0.05)（保留未用）</summary>
+        public static readonly Color LootBagRowBorder = new Color(1f, 1f, 1f, 0.05f);
+
+        /// <summary>已拾取行的整体不透明度</summary>
+        public const float LootBagPickedOpacity = 0.4f;
+
+        /// <summary>包裹按钮常态填充（透明）</summary>
+        public static readonly Color LootBagButtonBg = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0f);
+
+        /// <summary>包裹按钮悬停填充 rgba(212,175,55,0.08)</summary>
+        public static readonly Color LootBagButtonHoverBg = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.08f);
+
+        /// <summary>包裹按钮描边暗金 rgba(212,175,55,0.30)</summary>
+        public static readonly Color LootBagButtonBorder = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.30f);
+
+        /// <summary>面板柔和下投影 rgba(0,0,0,0.60)</summary>
+        public static readonly Color LootBagShadow = new Color(0f, 0f, 0f, 0.60f);
+
+        /// <summary>面板内圈暗金细线 rgba(212,175,55,0.10)（保留不再引用）</summary>
+        public static readonly Color LootBagInnerBorder = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.10f);
+
+        /// <summary>包裹按钮渐变底部填充（保留不再引用）</summary>
+        public static readonly Color LootBagButtonBgBottom = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.10f);
+
+        /// <summary>包裹按钮渐变底部悬停填充（保留不再引用）</summary>
+        public static readonly Color LootBagButtonHoverBgBottom = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.18f);
+
+        /// <summary>面板渐变顶部色（保留不再引用）</summary>
+        public static readonly Color LootBagPanelBgTop = new Color(28f / 255f, 28f / 255f, 32f / 255f, 0.95f);
+
+        /// <summary>面板渐变底部色（保留不再引用）</summary>
+        public static readonly Color LootBagPanelBgBottom = new Color(15f / 255f, 15f / 255f, 18f / 255f, 0.95f);
+
+        /// <summary>面板内圈白光细线 rgba(255,255,255,0.05)（保留不再引用）</summary>
+        public static readonly Color LootBagInsetHighlight = new Color(1f, 1f, 1f, 0.05f);
+
+        /// <summary>倒计时标签灰 #888888</summary>
+        public static readonly Color LootBagTimerText = new Color(136f / 255f, 136f / 255f, 136f / 255f, 1f);
+
+        /// <summary>倒计时数值金 #E6C27A</summary>
+        public static readonly Color LootBagTime = new Color(230f / 255f, 194f / 255f, 122f / 255f, 1f);
+
+        /// <summary>物品卡悬停描边 rgba(255,255,255,0.10)（保留未用）</summary>
+        public static readonly Color LootBagRowHoverBorder = new Color(1f, 1f, 1f, 0.10f);
+
+        /// <summary>物品数量文字 #888888</summary>
+        public static readonly Color LootBagCountText = new Color(136f / 255f, 136f / 255f, 136f / 255f, 1f);
+
+        /// <summary>包裹按钮悬停描边 rgba(212,175,55,0.80)</summary>
+        public static readonly Color LootBagButtonHoverBorder = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.80f);
+
+        /// <summary>物品名称绿色品质 #88D4B3（保留未用）</summary>
+        public static readonly Color LootBagQualityGreen = new Color(136f / 255f, 212f / 255f, 179f / 255f, 1f);
+
+        /// <summary>物品名称上品蓝 #88B3D4</summary>
+        public static readonly Color LootBagQualityBlue = new Color(136f / 255f, 179f / 255f, 212f / 255f, 1f);
+
+        /// <summary>绿色品质名称外发光（保留未用）</summary>
+        public static readonly Color LootBagGlowGreen = new Color(136f / 255f, 212f / 255f, 179f / 255f, 0.15f);
+
+        /// <summary>蓝色品质名称外发光（保留未用）</summary>
+        public static readonly Color LootBagGlowBlue = new Color(136f / 255f, 179f / 255f, 212f / 255f, 0.15f);
+
+        /// <summary>标题文字投影 rgba(0,0,0,0.50)</summary>
+        public static readonly Color LootBagTitleShadow = new Color(0f, 0f, 0f, 0.50f);
+
+        /// <summary>关闭按钮悬停圆盘 rgba(255,255,255,0.10)</summary>
+        public static readonly Color LootBagCloseHoverBg = new Color(1f, 1f, 1f, 0.10f);
+
+        /// <summary>关闭按钮图标灰 #777777</summary>
+        public static readonly Color LootBagCloseIcon = new Color(119f / 255f, 119f / 255f, 119f / 255f, 1f);
+
+        /// <summary>关闭按钮悬停图标白 #FFFFFF</summary>
+        public static readonly Color LootBagCloseHoverIcon = new Color(1f, 1f, 1f, 1f);
+
+        /// <summary>面板圆角 10px</summary>
+        public const float LootBagRadiusPanel = 10f;
+
+        /// <summary>卡片圆角 6px</summary>
+        public const float LootBagRadiusCard = 6f;
+
+        /// <summary>物品卡极淡整圈描边（保留未用）</summary>
+        public static readonly Color LootBagRowBorderFaint = new Color(1f, 1f, 1f, 0.03f);
+
+        /// <summary>物品卡四角金角常态（保留未用）</summary>
+        public static readonly Color LootBagRowCorner = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.55f);
+
+        /// <summary>物品卡四角金角悬停（保留未用）</summary>
+        public static readonly Color LootBagRowCornerHover = new Color(232f / 255f, 208f / 255f, 153f / 255f, 0.90f);
+
+        /// <summary>顶部金线中心色 rgba(230,194,122,0.60)</summary>
+        public static readonly Color LootBagPanelTopSheen = new Color(230f / 255f, 194f / 255f, 122f / 255f, 0.60f);
+
+        /// <summary>面板内发光金 rgba(212,175,55,0.05)</summary>
+        public static readonly Color LootBagInsetGoldGlow = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.05f);
+
+        /// <summary>副标题金 rgba(230,194,122,0.70)</summary>
+        public static readonly Color LootBagSubtitleText = new Color(230f / 255f, 194f / 255f, 122f / 255f, 0.70f);
+
+        /// <summary>物品描述灰 #888888</summary>
+        public static readonly Color LootBagDescText = new Color(136f / 255f, 136f / 255f, 136f / 255f, 1f);
+
+        /// <summary>已拾取图标灰 #666666</summary>
+        public static readonly Color LootBagIconMuted = new Color(102f / 255f, 102f / 255f, 102f / 255f, 1f);
+
+        /// <summary>神话品质金 #F2D06B</summary>
+        public static readonly Color LootBagQualityMyth = new Color(242f / 255f, 208f / 255f, 107f / 255f, 1f);
+
+        /// <summary>神话品质背景 rgba(242,208,107,0.12)</summary>
+        public static readonly Color LootBagQualityMythBg = new Color(242f / 255f, 208f / 255f, 107f / 255f, 0.12f);
+
+        /// <summary>灵品品质橙 #E6A15C</summary>
+        public static readonly Color LootBagQualitySpirit = new Color(230f / 255f, 161f / 255f, 92f / 255f, 1f);
+
+        /// <summary>灵品品质背景 rgba(230,161,92,0.12)</summary>
+        public static readonly Color LootBagQualitySpiritBg = new Color(230f / 255f, 161f / 255f, 92f / 255f, 0.12f);
+
+        /// <summary>上品品质背景 rgba(136,179,212,0.12)</summary>
+        public static readonly Color LootBagQualitySuperiorBg = new Color(136f / 255f, 179f / 255f, 212f / 255f, 0.12f);
+
+        /// <summary>凡品品质 #CCCCCC</summary>
+        public static readonly Color LootBagQualityCommon = new Color(204f / 255f, 204f / 255f, 204f / 255f, 1f);
+
+        /// <summary>凡品品质背景 rgba(204,204,204,0.05)</summary>
+        public static readonly Color LootBagQualityCommonBg = new Color(204f / 255f, 204f / 255f, 204f / 255f, 0.05f);
+
+        /// <summary>按钮悬停柔和金色外发光 rgba(212,175,55,0.15)</summary>
+        public static readonly Color LootBagButtonGlow = new Color(212f / 255f, 175f / 255f, 55f / 255f, 0.15f);
+
+        /// <summary>通用悬停白 rgba(255,255,255,0.10)</summary>
+        public static readonly Color LootBagHoverWhite = new Color(1f, 1f, 1f, 0.10f);
+
+        #endregion
     }
 }

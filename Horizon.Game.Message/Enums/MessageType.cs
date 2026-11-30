@@ -299,6 +299,24 @@ namespace Horizon.Game.Message.Enums
         [Description("决斗")]
         Duel = 314,
 
+        /// <summary>
+        /// 查看玩家资料
+        /// </summary>
+        [Description("查看玩家资料")]
+        CharacterProfile = 315,
+
+        /// <summary>
+        /// 跟随玩家
+        /// </summary>
+        [Description("跟随玩家")]
+        PlayerFollow = 316,
+
+        /// <summary>
+        /// 举报玩家
+        /// </summary>
+        [Description("举报玩家")]
+        PlayerReport = 317,
+
         #endregion
 
         #region 物品与交易系统消息 (500-699)
@@ -1255,6 +1273,38 @@ namespace Horizon.Game.Message.Enums
 
         [Description("坐骑快照与乘骑操作回执")]
         MountSync = 1674,
+
+        #endregion
+
+        #region 终局：法则技 / 道纹同步 / 渡劫
+
+        /// <summary>法则技主动施放（客户端→服务端，法则键 1..4）。</summary>
+        [Description("法则技施放")]
+        LawSkillCast = 1675,
+
+        /// <summary>法则技施放回执（服务端→客户端）。</summary>
+        [Description("法则技施放回执")]
+        LawCastResult = 1676,
+
+        /// <summary>道纹位状态下行（服务端→客户端，驱动道纹环）。</summary>
+        [Description("道纹同步")]
+        DaoMarkSync = 1677,
+
+        /// <summary>渡劫状态下行（服务端→客户端）。</summary>
+        [Description("渡劫同步")]
+        TribulationSync = 1678,
+
+        /// <summary>过渡事件状态下行（服务端→客户端，驱动过渡事件提示横幅）。</summary>
+        [Description("过渡事件同步")]
+        TransitionSync = 1679,
+
+        /// <summary>过渡事件触发请求（客户端→服务端，T-01~T-05）。</summary>
+        [Description("过渡事件触发")]
+        TransitionTrigger = 1680,
+
+        /// <summary>过渡事件结算请求（客户端→服务端，成功/失败）。</summary>
+        [Description("过渡事件结算")]
+        TransitionComplete = 1681,
 
         #endregion
     }

@@ -22,7 +22,7 @@ namespace HundunWorld.Game.Planet
     /// </summary>
     public class PlanetShellDriver : Script
     {
-        private const string BuildTag = "planet_shell_driver_v4";
+        private const string BuildTag = "planet_shell_driver_v5";
         private const string MarkerName = "planet_shell.on";
         private const string ResultName = "planet_shell.result.txt";
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -40,6 +40,16 @@ namespace HundunWorld.Game.Planet
         public int MoveEveryFrames = 0;        // 0 = 玩家不动；>0 就定期挪一下，把驱逐这条路真的走一遍
         public double MoveStepDeg = 0.0;
         public double StageRadiusCm = 600.0;
+
+        // ---- 高空 LOD（相机升到 20 km 以上时切到稀疏但覆盖全身的 LOD）----
+        /// <summary>是否启用高空 LOD 切换。</summary>
+        [Serialize] public bool EnableHighAltLod = true;
+        /// <summary>进入高空的相机海拔阈值（cm，相对区域锚点）。</summary>
+        [Serialize] public double HighAltTriggerCm = 2000000;
+        /// <summary>退出阈值 = 进入阈值 × 该系数，形成滞回。</summary>
+        [Serialize] public double HighAltExitFactor = 0.8;
+        /// <summary>高空 LOD 的像素判据（比低空宽松，换来全视野覆盖）。</summary>
+        [Serialize] public double HighAltAllowedPixels = 1.5;
 
         // ---- 世界常驻形态（不建 stage、不缩放、不写回执）----
         /// <summary>没有 marker 时也跑，并把壳按<b>真实尺度</b>画进世界场景。</summary>
@@ -85,6 +95,7 @@ namespace HundunWorld.Game.Planet
         private bool _started, _finished;
         private bool _tornDown;
         private bool _worldMode, _worldSettledLogged;
+        private bool _highAltMode;
         private RegionFrame _regionFrame;
         private double _anchorElevCm;
         private PlanetHeightField? _field;
@@ -261,6 +272,7 @@ namespace HundunWorld.Game.Planet
         /// </summary>
         private void FollowWorld()
         {
+            if (_highAltMode) return;
             if (FollowCheckEveryFrames <= 0 || _frame % FollowCheckEveryFrames != 0) return;
             if (!_streamer.IsSettled) return;
             var actor = ResolveFollowActor();
@@ -271,6 +283,43 @@ namespace HundunWorld.Game.Planet
             double dx = x - _buildLocalX, dz = z - _buildLocalZ;
             if (dx * dx + dz * dz < FollowRebuildCm * FollowRebuildCm) return;
             RebuildPlan(x, z, "follow");
+        }
+
+        /// <summary>
+        /// 高空 LOD：相机升到 <see cref="HighAltTriggerCm"/> 以上时换成宽松像素判据的 planner，
+        /// 并以相机水平位置为 LOD 中心重建计划（高空看不到近景窗口，得靠整壳覆盖）；
+        /// 降回 <see cref="HighAltTriggerCm"/> × <see cref="HighAltExitFactor"/> 以下再恢复低空 planner。
+        /// 只在模式切换时重建一次，同模式只读高度。
+        /// </summary>
+        private void UpdateHighAltLod()
+        {
+            var cam = Camera.MainCamera;
+            double altCm = cam != null ? cam.Position.Y - _anchorElevCm : 0.0;
+            if (EnableHighAltLod && !_highAltMode && altCm > HighAltTriggerCm)
+            {
+                _planner = new PlanetShellPlanner(PlanetConstants.PlanetRadiusCm, Quads, MaxLevel,
+                                                  HighAltAllowedPixels, 60.0, 1080.0,
+                                                  PlanetShellPlanner.DefaultMaxTiles, 0.0, 0.0);
+                double camX = cam != null ? cam.Position.X : _buildLocalX;
+                double camZ = cam != null ? cam.Position.Z : _buildLocalZ;
+                RebuildPlan(camX, camZ, "high_alt");
+                _highAltMode = true;
+                Say(string.Format(Inv, "shell_alt mode=high alt_cm={0:0} allowed_pixels={1:0.###} center={2:0},{3:0}",
+                                  altCm, HighAltAllowedPixels, camX, camZ));
+            }
+            else if (_highAltMode && altCm < HighAltTriggerCm * HighAltExitFactor)
+            {
+                _planner = new PlanetShellPlanner(PlanetConstants.PlanetRadiusCm, Quads, MaxLevel,
+                                                  AllowedPixels, 60.0, 1080.0,
+                                                  PlanetShellPlanner.DefaultMaxTiles,
+                                                  ForceFineWithinCm, ForceFineEdgeCm);
+                var actor = ResolveFollowActor();
+                double followX = actor != null ? actor.Position.X : (cam != null ? cam.Position.X : _buildLocalX);
+                double followZ = actor != null ? actor.Position.Z : (cam != null ? cam.Position.Z : _buildLocalZ);
+                RebuildPlan(followX, followZ, "low_alt");
+                _highAltMode = false;
+                Say(string.Format(Inv, "shell_alt mode=low alt_cm={0:0}", altCm));
+            }
         }
 
         private Actor ResolveFollowActor()
@@ -328,7 +377,11 @@ namespace HundunWorld.Game.Planet
         private void Tick()
         {
             _frame++;
-            if (_worldMode) FollowWorld();
+            if (_worldMode)
+            {
+                UpdateHighAltLod();
+                FollowWorld();
+            }
             else if (MoveEveryFrames > 0 && _frame % MoveEveryFrames == 0 && MoveStepDeg != 0.0)
             {
                 _lon += MoveStepDeg;
@@ -504,7 +557,11 @@ namespace HundunWorld.Game.Planet
                 io += s.Triangles.Length;
             }
 
-            var model = Content.CreateVirtualAsset<Model>();
+            // 用 new Model() 现场造内存资产，而不是 Content.CreateVirtualAsset<Model>()：
+            // 后者会把模型注册进内容系统，加载流程会先用空 LOD 初始化一次网格，
+            // 每块 tile 触发一次 MeshBase::Init 的 vbData.HasItems() && vertices 断言
+            // （MeshBase.cpp:479），420 块就刷 421 条 Check failed!。内存模型不走该加载流程。
+            var model = new Model();
             model.SetupLODs(new[] { 1 });
             model.SetupMaterialSlots(1);
             var bandMat = PlanetTerrainPalette.MaterialForBand(band);
@@ -521,8 +578,10 @@ namespace HundunWorld.Game.Planet
                 Say("tile_no_mesh key=" + tile.Key);
                 return;
             }
+            // Mesh.UpdateMesh 已经把顶点/索引排队上传（虚拟资产延迟上传）；不要再拿一个
+            // **空的** MeshAccessor 回写一遍——它没有任何已分配数据，会把刚设好的缓冲清空，
+            // 触发引擎 MeshBase::Init 的 `vbData.HasItems() && vertices` 断言（MeshBase.cpp:479）。
             gm.UpdateMesh(pos, idx, nrm);
-            new MeshAccessor().UpdateMesh(gm, true);
 
             var actor = new StaticModel { Name = "shell_" + tile.Key.Face + "_" + tile.Key.Level + "_" + tile.Key.X + "_" + tile.Key.Y };
             actor.Parent = _hostRef;

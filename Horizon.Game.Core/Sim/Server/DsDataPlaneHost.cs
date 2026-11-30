@@ -350,7 +350,8 @@ public sealed class DsDataPlaneHost : IAsyncDisposable
 
                 if (!_world.AddPlayer(sessionId, characterId, ecsX, ecsY, ecsZ, out var reason,
                         nickname: handshake.Nickname, level: handshake.Level, title: handshake.Title,
-                        faction: handshake.Faction, luck: handshake.Luck))
+                        faction: handshake.Faction, luck: handshake.Luck,
+                        teamId: handshake.TeamId, teamMembers: handshake.TeamMembers))
                 {
                     _log?.Invoke($"DsDataPlaneHost：握手被拒。CharacterId={characterId} Reason={reason}");
                 }

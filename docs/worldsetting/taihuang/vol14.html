@@ -1,0 +1,1191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>第十四分册 · 混沌世界·太荒</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<div id="progress"><i id="bar"></i></div>
+<div id="layout">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-title">混沌世界<span class="dot">·</span>太荒</div>
+      <div class="brand-sub">TAIHUANG CODEX · DOCS</div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" placeholder="搜索章节（按 / 聚焦）…" autocomplete="off" />
+      <div id="search-results"></div>
+    </div>
+    <nav id="nav">
+<div class="nav-group-label">导读</div>
+<a class="side-link" href="index.html"><span class="idx">序</span><span class="nm">总导读与全册目录</span></a>
+<div class="nav-group-label">分册 · 24</div>
+<a class="side-link" href="vol01.html"><span class="idx">01</span><span class="nm">四纪元完整年表</span><span class="wc">13,874</span></a>
+<a class="side-link" href="vol02.html"><span class="idx">02</span><span class="nm">技能 / 敌人 / 道纹全表</span><span class="wc">9,958</span></a>
+<a class="side-link" href="vol03.html"><span class="idx">03</span><span class="nm">叙事全表</span><span class="wc">17,598</span></a>
+<a class="side-link" href="vol04.html"><span class="idx">04</span><span class="nm">经济 / 装备全表</span><span class="wc">5,519</span></a>
+<a class="side-link" href="vol05.html"><span class="idx">05</span><span class="nm">技术架构</span><span class="wc">10,757</span></a>
+<a class="side-link" href="vol06.html"><span class="idx">06</span><span class="nm">美术</span><span class="wc">28,224</span></a>
+<a class="side-link" href="vol07.html"><span class="idx">07</span><span class="nm">叙事深化</span><span class="wc">28,852</span></a>
+<a class="side-link" href="vol08.html"><span class="idx">08</span><span class="nm">技能与战斗系统全表</span><span class="wc">22,503</span></a>
+<a class="side-link" href="vol09.html"><span class="idx">09</span><span class="nm">世界地理志</span><span class="wc">128,113</span></a>
+<a class="side-link" href="vol10.html"><span class="idx">10</span><span class="nm">主线与支线任务全书</span><span class="wc">77,434</span></a>
+<a class="side-link" href="vol11.html"><span class="idx">11</span><span class="nm">NPC 档案全书</span><span class="wc">105,644</span></a>
+<a class="side-link" href="vol12.html"><span class="idx">12</span><span class="nm">副本与 BOSS 深度战斗脚本</span><span class="wc">32,119</span></a>
+<a class="side-link" href="vol13.html"><span class="idx">13</span><span class="nm">世界精细年表与门派志</span><span class="wc">38,418</span></a>
+<a class="side-link active" href="vol14.html"><span class="idx">14</span><span class="nm">生活技能</span><span class="wc">30,884</span></a>
+<a class="side-link" href="vol15.html"><span class="idx">15</span><span class="nm">运营</span><span class="wc">31,166</span></a>
+<a class="side-link" href="vol16.html"><span class="idx">16</span><span class="nm">开发管理</span><span class="wc">15,769</span></a>
+<a class="side-link" href="vol17.html"><span class="idx">17</span><span class="nm">附录</span><span class="wc">12,881</span></a>
+<a class="side-link" href="vol18.html"><span class="idx">18</span><span class="nm">文本与台词库</span><span class="wc">60,156</span></a>
+<a class="side-link" href="vol19.html"><span class="idx">19</span><span class="nm">随机世界事件</span><span class="wc">61,717</span></a>
+<a class="side-link" href="vol20.html"><span class="idx">20</span><span class="nm">图鉴百科旁白</span><span class="wc">69,666</span></a>
+<a class="side-link" href="vol21.html"><span class="idx">21</span><span class="nm">最终扩展</span><span class="wc">41,440</span></a>
+<a class="side-link" href="vol22.html"><span class="idx">22</span><span class="nm">构筑流派详解与怪物生态志</span><span class="wc">80,467</span></a>
+<a class="side-link" href="vol23.html"><span class="idx">23</span><span class="nm">秘境奇遇全书与民间传说</span><span class="wc">29,620</span></a>
+<a class="side-link" href="vol24.html"><span class="idx">24</span><span class="nm">江湖奇遇与轶闻续篇</span><span class="wc">55,727</span></a>
+    </nav>
+<div class="outline"><div class="outline-title">本册大纲</div><a href="#sec-1">生活技能、配方全书与经济深度</a><a href="#sec-2">14.1 六系生活技能总览</a><a href="#sec-3">14.2 配方全书（六系 360 条）</a><a href="#sec-10">14.3 熟练度与专精</a><a href="#sec-11">14.4 经济模型与调参面板</a><a href="#sec-12">14.5 物品图鉴（200 项）</a><a href="#sec-16">14.6 本分册新增内容清单</a><a href="#sec-17">14.7 后续分册预告</a></div>
+    <div class="side-foot">24 分册 · 约 101.0 万字 · 静态文档库</div>
+  </aside>
+  <main id="main">
+    <header id="topbar">
+      <div class="crumb">
+        <a class="c-home" href="index.html">总目录</a>
+        <span class="c-sep">/</span>
+        <span class="c-cur">第十四分册 · 生活技能、配方全书与经济深度</span>
+        <span class="c-meta">30,884 字</span>
+      </div>
+      <div class="actions">
+<a class="btn" href="vol13.html">← 第第十三分册</a>
+<a class="btn primary" href="vol15.html">第十五分册 →</a>
+      </div>
+    </header>
+    <div id="content">
+      <article class="doc">
+<h2 id="sec-1">生活技能、配方全书与经济深度</h2>
+<blockquote><p><strong>分册说明</strong>：本分册面向经济策划与生活玩法组，交付六系生活技能体系、360 条完整配方、熟练度与专精、经济模型与调参面板、200 项物品图鉴。所有数值为设计基线，遵循「产出—消耗—流通」闭环，防止通胀与工作室套利。</p></blockquote>
+<h2 id="sec-2">14.1 六系生活技能总览</h2>
+<div class="tablewrap"><table><thead><tr><th>技能</th><th>定位</th><th>主要产出</th><th>采集依赖</th></tr></thead><tbody><tr><td>采药</td><td>资源采集</td><td>草药与灵植</td><td>野外采集点</td></tr><tr><td>炼丹</td><td>消耗品制造</td><td>丹药（回气/突破/解毒）</td><td>采药产出</td></tr><tr><td>锻造</td><td>装备制造</td><td>武器防具</td><td>采矿与材料</td></tr><tr><td>制符</td><td>消耗品制造</td><td>符箓（战斗/辅助）</td><td>符纸与灵墨</td></tr><tr><td>烹饪</td><td>增益与恢复</td><td>食物与增益</td><td>灵植与兽肉</td></tr><tr><td>裁缝</td><td>布甲与时装</td><td>布甲/时装/饰品</td><td>冰蚕丝/火浣布</td></tr></tbody></table></div>
+<h2 id="sec-3">14.2 配方全书（六系 360 条）</h2>
+<p>每系 60 条配方，按阶位递进。每条给出材料、产出、时限、需求等级、难度与用途说明，直接可落表。</p>
+<h3 id="sec-4">14.2.1 采药配方</h3>
+<p><strong>采-P001 止血草（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、凤羽、玄铁</td></tr><tr><td>产出</td><td>止血草×3</td></tr><tr><td>时限</td><td>85秒</td></tr><tr><td>需求等级</td><td>5</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。止血草送礼结交 NPC 的上佳选择。</p>
+<p><strong>采-P002 凝神花（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、炎髓、龟甲</td></tr><tr><td>产出</td><td>凝神花×1</td></tr><tr><td>时限</td><td>83秒</td></tr><tr><td>需求等级</td><td>8</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。凝神花团队副本的刚需补给。</p>
+<p><strong>采-P003 回春叶（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、赤铜、龙涎香</td></tr><tr><td>产出</td><td>回春叶×1</td></tr><tr><td>时限</td><td>116秒</td></tr><tr><td>需求等级</td><td>11</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。回春叶广受修士追捧，市价坚挺。</p>
+<p><strong>采-P004 清心藤（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、幽冥硫、火浣布</td></tr><tr><td>产出</td><td>清心藤×3</td></tr><tr><td>时限</td><td>69秒</td></tr><tr><td>需求等级</td><td>14</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。清心藤团队副本的刚需补给。</p>
+<p><strong>采-P005 百灵果（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、火浣布、龟甲</td></tr><tr><td>产出</td><td>百灵果×3</td></tr><tr><td>时限</td><td>137秒</td></tr><tr><td>需求等级</td><td>17</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。百灵果广受修士追捧，市价坚挺。</p>
+<p><strong>采-P006 九叶莲（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、月华露、龙涎香</td></tr><tr><td>产出</td><td>九叶莲×2</td></tr><tr><td>时限</td><td>118秒</td></tr><tr><td>需求等级</td><td>20</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。九叶莲是突破境界的必备之物。</p>
+<p><strong>采-P007 止血草·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、赤铜、鲛珠</td></tr><tr><td>产出</td><td>止血草·白×1</td></tr><tr><td>时限</td><td>30秒</td></tr><tr><td>需求等级</td><td>23</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。止血草·白送礼结交 NPC 的上佳选择。</p>
+<p><strong>采-P008 凝神花·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、月华露、魂晶</td></tr><tr><td>产出</td><td>凝神花·白×2</td></tr><tr><td>时限</td><td>101秒</td></tr><tr><td>需求等级</td><td>26</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。凝神花·白广受修士追捧，市价坚挺。</p>
+<p><strong>采-P009 回春叶·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、炎髓、鲛珠</td></tr><tr><td>产出</td><td>回春叶·白×3</td></tr><tr><td>时限</td><td>160秒</td></tr><tr><td>需求等级</td><td>29</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。回春叶·白是突破境界的必备之物。</p>
+<p><strong>采-P010 清心藤·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、玉髓、龙涎香</td></tr><tr><td>产出</td><td>清心藤·白×2</td></tr><tr><td>时限</td><td>52秒</td></tr><tr><td>需求等级</td><td>32</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。清心藤·白广受修士追捧，市价坚挺。</p>
+<p><strong>采-P011 百灵果·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、青灵木</td></tr><tr><td>产出</td><td>百灵果·绿×1</td></tr><tr><td>时限</td><td>22秒</td></tr><tr><td>需求等级</td><td>35</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。百灵果·绿战斗中的救命底牌。</p>
+<p><strong>采-P012 九叶莲·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、星陨铁、玉髓</td></tr><tr><td>产出</td><td>九叶莲·绿×2</td></tr><tr><td>时限</td><td>151秒</td></tr><tr><td>需求等级</td><td>38</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。九叶莲·绿战斗中的救命底牌。</p>
+<p><strong>采-P013 止血草·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、月华露、青灵木</td></tr><tr><td>产出</td><td>止血草·绿×1</td></tr><tr><td>时限</td><td>147秒</td></tr><tr><td>需求等级</td><td>41</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。止血草·绿团队副本的刚需补给。</p>
+<p><strong>采-P014 凝神花·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、炎髓、玉髓</td></tr><tr><td>产出</td><td>凝神花·绿×1</td></tr><tr><td>时限</td><td>126秒</td></tr><tr><td>需求等级</td><td>44</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。凝神花·绿生活玩家的稳定收入来源。</p>
+<p><strong>采-P015 回春叶·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、鲛珠</td></tr><tr><td>产出</td><td>回春叶·绿×3</td></tr><tr><td>时限</td><td>130秒</td></tr><tr><td>需求等级</td><td>47</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。回春叶·绿战斗中的救命底牌。</p>
+<p><strong>采-P016 清心藤·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、寒晶</td></tr><tr><td>产出</td><td>清心藤·绿×3</td></tr><tr><td>时限</td><td>163秒</td></tr><tr><td>需求等级</td><td>50</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。清心藤·绿是突破境界的必备之物。</p>
+<p><strong>采-P017 百灵果·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、幽冥硫、青灵木</td></tr><tr><td>产出</td><td>百灵果·绿×1</td></tr><tr><td>时限</td><td>37秒</td></tr><tr><td>需求等级</td><td>53</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。百灵果·绿是突破境界的必备之物。</p>
+<p><strong>采-P018 九叶莲·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、鲛珠、龙涎香</td></tr><tr><td>产出</td><td>九叶莲·绿×2</td></tr><tr><td>时限</td><td>165秒</td></tr><tr><td>需求等级</td><td>56</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。九叶莲·绿团队副本的刚需补给。</p>
+<p><strong>采-P019 止血草·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、月华露、青灵木</td></tr><tr><td>产出</td><td>止血草·绿×3</td></tr><tr><td>时限</td><td>43秒</td></tr><tr><td>需求等级</td><td>59</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。止血草·绿是许多高阶配方的前置材料。</p>
+<p><strong>采-P020 凝神花·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、龟甲</td></tr><tr><td>产出</td><td>凝神花·绿×2</td></tr><tr><td>时限</td><td>84秒</td></tr><tr><td>需求等级</td><td>62</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。凝神花·绿送礼结交 NPC 的上佳选择。</p>
+<p><strong>采-P021 回春叶·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、寒晶、火浣布</td></tr><tr><td>产出</td><td>回春叶·蓝×2</td></tr><tr><td>时限</td><td>75秒</td></tr><tr><td>需求等级</td><td>65</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。回春叶·蓝送礼结交 NPC 的上佳选择。</p>
+<p><strong>采-P022 清心藤·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、月华露、鲛珠</td></tr><tr><td>产出</td><td>清心藤·蓝×3</td></tr><tr><td>时限</td><td>48秒</td></tr><tr><td>需求等级</td><td>68</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。清心藤·蓝生活玩家的稳定收入来源。</p>
+<p><strong>采-P023 百灵果·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、赤铜、魂晶</td></tr><tr><td>产出</td><td>百灵果·蓝×3</td></tr><tr><td>时限</td><td>156秒</td></tr><tr><td>需求等级</td><td>71</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。百灵果·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>采-P024 九叶莲·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、蛟筋、青灵木</td></tr><tr><td>产出</td><td>九叶莲·蓝×3</td></tr><tr><td>时限</td><td>27秒</td></tr><tr><td>需求等级</td><td>74</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。九叶莲·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>采-P025 止血草·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、幽冥硫、月华露</td></tr><tr><td>产出</td><td>止血草·蓝×2</td></tr><tr><td>时限</td><td>137秒</td></tr><tr><td>需求等级</td><td>77</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。止血草·蓝战斗中的救命底牌。</p>
+<p><strong>采-P026 凝神花·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、雷竹、青灵木</td></tr><tr><td>产出</td><td>凝神花·蓝×1</td></tr><tr><td>时限</td><td>96秒</td></tr><tr><td>需求等级</td><td>80</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。凝神花·蓝是许多高阶配方的前置材料。</p>
+<p><strong>采-P027 回春叶·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、蛟筋、魂晶</td></tr><tr><td>产出</td><td>回春叶·蓝×1</td></tr><tr><td>时限</td><td>154秒</td></tr><tr><td>需求等级</td><td>83</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。回春叶·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>采-P028 清心藤·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、月华露、龙涎香</td></tr><tr><td>产出</td><td>清心藤·蓝×3</td></tr><tr><td>时限</td><td>90秒</td></tr><tr><td>需求等级</td><td>86</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。清心藤·蓝是许多高阶配方的前置材料。</p>
+<p><strong>采-P029 百灵果·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、星陨铁、火浣布</td></tr><tr><td>产出</td><td>百灵果·蓝×3</td></tr><tr><td>时限</td><td>11秒</td></tr><tr><td>需求等级</td><td>89</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。百灵果·蓝是突破境界的必备之物。</p>
+<p><strong>采-P030 九叶莲·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、寒晶、玄铁</td></tr><tr><td>产出</td><td>九叶莲·蓝×2</td></tr><tr><td>时限</td><td>133秒</td></tr><tr><td>需求等级</td><td>92</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。九叶莲·蓝战斗中的救命底牌。</p>
+<p><strong>采-P031 止血草·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、凤羽、龟甲</td></tr><tr><td>产出</td><td>止血草·紫×3</td></tr><tr><td>时限</td><td>47秒</td></tr><tr><td>需求等级</td><td>95</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。止血草·紫是许多高阶配方的前置材料。</p>
+<p><strong>采-P032 凝神花·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、星陨铁、魂晶</td></tr><tr><td>产出</td><td>凝神花·紫×1</td></tr><tr><td>时限</td><td>159秒</td></tr><tr><td>需求等级</td><td>98</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。凝神花·紫团队副本的刚需补给。</p>
+<p><strong>采-P033 回春叶·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、戊土砂、炎髓</td></tr><tr><td>产出</td><td>回春叶·紫×2</td></tr><tr><td>时限</td><td>99秒</td></tr><tr><td>需求等级</td><td>101</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。回春叶·紫团队副本的刚需补给。</p>
+<p><strong>采-P034 清心藤·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、玉髓、龟甲</td></tr><tr><td>产出</td><td>清心藤·紫×2</td></tr><tr><td>时限</td><td>148秒</td></tr><tr><td>需求等级</td><td>104</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。清心藤·紫团队副本的刚需补给。</p>
+<p><strong>采-P035 百灵果·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、魂晶、龟甲</td></tr><tr><td>产出</td><td>百灵果·紫×2</td></tr><tr><td>时限</td><td>103秒</td></tr><tr><td>需求等级</td><td>107</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。百灵果·紫送礼结交 NPC 的上佳选择。</p>
+<p><strong>采-P036 九叶莲·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、凤羽、寒晶</td></tr><tr><td>产出</td><td>九叶莲·紫×3</td></tr><tr><td>时限</td><td>104秒</td></tr><tr><td>需求等级</td><td>110</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。九叶莲·紫广受修士追捧，市价坚挺。</p>
+<p><strong>采-P037 止血草·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、玄铁、蛟筋</td></tr><tr><td>产出</td><td>止血草·紫×3</td></tr><tr><td>时限</td><td>36秒</td></tr><tr><td>需求等级</td><td>113</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。止血草·紫团队副本的刚需补给。</p>
+<p><strong>采-P038 凝神花·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、鲛珠、龙涎香</td></tr><tr><td>产出</td><td>凝神花·紫×1</td></tr><tr><td>时限</td><td>80秒</td></tr><tr><td>需求等级</td><td>116</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。凝神花·紫战斗中的救命底牌。</p>
+<p><strong>采-P039 回春叶·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、星陨铁、龟甲</td></tr><tr><td>产出</td><td>回春叶·紫×3</td></tr><tr><td>时限</td><td>130秒</td></tr><tr><td>需求等级</td><td>119</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。回春叶·紫广受修士追捧，市价坚挺。</p>
+<p><strong>采-P040 清心藤·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、龙涎香、龟甲</td></tr><tr><td>产出</td><td>清心藤·紫×1</td></tr><tr><td>时限</td><td>149秒</td></tr><tr><td>需求等级</td><td>122</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。清心藤·紫战斗中的救命底牌。</p>
+<p><strong>采-P041 百灵果·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、玉髓、龙涎香</td></tr><tr><td>产出</td><td>百灵果·橙×2</td></tr><tr><td>时限</td><td>53秒</td></tr><tr><td>需求等级</td><td>125</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。百灵果·橙广受修士追捧，市价坚挺。</p>
+<p><strong>采-P042 九叶莲·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、蛟筋、鲛珠</td></tr><tr><td>产出</td><td>九叶莲·橙×3</td></tr><tr><td>时限</td><td>151秒</td></tr><tr><td>需求等级</td><td>128</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。九叶莲·橙广受修士追捧，市价坚挺。</p>
+<p><strong>采-P043 止血草·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、雷竹、龙涎香</td></tr><tr><td>产出</td><td>止血草·橙×1</td></tr><tr><td>时限</td><td>121秒</td></tr><tr><td>需求等级</td><td>131</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。止血草·橙生活玩家的稳定收入来源。</p>
+<p><strong>采-P044 凝神花·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、凤羽</td></tr><tr><td>产出</td><td>凝神花·橙×3</td></tr><tr><td>时限</td><td>141秒</td></tr><tr><td>需求等级</td><td>134</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。凝神花·橙生活玩家的稳定收入来源。</p>
+<p><strong>采-P045 回春叶·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、玄铁、蛟筋</td></tr><tr><td>产出</td><td>回春叶·橙×2</td></tr><tr><td>时限</td><td>70秒</td></tr><tr><td>需求等级</td><td>137</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。回春叶·橙是许多高阶配方的前置材料。</p>
+<p><strong>采-P046 清心藤·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、星陨铁、玉髓</td></tr><tr><td>产出</td><td>清心藤·橙×1</td></tr><tr><td>时限</td><td>142秒</td></tr><tr><td>需求等级</td><td>140</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。清心藤·橙战斗中的救命底牌。</p>
+<p><strong>采-P047 百灵果·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、玄铁、赤铜</td></tr><tr><td>产出</td><td>百灵果·橙×3</td></tr><tr><td>时限</td><td>98秒</td></tr><tr><td>需求等级</td><td>143</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。百灵果·橙团队副本的刚需补给。</p>
+<p><strong>采-P048 九叶莲·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、火浣布、魂晶</td></tr><tr><td>产出</td><td>九叶莲·橙×1</td></tr><tr><td>时限</td><td>123秒</td></tr><tr><td>需求等级</td><td>146</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。九叶莲·橙是突破境界的必备之物。</p>
+<p><strong>采-P049 止血草·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、玄铁、龙涎香</td></tr><tr><td>产出</td><td>止血草·橙×2</td></tr><tr><td>时限</td><td>176秒</td></tr><tr><td>需求等级</td><td>149</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。止血草·橙是突破境界的必备之物。</p>
+<p><strong>采-P050 凝神花·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、幽冥硫、戊土砂</td></tr><tr><td>产出</td><td>凝神花·橙×3</td></tr><tr><td>时限</td><td>159秒</td></tr><tr><td>需求等级</td><td>152</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。凝神花·橙生活玩家的稳定收入来源。</p>
+<p><strong>采-P051 回春叶·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、寒晶、玄铁</td></tr><tr><td>产出</td><td>回春叶·红×1</td></tr><tr><td>时限</td><td>12秒</td></tr><tr><td>需求等级</td><td>155</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。回春叶·红是许多高阶配方的前置材料。</p>
+<p><strong>采-P052 清心藤·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、星陨铁、玉髓</td></tr><tr><td>产出</td><td>清心藤·红×2</td></tr><tr><td>时限</td><td>133秒</td></tr><tr><td>需求等级</td><td>158</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。清心藤·红生活玩家的稳定收入来源。</p>
+<p><strong>采-P053 百灵果·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、蛟筋</td></tr><tr><td>产出</td><td>百灵果·红×1</td></tr><tr><td>时限</td><td>96秒</td></tr><tr><td>需求等级</td><td>161</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。百灵果·红是突破境界的必备之物。</p>
+<p><strong>采-P054 九叶莲·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、赤铜、鲛珠</td></tr><tr><td>产出</td><td>九叶莲·红×2</td></tr><tr><td>时限</td><td>132秒</td></tr><tr><td>需求等级</td><td>164</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。九叶莲·红生活玩家的稳定收入来源。</p>
+<p><strong>采-P055 止血草·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、玉髓、雷竹</td></tr><tr><td>产出</td><td>止血草·红×1</td></tr><tr><td>时限</td><td>125秒</td></tr><tr><td>需求等级</td><td>167</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。止血草·红是突破境界的必备之物。</p>
+<p><strong>采-P056 凝神花·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、火浣布、龟甲</td></tr><tr><td>产出</td><td>凝神花·红×1</td></tr><tr><td>时限</td><td>24秒</td></tr><tr><td>需求等级</td><td>170</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。凝神花·红是突破境界的必备之物。</p>
+<p><strong>采-P057 回春叶·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、戊土砂、月华露</td></tr><tr><td>产出</td><td>回春叶·红×1</td></tr><tr><td>时限</td><td>168秒</td></tr><tr><td>需求等级</td><td>173</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。回春叶·红广受修士追捧，市价坚挺。</p>
+<p><strong>采-P058 清心藤·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、青灵木</td></tr><tr><td>产出</td><td>清心藤·红×1</td></tr><tr><td>时限</td><td>40秒</td></tr><tr><td>需求等级</td><td>176</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。清心藤·红团队副本的刚需补给。</p>
+<p><strong>采-P059 百灵果·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、幽冥硫、青灵木</td></tr><tr><td>产出</td><td>百灵果·红×2</td></tr><tr><td>时限</td><td>146秒</td></tr><tr><td>需求等级</td><td>179</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。百灵果·红战斗中的救命底牌。</p>
+<p><strong>采-P060 九叶莲·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、戊土砂、蛟筋</td></tr><tr><td>产出</td><td>九叶莲·红×2</td></tr><tr><td>时限</td><td>132秒</td></tr><tr><td>需求等级</td><td>182</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。九叶莲·红是突破境界的必备之物。</p>
+<h3 id="sec-5">14.2.2 炼丹配方</h3>
+<p><strong>炼-P001 回气丹（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、月华露、龟甲</td></tr><tr><td>产出</td><td>回气丹×1</td></tr><tr><td>时限</td><td>22秒</td></tr><tr><td>需求等级</td><td>5</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。回气丹送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P002 破境丹（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、幽冥硫、龙涎香</td></tr><tr><td>产出</td><td>破境丹×1</td></tr><tr><td>时限</td><td>54秒</td></tr><tr><td>需求等级</td><td>8</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。破境丹团队副本的刚需补给。</p>
+<p><strong>炼-P003 解毒丸（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、星陨铁、赤铜</td></tr><tr><td>产出</td><td>解毒丸×1</td></tr><tr><td>时限</td><td>162秒</td></tr><tr><td>需求等级</td><td>11</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。解毒丸广受修士追捧，市价坚挺。</p>
+<p><strong>炼-P004 凝神丹（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、玉髓、鲛珠</td></tr><tr><td>产出</td><td>凝神丹×3</td></tr><tr><td>时限</td><td>120秒</td></tr><tr><td>需求等级</td><td>14</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。凝神丹团队副本的刚需补给。</p>
+<p><strong>炼-P005 淬体丹（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、幽冥硫、鲛珠</td></tr><tr><td>产出</td><td>淬体丹×2</td></tr><tr><td>时限</td><td>161秒</td></tr><tr><td>需求等级</td><td>17</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。淬体丹战斗中的救命底牌。</p>
+<p><strong>炼-P006 渡劫丹（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、玉髓、青灵木</td></tr><tr><td>产出</td><td>渡劫丹×3</td></tr><tr><td>时限</td><td>154秒</td></tr><tr><td>需求等级</td><td>20</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。渡劫丹送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P007 养魂丹（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、蛟筋、魂晶</td></tr><tr><td>产出</td><td>养魂丹×3</td></tr><tr><td>时限</td><td>30秒</td></tr><tr><td>需求等级</td><td>23</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。养魂丹送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P008 洗髓丹（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、鲛珠</td></tr><tr><td>产出</td><td>洗髓丹×2</td></tr><tr><td>时限</td><td>128秒</td></tr><tr><td>需求等级</td><td>26</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。洗髓丹送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P009 回气丹·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、月华露、龟甲</td></tr><tr><td>产出</td><td>回气丹·白×1</td></tr><tr><td>时限</td><td>116秒</td></tr><tr><td>需求等级</td><td>29</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。回气丹·白战斗中的救命底牌。</p>
+<p><strong>炼-P010 破境丹·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、玉髓、魂晶</td></tr><tr><td>产出</td><td>破境丹·白×3</td></tr><tr><td>时限</td><td>127秒</td></tr><tr><td>需求等级</td><td>32</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。破境丹·白是突破境界的必备之物。</p>
+<p><strong>炼-P011 解毒丸·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、幽冥硫、月华露</td></tr><tr><td>产出</td><td>解毒丸·绿×2</td></tr><tr><td>时限</td><td>26秒</td></tr><tr><td>需求等级</td><td>35</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。解毒丸·绿是突破境界的必备之物。</p>
+<p><strong>炼-P012 凝神丹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、戊土砂、月华露</td></tr><tr><td>产出</td><td>凝神丹·绿×1</td></tr><tr><td>时限</td><td>151秒</td></tr><tr><td>需求等级</td><td>38</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。凝神丹·绿送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P013 淬体丹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、炎髓、龟甲</td></tr><tr><td>产出</td><td>淬体丹·绿×3</td></tr><tr><td>时限</td><td>157秒</td></tr><tr><td>需求等级</td><td>41</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。淬体丹·绿广受修士追捧，市价坚挺。</p>
+<p><strong>炼-P014 渡劫丹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、星陨铁、蛟筋</td></tr><tr><td>产出</td><td>渡劫丹·绿×2</td></tr><tr><td>时限</td><td>71秒</td></tr><tr><td>需求等级</td><td>44</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。渡劫丹·绿广受修士追捧，市价坚挺。</p>
+<p><strong>炼-P015 养魂丹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、玉髓、雷竹</td></tr><tr><td>产出</td><td>养魂丹·绿×3</td></tr><tr><td>时限</td><td>105秒</td></tr><tr><td>需求等级</td><td>47</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。养魂丹·绿团队副本的刚需补给。</p>
+<p><strong>炼-P016 洗髓丹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、星陨铁、炎髓</td></tr><tr><td>产出</td><td>洗髓丹·绿×2</td></tr><tr><td>时限</td><td>165秒</td></tr><tr><td>需求等级</td><td>50</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。洗髓丹·绿生活玩家的稳定收入来源。</p>
+<p><strong>炼-P017 回气丹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、星陨铁、龙涎香</td></tr><tr><td>产出</td><td>回气丹·绿×2</td></tr><tr><td>时限</td><td>121秒</td></tr><tr><td>需求等级</td><td>53</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。回气丹·绿团队副本的刚需补给。</p>
+<p><strong>炼-P018 破境丹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、魂晶、鲛珠</td></tr><tr><td>产出</td><td>破境丹·绿×3</td></tr><tr><td>时限</td><td>156秒</td></tr><tr><td>需求等级</td><td>56</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。破境丹·绿团队副本的刚需补给。</p>
+<p><strong>炼-P019 解毒丸·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、星陨铁、月华露</td></tr><tr><td>产出</td><td>解毒丸·绿×3</td></tr><tr><td>时限</td><td>38秒</td></tr><tr><td>需求等级</td><td>59</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。解毒丸·绿战斗中的救命底牌。</p>
+<p><strong>炼-P020 凝神丹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、龙涎香</td></tr><tr><td>产出</td><td>凝神丹·绿×3</td></tr><tr><td>时限</td><td>175秒</td></tr><tr><td>需求等级</td><td>62</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。凝神丹·绿战斗中的救命底牌。</p>
+<p><strong>炼-P021 淬体丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、蛟筋、魂晶</td></tr><tr><td>产出</td><td>淬体丹·蓝×1</td></tr><tr><td>时限</td><td>41秒</td></tr><tr><td>需求等级</td><td>65</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。淬体丹·蓝团队副本的刚需补给。</p>
+<p><strong>炼-P022 渡劫丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>赤铜、青灵木、龙涎香</td></tr><tr><td>产出</td><td>渡劫丹·蓝×3</td></tr><tr><td>时限</td><td>88秒</td></tr><tr><td>需求等级</td><td>68</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。渡劫丹·蓝是突破境界的必备之物。</p>
+<p><strong>炼-P023 养魂丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、幽冥硫、戊土砂</td></tr><tr><td>产出</td><td>养魂丹·蓝×3</td></tr><tr><td>时限</td><td>128秒</td></tr><tr><td>需求等级</td><td>71</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。养魂丹·蓝是突破境界的必备之物。</p>
+<p><strong>炼-P024 洗髓丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、炎髓、蛟筋</td></tr><tr><td>产出</td><td>洗髓丹·蓝×3</td></tr><tr><td>时限</td><td>62秒</td></tr><tr><td>需求等级</td><td>74</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。洗髓丹·蓝战斗中的救命底牌。</p>
+<p><strong>炼-P025 回气丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、星陨铁、龟甲</td></tr><tr><td>产出</td><td>回气丹·蓝×1</td></tr><tr><td>时限</td><td>35秒</td></tr><tr><td>需求等级</td><td>77</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。回气丹·蓝送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P026 破境丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、幽冥硫、鲛珠</td></tr><tr><td>产出</td><td>破境丹·蓝×3</td></tr><tr><td>时限</td><td>87秒</td></tr><tr><td>需求等级</td><td>80</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。破境丹·蓝送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P027 解毒丸·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、月华露、鲛珠</td></tr><tr><td>产出</td><td>解毒丸·蓝×1</td></tr><tr><td>时限</td><td>144秒</td></tr><tr><td>需求等级</td><td>83</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。解毒丸·蓝团队副本的刚需补给。</p>
+<p><strong>炼-P028 凝神丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、蛟筋、龟甲</td></tr><tr><td>产出</td><td>凝神丹·蓝×3</td></tr><tr><td>时限</td><td>32秒</td></tr><tr><td>需求等级</td><td>86</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。凝神丹·蓝是许多高阶配方的前置材料。</p>
+<p><strong>炼-P029 淬体丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、蛟筋、雷竹</td></tr><tr><td>产出</td><td>淬体丹·蓝×3</td></tr><tr><td>时限</td><td>139秒</td></tr><tr><td>需求等级</td><td>89</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。淬体丹·蓝战斗中的救命底牌。</p>
+<p><strong>炼-P030 渡劫丹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、龙涎香</td></tr><tr><td>产出</td><td>渡劫丹·蓝×2</td></tr><tr><td>时限</td><td>58秒</td></tr><tr><td>需求等级</td><td>92</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。渡劫丹·蓝是许多高阶配方的前置材料。</p>
+<p><strong>炼-P031 养魂丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、魂晶、龟甲</td></tr><tr><td>产出</td><td>养魂丹·紫×1</td></tr><tr><td>时限</td><td>31秒</td></tr><tr><td>需求等级</td><td>95</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。养魂丹·紫是突破境界的必备之物。</p>
+<p><strong>炼-P032 洗髓丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、月华露、火浣布</td></tr><tr><td>产出</td><td>洗髓丹·紫×2</td></tr><tr><td>时限</td><td>98秒</td></tr><tr><td>需求等级</td><td>98</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。洗髓丹·紫团队副本的刚需补给。</p>
+<p><strong>炼-P033 回气丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、火浣布、魂晶</td></tr><tr><td>产出</td><td>回气丹·紫×3</td></tr><tr><td>时限</td><td>172秒</td></tr><tr><td>需求等级</td><td>101</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。回气丹·紫团队副本的刚需补给。</p>
+<p><strong>炼-P034 破境丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、鲛珠</td></tr><tr><td>产出</td><td>破境丹·紫×1</td></tr><tr><td>时限</td><td>105秒</td></tr><tr><td>需求等级</td><td>104</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。破境丹·紫送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P035 解毒丸·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、月华露、龟甲</td></tr><tr><td>产出</td><td>解毒丸·紫×1</td></tr><tr><td>时限</td><td>173秒</td></tr><tr><td>需求等级</td><td>107</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。解毒丸·紫团队副本的刚需补给。</p>
+<p><strong>炼-P036 凝神丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、炎髓、魂晶</td></tr><tr><td>产出</td><td>凝神丹·紫×2</td></tr><tr><td>时限</td><td>101秒</td></tr><tr><td>需求等级</td><td>110</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。凝神丹·紫是突破境界的必备之物。</p>
+<p><strong>炼-P037 淬体丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、月华露、龙涎香</td></tr><tr><td>产出</td><td>淬体丹·紫×3</td></tr><tr><td>时限</td><td>107秒</td></tr><tr><td>需求等级</td><td>113</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。淬体丹·紫团队副本的刚需补给。</p>
+<p><strong>炼-P038 渡劫丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、寒晶、龟甲</td></tr><tr><td>产出</td><td>渡劫丹·紫×1</td></tr><tr><td>时限</td><td>174秒</td></tr><tr><td>需求等级</td><td>116</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。渡劫丹·紫战斗中的救命底牌。</p>
+<p><strong>炼-P039 养魂丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、炎髓、魂晶</td></tr><tr><td>产出</td><td>养魂丹·紫×3</td></tr><tr><td>时限</td><td>58秒</td></tr><tr><td>需求等级</td><td>119</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。养魂丹·紫战斗中的救命底牌。</p>
+<p><strong>炼-P040 洗髓丹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、妖丹、龟甲</td></tr><tr><td>产出</td><td>洗髓丹·紫×1</td></tr><tr><td>时限</td><td>28秒</td></tr><tr><td>需求等级</td><td>122</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。洗髓丹·紫生活玩家的稳定收入来源。</p>
+<p><strong>炼-P041 回气丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、星陨铁、月华露</td></tr><tr><td>产出</td><td>回气丹·橙×3</td></tr><tr><td>时限</td><td>11秒</td></tr><tr><td>需求等级</td><td>125</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。回气丹·橙是许多高阶配方的前置材料。</p>
+<p><strong>炼-P042 破境丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、幽冥硫、青灵木</td></tr><tr><td>产出</td><td>破境丹·橙×1</td></tr><tr><td>时限</td><td>139秒</td></tr><tr><td>需求等级</td><td>128</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。破境丹·橙战斗中的救命底牌。</p>
+<p><strong>炼-P043 解毒丸·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、赤铜、鲛珠</td></tr><tr><td>产出</td><td>解毒丸·橙×1</td></tr><tr><td>时限</td><td>102秒</td></tr><tr><td>需求等级</td><td>131</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。解毒丸·橙是突破境界的必备之物。</p>
+<p><strong>炼-P044 凝神丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、月华露、玉髓</td></tr><tr><td>产出</td><td>凝神丹·橙×2</td></tr><tr><td>时限</td><td>131秒</td></tr><tr><td>需求等级</td><td>134</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。凝神丹·橙团队副本的刚需补给。</p>
+<p><strong>炼-P045 淬体丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、幽冥硫</td></tr><tr><td>产出</td><td>淬体丹·橙×1</td></tr><tr><td>时限</td><td>86秒</td></tr><tr><td>需求等级</td><td>137</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。淬体丹·橙送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P046 渡劫丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>雷竹、魂晶</td></tr><tr><td>产出</td><td>渡劫丹·橙×3</td></tr><tr><td>时限</td><td>128秒</td></tr><tr><td>需求等级</td><td>140</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。渡劫丹·橙战斗中的救命底牌。</p>
+<p><strong>炼-P047 养魂丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>青灵木、鲛珠</td></tr><tr><td>产出</td><td>养魂丹·橙×1</td></tr><tr><td>时限</td><td>18秒</td></tr><tr><td>需求等级</td><td>143</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。养魂丹·橙是突破境界的必备之物。</p>
+<p><strong>炼-P048 洗髓丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、月华露、蛟筋</td></tr><tr><td>产出</td><td>洗髓丹·橙×2</td></tr><tr><td>时限</td><td>55秒</td></tr><tr><td>需求等级</td><td>146</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。洗髓丹·橙是许多高阶配方的前置材料。</p>
+<p><strong>炼-P049 回气丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、火浣布、青灵木</td></tr><tr><td>产出</td><td>回气丹·橙×2</td></tr><tr><td>时限</td><td>24秒</td></tr><tr><td>需求等级</td><td>149</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。回气丹·橙是突破境界的必备之物。</p>
+<p><strong>炼-P050 破境丹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、蛟筋、龟甲</td></tr><tr><td>产出</td><td>破境丹·橙×1</td></tr><tr><td>时限</td><td>138秒</td></tr><tr><td>需求等级</td><td>152</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。破境丹·橙送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P051 解毒丸·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、赤铜</td></tr><tr><td>产出</td><td>解毒丸·红×2</td></tr><tr><td>时限</td><td>33秒</td></tr><tr><td>需求等级</td><td>155</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。解毒丸·红广受修士追捧，市价坚挺。</p>
+<p><strong>炼-P052 凝神丹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、寒晶、戊土砂</td></tr><tr><td>产出</td><td>凝神丹·红×2</td></tr><tr><td>时限</td><td>81秒</td></tr><tr><td>需求等级</td><td>158</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。凝神丹·红是突破境界的必备之物。</p>
+<p><strong>炼-P053 淬体丹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、火浣布</td></tr><tr><td>产出</td><td>淬体丹·红×1</td></tr><tr><td>时限</td><td>22秒</td></tr><tr><td>需求等级</td><td>161</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。淬体丹·红团队副本的刚需补给。</p>
+<p><strong>炼-P054 渡劫丹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、鲛珠、龟甲</td></tr><tr><td>产出</td><td>渡劫丹·红×1</td></tr><tr><td>时限</td><td>46秒</td></tr><tr><td>需求等级</td><td>164</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。渡劫丹·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P055 养魂丹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、星陨铁、魂晶</td></tr><tr><td>产出</td><td>养魂丹·红×2</td></tr><tr><td>时限</td><td>101秒</td></tr><tr><td>需求等级</td><td>167</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。养魂丹·红广受修士追捧，市价坚挺。</p>
+<p><strong>炼-P056 洗髓丹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、蛟筋、龙涎香</td></tr><tr><td>产出</td><td>洗髓丹·红×1</td></tr><tr><td>时限</td><td>108秒</td></tr><tr><td>需求等级</td><td>170</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。洗髓丹·红团队副本的刚需补给。</p>
+<p><strong>炼-P057 回气丹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>鲛珠、龟甲</td></tr><tr><td>产出</td><td>回气丹·红×1</td></tr><tr><td>时限</td><td>77秒</td></tr><tr><td>需求等级</td><td>173</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。回气丹·红战斗中的救命底牌。</p>
+<p><strong>炼-P058 破境丹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、炎髓、鲛珠</td></tr><tr><td>产出</td><td>破境丹·红×3</td></tr><tr><td>时限</td><td>66秒</td></tr><tr><td>需求等级</td><td>176</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。破境丹·红广受修士追捧，市价坚挺。</p>
+<p><strong>炼-P059 解毒丸·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、蛟筋、雷竹</td></tr><tr><td>产出</td><td>解毒丸·红×3</td></tr><tr><td>时限</td><td>100秒</td></tr><tr><td>需求等级</td><td>179</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。解毒丸·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>炼-P060 凝神丹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、雷竹、鲛珠</td></tr><tr><td>产出</td><td>凝神丹·红×3</td></tr><tr><td>时限</td><td>38秒</td></tr><tr><td>需求等级</td><td>182</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。凝神丹·红广受修士追捧，市价坚挺。</p>
+<h3 id="sec-6">14.2.3 锻造配方</h3>
+<p><strong>锻-P001 精铁剑（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、蛟筋、青灵木</td></tr><tr><td>产出</td><td>精铁剑×2</td></tr><tr><td>时限</td><td>104秒</td></tr><tr><td>需求等级</td><td>5</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。精铁剑广受修士追捧，市价坚挺。</p>
+<p><strong>锻-P002 玄铁甲（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、火浣布、青灵木</td></tr><tr><td>产出</td><td>玄铁甲×1</td></tr><tr><td>时限</td><td>61秒</td></tr><tr><td>需求等级</td><td>8</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。玄铁甲是许多高阶配方的前置材料。</p>
+<p><strong>锻-P003 护心镜（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>蛟筋、赤铜、鲛珠</td></tr><tr><td>产出</td><td>护心镜×1</td></tr><tr><td>时限</td><td>49秒</td></tr><tr><td>需求等级</td><td>11</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。护心镜送礼结交 NPC 的上佳选择。</p>
+<p><strong>锻-P004 破锋刃（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、蛟筋、魂晶</td></tr><tr><td>产出</td><td>破锋刃×1</td></tr><tr><td>时限</td><td>53秒</td></tr><tr><td>需求等级</td><td>14</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。破锋刃战斗中的救命底牌。</p>
+<p><strong>锻-P005 重铠（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、月华露、龙涎香</td></tr><tr><td>产出</td><td>重铠×1</td></tr><tr><td>时限</td><td>35秒</td></tr><tr><td>需求等级</td><td>17</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。重铠广受修士追捧，市价坚挺。</p>
+<p><strong>锻-P006 轻灵靴（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、龙涎香</td></tr><tr><td>产出</td><td>轻灵靴×1</td></tr><tr><td>时限</td><td>158秒</td></tr><tr><td>需求等级</td><td>20</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。轻灵靴战斗中的救命底牌。</p>
+<p><strong>锻-P007 龙纹盾（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、青灵木</td></tr><tr><td>产出</td><td>龙纹盾×1</td></tr><tr><td>时限</td><td>102秒</td></tr><tr><td>需求等级</td><td>23</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。龙纹盾团队副本的刚需补给。</p>
+<p><strong>锻-P008 寒铁枪（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、戊土砂、赤铜</td></tr><tr><td>产出</td><td>寒铁枪×1</td></tr><tr><td>时限</td><td>147秒</td></tr><tr><td>需求等级</td><td>26</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。寒铁枪是突破境界的必备之物。</p>
+<p><strong>锻-P009 精铁剑·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、魂晶、鲛珠</td></tr><tr><td>产出</td><td>精铁剑·白×3</td></tr><tr><td>时限</td><td>65秒</td></tr><tr><td>需求等级</td><td>29</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。精铁剑·白送礼结交 NPC 的上佳选择。</p>
+<p><strong>锻-P010 玄铁甲·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、蛟筋、青灵木</td></tr><tr><td>产出</td><td>玄铁甲·白×2</td></tr><tr><td>时限</td><td>22秒</td></tr><tr><td>需求等级</td><td>32</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。玄铁甲·白战斗中的救命底牌。</p>
+<p><strong>锻-P011 护心镜·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、赤铜、鲛珠</td></tr><tr><td>产出</td><td>护心镜·绿×3</td></tr><tr><td>时限</td><td>179秒</td></tr><tr><td>需求等级</td><td>35</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。护心镜·绿团队副本的刚需补给。</p>
+<p><strong>锻-P012 破锋刃·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、蛟筋、雷竹</td></tr><tr><td>产出</td><td>破锋刃·绿×1</td></tr><tr><td>时限</td><td>41秒</td></tr><tr><td>需求等级</td><td>38</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。破锋刃·绿生活玩家的稳定收入来源。</p>
+<p><strong>锻-P013 重铠·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、青灵木、龙涎香</td></tr><tr><td>产出</td><td>重铠·绿×2</td></tr><tr><td>时限</td><td>68秒</td></tr><tr><td>需求等级</td><td>41</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。重铠·绿生活玩家的稳定收入来源。</p>
+<p><strong>锻-P014 轻灵靴·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、玉髓、魂晶</td></tr><tr><td>产出</td><td>轻灵靴·绿×3</td></tr><tr><td>时限</td><td>83秒</td></tr><tr><td>需求等级</td><td>44</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。轻灵靴·绿战斗中的救命底牌。</p>
+<p><strong>锻-P015 龙纹盾·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、戊土砂、玉髓</td></tr><tr><td>产出</td><td>龙纹盾·绿×2</td></tr><tr><td>时限</td><td>84秒</td></tr><tr><td>需求等级</td><td>47</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。龙纹盾·绿战斗中的救命底牌。</p>
+<p><strong>锻-P016 寒铁枪·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、凤羽、玄铁</td></tr><tr><td>产出</td><td>寒铁枪·绿×2</td></tr><tr><td>时限</td><td>34秒</td></tr><tr><td>需求等级</td><td>50</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。寒铁枪·绿团队副本的刚需补给。</p>
+<p><strong>锻-P017 精铁剑·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、妖丹、月华露</td></tr><tr><td>产出</td><td>精铁剑·绿×1</td></tr><tr><td>时限</td><td>109秒</td></tr><tr><td>需求等级</td><td>53</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。精铁剑·绿是突破境界的必备之物。</p>
+<p><strong>锻-P018 玄铁甲·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、蛟筋、鲛珠</td></tr><tr><td>产出</td><td>玄铁甲·绿×3</td></tr><tr><td>时限</td><td>76秒</td></tr><tr><td>需求等级</td><td>56</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。玄铁甲·绿是突破境界的必备之物。</p>
+<p><strong>锻-P019 护心镜·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、幽冥硫、蛟筋</td></tr><tr><td>产出</td><td>护心镜·绿×2</td></tr><tr><td>时限</td><td>109秒</td></tr><tr><td>需求等级</td><td>59</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。护心镜·绿是许多高阶配方的前置材料。</p>
+<p><strong>锻-P020 破锋刃·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、月华露、火浣布</td></tr><tr><td>产出</td><td>破锋刃·绿×2</td></tr><tr><td>时限</td><td>38秒</td></tr><tr><td>需求等级</td><td>62</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。破锋刃·绿团队副本的刚需补给。</p>
+<p><strong>锻-P021 重铠·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、蛟筋、雷竹</td></tr><tr><td>产出</td><td>重铠·蓝×3</td></tr><tr><td>时限</td><td>55秒</td></tr><tr><td>需求等级</td><td>65</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。重铠·蓝团队副本的刚需补给。</p>
+<p><strong>锻-P022 轻灵靴·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、魂晶、龙涎香</td></tr><tr><td>产出</td><td>轻灵靴·蓝×2</td></tr><tr><td>时限</td><td>116秒</td></tr><tr><td>需求等级</td><td>68</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。轻灵靴·蓝是突破境界的必备之物。</p>
+<p><strong>锻-P023 龙纹盾·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、星陨铁、雷竹</td></tr><tr><td>产出</td><td>龙纹盾·蓝×1</td></tr><tr><td>时限</td><td>71秒</td></tr><tr><td>需求等级</td><td>71</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。龙纹盾·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>锻-P024 寒铁枪·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>青灵木、鲛珠</td></tr><tr><td>产出</td><td>寒铁枪·蓝×1</td></tr><tr><td>时限</td><td>96秒</td></tr><tr><td>需求等级</td><td>74</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。寒铁枪·蓝送礼结交 NPC 的上佳选择。</p>
+<p><strong>锻-P025 精铁剑·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、火浣布、青灵木</td></tr><tr><td>产出</td><td>精铁剑·蓝×1</td></tr><tr><td>时限</td><td>87秒</td></tr><tr><td>需求等级</td><td>77</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。精铁剑·蓝是许多高阶配方的前置材料。</p>
+<p><strong>锻-P026 玄铁甲·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、蛟筋、鲛珠</td></tr><tr><td>产出</td><td>玄铁甲·蓝×2</td></tr><tr><td>时限</td><td>45秒</td></tr><tr><td>需求等级</td><td>80</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。玄铁甲·蓝是许多高阶配方的前置材料。</p>
+<p><strong>锻-P027 护心镜·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、火浣布、龟甲</td></tr><tr><td>产出</td><td>护心镜·蓝×1</td></tr><tr><td>时限</td><td>82秒</td></tr><tr><td>需求等级</td><td>83</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。护心镜·蓝是突破境界的必备之物。</p>
+<p><strong>锻-P028 破锋刃·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、鲛珠</td></tr><tr><td>产出</td><td>破锋刃·蓝×3</td></tr><tr><td>时限</td><td>135秒</td></tr><tr><td>需求等级</td><td>86</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。破锋刃·蓝生活玩家的稳定收入来源。</p>
+<p><strong>锻-P029 重铠·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、蛟筋、青灵木</td></tr><tr><td>产出</td><td>重铠·蓝×3</td></tr><tr><td>时限</td><td>137秒</td></tr><tr><td>需求等级</td><td>89</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。重铠·蓝团队副本的刚需补给。</p>
+<p><strong>锻-P030 轻灵靴·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、炎髓、玉髓</td></tr><tr><td>产出</td><td>轻灵靴·蓝×1</td></tr><tr><td>时限</td><td>80秒</td></tr><tr><td>需求等级</td><td>92</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。轻灵靴·蓝团队副本的刚需补给。</p>
+<p><strong>锻-P031 龙纹盾·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、玄铁、龟甲</td></tr><tr><td>产出</td><td>龙纹盾·紫×2</td></tr><tr><td>时限</td><td>49秒</td></tr><tr><td>需求等级</td><td>95</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。龙纹盾·紫是许多高阶配方的前置材料。</p>
+<p><strong>锻-P032 寒铁枪·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、火浣布、青灵木</td></tr><tr><td>产出</td><td>寒铁枪·紫×1</td></tr><tr><td>时限</td><td>23秒</td></tr><tr><td>需求等级</td><td>98</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。寒铁枪·紫是许多高阶配方的前置材料。</p>
+<p><strong>锻-P033 精铁剑·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、赤铜、雷竹</td></tr><tr><td>产出</td><td>精铁剑·紫×1</td></tr><tr><td>时限</td><td>29秒</td></tr><tr><td>需求等级</td><td>101</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。精铁剑·紫生活玩家的稳定收入来源。</p>
+<p><strong>锻-P034 玄铁甲·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、寒晶、龙涎香</td></tr><tr><td>产出</td><td>玄铁甲·紫×2</td></tr><tr><td>时限</td><td>34秒</td></tr><tr><td>需求等级</td><td>104</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。玄铁甲·紫是许多高阶配方的前置材料。</p>
+<p><strong>锻-P035 护心镜·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、幽冥硫、龙涎香</td></tr><tr><td>产出</td><td>护心镜·紫×2</td></tr><tr><td>时限</td><td>119秒</td></tr><tr><td>需求等级</td><td>107</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。护心镜·紫送礼结交 NPC 的上佳选择。</p>
+<p><strong>锻-P036 破锋刃·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、火浣布、龙涎香</td></tr><tr><td>产出</td><td>破锋刃·紫×1</td></tr><tr><td>时限</td><td>44秒</td></tr><tr><td>需求等级</td><td>110</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。破锋刃·紫战斗中的救命底牌。</p>
+<p><strong>锻-P037 重铠·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、星陨铁、鲛珠</td></tr><tr><td>产出</td><td>重铠·紫×1</td></tr><tr><td>时限</td><td>142秒</td></tr><tr><td>需求等级</td><td>113</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。重铠·紫是突破境界的必备之物。</p>
+<p><strong>锻-P038 轻灵靴·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、蛟筋、赤铜</td></tr><tr><td>产出</td><td>轻灵靴·紫×3</td></tr><tr><td>时限</td><td>25秒</td></tr><tr><td>需求等级</td><td>116</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。轻灵靴·紫团队副本的刚需补给。</p>
+<p><strong>锻-P039 龙纹盾·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、炎髓、龟甲</td></tr><tr><td>产出</td><td>龙纹盾·紫×1</td></tr><tr><td>时限</td><td>163秒</td></tr><tr><td>需求等级</td><td>119</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。龙纹盾·紫团队副本的刚需补给。</p>
+<p><strong>锻-P040 寒铁枪·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、炎髓、龟甲</td></tr><tr><td>产出</td><td>寒铁枪·紫×3</td></tr><tr><td>时限</td><td>118秒</td></tr><tr><td>需求等级</td><td>122</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。寒铁枪·紫是许多高阶配方的前置材料。</p>
+<p><strong>锻-P041 精铁剑·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、星陨铁、火浣布</td></tr><tr><td>产出</td><td>精铁剑·橙×3</td></tr><tr><td>时限</td><td>52秒</td></tr><tr><td>需求等级</td><td>125</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。精铁剑·橙是突破境界的必备之物。</p>
+<p><strong>锻-P042 玄铁甲·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、蛟筋、龙涎香</td></tr><tr><td>产出</td><td>玄铁甲·橙×2</td></tr><tr><td>时限</td><td>147秒</td></tr><tr><td>需求等级</td><td>128</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。玄铁甲·橙是突破境界的必备之物。</p>
+<p><strong>锻-P043 护心镜·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、炎髓、蛟筋</td></tr><tr><td>产出</td><td>护心镜·橙×3</td></tr><tr><td>时限</td><td>167秒</td></tr><tr><td>需求等级</td><td>131</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。护心镜·橙生活玩家的稳定收入来源。</p>
+<p><strong>锻-P044 破锋刃·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、寒晶、月华露</td></tr><tr><td>产出</td><td>破锋刃·橙×2</td></tr><tr><td>时限</td><td>84秒</td></tr><tr><td>需求等级</td><td>134</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。破锋刃·橙团队副本的刚需补给。</p>
+<p><strong>锻-P045 重铠·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、妖丹、玄铁</td></tr><tr><td>产出</td><td>重铠·橙×2</td></tr><tr><td>时限</td><td>151秒</td></tr><tr><td>需求等级</td><td>137</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。重铠·橙是突破境界的必备之物。</p>
+<p><strong>锻-P046 轻灵靴·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、星陨铁、玉髓</td></tr><tr><td>产出</td><td>轻灵靴·橙×2</td></tr><tr><td>时限</td><td>34秒</td></tr><tr><td>需求等级</td><td>140</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。轻灵靴·橙战斗中的救命底牌。</p>
+<p><strong>锻-P047 龙纹盾·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、魂晶</td></tr><tr><td>产出</td><td>龙纹盾·橙×3</td></tr><tr><td>时限</td><td>110秒</td></tr><tr><td>需求等级</td><td>143</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。龙纹盾·橙是许多高阶配方的前置材料。</p>
+<p><strong>锻-P048 寒铁枪·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、炎髓、雷竹</td></tr><tr><td>产出</td><td>寒铁枪·橙×3</td></tr><tr><td>时限</td><td>124秒</td></tr><tr><td>需求等级</td><td>146</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。寒铁枪·橙广受修士追捧，市价坚挺。</p>
+<p><strong>锻-P049 精铁剑·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、玄铁、青灵木</td></tr><tr><td>产出</td><td>精铁剑·橙×1</td></tr><tr><td>时限</td><td>71秒</td></tr><tr><td>需求等级</td><td>149</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。精铁剑·橙是突破境界的必备之物。</p>
+<p><strong>锻-P050 玄铁甲·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>蛟筋、鲛珠、龟甲</td></tr><tr><td>产出</td><td>玄铁甲·橙×3</td></tr><tr><td>时限</td><td>180秒</td></tr><tr><td>需求等级</td><td>152</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。玄铁甲·橙广受修士追捧，市价坚挺。</p>
+<p><strong>锻-P051 护心镜·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>赤铜、雷竹、青灵木</td></tr><tr><td>产出</td><td>护心镜·红×1</td></tr><tr><td>时限</td><td>30秒</td></tr><tr><td>需求等级</td><td>155</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。护心镜·红是许多高阶配方的前置材料。</p>
+<p><strong>锻-P052 破锋刃·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、玄铁、玉髓</td></tr><tr><td>产出</td><td>破锋刃·红×1</td></tr><tr><td>时限</td><td>100秒</td></tr><tr><td>需求等级</td><td>158</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。破锋刃·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>锻-P053 重铠·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、炎髓、鲛珠</td></tr><tr><td>产出</td><td>重铠·红×2</td></tr><tr><td>时限</td><td>86秒</td></tr><tr><td>需求等级</td><td>161</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。重铠·红生活玩家的稳定收入来源。</p>
+<p><strong>锻-P054 轻灵靴·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、龟甲</td></tr><tr><td>产出</td><td>轻灵靴·红×3</td></tr><tr><td>时限</td><td>134秒</td></tr><tr><td>需求等级</td><td>164</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。轻灵靴·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>锻-P055 龙纹盾·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、月华露、雷竹</td></tr><tr><td>产出</td><td>龙纹盾·红×1</td></tr><tr><td>时限</td><td>106秒</td></tr><tr><td>需求等级</td><td>167</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。龙纹盾·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>锻-P056 寒铁枪·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、青灵木</td></tr><tr><td>产出</td><td>寒铁枪·红×2</td></tr><tr><td>时限</td><td>156秒</td></tr><tr><td>需求等级</td><td>170</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。寒铁枪·红战斗中的救命底牌。</p>
+<p><strong>锻-P057 精铁剑·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、寒晶、赤铜</td></tr><tr><td>产出</td><td>精铁剑·红×2</td></tr><tr><td>时限</td><td>138秒</td></tr><tr><td>需求等级</td><td>173</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。精铁剑·红广受修士追捧，市价坚挺。</p>
+<p><strong>锻-P058 玄铁甲·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、幽冥硫、玄铁</td></tr><tr><td>产出</td><td>玄铁甲·红×3</td></tr><tr><td>时限</td><td>112秒</td></tr><tr><td>需求等级</td><td>176</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。玄铁甲·红广受修士追捧，市价坚挺。</p>
+<p><strong>锻-P059 护心镜·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、寒晶、雷竹</td></tr><tr><td>产出</td><td>护心镜·红×1</td></tr><tr><td>时限</td><td>171秒</td></tr><tr><td>需求等级</td><td>179</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。护心镜·红生活玩家的稳定收入来源。</p>
+<p><strong>锻-P060 破锋刃·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、月华露、龙涎香</td></tr><tr><td>产出</td><td>破锋刃·红×3</td></tr><tr><td>时限</td><td>105秒</td></tr><tr><td>需求等级</td><td>182</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。破锋刃·红战斗中的救命底牌。</p>
+<h3 id="sec-7">14.2.4 制符配方</h3>
+<p><strong>制-P001 雷符（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、龙涎香</td></tr><tr><td>产出</td><td>雷符×1</td></tr><tr><td>时限</td><td>136秒</td></tr><tr><td>需求等级</td><td>5</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。雷符送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P002 火符（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、青灵木、龟甲</td></tr><tr><td>产出</td><td>火符×1</td></tr><tr><td>时限</td><td>55秒</td></tr><tr><td>需求等级</td><td>8</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。火符是许多高阶配方的前置材料。</p>
+<p><strong>制-P003 甲马符（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、戊土砂、青灵木</td></tr><tr><td>产出</td><td>甲马符×1</td></tr><tr><td>时限</td><td>167秒</td></tr><tr><td>需求等级</td><td>11</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。甲马符团队副本的刚需补给。</p>
+<p><strong>制-P004 遁地符（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、星陨铁、玄铁</td></tr><tr><td>产出</td><td>遁地符×1</td></tr><tr><td>时限</td><td>16秒</td></tr><tr><td>需求等级</td><td>14</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。遁地符是突破境界的必备之物。</p>
+<p><strong>制-P005 金刚符（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、玉髓</td></tr><tr><td>产出</td><td>金刚符×1</td></tr><tr><td>时限</td><td>70秒</td></tr><tr><td>需求等级</td><td>17</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。金刚符送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P006 回元符（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、赤铜、龟甲</td></tr><tr><td>产出</td><td>回元符×3</td></tr><tr><td>时限</td><td>150秒</td></tr><tr><td>需求等级</td><td>20</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。回元符战斗中的救命底牌。</p>
+<p><strong>制-P007 镇魂符（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、玄铁、玉髓</td></tr><tr><td>产出</td><td>镇魂符×2</td></tr><tr><td>时限</td><td>91秒</td></tr><tr><td>需求等级</td><td>23</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。镇魂符生活玩家的稳定收入来源。</p>
+<p><strong>制-P008 破阵符（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、幽冥硫、星陨铁</td></tr><tr><td>产出</td><td>破阵符×2</td></tr><tr><td>时限</td><td>116秒</td></tr><tr><td>需求等级</td><td>26</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。破阵符战斗中的救命底牌。</p>
+<p><strong>制-P009 雷符·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、炎髓、玉髓</td></tr><tr><td>产出</td><td>雷符·白×3</td></tr><tr><td>时限</td><td>55秒</td></tr><tr><td>需求等级</td><td>29</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。雷符·白送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P010 火符·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、火浣布、龙涎香</td></tr><tr><td>产出</td><td>火符·白×1</td></tr><tr><td>时限</td><td>148秒</td></tr><tr><td>需求等级</td><td>32</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。火符·白送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P011 甲马符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、玄铁、鲛珠</td></tr><tr><td>产出</td><td>甲马符·绿×2</td></tr><tr><td>时限</td><td>95秒</td></tr><tr><td>需求等级</td><td>35</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。甲马符·绿生活玩家的稳定收入来源。</p>
+<p><strong>制-P012 遁地符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、雷竹、青灵木</td></tr><tr><td>产出</td><td>遁地符·绿×2</td></tr><tr><td>时限</td><td>85秒</td></tr><tr><td>需求等级</td><td>38</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。遁地符·绿生活玩家的稳定收入来源。</p>
+<p><strong>制-P013 金刚符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、玉髓、龟甲</td></tr><tr><td>产出</td><td>金刚符·绿×1</td></tr><tr><td>时限</td><td>101秒</td></tr><tr><td>需求等级</td><td>41</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。金刚符·绿团队副本的刚需补给。</p>
+<p><strong>制-P014 回元符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、戊土砂、蛟筋</td></tr><tr><td>产出</td><td>回元符·绿×1</td></tr><tr><td>时限</td><td>101秒</td></tr><tr><td>需求等级</td><td>44</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。回元符·绿广受修士追捧，市价坚挺。</p>
+<p><strong>制-P015 镇魂符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、月华露、火浣布</td></tr><tr><td>产出</td><td>镇魂符·绿×2</td></tr><tr><td>时限</td><td>144秒</td></tr><tr><td>需求等级</td><td>47</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。镇魂符·绿送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P016 破阵符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、火浣布、魂晶</td></tr><tr><td>产出</td><td>破阵符·绿×1</td></tr><tr><td>时限</td><td>43秒</td></tr><tr><td>需求等级</td><td>50</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。破阵符·绿送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P017 雷符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>蛟筋、魂晶、鲛珠</td></tr><tr><td>产出</td><td>雷符·绿×3</td></tr><tr><td>时限</td><td>129秒</td></tr><tr><td>需求等级</td><td>53</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。雷符·绿是突破境界的必备之物。</p>
+<p><strong>制-P018 火符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、幽冥硫</td></tr><tr><td>产出</td><td>火符·绿×2</td></tr><tr><td>时限</td><td>39秒</td></tr><tr><td>需求等级</td><td>56</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。火符·绿送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P019 甲马符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、玄铁、鲛珠</td></tr><tr><td>产出</td><td>甲马符·绿×3</td></tr><tr><td>时限</td><td>99秒</td></tr><tr><td>需求等级</td><td>59</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。甲马符·绿团队副本的刚需补给。</p>
+<p><strong>制-P020 遁地符·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、赤铜</td></tr><tr><td>产出</td><td>遁地符·绿×1</td></tr><tr><td>时限</td><td>164秒</td></tr><tr><td>需求等级</td><td>62</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。遁地符·绿送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P021 金刚符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、赤铜、鲛珠</td></tr><tr><td>产出</td><td>金刚符·蓝×3</td></tr><tr><td>时限</td><td>132秒</td></tr><tr><td>需求等级</td><td>65</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。金刚符·蓝生活玩家的稳定收入来源。</p>
+<p><strong>制-P022 回元符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、火浣布、赤铜</td></tr><tr><td>产出</td><td>回元符·蓝×2</td></tr><tr><td>时限</td><td>85秒</td></tr><tr><td>需求等级</td><td>68</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。回元符·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>制-P023 镇魂符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、玄铁、鲛珠</td></tr><tr><td>产出</td><td>镇魂符·蓝×1</td></tr><tr><td>时限</td><td>54秒</td></tr><tr><td>需求等级</td><td>71</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。镇魂符·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>制-P024 破阵符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、玄铁、赤铜</td></tr><tr><td>产出</td><td>破阵符·蓝×3</td></tr><tr><td>时限</td><td>88秒</td></tr><tr><td>需求等级</td><td>74</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。破阵符·蓝是许多高阶配方的前置材料。</p>
+<p><strong>制-P025 雷符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、鲛珠、龟甲</td></tr><tr><td>产出</td><td>雷符·蓝×1</td></tr><tr><td>时限</td><td>129秒</td></tr><tr><td>需求等级</td><td>77</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。雷符·蓝团队副本的刚需补给。</p>
+<p><strong>制-P026 火符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、青灵木、龟甲</td></tr><tr><td>产出</td><td>火符·蓝×2</td></tr><tr><td>时限</td><td>166秒</td></tr><tr><td>需求等级</td><td>80</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。火符·蓝是突破境界的必备之物。</p>
+<p><strong>制-P027 甲马符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、月华露、雷竹</td></tr><tr><td>产出</td><td>甲马符·蓝×2</td></tr><tr><td>时限</td><td>46秒</td></tr><tr><td>需求等级</td><td>83</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。甲马符·蓝是许多高阶配方的前置材料。</p>
+<p><strong>制-P028 遁地符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、幽冥硫、雷竹</td></tr><tr><td>产出</td><td>遁地符·蓝×3</td></tr><tr><td>时限</td><td>55秒</td></tr><tr><td>需求等级</td><td>86</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。遁地符·蓝送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P029 金刚符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、月华露、雷竹</td></tr><tr><td>产出</td><td>金刚符·蓝×2</td></tr><tr><td>时限</td><td>82秒</td></tr><tr><td>需求等级</td><td>89</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。金刚符·蓝是突破境界的必备之物。</p>
+<p><strong>制-P030 回元符·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、魂晶、鲛珠</td></tr><tr><td>产出</td><td>回元符·蓝×2</td></tr><tr><td>时限</td><td>173秒</td></tr><tr><td>需求等级</td><td>92</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。回元符·蓝团队副本的刚需补给。</p>
+<p><strong>制-P031 镇魂符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、月华露、雷竹</td></tr><tr><td>产出</td><td>镇魂符·紫×3</td></tr><tr><td>时限</td><td>32秒</td></tr><tr><td>需求等级</td><td>95</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。镇魂符·紫团队副本的刚需补给。</p>
+<p><strong>制-P032 破阵符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、月华露</td></tr><tr><td>产出</td><td>破阵符·紫×2</td></tr><tr><td>时限</td><td>35秒</td></tr><tr><td>需求等级</td><td>98</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。破阵符·紫广受修士追捧，市价坚挺。</p>
+<p><strong>制-P033 雷符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、魂晶、龙涎香</td></tr><tr><td>产出</td><td>雷符·紫×1</td></tr><tr><td>时限</td><td>77秒</td></tr><tr><td>需求等级</td><td>101</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。雷符·紫团队副本的刚需补给。</p>
+<p><strong>制-P034 火符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、雷竹、青灵木</td></tr><tr><td>产出</td><td>火符·紫×1</td></tr><tr><td>时限</td><td>133秒</td></tr><tr><td>需求等级</td><td>104</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。火符·紫生活玩家的稳定收入来源。</p>
+<p><strong>制-P035 甲马符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、玉髓、鲛珠</td></tr><tr><td>产出</td><td>甲马符·紫×2</td></tr><tr><td>时限</td><td>157秒</td></tr><tr><td>需求等级</td><td>107</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。甲马符·紫生活玩家的稳定收入来源。</p>
+<p><strong>制-P036 遁地符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、蛟筋、魂晶</td></tr><tr><td>产出</td><td>遁地符·紫×1</td></tr><tr><td>时限</td><td>21秒</td></tr><tr><td>需求等级</td><td>110</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。遁地符·紫是突破境界的必备之物。</p>
+<p><strong>制-P037 金刚符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、火浣布、魂晶</td></tr><tr><td>产出</td><td>金刚符·紫×2</td></tr><tr><td>时限</td><td>96秒</td></tr><tr><td>需求等级</td><td>113</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。金刚符·紫生活玩家的稳定收入来源。</p>
+<p><strong>制-P038 回元符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、炎髓、魂晶</td></tr><tr><td>产出</td><td>回元符·紫×3</td></tr><tr><td>时限</td><td>156秒</td></tr><tr><td>需求等级</td><td>116</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。回元符·紫广受修士追捧，市价坚挺。</p>
+<p><strong>制-P039 镇魂符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、赤铜、青灵木</td></tr><tr><td>产出</td><td>镇魂符·紫×3</td></tr><tr><td>时限</td><td>159秒</td></tr><tr><td>需求等级</td><td>119</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。镇魂符·紫广受修士追捧，市价坚挺。</p>
+<p><strong>制-P040 破阵符·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、赤铜、龟甲</td></tr><tr><td>产出</td><td>破阵符·紫×1</td></tr><tr><td>时限</td><td>83秒</td></tr><tr><td>需求等级</td><td>122</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。破阵符·紫战斗中的救命底牌。</p>
+<p><strong>制-P041 雷符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、雷竹、青灵木</td></tr><tr><td>产出</td><td>雷符·橙×1</td></tr><tr><td>时限</td><td>93秒</td></tr><tr><td>需求等级</td><td>125</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。雷符·橙是许多高阶配方的前置材料。</p>
+<p><strong>制-P042 火符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、蛟筋、龙涎香</td></tr><tr><td>产出</td><td>火符·橙×3</td></tr><tr><td>时限</td><td>160秒</td></tr><tr><td>需求等级</td><td>128</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。火符·橙是许多高阶配方的前置材料。</p>
+<p><strong>制-P043 甲马符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、火浣布、赤铜</td></tr><tr><td>产出</td><td>甲马符·橙×1</td></tr><tr><td>时限</td><td>121秒</td></tr><tr><td>需求等级</td><td>131</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。甲马符·橙是许多高阶配方的前置材料。</p>
+<p><strong>制-P044 遁地符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、玉髓、雷竹</td></tr><tr><td>产出</td><td>遁地符·橙×3</td></tr><tr><td>时限</td><td>31秒</td></tr><tr><td>需求等级</td><td>134</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。遁地符·橙团队副本的刚需补给。</p>
+<p><strong>制-P045 金刚符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹</td></tr><tr><td>产出</td><td>金刚符·橙×3</td></tr><tr><td>时限</td><td>20秒</td></tr><tr><td>需求等级</td><td>137</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。金刚符·橙是突破境界的必备之物。</p>
+<p><strong>制-P046 回元符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、寒晶、幽冥硫</td></tr><tr><td>产出</td><td>回元符·橙×3</td></tr><tr><td>时限</td><td>148秒</td></tr><tr><td>需求等级</td><td>140</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。回元符·橙战斗中的救命底牌。</p>
+<p><strong>制-P047 镇魂符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、玉髓、雷竹</td></tr><tr><td>产出</td><td>镇魂符·橙×3</td></tr><tr><td>时限</td><td>93秒</td></tr><tr><td>需求等级</td><td>143</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。镇魂符·橙战斗中的救命底牌。</p>
+<p><strong>制-P048 破阵符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、玄铁、雷竹</td></tr><tr><td>产出</td><td>破阵符·橙×2</td></tr><tr><td>时限</td><td>85秒</td></tr><tr><td>需求等级</td><td>146</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。破阵符·橙生活玩家的稳定收入来源。</p>
+<p><strong>制-P049 雷符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、星陨铁、龙涎香</td></tr><tr><td>产出</td><td>雷符·橙×1</td></tr><tr><td>时限</td><td>38秒</td></tr><tr><td>需求等级</td><td>149</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。雷符·橙送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P050 火符·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、星陨铁、玄铁</td></tr><tr><td>产出</td><td>火符·橙×1</td></tr><tr><td>时限</td><td>129秒</td></tr><tr><td>需求等级</td><td>152</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。火符·橙广受修士追捧，市价坚挺。</p>
+<p><strong>制-P051 甲马符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、妖丹、蛟筋</td></tr><tr><td>产出</td><td>甲马符·红×3</td></tr><tr><td>时限</td><td>179秒</td></tr><tr><td>需求等级</td><td>155</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。甲马符·红团队副本的刚需补给。</p>
+<p><strong>制-P052 遁地符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、幽冥硫、月华露</td></tr><tr><td>产出</td><td>遁地符·红×1</td></tr><tr><td>时限</td><td>126秒</td></tr><tr><td>需求等级</td><td>158</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。遁地符·红是突破境界的必备之物。</p>
+<p><strong>制-P053 金刚符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、玉髓、鲛珠</td></tr><tr><td>产出</td><td>金刚符·红×3</td></tr><tr><td>时限</td><td>134秒</td></tr><tr><td>需求等级</td><td>161</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。金刚符·红是突破境界的必备之物。</p>
+<p><strong>制-P054 回元符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、月华露、魂晶</td></tr><tr><td>产出</td><td>回元符·红×3</td></tr><tr><td>时限</td><td>173秒</td></tr><tr><td>需求等级</td><td>164</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。回元符·红团队副本的刚需补给。</p>
+<p><strong>制-P055 镇魂符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、赤铜</td></tr><tr><td>产出</td><td>镇魂符·红×1</td></tr><tr><td>时限</td><td>50秒</td></tr><tr><td>需求等级</td><td>167</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。镇魂符·红是许多高阶配方的前置材料。</p>
+<p><strong>制-P056 破阵符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、蛟筋、魂晶</td></tr><tr><td>产出</td><td>破阵符·红×1</td></tr><tr><td>时限</td><td>148秒</td></tr><tr><td>需求等级</td><td>170</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。破阵符·红是许多高阶配方的前置材料。</p>
+<p><strong>制-P057 雷符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、星陨铁、火浣布</td></tr><tr><td>产出</td><td>雷符·红×3</td></tr><tr><td>时限</td><td>51秒</td></tr><tr><td>需求等级</td><td>173</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。雷符·红生活玩家的稳定收入来源。</p>
+<p><strong>制-P058 火符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、赤铜、雷竹</td></tr><tr><td>产出</td><td>火符·红×3</td></tr><tr><td>时限</td><td>42秒</td></tr><tr><td>需求等级</td><td>176</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。火符·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>制-P059 甲马符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、月华露、青灵木</td></tr><tr><td>产出</td><td>甲马符·红×1</td></tr><tr><td>时限</td><td>55秒</td></tr><tr><td>需求等级</td><td>179</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。甲马符·红团队副本的刚需补给。</p>
+<p><strong>制-P060 遁地符·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、赤铜、青灵木</td></tr><tr><td>产出</td><td>遁地符·红×2</td></tr><tr><td>时限</td><td>56秒</td></tr><tr><td>需求等级</td><td>182</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。遁地符·红送礼结交 NPC 的上佳选择。</p>
+<h3 id="sec-8">14.2.5 烹饪配方</h3>
+<p><strong>烹-P001 百味羹（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、蛟筋、赤铜</td></tr><tr><td>产出</td><td>百味羹×1</td></tr><tr><td>时限</td><td>98秒</td></tr><tr><td>需求等级</td><td>5</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。百味羹生活玩家的稳定收入来源。</p>
+<p><strong>烹-P002 灵兽肉脯（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、妖丹、戊土砂</td></tr><tr><td>产出</td><td>灵兽肉脯×3</td></tr><tr><td>时限</td><td>147秒</td></tr><tr><td>需求等级</td><td>8</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。灵兽肉脯广受修士追捧，市价坚挺。</p>
+<p><strong>烹-P003 醒神茶（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、炎髓、蛟筋</td></tr><tr><td>产出</td><td>醒神茶×1</td></tr><tr><td>时限</td><td>124秒</td></tr><tr><td>需求等级</td><td>11</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。醒神茶生活玩家的稳定收入来源。</p>
+<p><strong>烹-P004 暖身汤（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、玉髓、龟甲</td></tr><tr><td>产出</td><td>暖身汤×1</td></tr><tr><td>时限</td><td>160秒</td></tr><tr><td>需求等级</td><td>14</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。暖身汤是突破境界的必备之物。</p>
+<p><strong>烹-P005 碧梗粥（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、赤铜、龙涎香</td></tr><tr><td>产出</td><td>碧梗粥×3</td></tr><tr><td>时限</td><td>95秒</td></tr><tr><td>需求等级</td><td>17</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。碧梗粥广受修士追捧，市价坚挺。</p>
+<p><strong>烹-P006 百花糕（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、炎髓、玉髓</td></tr><tr><td>产出</td><td>百花糕×2</td></tr><tr><td>时限</td><td>58秒</td></tr><tr><td>需求等级</td><td>20</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。百花糕生活玩家的稳定收入来源。</p>
+<p><strong>烹-P007 醉仙酿（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、雷竹、鲛珠</td></tr><tr><td>产出</td><td>醉仙酿×2</td></tr><tr><td>时限</td><td>109秒</td></tr><tr><td>需求等级</td><td>23</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。醉仙酿广受修士追捧，市价坚挺。</p>
+<p><strong>烹-P008 龙肝脍（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、鲛珠、龙涎香</td></tr><tr><td>产出</td><td>龙肝脍×3</td></tr><tr><td>时限</td><td>152秒</td></tr><tr><td>需求等级</td><td>26</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。龙肝脍是突破境界的必备之物。</p>
+<p><strong>烹-P009 百味羹·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、蛟筋、赤铜</td></tr><tr><td>产出</td><td>百味羹·白×1</td></tr><tr><td>时限</td><td>142秒</td></tr><tr><td>需求等级</td><td>29</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。百味羹·白战斗中的救命底牌。</p>
+<p><strong>烹-P010 灵兽肉脯·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、炎髓、赤铜</td></tr><tr><td>产出</td><td>灵兽肉脯·白×2</td></tr><tr><td>时限</td><td>176秒</td></tr><tr><td>需求等级</td><td>32</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。灵兽肉脯·白是突破境界的必备之物。</p>
+<p><strong>烹-P011 醒神茶·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、魂晶</td></tr><tr><td>产出</td><td>醒神茶·绿×3</td></tr><tr><td>时限</td><td>156秒</td></tr><tr><td>需求等级</td><td>35</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。醒神茶·绿是许多高阶配方的前置材料。</p>
+<p><strong>烹-P012 暖身汤·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、玄铁、雷竹</td></tr><tr><td>产出</td><td>暖身汤·绿×3</td></tr><tr><td>时限</td><td>153秒</td></tr><tr><td>需求等级</td><td>38</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。暖身汤·绿战斗中的救命底牌。</p>
+<p><strong>烹-P013 碧梗粥·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、炎髓、龟甲</td></tr><tr><td>产出</td><td>碧梗粥·绿×2</td></tr><tr><td>时限</td><td>74秒</td></tr><tr><td>需求等级</td><td>41</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。碧梗粥·绿是许多高阶配方的前置材料。</p>
+<p><strong>烹-P014 百花糕·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、玄铁、魂晶</td></tr><tr><td>产出</td><td>百花糕·绿×3</td></tr><tr><td>时限</td><td>76秒</td></tr><tr><td>需求等级</td><td>44</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。百花糕·绿团队副本的刚需补给。</p>
+<p><strong>烹-P015 醉仙酿·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、赤铜、龙涎香</td></tr><tr><td>产出</td><td>醉仙酿·绿×1</td></tr><tr><td>时限</td><td>31秒</td></tr><tr><td>需求等级</td><td>47</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。醉仙酿·绿生活玩家的稳定收入来源。</p>
+<p><strong>烹-P016 龙肝脍·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、幽冥硫、龙涎香</td></tr><tr><td>产出</td><td>龙肝脍·绿×1</td></tr><tr><td>时限</td><td>159秒</td></tr><tr><td>需求等级</td><td>50</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。龙肝脍·绿送礼结交 NPC 的上佳选择。</p>
+<p><strong>烹-P017 百味羹·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、月华露、赤铜</td></tr><tr><td>产出</td><td>百味羹·绿×2</td></tr><tr><td>时限</td><td>120秒</td></tr><tr><td>需求等级</td><td>53</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。百味羹·绿团队副本的刚需补给。</p>
+<p><strong>烹-P018 灵兽肉脯·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、鲛珠</td></tr><tr><td>产出</td><td>灵兽肉脯·绿×1</td></tr><tr><td>时限</td><td>37秒</td></tr><tr><td>需求等级</td><td>56</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。灵兽肉脯·绿生活玩家的稳定收入来源。</p>
+<p><strong>烹-P019 醒神茶·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>蛟筋、雷竹、青灵木</td></tr><tr><td>产出</td><td>醒神茶·绿×2</td></tr><tr><td>时限</td><td>30秒</td></tr><tr><td>需求等级</td><td>59</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。醒神茶·绿是突破境界的必备之物。</p>
+<p><strong>烹-P020 暖身汤·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、玄铁、龟甲</td></tr><tr><td>产出</td><td>暖身汤·绿×3</td></tr><tr><td>时限</td><td>20秒</td></tr><tr><td>需求等级</td><td>62</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。暖身汤·绿是许多高阶配方的前置材料。</p>
+<p><strong>烹-P021 碧梗粥·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、炎髓、鲛珠</td></tr><tr><td>产出</td><td>碧梗粥·蓝×2</td></tr><tr><td>时限</td><td>160秒</td></tr><tr><td>需求等级</td><td>65</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。碧梗粥·蓝战斗中的救命底牌。</p>
+<p><strong>烹-P022 百花糕·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、火浣布</td></tr><tr><td>产出</td><td>百花糕·蓝×2</td></tr><tr><td>时限</td><td>11秒</td></tr><tr><td>需求等级</td><td>68</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。百花糕·蓝战斗中的救命底牌。</p>
+<p><strong>烹-P023 醉仙酿·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、蛟筋、龙涎香</td></tr><tr><td>产出</td><td>醉仙酿·蓝×1</td></tr><tr><td>时限</td><td>83秒</td></tr><tr><td>需求等级</td><td>71</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。醉仙酿·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>烹-P024 龙肝脍·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、戊土砂、赤铜</td></tr><tr><td>产出</td><td>龙肝脍·蓝×2</td></tr><tr><td>时限</td><td>172秒</td></tr><tr><td>需求等级</td><td>74</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。龙肝脍·蓝是突破境界的必备之物。</p>
+<p><strong>烹-P025 百味羹·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、龙涎香、龟甲</td></tr><tr><td>产出</td><td>百味羹·蓝×1</td></tr><tr><td>时限</td><td>87秒</td></tr><tr><td>需求等级</td><td>77</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。百味羹·蓝战斗中的救命底牌。</p>
+<p><strong>烹-P026 灵兽肉脯·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、星陨铁、雷竹</td></tr><tr><td>产出</td><td>灵兽肉脯·蓝×1</td></tr><tr><td>时限</td><td>35秒</td></tr><tr><td>需求等级</td><td>80</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。灵兽肉脯·蓝送礼结交 NPC 的上佳选择。</p>
+<p><strong>烹-P027 醒神茶·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、幽冥硫、蛟筋</td></tr><tr><td>产出</td><td>醒神茶·蓝×2</td></tr><tr><td>时限</td><td>15秒</td></tr><tr><td>需求等级</td><td>83</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。醒神茶·蓝战斗中的救命底牌。</p>
+<p><strong>烹-P028 暖身汤·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、雷竹、青灵木</td></tr><tr><td>产出</td><td>暖身汤·蓝×1</td></tr><tr><td>时限</td><td>167秒</td></tr><tr><td>需求等级</td><td>86</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。暖身汤·蓝送礼结交 NPC 的上佳选择。</p>
+<p><strong>烹-P029 碧梗粥·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、玄铁、魂晶</td></tr><tr><td>产出</td><td>碧梗粥·蓝×3</td></tr><tr><td>时限</td><td>164秒</td></tr><tr><td>需求等级</td><td>89</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。碧梗粥·蓝团队副本的刚需补给。</p>
+<p><strong>烹-P030 百花糕·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、青灵木、魂晶</td></tr><tr><td>产出</td><td>百花糕·蓝×1</td></tr><tr><td>时限</td><td>123秒</td></tr><tr><td>需求等级</td><td>92</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。百花糕·蓝生活玩家的稳定收入来源。</p>
+<p><strong>烹-P031 醉仙酿·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、火浣布、玄铁</td></tr><tr><td>产出</td><td>醉仙酿·紫×3</td></tr><tr><td>时限</td><td>39秒</td></tr><tr><td>需求等级</td><td>95</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。醉仙酿·紫是许多高阶配方的前置材料。</p>
+<p><strong>烹-P032 龙肝脍·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、戊土砂、龙涎香</td></tr><tr><td>产出</td><td>龙肝脍·紫×2</td></tr><tr><td>时限</td><td>138秒</td></tr><tr><td>需求等级</td><td>98</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。龙肝脍·紫团队副本的刚需补给。</p>
+<p><strong>烹-P033 百味羹·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、星陨铁</td></tr><tr><td>产出</td><td>百味羹·紫×1</td></tr><tr><td>时限</td><td>60秒</td></tr><tr><td>需求等级</td><td>101</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。百味羹·紫战斗中的救命底牌。</p>
+<p><strong>烹-P034 灵兽肉脯·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、寒晶、魂晶</td></tr><tr><td>产出</td><td>灵兽肉脯·紫×2</td></tr><tr><td>时限</td><td>41秒</td></tr><tr><td>需求等级</td><td>104</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。灵兽肉脯·紫送礼结交 NPC 的上佳选择。</p>
+<p><strong>烹-P035 醒神茶·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、月华露、龙涎香</td></tr><tr><td>产出</td><td>醒神茶·紫×2</td></tr><tr><td>时限</td><td>67秒</td></tr><tr><td>需求等级</td><td>107</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。醒神茶·紫是突破境界的必备之物。</p>
+<p><strong>烹-P036 暖身汤·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、火浣布</td></tr><tr><td>产出</td><td>暖身汤·紫×3</td></tr><tr><td>时限</td><td>24秒</td></tr><tr><td>需求等级</td><td>110</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。暖身汤·紫是突破境界的必备之物。</p>
+<p><strong>烹-P037 碧梗粥·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、星陨铁、龙涎香</td></tr><tr><td>产出</td><td>碧梗粥·紫×1</td></tr><tr><td>时限</td><td>130秒</td></tr><tr><td>需求等级</td><td>113</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。碧梗粥·紫战斗中的救命底牌。</p>
+<p><strong>烹-P038 百花糕·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、青灵木、鲛珠</td></tr><tr><td>产出</td><td>百花糕·紫×2</td></tr><tr><td>时限</td><td>139秒</td></tr><tr><td>需求等级</td><td>116</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。百花糕·紫是突破境界的必备之物。</p>
+<p><strong>烹-P039 醉仙酿·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、火浣布、玄铁</td></tr><tr><td>产出</td><td>醉仙酿·紫×2</td></tr><tr><td>时限</td><td>108秒</td></tr><tr><td>需求等级</td><td>119</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。醉仙酿·紫广受修士追捧，市价坚挺。</p>
+<p><strong>烹-P040 龙肝脍·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、戊土砂、星陨铁</td></tr><tr><td>产出</td><td>龙肝脍·紫×1</td></tr><tr><td>时限</td><td>48秒</td></tr><tr><td>需求等级</td><td>122</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。龙肝脍·紫生活玩家的稳定收入来源。</p>
+<p><strong>烹-P041 百味羹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、魂晶、龟甲</td></tr><tr><td>产出</td><td>百味羹·橙×2</td></tr><tr><td>时限</td><td>150秒</td></tr><tr><td>需求等级</td><td>125</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。百味羹·橙是突破境界的必备之物。</p>
+<p><strong>烹-P042 灵兽肉脯·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、鲛珠、龟甲</td></tr><tr><td>产出</td><td>灵兽肉脯·橙×2</td></tr><tr><td>时限</td><td>178秒</td></tr><tr><td>需求等级</td><td>128</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。灵兽肉脯·橙战斗中的救命底牌。</p>
+<p><strong>烹-P043 醒神茶·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、炎髓、龟甲</td></tr><tr><td>产出</td><td>醒神茶·橙×3</td></tr><tr><td>时限</td><td>52秒</td></tr><tr><td>需求等级</td><td>131</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。醒神茶·橙团队副本的刚需补给。</p>
+<p><strong>烹-P044 暖身汤·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、寒晶、火浣布</td></tr><tr><td>产出</td><td>暖身汤·橙×3</td></tr><tr><td>时限</td><td>54秒</td></tr><tr><td>需求等级</td><td>134</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。暖身汤·橙送礼结交 NPC 的上佳选择。</p>
+<p><strong>烹-P045 碧梗粥·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、蛟筋、龙涎香</td></tr><tr><td>产出</td><td>碧梗粥·橙×3</td></tr><tr><td>时限</td><td>131秒</td></tr><tr><td>需求等级</td><td>137</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。碧梗粥·橙广受修士追捧，市价坚挺。</p>
+<p><strong>烹-P046 百花糕·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>炎髓、青灵木、魂晶</td></tr><tr><td>产出</td><td>百花糕·橙×2</td></tr><tr><td>时限</td><td>124秒</td></tr><tr><td>需求等级</td><td>140</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。百花糕·橙生活玩家的稳定收入来源。</p>
+<p><strong>烹-P047 醉仙酿·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、魂晶、龙涎香</td></tr><tr><td>产出</td><td>醉仙酿·橙×3</td></tr><tr><td>时限</td><td>140秒</td></tr><tr><td>需求等级</td><td>143</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。醉仙酿·橙送礼结交 NPC 的上佳选择。</p>
+<p><strong>烹-P048 龙肝脍·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、炎髓、玉髓</td></tr><tr><td>产出</td><td>龙肝脍·橙×1</td></tr><tr><td>时限</td><td>50秒</td></tr><tr><td>需求等级</td><td>146</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。龙肝脍·橙广受修士追捧，市价坚挺。</p>
+<p><strong>烹-P049 百味羹·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、玄铁、龙涎香</td></tr><tr><td>产出</td><td>百味羹·橙×3</td></tr><tr><td>时限</td><td>80秒</td></tr><tr><td>需求等级</td><td>149</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。百味羹·橙生活玩家的稳定收入来源。</p>
+<p><strong>烹-P050 灵兽肉脯·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、戊土砂、青灵木</td></tr><tr><td>产出</td><td>灵兽肉脯·橙×2</td></tr><tr><td>时限</td><td>84秒</td></tr><tr><td>需求等级</td><td>152</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。灵兽肉脯·橙广受修士追捧，市价坚挺。</p>
+<p><strong>烹-P051 醒神茶·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>青灵木、鲛珠、龙涎香</td></tr><tr><td>产出</td><td>醒神茶·红×1</td></tr><tr><td>时限</td><td>14秒</td></tr><tr><td>需求等级</td><td>155</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。醒神茶·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>烹-P052 暖身汤·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、鲛珠、龙涎香</td></tr><tr><td>产出</td><td>暖身汤·红×2</td></tr><tr><td>时限</td><td>65秒</td></tr><tr><td>需求等级</td><td>158</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。暖身汤·红是突破境界的必备之物。</p>
+<p><strong>烹-P053 碧梗粥·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、月华露、火浣布</td></tr><tr><td>产出</td><td>碧梗粥·红×1</td></tr><tr><td>时限</td><td>169秒</td></tr><tr><td>需求等级</td><td>161</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。碧梗粥·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>烹-P054 百花糕·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、鲛珠</td></tr><tr><td>产出</td><td>百花糕·红×2</td></tr><tr><td>时限</td><td>42秒</td></tr><tr><td>需求等级</td><td>164</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。百花糕·红战斗中的救命底牌。</p>
+<p><strong>烹-P055 醉仙酿·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、玄铁、赤铜</td></tr><tr><td>产出</td><td>醉仙酿·红×2</td></tr><tr><td>时限</td><td>134秒</td></tr><tr><td>需求等级</td><td>167</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。醉仙酿·红生活玩家的稳定收入来源。</p>
+<p><strong>烹-P056 龙肝脍·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、龟甲</td></tr><tr><td>产出</td><td>龙肝脍·红×2</td></tr><tr><td>时限</td><td>160秒</td></tr><tr><td>需求等级</td><td>170</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。龙肝脍·红是突破境界的必备之物。</p>
+<p><strong>烹-P057 百味羹·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、妖丹、青灵木</td></tr><tr><td>产出</td><td>百味羹·红×1</td></tr><tr><td>时限</td><td>108秒</td></tr><tr><td>需求等级</td><td>173</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。百味羹·红战斗中的救命底牌。</p>
+<p><strong>烹-P058 灵兽肉脯·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、魂晶</td></tr><tr><td>产出</td><td>灵兽肉脯·红×2</td></tr><tr><td>时限</td><td>140秒</td></tr><tr><td>需求等级</td><td>176</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。灵兽肉脯·红战斗中的救命底牌。</p>
+<p><strong>烹-P059 醒神茶·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、寒晶、戊土砂</td></tr><tr><td>产出</td><td>醒神茶·红×1</td></tr><tr><td>时限</td><td>134秒</td></tr><tr><td>需求等级</td><td>179</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。醒神茶·红战斗中的救命底牌。</p>
+<p><strong>烹-P060 暖身汤·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、魂晶、龟甲</td></tr><tr><td>产出</td><td>暖身汤·红×2</td></tr><tr><td>时限</td><td>19秒</td></tr><tr><td>需求等级</td><td>182</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。暖身汤·红是许多高阶配方的前置材料。</p>
+<h3 id="sec-9">14.2.6 裁缝配方</h3>
+<p><strong>裁-P001 云锦袍（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、星陨铁、蛟筋</td></tr><tr><td>产出</td><td>云锦袍×3</td></tr><tr><td>时限</td><td>100秒</td></tr><tr><td>需求等级</td><td>5</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。云锦袍团队副本的刚需补给。</p>
+<p><strong>裁-P002 鲛绡裙（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、寒晶、赤铜</td></tr><tr><td>产出</td><td>鲛绡裙×2</td></tr><tr><td>时限</td><td>92秒</td></tr><tr><td>需求等级</td><td>8</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。鲛绡裙团队副本的刚需补给。</p>
+<p><strong>裁-P003 护腕（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、蛟筋、青灵木</td></tr><tr><td>产出</td><td>护腕×2</td></tr><tr><td>时限</td><td>124秒</td></tr><tr><td>需求等级</td><td>11</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。护腕广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P004 披风（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、赤铜、雷竹</td></tr><tr><td>产出</td><td>披风×2</td></tr><tr><td>时限</td><td>57秒</td></tr><tr><td>需求等级</td><td>14</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。披风是许多高阶配方的前置材料。</p>
+<p><strong>裁-P005 软甲（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、玄铁、魂晶</td></tr><tr><td>产出</td><td>软甲×3</td></tr><tr><td>时限</td><td>24秒</td></tr><tr><td>需求等级</td><td>17</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。软甲生活玩家的稳定收入来源。</p>
+<p><strong>裁-P006 靴履（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、月华露、魂晶</td></tr><tr><td>产出</td><td>靴履×3</td></tr><tr><td>时限</td><td>48秒</td></tr><tr><td>需求等级</td><td>20</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。靴履是许多高阶配方的前置材料。</p>
+<p><strong>裁-P007 法冠（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、雷竹、龟甲</td></tr><tr><td>产出</td><td>法冠×2</td></tr><tr><td>时限</td><td>156秒</td></tr><tr><td>需求等级</td><td>23</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。法冠战斗中的救命底牌。</p>
+<p><strong>裁-P008 轻纱帷帽（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、魂晶、龟甲</td></tr><tr><td>产出</td><td>轻纱帷帽×1</td></tr><tr><td>时限</td><td>141秒</td></tr><tr><td>需求等级</td><td>26</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。轻纱帷帽生活玩家的稳定收入来源。</p>
+<p><strong>裁-P009 云锦袍·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、魂晶、龙涎香</td></tr><tr><td>产出</td><td>云锦袍·白×1</td></tr><tr><td>时限</td><td>175秒</td></tr><tr><td>需求等级</td><td>29</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。云锦袍·白广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P010 鲛绡裙·白（白）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、赤铜、龟甲</td></tr><tr><td>产出</td><td>鲛绡裙·白×1</td></tr><tr><td>时限</td><td>31秒</td></tr><tr><td>需求等级</td><td>32</td></tr><tr><td>难度</td><td>白</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。鲛绡裙·白送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P011 护腕·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、火浣布、玉髓</td></tr><tr><td>产出</td><td>护腕·绿×3</td></tr><tr><td>时限</td><td>129秒</td></tr><tr><td>需求等级</td><td>35</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。护腕·绿团队副本的刚需补给。</p>
+<p><strong>裁-P012 披风·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、月华露、青灵木</td></tr><tr><td>产出</td><td>披风·绿×1</td></tr><tr><td>时限</td><td>57秒</td></tr><tr><td>需求等级</td><td>38</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。披风·绿广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P013 软甲·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、魂晶、龙涎香</td></tr><tr><td>产出</td><td>软甲·绿×1</td></tr><tr><td>时限</td><td>131秒</td></tr><tr><td>需求等级</td><td>41</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。软甲·绿广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P014 靴履·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、寒晶、龟甲</td></tr><tr><td>产出</td><td>靴履·绿×2</td></tr><tr><td>时限</td><td>40秒</td></tr><tr><td>需求等级</td><td>44</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。靴履·绿团队副本的刚需补给。</p>
+<p><strong>裁-P015 法冠·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、妖丹、玉髓</td></tr><tr><td>产出</td><td>法冠·绿×3</td></tr><tr><td>时限</td><td>35秒</td></tr><tr><td>需求等级</td><td>47</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。法冠·绿是许多高阶配方的前置材料。</p>
+<p><strong>裁-P016 轻纱帷帽·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、雷竹、青灵木</td></tr><tr><td>产出</td><td>轻纱帷帽·绿×1</td></tr><tr><td>时限</td><td>169秒</td></tr><tr><td>需求等级</td><td>50</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。轻纱帷帽·绿战斗中的救命底牌。</p>
+<p><strong>裁-P017 云锦袍·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、星陨铁、月华露</td></tr><tr><td>产出</td><td>云锦袍·绿×1</td></tr><tr><td>时限</td><td>38秒</td></tr><tr><td>需求等级</td><td>53</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。云锦袍·绿送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P018 鲛绡裙·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、戊土砂、火浣布</td></tr><tr><td>产出</td><td>鲛绡裙·绿×3</td></tr><tr><td>时限</td><td>75秒</td></tr><tr><td>需求等级</td><td>56</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。鲛绡裙·绿广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P019 护腕·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、蛟筋、雷竹</td></tr><tr><td>产出</td><td>护腕·绿×2</td></tr><tr><td>时限</td><td>119秒</td></tr><tr><td>需求等级</td><td>59</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。护腕·绿广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P020 披风·绿（绿）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、戊土砂、赤铜</td></tr><tr><td>产出</td><td>披风·绿×1</td></tr><tr><td>时限</td><td>105秒</td></tr><tr><td>需求等级</td><td>62</td></tr><tr><td>难度</td><td>绿</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。披风·绿是突破境界的必备之物。</p>
+<p><strong>裁-P021 软甲·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>蛟筋、龙涎香、龟甲</td></tr><tr><td>产出</td><td>软甲·蓝×3</td></tr><tr><td>时限</td><td>94秒</td></tr><tr><td>需求等级</td><td>65</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。软甲·蓝团队副本的刚需补给。</p>
+<p><strong>裁-P022 靴履·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、玉髓、龟甲</td></tr><tr><td>产出</td><td>靴履·蓝×3</td></tr><tr><td>时限</td><td>48秒</td></tr><tr><td>需求等级</td><td>68</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。靴履·蓝是突破境界的必备之物。</p>
+<p><strong>裁-P023 法冠·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、火浣布、玉髓</td></tr><tr><td>产出</td><td>法冠·蓝×3</td></tr><tr><td>时限</td><td>76秒</td></tr><tr><td>需求等级</td><td>71</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。法冠·蓝战斗中的救命底牌。</p>
+<p><strong>裁-P024 轻纱帷帽·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、星陨铁、龙涎香</td></tr><tr><td>产出</td><td>轻纱帷帽·蓝×3</td></tr><tr><td>时限</td><td>71秒</td></tr><tr><td>需求等级</td><td>74</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。轻纱帷帽·蓝是许多高阶配方的前置材料。</p>
+<p><strong>裁-P025 云锦袍·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、赤铜</td></tr><tr><td>产出</td><td>云锦袍·蓝×3</td></tr><tr><td>时限</td><td>119秒</td></tr><tr><td>需求等级</td><td>77</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。云锦袍·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P026 鲛绡裙·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、月华露、炎髓</td></tr><tr><td>产出</td><td>鲛绡裙·蓝×2</td></tr><tr><td>时限</td><td>16秒</td></tr><tr><td>需求等级</td><td>80</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。鲛绡裙·蓝广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P027 护腕·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>雷竹、龟甲</td></tr><tr><td>产出</td><td>护腕·蓝×3</td></tr><tr><td>时限</td><td>118秒</td></tr><tr><td>需求等级</td><td>83</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。护腕·蓝是许多高阶配方的前置材料。</p>
+<p><strong>裁-P028 披风·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>雷竹、龙涎香、龟甲</td></tr><tr><td>产出</td><td>披风·蓝×3</td></tr><tr><td>时限</td><td>107秒</td></tr><tr><td>需求等级</td><td>86</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。披风·蓝送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P029 软甲·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、月华露、玄铁</td></tr><tr><td>产出</td><td>软甲·蓝×2</td></tr><tr><td>时限</td><td>19秒</td></tr><tr><td>需求等级</td><td>89</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。软甲·蓝团队副本的刚需补给。</p>
+<p><strong>裁-P030 靴履·蓝（蓝）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、蛟筋、赤铜</td></tr><tr><td>产出</td><td>靴履·蓝×3</td></tr><tr><td>时限</td><td>22秒</td></tr><tr><td>需求等级</td><td>92</td></tr><tr><td>难度</td><td>蓝</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。靴履·蓝是突破境界的必备之物。</p>
+<p><strong>裁-P031 法冠·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、寒晶、月华露</td></tr><tr><td>产出</td><td>法冠·紫×3</td></tr><tr><td>时限</td><td>93秒</td></tr><tr><td>需求等级</td><td>95</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。法冠·紫是许多高阶配方的前置材料。</p>
+<p><strong>裁-P032 轻纱帷帽·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、星陨铁、青灵木</td></tr><tr><td>产出</td><td>轻纱帷帽·紫×3</td></tr><tr><td>时限</td><td>56秒</td></tr><tr><td>需求等级</td><td>98</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。轻纱帷帽·紫团队副本的刚需补给。</p>
+<p><strong>裁-P033 云锦袍·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、玄铁</td></tr><tr><td>产出</td><td>云锦袍·紫×1</td></tr><tr><td>时限</td><td>53秒</td></tr><tr><td>需求等级</td><td>101</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。云锦袍·紫战斗中的救命底牌。</p>
+<p><strong>裁-P034 鲛绡裙·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、妖丹、火浣布</td></tr><tr><td>产出</td><td>鲛绡裙·紫×3</td></tr><tr><td>时限</td><td>21秒</td></tr><tr><td>需求等级</td><td>104</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。鲛绡裙·紫广受修士追捧，市价坚挺。</p>
+<p><strong>裁-P035 护腕·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、赤铜、龙涎香</td></tr><tr><td>产出</td><td>护腕·紫×3</td></tr><tr><td>时限</td><td>168秒</td></tr><tr><td>需求等级</td><td>107</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。护腕·紫送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P036 披风·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、赤铜、龟甲</td></tr><tr><td>产出</td><td>披风·紫×2</td></tr><tr><td>时限</td><td>147秒</td></tr><tr><td>需求等级</td><td>110</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。披风·紫是突破境界的必备之物。</p>
+<p><strong>裁-P037 软甲·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、寒晶、戊土砂</td></tr><tr><td>产出</td><td>软甲·紫×2</td></tr><tr><td>时限</td><td>131秒</td></tr><tr><td>需求等级</td><td>113</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。软甲·紫是突破境界的必备之物。</p>
+<p><strong>裁-P038 靴履·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>戊土砂、炎髓</td></tr><tr><td>产出</td><td>靴履·紫×3</td></tr><tr><td>时限</td><td>29秒</td></tr><tr><td>需求等级</td><td>116</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。靴履·紫生活玩家的稳定收入来源。</p>
+<p><strong>裁-P039 法冠·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>幽冥硫、星陨铁、炎髓</td></tr><tr><td>产出</td><td>法冠·紫×1</td></tr><tr><td>时限</td><td>158秒</td></tr><tr><td>需求等级</td><td>119</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。法冠·紫是许多高阶配方的前置材料。</p>
+<p><strong>裁-P040 轻纱帷帽·紫（紫）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、月华露、龙涎香</td></tr><tr><td>产出</td><td>轻纱帷帽·紫×2</td></tr><tr><td>时限</td><td>137秒</td></tr><tr><td>需求等级</td><td>122</td></tr><tr><td>难度</td><td>紫</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。轻纱帷帽·紫战斗中的救命底牌。</p>
+<p><strong>裁-P041 云锦袍·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、龟甲</td></tr><tr><td>产出</td><td>云锦袍·橙×3</td></tr><tr><td>时限</td><td>35秒</td></tr><tr><td>需求等级</td><td>125</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。云锦袍·橙是突破境界的必备之物。</p>
+<p><strong>裁-P042 鲛绡裙·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玄铁、龟甲</td></tr><tr><td>产出</td><td>鲛绡裙·橙×2</td></tr><tr><td>时限</td><td>149秒</td></tr><tr><td>需求等级</td><td>128</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。鲛绡裙·橙战斗中的救命底牌。</p>
+<p><strong>裁-P043 护腕·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、鲛珠、龙涎香</td></tr><tr><td>产出</td><td>护腕·橙×1</td></tr><tr><td>时限</td><td>169秒</td></tr><tr><td>需求等级</td><td>131</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。护腕·橙战斗中的救命底牌。</p>
+<p><strong>裁-P044 披风·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、赤铜、鲛珠</td></tr><tr><td>产出</td><td>披风·橙×2</td></tr><tr><td>时限</td><td>173秒</td></tr><tr><td>需求等级</td><td>134</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。披风·橙是许多高阶配方的前置材料。</p>
+<p><strong>裁-P045 软甲·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、玄铁、魂晶</td></tr><tr><td>产出</td><td>软甲·橙×1</td></tr><tr><td>时限</td><td>149秒</td></tr><tr><td>需求等级</td><td>137</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。软甲·橙战斗中的救命底牌。</p>
+<p><strong>裁-P046 靴履·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、炎髓、龙涎香</td></tr><tr><td>产出</td><td>靴履·橙×3</td></tr><tr><td>时限</td><td>72秒</td></tr><tr><td>需求等级</td><td>140</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。靴履·橙战斗中的救命底牌。</p>
+<p><strong>裁-P047 法冠·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>玉髓、青灵木、魂晶</td></tr><tr><td>产出</td><td>法冠·橙×2</td></tr><tr><td>时限</td><td>17秒</td></tr><tr><td>需求等级</td><td>143</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。法冠·橙战斗中的救命底牌。</p>
+<p><strong>裁-P048 轻纱帷帽·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>寒晶、幽冥硫、雷竹</td></tr><tr><td>产出</td><td>轻纱帷帽·橙×3</td></tr><tr><td>时限</td><td>59秒</td></tr><tr><td>需求等级</td><td>146</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。轻纱帷帽·橙是许多高阶配方的前置材料。</p>
+<p><strong>裁-P049 云锦袍·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>月华露、火浣布、雷竹</td></tr><tr><td>产出</td><td>云锦袍·橙×2</td></tr><tr><td>时限</td><td>74秒</td></tr><tr><td>需求等级</td><td>149</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。云锦袍·橙送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P050 鲛绡裙·橙（橙）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、戊土砂、龟甲</td></tr><tr><td>产出</td><td>鲛绡裙·橙×1</td></tr><tr><td>时限</td><td>117秒</td></tr><tr><td>需求等级</td><td>152</td></tr><tr><td>难度</td><td>橙</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。鲛绡裙·橙战斗中的救命底牌。</p>
+<p><strong>裁-P051 护腕·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、火浣布、鲛珠</td></tr><tr><td>产出</td><td>护腕·红×3</td></tr><tr><td>时限</td><td>114秒</td></tr><tr><td>需求等级</td><td>155</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。护腕·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P052 披风·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>妖丹、炎髓、龙涎香</td></tr><tr><td>产出</td><td>披风·红×3</td></tr><tr><td>时限</td><td>115秒</td></tr><tr><td>需求等级</td><td>158</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。披风·红战斗中的救命底牌。</p>
+<p><strong>裁-P053 软甲·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>青灵木、魂晶、龟甲</td></tr><tr><td>产出</td><td>软甲·红×2</td></tr><tr><td>时限</td><td>28秒</td></tr><tr><td>需求等级</td><td>161</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：需以文火慢养，急不得，成品的成色全看耐心。软甲·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P054 靴履·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>火浣布、玄铁、青灵木</td></tr><tr><td>产出</td><td>靴履·红×3</td></tr><tr><td>时限</td><td>81秒</td></tr><tr><td>需求等级</td><td>164</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。靴履·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P055 法冠·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、炎髓、魂晶</td></tr><tr><td>产出</td><td>法冠·红×2</td></tr><tr><td>时限</td><td>40秒</td></tr><tr><td>需求等级</td><td>167</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：古法失传已久，此版为后人复原，成品虽不及原版，仍属上乘。法冠·红送礼结交 NPC 的上佳选择。</p>
+<p><strong>裁-P056 轻纱帷帽·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、寒晶、鲛珠</td></tr><tr><td>产出</td><td>轻纱帷帽·红×3</td></tr><tr><td>时限</td><td>174秒</td></tr><tr><td>需求等级</td><td>170</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。轻纱帷帽·红团队副本的刚需补给。</p>
+<p><strong>裁-P057 云锦袍·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>赤铜、雷竹、鲛珠</td></tr><tr><td>产出</td><td>云锦袍·红×3</td></tr><tr><td>时限</td><td>175秒</td></tr><tr><td>需求等级</td><td>173</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：材料相冲，须以独门手法调和，失败会炸炉伤人。云锦袍·红战斗中的救命底牌。</p>
+<p><strong>裁-P058 鲛绡裙·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>凤羽、玉髓、蛟筋</td></tr><tr><td>产出</td><td>鲛绡裙·红×2</td></tr><tr><td>时限</td><td>99秒</td></tr><tr><td>需求等级</td><td>176</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：配方本身并不复杂，难在材料稀有，寻常作坊难得一见。鲛绡裙·红是突破境界的必备之物。</p>
+<p><strong>裁-P059 护腕·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>冰蚕丝、火浣布</td></tr><tr><td>产出</td><td>护腕·红×2</td></tr><tr><td>时限</td><td>77秒</td></tr><tr><td>需求等级</td><td>179</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：取材讲究时令，过了时节即便做成，药性也大打折扣。护腕·红战斗中的救命底牌。</p>
+<p><strong>裁-P060 披风·红（红）</strong></p>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>材料</td><td>星陨铁、月华露、玉髓</td></tr><tr><td>产出</td><td>披风·红×2</td></tr><tr><td>时限</td><td>160秒</td></tr><tr><td>需求等级</td><td>182</td></tr><tr><td>难度</td><td>红</td></tr></tbody></table></div>
+<p><strong>说明</strong>：此配方讲究火候，稍有不慎便会尽数废去，唯熟手方可稳定出品。披风·红是许多高阶配方的前置材料。</p>
+<h2 id="sec-10">14.3 熟练度与专精</h2>
+<p>生活技能以熟练度推进，达到阈值可转职专精，获得产量与品质加成，塑造差异化分工。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>熟练度</th><th>效果</th></tr></thead><tbody><tr><td>入门</td><td>0-999</td><td>可制作白绿配方</td></tr><tr><td>熟练</td><td>1000-4999</td><td>解锁蓝紫配方，产量+10%</td></tr><tr><td>精通</td><td>5000-19999</td><td>解锁橙红配方，暴击产出+15%</td></tr><tr><td>宗师</td><td>20000+</td><td>解锁宗师专属配方，可开宗收徒</td></tr></tbody></table></div>
+<p><strong>专精方向</strong>：每系可择一专精——如丹师可选「疗伤」或「破境」，锻造可选「兵器」或「防具」，专精后对应品类额外 +20% 品质概率，非专精品类 -10%，迫使玩家形成分工与交易。</p>
+<h2 id="sec-11">14.4 经济模型与调参面板</h2>
+<p>太荒经济遵循「产出—消耗—流通」三角平衡：产出靠生活技能与掉落，消耗靠修理、强化、突破、交易税，流通靠拍卖行。经济健康度以日产消比、货币基尼系数、参考价偏离三项为核心指标。</p>
+<div class="tablewrap"><table><thead><tr><th>参数</th><th>基准值</th><th>说明</th></tr></thead><tbody><tr><td>日产出上限</td><td>按活跃×系数</td><td>防止单日爆产</td></tr><tr><td>修理/强化消耗</td><td>装备价值的3%-8%</td><td>核心货币回收口</td></tr><tr><td>拍卖交易税</td><td>成交价5%</td><td>抑制投机与通胀</td></tr><tr><td>参考价窗口</td><td>7日滚动</td><td>防操纵与低价倾销</td></tr><tr><td>掉落倍率</td><td>1.0</td><td>赛季可调</td></tr><tr><td>回收价</td><td>参考价×40%</td><td>NPC回收，防无限产出</td></tr></tbody></table></div>
+<blockquote><p><strong>健康度阈值</strong>：日产销比在 0.9—1.1 视为健康；货币基尼系数 &gt; 0.65 触发「贫富分化」告警并启动普惠活动；参考价偏离基准 ±30% 触发「市场异常」人工复核。所有调参须走决策树，优先调整消耗端而非直接削产出。</p></blockquote>
+<h2 id="sec-12">14.5 物品图鉴（200 项）</h2>
+<p>按材料/消耗/装备三类收录 200 项物品，每项给出品质、用途、来源与一句话风物描述。</p>
+<h3 id="sec-13">14.5.1 材料类</h3>
+<div class="tablewrap"><table><thead><tr><th>名称</th><th>品质</th><th>用途</th><th>来源</th><th>风物</th></tr></thead><tbody><tr><td>玄铁</td><td>白</td><td>团队副本的刚需补给</td><td>合成</td><td>带着一丝草木清香</td></tr><tr><td>寒晶</td><td>绿</td><td>战斗中的救命底牌</td><td>任务</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>炎髓</td><td>蓝</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>青灵木</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>戊土砂</td><td>橙</td><td>广受修士追捧，市价坚挺</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>蛟筋</td><td>红</td><td>团队副本的刚需补给</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>妖丹</td><td>白</td><td>战斗中的救命底牌</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>雷竹</td><td>绿</td><td>团队副本的刚需补给</td><td>采集</td><td>带着一丝草木清香</td></tr><tr><td>月华露</td><td>蓝</td><td>战斗中的救命底牌</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>幽冥硫</td><td>紫</td><td>团队副本的刚需补给</td><td>采集</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>星陨铁</td><td>橙</td><td>是突破境界的必备之物</td><td>商店</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>冰蚕丝</td><td>红</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>火浣布</td><td>白</td><td>广受修士追捧，市价坚挺</td><td>合成</td><td>温润如玉，触手生凉</td></tr><tr><td>龙涎香</td><td>绿</td><td>生活玩家的稳定收入来源</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>凤羽</td><td>蓝</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>龟甲</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>商店</td><td>带着一丝草木清香</td></tr><tr><td>鲛珠</td><td>橙</td><td>广受修士追捧，市价坚挺</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>玉髓</td><td>红</td><td>是突破境界的必备之物</td><td>合成</td><td>带着一丝草木清香</td></tr><tr><td>魂晶</td><td>白</td><td>生活玩家的稳定收入来源</td><td>合成</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>赤铜</td><td>绿</td><td>战斗中的救命底牌</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>玄铁·绿</td><td>蓝</td><td>是突破境界的必备之物</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>寒晶·绿</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>任务</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>炎髓·绿</td><td>橙</td><td>战斗中的救命底牌</td><td>采集</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>青灵木·绿</td><td>红</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>戊土砂·绿</td><td>白</td><td>战斗中的救命底牌</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>蛟筋·绿</td><td>绿</td><td>送礼结交 NPC 的上佳选择</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>妖丹·绿</td><td>蓝</td><td>生活玩家的稳定收入来源</td><td>任务</td><td>寒光内敛，锋芒不显</td></tr><tr><td>雷竹·绿</td><td>紫</td><td>生活玩家的稳定收入来源</td><td>合成</td><td>温润如玉，触手生凉</td></tr><tr><td>月华露·绿</td><td>橙</td><td>团队副本的刚需补给</td><td>掉落</td><td>温润如玉，触手生凉</td></tr><tr><td>幽冥硫·绿</td><td>红</td><td>战斗中的救命底牌</td><td>采集</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>星陨铁·绿</td><td>白</td><td>战斗中的救命底牌</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>冰蚕丝·绿</td><td>绿</td><td>是突破境界的必备之物</td><td>商店</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>火浣布·绿</td><td>蓝</td><td>战斗中的救命底牌</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>龙涎香·绿</td><td>紫</td><td>战斗中的救命底牌</td><td>任务</td><td>寒光内敛，锋芒不显</td></tr><tr><td>凤羽·绿</td><td>橙</td><td>是许多高阶配方的前置材料</td><td>任务</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>龟甲·绿</td><td>红</td><td>是突破境界的必备之物</td><td>采集</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>鲛珠·绿</td><td>白</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>玉髓·绿</td><td>绿</td><td>是许多高阶配方的前置材料</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>魂晶·绿</td><td>蓝</td><td>送礼结交 NPC 的上佳选择</td><td>任务</td><td>寒光内敛，锋芒不显</td></tr><tr><td>赤铜·绿</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>玄铁·蓝</td><td>橙</td><td>广受修士追捧，市价坚挺</td><td>合成</td><td>温润如玉，触手生凉</td></tr><tr><td>寒晶·蓝</td><td>红</td><td>广受修士追捧，市价坚挺</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>炎髓·蓝</td><td>白</td><td>生活玩家的稳定收入来源</td><td>合成</td><td>寒光内敛，锋芒不显</td></tr><tr><td>青灵木·蓝</td><td>绿</td><td>战斗中的救命底牌</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>戊土砂·蓝</td><td>蓝</td><td>广受修士追捧，市价坚挺</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>蛟筋·蓝</td><td>紫</td><td>战斗中的救命底牌</td><td>任务</td><td>寒光内敛，锋芒不显</td></tr><tr><td>妖丹·蓝</td><td>橙</td><td>战斗中的救命底牌</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>雷竹·蓝</td><td>红</td><td>战斗中的救命底牌</td><td>商店</td><td>带着一丝草木清香</td></tr><tr><td>月华露·蓝</td><td>白</td><td>团队副本的刚需补给</td><td>合成</td><td>寒光内敛，锋芒不显</td></tr><tr><td>幽冥硫·蓝</td><td>绿</td><td>是许多高阶配方的前置材料</td><td>采集</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>星陨铁·蓝</td><td>蓝</td><td>是突破境界的必备之物</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>冰蚕丝·蓝</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>合成</td><td>带着一丝草木清香</td></tr><tr><td>火浣布·蓝</td><td>橙</td><td>团队副本的刚需补给</td><td>掉落</td><td>温润如玉，触手生凉</td></tr><tr><td>龙涎香·蓝</td><td>红</td><td>是许多高阶配方的前置材料</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>凤羽·蓝</td><td>白</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>龟甲·蓝</td><td>绿</td><td>战斗中的救命底牌</td><td>掉落</td><td>带着一丝草木清香</td></tr><tr><td>鲛珠·蓝</td><td>蓝</td><td>是许多高阶配方的前置材料</td><td>任务</td><td>带着一丝草木清香</td></tr><tr><td>玉髓·蓝</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>魂晶·蓝</td><td>橙</td><td>是许多高阶配方的前置材料</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>赤铜·蓝</td><td>红</td><td>广受修士追捧，市价坚挺</td><td>任务</td><td>寒光内敛，锋芒不显</td></tr><tr><td>玄铁·紫</td><td>白</td><td>战斗中的救命底牌</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>寒晶·紫</td><td>绿</td><td>是突破境界的必备之物</td><td>商店</td><td>寒光内敛，锋芒不显</td></tr><tr><td>炎髓·紫</td><td>蓝</td><td>广受修士追捧，市价坚挺</td><td>采集</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>青灵木·紫</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>戊土砂·紫</td><td>橙</td><td>团队副本的刚需补给</td><td>商店</td><td>温润如玉，触手生凉</td></tr><tr><td>蛟筋·紫</td><td>红</td><td>广受修士追捧，市价坚挺</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>妖丹·紫</td><td>白</td><td>是许多高阶配方的前置材料</td><td>任务</td><td>寒光内敛，锋芒不显</td></tr><tr><td>雷竹·紫</td><td>绿</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>月华露·紫</td><td>蓝</td><td>送礼结交 NPC 的上佳选择</td><td>任务</td><td>寒光内敛，锋芒不显</td></tr><tr><td>幽冥硫·紫</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>商店</td><td>触之微暖，如握炭火</td></tr></tbody></table></div>
+<h3 id="sec-14">14.5.2 消耗类</h3>
+<div class="tablewrap"><table><thead><tr><th>名称</th><th>品质</th><th>用途</th><th>来源</th><th>风物</th></tr></thead><tbody><tr><td>回气丹</td><td>白</td><td>团队副本的刚需补给</td><td>合成</td><td>带着一丝草木清香</td></tr><tr><td>破境丹</td><td>绿</td><td>团队副本的刚需补给</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>解毒丸</td><td>蓝</td><td>团队副本的刚需补给</td><td>合成</td><td>温润如玉，触手生凉</td></tr><tr><td>凝神丹</td><td>紫</td><td>送礼结交 NPC 的上佳选择</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>渡劫丹</td><td>橙</td><td>是突破境界的必备之物</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>回元符</td><td>红</td><td>广受修士追捧，市价坚挺</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>金刚符</td><td>白</td><td>团队副本的刚需补给</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>醒神茶</td><td>绿</td><td>团队副本的刚需补给</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>回气丹·绿</td><td>蓝</td><td>是突破境界的必备之物</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>破境丹·绿</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>解毒丸·绿</td><td>橙</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>凝神丹·绿</td><td>红</td><td>战斗中的救命底牌</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>渡劫丹·绿</td><td>白</td><td>广受修士追捧，市价坚挺</td><td>任务</td><td>触之微暖，如握炭火</td></tr><tr><td>回元符·绿</td><td>绿</td><td>团队副本的刚需补给</td><td>商店</td><td>带着一丝草木清香</td></tr><tr><td>金刚符·绿</td><td>蓝</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>醒神茶·绿</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>掉落</td><td>带着一丝草木清香</td></tr><tr><td>回气丹·蓝</td><td>橙</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>破境丹·蓝</td><td>红</td><td>送礼结交 NPC 的上佳选择</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>解毒丸·蓝</td><td>白</td><td>送礼结交 NPC 的上佳选择</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>凝神丹·蓝</td><td>绿</td><td>战斗中的救命底牌</td><td>商店</td><td>寒光内敛，锋芒不显</td></tr><tr><td>渡劫丹·蓝</td><td>蓝</td><td>生活玩家的稳定收入来源</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>回元符·蓝</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>采集</td><td>带着一丝草木清香</td></tr><tr><td>金刚符·蓝</td><td>橙</td><td>团队副本的刚需补给</td><td>采集</td><td>带着一丝草木清香</td></tr><tr><td>醒神茶·蓝</td><td>红</td><td>是许多高阶配方的前置材料</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>回气丹·紫</td><td>白</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>破境丹·紫</td><td>绿</td><td>是许多高阶配方的前置材料</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>解毒丸·紫</td><td>蓝</td><td>是许多高阶配方的前置材料</td><td>任务</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>凝神丹·紫</td><td>紫</td><td>是突破境界的必备之物</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>渡劫丹·紫</td><td>橙</td><td>是许多高阶配方的前置材料</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>回元符·紫</td><td>红</td><td>团队副本的刚需补给</td><td>任务</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>金刚符·紫</td><td>白</td><td>是突破境界的必备之物</td><td>商店</td><td>带着一丝草木清香</td></tr><tr><td>醒神茶·紫</td><td>绿</td><td>战斗中的救命底牌</td><td>商店</td><td>寒光内敛，锋芒不显</td></tr><tr><td>回气丹·橙</td><td>蓝</td><td>生活玩家的稳定收入来源</td><td>商店</td><td>寒光内敛，锋芒不显</td></tr><tr><td>破境丹·橙</td><td>紫</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>寒光内敛，锋芒不显</td></tr><tr><td>解毒丸·橙</td><td>橙</td><td>是突破境界的必备之物</td><td>任务</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>凝神丹·橙</td><td>红</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>渡劫丹·橙</td><td>白</td><td>广受修士追捧，市价坚挺</td><td>商店</td><td>寒光内敛，锋芒不显</td></tr><tr><td>回元符·橙</td><td>绿</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>带着一丝草木清香</td></tr><tr><td>金刚符·橙</td><td>蓝</td><td>生活玩家的稳定收入来源</td><td>商店</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>醒神茶·橙</td><td>紫</td><td>是突破境界的必备之物</td><td>掉落</td><td>寒光内敛，锋芒不显</td></tr><tr><td>回气丹·红</td><td>橙</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>破境丹·红</td><td>红</td><td>是突破境界的必备之物</td><td>任务</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>解毒丸·红</td><td>白</td><td>团队副本的刚需补给</td><td>采集</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>凝神丹·红</td><td>绿</td><td>送礼结交 NPC 的上佳选择</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>渡劫丹·红</td><td>蓝</td><td>战斗中的救命底牌</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>回元符·红</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>金刚符·红</td><td>橙</td><td>战斗中的救命底牌</td><td>合成</td><td>带着一丝草木清香</td></tr><tr><td>醒神茶·红</td><td>红</td><td>生活玩家的稳定收入来源</td><td>商店</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>回气丹·白</td><td>白</td><td>广受修士追捧，市价坚挺</td><td>商店</td><td>带着一丝草木清香</td></tr><tr><td>破境丹·白</td><td>绿</td><td>战斗中的救命底牌</td><td>掉落</td><td>温润如玉，触手生凉</td></tr><tr><td>解毒丸·白</td><td>蓝</td><td>战斗中的救命底牌</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>凝神丹·白</td><td>紫</td><td>团队副本的刚需补给</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>渡劫丹·白</td><td>橙</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>回元符·白</td><td>红</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>金刚符·白</td><td>白</td><td>是许多高阶配方的前置材料</td><td>掉落</td><td>寒光内敛，锋芒不显</td></tr><tr><td>醒神茶·白</td><td>绿</td><td>送礼结交 NPC 的上佳选择</td><td>商店</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>回气丹·绿</td><td>蓝</td><td>广受修士追捧，市价坚挺</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>破境丹·绿</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>解毒丸·绿</td><td>橙</td><td>生活玩家的稳定收入来源</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>凝神丹·绿</td><td>红</td><td>团队副本的刚需补给</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>渡劫丹·绿</td><td>白</td><td>团队副本的刚需补给</td><td>合成</td><td>温润如玉，触手生凉</td></tr><tr><td>回元符·绿</td><td>绿</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>带着一丝草木清香</td></tr><tr><td>金刚符·绿</td><td>蓝</td><td>战斗中的救命底牌</td><td>合成</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>醒神茶·绿</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>回气丹·蓝</td><td>橙</td><td>送礼结交 NPC 的上佳选择</td><td>任务</td><td>温润如玉，触手生凉</td></tr></tbody></table></div>
+<h3 id="sec-15">14.5.3 装备类</h3>
+<div class="tablewrap"><table><thead><tr><th>名称</th><th>品质</th><th>用途</th><th>来源</th><th>风物</th></tr></thead><tbody><tr><td>精铁剑</td><td>白</td><td>是许多高阶配方的前置材料</td><td>掉落</td><td>寒光内敛，锋芒不显</td></tr><tr><td>玄铁甲</td><td>绿</td><td>生活玩家的稳定收入来源</td><td>商店</td><td>带着一丝草木清香</td></tr><tr><td>护心镜</td><td>蓝</td><td>生活玩家的稳定收入来源</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>破锋刃</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>云锦袍</td><td>橙</td><td>战斗中的救命底牌</td><td>任务</td><td>带着一丝草木清香</td></tr><tr><td>护腕</td><td>红</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>重铠</td><td>白</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>轻灵靴</td><td>绿</td><td>是突破境界的必备之物</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>精铁剑·绿</td><td>蓝</td><td>生活玩家的稳定收入来源</td><td>合成</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>玄铁甲·绿</td><td>紫</td><td>战斗中的救命底牌</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>护心镜·绿</td><td>橙</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>破锋刃·绿</td><td>红</td><td>团队副本的刚需补给</td><td>采集</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>云锦袍·绿</td><td>白</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>护腕·绿</td><td>绿</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>带着一丝草木清香</td></tr><tr><td>重铠·绿</td><td>蓝</td><td>战斗中的救命底牌</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>轻灵靴·绿</td><td>紫</td><td>生活玩家的稳定收入来源</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>精铁剑·蓝</td><td>橙</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>玄铁甲·蓝</td><td>红</td><td>是许多高阶配方的前置材料</td><td>合成</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>护心镜·蓝</td><td>白</td><td>战斗中的救命底牌</td><td>商店</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>破锋刃·蓝</td><td>绿</td><td>广受修士追捧，市价坚挺</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>云锦袍·蓝</td><td>蓝</td><td>战斗中的救命底牌</td><td>合成</td><td>温润如玉，触手生凉</td></tr><tr><td>护腕·蓝</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>商店</td><td>温润如玉，触手生凉</td></tr><tr><td>重铠·蓝</td><td>橙</td><td>团队副本的刚需补给</td><td>采集</td><td>带着一丝草木清香</td></tr><tr><td>轻灵靴·蓝</td><td>红</td><td>是突破境界的必备之物</td><td>合成</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>精铁剑·紫</td><td>白</td><td>生活玩家的稳定收入来源</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>玄铁甲·紫</td><td>绿</td><td>广受修士追捧，市价坚挺</td><td>采集</td><td>带着一丝草木清香</td></tr><tr><td>护心镜·紫</td><td>蓝</td><td>战斗中的救命底牌</td><td>合成</td><td>带着一丝草木清香</td></tr><tr><td>破锋刃·紫</td><td>紫</td><td>广受修士追捧，市价坚挺</td><td>任务</td><td>触之微暖，如握炭火</td></tr><tr><td>云锦袍·紫</td><td>橙</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>护腕·紫</td><td>红</td><td>团队副本的刚需补给</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>重铠·紫</td><td>白</td><td>生活玩家的稳定收入来源</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>轻灵靴·紫</td><td>绿</td><td>送礼结交 NPC 的上佳选择</td><td>商店</td><td>触之微暖，如握炭火</td></tr><tr><td>精铁剑·橙</td><td>蓝</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>玄铁甲·橙</td><td>紫</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>护心镜·橙</td><td>橙</td><td>战斗中的救命底牌</td><td>掉落</td><td>寒光内敛，锋芒不显</td></tr><tr><td>破锋刃·橙</td><td>红</td><td>团队副本的刚需补给</td><td>商店</td><td>温润如玉，触手生凉</td></tr><tr><td>云锦袍·橙</td><td>白</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>护腕·橙</td><td>绿</td><td>是突破境界的必备之物</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>重铠·橙</td><td>蓝</td><td>团队副本的刚需补给</td><td>任务</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>轻灵靴·橙</td><td>紫</td><td>送礼结交 NPC 的上佳选择</td><td>合成</td><td>寒光内敛，锋芒不显</td></tr><tr><td>精铁剑·红</td><td>橙</td><td>战斗中的救命底牌</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>玄铁甲·红</td><td>红</td><td>团队副本的刚需补给</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>护心镜·红</td><td>白</td><td>团队副本的刚需补给</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>破锋刃·红</td><td>绿</td><td>是突破境界的必备之物</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>云锦袍·红</td><td>蓝</td><td>是突破境界的必备之物</td><td>采集</td><td>带着一丝草木清香</td></tr><tr><td>护腕·红</td><td>紫</td><td>送礼结交 NPC 的上佳选择</td><td>采集</td><td>寒光内敛，锋芒不显</td></tr><tr><td>重铠·红</td><td>橙</td><td>是突破境界的必备之物</td><td>任务</td><td>寒光内敛，锋芒不显</td></tr><tr><td>轻灵靴·红</td><td>红</td><td>战斗中的救命底牌</td><td>商店</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>精铁剑·白</td><td>白</td><td>送礼结交 NPC 的上佳选择</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>玄铁甲·白</td><td>绿</td><td>是许多高阶配方的前置材料</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>护心镜·白</td><td>蓝</td><td>战斗中的救命底牌</td><td>合成</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>破锋刃·白</td><td>紫</td><td>生活玩家的稳定收入来源</td><td>合成</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>云锦袍·白</td><td>橙</td><td>战斗中的救命底牌</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>护腕·白</td><td>红</td><td>是突破境界的必备之物</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>重铠·白</td><td>白</td><td>广受修士追捧，市价坚挺</td><td>合成</td><td>触之微暖，如握炭火</td></tr><tr><td>轻灵靴·白</td><td>绿</td><td>团队副本的刚需补给</td><td>采集</td><td>触之微暖，如握炭火</td></tr><tr><td>精铁剑·绿</td><td>蓝</td><td>战斗中的救命底牌</td><td>掉落</td><td>触之微暖，如握炭火</td></tr><tr><td>玄铁甲·绿</td><td>紫</td><td>是许多高阶配方的前置材料</td><td>掉落</td><td>色泽古朴，似有岁月沉淀</td></tr><tr><td>护心镜·绿</td><td>橙</td><td>是突破境界的必备之物</td><td>采集</td><td>温润如玉，触手生凉</td></tr><tr><td>破锋刃·绿</td><td>红</td><td>战斗中的救命底牌</td><td>商店</td><td>带着一丝草木清香</td></tr><tr><td>云锦袍·绿</td><td>白</td><td>送礼结交 NPC 的上佳选择</td><td>合成</td><td>温润如玉，触手生凉</td></tr><tr><td>护腕·绿</td><td>绿</td><td>团队副本的刚需补给</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>重铠·绿</td><td>蓝</td><td>送礼结交 NPC 的上佳选择</td><td>掉落</td><td>入手沉重，隐隐有灵光流转</td></tr><tr><td>轻灵靴·绿</td><td>紫</td><td>送礼结交 NPC 的上佳选择</td><td>任务</td><td>温润如玉，触手生凉</td></tr><tr><td>精铁剑·蓝</td><td>橙</td><td>团队副本的刚需补给</td><td>任务</td><td>触之微暖，如握炭火</td></tr></tbody></table></div>
+<h2 id="sec-16">14.6 本分册新增内容清单</h2>
+<div class="tablewrap"><table><thead><tr><th>部分</th><th>内容</th><th>数量</th></tr></thead><tbody><tr><td>生活技能</td><td>六系</td><td>6个</td></tr><tr><td>配方</td><td>完整配方</td><td>360条</td></tr><tr><td>专精</td><td>专精方向</td><td>12个</td></tr><tr><td>物品</td><td>物品图鉴</td><td>200项</td></tr></tbody></table></div>
+<h2 id="sec-17">14.7 后续分册预告</h2>
+<blockquote><p>后续分册将继续交付运营商业化、开发管理与测试、附录与术语总表。</p></blockquote>
+<hr/>
+<p><strong>第十四分册结束</strong></p>
+      </article>
+<nav class="pager"><a class="prev" href="vol13.html"><span class="p-dir">← 上一册</span><span class="p-name">第第十三分册</span></a><a class="next" href="vol15.html"><span class="p-dir">下一册 →</span><span class="p-name">第十五分册</span></a></nav>
+    </div>
+  </main>
+</div>
+<button id="toTop" title="返回顶部">↑</button>
+<script src="assets/search.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

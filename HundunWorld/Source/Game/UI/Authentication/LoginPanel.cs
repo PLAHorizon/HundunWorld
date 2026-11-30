@@ -4,6 +4,7 @@ using Game.Database;
 using Horizon.Game.Message.Enums;
 using HundunWorld.Game.UI.Components;
 using HundunWorld.Game.UI.Layout;
+using HundunWorld.Game.Services;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 
@@ -29,6 +30,9 @@ namespace HundunWorld.Game.UI.Authentication
 
         public event Action<LoginPanel> LoginButtonClicked;
         public event Action<LoginPanel> SwitchToRegisterClicked;
+
+        /// <summary>自动登录复选框当前是否勾选。</summary>
+        public bool AutoLoginChecked => _autoLoginCheckBox != null && _autoLoginCheckBox.Checked;
         private LiteDataContext.PassportInfo _passortInfo;
         private bool _isInitialized = false;
         public bool IsInitialized => _isInitialized;
@@ -220,22 +224,21 @@ namespace HundunWorld.Game.UI.Authentication
 
             RememberPasswordCheckBox = new CheckBox
             {
-                Checked = false,
+                Checked = true,
                 ImageColor = LoginInkTokens.Primary500,
                 Parent = _card
             };
             _rememberLabel = MakeLabel("记住密码", LoginInkTokens.FontBody, LoginInkTokens.Ink700, TextAlignment.Near);
             _rememberLabel.Parent = _card;
-            // 自动登录没有任何实现（PassportInfo 里也没有对应字段）：勾选状态无处可存，
-            // 保持可见但不可点，并在文案里说明未开放，避免让人以为勾了就会自动登录。
+            // 自动登录复用 PassportInfo.AutoLogin：勾选后下次启动会走一次真实登录链路。
             _autoLoginCheckBox = new CheckBox
             {
                 Checked = false,
-                Enabled = false,
-                ImageColor = LoginInkTokens.Ink400,
+                Enabled = true,
+                ImageColor = LoginInkTokens.Primary500,
                 Parent = _card
             };
-            _autoLoginLabel = MakeLabel("自动登录·未开放", LoginInkTokens.FontBody, LoginInkTokens.Ink500, TextAlignment.Near);
+            _autoLoginLabel = MakeLabel("自动登录", LoginInkTokens.FontBody, LoginInkTokens.Ink700, TextAlignment.Near);
             _autoLoginLabel.Parent = _card;
 
             // 主 CTA「进 入 江 湖」（悬停微缩放）
@@ -424,12 +427,15 @@ namespace HundunWorld.Game.UI.Authentication
             _passortInfo = await DatabaseManager.GetPassport();
             if (_passortInfo != null)
             {
+                bool remember = _passortInfo.RememberPassword || _passortInfo.AutoLogin;
                 if (UsernameInput != null)
                     UsernameInput.Text = _passortInfo.PassportId;
                 if (PasswordInput != null)
-                    PasswordInput.Text = _passortInfo.RememberPassword ? _passortInfo.Password : "";
+                    PasswordInput.Text = remember ? _passortInfo.Password : "";
                 if (RememberPasswordCheckBox != null)
-                    RememberPasswordCheckBox.Checked = _passortInfo.RememberPassword;
+                    RememberPasswordCheckBox.Checked = remember;
+                if (_autoLoginCheckBox != null)
+                    _autoLoginCheckBox.Checked = _passortInfo.AutoLogin;
             }
         }
 
@@ -526,13 +532,16 @@ namespace HundunWorld.Game.UI.Authentication
 
         private void OnSwitchToRegisterClicked(Button sender)
         {
-            SwitchToRegisterClicked?.Invoke(this);
+            // 注册迁至耕地客户端：只拉起客户端，不再切换游戏内注册面板
+            bool ok = GengDiClientLauncher.TryLaunch(GengDiClientEntry.Register, out var message);
+            SetStatus(message, ok ? UIStyleTokens.StatusSuccess : UIStyleTokens.StatusWarning);
         }
 
-        /// <summary>找回密码：全仓没有对应的服务端接口，点开后如实提示，不弹假的输入流程。</summary>
+        /// <summary>找回密码：同样由耕地客户端承载，只负责拉起客户端并反馈结果。</summary>
         private void OnForgotPasswordClicked(Button sender)
         {
-            SetStatus("找回密码尚未接入服务端，请联系客服重置", UIStyleTokens.StatusWarning);
+            bool ok = GengDiClientLauncher.TryLaunch(GengDiClientEntry.ForgotPassword, out var message);
+            SetStatus(message, ok ? UIStyleTokens.StatusSuccess : UIStyleTokens.StatusWarning);
         }
 
         /// <summary>验证输入。</summary>
@@ -542,12 +551,13 @@ namespace HundunWorld.Game.UI.Authentication
         }
 
         /// <summary>获取登录信息。</summary>
-        public (string username, string password, bool rememberPassword) GetLoginInfo()
+        public (string username, string password, bool rememberPassword, bool autoLogin) GetLoginInfo()
         {
             return (
                 UsernameInput.Text?.Trim(),
                 PasswordInput.Text,
-                RememberPasswordCheckBox.Checked
+                RememberPasswordCheckBox.Checked,
+                AutoLoginChecked
             );
         }
 
@@ -579,7 +589,9 @@ namespace HundunWorld.Game.UI.Authentication
             _passwordRevealed = false;
             if (_eyeButton != null)
                 _eyeButton.IsRevealed = false;
-            RememberPasswordCheckBox.Checked = false;
+            RememberPasswordCheckBox.Checked = true;
+            if (_autoLoginCheckBox != null)
+                _autoLoginCheckBox.Checked = false;
             SetStatus("请输入账户信息", UIStyleTokens.StatusAlert);
         }
 

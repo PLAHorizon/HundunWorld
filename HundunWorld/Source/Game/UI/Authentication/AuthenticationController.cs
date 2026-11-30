@@ -125,6 +125,19 @@ public class AuthenticationController : Script
                     _loginPanel.SetStatus("请登录后选择角色", LoginInkTokens.StateInfo);
                 }
             });
+
+            // 登录页就绪后消费待处理的自动登录；无任务时静默，失败则停留在登录页展示错误。
+            bool autoLoginPending = AuthenticationManager.Instance.Passport?.AutoLogin == true;
+            var autoLoginResult = await AuthenticationManager.Instance.StartAutoLoginIfPendingAsync();
+            if (autoLoginPending && !autoLoginResult.IsSuccess)
+            {
+                var errorMessage = autoLoginResult.ErrorMessage ?? "自动登录失败，请重新登录";
+                FlaxEngine.Scripting.InvokeOnUpdate(() =>
+                {
+                    if (_loginPanel != null)
+                        _loginPanel.SetStatus(errorMessage, UIStyleTokens.StatusError);
+                });
+            }
         }
         catch (Exception ex)
         {
@@ -237,17 +250,22 @@ public class AuthenticationController : Script
             // 更新状态为正在登录
             _loginPanel.SetStatus("正在尝试登录...", UIStyleTokens.StatusAlert);
 
+            bool autoLogin = _loginPanel.AutoLoginChecked;
+            bool rememberPassword = _loginPanel.RememberPasswordCheckBox.Checked || autoLogin;
+
             AuthenticationManager.Instance.Passport = new PassportInfo
             {
                 PassportId = _loginPanel.UsernameInput.Text,
                 Password = _loginPanel.PasswordInput.Text,
-                RememberPassword = _loginPanel.RememberPasswordCheckBox.Checked
+                RememberPassword = rememberPassword,
+                AutoLogin = autoLogin
             };
 
             var result = await _authManager.LoginAsync(
                 _loginPanel.UsernameInput.Text,
                 _loginPanel.PasswordInput.Text,
-                _loginPanel.RememberPasswordCheckBox.Checked
+                rememberPassword,
+                autoLogin
             );
 
             // 根据结果更新提示信息（仅更新状态标签，不弹窗）

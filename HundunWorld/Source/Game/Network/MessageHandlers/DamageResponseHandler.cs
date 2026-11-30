@@ -50,6 +50,11 @@ namespace ManagedHundunWorld.Network.Handlers
                 {
                     FlaxEngine.Debug.Log($"收到伤害响应: {damageMessage.VictimId} 受到伤害 {damageMessage.Damage}, 剩余血量: {damageMessage.RemainingHealth}");
 
+                    // 队伍面板：伤害回执里带着服务端结算后的剩余血量，比等下一次快照更快，
+                    // 而且是权威值（客户端不自己减）。缓存只对队友生效，怪物/路人不入账。
+                    HundunWorld.Game.Network.PartyStatusCache.RecordHealth(
+                        damageMessage.VictimId, damageMessage.RemainingHealth);
+
                     // 触发事件通知订阅者
                     DamageReceived?.Invoke(damageMessage);
 

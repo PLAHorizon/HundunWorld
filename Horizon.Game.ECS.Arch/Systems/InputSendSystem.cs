@@ -76,6 +76,13 @@ public sealed class InputSendSystem : ArchSystemBase
     }
 
     /// <summary>
+    /// 本地内力提供者（客户端注入）。ECS 层不认识 Flax 侧的 <c>CharacterAttributesComponent</c>，
+    /// 但队友 HUD 的蓝条需要"当前内力/上限"随输入上行镜像到服务端，再由快照下发给队友。
+    /// 未注入（服务端/测试环境）时保持 0 = 不携带内力。
+    /// </summary>
+    public static Func<(float Current, float Max)>? LocalEnergyProvider;
+
+    /// <summary>
     /// 未确认 input 环形缓冲（容量 <see cref="PendingAcksCapacity"/>）。
     /// 存储已发送但尚未被服务端确认的 <see cref="InputPacket"/> 副本，用于冗余重传。
     /// </summary>
@@ -244,6 +251,15 @@ public sealed class InputSendSystem : ArchSystemBase
                 PredictedEndZ = pred.Z,
                 MaxSpeed = input.MaxSpeed,
             };
+
+            // 内力随输入上行：这是队友蓝条的唯一数据源（服务端没有内力池，只做镜像转发）。
+            var energyProvider = LocalEnergyProvider;
+            if (energyProvider != null)
+            {
+                var energy = energyProvider();
+                packet.CurrentEnergy = energy.Current;
+                packet.MaxEnergy = energy.Max;
+            }
 
             InputSendQueue.Instance.Enqueue(packet);
             diagGeneratedPackets++;

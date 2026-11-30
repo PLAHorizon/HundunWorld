@@ -135,6 +135,21 @@ public enum DsUplinkMessageKind : byte
     /// 旧 DS 遇到未知 kind 直接跳过（前向兼容）。</para>
     /// </summary>
     PlayerProgress = 15,
+
+    /// <summary>
+    /// **网关 → DS**：玩家所在队伍的名册变更（kind=16）。
+    /// <para>
+    /// <b>为什么必须有它</b>：组队的权威在 Orleans（<c>TeamGrain</c>/<c>SocialGrain</c>），而
+    /// "击杀经验分给谁、队友的包裹谁能开"这两件事的判据都在 DS。DS 手里没有队伍，
+    /// 于是表现为两条玩家一眼就能看见的错：<b>队友打死怪，我只看到怪倒地却没有经验</b>；
+    /// <b>队友打出的包裹，我点开只会被拒（NotYours）</b>。
+    /// </para>
+    /// <para>
+    /// 握手那一刻名册随 <c>HandshakePacket</c> 原子带入（进世界时已在队里），
+    /// 之后每一次入队/离队/踢人/解散都发一帧本消息。尾部追加（kind=16），旧 DS 遇到未知 kind 只跳过。
+    /// </para>
+    /// </summary>
+    TeamRoster = 16,
 }
 
 /// <summary>
@@ -160,6 +175,43 @@ public partial class DsPlayerProgressNotice
     /// </para>
     /// </summary>
     public float Luck { get; set; } = -1f;
+}
+
+/// <summary>
+/// 玩家所在队伍的名册（网关 → DS，<see cref="DsUplinkMessageKind.TeamRoster"/>）。
+/// <para>
+/// 每个<b>成员</b>各收一帧："你的 TeamId 是 X，队友是 [...]"。DS 不持有全局队伍表——
+/// 它只需要回答两个本地的判断题（这只怪的击杀经验该分给谁、这个包裹我能不能开），
+/// 而这两问都能用"我的 TeamId 和对方的一致"回答。
+/// </para>
+/// <para>
+/// <b>为什么按人下发而不按队伍下发</b>：一个队的成员可能分布在多台 DS 上（按角色 id 分片），
+/// 按队伍下发就得让每台 DS 各挑自己的人；按人下发时每台 DS 只认自己会话表里那几个角色，
+/// 名册外的成员自动被忽略。
+/// </para>
+/// </summary>
+[MemoryPackable]
+public partial class DsTeamRosterNotice
+{
+    /// <summary>接收者角色 ID（= 会话 ID）。</summary>
+    public long CharacterId { get; set; }
+
+    /// <summary>队伍 ID（0 = 已不在任何队伍）。与 <c>TeamInfo.TeamId</c> 同源，按位解释为 long。</summary>
+    public long TeamId { get; set; }
+
+    /// <summary>
+    /// 全员角色 ID（含自己；<see cref="TeamId"/> 为 0 时为空）。
+    /// <para>本机会话表里没有的成员（别的 DS/已离线）会被忽略，不需要调用方先过滤。</para>
+    /// </summary>
+    public long[] MemberCharacterIds { get; set; } = Array.Empty<long>();
+
+    /// <summary>
+    /// 版本号（网关在同一连接上单调递增）。
+    /// <para>入队/离队可能背靠背发生（"刚进队又被踢"），两次推送走两条独立的异步写；
+    /// 没有版本号时后发的"离队"可能先到，DS 就永远以为这人在队里——
+    /// 症状是"已经被踢了，还能拿前队友的包裹"。</para>
+    /// </summary>
+    public long Version { get; set; }
 }
 
 /// <summary>尸体拾取列表登记（DS → 网关 → 权威侧）。</summary>

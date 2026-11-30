@@ -502,6 +502,15 @@ public sealed class DsUplinkClient : IDsDownlinkSender, IDsGameplayEventSender, 
     /// <summary>累计收到的玩家进度通知数。</summary>
     public long PlayerProgressReceivedCount { get; private set; }
 
+    /// <summary>
+    /// 网关下发的队伍名册变更（入队/离队/踢人/解散）。
+    /// **在读循环线程上触发**——订阅方只入队，由 tick 线程写进世界。
+    /// </summary>
+    public event Action<DsTeamRosterNotice>? TeamRosterReceived;
+
+    /// <summary>累计收到的队伍名册通知数（0 而队友拿不到经验/开不了包裹 = 这条通道没接上）。</summary>
+    public long TeamRosterReceivedCount { get; private set; }
+
     /// <summary>累计收到的尸体拾取请求数。</summary>
     public long CorpseLootRequestReceivedCount { get; private set; }
 
@@ -568,6 +577,17 @@ public sealed class DsUplinkClient : IDsDownlinkSender, IDsGameplayEventSender, 
                 PlayerProgressReceivedCount++;
                 try { PlayerProgressReceived?.Invoke(progress); }
                 catch (Exception ex) { _log?.Invoke($"DsUplinkClient：玩家进度回调异常：{ex.Message}"); }
+            }
+            return;
+        }
+
+        if (kind == DsUplinkMessageKind.TeamRoster)
+        {
+            if (DsUplinkCodec.TryDecode<DsTeamRosterNotice>(payload, out _, out var roster) && roster is not null)
+            {
+                TeamRosterReceivedCount++;
+                try { TeamRosterReceived?.Invoke(roster); }
+                catch (Exception ex) { _log?.Invoke($"DsUplinkClient：队伍名册回调异常：{ex.Message}"); }
             }
             return;
         }

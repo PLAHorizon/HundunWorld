@@ -131,7 +131,7 @@ public sealed class ClientPacketPipeline
                 }
 
                 // Stage 4: 鉴权令牌验证
-                if (!await StageAuthValidationAsync(client, messagePacket)) return;
+                if (!await StageAuthValidationAsync(client, connection, messagePacket)) return;
 
                 // Stage 3（后移至鉴权之后）：角色映射注册 + Presence 兜底刷新。
                 // 安全审查 2026-08：原顺序在鉴权前注册映射，未认证连接可凭自报 CharacterId
@@ -145,6 +145,16 @@ public sealed class ClientPacketPipeline
                 if (isSuccess && responseData != null)
                 {
                     StageResponseIntercept(connection, client, responseData);
+                }
+
+                // Stage 7: 通行证级登出联动。
+                // 只处理"客户端主动登出"：先把本连接角色立即下线（修幽灵在线），
+                // 再通知同通行证的其它客户端"该回登录了"——但绝不替它们销毁世界里的角色，
+                // 由那些客户端自己走 Logout 流程下线，避免服务端在别人还在游戏里时把实体抽走
+                // （那会让客户端世界出现无身份/无属性的空壳实体）。
+                if (messagePacket.Header.MessageType == MessageType.Logout)
+                {
+                    await HandleClientLogoutAsync(connection, "通行证已返回登录界面，请重新登录").ConfigureAwait(false);
                 }
             }
             catch (ArgumentException argEx)
@@ -207,6 +217,13 @@ public sealed class ClientPacketPipeline
 
     private async Task StageCharacterMappingAndPresenceCoreAsync(IGameConnection connection, HorizonMessagePacket messagePacket)
     {
+        // 已登出的连接不再绑定角色/刷新 presence：登出瞬间可能还有在途输入包，
+        // 若照常注册映射 + 续 presence，会让刚下线的角色重新变成"在线"（队伍/好友幽灵在线的另一半根因）。
+        if (connection.GetProperty(PassportLogoutHandledKey) is true)
+        {
+            return;
+        }
+
         // 后备角色映射注册：从请求体中提取 CharacterId 并注册映射。
         // SyncPacket 消息的 Header.CharacterId 通常为 0（CharacterId 在 InputPacket 载荷中），
         // 因此需要解码 SyncFrameMessage 来提取。这是 Despawn 能反查出 characterId 的前提。
@@ -361,7 +378,7 @@ public sealed class ClientPacketPipeline
     /// <summary>
     /// Stage 4: 鉴权令牌验证。返回 true 表示通过，false 表示拒绝（已发送错误响应）。
     /// </summary>
-    private async Task<bool> StageAuthValidationAsync(ITcpSessionClient client, HorizonMessagePacket messagePacket)
+    private async Task<bool> StageAuthValidationAsync(ITcpSessionClient client, IGameConnection connection, HorizonMessagePacket messagePacket)
     {
         // 验证消息头的必需字段
         if (!messagePacket.Header.IsResponse)
@@ -399,7 +416,17 @@ public sealed class ClientPacketPipeline
                 _logger.LogWarning("鉴权令牌验证失败，拒绝服务. Client: {Id}, Reason: {Reason}, MessageType: {MessageType}",
                     client.Id, validationResult.ErrorMessage, messagePacket.Header.MessageType);
                 await SendAuthErrorAsync(client, messagePacket, "鉴权失败，请重新登录");
+
+                // 令牌失效 = 通行证会话结束：同通行证下的所有角色会话一起请回登录界面并下线，
+                // 避免客户端对着一个已经作废的令牌无限重试（最后在重连/切场景链路上原生崩溃）。
+                await NotifyPassportSessionInvalidatedAsync(connection, "登录会话已失效，请重新登录").ConfigureAwait(false);
                 return false;
+            }
+
+            // 记录通行证身份：令牌里的 PassportId 是通行证级会话联动的唯一依据。
+            if (!string.IsNullOrWhiteSpace(validationResult.TokenData?.PassportId))
+            {
+                connection.PassportId = validationResult.TokenData!.PassportId;
             }
         }
 
@@ -424,6 +451,19 @@ public sealed class ClientPacketPipeline
             connection.AuthToken = tokenLoginResp.AuthToken;
             _logger.LogDebug("已更新连接 {Id} 的鉴权令牌（Token登录）", client.Id);
         }
+
+        // 新一轮登录：记录通行证身份，并清掉"本连接已经登出过"的标记，
+        // 否则同一个连接重新登录时会被 Stage 7 的幂等标记挡住，无法再触发联动。
+        if (responseData is LoginResponse loginOk && loginOk.IsSuccess)
+        {
+            if (!string.IsNullOrWhiteSpace(loginOk.PassportId)) connection.PassportId = loginOk.PassportId;
+            connection.RemoveProperty(PassportLogoutHandledKey);
+        }
+        else if (responseData is TokenLoginResponse tokenOk && tokenOk.IsSuccess)
+        {
+            if (!string.IsNullOrWhiteSpace(tokenOk.PassportId)) connection.PassportId = tokenOk.PassportId;
+            connection.RemoveProperty(PassportLogoutHandledKey);
+        }
         else if (responseData is EnterGameResponse enterResp)
         {
             // 更新鉴权令牌（可能为空，例如 _authTokenProvider 未配置或失败时）
@@ -446,6 +486,8 @@ public sealed class ClientPacketPipeline
                     _connectionManager.RegisterCharacter(characterId, connection);
                     // 取消任何挂起的延迟 Despawn（断线重连场景：避免角色被误注销）
                     _despawnScheduler.CancelDespawn(characterId);
+                    // 新角色进场：清掉登出标记，保证这一轮会话还能再触发通行证级联动。
+                    connection.RemoveProperty(PassportLogoutHandledKey);
                     _logger.LogInformation(
                         "EnterGame响应注册角色映射: CharacterId={CharacterId}, ConnectionId={ConnectionId}",
                         characterId, connection.ConnectionId);
@@ -479,6 +521,7 @@ public sealed class ClientPacketPipeline
                         _connectionManager.RegisterCharacter(characterId, connection);
                         // 取消任何挂起的延迟 Despawn（断线重连场景：避免角色被误注销）
                         _despawnScheduler.CancelDespawn(characterId);
+                        connection.RemoveProperty(PassportLogoutHandledKey);
                         _logger.LogInformation(
                             "Sync握手响应已注册角色映射: CharacterId={CharacterId}, ConnectionId={ConnectionId}",
                             characterId, connection.ConnectionId);
@@ -606,6 +649,81 @@ public sealed class ClientPacketPipeline
         catch (Exception ex)
         {
             _logger.LogError(ex, "发送鉴权错误消息失败: {Id}", client.Id);
+        }
+    }
+
+    // ───────────────────────── 通行证级会话联动 ─────────────────────────
+
+    /// <summary>连接属性键：该连接所属通行证已经执行过"登出联动"（幂等标记）。</summary>
+    private const string PassportLogoutHandledKey = "PassportLogoutHandled";
+
+    /// <summary>
+    /// 令牌失效只做"本连接"的清理：把本连接角色下线并请客户端回登录。
+    /// <para>
+    /// <b>不再按通行证级联下线其它连接</b>：令牌抖动/机器指纹校验失败时，
+    /// 级联会在玩家还在游戏里时把别人的角色抽走，客户端世界出现无身份/无属性空壳实体，
+    /// 这正是"核心功能被改坏"的来源。通行证级联动只由<b>显式登出</b>触发。
+    /// </para>
+    /// </summary>
+    private async Task NotifyPassportSessionInvalidatedAsync(IGameConnection connection, string reason)
+    {
+        if (connection.GetProperty(PassportLogoutHandledKey) is true) return;
+        connection.SetProperty(PassportLogoutHandledKey, true);
+        await DespawnConnectionCharactersAsync(connection, "令牌失效").ConfigureAwait(false);
+
+        try
+        {
+            var body = new LoginResponse
+            {
+                IsSuccess = false,
+                Code = LoginResponse.SessionInvalidatedCode,
+                Message = reason,
+            };
+            await connection.SendAsync(_adapter.PackMessage(body, MessageType.LoginResponse)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "推送会话失效失败。ConnectionId={ConnectionId}", connection.ConnectionId);
+        }
+    }
+
+    /// <summary>
+    /// 客户端显式登出：只下线<b>本连接</b>绑定的角色（Despawn + GoOffline + 清 presence/fingerprint），
+    /// 这样队伍/好友/同游的在线状态立刻变离线，不再等 presence TTL。
+    /// <para>
+    /// <b>不做跨连接级联</b>：同一通行证可能同时多开多个角色，替别的连接销毁角色会让那些客户端
+    /// 在世界里留下无身份/无属性的空壳实体（本次事故根因）。通行证级联动需要灰度开关，
+    /// 默认关闭；客户端侧的"安全回登录"入口仍然保留（本地主动登出/令牌失效时使用）。
+    /// </para>
+    /// </summary>
+    private async Task HandleClientLogoutAsync(IGameConnection initiator, string reason)
+    {
+        await DespawnConnectionCharactersAsync(initiator, "客户端登出").ConfigureAwait(false);
+
+        if (initiator.GetProperty(PassportLogoutHandledKey) is true) return;
+        initiator.SetProperty(PassportLogoutHandledKey, true);
+        _logger.LogInformation(
+            "[Passport] 客户端登出完成：已下线本连接角色。Passport={PassportId}, ConnectionId={ConnectionId}",
+            initiator.PassportId, initiator.ConnectionId);
+    }
+
+    /// <summary>立即下线某连接绑定的全部角色（不触碰其它连接）。</summary>
+    private async Task DespawnConnectionCharactersAsync(IGameConnection connection, string reason)
+    {
+        var characterIds = _connectionManager.GetCharacterIdsByConnection(connection.ConnectionId);
+        for (var i = 0; i < characterIds.Count; i++)
+        {
+            var characterId = characterIds[i];
+            try
+            {
+                // DespawnImmediately：广播 Despawn + GoOffline + SetOffline(presence) + 清 fingerprint + 注销映射。
+                await _despawnScheduler.DespawnImmediatelyAsync(characterId).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "登出下线角色失败（{Reason}）。CharacterId={CharacterId}", reason, characterId);
+            }
         }
     }
 }

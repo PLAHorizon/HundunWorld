@@ -992,6 +992,14 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(19)]
         [Id(19)]
         public int BookItemId { get; set; }
+
+        /// <summary>
+        /// 世代轴（0肉身/1内力/2宗师/3仙侠/4修仙）。客户端按它把技能分进四页签并算武学槽上限；
+        /// 旧服务端不填时为 0，客户端按"未标注"降级，不会把已有技能丢掉。
+        /// </summary>
+        [MemoryPackOrder(20)]
+        [Id(20)]
+        public int SkillEra { get; set; }
     }
 
     /// <summary>

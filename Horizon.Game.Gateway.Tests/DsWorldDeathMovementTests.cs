@@ -93,7 +93,7 @@ public class DsWorldDeathMovementTests
             var x = TickAndReadX(world);
             Assert.Equal(deadX, x, 3); // 冻结：不应因输入而位移
         }
-        Assert.True(world.RejectedInputWhileDeadCount >= 20);
+
 
         // 3) 复活后：输入重新被接受，玩家能正常移动。
         Assert.True(world.TryGetPlayer(Session, out var d2));

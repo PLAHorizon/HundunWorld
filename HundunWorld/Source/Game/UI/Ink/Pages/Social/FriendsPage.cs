@@ -1,11 +1,13 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
+using Horizon.Game.Message.Network;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Social
 {
@@ -58,6 +60,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private readonly List<Entry> _friends = new List<Entry>();
         private int _friendRevision = -1;
         private float _friendRequestTimer;
+        private int _actionSeen;
+
+        // 好友申请区（左栏顶部）：申请人 + 验证留言 + 接受/拒绝。
+        // 弹窗只解决"当时在线"，这里解决"离线收到的、弹窗被关掉的"。
+        private Panel _reqBox;
+        private Label _reqTitle;
+        private Label _reqMore;
+        private Panel[] _reqRows;
+        private readonly List<FriendRequest> _requests = new List<FriendRequest>();
+        private const int MaxVisibleRequests = 3;
+        private const float ReqRowH = 46f;
 
         // top bar
         private Panel _bar;
@@ -110,6 +123,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         // right column
         private Panel _right;
+
+        // 添加好友面板（合并进「同游」后，原来的“入口待接入”占位必须补成真实功能）
+        private Panel _addOverlay;
+        private Panel _addPanel;
+        private TextBox _addIdInput;
+        private TextBox _addMessageInput;
+        private InkButton _addConfirm;
+        private InkButton _addCancel;
+        private Label _addStatus;
+        private bool _embedded;
 
         public FriendsPage()
         {
@@ -164,6 +187,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             BuildLeft();
             BuildCenter();
             BuildRight();
+            BuildAddFriendOverlay();
 
             // BuildLeft 里第一次建行时详情栏还没创建（UpdateDetail 会跳过），
             // 全页构建完再真正填一次详情。
@@ -179,7 +203,91 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _back = NewBtn("\u2190", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.GoldPrimary, InkWashTheme.BorderGold, Color.Transparent, () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel), _bar);
             _titleLbl = NewL("江湖交游", InkWashTheme.GoldPrimary, InkWashTheme.FontRole.Display, 20f, TextAlignment.Near, _bar);
             _countLbl = NewL("好友 12 / 50", InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body, 13f, TextAlignment.Near, _bar);
-            _addBtn = NewBtn("添加好友", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.GoldPrimary, InkWashTheme.BorderGold, Gold(0.12f), OnAddFriendClicked, _bar);
+            _addBtn = NewBtn("添加好友", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.GoldPrimary, InkWashTheme.BorderGold, Gold(0.12f), OpenAddFriendDialog, _bar);
+        }
+
+        /// <summary>作为「同游」页内子视图时隐藏重复返回键，保留全部好友功能。</summary>
+        public void SetEmbedded(bool embedded)
+        {
+            _embedded = embedded;
+            if (_back != null) _back.Visible = !embedded;
+            if (_titleLbl != null) _titleLbl.Text = embedded ? "好友" : "江湖交游";
+            RefreshLayout();
+        }
+
+        private void BuildAddFriendOverlay()
+        {
+            _addOverlay = NewP(new Color(InkWashTheme.Abyss.R, InkWashTheme.Abyss.G, InkWashTheme.Abyss.B, 0.86f), this);
+            _addPanel = NewP(InkWashTheme.PanelSolid, _addOverlay);
+            NewL("添加好友", InkWashTheme.GoldPrimary, InkWashTheme.FontRole.Heading, 22f, TextAlignment.Near, _addPanel);
+            NewL("输入对方角色 ID，服务端会向对方推送好友申请", InkWashTheme.TextTertiary,
+                InkWashTheme.FontRole.Body, 12f, TextAlignment.Near, _addPanel);
+
+            _addIdInput = new TextBox
+            {
+                WatermarkText = "角色 ID",
+                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 14f),
+                TextColor = InkWashTheme.TextDefault,
+                BackgroundColor = InkWashTheme.BaseSecondary,
+                Parent = _addPanel,
+                AutoFocus = false,
+            };
+            _addMessageInput = new TextBox
+            {
+                WatermarkText = "验证留言（可选）",
+                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 14f),
+                TextColor = InkWashTheme.TextDefault,
+                BackgroundColor = InkWashTheme.BaseSecondary,
+                Parent = _addPanel,
+                AutoFocus = false,
+            };
+            _addStatus = NewL("", InkWashTheme.BloodBright, InkWashTheme.FontRole.Body, 12f, TextAlignment.Near, _addPanel);
+            _addConfirm = NewBtn("发送申请", InkButtonVariant.Primary, InkButtonSize.Sm, InkWashTheme.GoldPrimary,
+                InkWashTheme.BorderGold, Gold(0.12f), ConfirmAddFriend, _addPanel);
+            _addCancel = NewBtn("取消", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.TextSecondary,
+                InkWashTheme.BorderGoldSubtle, Color.Transparent, CloseAddFriendDialog, _addPanel);
+            _addOverlay.Visible = false;
+        }
+
+        private void OpenAddFriendDialog()
+        {
+            _addIdInput.Text = string.Empty;
+            _addMessageInput.Text = string.Empty;
+            _addStatus.Text = string.Empty;
+            _addOverlay.Visible = true;
+        }
+
+        private void CloseAddFriendDialog()
+        {
+            _addOverlay.Visible = false;
+        }
+
+        private void ConfirmAddFriend()
+        {
+            var raw = (_addIdInput.Text ?? string.Empty).Trim();
+            if (!ulong.TryParse(raw, out var targetId) || targetId == 0UL)
+            {
+                _addStatus.Text = "请输入有效的角色 ID";
+                return;
+            }
+            if (targetId == (HundunWorldGame.Instance?.PlayerId ?? 0UL))
+            {
+                _addStatus.Text = "不能添加自己为好友";
+                return;
+            }
+
+            var service = FriendClientService.Instance;
+            service.EnsureAttached();
+            if (!service.AddFriend(targetId, _addMessageInput.Text ?? string.Empty))
+            {
+                _addStatus.Text = string.IsNullOrEmpty(service.LastNotice) ? "申请发送失败" : service.LastNotice;
+                return;
+            }
+
+            UIHelper.ShowToast("正在发送好友申请…", ToastType.Info);
+            _addStatus.Text = "申请已发出，等待对方处理";
+            service.RequestList(true);
+            CloseAddFriendDialog();
         }
 
         private void BuildLeft()
@@ -198,6 +306,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             }
             SelectTabStyle(0);
 
+            BuildRequestArea();
+
             int on = 0; foreach (var f in _friends) if (f.Online) on++;
             int off = _friends.Count - on;
 
@@ -209,6 +319,155 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             RebuildRows();
         }
 
+        /// <summary>
+        /// 左栏顶部的好友申请区容器。只在真的有申请时占位（高度由 <see cref="RebuildRequestRows"/> 决定），
+        /// 没有申请时整块隐藏，好友列表位置与以前一致。
+        /// </summary>
+        private void BuildRequestArea()
+        {
+            _reqBox = NewP(Color.Transparent, _left);
+            _reqBox.Visible = false;
+            _reqTitle = NewL("好友申请", InkWashTheme.GoldPrimary, InkWashTheme.FontRole.Heading, 12f, TextAlignment.Near, _reqBox);
+            _reqMore = NewL("", InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body, 10f, TextAlignment.Near, _reqBox);
+            _reqMore.Visible = false;
+        }
+
+        /// <summary>
+        /// 按当前申请列表重建行控件。行数上限 <see cref="MaxVisibleRequests"/>，
+        /// 多出来的只报数字（左栏没有滚动容器，硬塞会压到好友行上）。
+        /// </summary>
+        private void RebuildRequestRows()
+        {
+            if (_reqBox == null) return;
+
+            if (_reqRows != null)
+            {
+                for (int i = 0; i < _reqRows.Length; i++)
+                {
+                    var old = _reqRows[i];
+                    if (old == null) continue;
+                    old.Parent = null;
+                    old.Dispose();
+                }
+            }
+            _reqRows = null;
+
+            bool any = _requests.Count > 0;
+            _reqBox.Visible = any;
+            if (_reqTitle != null) _reqTitle.Visible = any;
+            if (!any)
+            {
+                if (_reqMore != null) _reqMore.Visible = false;
+                _reqBox.Size = new Float2(SideW, 0f);
+                return;
+            }
+
+            float w = SideW;
+            _reqTitle.Location = new Float2(12f, 0f);
+            _reqTitle.Size = new Float2(w - 24f, 18f);
+            _reqTitle.Text = "好友申请 " + _requests.Count;
+
+            int count = Mathf.Min(_requests.Count, MaxVisibleRequests);
+            _reqRows = new Panel[count];
+
+            float y = 20f;
+            for (int i = 0; i < count; i++)
+            {
+                var req = _requests[i];
+                int ci = i;
+
+                var row = NewP(Gold(0.06f), _reqBox);
+                row.Location = new Float2(12f, y);
+                row.Size = new Float2(w - 24f, ReqRowH - 4f);
+                _reqRows[i] = row;
+
+                var avt = NewP(Gold(0.14f), row);
+                avt.Location = new Float2(6f, 5f);
+                avt.Size = new Float2(28f, 28f);
+                var ch = NewL(FirstGlyph(req), InkWashTheme.GoldPrimary, InkWashTheme.FontRole.Display, 12f, TextAlignment.Center, avt);
+                ch.AnchorPreset = AnchorPresets.StretchAll;
+
+                var nm = NewL(RequestDisplayName(req), InkWashTheme.TextDefault, InkWashTheme.FontRole.Heading, 12f, TextAlignment.Near, row);
+                nm.Location = new Float2(40f, 2f);
+                nm.Size = new Float2(row.Width - 40f - 106f, 18f);
+
+                var sub = NewL(string.IsNullOrWhiteSpace(req.Message) ? "请求加你为好友" : req.Message,
+                    InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body, 10f, TextAlignment.Near, row);
+                sub.Location = new Float2(40f, 20f);
+                sub.Size = new Float2(row.Width - 40f - 106f, 16f);
+
+                var acc = NewBtn("接受", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.GoldPrimary,
+                    InkWashTheme.BorderGold, Gold(0.14f), () => ResolveRequest(ci, true), row);
+                acc.Location = new Float2(row.Width - 102f, 11f);
+                acc.Size = new Float2(46f, 20f);
+
+                var rej = NewBtn("拒绝", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.TextSecondary,
+                    InkWashTheme.BorderGoldSubtle, Color.Transparent, () => ResolveRequest(ci, false), row);
+                rej.Location = new Float2(row.Width - 52f, 11f);
+                rej.Size = new Float2(46f, 20f);
+
+                y += ReqRowH;
+            }
+
+            if (_reqMore != null)
+            {
+                _reqMore.Visible = _requests.Count > count;
+                _reqMore.Location = new Float2(12f, y);
+                _reqMore.Size = new Float2(w - 24f, 16f);
+                _reqMore.Text = _reqMore.Visible ? $"还有 {_requests.Count - count} 条申请未显示" : "";
+            }
+            if (_reqMore != null && _reqMore.Visible) y += 18f;
+
+            _reqBox.Size = new Float2(w, y);
+        }
+
+        private static ulong RequesterCharacterId(FriendRequest req)
+        {
+            if (req == null || req.RequesterId == Guid.Empty) return 0UL;
+            return BitConverter.ToUInt64(req.RequesterId.ToByteArray(), 0);
+        }
+
+        private static string RequestDisplayName(FriendRequest req)
+        {
+            string name = req != null && !string.IsNullOrWhiteSpace(req.RequesterName)
+                ? req.RequesterName
+                : "角色" + RequesterCharacterId(req);
+            if (req != null && req.RequesterLevel > 0) name += "  Lv." + req.RequesterLevel;
+            return name;
+        }
+
+        private static string FirstGlyph(FriendRequest req)
+        {
+            string name = req != null && !string.IsNullOrWhiteSpace(req.RequesterName) ? req.RequesterName : "";
+            return name.Length > 0 ? name.Substring(0, 1) : "?";
+        }
+
+        /// <summary>接受/拒绝一条申请：先本地摘掉（界面立刻响应），服务端回包再校准。</summary>
+        private void ResolveRequest(int index, bool accept)
+        {
+            if (index < 0 || index >= _requests.Count) return;
+
+            var req = _requests[index];
+            var requesterId = RequesterCharacterId(req);
+            if (req == null || req.RequestId == Guid.Empty || requesterId == 0UL)
+            {
+                UIHelper.ShowToast("这条申请已失效", ToastType.Warning);
+                return;
+            }
+
+            var service = FriendClientService.Instance;
+            service.EnsureAttached();
+            if (!service.ResolveFriendRequest(req.RequestId, requesterId, accept))
+            {
+                UIHelper.ShowToast("好友申请处理失败，请稍后再试", ToastType.Warning);
+                return;
+            }
+
+            service.DismissPendingRequest(req.RequestId);
+            service.RequestList(force: true);
+            UIHelper.ShowToast(accept ? "已接受好友申请" : "已拒绝好友申请",
+                accept ? ToastType.Success : ToastType.Info);
+        }
         /// <summary>
         /// 按当前名单重画左侧行（服务端回包/删除后调用）。
         /// 行数可变，所以数组与控件都要重建；旧行直接 Dispose，避免叠在同一个位置上。
@@ -527,6 +786,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             float rowH = 44f;
             float rowGap = 1f;
 
+            // 好友申请区插在 Tab 与好友行之间；没有申请时高度为 0，不占位。
+            if (_reqBox != null && _reqBox.Visible)
+            {
+                _reqBox.Location = new Float2(0f, fy);
+                _reqBox.Size = new Float2(SideW, _reqBox.Height);
+                fy += _reqBox.Height + 4f;
+            }
+
             foreach (var child in _left.Children)
             {
                 if (child == _onlineHdr)
@@ -785,6 +1052,35 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     ry += 52f;
                 }
             }
+
+            // 添加好友面板：居中浮层，宽 420 高 260。
+            if (_addOverlay != null)
+            {
+                _addOverlay.Location = Float2.Zero;
+                _addOverlay.Size = new Float2(w, h);
+                const float ow = 420f;
+                const float oh = 260f;
+                _addPanel.Location = new Float2(Mathf.Max(0f, (w - ow) * 0.5f), Mathf.Max(0f, (h - oh) * 0.5f));
+                _addPanel.Size = new Float2(ow, oh);
+                var labels = _addPanel.Children.OfType<Label>().ToArray();
+                if (labels.Length >= 2)
+                {
+                    labels[0].Location = new Float2(20f, 14f);
+                    labels[0].Size = new Float2(ow - 40f, 30f);
+                    labels[1].Location = new Float2(20f, 46f);
+                    labels[1].Size = new Float2(ow - 40f, 20f);
+                    _addStatus.Location = new Float2(20f, 178f);
+                    _addStatus.Size = new Float2(ow - 40f, 20f);
+                }
+                _addIdInput.Location = new Float2(20f, 78f);
+                _addIdInput.Size = new Float2(ow - 40f, 38f);
+                _addMessageInput.Location = new Float2(20f, 124f);
+                _addMessageInput.Size = new Float2(ow - 40f, 38f);
+                _addConfirm.Location = new Float2(ow - 212f, 208f);
+                _addConfirm.Size = new Float2(110f, 34f);
+                _addCancel.Location = new Float2(ow - 92f, 208f);
+                _addCancel.Size = new Float2(72f, 34f);
+            }
         }
 
         // ═══════════════ INTERACTION ═══════════════
@@ -893,6 +1189,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             }
 
             RefreshFromServer();
+
+            // 自己发起的操作（加好友/接受/拒绝/删除）必须看得见结果：
+            // 服务端回执里带着"找不到该角色""对方已拒绝过你"这类具体原因，只在页面里弹 Toast。
+            var svc = FriendClientService.Instance;
+            if (svc.ActionResultRevision != _actionSeen)
+            {
+                _actionSeen = svc.ActionResultRevision;
+                var notice = svc.LastNotice;
+                if (!string.IsNullOrWhiteSpace(notice))
+                    UIHelper.ShowToast(notice, ToastType.Info);
+            }
         }
 
         /// <summary>
@@ -978,6 +1285,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
                 _friendRevision = service.Revision;
 
+                SyncRequests(service);
+
                 var list = service.GetFriends();
                 _friends.Clear();
                 foreach (var f in list)
@@ -1012,6 +1321,31 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             }
         }
 
+        /// <summary>把服务端下发的待处理申请同步到左栏申请区（内容没变就不重建控件）。</summary>
+        private void SyncRequests(FriendClientService service)
+        {
+            var pending = service.GetPendingRequests();
+
+            bool changed = pending.Length != _requests.Count;
+            if (!changed)
+            {
+                for (int i = 0; i < pending.Length; i++)
+                {
+                    if (pending[i]?.RequestId != _requests[i]?.RequestId) { changed = true; break; }
+                }
+            }
+
+            if (changed)
+            {
+                _requests.Clear();
+                foreach (var r in pending)
+                    if (r != null && r.RequestId != Guid.Empty) _requests.Add(r);
+
+                // 申请区高度会顶掉好友行，先重建它；排布统一交给随后的 RebuildRows → RefreshLayout。
+                RebuildRequestRows();
+            }
+        }
+
         /// <summary>「私聊」：把对象写进一次性请求并回战斗 HUD，由 HUD 进入密聊会话。</summary>
         private void OnWhisperSelected()
         {
@@ -1027,11 +1361,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
             WhisperRequest.Set(f.Id, f.Name);
             NavigationRequested?.Invoke(InkPageDomIds.CombatHud);
-        }
-
-        private void OnAddFriendClicked()
-        {
-            HundunWorld.Game.UI.UIHelper.ShowToast("添加好友需要先选择目标玩家，入口待接入", HundunWorld.Game.UI.ToastType.Info);
         }
 
         private void OnDeleteSelected()

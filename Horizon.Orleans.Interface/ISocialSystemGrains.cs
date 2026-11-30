@@ -311,6 +311,12 @@ namespace Horizon.Orleans.Interface
         Task<TeamInviteMessage> CreateInviteAsync(Guid inviterId, Guid inviteeId);
 
         Task<TeamInviteMessage> ConsumeInviteAsync(Guid inviteId, Guid actorId, bool accept);
+
+        /// <summary>玩家向队长申请入队（申请者=applicantId，队长=leaderId）。</summary>
+        Task<TeamInviteMessage> CreateApplyAsync(Guid applicantId, Guid leaderId, string reason);
+
+        /// <summary>队长审批入队申请（actorId 必须是队长）。</summary>
+        Task<TeamInviteMessage> ConsumeApplyAsync(Guid applyId, Guid actorId, bool approve);
     }
 
 

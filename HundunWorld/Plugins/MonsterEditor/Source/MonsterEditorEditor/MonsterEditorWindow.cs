@@ -420,10 +420,10 @@ namespace MonsterEditor
 
             new Label(2f, y, 260f, 20f) { Text = "属性公式（Hp = 截距 + 每级 × 等级 × 档位倍率）", Parent = _formBase };
             y += 22f;
-            _hpBaseBox = Number(_formBase, ref y, "生命截距", "100");
-            _hpPerBox = Number(_formBase, ref y, "生命每级", "0");
-            _atkBaseBox = Number(_formBase, ref y, "攻击截距", "10");
-            _atkPerBox = Number(_formBase, ref y, "攻击每级", "0");
+            _hpBaseBox = Number(_formBase, ref y, "生命截距", "20");
+            _hpPerBox = Number(_formBase, ref y, "生命每级", "6");
+            _atkBaseBox = Number(_formBase, ref y, "攻击截距", "2");
+            _atkPerBox = Number(_formBase, ref y, "攻击每级", "1");
             _defBaseBox = Number(_formBase, ref y, "防御截距", "0");
             _defPerBox = Number(_formBase, ref y, "防御每级", "0");
             _hpOvrBox = Number(_formBase, ref y, "生命覆盖bp", "0=不覆盖");

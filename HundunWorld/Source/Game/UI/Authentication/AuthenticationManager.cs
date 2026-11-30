@@ -44,6 +44,7 @@ namespace HundunWorld.Game.UI.Authentication
                 _instance._loginTcs?.TrySetCanceled();
                 _instance._loginTcs = null;
                 _instance._isAuthenticating = false;
+                _instance._autoLoginAttempted = false;
                 _instance._authToken = "";
             }
             _instance = null;
@@ -82,6 +83,11 @@ namespace HundunWorld.Game.UI.Authentication
 
         // 认证状态
         private bool _isAuthenticating = false;
+
+        /// <summary>
+        /// 自动登录单飞标志：进程生命周期内最多真正触发一次自动登录，避免登录页与控制器重复调用。
+        /// </summary>
+        private bool _autoLoginAttempted = false;
 
         /// <summary>
         /// 登录后续流程（FinalizeLoginAsync）最近一次开始执行的时间。
@@ -132,7 +138,7 @@ namespace HundunWorld.Game.UI.Authentication
             _eventBus.Subscribe<NetworkStateChangedEvent>(OnNetworkStateChanged, subscriberName: "AuthenticationManager");
         }
 
-        public async Task<AuthenticationResult> LoginAsync(string username, string password, bool rememberPassword = false)
+        public async Task<AuthenticationResult> LoginAsync(string username, string password, bool rememberPassword = false, bool autoLogin = false)
         {
             if (_isAuthenticating) 
                 return new AuthenticationResult { IsSuccess = false, ErrorMessage = "正在进行认证操作" };
@@ -142,7 +148,7 @@ namespace HundunWorld.Game.UI.Authentication
 
             _isAuthenticating = true;
             _currentUsername = username;
-            _rememberPassword = rememberPassword;
+            _rememberPassword = rememberPassword || autoLogin;
             
             try
             {
@@ -173,15 +179,28 @@ namespace HundunWorld.Game.UI.Authentication
                 Passport = new LiteDataContext.PassportInfo
                 {
                     PassportId = username,
+                    Password = password,
                     UserId = loginResult.UserId,
                     IsCurrentPassport = true,
                     Token = loginResult.ImAuthToken ?? string.Empty,
-                    RememberPassword = rememberPassword
+                    RememberPassword = rememberPassword || autoLogin,
+                    AutoLogin = autoLogin
                 };
+
+                // 无条件记录「最后一次登录」：SetPassport 只在落盘副本上加密，不改写 Passport 的明文密码。
+                // 持久化失败只记日志，不阻断登录主流程。
+                try
+                {
+                    await DatabaseManager.SetPassport(Passport);
+                }
+                catch (Exception persistEx)
+                {
+                    Debug.LogError($"[AuthenticationManager] 保存登录通行证失败: {persistEx.Message}");
+                }
 
                 await FinalizeLoginAsync(loginResponse);
 
-                if (rememberPassword)
+                if (rememberPassword || autoLogin)
                     SaveLoginInfo(username, password);
 
                 return new AuthenticationResult { IsSuccess = true };
@@ -197,6 +216,54 @@ namespace HundunWorld.Game.UI.Authentication
                 _isAuthenticating = false;
                 await ClearLoadingStateAsync();
             }
+        }
+
+        /// <summary>
+        /// 自动登录单飞入口：进程内首次调用且存在待自动登录的通行证时，才真正提交一次登录。
+        /// <para>失败时清除本地自动登录标记，避免下次启动再用同一份失效凭据重试。</para>
+        /// </summary>
+        public async Task<AuthenticationResult> StartAutoLoginIfPendingAsync()
+        {
+            if (_autoLoginAttempted)
+                return new AuthenticationResult { IsSuccess = false, ErrorMessage = "无自动登录任务" };
+
+            var pending = Passport;
+            if (pending == null
+                || !pending.AutoLogin
+                || string.IsNullOrEmpty(pending.PassportId)
+                || string.IsNullOrEmpty(pending.Password))
+                return new AuthenticationResult { IsSuccess = false, ErrorMessage = "无自动登录任务" };
+
+            _autoLoginAttempted = true;
+
+            var result = await LoginAsync(
+                pending.PassportId,
+                pending.Password,
+                rememberPassword: true,
+                autoLogin: true);
+
+            if (!result.IsSuccess)
+            {
+                try
+                {
+                    await DatabaseManager.SetPassport(new LiteDataContext.PassportInfo
+                    {
+                        PassportId = pending.PassportId,
+                        Password = pending.Password,
+                        UserId = pending.UserId,
+                        IsCurrentPassport = true,
+                        Token = pending.Token,
+                        RememberPassword = true,
+                        AutoLogin = false
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogError($"[AuthenticationManager] 自动登录失败后清除自动登录标记出错: {ex.Message}");
+                }
+            }
+
+            return result;
         }
 
         /// <summary>

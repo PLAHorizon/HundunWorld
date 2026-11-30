@@ -147,6 +147,11 @@ namespace HundunWorld.Game.Planet
         private int _bandFailures;
         private bool _paletteWarned;
 
+        // ---- 兜底装配（T8）：World.scene 的脚本节点不保证被运行时加载，这里自己兜住 ----
+        private Sky _sky;
+        private bool _skySearched;
+        private bool _skyFollowLogged;
+
         public override void OnStart()
         {
             _markerPath = MarkerPath();
@@ -158,6 +163,7 @@ namespace HundunWorld.Game.Planet
                 _terrainAt = Actor.Position + OwnTerrainAt;
                 UseRealDem = !string.IsNullOrEmpty(DemDir) && Directory.Exists(DemDir);
             }
+            EnsureAtmosphere();
             try
             {
                 if (!_worldMode) ParseMarker(_markerPath);
@@ -174,6 +180,7 @@ namespace HundunWorld.Game.Planet
 
         public override void OnUpdate()
         {
+            FollowSky();                    // 与雾脚本并发写同一个值，幂等
             if (!_started || _finished || _tornDown) return;
             var sw = Stopwatch.StartNew();
             try
@@ -212,6 +219,77 @@ namespace HundunWorld.Game.Planet
         }
 
         // ==================== 装配 ====================
+
+        /// <summary>
+        /// 兜底装配大气高度雾：场景里已有 <see cref="PlanetAtmosphereDriver"/> 就沿用，
+        /// 没有就挂到本脚本的 Actor 下。失败只记日志，不阻断近景流送。
+        /// </summary>
+        private void EnsureAtmosphere()
+        {
+            PlanetAtmosphereDriver existing = null;
+            try
+            {
+                var scripts = Level.GetScripts<PlanetAtmosphereDriver>();
+                if (scripts != null && scripts.Length > 0) existing = scripts[0];
+            }
+            catch (Exception)
+            {
+                existing = null;
+            }
+
+            if (existing != null)
+            {
+                Say("planet_atmosphere ensure=existing");
+                return;
+            }
+
+            try
+            {
+                var made = PlanetAtmosphereDriver.Ensure(Actor);
+                Say(made != null ? "planet_atmosphere ensure=created" : "planet_atmosphere ensure=failed");
+            }
+            catch (Exception e)
+            {
+                Say("planet_atmosphere ensure=failed error=" + e.GetType().Name);
+            }
+        }
+
+        /// <summary>
+        /// 天空盒跟随相机：固定半径天空盒在相机远离原点后会把背面剔除成纯黑，所以每帧把
+        /// <see cref="Sky"/> 放到相机位置。只写 Position，不动 Sun/Stars/材质；与雾脚本并发写同一值，幂等。
+        /// </summary>
+        private void FollowSky()
+        {
+            try
+            {
+                if (!_skySearched)
+                {
+                    _skySearched = true;
+                    var skies = Level.GetActors<Sky>();
+                    if (skies != null && skies.Length > 0) _sky = skies[0];
+                    if (_sky == null)
+                    {
+                        Say("planet_sky found=0");
+                        return;
+                    }
+                }
+                if (_sky == null) return;
+
+                var camera = FlaxEngine.Camera.MainCamera;
+                if (camera == null) return;
+                _sky.Position = camera.Position;
+
+                if (!_skyFollowLogged)
+                {
+                    _skyFollowLogged = true;
+                    Say("planet_sky follow=1 by=nearfield");
+                }
+            }
+            catch (Exception e)
+            {
+                Say("planet_sky follow=0 error=" + e.GetType().Name);
+            }
+        }
 
         private void Start()
         {

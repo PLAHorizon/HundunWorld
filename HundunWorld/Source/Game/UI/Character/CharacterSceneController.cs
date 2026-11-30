@@ -320,7 +320,15 @@ namespace HundunWorld.Game.UI.Character
         private void OnBackBtnClicked()
         {
             Debug.Log("[CharacterSceneController] 点击: 返回登录");
-            // 与水墨选角页同口径：返回登录要清掉会话与角色列表，否则缓存跨登录存活。
+            // 走统一入口：告知网关（服务端据此下线角色并联动同通行证其它角色一起回登录），
+            // 同时清会话与角色列表，避免缓存跨登录存活。
+            var game = HundunWorld.Game.HundunWorldGame.Instance;
+            if (game != null)
+            {
+                game.ReturnToLoginScreen("返回登录", notifyServer: true);
+                return;
+            }
+
             UIStateManager.Instance?.ClearUserSession();
             var sceneManager = GameSceneManager.Instance;
             sceneManager?.TransitionTo(SceneType.Login);

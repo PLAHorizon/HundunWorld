@@ -167,6 +167,28 @@ public interface IPlayerProgressNotifier
 }
 
 /// <summary>
+/// 队伍名册下发端（队伍变更后，把"谁和谁一队"送进 DS）。
+/// <para>
+/// 不接它：DS 里所有玩家的 TeamId 恒为 0，击杀经验只发给"摸过怪的人"（队友白打），
+/// 队友打出的地面包裹谁点都是 <c>NotYours</c>。两条都是玩家一眼能看见的错，
+/// 而服务端日志一片安静——所以这条通道的"是否接上"必须能单独观测。
+/// </para>
+/// </summary>
+public interface ITeamRosterNotifier
+{
+    /// <summary>
+    /// 队伍变更后把新名册推给每个成员所在的 DS。
+    /// </summary>
+    /// <param name="teamId">队伍 ID（队伍 GUID 的低 64 位，与 <c>TeamInfo.TeamId</c> 同源）。</param>
+    /// <param name="memberCharacterIds">当前全员（含队长）；空 = 该队已解散。</param>
+    /// <remarks>
+    /// 进世界时"已经在队里"的那一份不走这里，而是随 <c>HandshakePacket.TeamId/TeamMembers</c>
+    /// 原子带入（与昵称/等级/幸运同一条通道）——那条路不会出现"名册先到、会话还没建"的竞态。
+    /// </remarks>
+    void Notify(long teamId, IReadOnlyList<ulong> memberCharacterIds);
+}
+
+/// <summary>
 /// 金币入账写入端（<see cref="DsGameplayEventKind.KillMoney"/> 的消费方）。
 /// <para>与 <see cref="IExperienceWriter"/> 同一条理由做成接口：事件泵的单测要在不起集群的情况下
 /// 断言"掷出的金额真的被记到了拿钱那个人头上、且只记一次"，而直接依赖 Grain 会把这条断言

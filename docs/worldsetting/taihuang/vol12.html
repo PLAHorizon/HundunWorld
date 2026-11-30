@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>第十二分册 · 混沌世界·太荒</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<div id="progress"><i id="bar"></i></div>
+<div id="layout">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-title">混沌世界<span class="dot">·</span>太荒</div>
+      <div class="brand-sub">TAIHUANG CODEX · DOCS</div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" placeholder="搜索章节（按 / 聚焦）…" autocomplete="off" />
+      <div id="search-results"></div>
+    </div>
+    <nav id="nav">
+<div class="nav-group-label">导读</div>
+<a class="side-link" href="index.html"><span class="idx">序</span><span class="nm">总导读与全册目录</span></a>
+<div class="nav-group-label">分册 · 24</div>
+<a class="side-link" href="vol01.html"><span class="idx">01</span><span class="nm">四纪元完整年表</span><span class="wc">13,874</span></a>
+<a class="side-link" href="vol02.html"><span class="idx">02</span><span class="nm">技能 / 敌人 / 道纹全表</span><span class="wc">9,958</span></a>
+<a class="side-link" href="vol03.html"><span class="idx">03</span><span class="nm">叙事全表</span><span class="wc">17,598</span></a>
+<a class="side-link" href="vol04.html"><span class="idx">04</span><span class="nm">经济 / 装备全表</span><span class="wc">5,519</span></a>
+<a class="side-link" href="vol05.html"><span class="idx">05</span><span class="nm">技术架构</span><span class="wc">10,757</span></a>
+<a class="side-link" href="vol06.html"><span class="idx">06</span><span class="nm">美术</span><span class="wc">28,224</span></a>
+<a class="side-link" href="vol07.html"><span class="idx">07</span><span class="nm">叙事深化</span><span class="wc">28,852</span></a>
+<a class="side-link" href="vol08.html"><span class="idx">08</span><span class="nm">技能与战斗系统全表</span><span class="wc">22,503</span></a>
+<a class="side-link" href="vol09.html"><span class="idx">09</span><span class="nm">世界地理志</span><span class="wc">128,113</span></a>
+<a class="side-link" href="vol10.html"><span class="idx">10</span><span class="nm">主线与支线任务全书</span><span class="wc">77,434</span></a>
+<a class="side-link" href="vol11.html"><span class="idx">11</span><span class="nm">NPC 档案全书</span><span class="wc">105,644</span></a>
+<a class="side-link active" href="vol12.html"><span class="idx">12</span><span class="nm">副本与 BOSS 深度战斗脚本</span><span class="wc">32,119</span></a>
+<a class="side-link" href="vol13.html"><span class="idx">13</span><span class="nm">世界精细年表与门派志</span><span class="wc">38,418</span></a>
+<a class="side-link" href="vol14.html"><span class="idx">14</span><span class="nm">生活技能</span><span class="wc">30,884</span></a>
+<a class="side-link" href="vol15.html"><span class="idx">15</span><span class="nm">运营</span><span class="wc">31,166</span></a>
+<a class="side-link" href="vol16.html"><span class="idx">16</span><span class="nm">开发管理</span><span class="wc">15,769</span></a>
+<a class="side-link" href="vol17.html"><span class="idx">17</span><span class="nm">附录</span><span class="wc">12,881</span></a>
+<a class="side-link" href="vol18.html"><span class="idx">18</span><span class="nm">文本与台词库</span><span class="wc">60,156</span></a>
+<a class="side-link" href="vol19.html"><span class="idx">19</span><span class="nm">随机世界事件</span><span class="wc">61,717</span></a>
+<a class="side-link" href="vol20.html"><span class="idx">20</span><span class="nm">图鉴百科旁白</span><span class="wc">69,666</span></a>
+<a class="side-link" href="vol21.html"><span class="idx">21</span><span class="nm">最终扩展</span><span class="wc">41,440</span></a>
+<a class="side-link" href="vol22.html"><span class="idx">22</span><span class="nm">构筑流派详解与怪物生态志</span><span class="wc">80,467</span></a>
+<a class="side-link" href="vol23.html"><span class="idx">23</span><span class="nm">秘境奇遇全书与民间传说</span><span class="wc">29,620</span></a>
+<a class="side-link" href="vol24.html"><span class="idx">24</span><span class="nm">江湖奇遇与轶闻续篇</span><span class="wc">55,727</span></a>
+    </nav>
+<div class="outline"><div class="outline-title">本册大纲</div><a href="#sec-1">副本与 BOSS 深度战斗脚本</a><a href="#sec-2">12.1 副本体系总览</a><a href="#sec-3">12.2 副本深度设计（80 个）</a><a href="#sec-84">12.3 BOSS 深度战斗脚本（80 个）</a><a href="#sec-165">12.4 天劫副本专项</a><a href="#sec-166">12.5 团队副本专项（10 个）</a><a href="#sec-177">12.6 本分册新增内容清单</a><a href="#sec-178">12.7 后续分册预告</a></div>
+    <div class="side-foot">24 分册 · 约 101.0 万字 · 静态文档库</div>
+  </aside>
+  <main id="main">
+    <header id="topbar">
+      <div class="crumb">
+        <a class="c-home" href="index.html">总目录</a>
+        <span class="c-sep">/</span>
+        <span class="c-cur">第十二分册 · 副本与 BOSS 深度战斗脚本</span>
+        <span class="c-meta">32,119 字</span>
+      </div>
+      <div class="actions">
+<a class="btn" href="vol11.html">← 第第十一分册</a>
+<a class="btn primary" href="vol13.html">第十三分册 →</a>
+      </div>
+    </header>
+    <div id="content">
+      <article class="doc">
+<h2 id="sec-1">副本与 BOSS 深度战斗脚本</h2>
+<blockquote><p><strong>分册说明</strong>：本分册面向关卡、战斗与叙事组，交付 80 个副本的深度设计（剧情/机制/首通/掉落）与 80 个 BOSS 的完整战斗脚本（阶段/机制/打法/台词），并提供天劫副本与团队副本专项。所有机制强调「可读、可躲、可破」，血量与伤害以等级公式为准。</p></blockquote>
+<h2 id="sec-2">12.1 副本体系总览</h2>
+<div class="tablewrap"><table><thead><tr><th>类型</th><th>人数</th><th>时长</th><th>重置</th><th>定位</th></tr></thead><tbody><tr><td>挑战</td><td>1-3</td><td>8-15分钟</td><td>每日</td><td>日常产出与操作练习</td></tr><tr><td>剧情</td><td>1</td><td>10-20分钟</td><td>一次性</td><td>叙事推进与世界观展现</td></tr><tr><td>天劫</td><td>1</td><td>5-15分钟</td><td>按境界</td><td>突破必经，高风险高回报</td></tr><tr><td>团队</td><td>5-10</td><td>20-40分钟</td><td>每周</td><td>高难挑战与顶级掉落</td></tr></tbody></table></div>
+<h2 id="sec-3">12.2 副本深度设计（80 个）</h2>
+<p>每个副本给出类型、等级、人数、时长、剧情背景、核心机制、首通攻略与掉落解析，可直接进入关卡编辑器落地。</p>
+<h3 id="sec-4">12.2.1 昆仑秘境（剧情·13级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>13</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>8分钟</td></tr><tr><td>推荐战力</td><td>1690</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：昆仑秘境的地底压着一次失控的献祭的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，重复挑战收益递减。</p>
+<h3 id="sec-5">12.2.2 万仙洞窟（天劫·16级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>16</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>25分钟</td></tr><tr><td>推荐战力</td><td>2080</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：万仙洞窟的地底压着某位大能的陨落的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，可消耗门票提升掉落品质。</p>
+<h3 id="sec-6">12.2.3 九曲古战场（团队·19级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>19</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>38分钟</td></tr><tr><td>推荐战力</td><td>2470</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：九曲古战场的地底压着天柱倾折的余波的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，通关评价影响额外奖励。</p>
+<h3 id="sec-7">12.2.4 血河幻境（挑战·22级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>22</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>17分钟</td></tr><tr><td>推荐战力</td><td>2860</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于血河幻境，幽冥历代口耳相传着一句话：某位大能的陨落之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，有概率触发稀有精英。</p>
+<h3 id="sec-8">12.2.5 北冥地宫（剧情·25级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>25</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>16分钟</td></tr><tr><td>推荐战力</td><td>3250</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于北冥地宫，人教历代口耳相传着一句话：一次失控的献祭之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，通关评价影响额外奖励。</p>
+<h3 id="sec-9">12.2.6 焚天深渊（天劫·28级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>28</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>36分钟</td></tr><tr><td>推荐战力</td><td>3640</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：焚天深渊的名字只在上古洪荒的古籍里出现过寥寥数笔，一桩被掩盖的灭门旧案的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，有概率触发稀有精英。</p>
+<h3 id="sec-10">12.2.7 青丘灵境（团队·31级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>31</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>38分钟</td></tr><tr><td>推荐战力</td><td>4030</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：青丘灵境曾是混沌末法年间的一处要地，古神遗蜕的渗染之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，通关评价影响额外奖励。</p>
+<h3 id="sec-11">12.2.8 寒山禁地（挑战·34级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>34</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>14分钟</td></tr><tr><td>推荐战力</td><td>4420</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：寒山禁地的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，通关评价影响额外奖励。</p>
+<h3 id="sec-12">12.2.9 幽冥残宫（剧情·37级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>37</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>27分钟</td></tr><tr><td>推荐战力</td><td>4810</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：幽冥残宫的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，重复挑战收益递减。</p>
+<h3 id="sec-13">12.2.10 紫霄遗址（天劫·40级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>40</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>25分钟</td></tr><tr><td>推荐战力</td><td>5200</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：紫霄遗址的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，重复挑战收益递减。</p>
+<h3 id="sec-14">12.2.11 不周秘境（团队·43级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>43</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>16分钟</td></tr><tr><td>推荐战力</td><td>5590</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：不周秘境曾是上古洪荒年间的一处要地，古神遗蜕的渗染之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，可消耗门票提升掉落品质。</p>
+<h3 id="sec-15">12.2.12 金乌洞窟（挑战·46级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>46</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>39分钟</td></tr><tr><td>推荐战力</td><td>5980</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于金乌洞窟，佛门历代口耳相传着一句话：一桩被掩盖的灭门旧案之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，可消耗门票提升掉落品质。</p>
+<h3 id="sec-16">12.2.13 玄霜古战场（剧情·49级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>49</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>29分钟</td></tr><tr><td>推荐战力</td><td>6370</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：玄霜古战场的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，重复挑战收益递减。</p>
+<h3 id="sec-17">12.2.14 赤霄幻境（天劫·52级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>52</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>17分钟</td></tr><tr><td>推荐战力</td><td>6760</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：赤霄幻境曾是西游东渐年间的一处要地，一场惨烈的道统之争之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，通关评价影响额外奖励。</p>
+<h3 id="sec-18">12.2.15 沧澜地宫（团队·55级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>55</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>37分钟</td></tr><tr><td>推荐战力</td><td>7150</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于沧澜地宫，人教历代口耳相传着一句话：一场惨烈的道统之争之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，通关评价影响额外奖励。</p>
+<h3 id="sec-19">12.2.16 幽篁深渊（挑战·58级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>58</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>32分钟</td></tr><tr><td>推荐战力</td><td>7540</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于幽篁深渊，佛门历代口耳相传着一句话：天柱倾折的余波之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，通关评价影响额外奖励。</p>
+<h3 id="sec-20">12.2.17 碧落灵境（剧情·61级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>61</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>27分钟</td></tr><tr><td>推荐战力</td><td>7930</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：碧落灵境的名字只在上古洪荒的古籍里出现过寥寥数笔，某位大能的陨落的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，有概率触发稀有精英。</p>
+<h3 id="sec-21">12.2.18 九嶷禁地（天劫·64级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>64</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>20分钟</td></tr><tr><td>推荐战力</td><td>8320</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于九嶷禁地，截教历代口耳相传着一句话：一桩被掩盖的灭门旧案之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，重复挑战收益递减。</p>
+<h3 id="sec-22">12.2.19 弱水残宫（团队·67级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>67</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>31分钟</td></tr><tr><td>推荐战力</td><td>8710</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：弱水残宫曾是混沌末法年间的一处要地，天柱倾折的余波之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，通关评价影响额外奖励。</p>
+<h3 id="sec-23">12.2.20 方丈遗址（挑战·70级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>70</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>19分钟</td></tr><tr><td>推荐战力</td><td>9100</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：方丈遗址的地底压着一场惨烈的道统之争的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，重复挑战收益递减。</p>
+<h3 id="sec-24">12.2.21 昆仑秘境（剧情·73级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>73</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>36分钟</td></tr><tr><td>推荐战力</td><td>9490</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：昆仑秘境的名字只在混沌末法的古籍里出现过寥寥数笔，一场惨烈的道统之争的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，重复挑战收益递减。</p>
+<h3 id="sec-25">12.2.22 万仙洞窟（天劫·76级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>76</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>11分钟</td></tr><tr><td>推荐战力</td><td>9880</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：万仙洞窟曾是西游东渐年间的一处要地，一次失控的献祭之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，有概率触发稀有精英。</p>
+<h3 id="sec-26">12.2.23 九曲古战场（团队·79级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>79</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>15分钟</td></tr><tr><td>推荐战力</td><td>10270</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：九曲古战场的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，重复挑战收益递减。</p>
+<h3 id="sec-27">12.2.24 血河幻境（挑战·82级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>82</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>16分钟</td></tr><tr><td>推荐战力</td><td>10660</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：血河幻境的名字只在西游东渐的古籍里出现过寥寥数笔，天柱倾折的余波的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，通关评价影响额外奖励。</p>
+<h3 id="sec-28">12.2.25 北冥地宫（剧情·85级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>85</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>14分钟</td></tr><tr><td>推荐战力</td><td>11050</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于北冥地宫，截教历代口耳相传着一句话：天柱倾折的余波之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，有概率触发稀有精英。</p>
+<h3 id="sec-29">12.2.26 焚天深渊（天劫·88级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>88</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>31分钟</td></tr><tr><td>推荐战力</td><td>11440</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：焚天深渊的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，有概率触发稀有精英。</p>
+<h3 id="sec-30">12.2.27 青丘灵境（团队·91级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>91</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>38分钟</td></tr><tr><td>推荐战力</td><td>11830</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：青丘灵境曾是西游东渐年间的一处要地，天柱倾折的余波之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，有概率触发稀有精英。</p>
+<h3 id="sec-31">12.2.28 寒山禁地（挑战·94级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>94</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>34分钟</td></tr><tr><td>推荐战力</td><td>12220</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：寒山禁地曾是混沌末法年间的一处要地，古神遗蜕的渗染之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，通关评价影响额外奖励。</p>
+<h3 id="sec-32">12.2.29 幽冥残宫（剧情·97级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>97</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>9分钟</td></tr><tr><td>推荐战力</td><td>12610</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于幽冥残宫，阐教历代口耳相传着一句话：古神遗蜕的渗染之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，可消耗门票提升掉落品质。</p>
+<h3 id="sec-33">12.2.30 紫霄遗址（天劫·100级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>100</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>28分钟</td></tr><tr><td>推荐战力</td><td>13000</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：紫霄遗址的名字只在封神的古籍里出现过寥寥数笔，古神遗蜕的渗染的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，有概率触发稀有精英。</p>
+<h3 id="sec-34">12.2.31 不周秘境（团队·103级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>103</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>30分钟</td></tr><tr><td>推荐战力</td><td>13390</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：不周秘境的名字只在西游东渐的古籍里出现过寥寥数笔，天柱倾折的余波的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，可消耗门票提升掉落品质。</p>
+<h3 id="sec-35">12.2.32 金乌洞窟（挑战·106级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>106</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>14分钟</td></tr><tr><td>推荐战力</td><td>13780</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：金乌洞窟的名字只在上古洪荒的古籍里出现过寥寥数笔，一次失控的献祭的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，通关评价影响额外奖励。</p>
+<h3 id="sec-36">12.2.33 玄霜古战场（剧情·109级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>109</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>25分钟</td></tr><tr><td>推荐战力</td><td>14170</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于玄霜古战场，散修历代口耳相传着一句话：一场惨烈的道统之争之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，通关评价影响额外奖励。</p>
+<h3 id="sec-37">12.2.34 赤霄幻境（天劫·112级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>112</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>37分钟</td></tr><tr><td>推荐战力</td><td>14560</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：赤霄幻境的地底压着一场惨烈的道统之争的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，可消耗门票提升掉落品质。</p>
+<h3 id="sec-38">12.2.35 沧澜地宫（团队·115级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>115</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>8分钟</td></tr><tr><td>推荐战力</td><td>14950</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：沧澜地宫的地底压着天柱倾折的余波的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，重复挑战收益递减。</p>
+<h3 id="sec-39">12.2.36 幽篁深渊（挑战·118级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>118</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>33分钟</td></tr><tr><td>推荐战力</td><td>15340</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于幽篁深渊，佛门历代口耳相传着一句话：一场惨烈的道统之争之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，可消耗门票提升掉落品质。</p>
+<h3 id="sec-40">12.2.37 碧落灵境（剧情·121级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>121</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>32分钟</td></tr><tr><td>推荐战力</td><td>15730</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：碧落灵境曾是封神年间的一处要地，某位大能的陨落之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，有概率触发稀有精英。</p>
+<h3 id="sec-41">12.2.38 九嶷禁地（天劫·124级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>124</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>24分钟</td></tr><tr><td>推荐战力</td><td>16120</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于九嶷禁地，天庭历代口耳相传着一句话：天柱倾折的余波之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，通关评价影响额外奖励。</p>
+<h3 id="sec-42">12.2.39 弱水残宫（团队·127级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>127</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>33分钟</td></tr><tr><td>推荐战力</td><td>16510</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：弱水残宫的地底压着古神遗蜕的渗染的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，有概率触发稀有精英。</p>
+<h3 id="sec-43">12.2.40 方丈遗址（挑战·130级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>130</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>12分钟</td></tr><tr><td>推荐战力</td><td>16900</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于方丈遗址，散修历代口耳相传着一句话：某位大能的陨落之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，有概率触发稀有精英。</p>
+<h3 id="sec-44">12.2.41 昆仑秘境（剧情·133级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>133</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>20分钟</td></tr><tr><td>推荐战力</td><td>17290</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：昆仑秘境的名字只在封神的古籍里出现过寥寥数笔，一场惨烈的道统之争的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，重复挑战收益递减。</p>
+<h3 id="sec-45">12.2.42 万仙洞窟（天劫·136级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>136</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>38分钟</td></tr><tr><td>推荐战力</td><td>17680</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：万仙洞窟的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，通关评价影响额外奖励。</p>
+<h3 id="sec-46">12.2.43 九曲古战场（团队·139级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>139</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>29分钟</td></tr><tr><td>推荐战力</td><td>18070</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：九曲古战场的地底压着一场惨烈的道统之争的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，重复挑战收益递减。</p>
+<h3 id="sec-47">12.2.44 血河幻境（挑战·142级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>142</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>12分钟</td></tr><tr><td>推荐战力</td><td>18460</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于血河幻境，截教历代口耳相传着一句话：一场惨烈的道统之争之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，有概率触发稀有精英。</p>
+<h3 id="sec-48">12.2.45 北冥地宫（剧情·145级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>145</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>36分钟</td></tr><tr><td>推荐战力</td><td>18850</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：北冥地宫的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，重复挑战收益递减。</p>
+<h3 id="sec-49">12.2.46 焚天深渊（天劫·148级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>148</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>39分钟</td></tr><tr><td>推荐战力</td><td>19240</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于焚天深渊，幽冥历代口耳相传着一句话：某位大能的陨落之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，有概率触发稀有精英。</p>
+<h3 id="sec-50">12.2.47 青丘灵境（团队·151级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>151</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>18分钟</td></tr><tr><td>推荐战力</td><td>19630</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于青丘灵境，天庭历代口耳相传着一句话：天柱倾折的余波之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，有概率触发稀有精英。</p>
+<h3 id="sec-51">12.2.48 寒山禁地（挑战·154级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>154</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>14分钟</td></tr><tr><td>推荐战力</td><td>20020</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：寒山禁地的名字只在封神的古籍里出现过寥寥数笔，某位大能的陨落的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，通关评价影响额外奖励。</p>
+<h3 id="sec-52">12.2.49 幽冥残宫（剧情·157级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>157</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>31分钟</td></tr><tr><td>推荐战力</td><td>20410</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：幽冥残宫的名字只在封神的古籍里出现过寥寥数笔，天柱倾折的余波的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，重复挑战收益递减。</p>
+<h3 id="sec-53">12.2.50 紫霄遗址（天劫·160级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>160</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>13分钟</td></tr><tr><td>推荐战力</td><td>20800</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：紫霄遗址的地底压着一场惨烈的道统之争的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，通关评价影响额外奖励。</p>
+<h3 id="sec-54">12.2.51 不周秘境（团队·163级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>163</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>32分钟</td></tr><tr><td>推荐战力</td><td>21190</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：不周秘境曾是混沌末法年间的一处要地，一桩被掩盖的灭门旧案之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，可消耗门票提升掉落品质。</p>
+<h3 id="sec-55">12.2.52 金乌洞窟（挑战·166级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>166</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>38分钟</td></tr><tr><td>推荐战力</td><td>21580</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于金乌洞窟，幽冥历代口耳相传着一句话：一次失控的献祭之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，通关评价影响额外奖励。</p>
+<h3 id="sec-56">12.2.53 玄霜古战场（剧情·169级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>169</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>23分钟</td></tr><tr><td>推荐战力</td><td>21970</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：玄霜古战场的地底压着一次失控的献祭的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，可消耗门票提升掉落品质。</p>
+<h3 id="sec-57">12.2.54 赤霄幻境（天劫·172级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>172</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>40分钟</td></tr><tr><td>推荐战力</td><td>22360</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：赤霄幻境的地底压着一次失控的献祭的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，通关评价影响额外奖励。</p>
+<h3 id="sec-58">12.2.55 沧澜地宫（团队·175级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>175</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>22分钟</td></tr><tr><td>推荐战力</td><td>22750</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：沧澜地宫的名字只在西游东渐的古籍里出现过寥寥数笔，一场惨烈的道统之争的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，重复挑战收益递减。</p>
+<h3 id="sec-59">12.2.56 幽篁深渊（挑战·178级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>178</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>23分钟</td></tr><tr><td>推荐战力</td><td>23140</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于幽篁深渊，龙族历代口耳相传着一句话：古神遗蜕的渗染之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，通关评价影响额外奖励。</p>
+<h3 id="sec-60">12.2.57 碧落灵境（剧情·181级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>181</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>9分钟</td></tr><tr><td>推荐战力</td><td>23530</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：碧落灵境的地底压着天柱倾折的余波的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，重复挑战收益递减。</p>
+<h3 id="sec-61">12.2.58 九嶷禁地（天劫·184级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>184</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>36分钟</td></tr><tr><td>推荐战力</td><td>23920</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：九嶷禁地的名字只在上古洪荒的古籍里出现过寥寥数笔，一桩被掩盖的灭门旧案的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，有概率触发稀有精英。</p>
+<h3 id="sec-62">12.2.59 弱水残宫（团队·187级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>187</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>31分钟</td></tr><tr><td>推荐战力</td><td>24310</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：弱水残宫曾是封神年间的一处要地，某位大能的陨落之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，通关评价影响额外奖励。</p>
+<h3 id="sec-63">12.2.60 方丈遗址（挑战·190级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>190</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>35分钟</td></tr><tr><td>推荐战力</td><td>24700</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：方丈遗址的名字只在封神的古籍里出现过寥寥数笔，一桩被掩盖的灭门旧案的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，可消耗门票提升掉落品质。</p>
+<h3 id="sec-64">12.2.61 昆仑秘境（剧情·193级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>193</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>21分钟</td></tr><tr><td>推荐战力</td><td>25090</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：昆仑秘境曾是上古洪荒年间的一处要地，天柱倾折的余波之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，可消耗门票提升掉落品质。</p>
+<h3 id="sec-65">12.2.62 万仙洞窟（天劫·196级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>196</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>32分钟</td></tr><tr><td>推荐战力</td><td>25480</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：万仙洞窟的地底压着一场惨烈的道统之争的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，有概率触发稀有精英。</p>
+<h3 id="sec-66">12.2.63 九曲古战场（团队·199级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>199</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>11分钟</td></tr><tr><td>推荐战力</td><td>25870</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：九曲古战场的名字只在上古洪荒的古籍里出现过寥寥数笔，古神遗蜕的渗染的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，可消耗门票提升掉落品质。</p>
+<h3 id="sec-67">12.2.64 血河幻境（挑战·202级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>202</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>18分钟</td></tr><tr><td>推荐战力</td><td>26260</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：血河幻境的名字只在上古洪荒的古籍里出现过寥寥数笔，一桩被掩盖的灭门旧案的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，通关评价影响额外奖励。</p>
+<h3 id="sec-68">12.2.65 北冥地宫（剧情·205级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>205</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>40分钟</td></tr><tr><td>推荐战力</td><td>26650</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：北冥地宫曾是混沌末法年间的一处要地，一桩被掩盖的灭门旧案之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，重复挑战收益递减。</p>
+<h3 id="sec-69">12.2.66 焚天深渊（天劫·208级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>208</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>29分钟</td></tr><tr><td>推荐战力</td><td>27040</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于焚天深渊，佛门历代口耳相传着一句话：古神遗蜕的渗染之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，可消耗门票提升掉落品质。</p>
+<h3 id="sec-70">12.2.67 青丘灵境（团队·211级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>211</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>32分钟</td></tr><tr><td>推荐战力</td><td>27430</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：青丘灵境的地底压着一桩被掩盖的灭门旧案的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：保底掉落道纹碎片，通关评价影响额外奖励。</p>
+<h3 id="sec-71">12.2.68 寒山禁地（挑战·214级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>214</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>29分钟</td></tr><tr><td>推荐战力</td><td>27820</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：寒山禁地曾是上古洪荒年间的一处要地，古神遗蜕的渗染之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，通关评价影响额外奖励。</p>
+<h3 id="sec-72">12.2.69 幽冥残宫（剧情·217级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>217</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>37分钟</td></tr><tr><td>推荐战力</td><td>28210</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：幽冥残宫曾是混沌末法年间的一处要地，一桩被掩盖的灭门旧案之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，可消耗门票提升掉落品质。</p>
+<h3 id="sec-73">12.2.70 紫霄遗址（天劫·220级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>220</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>21分钟</td></tr><tr><td>推荐战力</td><td>28600</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：紫霄遗址的地底压着某位大能的陨落的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本内分布四座古碑，解读碑文可削弱首领，但解读需要消耗队伍成员的修为。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，通关评价影响额外奖励。</p>
+<h3 id="sec-74">12.2.71 不周秘境（团队·223级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>223</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>27分钟</td></tr><tr><td>推荐战力</td><td>28990</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：不周秘境的名字只在封神的古籍里出现过寥寥数笔，一次失控的献祭的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：首通必掉一件套装部件，有概率触发稀有精英。</p>
+<h3 id="sec-75">12.2.72 金乌洞窟（挑战·226级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>226</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>36分钟</td></tr><tr><td>推荐战力</td><td>29380</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：金乌洞窟的名字只在西游东渐的古籍里出现过寥寥数笔，一桩被掩盖的灭门旧案的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：副本中存在「煞气」环境机制，长时间停留会持续掉血，需踩在净化法阵上驱散。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，通关评价影响额外奖励。</p>
+<h3 id="sec-76">12.2.73 玄霜古战场（剧情·229级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>229</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>17分钟</td></tr><tr><td>推荐战力</td><td>29770</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：玄霜古战场的名字只在封神的古籍里出现过寥寥数笔，一场惨烈的道统之争的传闻让无数修士铤而走险。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，提前分散站位躲避点名是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，有概率触发稀有精英。</p>
+<h3 id="sec-77">12.2.74 赤霄幻境（天劫·232级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>232</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>23分钟</td></tr><tr><td>推荐战力</td><td>30160</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：赤霄幻境曾是混沌末法年间的一处要地，一桩被掩盖的灭门旧案之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，可消耗门票提升掉落品质。</p>
+<h3 id="sec-78">12.2.75 沧澜地宫（团队·235级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>235</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>12分钟</td></tr><tr><td>推荐战力</td><td>30550</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：沧澜地宫曾是混沌末法年间的一处要地，一次失控的献祭之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，通关评价影响额外奖励。</p>
+<h3 id="sec-79">12.2.76 幽篁深渊（挑战·238级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>238</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>35分钟</td></tr><tr><td>推荐战力</td><td>30940</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：幽篁深渊的地底压着一次失控的献祭的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：副本分三房推进，每房清怪后开启下一房；最终房触发首领，首领血量 50% 时召唤两只精英。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，打断其读条大招是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，有概率触发稀有精英。</p>
+<h3 id="sec-80">12.2.77 碧落灵境（剧情·241级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>剧情</td></tr><tr><td>等级</td><td>241</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>29分钟</td></tr><tr><td>推荐战力</td><td>31330</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于碧落灵境，散修历代口耳相传着一句话：一次失控的献祭之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，通关评价影响额外奖励。</p>
+<h3 id="sec-81">12.2.78 九嶷禁地（天劫·244级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>天劫</td></tr><tr><td>等级</td><td>244</td></tr><tr><td>人数</td><td>1</td></tr><tr><td>时长</td><td>21分钟</td></tr><tr><td>推荐战力</td><td>31720</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：九嶷禁地曾是混沌末法年间的一处要地，天柱倾折的余波之后便被封存，直到近封印松动，其中的旧物才重见天日。</p>
+<p><strong>核心机制</strong>：全程限时 12 分钟，超过则封印重闭；沿途设有回复圣坛，但每次只可补给一次。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：隐藏房间额外掉落绝版称谓，可消耗门票提升掉落品质。</p>
+<h3 id="sec-82">12.2.79 弱水残宫（团队·247级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>团队</td></tr><tr><td>等级</td><td>247</td></tr><tr><td>人数</td><td>5-10</td></tr><tr><td>时长</td><td>34分钟</td></tr><tr><td>推荐战力</td><td>32110</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：弱水残宫的地底压着天柱倾折的余波的余烬，每隔一段时日便会有煞气溢出，成了天劫与妖乱的源头。</p>
+<p><strong>核心机制</strong>：首领战为核心，分三阶段，每阶段切换一种五行属性，须相应调整输出与减伤策略。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，利用地形规避全屏AOE是通关关键。</p>
+<p><strong>掉落解析</strong>：稀有材料按周限次掉落，可消耗门票提升掉落品质。</p>
+<h3 id="sec-83">12.2.80 方丈遗址（挑战·250级）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>类型</td><td>挑战</td></tr><tr><td>等级</td><td>250</td></tr><tr><td>人数</td><td>1-3</td></tr><tr><td>时长</td><td>15分钟</td></tr><tr><td>推荐战力</td><td>32500</td></tr></tbody></table></div>
+<p><strong>剧情背景</strong>：关于方丈遗址，幽冥历代口耳相传着一句话：古神遗蜕的渗染之前，切勿踏入。</p>
+<p><strong>核心机制</strong>：副本内设有五行阵眼，需按相生顺序激活方可破开屏障，激活错误会引来额外煞气怪。</p>
+<p><strong>首通攻略</strong>：建议队伍配置为「一坦一奶两输出」，进本后先清两侧巡逻，再集火破阵眼；首领狂暴前务必留一手控制与爆发，在弱点阶段集中输出是通关关键。</p>
+<p><strong>掉落解析</strong>：首领概率掉落专属坐骑/时装，通关评价影响额外奖励。</p>
+<h2 id="sec-84">12.3 BOSS 深度战斗脚本（80 个）</h2>
+<p>每个 BOSS 给出背景、三阶段机制、核心打法与四段台词，形成可直接编排的演出脚本。</p>
+<h3 id="sec-85">12.3.1 赤炎古神遗蜕（14级·万仙深处·赤炎古神遗蜕）</h3>
+<p><strong>背景</strong>：它曾是混沌末法年间名震一方的大能，古神遗蜕的渗染之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-86">12.3.2 玄冰魔君（18级·九曲深处·玄冰魔君）</h3>
+<p><strong>背景</strong>：它曾是混沌末法年间名震一方的大能，天柱倾折的余波之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-87">12.3.3 青木阵灵（22级·血河深处·青木阵灵）</h3>
+<p><strong>背景</strong>：它本是幽冥供奉的守护者，久居血河深处·青木阵灵，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-88">12.3.4 厚土狱主（26级·北冥深处·厚土狱主）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道北冥深处·厚土狱主深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-89">12.3.5 锐金龙君（30级·焚天深处·锐金龙君）</h3>
+<p><strong>背景</strong>：它本是散修供奉的守护者，久居焚天深处·锐金龙君，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-90">12.3.6 血煞剑冢之主（34级·青丘深处·血煞剑冢之主）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道青丘深处·血煞剑冢之主深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-91">12.3.7 幽篁煞神（38级·寒山深处·幽篁煞神）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道寒山深处·幽篁煞神深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-92">12.3.8 雷殛域外天魔（42级·幽冥深处·雷殛域外天魔）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道幽冥深处·雷殛域外天魔深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-93">12.3.9 蚀骨旧日英魂（46级·紫霄深处·蚀骨旧日英魂）</h3>
+<p><strong>背景</strong>：它本是阐教供奉的守护者，久居紫霄深处·蚀骨旧日英魂，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-94">12.3.10 万相妖王（50级·不周深处·万相妖王）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道不周深处·万相妖王深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-95">12.3.11 赤炎古神遗蜕（54级·金乌深处·赤炎古神遗蜕）</h3>
+<p><strong>背景</strong>：它是天柱倾折的余波留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-96">12.3.12 玄冰魔君（58级·玄霜深处·玄冰魔君）</h3>
+<p><strong>背景</strong>：它是古神遗蜕的渗染留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-97">12.3.13 青木阵灵（62级·赤霄深处·青木阵灵）</h3>
+<p><strong>背景</strong>：它本是幽冥供奉的守护者，久居赤霄深处·青木阵灵，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-98">12.3.14 厚土狱主（66级·沧澜深处·厚土狱主）</h3>
+<p><strong>背景</strong>：它是一次失控的献祭留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-99">12.3.15 锐金龙君（70级·幽篁深处·锐金龙君）</h3>
+<p><strong>背景</strong>：它是一桩被掩盖的灭门旧案留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-100">12.3.16 血煞剑冢之主（74级·碧落深处·血煞剑冢之主）</h3>
+<p><strong>背景</strong>：它是天柱倾折的余波留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-101">12.3.17 幽篁煞神（78级·九嶷深处·幽篁煞神）</h3>
+<p><strong>背景</strong>：它是古神遗蜕的渗染留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-102">12.3.18 雷殛域外天魔（82级·弱水深处·雷殛域外天魔）</h3>
+<p><strong>背景</strong>：它本是散修供奉的守护者，久居弱水深处·雷殛域外天魔，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-103">12.3.19 蚀骨旧日英魂（86级·方丈深处·蚀骨旧日英魂）</h3>
+<p><strong>背景</strong>：它曾是上古洪荒年间名震一方的大能，一桩被掩盖的灭门旧案之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-104">12.3.20 万相妖王（90级·昆仑深处·万相妖王）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道昆仑深处·万相妖王深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-105">12.3.21 赤炎古神遗蜕（94级·万仙深处·赤炎古神遗蜕）</h3>
+<p><strong>背景</strong>：它是古神遗蜕的渗染留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-106">12.3.22 玄冰魔君（98级·九曲深处·玄冰魔君）</h3>
+<p><strong>背景</strong>：它是一桩被掩盖的灭门旧案留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-107">12.3.23 青木阵灵（102级·血河深处·青木阵灵）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道血河深处·青木阵灵深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-108">12.3.24 厚土狱主（106级·北冥深处·厚土狱主）</h3>
+<p><strong>背景</strong>：它是某位大能的陨落留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-109">12.3.25 锐金龙君（110级·焚天深处·锐金龙君）</h3>
+<p><strong>背景</strong>：它本是天庭供奉的守护者，久居焚天深处·锐金龙君，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-110">12.3.26 血煞剑冢之主（114级·青丘深处·血煞剑冢之主）</h3>
+<p><strong>背景</strong>：它曾是西游东渐年间名震一方的大能，一场惨烈的道统之争之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-111">12.3.27 幽篁煞神（118级·寒山深处·幽篁煞神）</h3>
+<p><strong>背景</strong>：它本是佛门供奉的守护者，久居寒山深处·幽篁煞神，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-112">12.3.28 雷殛域外天魔（122级·幽冥深处·雷殛域外天魔）</h3>
+<p><strong>背景</strong>：它是某位大能的陨落留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-113">12.3.29 蚀骨旧日英魂（126级·紫霄深处·蚀骨旧日英魂）</h3>
+<p><strong>背景</strong>：它本是幽冥供奉的守护者，久居紫霄深处·蚀骨旧日英魂，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-114">12.3.30 万相妖王（130级·不周深处·万相妖王）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道不周深处·万相妖王深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-115">12.3.31 赤炎古神遗蜕（134级·金乌深处·赤炎古神遗蜕）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道金乌深处·赤炎古神遗蜕深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-116">12.3.32 玄冰魔君（138级·玄霜深处·玄冰魔君）</h3>
+<p><strong>背景</strong>：它是一场惨烈的道统之争留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-117">12.3.33 青木阵灵（142级·赤霄深处·青木阵灵）</h3>
+<p><strong>背景</strong>：它是一次失控的献祭留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-118">12.3.34 厚土狱主（146级·沧澜深处·厚土狱主）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道沧澜深处·厚土狱主深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-119">12.3.35 锐金龙君（150级·幽篁深处·锐金龙君）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道幽篁深处·锐金龙君深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-120">12.3.36 血煞剑冢之主（154级·碧落深处·血煞剑冢之主）</h3>
+<p><strong>背景</strong>：它是一场惨烈的道统之争留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-121">12.3.37 幽篁煞神（158级·九嶷深处·幽篁煞神）</h3>
+<p><strong>背景</strong>：它曾是混沌末法年间名震一方的大能，一次失控的献祭之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-122">12.3.38 雷殛域外天魔（162级·弱水深处·雷殛域外天魔）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道弱水深处·雷殛域外天魔深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-123">12.3.39 蚀骨旧日英魂（166级·方丈深处·蚀骨旧日英魂）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道方丈深处·蚀骨旧日英魂深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-124">12.3.40 万相妖王（170级·昆仑深处·万相妖王）</h3>
+<p><strong>背景</strong>：它本是幽冥供奉的守护者，久居昆仑深处·万相妖王，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-125">12.3.41 赤炎古神遗蜕（174级·万仙深处·赤炎古神遗蜕）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道万仙深处·赤炎古神遗蜕深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-126">12.3.42 玄冰魔君（178级·九曲深处·玄冰魔君）</h3>
+<p><strong>背景</strong>：它本是天庭供奉的守护者，久居九曲深处·玄冰魔君，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-127">12.3.43 青木阵灵（182级·血河深处·青木阵灵）</h3>
+<p><strong>背景</strong>：它本是幽冥供奉的守护者，久居血河深处·青木阵灵，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-128">12.3.44 厚土狱主（186级·北冥深处·厚土狱主）</h3>
+<p><strong>背景</strong>：它曾是混沌末法年间名震一方的大能，一场惨烈的道统之争之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-129">12.3.45 锐金龙君（190级·焚天深处·锐金龙君）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道焚天深处·锐金龙君深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-130">12.3.46 血煞剑冢之主（194级·青丘深处·血煞剑冢之主）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道青丘深处·血煞剑冢之主深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-131">12.3.47 幽篁煞神（198级·寒山深处·幽篁煞神）</h3>
+<p><strong>背景</strong>：它本是人教供奉的守护者，久居寒山深处·幽篁煞神，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-132">12.3.48 雷殛域外天魔（202级·幽冥深处·雷殛域外天魔）</h3>
+<p><strong>背景</strong>：它本是截教供奉的守护者，久居幽冥深处·雷殛域外天魔，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-133">12.3.49 蚀骨旧日英魂（206级·紫霄深处·蚀骨旧日英魂）</h3>
+<p><strong>背景</strong>：它曾是西游东渐年间名震一方的大能，古神遗蜕的渗染之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-134">12.3.50 万相妖王（210级·不周深处·万相妖王）</h3>
+<p><strong>背景</strong>：它本是散修供奉的守护者，久居不周深处·万相妖王，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-135">12.3.51 赤炎古神遗蜕（214级·金乌深处·赤炎古神遗蜕）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道金乌深处·赤炎古神遗蜕深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-136">12.3.52 玄冰魔君（218级·玄霜深处·玄冰魔君）</h3>
+<p><strong>背景</strong>：它曾是上古洪荒年间名震一方的大能，天柱倾折的余波之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-137">12.3.53 青木阵灵（222级·赤霄深处·青木阵灵）</h3>
+<p><strong>背景</strong>：它本是龙族供奉的守护者，久居赤霄深处·青木阵灵，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-138">12.3.54 厚土狱主（226级·沧澜深处·厚土狱主）</h3>
+<p><strong>背景</strong>：它本是龙族供奉的守护者，久居沧澜深处·厚土狱主，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-139">12.3.55 锐金龙君（230级·幽篁深处·锐金龙君）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道幽篁深处·锐金龙君深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-140">12.3.56 血煞剑冢之主（234级·碧落深处·血煞剑冢之主）</h3>
+<p><strong>背景</strong>：它是古神遗蜕的渗染留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-141">12.3.57 幽篁煞神（238级·九嶷深处·幽篁煞神）</h3>
+<p><strong>背景</strong>：它曾是混沌末法年间名震一方的大能，古神遗蜕的渗染之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-142">12.3.58 雷殛域外天魔（242级·弱水深处·雷殛域外天魔）</h3>
+<p><strong>背景</strong>：它曾是混沌末法年间名震一方的大能，一场惨烈的道统之争之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-143">12.3.59 蚀骨旧日英魂（246级·方丈深处·蚀骨旧日英魂）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道方丈深处·蚀骨旧日英魂深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-144">12.3.60 万相妖王（250级·昆仑深处·万相妖王）</h3>
+<p><strong>背景</strong>：它是某位大能的陨落留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-145">12.3.61 赤炎古神遗蜕（254级·万仙深处·赤炎古神遗蜕）</h3>
+<p><strong>背景</strong>：它本是截教供奉的守护者，久居万仙深处·赤炎古神遗蜕，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-146">12.3.62 玄冰魔君（258级·九曲深处·玄冰魔君）</h3>
+<p><strong>背景</strong>：它本是天庭供奉的守护者，久居九曲深处·玄冰魔君，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-147">12.3.63 青木阵灵（262级·血河深处·青木阵灵）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道血河深处·青木阵灵深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-148">12.3.64 厚土狱主（266级·北冥深处·厚土狱主）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道北冥深处·厚土狱主深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-149">12.3.65 锐金龙君（270级·焚天深处·锐金龙君）</h3>
+<p><strong>背景</strong>：它曾是混沌末法年间名震一方的大能，一桩被掩盖的灭门旧案之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-150">12.3.66 血煞剑冢之主（274级·青丘深处·血煞剑冢之主）</h3>
+<p><strong>背景</strong>：它曾是上古洪荒年间名震一方的大能，一场惨烈的道统之争之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-151">12.3.67 幽篁煞神（278级·寒山深处·幽篁煞神）</h3>
+<p><strong>背景</strong>：它是一桩被掩盖的灭门旧案留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-152">12.3.68 雷殛域外天魔（282级·幽冥深处·雷殛域外天魔）</h3>
+<p><strong>背景</strong>：它曾是上古洪荒年间名震一方的大能，一桩被掩盖的灭门旧案之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-153">12.3.69 蚀骨旧日英魂（286级·紫霄深处·蚀骨旧日英魂）</h3>
+<p><strong>背景</strong>：它是某位大能的陨落留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-154">12.3.70 万相妖王（290级·不周深处·万相妖王）</h3>
+<p><strong>背景</strong>：它曾是混沌末法年间名震一方的大能，某位大能的陨落之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-155">12.3.71 赤炎古神遗蜕（294级·金乌深处·赤炎古神遗蜕）</h3>
+<p><strong>背景</strong>：它是一场惨烈的道统之争留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-156">12.3.72 玄冰魔君（298级·玄霜深处·玄冰魔君）</h3>
+<p><strong>背景</strong>：它本是幽冥供奉的守护者，久居玄霜深处·玄冰魔君，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-157">12.3.73 青木阵灵（302级·赤霄深处·青木阵灵）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道赤霄深处·青木阵灵深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-158">12.3.74 厚土狱主（306级·沧澜深处·厚土狱主）</h3>
+<p><strong>背景</strong>：它本是幽冥供奉的守护者，久居沧澜深处·厚土狱主，日久生灵，反倒成了最难缠的劫。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-159">12.3.75 锐金龙君（310级·幽篁深处·锐金龙君）</h3>
+<p><strong>背景</strong>：它是天柱倾折的余波留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：贴身躲开正面扇形；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-160">12.3.76 血煞剑冢之主（314级·碧落深处·血煞剑冢之主）</h3>
+<p><strong>背景</strong>：它曾是西游东渐年间名震一方的大能，古神遗蜕的渗染之后堕入魔道，成了这方禁地的主宰。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h3 id="sec-161">12.3.77 幽篁煞神（318级·九嶷深处·幽篁煞神）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道九嶷深处·幽篁煞神深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：在弱点暴露时用足爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「来得正好，我的刀，久未饮血。」</li><li>二阶段：「很好，你让我认真了。」</li><li>濒死：「这一击……竟有几分旧日风采。」</li><li>败亡：「技不如人，死而无憾。」</li></ul>
+<h3 id="sec-162">12.3.78 雷殛域外天魔（322级·弱水深处·雷殛域外天魔）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道弱水深处·雷殛域外天魔深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>70%、40% 各进一阶，新增召唤与护盾</td></tr><tr><td>二阶段</td><td>20 秒一次全屏 AOE，躲入地面护罩</td></tr><tr><td>三阶段</td><td>叠怒意条，满值狂暴提升 30% 攻击</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：远程拉扯远离其近身连段；减伤技能留到20 秒一次全屏 AOE，躲入地面护罩前后，治疗注意叠怒意条，满值狂暴提升 30% 攻击的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「凡人也妄想窥探天机？」</li><li>二阶段：「你比我想的聪明些。」</li><li>濒死：「难道……我真的错了？」</li><li>败亡：「终究是天意。」</li></ul>
+<h3 id="sec-163">12.3.79 蚀骨旧日英魂（326级·方丈深处·蚀骨旧日英魂）</h3>
+<p><strong>背景</strong>：它是一桩被掩盖的灭门旧案留下的残念，执念不散，守着一段再无人知晓的旧事。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>血量降至 50% 时切换五行属性</td></tr><tr><td>二阶段</td><td>读条大招，可被打断</td></tr><tr><td>三阶段</td><td>弱点部位暴露 8 秒，集中输出</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：先集火随从断其回复；减伤技能留到读条大招，可被打断前后，治疗注意弱点部位暴露 8 秒，集中输出的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「奉陪到底。」</li><li>二阶段：「痛快！再来！」</li><li>濒死：「值得我全力以赴。」</li><li>败亡：「后生可畏。」</li></ul>
+<h3 id="sec-164">12.3.80 万相妖王（330级·昆仑深处·万相妖王）</h3>
+<p><strong>背景</strong>：没人记得它本来的模样，只知道昆仑深处·万相妖王深处那道身影，从封神之后便未曾离开。</p>
+<div class="tablewrap"><table><thead><tr><th>阶段</th><th>机制</th></tr></thead><tbody><tr><td>一阶段</td><td>分三阶段，每阶段换一套技能组</td></tr><tr><td>二阶段</td><td>点名一名玩家，需队友分担伤害</td></tr><tr><td>三阶段</td><td>低血时进入狂暴，攻速提升</td></tr></tbody></table></div>
+<p><strong>核心打法</strong>：轮换减伤扛过全屏爆发；减伤技能留到点名一名玩家，需队友分担伤害前后，治疗注意低血时进入狂暴，攻速提升的掉血峰值。</p>
+<p><strong>台词脚本</strong>：</p>
+<ul><li>战前：「区区蝼蚁，也敢闯我的洞府？」</li><li>二阶段：「有点意思……这才像话。」</li><li>濒死：「不……我怎么会……」</li><li>败亡：「不过是一场梦罢了。」</li></ul>
+<h2 id="sec-165">12.4 天劫副本专项</h2>
+<p>天劫是境界突破的必经之路，按境界档设计，波次递进、机制叠加，失败则依轮回道处理。</p>
+<div class="tablewrap"><table><thead><tr><th>天劫</th><th>境界</th><th>波数</th><th>机制</th><th>失败处理</th></tr></thead><tbody><tr><td>小天劫</td><td>炼气→宗师</td><td>3</td><td>雷劫为主</td><td>原地复活，损失部分修为</td></tr><tr><td>化神雷劫</td><td>元婴→化神</td><td>5</td><td>雷劫+心魔</td><td>同上</td></tr><tr><td>大乘天劫</td><td>合体→大乘</td><td>7</td><td>雷劫+天火+心魔</td><td>同上</td></tr><tr><td>终劫</td><td>渡劫→真仙</td><td>9</td><td>全机制</td><td>同上</td></tr><tr><td>混沌劫</td><td>真仙后</td><td>12</td><td>混沌系</td><td>按变数轮回处理</td></tr></tbody></table></div>
+<blockquote><p><strong>设计要点</strong>：天劫须给出足够的预警与应对窗口——每波之间有短暂喘息，心魔幻象可被特定构筑化解；渡劫成功给予高光演出与境界提升，失败也应有叙事尊严，避免挫败感过强。</p></blockquote>
+<h2 id="sec-166">12.5 团队副本专项（10 个）</h2>
+<h3 id="sec-167">12.5.1 万仙·团队禁地（68级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：需两名玩家同时站桩开启机关。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-168">12.5.2 九曲·团队禁地（76级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：需两名玩家同时站桩开启机关。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-169">12.5.3 血河·团队禁地（84级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：需两名玩家同时站桩开启机关。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-170">12.5.4 北冥·团队禁地（92级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：每房设环境陷阱，需专人拆解。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-171">12.5.5 焚天·团队禁地（100级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：限定时间内击败否则狂暴。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-172">12.5.6 青丘·团队禁地（108级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：每房设环境陷阱，需专人拆解。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-173">12.5.7 寒山·团队禁地（116级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：限定时间内击败否则狂暴。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-174">12.5.8 幽冥·团队禁地（124级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：需两名玩家同时站桩开启机关。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-175">12.5.9 紫霄·团队禁地（132级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：首领间共享仇恨，需同步压血。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h3 id="sec-176">12.5.10 不周·团队禁地（140级·10人）</h3>
+<ul><li><strong>构成</strong>：三个首领房 + 一个最终首领，需分工协作。</li><li><strong>机制</strong>：首领间共享仇恨，需同步压血。</li><li><strong>奖励</strong>：顶级套装、绝版外观、赛季积分。</li></ul>
+<h2 id="sec-177">12.6 本分册新增内容清单</h2>
+<div class="tablewrap"><table><thead><tr><th>部分</th><th>内容</th><th>数量</th></tr></thead><tbody><tr><td>副本</td><td>深度设计</td><td>80个</td></tr><tr><td>BOSS</td><td>战斗脚本</td><td>80个</td></tr><tr><td>天劫</td><td>专项</td><td>5类</td></tr><tr><td>团队</td><td>专项</td><td>10个</td></tr></tbody></table></div>
+<h2 id="sec-178">12.7 后续分册预告</h2>
+<blockquote><p>后续分册将继续交付世界年表与门派志、生活技能与经济深度、运营商业化、开发管理与附录总表。</p></blockquote>
+<hr/>
+<p><strong>第十二分册结束</strong></p>
+      </article>
+<nav class="pager"><a class="prev" href="vol11.html"><span class="p-dir">← 上一册</span><span class="p-name">第第十一分册</span></a><a class="next" href="vol13.html"><span class="p-dir">下一册 →</span><span class="p-name">第十三分册</span></a></nav>
+    </div>
+  </main>
+</div>
+<button id="toTop" title="返回顶部">↑</button>
+<script src="assets/search.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

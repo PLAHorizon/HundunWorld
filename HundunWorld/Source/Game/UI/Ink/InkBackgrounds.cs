@@ -14,14 +14,12 @@ namespace HundunWorld.Game.UI.Ink
         /// <summary>圆形三角形扇分段数（越大越圆滑，32 段已足够视觉平滑）</summary>
         private const int CircleSegments = 32;
 
+        /// <summary>圆角矩形每个角的圆弧分段数</summary>
+        private const int CornerSegments = 8;
+
         /// <summary>
         /// 使用三角形扇填充一个圆形。
-        /// FlaxEngine 的 Render2D 不提供 FillEllipse/FillCircle 方法，
-        /// 因此用三角形扇近似绘制。
         /// </summary>
-        /// <param name="center">圆心坐标（控件局部坐标系）</param>
-        /// <param name="radius">圆半径（像素），小于等于 0 时不绘制</param>
-        /// <param name="color">填充颜色</param>
         internal static void FillCircle(Float2 center, float radius, Color color)
         {
             if (radius <= 0f)
@@ -41,37 +39,43 @@ namespace HundunWorld.Game.UI.Ink
         }
 
         /// <summary>
-        /// 绘制圆形描边（多段折线近似）。
+        /// 绘制圆形描边。
+        /// 【重构】改为一次性绘制环形三角形带，避免多段线重叠导致的重影。
         /// </summary>
-        /// <param name="center">圆心坐标（控件局部坐标系）</param>
-        /// <param name="radius">圆半径（像素），小于等于 0 时不绘制</param>
-        /// <param name="color">描边颜色</param>
-        /// <param name="thickness">线宽（像素）</param>
         internal static void DrawCircle(Float2 center, float radius, Color color, float thickness)
         {
-            if (radius <= 0f)
+            if (radius <= 0f || thickness <= 0f)
                 return;
 
-            float step = Mathf.TwoPi / CircleSegments;
+            float innerRadius = Mathf.Max(0, radius - thickness);
+            var vertices = new Float2[CircleSegments * 6]; // 每段2个三角形，6个顶点
+
             for (int i = 0; i < CircleSegments; i++)
             {
-                float a1 = i * step;
-                float a2 = (i + 1) * step;
-                var p1 = center + new Float2(Mathf.Cos(a1) * radius, Mathf.Sin(a1) * radius);
-                var p2 = center + new Float2(Mathf.Cos(a2) * radius, Mathf.Sin(a2) * radius);
-                Render2D.DrawLine(p1, p2, color, thickness);
+                float a1 = (i / (float)CircleSegments) * Mathf.TwoPi;
+                float a2 = ((i + 1) / (float)CircleSegments) * Mathf.TwoPi;
+
+                Float2 p1_out = center + new Float2(Mathf.Cos(a1) * radius, Mathf.Sin(a1) * radius);
+                Float2 p2_out = center + new Float2(Mathf.Cos(a2) * radius, Mathf.Sin(a2) * radius);
+                Float2 p1_in = center + new Float2(Mathf.Cos(a1) * innerRadius, Mathf.Sin(a1) * innerRadius);
+                Float2 p2_in = center + new Float2(Mathf.Cos(a2) * innerRadius, Mathf.Sin(a2) * innerRadius);
+
+                int idx = i * 6;
+                // 第一个三角形 (外1, 外2, 内1)
+                vertices[idx + 0] = p1_out;
+                vertices[idx + 1] = p2_out;
+                vertices[idx + 2] = p1_in;
+                // 第二个三角形 (内1, 外2, 内2)
+                vertices[idx + 3] = p1_in;
+                vertices[idx + 4] = p2_out;
+                vertices[idx + 5] = p2_in;
             }
+            Render2D.FillTriangles(vertices, color);
         }
 
         /// <summary>
-        /// 绘制径向渐变圆形：圆心处使用 centerColor，边缘处使用 edgeColor，
-        /// 中间通过线性插值过渡。采用从外到内逐层叠加同心圆的方式实现。
+        /// 绘制径向渐变圆形。
         /// </summary>
-        /// <param name="center">渐变圆心</param>
-        /// <param name="maxRadius">渐变最大半径</param>
-        /// <param name="centerColor">圆心颜色</param>
-        /// <param name="edgeColor">边缘颜色</param>
-        /// <param name="steps">渐变分段数（默认 16）</param>
         internal static void FillRadialGradient(Float2 center, float maxRadius, Color centerColor, Color edgeColor, int steps = 16)
         {
             if (maxRadius <= 0f || steps <= 0)
@@ -89,20 +93,63 @@ namespace HundunWorld.Game.UI.Ink
         /// <summary>
         /// 获取水墨主题字体引用，封装为 FontReference。
         /// </summary>
-        /// <param name="role">字体角色</param>
-        /// <param name="size">字体大小</param>
-        /// <returns>FontReference 实例</returns>
         internal static FontReference GetFontRef(InkWashTheme.FontRole role, float size)
         {
             return new FontReference(InkWashTheme.GetFont(role), size);
         }
 
         /// <summary>
-        /// 填充圆角矩形（十字带 + 四角圆形拼合）。
+        /// 【重构】获取圆角矩形的外围轮廓顶点（逆时针顺序）。
         /// </summary>
-        /// <param name="rect">矩形区域</param>
-        /// <param name="radius">圆角半径，超过半边时自动钳制</param>
-        /// <param name="color">填充颜色</param>
+        private static Float2[] GetRoundedRectOutline(Rectangle rect, float radius, float offset = 0f)
+        {
+            // 计算内缩/外扩后的圆角半径
+            float r = Mathf.Max(0, radius + offset);
+            float x = rect.Location.X - offset;
+            float y = rect.Location.Y - offset;
+            float w = rect.Size.X + offset * 2;
+            float h = rect.Size.Y + offset * 2;
+
+            // 防止半径超过宽高的一半
+            r = Mathf.Min(r, Mathf.Min(w, h) * 0.5f);
+
+            // 4个角的圆心
+            Float2 cTL = new Float2(x + r, y + r);
+            Float2 cTR = new Float2(x + w - r, y + r);
+            Float2 cBR = new Float2(x + w - r, y + h - r);
+            Float2 cBL = new Float2(x + r, y + h - r);
+
+            // 4个角的角度范围 (弧度)
+            float startAngleTL = Mathf.Pi;
+            float startAngleTR = Mathf.Pi * 1.5f;
+            float startAngleBR = 0f;
+            float startAngleBL = Mathf.Pi * 0.5f;
+
+            // 每个角的点数 = 分段数 + 1 (包含两端点)
+            int pointsPerCorner = CornerSegments + 1;
+            var points = new Float2[pointsPerCorner * 4];
+            int idx = 0;
+
+            // 生成4个角的圆弧顶点
+            for (int i = 0; i <= CornerSegments; i++) // 左上
+                points[idx++] = cTL + new Float2(Mathf.Cos(Mathf.Lerp(startAngleTL, startAngleTL + Mathf.Pi * 0.5f, i / (float)CornerSegments)) * r, Mathf.Sin(Mathf.Lerp(startAngleTL, startAngleTL + Mathf.Pi * 0.5f, i / (float)CornerSegments)) * r);
+
+            for (int i = 0; i <= CornerSegments; i++) // 右上
+                points[idx++] = cTR + new Float2(Mathf.Cos(Mathf.Lerp(startAngleTR, startAngleTR + Mathf.Pi * 0.5f, i / (float)CornerSegments)) * r, Mathf.Sin(Mathf.Lerp(startAngleTR, startAngleTR + Mathf.Pi * 0.5f, i / (float)CornerSegments)) * r);
+
+            for (int i = 0; i <= CornerSegments; i++) // 右下
+                points[idx++] = cBR + new Float2(Mathf.Cos(Mathf.Lerp(startAngleBR, startAngleBR + Mathf.Pi * 0.5f, i / (float)CornerSegments)) * r, Mathf.Sin(Mathf.Lerp(startAngleBR, startAngleBR + Mathf.Pi * 0.5f, i / (float)CornerSegments)) * r);
+
+            for (int i = 0; i <= CornerSegments; i++) // 左下
+                points[idx++] = cBL + new Float2(Mathf.Cos(Mathf.Lerp(startAngleBL, startAngleBL + Mathf.Pi * 0.5f, i / (float)CornerSegments)) * r, Mathf.Sin(Mathf.Lerp(startAngleBL, startAngleBL + Mathf.Pi * 0.5f, i / (float)CornerSegments)) * r);
+
+            return points;
+        }
+
+        /// <summary>
+        /// 【重构】填充圆角矩形。
+        /// 采用一次性构建三角扇（Triangle Fan）的方法，避免十字矩形与圆形的重叠混合。
+        /// </summary>
         internal static void FillRoundedRectangle(Rectangle rect, float radius, Color color)
         {
             if (rect.Size.X <= 0f || rect.Size.Y <= 0f)
@@ -113,30 +160,32 @@ namespace HundunWorld.Game.UI.Ink
                 return;
             }
 
-            float r = Mathf.Min(radius, Mathf.Min(rect.Size.X, rect.Size.Y) * 0.5f);
-            float x = rect.Location.X, y = rect.Location.Y, w = rect.Size.X, h = rect.Size.Y;
+            var outline = GetRoundedRectOutline(rect, radius);
+            int n = outline.Length;
 
-            // 水平带（去掉上下圆角区域）
-            Render2D.FillRectangle(new Rectangle(x, y + r, w, h - 2f * r), color);
-            // 垂直带（去掉左右圆角区域）
-            Render2D.FillRectangle(new Rectangle(x + r, y, w - 2f * r, h), color);
-            // 四角圆形
-            FillCircle(new Float2(x + r, y + r), r, color);
-            FillCircle(new Float2(x + w - r, y + r), r, color);
-            FillCircle(new Float2(x + r, y + h - r), r, color);
-            FillCircle(new Float2(x + w - r, y + h - r), r, color);
+            // 计算中心点
+            Float2 center = rect.Location + rect.Size * 0.5f;
+
+            // 构建三角扇数组 (中心点连接所有外边缘点)
+            var vertices = new Float2[n * 3];
+            for (int i = 0; i < n; i++)
+            {
+                int idx = i * 3;
+                vertices[idx] = center;
+                vertices[idx + 1] = outline[i];
+                vertices[idx + 2] = outline[(i + 1) % n]; // 闭合
+            }
+
+            Render2D.FillTriangles(vertices, color);
         }
 
         /// <summary>
-        /// 绘制圆角矩形描边（四边线段 + 四角弧线）。
+        /// 【重构】绘制圆角矩形描边。
+        /// 采用一次性构建环形三角形带（Triangle Strip）的方法，彻底解决折线拼接带来的重影。
         /// </summary>
-        /// <param name="rect">矩形区域</param>
-        /// <param name="radius">圆角半径</param>
-        /// <param name="color">描边颜色</param>
-        /// <param name="thickness">线宽</param>
         internal static void DrawRoundedRectangle(Rectangle rect, float radius, Color color, float thickness)
         {
-            if (rect.Size.X <= 0f || rect.Size.Y <= 0f)
+            if (rect.Size.X <= 0f || rect.Size.Y <= 0f || thickness <= 0f)
                 return;
             if (radius <= 0f)
             {
@@ -144,38 +193,45 @@ namespace HundunWorld.Game.UI.Ink
                 return;
             }
 
-            float r = Mathf.Min(radius, Mathf.Min(rect.Size.X, rect.Size.Y) * 0.5f);
-            float x = rect.Location.X, y = rect.Location.Y, w = rect.Size.X, h = rect.Size.Y;
+            // 如果厚度大于半径，限制厚度防止内圈翻转
+            thickness = Mathf.Min(thickness, radius);
 
-            // 四边（缩短圆角长度）
-            Render2D.DrawLine(new Float2(x + r, y), new Float2(x + w - r, y), color, thickness);           // 上
-            Render2D.DrawLine(new Float2(x + r, y + h), new Float2(x + w - r, y + h), color, thickness);   // 下
-            Render2D.DrawLine(new Float2(x, y + r), new Float2(x, y + h - r), color, thickness);           // 左
-            Render2D.DrawLine(new Float2(x + w, y + r), new Float2(x + w, y + h - r), color, thickness);   // 右
+            // 获取外圈顶点和内圈顶点 (内圈半径为 radius - thickness)
+            var outer = GetRoundedRectOutline(rect, radius, 0f);
+            var inner = GetRoundedRectOutline(rect, radius, -thickness);
 
-            // 四角弧线（每角 8 段折线近似）
-            const int arcSegs = 8;
-            DrawArc(new Float2(x + r, y + r), r, Mathf.Pi, Mathf.Pi * 1.5f, arcSegs, color, thickness);         // 左上
-            DrawArc(new Float2(x + w - r, y + r), r, Mathf.Pi * 1.5f, Mathf.TwoPi, arcSegs, color, thickness);  // 右上
-            DrawArc(new Float2(x + r, y + h - r), r, Mathf.Pi * 0.5f, Mathf.Pi, arcSegs, color, thickness);     // 左下
-            DrawArc(new Float2(x + w - r, y + h - r), r, 0f, Mathf.Pi * 0.5f, arcSegs, color, thickness);       // 右下
-        }
+            int n = outer.Length;
+            var vertices = new Float2[n * 6]; // 每段由2个三角形组成
 
-        /// <summary>
-        /// 绘制圆弧（折线近似）。
-        /// </summary>
-        private static void DrawArc(Float2 center, float radius, float startAngle, float endAngle, int segments, Color color, float thickness)
-        {
-            Float2 prev = center + new Float2(Mathf.Cos(startAngle) * radius, Mathf.Sin(startAngle) * radius);
-            for (int i = 1; i <= segments; i++)
+            for (int i = 0; i < n; i++)
             {
-                float a = Mathf.Lerp(startAngle, endAngle, i / (float)segments);
-                var cur = center + new Float2(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius);
-                Render2D.DrawLine(prev, cur, color, thickness);
-                prev = cur;
+                int next = (i + 1) % n; // 闭合
+
+                Float2 o1 = outer[i];
+                Float2 o2 = outer[next];
+                Float2 i1 = inner[i];
+                Float2 i2 = inner[next];
+
+                int idx = i * 6;
+                // 三角形 1
+                vertices[idx + 0] = o1;
+                vertices[idx + 1] = o2;
+                vertices[idx + 2] = i1;
+                // 三角形 2
+                vertices[idx + 3] = i1;
+                vertices[idx + 4] = o2;
+                vertices[idx + 5] = i2;
             }
+
+            Render2D.FillTriangles(vertices, color);
         }
     }
+
+    // =======================================================================
+    // 下面的类 InkBackgroundLayer, InkVignette, InkSplash 保持原样完全不需要修改
+    // 这里为了节省篇幅省略，你直接保留你原有的代码即可
+    // =======================================================================
+
 
     // =======================================================================
 
@@ -260,6 +316,7 @@ namespace HundunWorld.Game.UI.Ink
             InkRenderHelper.FillRadialGradient(abyssCenter, abyssRadius, AbyssTint, Transparent);
         }
     }
+
 
     // =======================================================================
 

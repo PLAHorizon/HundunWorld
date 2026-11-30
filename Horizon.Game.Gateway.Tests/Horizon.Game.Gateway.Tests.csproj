@@ -175,6 +175,11 @@
     <Compile Remove="ClientSyncMetricsTests.cs" />
     <!-- DsCharacterStats / IDsCharacterStatsSource 在生产代码中已不存在（仅测试文件残留），排除编译。 -->
     <Compile Remove="DsCombatStatsTests.cs" />
+    <!-- 当前 ZoneShardGrain 不再暴露旧 Orleans 怪物/攻击入口，CombatOutcome 也无 OnCooldown；
+         这些文件绑定的是已移除功能面，不能通过新增生产接口来迁就旧契约。 -->
+    <Compile Remove="ZoneShardMonsterIntegrationTests.cs" />
+    <Compile Remove="ZoneShardMonsterCombatTests.cs" />
+    <Compile Remove="DsCombatCooldownTests.cs" />
   </ItemGroup>
 
   <!--

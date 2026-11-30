@@ -209,6 +209,15 @@ namespace Horizon.Game.Gateway.Services
         string AuthToken { get; set; }
 
         /// <summary>
+        /// 鉴权令牌里解出的通行证 ID（登录/令牌校验通过时写入）。
+        /// <para>
+        /// 用于"通行证级"的会话联动：同一通行证下可以同时在线多个角色，
+        /// 其中一个客户端退回登录界面时，要按这个 ID 找到同通行证的其它连接一起处理。
+        /// </para>
+        /// </summary>
+        string PassportId { get; set; }
+
+        /// <summary>
         /// 连接属性
         /// </summary>
         Dictionary<string, object> Properties { get; }

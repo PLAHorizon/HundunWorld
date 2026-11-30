@@ -1,0 +1,770 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>第六分册 · 混沌世界·太荒</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<div id="progress"><i id="bar"></i></div>
+<div id="layout">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-title">混沌世界<span class="dot">·</span>太荒</div>
+      <div class="brand-sub">TAIHUANG CODEX · DOCS</div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" placeholder="搜索章节（按 / 聚焦）…" autocomplete="off" />
+      <div id="search-results"></div>
+    </div>
+    <nav id="nav">
+<div class="nav-group-label">导读</div>
+<a class="side-link" href="index.html"><span class="idx">序</span><span class="nm">总导读与全册目录</span></a>
+<div class="nav-group-label">分册 · 24</div>
+<a class="side-link" href="vol01.html"><span class="idx">01</span><span class="nm">四纪元完整年表</span><span class="wc">13,874</span></a>
+<a class="side-link" href="vol02.html"><span class="idx">02</span><span class="nm">技能 / 敌人 / 道纹全表</span><span class="wc">9,958</span></a>
+<a class="side-link" href="vol03.html"><span class="idx">03</span><span class="nm">叙事全表</span><span class="wc">17,598</span></a>
+<a class="side-link" href="vol04.html"><span class="idx">04</span><span class="nm">经济 / 装备全表</span><span class="wc">5,519</span></a>
+<a class="side-link" href="vol05.html"><span class="idx">05</span><span class="nm">技术架构</span><span class="wc">10,757</span></a>
+<a class="side-link active" href="vol06.html"><span class="idx">06</span><span class="nm">美术</span><span class="wc">28,224</span></a>
+<a class="side-link" href="vol07.html"><span class="idx">07</span><span class="nm">叙事深化</span><span class="wc">28,852</span></a>
+<a class="side-link" href="vol08.html"><span class="idx">08</span><span class="nm">技能与战斗系统全表</span><span class="wc">22,503</span></a>
+<a class="side-link" href="vol09.html"><span class="idx">09</span><span class="nm">世界地理志</span><span class="wc">128,113</span></a>
+<a class="side-link" href="vol10.html"><span class="idx">10</span><span class="nm">主线与支线任务全书</span><span class="wc">77,434</span></a>
+<a class="side-link" href="vol11.html"><span class="idx">11</span><span class="nm">NPC 档案全书</span><span class="wc">105,644</span></a>
+<a class="side-link" href="vol12.html"><span class="idx">12</span><span class="nm">副本与 BOSS 深度战斗脚本</span><span class="wc">32,119</span></a>
+<a class="side-link" href="vol13.html"><span class="idx">13</span><span class="nm">世界精细年表与门派志</span><span class="wc">38,418</span></a>
+<a class="side-link" href="vol14.html"><span class="idx">14</span><span class="nm">生活技能</span><span class="wc">30,884</span></a>
+<a class="side-link" href="vol15.html"><span class="idx">15</span><span class="nm">运营</span><span class="wc">31,166</span></a>
+<a class="side-link" href="vol16.html"><span class="idx">16</span><span class="nm">开发管理</span><span class="wc">15,769</span></a>
+<a class="side-link" href="vol17.html"><span class="idx">17</span><span class="nm">附录</span><span class="wc">12,881</span></a>
+<a class="side-link" href="vol18.html"><span class="idx">18</span><span class="nm">文本与台词库</span><span class="wc">60,156</span></a>
+<a class="side-link" href="vol19.html"><span class="idx">19</span><span class="nm">随机世界事件</span><span class="wc">61,717</span></a>
+<a class="side-link" href="vol20.html"><span class="idx">20</span><span class="nm">图鉴百科旁白</span><span class="wc">69,666</span></a>
+<a class="side-link" href="vol21.html"><span class="idx">21</span><span class="nm">最终扩展</span><span class="wc">41,440</span></a>
+<a class="side-link" href="vol22.html"><span class="idx">22</span><span class="nm">构筑流派详解与怪物生态志</span><span class="wc">80,467</span></a>
+<a class="side-link" href="vol23.html"><span class="idx">23</span><span class="nm">秘境奇遇全书与民间传说</span><span class="wc">29,620</span></a>
+<a class="side-link" href="vol24.html"><span class="idx">24</span><span class="nm">江湖奇遇与轶闻续篇</span><span class="wc">55,727</span></a>
+    </nav>
+<div class="outline"><div class="outline-title">本册大纲</div><a href="#sec-1">美术、视听与 UI 规范全表</a><a href="#sec-2">6.1 视觉基调与色彩系统</a><a href="#sec-3">6.2 分洲调色板</a><a href="#sec-4">6.3 NPC 美术档案</a><a href="#sec-155">6.4 UI 面板布局规范</a><a href="#sec-186">6.5 图标集规范</a><a href="#sec-187">6.6 动画与特效规格</a><a href="#sec-188">6.7 音频矩阵</a><a href="#sec-189">6.8 模型与 LOD 标准</a><a href="#sec-190">6.9 光照与后处理参数</a><a href="#sec-191">6.10 本分册新增内容清单</a><a href="#sec-192">6.11 第七分册预告</a></div>
+    <div class="side-foot">24 分册 · 约 101.0 万字 · 静态文档库</div>
+  </aside>
+  <main id="main">
+    <header id="topbar">
+      <div class="crumb">
+        <a class="c-home" href="index.html">总目录</a>
+        <span class="c-sep">/</span>
+        <span class="c-cur">第六分册 · 美术、视听与 UI 规范全表</span>
+        <span class="c-meta">28,224 字</span>
+      </div>
+      <div class="actions">
+<a class="btn" href="vol05.html">← 第第五分册</a>
+<a class="btn primary" href="vol07.html">第七分册 →</a>
+      </div>
+    </header>
+    <div id="content">
+      <article class="doc">
+<h2 id="sec-1">美术、视听与 UI 规范全表</h2>
+<blockquote><p><strong>分册说明</strong>：本分册面向美术、UI、音频与引擎组，交付视觉基调、分洲调色板、150 位 NPC 的美术档案、30 个 UI 面板布局规范、图标集、动画与特效规格、音频矩阵、模型 LOD 标准与光照后处理参数。整体遵循暗色+暗金国风水墨审美：深色半透明底（约 rgba(18,18,18,0.95)）、暗金描边（#d4af37 低透明）、金色强调文字（#E6C27A）、圆角卡片（4—8px）。字号白名单 {11,12,13,14,16,20}，数值控件使用等宽字体，UI 字体优先思源黑体（Source Han Sans）。</p></blockquote>
+<h2 id="sec-2">6.1 视觉基调与色彩系统</h2>
+<p>太荒的视觉根植于水墨与暗金国风：以墨色为骨、以金丹为魂、以留白为气。大面积使用低饱和的墨青、赭石、绛紫作底，强调处点以鎏金与朱砂，形成「沉而不闷、贵而不艳」的东方气质。所有界面统一通过 Avalonia/Fluent 主题令牌（Token）定义，禁止在视图中散落硬编码色值。</p>
+<div class="tablewrap"><table><thead><tr><th>令牌</th><th>色值</th><th>用途</th></tr></thead><tbody><tr><td>bg-base</td><td>rgba(18,18,18,0.95)</td><td>页面与面板底色</td></tr><tr><td>bg-card</td><td>rgba(28,26,22,0.92)</td><td>卡片底</td></tr><tr><td>line-gold</td><td>#d4af37 @ 35%</td><td>描边与分隔线</td></tr><tr><td>text-gold</td><td>#E6C27A</td><td>强调文字与标题</td></tr><tr><td>text-main</td><td>#D8D2C4</td><td>正文</td></tr><tr><td>text-sub</td><td>#8F887A</td><td>次要说明</td></tr><tr><td>accent-jade</td><td>#6FA8C4</td><td>选中/链接</td></tr><tr><td>danger</td><td>#C0573B</td><td>危险与损耗</td></tr><tr><td>success</td><td>#6FA36B</td><td>成功与增益</td></tr></tbody></table></div>
+<h2 id="sec-3">6.2 分洲调色板</h2>
+<div class="tablewrap"><table><thead><tr><th>洲</th><th>主辅色</th><th>色值</th><th>气质</th></tr></thead><tbody><tr><td>南赡部洲</td><td>暖金·赭石</td><td>#C7B27A / #8A5A3B</td><td>市井烟火，暖光柔影</td></tr><tr><td>东胜神洲</td><td>青碧·霜白</td><td>#6FA8C4 / #E8ECF2</td><td>清朗高远，机关冷银</td></tr><tr><td>西牛贺洲</td><td>绛紫·狐红</td><td>#7A5A8A / #C05A7A</td><td>绮丽诡谲，异族风情</td></tr><tr><td>北俱芦洲</td><td>墨青·幽蓝</td><td>#2E3A44 / #5B7A9E</td><td>阴煞苦寒，苍凉沉郁</td></tr><tr><td>中州</td><td>玄墨·鎏金</td><td>#20242E / #D4AF37</td><td>封神古韵，庄重恢弘</td></tr></tbody></table></div>
+<h2 id="sec-4">6.3 NPC 美术档案</h2>
+<p>为 <strong>150 位</strong>核心 NPC 建立可交付给外包的美术档案，含参考图文字描述、主辅配色、服饰、发式、标志道具与姿态。所有描述均按水墨暗金风格书写，角色定位与所在势力一致。</p>
+<h3 id="sec-5">6.3.1 韩含章（截教·守关校尉）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>守关校尉</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：韩含章，截教守关校尉，花甲模样，面如冠玉，笑意疏离。整体炽烈张扬、绛红灼目气质。墨绿官袍，腰间悬着玉牌，短发利落，鬓角微霜，提着一盏不灭的青灯，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-6">6.3.2 白煮酒（人教·龙宫使者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>龙宫使者</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：白煮酒，人教龙宫使者，不惑之年模样，面庞清癯，透着书卷气。整体生机内蕴、青碧温润气质。粗布短打，却难掩一身锋芒，束发高冠，一丝不苟，怀抱一架古琴，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-7">6.3.3 诸葛抱一（天庭·酒肆老板娘）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>酒肆老板娘</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：诸葛抱一，天庭酒肆老板娘，不惑之年模样，肤白胜雪，唇色极淡。整体炽烈张扬、绛红灼目气质。银纹佛袍，颈挂一串念珠，满头银丝自然垂落，背着一只药篓，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-8">6.3.4 东方无咎（佛门·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方无咎，佛门游方散人，皓首模样，唇边总挂着一抹似有若无的嘲弄。整体厚重沉稳、赭黄质朴气质。赭红法衣，缀满八卦符箓，短发利落，鬓角微霜，腕上系着一段褪色红绳，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-9">6.3.5 司命见微（妖族·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：司命见微，妖族星象术士，不惑之年模样，眼神温润，仿佛能看透人心。整体厚重沉稳、赭黄质朴气质。贴身软甲外罩一件半旧外衫，长发以木簪松松挽起，袖中藏着符纸若干，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-10">6.3.6 百里无咎（幽冥·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：百里无咎，幽冥星象术士，花甲模样，眉目如剑，眼底藏锋。整体厚重沉稳、赭黄质朴气质。鲛绡长裙，行走间如水波流动，发间别着一支玉兰，腕上系着一段褪色红绳，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-11">6.3.7 王御风（龙族·龙宫使者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>龙宫使者</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王御风，龙族龙宫使者，少年模样，额生一道浅浅的旧疤。整体幽深绵长、墨蓝沉静气质。一袭月白长袍，袖口绣着暗金云纹，双髻缀着小小银铃，提着一盏不灭的青灯，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-12">6.3.8 慕容长风（散修·藏经阁主）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>藏经阁主</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：慕容长风，散修藏经阁主，少年模样，半张面具遮住右颊。整体炽烈张扬、绛红灼目气质。鲛绡长裙，行走间如水波流动，散发披肩，随风轻扬，背着一只药篓，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-13">6.3.9 王雪衣（阐教·缉凶捕头）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>缉凶捕头</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王雪衣，阐教缉凶捕头，而立模样，眼神温润，仿佛能看透人心。整体厚重沉稳、赭黄质朴气质。赭红法衣，缀满八卦符箓，短发利落，鬓角微霜，腕上系着一段褪色红绳，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-14">6.3.10 南宫守拙（截教·佛前侍者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>佛前侍者</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：南宫守拙，截教佛前侍者，皓首模样，眉目如剑，眼底藏锋。整体幽深绵长、墨蓝沉静气质。玄色劲装，腰间束着皮质护带，束发高冠，一丝不苟，提着一盏不灭的青灯，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-15">6.3.11 韩见山（人教·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：韩见山，人教丹房执事，花甲模样，眉宇间凝着化不开的愁绪。整体清冷锋利、暗金内敛气质。赭红法衣，缀满八卦符箓，短发利落，鬓角微霜，袖中藏着符纸若干，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-16">6.3.12 南宫照野（天庭·御兽驯师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>御兽驯师</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：南宫照野，天庭御兽驯师，少年模样，半张面具遮住右颊。整体清冷锋利、暗金内敛气质。粗布短打，却难掩一身锋芒，双髻缀着小小银铃，手中常执一柄无锋古剑，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-17">6.3.13 东方惊鸿（佛门·龙宫使者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>龙宫使者</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方惊鸿，佛门龙宫使者，而立模样，额生一道浅浅的旧疤。整体清冷锋利、暗金内敛气质。玄色劲装，腰间束着皮质护带，散发披肩，随风轻扬，手中常执一柄无锋古剑，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-18">6.3.14 令狐沉舟（妖族·守关校尉）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>守关校尉</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：令狐沉舟，妖族守关校尉，皓首模样，额生一道浅浅的旧疤。整体清冷锋利、暗金内敛气质。粗布短打，却难掩一身锋芒，短发利落，鬓角微霜，怀抱一架古琴，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-19">6.3.15 长孙见微（幽冥·铸器名匠）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>铸器名匠</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：长孙见微，幽冥铸器名匠，知天命模样，唇边总挂着一抹似有若无的嘲弄。整体厚重沉稳、赭黄质朴气质。墨绿官袍，腰间悬着玉牌，发间别着一支玉兰，提着一盏不灭的青灯，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-20">6.3.16 云半山（龙族·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：云半山，龙族妖市掌柜，而立模样，半张面具遮住右颊。整体清冷锋利、暗金内敛气质。贴身软甲外罩一件半旧外衫，散发披肩，随风轻扬，袖中藏着符纸若干，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-21">6.3.17 沈煮酒（散修·守关校尉）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>守关校尉</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：沈煮酒，散修守关校尉，少年模样，眼神温润，仿佛能看透人心。整体幽深绵长、墨蓝沉静气质。贴身软甲外罩一件半旧外衫，束发高冠，一丝不苟，怀抱一架古琴，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-22">6.3.18 韩清和（阐教·缉凶捕头）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>缉凶捕头</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：韩清和，阐教缉凶捕头，少年模样，肤白胜雪，唇色极淡。整体炽烈张扬、绛红灼目气质。贴身软甲外罩一件半旧外衫，短发利落，鬓角微霜，腰间挂着酒葫芦，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-23">6.3.19 欧阳御风（截教·御兽驯师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>御兽驯师</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：欧阳御风，截教御兽驯师，不惑之年模样，双目蒙着白翳却清明如镜。整体炽烈张扬、绛红灼目气质。贴身软甲外罩一件半旧外衫，双髻缀着小小银铃，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-24">6.3.20 长孙见山（人教·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：长孙见山，人教执剑长老，少年模样，眼神温润，仿佛能看透人心。整体清冷锋利、暗金内敛气质。鲛绡长裙，行走间如水波流动，短发利落，鬓角微霜，手中常执一柄无锋古剑，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-25">6.3.21 白守一（天庭·酒肆老板娘）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>酒肆老板娘</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：白守一，天庭酒肆老板娘，弱冠模样，额生一道浅浅的旧疤。整体清冷锋利、暗金内敛气质。玄色劲装，腰间束着皮质护带，发间别着一支玉兰，腕上系着一段褪色红绳，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-26">6.3.22 白归尘（佛门·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：白归尘，佛门丹房执事，花甲模样，额生一道浅浅的旧疤。整体厚重沉稳、赭黄质朴气质。贴身软甲外罩一件半旧外衫，双髻缀着小小银铃，指间把玩着三枚铜钱，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-27">6.3.23 韩雪衣（妖族·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：韩雪衣，妖族执剑长老，弱冠模样，半张面具遮住右颊。整体幽深绵长、墨蓝沉静气质。玄色劲装，腰间束着皮质护带，束发高冠，一丝不苟，指间把玩着三枚铜钱，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-28">6.3.24 太史见山（幽冥·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：太史见山，幽冥妖市掌柜，花甲模样，唇边总挂着一抹似有若无的嘲弄。整体幽深绵长、墨蓝沉静气质。鲛绡长裙，行走间如水波流动，双髻缀着小小银铃，怀抱一架古琴，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-29">6.3.25 令狐听雪（龙族·幽冥判官）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>幽冥判官</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：令狐听雪，龙族幽冥判官，知天命模样，面庞清癯，透着书卷气。整体幽深绵长、墨蓝沉静气质。粗布短打，却难掩一身锋芒，发间别着一支玉兰，腕上系着一段褪色红绳，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-30">6.3.26 白照微（散修·琴心剑客）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>琴心剑客</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：白照微，散修琴心剑客，知天命模样，唇边总挂着一抹似有若无的嘲弄。整体厚重沉稳、赭黄质朴气质。银纹佛袍，颈挂一串念珠，满头银丝自然垂落，腰间挂着酒葫芦，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-31">6.3.27 上官听雪（阐教·铸器名匠）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>铸器名匠</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：上官听雪，阐教铸器名匠，而立模样，面如冠玉，笑意疏离。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，短发利落，鬓角微霜，袖中藏着符纸若干，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-32">6.3.28 萧承影（截教·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：萧承影，截教妖市掌柜，少年模样，眉目如剑，眼底藏锋。整体厚重沉稳、赭黄质朴气质。贴身软甲外罩一件半旧外衫，双髻缀着小小银铃，怀抱一架古琴，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-33">6.3.29 陆含章（人教·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：陆含章，人教坊市牙人，弱冠模样，唇边总挂着一抹似有若无的嘲弄。整体幽深绵长、墨蓝沉静气质。一袭月白长袍，袖口绣着暗金云纹，束发高冠，一丝不苟，怀抱一架古琴，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-34">6.3.30 诸葛知白（天庭·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：诸葛知白，天庭坊市牙人，不惑之年模样，唇边总挂着一抹似有若无的嘲弄。整体幽深绵长、墨蓝沉静气质。贴身软甲外罩一件半旧外衫，短发利落，鬓角微霜，手中常执一柄无锋古剑，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-35">6.3.31 王若拙（佛门·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王若拙，佛门丹房执事，而立模样，眉宇间凝着化不开的愁绪。整体清冷锋利、暗金内敛气质。一袭月白长袍，袖口绣着暗金云纹，双髻缀着小小银铃，腰间挂着酒葫芦，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-36">6.3.32 白御风（妖族·书院山长）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>书院山长</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：白御风，妖族书院山长，花甲模样，唇边总挂着一抹似有若无的嘲弄。整体厚重沉稳、赭黄质朴气质。墨绿官袍，腰间悬着玉牌，发间别着一支玉兰，怀抱一架古琴，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-37">6.3.33 南宫听澜（幽冥·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：南宫听澜，幽冥游方散人，弱冠模样，唇边总挂着一抹似有若无的嘲弄。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，发间别着一支玉兰，手中常执一柄无锋古剑，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-38">6.3.34 李问天（龙族·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：李问天，龙族执剑长老，皓首模样，眉目如剑，眼底藏锋。整体厚重沉稳、赭黄质朴气质。贴身软甲外罩一件半旧外衫，满头银丝自然垂落，腰间挂着酒葫芦，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-39">6.3.35 公孙见微（散修·御兽驯师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>御兽驯师</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：公孙见微，散修御兽驯师，而立模样，面庞清癯，透着书卷气。整体清冷锋利、暗金内敛气质。粗布短打，却难掩一身锋芒，双髻缀着小小银铃，指间把玩着三枚铜钱，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-40">6.3.36 令狐长风（阐教·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：令狐长风，阐教丹房执事，花甲模样，面如冠玉，笑意疏离。整体幽深绵长、墨蓝沉静气质。贴身软甲外罩一件半旧外衫，束发高冠，一丝不苟，怀抱一架古琴，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-41">6.3.37 陆玄机（截教·御兽驯师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>御兽驯师</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：陆玄机，截教御兽驯师，知天命模样，眉宇间凝着化不开的愁绪。整体清冷锋利、暗金内敛气质。粗布短打，却难掩一身锋芒，双髻缀着小小银铃，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-42">6.3.38 公孙砚秋（人教·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：公孙砚秋，人教丹房执事，花甲模样，额生一道浅浅的旧疤。整体炽烈张扬、绛红灼目气质。鲛绡长裙，行走间如水波流动，双髻缀着小小银铃，手中常执一柄无锋古剑，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-43">6.3.39 王乘桴（天庭·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王乘桴，天庭妖市掌柜，知天命模样，额生一道浅浅的旧疤。整体炽烈张扬、绛红灼目气质。赭红法衣，缀满八卦符箓，束发高冠，一丝不苟，腰间挂着酒葫芦，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-44">6.3.40 欧阳怀瑾（佛门·幽冥判官）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>幽冥判官</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：欧阳怀瑾，佛门幽冥判官，不惑之年模样，双目蒙着白翳却清明如镜。整体生机内蕴、青碧温润气质。墨绿官袍，腰间悬着玉牌，短发利落，鬓角微霜，腕上系着一段褪色红绳，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-45">6.3.41 欧阳煮酒（妖族·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：欧阳煮酒，妖族妖市掌柜，弱冠模样，双目蒙着白翳却清明如镜。整体幽深绵长、墨蓝沉静气质。玄色劲装，腰间束着皮质护带，双髻缀着小小银铃，腰间挂着酒葫芦，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-46">6.3.42 独孤守拙（幽冥·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：独孤守拙，幽冥星象术士，不惑之年模样，眉宇间凝着化不开的愁绪。整体厚重沉稳、赭黄质朴气质。鲛绡长裙，行走间如水波流动，双髻缀着小小银铃，指间把玩着三枚铜钱，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-47">6.3.43 公孙雪衣（龙族·铸器名匠）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>铸器名匠</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：公孙雪衣，龙族铸器名匠，不惑之年模样，额生一道浅浅的旧疤。整体炽烈张扬、绛红灼目气质。赭红法衣，缀满八卦符箓，短发利落，鬓角微霜，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-48">6.3.44 百里扶摇（散修·缉凶捕头）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>缉凶捕头</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：百里扶摇，散修缉凶捕头，花甲模样，眉宇间凝着化不开的愁绪。整体清冷锋利、暗金内敛气质。墨绿官袍，腰间悬着玉牌，散发披肩，随风轻扬，指间把玩着三枚铜钱，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-49">6.3.45 沈雪衣（阐教·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：沈雪衣，阐教执剑长老，皓首模样，肤白胜雪，唇色极淡。整体幽深绵长、墨蓝沉静气质。一袭月白长袍，袖口绣着暗金云纹，双髻缀着小小银铃，怀抱一架古琴，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-50">6.3.46 沈抱朴（截教·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：沈抱朴，截教妖市掌柜，皓首模样，眉宇间凝着化不开的愁绪。整体生机内蕴、青碧温润气质。银纹佛袍，颈挂一串念珠，长发以木簪松松挽起，指间把玩着三枚铜钱，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-51">6.3.47 李见山（人教·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：李见山，人教游方散人，皓首模样，面庞清癯，透着书卷气。整体清冷锋利、暗金内敛气质。鲛绡长裙，行走间如水波流动，散发披肩，随风轻扬，指间把玩着三枚铜钱，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-52">6.3.48 长孙望舒（天庭·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：长孙望舒，天庭执剑长老，不惑之年模样，肤白胜雪，唇色极淡。整体幽深绵长、墨蓝沉静气质。粗布短打，却难掩一身锋芒，短发利落，鬓角微霜，背着一只药篓，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-53">6.3.49 百里玄机（佛门·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：百里玄机，佛门星象术士，皓首模样，眼神温润，仿佛能看透人心。整体生机内蕴、青碧温润气质。赭红法衣，缀满八卦符箓，双髻缀着小小银铃，背着一只药篓，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-54">6.3.50 玄煮酒（妖族·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：玄煮酒，妖族执剑长老，少年模样，唇边总挂着一抹似有若无的嘲弄。整体厚重沉稳、赭黄质朴气质。鲛绡长裙，行走间如水波流动，短发利落，鬓角微霜，腕上系着一段褪色红绳，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-55">6.3.51 诸葛承影（幽冥·采药老人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>采药老人</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：诸葛承影，幽冥采药老人，少年模样，额生一道浅浅的旧疤。整体生机内蕴、青碧温润气质。赭红法衣，缀满八卦符箓，长发以木簪松松挽起，手中常执一柄无锋古剑，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-56">6.3.52 沈砚秋（龙族·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：沈砚秋，龙族坊市牙人，花甲模样，肤白胜雪，唇色极淡。整体清冷锋利、暗金内敛气质。赭红法衣，缀满八卦符箓，束发高冠，一丝不苟，背着一只药篓，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-57">6.3.53 太史若拙（散修·阵道宗师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>阵道宗师</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：太史若拙，散修阵道宗师，不惑之年模样，半张面具遮住右颊。整体幽深绵长、墨蓝沉静气质。墨绿官袍，腰间悬着玉牌，散发披肩，随风轻扬，腕上系着一段褪色红绳，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-58">6.3.54 长孙玄机（阐教·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：长孙玄机，阐教执剑长老，知天命模样，唇边总挂着一抹似有若无的嘲弄。整体清冷锋利、暗金内敛气质。粗布短打，却难掩一身锋芒，满头银丝自然垂落，怀抱一架古琴，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-59">6.3.55 上官了凡（截教·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：上官了凡，截教坊市牙人，皓首模样，面如冠玉，笑意疏离。整体清冷锋利、暗金内敛气质。贴身软甲外罩一件半旧外衫，发间别着一支玉兰，提着一盏不灭的青灯，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-60">6.3.56 王空明（人教·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王空明，人教执剑长老，花甲模样，面庞清癯，透着书卷气。整体生机内蕴、青碧温润气质。玄色劲装，腰间束着皮质护带，双髻缀着小小银铃，袖中藏着符纸若干，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-61">6.3.57 慕容抱朴（天庭·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：慕容抱朴，天庭妖市掌柜，少年模样，额生一道浅浅的旧疤。整体生机内蕴、青碧温润气质。赭红法衣，缀满八卦符箓，双髻缀着小小银铃，指间把玩着三枚铜钱，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-62">6.3.58 诸葛玄机（佛门·铸器名匠）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>铸器名匠</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：诸葛玄机，佛门铸器名匠，而立模样，眼神温润，仿佛能看透人心。整体厚重沉稳、赭黄质朴气质。玄色劲装，腰间束着皮质护带，束发高冠，一丝不苟，腕上系着一段褪色红绳，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-63">6.3.59 南宫观澜（妖族·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：南宫观澜，妖族星象术士，不惑之年模样，唇边总挂着一抹似有若无的嘲弄。整体幽深绵长、墨蓝沉静气质。玄色劲装，腰间束着皮质护带，短发利落，鬓角微霜，提着一盏不灭的青灯，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-64">6.3.60 张知白（幽冥·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：张知白，幽冥游方散人，不惑之年模样，半张面具遮住右颊。整体生机内蕴、青碧温润气质。赭红法衣，缀满八卦符箓，发间别着一支玉兰，手中常执一柄无锋古剑，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-65">6.3.61 百里守一（龙族·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：百里守一，龙族星象术士，不惑之年模样，额生一道浅浅的旧疤。整体炽烈张扬、绛红灼目气质。墨绿官袍，腰间悬着玉牌，散发披肩，随风轻扬，腕上系着一段褪色红绳，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-66">6.3.62 陆听雪（散修·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：陆听雪，散修游方散人，皓首模样，面庞清癯，透着书卷气。整体生机内蕴、青碧温润气质。贴身软甲外罩一件半旧外衫，双髻缀着小小银铃，提着一盏不灭的青灯，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-67">6.3.63 玄听雪（阐教·缉凶捕头）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>缉凶捕头</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：玄听雪，阐教缉凶捕头，皓首模样，面庞清癯，透着书卷气。整体厚重沉稳、赭黄质朴气质。粗布短打，却难掩一身锋芒，束发高冠，一丝不苟，指间把玩着三枚铜钱，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-68">6.3.64 沈照微（截教·阵道宗师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>阵道宗师</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：沈照微，截教阵道宗师，知天命模样，半张面具遮住右颊。整体幽深绵长、墨蓝沉静气质。墨绿官袍，腰间悬着玉牌，双髻缀着小小银铃，腰间挂着酒葫芦，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-69">6.3.65 王青玄（人教·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王青玄，人教游方散人，而立模样，面庞清癯，透着书卷气。整体厚重沉稳、赭黄质朴气质。玄色劲装，腰间束着皮质护带，短发利落，鬓角微霜，怀抱一架古琴，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-70">6.3.66 王长风（天庭·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王长风，天庭执剑长老，不惑之年模样，肤白胜雪，唇色极淡。整体炽烈张扬、绛红灼目气质。贴身软甲外罩一件半旧外衫，长发以木簪松松挽起，手中常执一柄无锋古剑，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-71">6.3.67 陆守一（佛门·藏经阁主）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>藏经阁主</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：陆守一，佛门藏经阁主，而立模样，眉宇间凝着化不开的愁绪。整体生机内蕴、青碧温润气质。玄色劲装，腰间束着皮质护带，双髻缀着小小银铃，提着一盏不灭的青灯，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-72">6.3.68 韩知白（妖族·藏经阁主）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>藏经阁主</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：韩知白，妖族藏经阁主，花甲模样，唇边总挂着一抹似有若无的嘲弄。整体炽烈张扬、绛红灼目气质。赭红法衣，缀满八卦符箓，双髻缀着小小银铃，提着一盏不灭的青灯，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-73">6.3.69 南宫承影（幽冥·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：南宫承影，幽冥妖市掌柜，花甲模样，双目蒙着白翳却清明如镜。整体清冷锋利、暗金内敛气质。赭红法衣，缀满八卦符箓，散发披肩，随风轻扬，指间把玩着三枚铜钱，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-74">6.3.70 太史含章（龙族·龙宫使者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>龙宫使者</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：太史含章，龙族龙宫使者，花甲模样，肤白胜雪，唇色极淡。整体炽烈张扬、绛红灼目气质。粗布短打，却难掩一身锋芒，发间别着一支玉兰，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-75">6.3.71 东方扶摇（散修·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方扶摇，散修游方散人，不惑之年模样，肤白胜雪，唇色极淡。整体厚重沉稳、赭黄质朴气质。一袭月白长袍，袖口绣着暗金云纹，散发披肩，随风轻扬，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-76">6.3.72 东方照微（阐教·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方照微，阐教坊市牙人，知天命模样，肤白胜雪，唇色极淡。整体炽烈张扬、绛红灼目气质。银纹佛袍，颈挂一串念珠，短发利落，鬓角微霜，手中常执一柄无锋古剑，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-77">6.3.73 张拾遗（截教·佛前侍者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>佛前侍者</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：张拾遗，截教佛前侍者，知天命模样，眼神温润，仿佛能看透人心。整体炽烈张扬、绛红灼目气质。粗布短打，却难掩一身锋芒，束发高冠，一丝不苟，指间把玩着三枚铜钱，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-78">6.3.74 玄照微（人教·酒肆老板娘）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>酒肆老板娘</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：玄照微，人教酒肆老板娘，花甲模样，额生一道浅浅的旧疤。整体炽烈张扬、绛红灼目气质。银纹佛袍，颈挂一串念珠，双髻缀着小小银铃，提着一盏不灭的青灯，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-79">6.3.75 公孙含章（天庭·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：公孙含章，天庭妖市掌柜，花甲模样，唇边总挂着一抹似有若无的嘲弄。整体幽深绵长、墨蓝沉静气质。粗布短打，却难掩一身锋芒，散发披肩，随风轻扬，指间把玩着三枚铜钱，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-80">6.3.76 玄知白（佛门·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：玄知白，佛门坊市牙人，皓首模样，面庞清癯，透着书卷气。整体炽烈张扬、绛红灼目气质。粗布短打，却难掩一身锋芒，短发利落，鬓角微霜，指间把玩着三枚铜钱，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-81">6.3.77 王无咎（妖族·守关校尉）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>守关校尉</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王无咎，妖族守关校尉，而立模样，眉目如剑，眼底藏锋。整体厚重沉稳、赭黄质朴气质。贴身软甲外罩一件半旧外衫，短发利落，鬓角微霜，怀抱一架古琴，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-82">6.3.78 百里空明（幽冥·龙宫使者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>龙宫使者</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：百里空明，幽冥龙宫使者，不惑之年模样，半张面具遮住右颊。整体炽烈张扬、绛红灼目气质。贴身软甲外罩一件半旧外衫，束发高冠，一丝不苟，怀抱一架古琴，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-83">6.3.79 慕容青玄（龙族·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：慕容青玄，龙族星象术士，知天命模样，面如冠玉，笑意疏离。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，束发高冠，一丝不苟，手中常执一柄无锋古剑，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-84">6.3.80 诸葛含章（散修·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：诸葛含章，散修妖市掌柜，少年模样，眼神温润，仿佛能看透人心。整体幽深绵长、墨蓝沉静气质。粗布短打，却难掩一身锋芒，散发披肩，随风轻扬，腰间挂着酒葫芦，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-85">6.3.81 欧阳砚秋（阐教·采药老人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>采药老人</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：欧阳砚秋，阐教采药老人，花甲模样，双目蒙着白翳却清明如镜。整体生机内蕴、青碧温润气质。墨绿官袍，腰间悬着玉牌，满头银丝自然垂落，怀抱一架古琴，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-86">6.3.82 慕容雪衣（截教·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：慕容雪衣，截教丹房执事，少年模样，肤白胜雪，唇色极淡。整体炽烈张扬、绛红灼目气质。贴身软甲外罩一件半旧外衫，满头银丝自然垂落，袖中藏着符纸若干，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-87">6.3.83 萧问天（人教·缉凶捕头）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>缉凶捕头</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：萧问天，人教缉凶捕头，弱冠模样，唇边总挂着一抹似有若无的嘲弄。整体清冷锋利、暗金内敛气质。鲛绡长裙，行走间如水波流动，短发利落，鬓角微霜，指间把玩着三枚铜钱，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-88">6.3.84 东方抱朴（天庭·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方抱朴，天庭星象术士，皓首模样，眉宇间凝着化不开的愁绪。整体生机内蕴、青碧温润气质。粗布短打，却难掩一身锋芒，散发披肩，随风轻扬，腕上系着一段褪色红绳，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-89">6.3.85 欧阳抱朴（佛门·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：欧阳抱朴，佛门执剑长老，花甲模样，肤白胜雪，唇色极淡。整体炽烈张扬、绛红灼目气质。鲛绡长裙，行走间如水波流动，双髻缀着小小银铃，提着一盏不灭的青灯，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-90">6.3.86 沈见微（妖族·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：沈见微，妖族丹房执事，知天命模样，额生一道浅浅的旧疤。整体厚重沉稳、赭黄质朴气质。一袭月白长袍，袖口绣着暗金云纹，长发以木簪松松挽起，指间把玩着三枚铜钱，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-91">6.3.87 白长风（幽冥·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：白长风，幽冥星象术士，少年模样，肤白胜雪，唇色极淡。整体清冷锋利、暗金内敛气质。一袭月白长袍，袖口绣着暗金云纹，满头银丝自然垂落，指间把玩着三枚铜钱，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-92">6.3.88 李观澜（龙族·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：李观澜，龙族游方散人，皓首模样，额生一道浅浅的旧疤。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，长发以木簪松松挽起，提着一盏不灭的青灯，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-93">6.3.89 公孙抱朴（散修·渡口艄公）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>渡口艄公</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：公孙抱朴，散修渡口艄公，皓首模样，眉宇间凝着化不开的愁绪。整体炽烈张扬、绛红灼目气质。玄色劲装，腰间束着皮质护带，散发披肩，随风轻扬，袖中藏着符纸若干，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-94">6.3.90 张问天（阐教·缉凶捕头）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>缉凶捕头</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：张问天，阐教缉凶捕头，花甲模样，肤白胜雪，唇色极淡。整体厚重沉稳、赭黄质朴气质。粗布短打，却难掩一身锋芒，短发利落，鬓角微霜，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-95">6.3.91 独孤御风（截教·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：独孤御风，截教游方散人，花甲模样，面如冠玉，笑意疏离。整体生机内蕴、青碧温润气质。赭红法衣，缀满八卦符箓，发间别着一支玉兰，指间把玩着三枚铜钱，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-96">6.3.92 王砚秋（人教·书院山长）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>书院山长</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王砚秋，人教书院山长，花甲模样，面庞清癯，透着书卷气。整体厚重沉稳、赭黄质朴气质。粗布短打，却难掩一身锋芒，散发披肩，随风轻扬，腰间挂着酒葫芦，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-97">6.3.93 陆守拙（天庭·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：陆守拙，天庭星象术士，花甲模样，唇边总挂着一抹似有若无的嘲弄。整体炽烈张扬、绛红灼目气质。银纹佛袍，颈挂一串念珠，束发高冠，一丝不苟，提着一盏不灭的青灯，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-98">6.3.94 云长风（佛门·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：云长风，佛门丹房执事，弱冠模样，眼神温润，仿佛能看透人心。整体厚重沉稳、赭黄质朴气质。粗布短打，却难掩一身锋芒，短发利落，鬓角微霜，背着一只药篓，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-99">6.3.95 诸葛空明（妖族·书院山长）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>书院山长</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：诸葛空明，妖族书院山长，不惑之年模样，面庞清癯，透着书卷气。整体生机内蕴、青碧温润气质。粗布短打，却难掩一身锋芒，束发高冠，一丝不苟，背着一只药篓，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-100">6.3.96 太史观澜（幽冥·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：太史观澜，幽冥丹房执事，弱冠模样，眉目如剑，眼底藏锋。整体厚重沉稳、赭黄质朴气质。粗布短打，却难掩一身锋芒，长发以木簪松松挽起，腰间挂着酒葫芦，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-101">6.3.97 东方乘桴（龙族·书院山长）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>书院山长</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方乘桴，龙族书院山长，皓首模样，唇边总挂着一抹似有若无的嘲弄。整体炽烈张扬、绛红灼目气质。银纹佛袍，颈挂一串念珠，束发高冠，一丝不苟，手中常执一柄无锋古剑，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-102">6.3.98 东方煮酒（散修·阵道宗师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>阵道宗师</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方煮酒，散修阵道宗师，知天命模样，面如冠玉，笑意疏离。整体生机内蕴、青碧温润气质。赭红法衣，缀满八卦符箓，短发利落，鬓角微霜，腕上系着一段褪色红绳，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-103">6.3.99 慕容半山（阐教·御兽驯师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>御兽驯师</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：慕容半山，阐教御兽驯师，知天命模样，双目蒙着白翳却清明如镜。整体厚重沉稳、赭黄质朴气质。玄色劲装，腰间束着皮质护带，发间别着一支玉兰，提着一盏不灭的青灯，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-104">6.3.100 白了凡（截教·缉凶捕头）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>缉凶捕头</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：白了凡，截教缉凶捕头，而立模样，眉目如剑，眼底藏锋。整体幽深绵长、墨蓝沉静气质。银纹佛袍，颈挂一串念珠，短发利落，鬓角微霜，袖中藏着符纸若干，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-105">6.3.101 百里惊鸿（人教·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：百里惊鸿，人教坊市牙人，而立模样，额生一道浅浅的旧疤。整体生机内蕴、青碧温润气质。贴身软甲外罩一件半旧外衫，长发以木簪松松挽起，指间把玩着三枚铜钱，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-106">6.3.102 独孤观澜（天庭·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：独孤观澜，天庭星象术士，弱冠模样，眉宇间凝着化不开的愁绪。整体厚重沉稳、赭黄质朴气质。粗布短打，却难掩一身锋芒，满头银丝自然垂落，指间把玩着三枚铜钱，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-107">6.3.103 东方问天（佛门·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方问天，佛门坊市牙人，皓首模样，半张面具遮住右颊。整体厚重沉稳、赭黄质朴气质。银纹佛袍，颈挂一串念珠，散发披肩，随风轻扬，怀抱一架古琴，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-108">6.3.104 李无咎（妖族·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：李无咎，妖族执剑长老，而立模样，眼神温润，仿佛能看透人心。整体清冷锋利、暗金内敛气质。银纹佛袍，颈挂一串念珠，发间别着一支玉兰，提着一盏不灭的青灯，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-109">6.3.105 韩御风（幽冥·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：韩御风，幽冥星象术士，花甲模样，双目蒙着白翳却清明如镜。整体生机内蕴、青碧温润气质。墨绿官袍，腰间悬着玉牌，满头银丝自然垂落，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-110">6.3.106 上官望舒（龙族·守关校尉）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>守关校尉</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：上官望舒，龙族守关校尉，不惑之年模样，额生一道浅浅的旧疤。整体生机内蕴、青碧温润气质。玄色劲装，腰间束着皮质护带，散发披肩，随风轻扬，背着一只药篓，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-111">6.3.107 南宫长风（散修·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：南宫长风，散修游方散人，而立模样，双目蒙着白翳却清明如镜。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，双髻缀着小小银铃，手中常执一柄无锋古剑，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-112">6.3.108 令狐照微（阐教·酒肆老板娘）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>酒肆老板娘</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：令狐照微，阐教酒肆老板娘，皓首模样，肤白胜雪，唇色极淡。整体炽烈张扬、绛红灼目气质。贴身软甲外罩一件半旧外衫，双髻缀着小小银铃，背着一只药篓，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-113">6.3.109 南宫抱一（截教·琴心剑客）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>琴心剑客</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：南宫抱一，截教琴心剑客，皓首模样，唇边总挂着一抹似有若无的嘲弄。整体炽烈张扬、绛红灼目气质。一袭月白长袍，袖口绣着暗金云纹，发间别着一支玉兰，手中常执一柄无锋古剑，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-114">6.3.110 玄空明（人教·阵道宗师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>阵道宗师</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：玄空明，人教阵道宗师，而立模样，眉目如剑，眼底藏锋。整体生机内蕴、青碧温润气质。墨绿官袍，腰间悬着玉牌，束发高冠，一丝不苟，指间把玩着三枚铜钱，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-115">6.3.111 沈了凡（天庭·守关校尉）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>守关校尉</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：沈了凡，天庭守关校尉，少年模样，眼神温润，仿佛能看透人心。整体生机内蕴、青碧温润气质。贴身软甲外罩一件半旧外衫，双髻缀着小小银铃，背着一只药篓，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-116">6.3.112 苏清和（佛门·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：苏清和，佛门执剑长老，不惑之年模样，眉宇间凝着化不开的愁绪。整体厚重沉稳、赭黄质朴气质。银纹佛袍，颈挂一串念珠，双髻缀着小小银铃，袖中藏着符纸若干，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-117">6.3.113 李沉舟（妖族·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：李沉舟，妖族丹房执事，而立模样，面如冠玉，笑意疏离。整体清冷锋利、暗金内敛气质。银纹佛袍，颈挂一串念珠，短发利落，鬓角微霜，背着一只药篓，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-118">6.3.114 东方抱一（幽冥·执剑长老）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>执剑长老</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方抱一，幽冥执剑长老，而立模样，眉宇间凝着化不开的愁绪。整体幽深绵长、墨蓝沉静气质。一袭月白长袍，袖口绣着暗金云纹，长发以木簪松松挽起，腰间挂着酒葫芦，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-119">6.3.115 长孙惊鸿（龙族·藏经阁主）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>藏经阁主</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：长孙惊鸿，龙族藏经阁主，皓首模样，双目蒙着白翳却清明如镜。整体清冷锋利、暗金内敛气质。鲛绡长裙，行走间如水波流动，满头银丝自然垂落，腰间挂着酒葫芦，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-120">6.3.116 司命长风（散修·铸器名匠）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>铸器名匠</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：司命长风，散修铸器名匠，花甲模样，半张面具遮住右颊。整体清冷锋利、暗金内敛气质。一袭月白长袍，袖口绣着暗金云纹，双髻缀着小小银铃，背着一只药篓，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-121">6.3.117 令狐青玄（阐教·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：令狐青玄，阐教坊市牙人，少年模样，唇边总挂着一抹似有若无的嘲弄。整体清冷锋利、暗金内敛气质。赭红法衣，缀满八卦符箓，束发高冠，一丝不苟，怀抱一架古琴，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-122">6.3.118 萧照微（截教·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：萧照微，截教丹房执事，皓首模样，肤白胜雪，唇色极淡。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，散发披肩，随风轻扬，腕上系着一段褪色红绳，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-123">6.3.119 玄若拙（人教·幽冥判官）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>幽冥判官</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：玄若拙，人教幽冥判官，而立模样，眼神温润，仿佛能看透人心。整体生机内蕴、青碧温润气质。墨绿官袍，腰间悬着玉牌，短发利落，鬓角微霜，袖中藏着符纸若干，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-124">6.3.120 慕容沉舟（天庭·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：慕容沉舟，天庭游方散人，皓首模样，面如冠玉，笑意疏离。整体幽深绵长、墨蓝沉静气质。一袭月白长袍，袖口绣着暗金云纹，短发利落，鬓角微霜，手中常执一柄无锋古剑，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-125">6.3.121 李拾遗（佛门·游方散人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>游方散人</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：李拾遗，佛门游方散人，不惑之年模样，眉宇间凝着化不开的愁绪。整体清冷锋利、暗金内敛气质。鲛绡长裙，行走间如水波流动，双髻缀着小小银铃，袖中藏着符纸若干，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-126">6.3.122 令狐见山（妖族·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：令狐见山，妖族坊市牙人，少年模样，额生一道浅浅的旧疤。整体生机内蕴、青碧温润气质。粗布短打，却难掩一身锋芒，双髻缀着小小银铃，袖中藏着符纸若干，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-127">6.3.123 王惊鸿（幽冥·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：王惊鸿，幽冥坊市牙人，知天命模样，肤白胜雪，唇色极淡。整体清冷锋利、暗金内敛气质。一袭月白长袍，袖口绣着暗金云纹，束发高冠，一丝不苟，提着一盏不灭的青灯，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-128">6.3.124 苏拾遗（龙族·采药老人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>采药老人</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：苏拾遗，龙族采药老人，少年模样，唇边总挂着一抹似有若无的嘲弄。整体炽烈张扬、绛红灼目气质。鲛绡长裙，行走间如水波流动，长发以木簪松松挽起，怀抱一架古琴，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-129">6.3.125 公孙若拙（散修·琴心剑客）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>琴心剑客</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：公孙若拙，散修琴心剑客，弱冠模样，眼神温润，仿佛能看透人心。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，短发利落，鬓角微霜，手中常执一柄无锋古剑，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-130">6.3.126 上官长风（阐教·龙宫使者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>龙宫使者</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：上官长风，阐教龙宫使者，而立模样，双目蒙着白翳却清明如镜。整体厚重沉稳、赭黄质朴气质。贴身软甲外罩一件半旧外衫，束发高冠，一丝不苟，提着一盏不灭的青灯，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-131">6.3.127 玄见微（截教·星象术士）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>星象术士</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：玄见微，截教星象术士，少年模样，眼神温润，仿佛能看透人心。整体厚重沉稳、赭黄质朴气质。墨绿官袍，腰间悬着玉牌，满头银丝自然垂落，腕上系着一段褪色红绳，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-132">6.3.128 云抱朴（人教·幽冥判官）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>幽冥判官</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：云抱朴，人教幽冥判官，而立模样，眉目如剑，眼底藏锋。整体清冷锋利、暗金内敛气质。玄色劲装，腰间束着皮质护带，发间别着一支玉兰，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-133">6.3.129 欧阳无咎（天庭·琴心剑客）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>琴心剑客</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：欧阳无咎，天庭琴心剑客，不惑之年模样，眉目如剑，眼底藏锋。整体清冷锋利、暗金内敛气质。银纹佛袍，颈挂一串念珠，双髻缀着小小银铃，袖中藏着符纸若干，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-134">6.3.130 韩若拙（佛门·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：韩若拙，佛门妖市掌柜，花甲模样，眉宇间凝着化不开的愁绪。整体幽深绵长、墨蓝沉静气质。贴身软甲外罩一件半旧外衫，满头银丝自然垂落，提着一盏不灭的青灯，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-135">6.3.131 云抱一（妖族·妖市掌柜）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>妖市掌柜</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：云抱一，妖族妖市掌柜，弱冠模样，眼神温润，仿佛能看透人心。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，双髻缀着小小银铃，提着一盏不灭的青灯，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-136">6.3.132 上官照野（幽冥·酒肆老板娘）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>酒肆老板娘</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：上官照野，幽冥酒肆老板娘，弱冠模样，面如冠玉，笑意疏离。整体生机内蕴、青碧温润气质。一袭月白长袍，袖口绣着暗金云纹，满头银丝自然垂落，腰间挂着酒葫芦，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-137">6.3.133 慕容望舒（龙族·琴心剑客）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>琴心剑客</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：慕容望舒，龙族琴心剑客，皓首模样，额生一道浅浅的旧疤。整体幽深绵长、墨蓝沉静气质。墨绿官袍，腰间悬着玉牌，散发披肩，随风轻扬，怀抱一架古琴，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-138">6.3.134 玄清和（散修·阵道宗师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>阵道宗师</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：玄清和，散修阵道宗师，弱冠模样，眼神温润，仿佛能看透人心。整体清冷锋利、暗金内敛气质。玄色劲装，腰间束着皮质护带，散发披肩，随风轻扬，指间把玩着三枚铜钱，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-139">6.3.135 独孤见微（阐教·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：独孤见微，阐教坊市牙人，皓首模样，眉目如剑，眼底藏锋。整体生机内蕴、青碧温润气质。玄色劲装，腰间束着皮质护带，短发利落，鬓角微霜，袖中藏着符纸若干，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-140">6.3.136 上官青玄（截教·御兽驯师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>御兽驯师</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：上官青玄，截教御兽驯师，弱冠模样，面如冠玉，笑意疏离。整体清冷锋利、暗金内敛气质。银纹佛袍，颈挂一串念珠，发间别着一支玉兰，腕上系着一段褪色红绳，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-141">6.3.137 长孙照微（人教·佛前侍者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>佛前侍者</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：长孙照微，人教佛前侍者，弱冠模样，面庞清癯，透着书卷气。整体厚重沉稳、赭黄质朴气质。鲛绡长裙，行走间如水波流动，发间别着一支玉兰，背着一只药篓，负手而立，目光悠远。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-142">6.3.138 东方若拙（天庭·丹房执事）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>丹房执事</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方若拙，天庭丹房执事，皓首模样，面庞清癯，透着书卷气。整体幽深绵长、墨蓝沉静气质。一袭月白长袍，袖口绣着暗金云纹，长发以木簪松松挽起，腕上系着一段褪色红绳，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-143">6.3.139 东方空明（佛门·渡口艄公）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>渡口艄公</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：东方空明，佛门渡口艄公，知天命模样，眉宇间凝着化不开的愁绪。整体幽深绵长、墨蓝沉静气质。赭红法衣，缀满八卦符箓，短发利落，鬓角微霜，怀抱一架古琴，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-144">6.3.140 张若拙（妖族·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：张若拙，妖族坊市牙人，花甲模样，眉宇间凝着化不开的愁绪。整体厚重沉稳、赭黄质朴气质。粗布短打，却难掩一身锋芒，满头银丝自然垂落，提着一盏不灭的青灯，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-145">6.3.141 张沉舟（幽冥·佛前侍者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>佛前侍者</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：张沉舟，幽冥佛前侍者，不惑之年模样，额生一道浅浅的旧疤。整体生机内蕴、青碧温润气质。银纹佛袍，颈挂一串念珠，短发利落，鬓角微霜，指间把玩着三枚铜钱，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-146">6.3.142 太史雪衣（龙族·书院山长）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>龙族</td></tr><tr><td>身份</td><td>书院山长</td></tr><tr><td>主色/点缀</td><td>#1E2E3A / #6FA8C4</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：太史雪衣，龙族书院山长，花甲模样，眉目如剑，眼底藏锋。整体清冷锋利、暗金内敛气质。玄色劲装，腰间束着皮质护带，短发利落，鬓角微霜，腰间挂着酒葫芦，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#1E2E3A为基底铺陈大色块，#6FA8C4作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-147">6.3.143 张玄机（散修·藏经阁主）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>散修</td></tr><tr><td>身份</td><td>藏经阁主</td></tr><tr><td>主色/点缀</td><td>#2A2A2A / #B79B6B</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：张玄机，散修藏经阁主，皓首模样，眉目如剑，眼底藏锋。整体厚重沉稳、赭黄质朴气质。赭红法衣，缀满八卦符箓，长发以木簪松松挽起，背着一只药篓，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2A2A2A为基底铺陈大色块，#B79B6B作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-148">6.3.144 上官问天（阐教·铸器名匠）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>阐教</td></tr><tr><td>身份</td><td>铸器名匠</td></tr><tr><td>主色/点缀</td><td>#E8ECF2 / #9FB4CC</td></tr><tr><td>五行气质</td><td>金行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：上官问天，阐教铸器名匠，而立模样，眉宇间凝着化不开的愁绪。整体清冷锋利、暗金内敛气质。墨绿官袍，腰间悬着玉牌，束发高冠，一丝不苟，怀抱一架古琴，正低头抚琴，浑然忘我。</p>
+<p><strong>色彩提示</strong>：以#E8ECF2为基底铺陈大色块，#9FB4CC作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-149">6.3.145 令狐清和（截教·龙宫使者）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>截教</td></tr><tr><td>身份</td><td>龙宫使者</td></tr><tr><td>主色/点缀</td><td>#2B2F3A / #7A6FA8</td></tr><tr><td>五行气质</td><td>土行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：令狐清和，截教龙宫使者，皓首模样，面如冠玉，笑意疏离。整体厚重沉稳、赭黄质朴气质。一袭月白长袍，袖口绣着暗金云纹，满头银丝自然垂落，背着一只药篓，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#2B2F3A为基底铺陈大色块，#7A6FA8作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-150">6.3.146 张见微（人教·琴心剑客）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>人教</td></tr><tr><td>身份</td><td>琴心剑客</td></tr><tr><td>主色/点缀</td><td>#2E3A2E / #C7B27A</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：张见微，人教琴心剑客，不惑之年模样，眉目如剑，眼底藏锋。整体炽烈张扬、绛红灼目气质。墨绿官袍，腰间悬着玉牌，散发披肩，随风轻扬，怀抱一架古琴，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#2E3A2E为基底铺陈大色块，#C7B27A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-151">6.3.147 李承影（天庭·幽冥判官）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>天庭</td></tr><tr><td>身份</td><td>幽冥判官</td></tr><tr><td>主色/点缀</td><td>#3A2E1E / #D4AF37</td></tr><tr><td>五行气质</td><td>木行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：李承影，天庭幽冥判官，皓首模样，眼神温润，仿佛能看透人心。整体生机内蕴、青碧温润气质。鲛绡长裙，行走间如水波流动，束发高冠，一丝不苟，腰间挂着酒葫芦，双手拢在袖中，似笑非笑。</p>
+<p><strong>色彩提示</strong>：以#3A2E1E为基底铺陈大色块，#D4AF37作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-152">6.3.148 李扶摇（佛门·酒肆老板娘）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>佛门</td></tr><tr><td>身份</td><td>酒肆老板娘</td></tr><tr><td>主色/点缀</td><td>#3A3226 / #E0C98A</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：李扶摇，佛门酒肆老板娘，而立模样，面庞清癯，透着书卷气。整体炽烈张扬、绛红灼目气质。银纹佛袍，颈挂一串念珠，短发利落，鬓角微霜，背着一只药篓，执笔临帖，专注从容。</p>
+<p><strong>色彩提示</strong>：以#3A3226为基底铺陈大色块，#E0C98A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-153">6.3.149 独孤见山（妖族·坊市牙人）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>妖族</td></tr><tr><td>身份</td><td>坊市牙人</td></tr><tr><td>主色/点缀</td><td>#3A1E2A / #C05A7A</td></tr><tr><td>五行气质</td><td>火行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：独孤见山，妖族坊市牙人，花甲模样，半张面具遮住右颊。整体炽烈张扬、绛红灼目气质。墨绿官袍，腰间悬着玉牌，发间别着一支玉兰，腕上系着一段褪色红绳，倚栏而坐，神情慵懒。</p>
+<p><strong>色彩提示</strong>：以#3A1E2A为基底铺陈大色块，#C05A7A作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h3 id="sec-154">6.3.150 南宫无咎（幽冥·阵道宗师）</h3>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>内容</th></tr></thead><tbody><tr><td>所属</td><td>幽冥</td></tr><tr><td>身份</td><td>阵道宗师</td></tr><tr><td>主色/点缀</td><td>#20242E / #5B7A9E</td></tr><tr><td>五行气质</td><td>水行</td></tr></tbody></table></div>
+<p><strong>参考图描述</strong>：南宫无咎，幽冥阵道宗师，而立模样，面如冠玉，笑意疏离。整体幽深绵长、墨蓝沉静气质。粗布短打，却难掩一身锋芒，长发以木簪松松挽起，提着一盏不灭的青灯，按剑起身，气势沉凝。</p>
+<p><strong>色彩提示</strong>：以#20242E为基底铺陈大色块，#5B7A9E作描边与小面积点缀，避免超过两种高明度色同时出现，保持水墨的克制。</p>
+<h2 id="sec-155">6.4 UI 面板布局规范</h2>
+<p>共 <strong>30 个</strong>核心界面。每个面板给出布局结构与交互要点，统一遵循 Token 色彩与字号白名单，圆角 4—8px，暗金描边低透明。</p>
+<h3 id="sec-156">6.4.1 登录界面</h3>
+<ul><li><strong>布局</strong>：暗金纹样主视觉，中央竖排书名，下方两枚圆角按钮，背景浮动的混沌雾气。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-157">6.4.2 创角界面</h3>
+<ul><li><strong>布局</strong>：左侧MetaHuman实时预览占屏60%，右侧五行亲和雷达与门派选择，底部命名与随机。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-158">6.4.3 HUD主界面</h3>
+<ul><li><strong>布局</strong>：左上头像+气血内力双环，右上小地图，下方技能栏10格，右下任务追踪。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-159">6.4.4 技能树</h3>
+<ul><li><strong>布局</strong>：四页签（基础/武学/法术/神技），节点连线的环形布局，未解锁节点灰化。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-160">6.4.5 背包</h3>
+<ul><li><strong>布局</strong>：网格化格子，右侧物品详情+品质描边，底部货币与容量，支持整理与分类筛选。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-161">6.4.6 装备面板</h3>
+<ul><li><strong>布局</strong>：人形装备槽布局，六部位环绕，右侧属性总览与套装提示，强化入口高亮。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-162">6.4.7 角色属性</h3>
+<ul><li><strong>布局</strong>：左属性列表，右雷达图（五行亲和），下方道纹共鸣槽。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-163">6.4.8 任务日志</h3>
+<ul><li><strong>布局</strong>：左侧分类主线/支线/变数，右侧任务详情与追踪按钮，章节折叠。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-164">6.4.9 对话界面</h3>
+<ul><li><strong>布局</strong>：底部字幕框，说话者立绘半身，选项分支竖排，情绪标签驱动立绘表情。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-165">6.4.10 拍卖行</h3>
+<ul><li><strong>布局</strong>：左挂单列表带价格趋势，右详情与出价，底部竞拍倒计时，暗金描边卡片。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-166">6.4.11 生活技能</h3>
+<ul><li><strong>布局</strong>：六系环形选择，内侧配方树，右侧材料需求与产出预览。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-167">6.4.12 世界地图</h3>
+<ul><li><strong>布局</strong>：五洲卷轴地图，区域节点以水墨晕染，鼠标悬停显示等级带与势力。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-168">6.4.13 公会</h3>
+<ul><li><strong>布局</strong>：公会徽记中央，成员列表按职位分组，右侧捐献与建设进度。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-169">6.4.14 排行榜</h3>
+<ul><li><strong>布局</strong>：赛季/战力/财富多榜切换，前100名列表，自身名次吸附底部。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-170">6.4.15 商城</h3>
+<ul><li><strong>布局</strong>：分类页签，商品卡片网格，限时标签，货币价格右下角。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-171">6.4.16 通行证</h3>
+<ul><li><strong>布局</strong>：横向等级进度轴，奖励条上下双轨（免费/进阶），领取状态角标。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-172">6.4.17 邮件</h3>
+<ul><li><strong>布局</strong>：列表+详情双栏，附件格，一键领取，过期红点。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-173">6.4.18 设置</h3>
+<ul><li><strong>布局</strong>：分组页签（画面/操作/音频/社交），滑杆与开关，实时预览。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-174">6.4.19 死亡界面</h3>
+<ul><li><strong>布局</strong>：压暗全屏，中央轮回选项（原地/幽冥/带道果），下方修为损失提示。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-175">6.4.20 天劫界面</h3>
+<ul><li><strong>布局</strong>：全屏雷云压顶，血条与波次计数，心魔幻象叠层，倒计时。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-176">6.4.21 副本选择</h3>
+<ul><li><strong>布局</strong>：副本卡片横滑，难度星标，掉落预览，队伍匹配入口。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-177">6.4.22 队伍界面</h3>
+<ul><li><strong>布局</strong>：五人头像横排，血蓝条，标记与集火指令，语音开关。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-178">6.4.23 交易界面</h3>
+<ul><li><strong>布局</strong>：双栏背包对置，中央交易格，锁定与确认双阶段。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-179">6.4.24 师徒界面</h3>
+<ul><li><strong>布局</strong>：师徒树状结构，任务与奖励节点，亲密度进度。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-180">6.4.25 成就界面</h3>
+<ul><li><strong>布局</strong>：成就分类网格，进度环，称号预览与佩戴。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-181">6.4.26 图鉴</h3>
+<ul><li><strong>布局</strong>：怪物/物品/剧情三卷，收集进度，未收集剪影。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-182">6.4.27 商城礼包</h3>
+<ul><li><strong>布局</strong>：礼包卡片带开箱预览，限购标识，倒计时角标。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-183">6.4.28 客服工单</h3>
+<ul><li><strong>布局</strong>：问题分类树，工单列表与状态，快速回复模板。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-184">6.4.29 GM后台</h3>
+<ul><li><strong>布局</strong>：多标签数据看板，角色检索，操作确认弹窗，审计日志。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h3 id="sec-185">6.4.30 加载界面</h3>
+<ul><li><strong>布局</strong>：水墨晕染的过场插画，进度条为一道鎏金流光，底部随机诗句。</li><li><strong>交互要点</strong>：进入默认聚焦主操作按钮；列表分页上限 50；拖拽类操作需高亮目标槽；关键操作二次确认；加载态使用鎏金流光进度。</li><li><strong>视觉约束</strong>：底色 rgba(18,18,18,0.95)，卡片 rgba(28,26,22,0.92)，描边 #d4af37@35%，标题 #E6C27A，正文 #D8D2C4；字号取白名单档位；数值用等宽字体对齐。</li></ul>
+<h2 id="sec-186">6.5 图标集规范</h2>
+<p>图标统一 64×64 栅格绘制，线性与填充两套；线性描边 2px、圆角端头；填充版带暗金内发光。共规划 16 类图标主题，每类给出风格倾向与代表图标。</p>
+<ul><li><strong>金系技能</strong>：以鎏金线条勾边，暗色背景衬托主体。代表图标如剑意、庚金剑气、万剑归宗。</li><li><strong>木系技能</strong>：水墨晕染中透出一点朱砂。代表图标如万木朝春、藤缚、青木长生。</li><li><strong>水系技能</strong>：冰裂纹理打底，冷光内敛。代表图标如冰河世纪、寒潭漩涡、潮生。</li><li><strong>火系技能</strong>：以鎏金线条勾边，暗色背景衬托主体。代表图标如三昧真火、焚天、燎原。</li><li><strong>土系技能</strong>：斑驳青铜质感，带岁月包浆。代表图标如厚土之极、山崩、镇岳。</li><li><strong>混沌技能</strong>：冰裂纹理打底，冷光内敛。代表图标如混沌终式、归墟、大壑之影。</li><li><strong>装备-武器</strong>：冰裂纹理打底，冷光内敛。代表图标如长剑、法器、长柄兵刃。</li><li><strong>装备-防具</strong>：柔和的双层描边，留白讲究。代表图标如护腕、胸甲、披风。</li><li><strong>消耗-丹药</strong>：鎏金渐变的立体质感，高光锐利。代表图标如回气丹、破境丹、解毒丸。</li><li><strong>消耗-符箓</strong>：冰裂纹理打底，冷光内敛。代表图标如雷符、遁符、甲马符。</li><li><strong>材料-矿石</strong>：斑驳青铜质感，带岁月包浆。代表图标如星陨铁、寒晶、戊土砂。</li><li><strong>材料-草药</strong>：冰裂纹理打底，冷光内敛。代表图标如月华露、青灵木、龙涎草。</li><li><strong>道纹</strong>：冰裂纹理打底，冷光内敛。代表图标如五行道纹、法则道纹、混沌道纹。</li><li><strong>货币</strong>：柔和的双层描边，留白讲究。代表图标如银两、绑银、仙玉。</li><li><strong>任务物品</strong>：斑驳青铜质感，带岁月包浆。代表图标如任务信物、封印碎片。</li><li><strong>成就徽记</strong>：斑驳青铜质感，带岁月包浆。代表图标如境界徽章、赛季称号。</li></ul>
+<h2 id="sec-187">6.6 动画与特效规格</h2>
+<div class="tablewrap"><table><thead><tr><th>类别</th><th>规格</th><th>说明</th></tr></thead><tbody><tr><td>待机循环</td><td>0.2s</td><td>呼吸+轻微重心浮动，8—16秒循环</td></tr><tr><td>移动</td><td>1.2s</td><td>起步/循环/急停三段，注意脚底与地面贴合</td></tr><tr><td>普攻三连</td><td>0.8s</td><td>起手快、衔接稳、终结重，节奏 0.4/0.5/0.8 秒</td></tr><tr><td>技能释放</td><td>1.1s</td><td>前摇→命中→后摇，命中处顿帧 0.05—0.1 秒</td></tr><tr><td>受击</td><td>0.9s</td><td>按伤害分级：轻顿、重退、破防踉跄</td></tr><tr><td>死亡</td><td>1.2s</td><td>按怪物档位区分，BOSS 有专属倒地演出</td></tr><tr><td>交互</td><td>1.2s</td><td>拾取、开箱、读碑等短动作，首帧即可辨识</td></tr><tr><td>UI 转场</td><td>0.8s</td><td>水墨晕染/鎏金划开，时长 0.4—0.6 秒</td></tr></tbody></table></div>
+<p><strong>特效规范</strong>：技能特效须与五行气质绑定——金锐利、木生长、水绵延、火汹涌、土厚重、混沌诡变；所有特效限制单层主发光加次级粒子，避免过曝；范围技能以地面纹样圈定，命中反馈清晰不遮挡视野。</p>
+<div class="tablewrap"><table><thead><tr><th>特效类</th><th>层级</th><th>要点</th></tr></thead><tbody><tr><td>前摇光晕</td><td></td><td>低层级，脚下或武器聚集</td></tr><tr><td>命中爆点</td><td></td><td>中层级，短暂高亮配合顿帧</td></tr><tr><td>范围扩散波</td><td></td><td>中层级，地面纹样外扩</td></tr><tr><td>元素拖尾</td><td></td><td>低层级，随弹道着色</td></tr><tr><td>状态增益环</td><td></td><td>低层级，区分增益减益</td></tr><tr><td>天劫落雷</td><td></td><td>高层级，全屏压暗雷柱</td></tr></tbody></table></div>
+<h2 id="sec-188">6.7 音频矩阵</h2>
+<div class="tablewrap"><table><thead><tr><th>场景</th><th>音乐/环境</th><th>混音策略</th></tr></thead><tbody><tr><td>主城</td><td>丝竹与市井人声，底噪温暖</td><td>循环环境音，随昼夜切换</td></tr><tr><td>荒野</td><td>风声、虫鸣、远处兽吼</td><td>动态混音，依天气增强</td></tr><tr><td>战斗</td><td>鼓点渐强，刀兵相击</td><td>按战斗强度分层</td></tr><tr><td>副本</td><td>低沉弦乐烘托压迫</td><td>BOSS阶段切换主题</td></tr><tr><td>天劫</td><td>雷声轰鸣+心跳鼓</td><td>波次升级叠层</td></tr><tr><td>幽冥</td><td>空灵回响，若有低语</td><td>空间混响强</td></tr><tr><td>佛门</td><td>梵唱与钟磬</td><td>净化感</td></tr><tr><td>妖族</td><td>骨笛与兽皮鼓</td><td>野性律动</td></tr><tr><td>UI点击</td><td>玉磬轻响</td><td>短促清越</td></tr><tr><td>UI确认</td><td>金铃一振</td><td>明快</td></tr><tr><td>技能释放</td><td>元素拟声（金铁/水波/火焰/木叶/土石）</td><td>与技能五行绑定</td></tr><tr><td>升级</td><td>钟鼓齐鸣、仙乐上扬</td><td>里程碑级</td></tr></tbody></table></div>
+<blockquote><p><strong>音频原则</strong>：环境音动态分层，战斗音乐随强度渐进；五行技能音效绑定元素拟声；UI 音效克制清越，避免频繁操作时的听觉疲劳；关键剧情节点保留人声与留白。</p></blockquote>
+<h2 id="sec-189">6.8 模型与 LOD 标准</h2>
+<div class="tablewrap"><table><thead><tr><th>资产类</th><th>面数</th><th>LOD</th><th>说明</th></tr></thead><tbody><tr><td>主角模型</td><td>8万面</td><td>LOD0/1/2</td><td>MetaHuman绑定，支持捏脸与表情</td></tr><tr><td>重要NPC</td><td>5万面</td><td>LOD0/1/2</td><td>独立骨骼与表情集</td></tr><tr><td>普通NPC</td><td>1.5万面</td><td>LOD0/1</td><td>复用骨架与动作</td></tr><tr><td>怪物-普通</td><td>2万面</td><td>LOD0/1</td><td>共享动作库</td></tr><tr><td>怪物-BOSS</td><td>6万面</td><td>LOD0/1/2</td><td>独立技能动画</td></tr><tr><td>场景建筑</td><td>3万面/件</td><td>LOD0/1/2</td><td>模块化拼接</td></tr><tr><td>植被</td><td>0.3万面/株</td><td>Billboard</td><td>风摆顶点动画</td></tr><tr><td>道具</td><td>0.5万面/件</td><td>LOD0</td><td>可交互高亮</td></tr></tbody></table></div>
+<blockquote><p><strong>优化约定</strong>：同屏实体控制在 300 以内，远景使用 Billboard 与 impostor；材质贴图统一图集，减少 Draw Call；骨骼数按 LOD 递减；所有模型在集成前须通过面数与贴图尺寸检查。</p></blockquote>
+<h2 id="sec-190">6.9 光照与后处理参数</h2>
+<div class="tablewrap"><table><thead><tr><th>场景</th><th>光照</th><th>后处理</th></tr></thead><tbody><tr><td>日间</td><td>暖白主光+天空光</td><td>色调偏暖，阴影柔和</td></tr><tr><td>黄昏</td><td>橙红侧逆光</td><td>长阴影，体积光</td></tr><tr><td>夜间</td><td>冷蓝月光+局部灯火</td><td>高对比，暗部保留细节</td></tr><tr><td>血月</td><td>暗红全局光</td><td>提升对比与饱和，恐怖氛围</td></tr><tr><td>雾天</td><td>低对比散射光</td><td>景深前移，能见度降低</td></tr><tr><td>洞窟</td><td>火把点光+冷色环境</td><td>明暗交界锐利</td></tr></tbody></table></div>
+<p><strong>后处理栈</strong>：Bloom（阈值偏暗、强度克制）、色差（受击时短促）、暗角（聚焦中心）、色调映射（ACES）、体积光（黄昏与洞窟增强）。血月天象全局替换 LUT 为暗红，提升对比与饱和。</p>
+<h2 id="sec-191">6.10 本分册新增内容清单</h2>
+<div class="tablewrap"><table><thead><tr><th>部分</th><th>内容</th><th>数量</th></tr></thead><tbody><tr><td>色彩</td><td>设计令牌</td><td>9项</td></tr><tr><td>NPC</td><td>美术档案</td><td>150位</td></tr><tr><td>UI</td><td>面板布局</td><td>30个</td></tr><tr><td>图标</td><td>图标主题</td><td>16类</td></tr><tr><td>音频</td><td>音频场景</td><td>12项</td></tr><tr><td>模型</td><td>LOD标准</td><td>8类</td></tr><tr><td>光照</td><td>场景光照</td><td>6项</td></tr></tbody></table></div>
+<h2 id="sec-192">6.11 第七分册预告</h2>
+<blockquote><p>下一分册（第七分册）将交付叙事深化——四纪元关键事件的完整叙事脚本、52 位神祇的人物小传与对话风格、五大道则的游戏内触发场景、变数专属事件与隐藏剧情的完整揭晓脚本、九大势力口吻指南。</p></blockquote>
+<hr/>
+<p><strong>第六分册结束</strong></p>
+      </article>
+<nav class="pager"><a class="prev" href="vol05.html"><span class="p-dir">← 上一册</span><span class="p-name">第第五分册</span></a><a class="next" href="vol07.html"><span class="p-dir">下一册 →</span><span class="p-name">第七分册</span></a></nav>
+    </div>
+  </main>
+</div>
+<button id="toTop" title="返回顶部">↑</button>
+<script src="assets/search.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

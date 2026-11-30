@@ -70,8 +70,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private const float PartyWidth = 300f;
         private const float PartyPadding = 8f;
         private const float PartyAvatarSize = 24f;
-        private const float PartyRowH = 30f;       // 24 + 6(gap-1.5)
-        private const float PartyHeight = 150f;    // 28 + 4*30 - 6 + 8
+        private const float PartyRowH = 56f;       // 名称/血值 + 职业/气值 + 血条 + 气条 + 状态图标
+        private const float PartyHeight = 264f;    // 8 + 24 标题 + 4*56 成员行 + 8 余量
 
         // --- 右上：小地图 ---
         /// <summary>小地图整体缩放系数（1.0 = 设计稿：160px 圆形地图 + 200px 容器 + 28px 圆钮）。</summary>
@@ -196,6 +196,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private InkBar _expBar;
         private Label _expPercentLabel;
 
+        // 人物面板的上一次显示值（已量化）：每帧都会读本地属性，但只有跨过显示精度才写控件。
+        // 不这么做的话，每一帧都往 InkBar 里塞一个"几乎相同"的浮点数，条永远在追目标——
+        // 看起来就是血/蓝条一直在动（队伍面板的成员条同理，见 PartyRowBinding.Shown*）。
+        private int _shownCharHp = int.MinValue;
+        private int _shownCharMaxHp = int.MinValue;
+        private int _shownCharHpPercent = -1;
+        private int _shownCharMp = int.MinValue;
+        private int _shownCharMaxMp = int.MinValue;
+        private int _shownCharMpPercent = -1;
+        private int _shownCharExpPercent = -1;
+        private string _shownCharName = string.Empty;
+        private string _shownCharHpText = string.Empty;
+        private string _shownCharMpText = string.Empty;
+
         // 控制状态行（眩晕/沉默/定身…）：真实数据来自 ControlStateManager，替代原先 4 个假 Buff 图标
         private ControlStateChipView[] _controlChips;
         private float _controlChipRefreshTimer;
@@ -205,6 +219,41 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private const float ControlChipGap = 5f;
 
         private ContainerControl _partyPanel;
+        /// <summary>队伍人数标签（真实名册来自 TeamClientService）。</summary>
+        private Label _partyCountLabel;
+        /// <summary>未组队 / 等待队友 / 同步中的诚实空态。</summary>
+        private Label _partyEmptyLabel;
+        /// <summary>当前显示的成员行，每次名册版本变化时重建。</summary>
+        private readonly List<Control> _partyRows = new List<Control>();
+        /// <summary>成员行的血/气条与状态图标引用，用于不重建控件地刷新实时数值。</summary>
+        private sealed class PartyRowBinding
+        {
+            public ulong CharacterId;
+            public InkBar HpBar;
+            public InkBar MpBar;
+            /// <summary>血条右侧的数值（"当前/上限"）；服务端没给上限时留空。</summary>
+            public Label HpText;
+            /// <summary>气条右侧的数值。</summary>
+            public Label MpText;
+            public readonly List<InkCircle> StatusIcons = new List<InkCircle>();
+
+            // 上一次真正写进控件的值（已量化）。用来做"变了才写"的脏检查：
+            // InkBar.Value 的 setter 会重启 400ms 过渡动画，重复写同一个值会让条永远停在动画中。
+            public int ShownHp = int.MinValue;
+            public int ShownMaxHp = int.MinValue;
+            public int ShownMp = int.MinValue;
+            public int ShownMaxMp = int.MinValue;
+            public int ShownHpPercent = -1;
+            public int ShownMpPercent = -1;
+        }
+        private readonly List<PartyRowBinding> _partyBindings = new List<PartyRowBinding>();
+        /// <summary>上次画出的血/气版本号（推送驱动：服务端值变了才加 1）。</summary>
+        private int _partyVitalsRevision = -1;
+        /// <summary>上次画出的状态图标版本号。</summary>
+        private int _partyStatusRevision = -1;
+        /// <summary>下一个状态到期时刻（到期时需要再刷一次把图标摘掉）。</summary>
+        private float _partyStatusNextExpiry;
+        private int _partyRevision = -1;
 
         private ContainerControl _minimapContainer;
         private InkMinimap _minimap;
@@ -274,11 +323,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private int _mpMax;
         private float _expRatio;
 
-        /// <summary>
-        /// 上一帧显示的经验值（用于检测"经验上涨"并弹「+N」浮字；-1 = 还没建立基线，首帧不弹）。
-        /// <para>只认上涨：升级时经验会被重置为剩余值、研习武学扣修为时经验会下降，这两种都不该弹"+N"。</para>
-        /// </summary>
-        private long _lastExpForPopup = -1;
+        
 
         // ===================================================================
         // 屏幕尺寸缓存与数据绑定
@@ -317,8 +362,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         public void BindCharacter(CharacterAttributesComponent component)
         {
             _boundCharacter = component;
+            // 换角色必须重置脏检查缓存：否则新角色的数值恰好与旧角色显示相同时，
+            // 首屏不会写控件（看起来像"面板还挂着上一个角色的数值/0 血"）。
+            _shownCharName = string.Empty;
+            _shownCharHp = int.MinValue;
+            _shownCharMaxHp = int.MinValue;
+            _shownCharHpPercent = -1;
+            _shownCharMp = int.MinValue;
+            _shownCharMaxMp = int.MinValue;
+            _shownCharMpPercent = -1;
+            _shownCharExpPercent = -1;
+            _shownCharHpText = string.Empty;
+            _shownCharMpText = string.Empty;
             // 换绑/进场：重建经验基线，避免"进场直接弹一个整条经验"的假 +N。
-            _lastExpForPopup = -1;
+            HundunWorld.Game.Combat.ExperienceFloatingText.ResetAll();
             RefreshBoundCharacterDisplay();
         }
 
@@ -339,34 +396,78 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             try
             {
                 var c = _boundCharacter;
-                if (_charNameLabel != null)
-                    _charNameLabel.Text = !string.IsNullOrEmpty(c.Nickname) ? c.Nickname : "—";
+                var displayName = !string.IsNullOrEmpty(c.Nickname) ? c.Nickname : "—";
+                if (_charNameLabel != null && _shownCharName != displayName)
+                {
+                    _shownCharName = displayName;
+                    _charNameLabel.Text = displayName;
+                }
                 if (_charAvatarGlyph != null && !string.IsNullOrEmpty(c.Nickname))
                     _charAvatarGlyph.Text = c.Nickname[0].ToString();
                 if (_levelBadge != null)
                     _levelBadge.Glyph = c.Level.ToString();
-                if (_hpBar != null && c.MaxHealth > 0f)
-                    _hpBar.Value = Mathf.Saturate(c.CurrentHealth / c.MaxHealth);
+
+                // 血/气/修为：量化到显示精度（整数值、条 1% 一档），没变就不碰控件——
+                // 逐帧重设 InkBar.Value 会让 400ms 过渡永远追不到终点，看起来像"一直在刷新"。
+                int hp = Mathf.RoundToInt(c.CurrentHealth);
+                int maxHp = Mathf.RoundToInt(c.MaxHealth);
+                int hpPercent = c.MaxHealth > 0f ? Mathf.Clamp(Mathf.RoundToInt(c.CurrentHealth / c.MaxHealth * 100f), 0, 100) : 0;
+                if (_hpBar != null && maxHp > 0 && (hpPercent != _shownCharHpPercent || hp != _shownCharHp || maxHp != _shownCharMaxHp))
+                {
+                    _shownCharHpPercent = hpPercent;
+                    _shownCharHp = hp;
+                    _shownCharMaxHp = maxHp;
+                    _hpBar.Value = hpPercent / 100f;
+                }
                 if (_hpValueLabel != null)
-                    _hpValueLabel.Text = $"{(int)c.CurrentHealth}/{(int)c.MaxHealth}";
-                if (_mpBar != null && c.MaxEnergy > 0f)
-                    _mpBar.Value = Mathf.Saturate(c.CurrentEnergy / c.MaxEnergy);
+                {
+                    string hpText = $"{hp}/{maxHp}";
+                    if (_shownCharHpText != hpText)
+                    {
+                        _shownCharHpText = hpText;
+                        _hpValueLabel.Text = hpText;
+                    }
+                }
+
+                int mp = Mathf.RoundToInt(c.CurrentEnergy);
+                int maxMp = Mathf.RoundToInt(c.MaxEnergy);
+                int mpPercent = c.MaxEnergy > 0f ? Mathf.Clamp(Mathf.RoundToInt(c.CurrentEnergy / c.MaxEnergy * 100f), 0, 100) : 0;
+                if (_mpBar != null && maxMp > 0 && (mpPercent != _shownCharMpPercent || mp != _shownCharMp || maxMp != _shownCharMaxMp))
+                {
+                    _shownCharMpPercent = mpPercent;
+                    _shownCharMp = mp;
+                    _shownCharMaxMp = maxMp;
+                    _mpBar.Value = mpPercent / 100f;
+                }
                 if (_mpValueLabel != null)
-                    _mpValueLabel.Text = $"{(int)c.CurrentEnergy}/{(int)c.MaxEnergy}";
+                {
+                    string mpText = $"{mp}/{maxMp}";
+                    if (_shownCharMpText != mpText)
+                    {
+                        _shownCharMpText = mpText;
+                        _mpValueLabel.Text = mpText;
+                    }
+                }
+
                 if (_expBottomBar != null)
                     _expBottomBar.SetValue(c.Exp, c.MaxExp);
-                if (_expBar != null && c.MaxExp > 0)
-                    _expBar.Value = Mathf.Saturate((float)c.Exp / c.MaxExp);
+                int expPercent = c.MaxExp > 0
+                    ? Mathf.Clamp(Mathf.RoundToInt(Mathf.Saturate((float)c.Exp / c.MaxExp) * 100f), 0, 100)
+                    : -1;
+                if (_expBar != null && c.MaxExp > 0 && expPercent != _shownCharExpPercent)
+                {
+                    _shownCharExpPercent = expPercent;
+                    _expBar.Value = expPercent / 100f;
+                }
                 // 百分比文字原来只在构造时写成 0%，经验变化后不跟着变
                 if (_expPercentLabel != null)
-                    _expPercentLabel.Text = c.MaxExp > 0
-                        ? $"{Mathf.Saturate((float)c.Exp / c.MaxExp) * 100f:0}%"
-                        : "—";
+                {
+                    string expText = expPercent >= 0 ? $"{expPercent}%" : "—";
+                    if (_expPercentLabel.Text != expText) _expPercentLabel.Text = expText;
+                }
 
                 // 击杀经验反馈：经验上涨时在经验条上方弹七彩「+N」（读的是服务端权威经验）。
-                if (_lastExpForPopup >= 0 && c.Exp > _lastExpForPopup)
-                    HundunWorld.Game.Combat.ExperienceFloatingText.Show(c.Exp - _lastExpForPopup);
-                _lastExpForPopup = c.Exp;
+                HundunWorld.Game.Combat.ExperienceFloatingText.ObserveExp(c.Exp);
             }
             catch (Exception ex)
             {
@@ -1629,7 +1730,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         // ===================================================================
 
         /// <summary>
-        /// 左上队伍面板：标题行（队伍 + 4/5）+ 4 成员行（24 圆形品质边头像 + 名称/Lv + 5px 血条）。
+        /// 左上队伍面板：标题行（队伍 + N/5）+ 最多 4 条真实成员行
+        /// （24px 圆形门派/品质边头像 + 名称/Lv + 队长/职业/在线状态）。
+        /// 数据来自 <see cref="TeamClientService"/>，没有回执时只显示诚实空态。
         /// </summary>
         private void BuildPartyPanel()
         {
@@ -1642,21 +1745,335 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 ClipChildren = false,
             };
 
-            // 标题行：users 图标（以"队"字替代）+ 队伍 + 0/5
+            // 标题行：users 图标（以"队"字替代）+ 队伍 + 人数
             _partyPanel.AddChild(MakeLabel("队", PartyPadding, PartyPadding, 12f, 14f,
                 InkWashTheme.GoldPrimary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Center));
             _partyPanel.AddChild(MakeLabel("队伍", PartyPadding + 12f + 6f, PartyPadding, 80f, 14f,
                 InkWashTheme.TextSecondary, 11f, InkWashTheme.FontRole.Display));
-            _partyPanel.AddChild(MakeLabel("0/5", PartyWidth - PartyPadding - 42f, PartyPadding, 42f, 14f,
-                InkWashTheme.TextTertiary, 10f, InkWashTheme.FontRole.Number, TextAlignment.Far));
+            _partyCountLabel = MakeLabel("0/5", PartyWidth - PartyPadding - 42f, PartyPadding, 42f, 14f,
+                InkWashTheme.TextTertiary, 10f, InkWashTheme.FontRole.Number, TextAlignment.Far);
+            _partyPanel.AddChild(_partyCountLabel);
 
-            // 客户端没有队伍名册服务（服务端仅部分 CreateTeam）：不显示假队友，给诚实空态。
-            _partyPanel.AddChild(MakeLabel("未组队", PartyPadding, PartyPadding + 14f + 10f,
+            _partyEmptyLabel = MakeLabel("未组队", PartyPadding, PartyPadding + 14f + 10f,
                 PartyWidth - PartyPadding * 2f, 18f,
-                InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body));
+                InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body);
+            _partyPanel.AddChild(_partyEmptyLabel);
 
             _hudLayers.AddToLayer(_partyPanel, InkHudLayer.Persistent);
+            RefreshPartyPanel(true);
         }
+
+        /// <summary>
+        /// 名册变更时重建 HUD 队伍行。网络回调只写缓存并递增 Revision，
+        /// 这里统一在主线程读取，避免从连接线程直接动 GUI。
+        /// </summary>
+        private void RefreshPartyPanel(bool force = false)
+        {
+            if (_partyPanel == null) return;
+            var service = HundunWorld.Game.Network.TeamClientService.Instance;
+            service.EnsureAttached();
+            if (!force && service.Revision == _partyRevision) return;
+            _partyRevision = service.Revision;
+
+            for (int i = _partyRows.Count - 1; i >= 0; i--)
+            {
+                var old = _partyRows[i];
+                if (old != null && old.Parent != null) old.Parent.RemoveChild(old);
+            }
+            _partyRows.Clear();
+            _partyBindings.Clear();
+
+            var team = service.CurrentTeam;
+            bool inTeam = team != null && team.TeamId != 0UL;
+            int count = team?.Members?.Count ?? 0;
+            _partyCountLabel.Text = inTeam ? $"{count}/5" : "0/5";
+            _partyCountLabel.TextColor = inTeam ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
+
+            if (!inTeam || count == 0)
+            {
+                _partyEmptyLabel.Visible = true;
+                _partyEmptyLabel.Text = inTeam ? "队伍中 · 等待队友加入"
+                    : (service.HasServerData ? "未组队" : "队伍同步中…");
+                // 不在队伍里就别替任何人保留血/气缓存（离队后也不会留着上一队的数据）。
+                var soloId = HundunWorldGame.Instance?.PlayerId ?? 0UL;
+                HundunWorld.Game.Network.PartyStatusCache.SetTracked(
+                    soloId != 0UL ? new[] { soloId } : Array.Empty<ulong>());
+                return;
+            }
+
+            _partyEmptyLabel.Visible = false;
+            var selfId = HundunWorldGame.Instance?.PlayerId ?? 0UL;
+
+            // 只让队员（+ 自己）进血/气缓存：快照会遍历全图实体，不过这一层过滤
+            // 缓存会被怪物和路人塞满。
+            var trackedIds = new List<ulong>(count + 1);
+            foreach (var member in team.Members)
+                if (member != null && member.CharacterId != 0UL) trackedIds.Add(member.CharacterId);
+            if (selfId != 0UL && !trackedIds.Contains(selfId)) trackedIds.Add(selfId);
+            HundunWorld.Game.Network.PartyStatusCache.SetTracked(trackedIds);
+
+            int shown = 0;
+            foreach (var member in team.Members)
+            {
+                if (member == null || shown >= 4) continue;
+
+                string name = string.IsNullOrWhiteSpace(member.CharacterName)
+                    ? $"#{member.CharacterId}" : member.CharacterName;
+                if (member.CharacterId == selfId) name += " (我)";
+                var nameColor = member.IsLeader ? InkWashTheme.GoldBright : InkWashTheme.TextDefault;
+                var borderColor = member.IsLeader ? InkWashTheme.GoldPrimary : InkWashTheme.BorderGold;
+                float rowY = PartyPadding + 24f + shown * PartyRowH;
+
+                var row = new ContainerControl
+                {
+                    Location = new Float2(PartyPadding, rowY),
+                    Size = new Float2(PartyWidth - PartyPadding * 2f, PartyRowH - 4f),
+                    BackgroundColor = Color.Transparent,
+                    ClipChildren = false,
+                };
+                row.AddChild(MakeCircle(0f, 0f, PartyAvatarSize,
+                    InkWashTheme.PanelSolid, borderColor, 1f,
+                    name.Substring(0, 1), nameColor, 11f, InkWashTheme.FontRole.Display));
+
+                string levelText = member.Level > 0 ? $"  Lv.{member.Level}" : string.Empty;
+                row.AddChild(MakeLabel(name + levelText, PartyAvatarSize + 6f, 0f,
+                    row.Size.X - PartyAvatarSize - 6f - 100f, 15f,
+                    nameColor, 11f, InkWashTheme.FontRole.Body));
+                string roleText = member.IsLeader ? "队长" : "队员";
+                if (!string.IsNullOrWhiteSpace(member.Profession)) roleText += " · " + member.Profession;
+                roleText += member.IsOnline ? " · 在线" : " · 离线";
+                row.AddChild(MakeLabel(roleText, PartyAvatarSize + 6f, 15f,
+                    row.Size.X - PartyAvatarSize - 6f - 100f, 12f,
+                    member.IsOnline ? InkWashTheme.TextSecondary : InkWashTheme.TextFaint,
+                    9f, InkWashTheme.FontRole.Body));
+
+                var binding = new PartyRowBinding { CharacterId = member.CharacterId };
+                float barX = PartyAvatarSize + 6f;
+                float barW = row.Size.X - barX - 6f;
+                var slot = new Color(0f, 0f, 0f, 0.55f);
+                binding.HpBar = MakeBar(barX, 28f, barW, 6f, 0f,
+                    InkBarFillVariant.Blood, slot, InkWashTheme.BorderGoldSubtle);
+                binding.MpBar = MakeBar(barX, 35f, barW, 4f, 0f,
+                    InkBarFillVariant.Jade, slot, InkWashTheme.BorderGoldSubtle);
+                row.AddChild(binding.HpBar);
+                row.AddChild(binding.MpBar);
+
+                // 血/气数值：右对齐在名称行与职业行右侧，等宽数字字体，
+                // 显示服务端权威值（"当前/上限"），没有上限时留空而不是编一个数。
+                binding.HpText = MakeLabel(string.Empty, row.Size.X - 96f, 0f, 96f, 15f,
+                    InkWashTheme.BloodBright, 9f, InkWashTheme.FontRole.Number, TextAlignment.Far);
+                binding.MpText = MakeLabel(string.Empty, row.Size.X - 96f, 15f, 96f, 12f,
+                    InkWashTheme.JadeBright, 9f, InkWashTheme.FontRole.Number, TextAlignment.Far);
+                row.AddChild(binding.HpText);
+                row.AddChild(binding.MpText);
+
+                // 最多 4 个状态图标（放在气条下方，避免和血值文字抢位置）；
+                // 显示为增益/减益配色，不伪造没有下发的 Buff。
+                for (int s = 0; s < 4; s++)
+                {
+                    var icon = MakeCircle(row.Size.X - 13f - s * 15f, 40f, 12f,
+                        InkWashTheme.PanelSolid, InkWashTheme.BorderGoldSubtle, 1f,
+                        string.Empty, InkWashTheme.TextSecondary, 8f, InkWashTheme.FontRole.Body);
+                    icon.Visible = false;
+                    row.AddChild(icon);
+                    binding.StatusIcons.Add(icon);
+                }
+
+                _partyPanel.AddChild(row);
+                _partyRows.Add(row);
+                _partyBindings.Add(binding);
+                shown++;
+            }
+            // 新建的行必须无条件写一次首屏值（成员可能刚换，缓存版本号不一定变）。
+            RefreshPartyVitals(true);
+        }
+
+        /// <summary>
+        /// 刷新成员行的血/气与状态图标，不重建控件。
+        /// <para>
+        /// <b>推送驱动</b>：远端队友的血/气只来自 <see cref="HundunWorld.Game.Network.PartyStatusCache"/>
+        /// （网络快照落地那一刻写缓存并递增版本号）。这里每帧只做一次版本号比较，
+        /// 版本号没变就立刻返回——不会重写控件，也就不会重启 InkBar 的 400ms 过渡动画，
+        /// 血蓝条因此能停在真实位置，而不是像旧算法那样每 0.2s 被重新触发一次而永远"在动"。
+        /// </para>
+        /// <para>
+        /// 自己的血/气没有额外的服务端推送（内力靠本地回复），直接读本地属性组件；
+        /// 写入前仍做量化脏检查，数值没跨过显示精度就不碰控件。
+        /// </para>
+        /// </summary>
+        private void RefreshPartyVitals(bool force = false)
+        {
+            if (_partyBindings.Count == 0) return;
+            var game = HundunWorldGame.Instance;
+            ulong selfId = game?.PlayerId ?? 0UL;
+
+            int vitalsRevision = HundunWorld.Game.Network.PartyStatusCache.VitalsRevision;
+            int statusRevision = HundunWorld.Game.Network.PartyStatusCache.StatusRevision;
+            bool statusExpired = _partyStatusNextExpiry > 0f &&
+                                 Time.TimeSinceStartup >= _partyStatusNextExpiry;
+
+            // 自己的血/气没有服务端逐跳推送（内力是本地回复的），所以只要队列里有自己那一行，
+            // 就不能靠版本号提前返回；逐帧只做量化脏检查，没跨过显示精度就不写控件。
+            bool hasSelfRow = false;
+            if (selfId != 0UL)
+            {
+                foreach (var b in _partyBindings)
+                {
+                    if (b.CharacterId != selfId) continue;
+                    hasSelfRow = true;
+                    break;
+                }
+            }
+
+            // 名册重建后必须无条件写一次，否则新建的条会停在 0。
+            if (!force && !hasSelfRow && vitalsRevision == _partyVitalsRevision &&
+                statusRevision == _partyStatusRevision && !statusExpired)
+                return;
+
+            bool redrawStatuses = force || statusRevision != _partyStatusRevision || statusExpired;
+            if (redrawStatuses)
+            {
+                _partyStatusRevision = statusRevision;
+                _partyStatusNextExpiry = HundunWorld.Game.Network.PartyStatusCache.NextExpiry();
+            }
+            _partyVitalsRevision = vitalsRevision;
+
+            foreach (var binding in _partyBindings)
+            {
+                float hp = 0f, maxHp = 0f, mp = 0f, maxMp = 0f;
+                bool hasVitals;
+
+                if (binding.CharacterId != 0UL && binding.CharacterId == selfId)
+                {
+                    // 自己：本地属性组件是权威镜像（登录画像 / 升级 / 加点都会写进来），
+                    // 内力回复也是本地逐帧算的，没有服务端逐跳推送。
+                    var attrs = game?.LocalPlayerActor?.GetScript<CharacterAttributesComponent>();
+                    hasVitals = attrs != null && attrs.MaxHealth > 0f;
+                    if (hasVitals)
+                    {
+                        hp = attrs.CurrentHealth;
+                        maxHp = attrs.MaxHealth;
+                        mp = attrs.CurrentEnergy;
+                        maxMp = attrs.MaxEnergy;
+                    }
+                }
+                else
+                {
+                    hasVitals = HundunWorld.Game.Network.PartyStatusCache
+                        .TryGetVitals(binding.CharacterId, out var view) && view.MaxHealth > 0f;
+                    if (hasVitals)
+                    {
+                        hp = view.Health;
+                        maxHp = view.MaxHealth;
+                        mp = view.Energy;
+                        maxMp = view.MaxEnergy;
+                    }
+                }
+
+                ApplyPartyRowVitals(binding, hasVitals, hp, maxHp, mp, maxMp);
+
+                if (!redrawStatuses)
+                    continue;   // 只有血/气变了，不必重画图标
+                ApplyPartyRowStatuses(binding, selfId);
+            }
+        }
+
+        /// <summary>把一组血/气写进成员行；值没跨过显示精度就什么都不做（避免重启过渡动画）。</summary>
+        private static void ApplyPartyRowVitals(PartyRowBinding binding, bool valid,
+            float hp, float maxHp, float mp, float maxMp)
+        {
+            if (binding.HpBar == null) return;
+
+            int shownHp = valid ? Mathf.RoundToInt(hp) : 0;
+            int shownMaxHp = valid ? Mathf.RoundToInt(maxHp) : 0;
+            int hpPercent = valid && maxHp > 0f ? Mathf.Clamp(Mathf.RoundToInt(hp / maxHp * 100f), 0, 100) : 0;
+            int mpPercent = valid && maxMp > 0f ? Mathf.Clamp(Mathf.RoundToInt(mp / maxMp * 100f), 0, 100) : 0;
+
+            if (shownHp != binding.ShownHp || shownMaxHp != binding.ShownMaxHp ||
+                hpPercent != binding.ShownHpPercent)
+            {
+                binding.ShownHp = shownHp;
+                binding.ShownMaxHp = shownMaxHp;
+                binding.ShownHpPercent = hpPercent;
+                // 上限未知时不要写 0，等于把条按死在空槽上；保持之前的样子等数据。
+                if (valid)
+                {
+                    binding.HpBar.Value = hpPercent / 100f;
+                    if (binding.HpText != null)
+                        binding.HpText.Text = $"{shownHp}/{shownMaxHp}";
+                }
+            }
+
+            int shownMp = valid && maxMp > 0f ? Mathf.RoundToInt(mp) : 0;
+            int shownMaxMp = valid && maxMp > 0f ? Mathf.RoundToInt(maxMp) : 0;
+            if (shownMp != binding.ShownMp || shownMaxMp != binding.ShownMaxMp ||
+                mpPercent != binding.ShownMpPercent)
+            {
+                binding.ShownMp = shownMp;
+                binding.ShownMaxMp = shownMaxMp;
+                binding.ShownMpPercent = mpPercent;
+                if (valid && maxMp > 0f)
+                {
+                    binding.MpBar.Value = mpPercent / 100f;
+                    if (binding.MpText != null) binding.MpText.Text = $"{shownMp}/{shownMaxMp}";
+                }
+                else if (binding.MpText != null)
+                {
+                    // 服务端没下发法力（远端非玩家/旧快照）：不显示假数字，条也留空。
+                    binding.MpText.Text = string.Empty;
+                    binding.MpBar.Value = 0f;
+                }
+            }
+        }
+
+        /// <summary>按缓存里的真实增益/减益 + 本地控制状态画图标。</summary>
+        private void ApplyPartyRowStatuses(PartyRowBinding binding, ulong selfId)
+        {
+            int iconIndex = 0;
+            foreach (var status in HundunWorld.Game.Network.PartyStatusCache.Get(binding.CharacterId))
+            {
+                if (iconIndex >= binding.StatusIcons.Count) break;
+                ApplyStatusIcon(binding.StatusIcons[iconIndex++],
+                    string.IsNullOrEmpty(status.Name) ? "效" : status.Name.Substring(0, 1),
+                    status.IsBuff ? InkWashTheme.JadeBright : InkWashTheme.BloodBright);
+            }
+            if (selfId != 0UL && binding.CharacterId == selfId)
+            {
+                foreach (var state in HundunWorld.Game.Character.ControlStateManager.Instance
+                             .GetActiveControlStates(selfId))
+                {
+                    if (iconIndex >= binding.StatusIcons.Count) break;
+                    ApplyStatusIcon(binding.StatusIcons[iconIndex++], ControlStateGlyph(state.State),
+                        InkWashTheme.BloodBright);
+                }
+            }
+            for (; iconIndex < binding.StatusIcons.Count; iconIndex++)
+                binding.StatusIcons[iconIndex].Visible = false;
+        }
+
+        private static void ApplyStatusIcon(InkCircle icon, string glyph, Color color)
+        {
+            if (icon == null) return;
+            icon.Glyph = glyph;
+            icon.GlyphColor = color;
+            icon.BorderColor = color;
+            icon.Visible = true;
+        }
+
+        private static string ControlStateGlyph(HundunWorld.Game.Character.ControlState state) => state switch
+        {
+            HundunWorld.Game.Character.ControlState.Stunned => "晕",
+            HundunWorld.Game.Character.ControlState.Silenced => "默",
+            HundunWorld.Game.Character.ControlState.Rooted => "缚",
+            HundunWorld.Game.Character.ControlState.Feared => "惧",
+            HundunWorld.Game.Character.ControlState.Confused => "乱",
+            HundunWorld.Game.Character.ControlState.Disarmed => "械",
+            HundunWorld.Game.Character.ControlState.Blinded => "盲",
+            HundunWorld.Game.Character.ControlState.Taunted => "嘲",
+            HundunWorld.Game.Character.ControlState.Sleep => "眠",
+            HundunWorld.Game.Character.ControlState.Frozen => "冻",
+            _ => "状",
+        };
 
         // ===================================================================
         // 区域构造：右上方形小地图
@@ -2800,6 +3217,12 @@ _minimapContainer.AddChild(_minimap);
                 _questRevision = questRevision;
                 RebuildQuestRows();
             }
+
+            // 队伍名册：网络回调只改缓存，面板在这里按 Revision 重建（主线程安全）。
+            RefreshPartyPanel();
+            // 血/气：推送驱动。版本号没变时这里只做一次 int 比较就返回，
+            // 不再按 0.2s 定时重写进度条（那会把 InkBar 的过渡动画反复打断）。
+            RefreshPartyVitals();
 
             _targetRefreshTimer += deltaTime;
 

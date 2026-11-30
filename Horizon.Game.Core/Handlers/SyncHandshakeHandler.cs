@@ -389,6 +389,7 @@ public sealed class SyncHandshakeHandler : SyncPacketFlowHandlerBase
             handshake.Faction = profile.Faction;
             // 幸运同理：DS 掷掉落要按击杀者幸运加成爆率，而加点只有 Grain 有（v2 接线）。
             handshake.Luck = profile.Luck;
+            await StampTeamRosterAsync(handshake, characterId);
         }
         catch (Exception ex)
         {
@@ -396,6 +397,56 @@ public sealed class SyncHandshakeHandler : SyncPacketFlowHandlerBase
             Logger.LogWarning(ex,
                 "Sync握手：取权威档案失败，DS 侧将回退占位昵称。CharacterId={CharacterId}", characterId);
         }
+    }
+
+    /// <summary>
+    /// 把握手玩家的队伍名册一并塞进握手包（DS 侧击杀经验分池 / 队友包裹拾取权的唯一依据）。
+    /// <para>
+    /// <b>为什么必须在握手这一跳</b>：进世界那一刻玩家可能已经在队里（组好队再进图、重连回来），
+    /// 而队伍名册的实时变更走的是 <c>DsTeamRosterNotice</c>——只靠后者，DS 要等到下一次
+    /// 入队/离队才第一次知道这人有队伍，期间"队友打死怪我没有经验、队友的包裹我点不开"照样发生。
+    /// </para>
+    /// <para>
+    /// 失败（未组队 / 查询抖动）就留空：空的语义是"这人没有队伍"，DS 退化成单人结算，
+    /// 绝不会把别人的东西算到他头上。
+    /// </para>
+    /// </summary>
+    private async Task StampTeamRosterAsync(HandshakePacket handshake, long characterId)
+    {
+        try
+        {
+            var social = ClusterClient.GetGrain<ISocialGrain>(ToSocialKey((ulong)characterId));
+            var teamId = await social.GetCurrentTeamIdAsync();
+            if (teamId is null) return;
+
+            var info = await ClusterClient.GetGrain<ITeamGrain>(teamId.Value).GetTeamInfoAsync();
+            if (info is null || info.TeamId == 0UL || info.Members is null) return;
+
+            var members = new List<ulong>(info.Members.Count);
+            for (var i = 0; i < info.Members.Count; i++)
+            {
+                var m = info.Members[i];
+                if (m is null || m.CharacterId == 0UL) continue;
+                members.Add(m.CharacterId);
+            }
+            if (members.Count == 0) return;
+
+            handshake.TeamId = (long)info.TeamId;
+            handshake.TeamMembers = members.ToArray();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex,
+                "Sync握手：读取队伍名册失败，DS 侧按未组队处理。CharacterId={CharacterId}", characterId);
+        }
+    }
+
+    /// <summary>角色 ID → SocialGrain 键（与 <c>SocialHandler.ToSocialKey</c> 同一口径）。</summary>
+    private static Guid ToSocialKey(ulong id)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        BitConverter.TryWriteBytes(bytes, id);
+        return new Guid(bytes);
     }
 
     /// <summary>

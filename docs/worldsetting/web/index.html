@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>混沌世界·纪元 · 文档库</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-title">混沌世界<span class="dot">·</span>纪元</div>
+      <div class="brand-sub">EPOCH CODEX · DOCS</div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" placeholder="搜索文档 / 内容…" autocomplete="off" />
+    </div>
+    <nav id="doclist"></nav>
+    <div class="side-foot">
+      <button id="btn-new" class="ghost">＋ 新建文档</button>
+      <span id="stat"></span>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header id="topbar">
+      <div class="crumb">
+        <span id="doc-title">—</span>
+        <span id="doc-meta" class="meta"></span>
+      </div>
+      <div class="actions">
+        <button id="btn-refresh" class="ghost" title="重新载入">刷新</button>
+        <button id="btn-edit" class="primary">编辑</button>
+        <button id="btn-save" class="gold hidden" title="Ctrl+S">保存</button>
+        <button id="btn-cancel" class="ghost hidden">取消</button>
+        <button id="btn-export" class="ghost">导出</button>
+      </div>
+    </header>
+
+    <section id="view" class="view">
+      <div class="empty">选择左侧文档开始阅读</div>
+    </section>
+
+    <section id="editor" class="editor hidden">
+      <textarea id="ta" spellcheck="false" placeholder="在此编辑 Markdown…"></textarea>
+      <div id="preview" class="preview"></div>
+    </section>
+
+    <div id="toast" class="toast"></div>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

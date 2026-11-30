@@ -480,6 +480,8 @@ namespace HundunWorld.Game.UI.Ink.Pages
         public void BindCharacter(CharacterAttributesComponent component)
         {
             _boundCharacter = component;
+            // 换绑/进场：重建经验基线，避免"进场直接弹一个整条经验"的假 +N。
+            HundunWorld.Game.Combat.ExperienceFloatingText.ResetAll();
             RefreshPlayerIdentity();
         }
 
@@ -572,6 +574,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
             // 每帧同步身份信息（防止运行时改名/升级）
             RefreshPlayerIdentity();
+
+            // 击杀经验反馈：经验上涨时在经验条上方弹七彩「+N」。
+            HundunWorld.Game.Combat.ExperienceFloatingText.ObserveExp(_boundCharacter.Exp);
 
             // 刷新气血
             float hpRatio = _boundCharacter.MaxHealth > 0f

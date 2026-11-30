@@ -78,6 +78,7 @@ namespace Game.Database
             public bool IsCurrentPassport { get; set; }
             public string Token { get; internal set; }
             public bool RememberPassword { get; internal set; }
+            public bool AutoLogin { get; internal set; }
         }
         /// <summary>
         /// 角色本地数据模型

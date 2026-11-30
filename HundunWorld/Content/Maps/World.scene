@@ -892,10 +892,10 @@
 			"TypeName": "HundunWorld.Game.Planet.PlanetAtmosphereDriver",
 			"ParentID": "7d3c1a90d4b84f1e9a5c6f0b2e8d4711",
 			"V": {
-	"NearDensityPerCm": 2e-07,
-	"FarDensityPerCm": 6e-08,
-	"HeightFalloffPerCm": 5e-05,
-	"MaxOpacity": 0.85,
+	"NearDensityPerCm": 1.5e-06,
+	"FarDensityPerCm": 3.0e-07,
+	"HeightFalloffPerCm": 2.0e-06,
+	"MaxOpacity": 0.9, "EnableSkyDome": false,
 	"FogColor": {
 		"R": 0.6,
 		"G": 0.7,

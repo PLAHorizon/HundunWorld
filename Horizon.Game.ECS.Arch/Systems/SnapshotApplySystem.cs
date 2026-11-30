@@ -1113,6 +1113,16 @@ public sealed class SnapshotApplySystem : ArchSystemBase
                     world.Set(foundLocal, ref auth);
                 }
 
+                // 收养分支同样要落属性：服务端已改"变化才发"，错过这次 Spawn 带的 State
+                // 之后可能很久都不会再发（队友血/气条会一直空白）。
+                if (delta.State is { } adoptedState)
+                {
+                    if (world.Has<EntityStateAuthComponent>(foundLocal))
+                        world.Set(foundLocal, ref adoptedState);
+                    else
+                        world.Add(foundLocal, adoptedState);
+                }
+
                 return;
             }
         }
@@ -1214,6 +1224,14 @@ public sealed class SnapshotApplySystem : ArchSystemBase
                 State = RemoteEntityState.Initializing,
             };
             world.Add(archEntity, interp);
+        }
+
+        // Spawn（含晚加入补发）带下来的属性必须落到 ECS：
+        // 属性下发已是"变化才发"，漏掉这一份就没有第二次机会补（FlaxActorSyncSystem 的
+        // 队友血/气缓存、头顶名牌、本地控制状态位都读这个组件）。
+        if (delta.State is { } spawnState)
+        {
+            world.Add(archEntity, spawnState);
         }
 
         _entityIdToArchEntity[delta.EntityId] = archEntity;
@@ -1417,7 +1435,7 @@ public sealed class SnapshotApplySystem : ArchSystemBase
         if (delta.State != null)
         {
             // 扩展 EntityStateAuthComponent：包含 Health/MaxHealth/StateBits/Mana/MaxMana/Level/Exp/Stamina/MaxStamina。
-            // 服务端通过变化触发 + 60 tick 心跳下发，客户端整体覆盖写入即可。
+            // 服务端"变化才发"（Spawn 帧自带全量）；没带 State 的 Update 保留本地组件原值。
             var newState = delta.State.Value;
             if (world.Has<EntityStateAuthComponent>(archEntity))
             {

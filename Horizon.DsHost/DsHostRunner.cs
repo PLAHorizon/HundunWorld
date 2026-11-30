@@ -394,6 +394,13 @@ public sealed class DsHostRunner : IAsyncDisposable
     public long PlayerProgressApplied { get; private set; }
     public long PlayerProgressMissed { get; private set; }
 
+    /// <summary>待应用的队伍名册帧（网关下发；读循环线程入队，tick 线程消费）。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<DsTeamRosterNotice> _pendingTeamRosters = new();
+
+    /// <summary>累计应用成功 / 找不到会话的队伍名册帧（后者常见：队友在别的 DS 上）。</summary>
+    public long TeamRosterApplied { get; private set; }
+    public long TeamRosterMissed { get; private set; }
+
     /// <summary>
     /// 网关下发的脚本生成指令（怪物/NPC/特殊事件）。**可能在读循环线程上被投递**，
     /// 因此只入队，由 tick 线程交给 <c>DsWorldSession.EnqueueScriptedCommand</c> 验签并消费。
@@ -455,6 +462,16 @@ public sealed class DsHostRunner : IAsyncDisposable
     public void NotifyPlayerProgress(DsPlayerProgressNotice progress)
     {
         if (progress is not null) _pendingPlayerProgress.Enqueue(progress);
+    }
+
+    /// <summary>
+    /// 队伍名册入口（由 <c>DsUplinkClient.TeamRosterReceived</c> 订阅；只入队）。
+    /// <para>不接这条：DS 里所有玩家的 TeamId 恒为 0，击杀经验只会发给"摸过怪的人"、
+    /// 队友的包裹谁点都得到 <c>NotYours</c>——即"组队不共享经验/掉落"。</para>
+    /// </summary>
+    public void NotifyTeamRoster(DsTeamRosterNotice roster)
+    {
+        if (roster is not null) _pendingTeamRosters.Enqueue(roster);
     }
 
     /// <summary>
@@ -549,6 +566,16 @@ public sealed class DsHostRunner : IAsyncDisposable
                 PlayerProgressApplied++;
             else
                 PlayerProgressMissed++;
+        }
+
+        // 队伍名册（入队/离队/踢人/解散）：tick 线程写入，同一拍之后的击杀就按新队伍分经验。
+        while (_pendingTeamRosters.TryDequeue(out var roster))
+        {
+            if (roster is null) continue;
+            if (_world.ApplyTeamRoster(roster.CharacterId, roster.TeamId, roster.MemberCharacterIds, roster.Version))
+                TeamRosterApplied++;
+            else
+                TeamRosterMissed++;
         }
 
         // 脚本生成指令：验签/过期/重放/shard 归属都在 tick 线程由 DsWorldSession 自证，
@@ -839,7 +866,7 @@ public sealed class DsHostRunner : IAsyncDisposable
             // 有人开打之后仍然一路是 0，才说明"库里的求援位"没走到世界（合取里缺哪一格见 audit 那几句）。
             if (TicksExecuted > 0 && TicksExecuted % 600 == 0)
             {
-                _log?.Invoke($"[DsHost] 状态摘要 Ticks={TicksExecuted} 玩家={_world.PlayerCount} 在位实体(含NPC)={_world.MonsterCount} 尸体={_world.MonsterCorpseCount} 巡逻到点(含NPC线)={_world.MonsterPatrolPointsReached} 施法起手={_world.MonsterCastStartEvents} 求援叫起={_world.MonsterAssistSeeds} 并组={_world.MonsterLeashGroupsLinked} 共享刷新={_world.MonsterLeashSharedRefreshes} 宽限刷新={_world.MonsterLeashExtensions} 尸体登记={_world.MonsterCorpseLootRegistered} 尸体取走={_world.MonsterCorpseLootTaken} 尸体登记失败={_world.MonsterCorpseLootRegisterFailures} 尸体上送={CorpseLootRegistrationsSent} 尸体作废={CorpseLootGoneSent} 拾取转发={CorpseLootForwardsSent} 拾取当场拒={CorpseLootRequestsRejected} 拾取入包={CorpseLootResultsApplied} 拾取请求={_dataPlane.CorpseLootRequestsSeen} 拾取数据面拒={_dataPlane.CorpseLootRejected} 拾取结果包={_world.CorpseLootResultPacketsQueued} 拾取越权={_world.CorpseLootRejectedNotYours} 拾取欠任务={_world.CorpseLootRejectedCondition} 拾取权威拒={_world.CorpseLootResultsRejected} 拾取到期提示={_world.CorpseLootExpiredNotices} 导航缺图={_world.MonstersWantingNavWithoutGrid} 受控玩家={_world.PlayerStatusActiveCount} 状态施加={_world.PlayerStatusAppliedCount} 状态到期={_world.PlayerStatusExpiredCount} 状态被拒={_world.PlayerStatusRejectedCount} 输入被控={_world.InputBlockedByStatus} 输入被减速={_world.InputSlowedByStatus} 动作被控拒={_world.CombatActionRejectedByStatus} 怪受控={_world.MonsterStatusAppliedCount} 怪态被拒={_world.MonsterStatusRejectedCount} 怪态无运行态={_world.MonsterStatusUnsupportedCount} 喊话={_world.MonsterSayEvents} 喊话指针落空={_world.MonsterSayPointerMisses} 临终台词={_world.MonsterDeathSayEvents} 应援台词={_world.MonsterAssistSayEvents} 无路脱战={_world.MonsterNoPathEvades} 收帧={_dataPlane.ReceivedFrameCount} 丢帧={_dataPlane.DroppedFrameCount} 战斗动作={_dataPlane.CombatActionCount} 战斗命中={_dataPlane.CombatActionHitCount} 战斗超射程={_dataPlane.CombatActionOutOfRangeCount} 战斗无效={_dataPlane.CombatActionInvalidCount} 战斗回位免伤={_dataPlane.CombatActionEvadingCount} 战斗其它档={_dataPlane.CombatActionOtherOutcomeCount} 战斗限频={_dataPlane.CombatActionRateLimitedCount} 战斗无会话={_dataPlane.CombatActionRejectedNoSessionCount} 属性拉取={_world.StatsFetchedCount} 属性失败={_world.StatsFetchFailedCount} 属性待落地={_world.PendingStatsCount} 战斗几何=({_world.LastCombatAttackerX:F1},{_world.LastCombatAttackerY:F1})->({_world.LastCombatTargetX:F1},{_world.LastCombatTargetY:F1}) 射程={_world.LastCombatRange:F1} 无会话输入={_dataPlane.InputWithoutSessionCount} 解码失败={_dataPlane.DecodeFailureCount} 重复输入={_world.DuplicateInputDroppedCount} 批次发送={BatchesSent} 批次失败={BatchesFailed} 事件产出={GameplayEventsProduced} 事件发送={GameplayEventsSent} 会话移除={SessionsRemoved} AoiGroups={LastAoiGroupCount} AvgEntitiesPerGroup={LastAvgEntitiesPerGroup:F1}");
+                _log?.Invoke($"[DsHost] 状态摘要 Ticks={TicksExecuted} 玩家={_world.PlayerCount} 在位实体(含NPC)={_world.MonsterCount} 尸体={_world.MonsterCorpseCount} 巡逻到点(含NPC线)={_world.MonsterPatrolPointsReached} 施法起手={_world.MonsterCastStartEvents} 求援叫起={_world.MonsterAssistSeeds} 并组={_world.MonsterLeashGroupsLinked} 共享刷新={_world.MonsterLeashSharedRefreshes} 宽限刷新={_world.MonsterLeashExtensions} 尸体登记={_world.MonsterCorpseLootRegistered} 尸体取走={_world.MonsterCorpseLootTaken} 尸体登记失败={_world.MonsterCorpseLootRegisterFailures} 尸体上送={CorpseLootRegistrationsSent} 尸体作废={CorpseLootGoneSent} 拾取转发={CorpseLootForwardsSent} 拾取当场拒={CorpseLootRequestsRejected} 拾取入包={CorpseLootResultsApplied} 拾取请求={_dataPlane.CorpseLootRequestsSeen} 拾取数据面拒={_dataPlane.CorpseLootRejected} 拾取结果包={_world.CorpseLootResultPacketsQueued} 拾取越权={_world.CorpseLootRejectedNotYours} 拾取欠任务={_world.CorpseLootRejectedCondition} 拾取权威拒={_world.CorpseLootResultsRejected} 拾取到期提示={_world.CorpseLootExpiredNotices} 导航缺图={_world.MonstersWantingNavWithoutGrid} 受控玩家={_world.PlayerStatusActiveCount} 状态施加={_world.PlayerStatusAppliedCount} 状态到期={_world.PlayerStatusExpiredCount} 状态被拒={_world.PlayerStatusRejectedCount} 输入被控={_world.InputBlockedByStatus} 输入被减速={_world.InputSlowedByStatus} 动作被控拒={_world.CombatActionRejectedByStatus} 怪受控={_world.MonsterStatusAppliedCount} 怪态被拒={_world.MonsterStatusRejectedCount} 怪态无运行态={_world.MonsterStatusUnsupportedCount} 喊话={_world.MonsterSayEvents} 喊话指针落空={_world.MonsterSayPointerMisses} 临终台词={_world.MonsterDeathSayEvents} 应援台词={_world.MonsterAssistSayEvents} 无路脱战={_world.MonsterNoPathEvades} 收帧={_dataPlane.ReceivedFrameCount} 丢帧={_dataPlane.DroppedFrameCount} 战斗动作={_dataPlane.CombatActionCount} 战斗命中={_dataPlane.CombatActionHitCount} 战斗超射程={_dataPlane.CombatActionOutOfRangeCount} 战斗无效={_dataPlane.CombatActionInvalidCount} 战斗回位免伤={_dataPlane.CombatActionEvadingCount} 战斗其它档={_dataPlane.CombatActionOtherOutcomeCount} 战斗限频={_dataPlane.CombatActionRateLimitedCount} 战斗无会话={_dataPlane.CombatActionRejectedNoSessionCount} 属性拉取={_world.StatsFetchedCount} 属性失败={_world.StatsFetchFailedCount} 属性待落地={_world.PendingStatsCount} 战斗几何=({_world.LastCombatAttackerX:F1},{_world.LastCombatAttackerY:F1})->({_world.LastCombatTargetX:F1},{_world.LastCombatTargetY:F1}) 射程={_world.LastCombatRange:F1} 无会话输入={_dataPlane.InputWithoutSessionCount} 解码失败={_dataPlane.DecodeFailureCount} 重复输入={_world.DuplicateInputDroppedCount} 批次发送={BatchesSent} 批次失败={BatchesFailed} 事件产出={GameplayEventsProduced} 事件发送={GameplayEventsSent} 会话移除={SessionsRemoved} 队伍名册应用={_world.TeamRosterApplied} 队伍名册错过={_world.TeamRosterMissed} 队友并入经验={_world.KillXpTeammatesAdded} 队友超奖励距离={_world.KillXpTeammatesOutOfRange} AoiGroups={LastAoiGroupCount} AvgEntitiesPerGroup={LastAvgEntitiesPerGroup:F1}");
             }
         }
     }

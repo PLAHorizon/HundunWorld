@@ -116,6 +116,57 @@ namespace Horizon.Orleans.Grains
             await base.OnActivateAsync(cancellationToken);
         }
 
+        /// <summary>
+        /// 法则技条件累计（旁路）：命中→攻方罡劲(6)，闪避→守方时序(1)，格挡→守方因果(3)。
+        /// 仅对玩家角色生效，怪物/召唤物跳过；任何异常只记告警，绝不改变战斗结果。
+        /// </summary>
+        private async Task AccumulateDaoMarksAsync(ulong attackerId, ulong targetId, bool isDodged, bool isBlocked)
+        {
+            if (!isDodged)
+                await TryAddDaoMarkForPlayerAsync(attackerId, 6);
+            if (isDodged)
+                await TryAddDaoMarkForPlayerAsync(targetId, 1);
+            else if (isBlocked)
+                await TryAddDaoMarkForPlayerAsync(targetId, 3);
+        }
+
+        private async Task TryAddDaoMarkForPlayerAsync(ulong characterId, int markType)
+        {
+            try
+            {
+                // 角色表有行才是玩家；怪物/召唤物/占位实体没有角色行，直接跳过。
+                var entity = await _characterContext.QueryFirstOrDefaultAsync(c => c.Id == (long)characterId);
+                if (entity == null) return;
+
+                await _characterGrainProvider(characterId).AddDaoMarkLayerAsync(markType, 1);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "道纹累计失败（旁路，不影响战斗结果）: CharacterId={CharacterId}, MarkType={MarkType}", characterId, markType);
+            }
+        }
+
+        /// <summary>
+        /// 境界数值校准（默认关闭）：开关开启时把最终伤害乘上攻方等级对应的境界系数。
+        /// 关闭或取数失败时原样返回，保证既有平衡不受影响。
+        /// </summary>
+        private async Task<float> ApplyRealmCalibrationAsync(float damage, ulong attackerId)
+        {
+            if (!CombatCalculator.RealmCalibrationEnabled) return damage;
+
+            try
+            {
+                var entity = await _characterContext.QueryFirstOrDefaultAsync(c => c.Id == (long)attackerId);
+                int level = entity?.Level ?? 1;
+                return damage * CombatCalculator.RealmMultiplier(level);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "境界数值校准失败（旁路，按未校准结算）: AttackerId={AttackerId}", attackerId);
+                return damage;
+            }
+        }
+
         public async Task<DamageMessage> ProcessAttackAsync(AttackMessage request)
         {
             try
@@ -135,6 +186,8 @@ namespace Horizon.Orleans.Grains
                 {
                     _logger.LogInformation("攻击未命中: {AttackerId} -> {TargetId}（命中 {Hit} / 闪避 {Dodge}）",
                         request.AttackerId, request.TargetId, attackerInfo.HitRating, targetInfo.DodgeRating);
+                    await AccumulateDaoMarksAsync(request.AttackerId, request.TargetId, isDodged: true, isBlocked: false);
+
                     return new DamageMessage
                     {
                         AttackerId = request.AttackerId,
@@ -160,6 +213,10 @@ namespace Horizon.Orleans.Grains
                 // 判断是否暴击（使用角色暴击率属性）
                 bool isCritical = Random.Shared.NextDouble() < attackerInfo.CritRate;
                 damage = CombatCalculator.ApplyCriticalDamage(damage, isCritical, attackerInfo.CritDamageMultiplier);
+
+                // 法则技条件累计 + 境界数值校准（均为旁路，默认开关关闭时零影响）
+                await AccumulateDaoMarksAsync(request.AttackerId, request.TargetId, isDodged: false, isBlocked: isBlocked);
+                damage = await ApplyRealmCalibrationAsync(damage, request.AttackerId);
 
                 // 阶段 3.1：HP 单一权威——战斗结算结果回写 CharacterGrain.RequestHpChangeAsync
                 // （CharacterInfo.CurrentHealth 唯一持久化权威）。此前攻击只改 CombatInfo.Health，
@@ -263,6 +320,8 @@ namespace Horizon.Orleans.Grains
                         await EnterCombatAsync(request.TargetEntityId);
                         await _combatState.WriteStateAsync();
 
+                        await AccumulateDaoMarksAsync(request.CasterId, request.TargetEntityId, isDodged: true, isBlocked: false);
+
                         return new SkillCastMessage
                         {
                             CasterId = request.CasterId,
@@ -311,6 +370,10 @@ namespace Horizon.Orleans.Grains
 
                     var (blockedDamage, isBlocked) = CombatCalculator.ApplyBlock(damage, targetInfo.BlockRate);
                     damage = blockedDamage;
+
+                    // 法则技条件累计 + 境界数值校准（均为旁路，默认开关关闭时零影响）
+                    await AccumulateDaoMarksAsync(request.CasterId, request.TargetEntityId, isDodged: false, isBlocked: isBlocked);
+                    damage = await ApplyRealmCalibrationAsync(damage, request.CasterId);
 
                     // 破势夺元（方案 §5.2）：这一式克住守方护体行时，夺它一层循环节归到自己链上。
                     brokeStance = await BreakAndStealCycleAsync(

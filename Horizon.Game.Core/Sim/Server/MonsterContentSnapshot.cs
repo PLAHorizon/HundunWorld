@@ -260,26 +260,38 @@ public sealed class MonsterTemplateSnapshot
 /// <summary>属性公式快照。</summary>
 public sealed class MonsterStatsSnapshot
 {
-    public int HpBase { get; set; } = 100;
-    public int HpPerLevel { get; set; }
-    public int AtkBase { get; set; } = 10;
-    public int AtkPerLevel { get; set; }
+    public int HpBase { get; set; } = 20;
+    public int HpPerLevel { get; set; } = 6;
+    public int AtkBase { get; set; } = 2;
+    public int AtkPerLevel { get; set; } = 1;
     public int DefBase { get; set; }
     public int DefPerLevel { get; set; }
     public int HpOverrideBps { get; set; }
     public int AtkOverrideBps { get; set; }
 
-    internal MonsterStatsConfig ToConfig() => new MonsterStatsConfig
+    internal MonsterStatsConfig ToConfig()
     {
-        HpBase = HpBase,
-        HpPerLevel = HpPerLevel,
-        AtkBase = AtkBase,
-        AtkPerLevel = AtkPerLevel,
-        DefBase = DefBase,
-        DefPerLevel = DefPerLevel,
-        HpOverrideBps = HpOverrideBps,
-        AtkOverrideBps = AtkOverrideBps,
-    };
+        // 100/0/10/0 是编辑器历史占位默认，等同"未配置"；内容快照不携带倍率表，统一补默认倍率。
+        bool placeholder = HpBase == 100 && HpPerLevel == 0 && AtkBase == 10 && AtkPerLevel == 0;
+        var cfg = placeholder
+            ? MonsterStatsConfig.Default
+            : new MonsterStatsConfig
+            {
+                HpBase = HpBase,
+                HpPerLevel = HpPerLevel,
+                AtkBase = AtkBase,
+                AtkPerLevel = AtkPerLevel,
+                DefBase = DefBase,
+                DefPerLevel = DefPerLevel,
+            };
+
+        cfg.HpOverrideBps = HpOverrideBps;
+        cfg.AtkOverrideBps = AtkOverrideBps;
+        cfg.HpScaleByRank = MonsterStatsConfig.Default.HpScaleByRank;
+        cfg.DamageScaleByRank = MonsterStatsConfig.Default.DamageScaleByRank;
+
+        return cfg;
+    }
 }
 
 /// <summary>经验系数快照。</summary>

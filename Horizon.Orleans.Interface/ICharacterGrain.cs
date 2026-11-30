@@ -270,6 +270,64 @@ namespace Horizon.Orleans.Interface
         /// <summary>归一化并保存账号级游戏设置，回执携带权威终态。</summary>
         Task<Horizon.Game.Message.Network.PlayerSettingsSyncMessage> SavePlayerSettingsAsync(
             Horizon.Game.Message.Network.PlayerSettingsData settings);
+
+        // ===== 终局：道纹位与本命神通（C-ENDGAME-STATE@1）=====
+
+        /// <summary>为指定道纹累加层数，钳制在 0..MaxLayers(markType) 并持久化。</summary>
+        Task AddDaoMarkLayerAsync(int markType, int delta);
+
+        /// <summary>读取道纹位状态（未初始化时返回空状态）。</summary>
+        Task<DaoMarkState> GetDaoMarkStateAsync();
+
+        /// <summary>选择本命神通；仅在尚未选择（ArtId==0）时成功。</summary>
+        Task<bool> ChooseNatalArtAsync(int artId);
+
+        /// <summary>提升本命神通阶数；仅在 Tier&lt;3 时 +1 并返回 true。</summary>
+        Task<bool> AdvanceNatalArtAsync();
+
+        /// <summary>读取本命神通状态（未初始化时返回空状态）。</summary>
+        Task<NatalArtState> GetNatalArtStateAsync();
+
+        // ===== 终局：法则技施放 / 道纹组合 / 渡劫状态机（C-LAWSKILL@1 / C-DAOWEN-COMBO@1 / C-TRIBULATION@1）=====
+
+        /// <summary>
+        /// 主动施放法则技。lawId：1 时序 F-01 / 2 空间 F-02 / 3 因果 F-03 / 4 罡劲 F-04。
+        /// 对应道纹层数不足阈值时返回 <c>Success=false, Message="道纹未满"</c>；
+        /// 成功清层（时序/空间/罡劲清零、因果 -1）并返回效果持续秒数。
+        /// </summary>
+        Task<LawCastResult> TryCastLawSkillAsync(int lawId);
+
+        /// <summary>按当前道纹层数重算已成立的道纹组合（F-06~F-11），写回并返回组合编号列表。</summary>
+        Task<IReadOnlyList<int>> EvaluateCombosAsync();
+
+        /// <summary>开启一场渡劫（重置阶段/窗口/完成标志），bossId 为目标天劫核心。</summary>
+        Task StartTribulationAsync(int bossId);
+
+        /// <summary>推进渡劫阶段：Phase&lt;5 时 +1 并设阶段截止；Phase 5 时开启 10s 渡劫窗口。</summary>
+        Task<bool> AdvanceTribulationPhaseAsync();
+
+        /// <summary>在渡劫窗口内触发终结爆发（道则爆发 F-14），窗口内成功则置 Completed。</summary>
+        Task<bool> TriggerFinalBurstAsync();
+
+        /// <summary>读取当前渡劫状态（未初始化时返回空状态）。</summary>
+        Task<TribulationState> GetTribulationAsync();
+
+        // ===== 终局：过渡事件状态机（T-01~T-05，C-TRANSITION-EVENT@1）=====
+
+        /// <summary>
+        /// 尝试触发过渡事件。eventId 1..5 对应 T-01~T-05，等级门槛 10/31/91/166/256，
+        /// 且前一事件已完成；满足时置 CurrentEventId=eventId、Phase=1 并返回 true。
+        /// </summary>
+        Task<bool> TryTriggerTransitionAsync(int eventId);
+
+        /// <summary>
+        /// 结算过渡事件：成功则记入 Completed 并清 CurrentEventId；
+        /// 失败只清 CurrentEventId，不扣境界/资源、不回退已完成（失败保护）。
+        /// </summary>
+        Task<bool> CompleteTransitionAsync(int eventId, bool success);
+
+        /// <summary>读取过渡事件状态（未初始化时返回空状态）。</summary>
+        Task<TransitionEventState> GetTransitionAsync();
     }
 
     /// <summary>

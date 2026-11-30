@@ -29,9 +29,9 @@ namespace HundunWorld.Game.Planet
         {
             PlanetTerrainBand band;
             if (elevationAboveSeaCm <= 0f) band = PlanetTerrainBand.Water;
-            else if (elevationAboveSeaCm <= 100000f) band = PlanetTerrainBand.Lowland;
-            else if (elevationAboveSeaCm <= 400000f) band = PlanetTerrainBand.Highland;
-            else if (elevationAboveSeaCm <= 800000f) band = PlanetTerrainBand.Rock;
+            else if (elevationAboveSeaCm <= 550000f) band = PlanetTerrainBand.Lowland;
+            else if (elevationAboveSeaCm <= 700000f) band = PlanetTerrainBand.Highland;
+            else if (elevationAboveSeaCm <= 900000f) band = PlanetTerrainBand.Rock;
             else band = PlanetTerrainBand.Snow;
 
             if (slope >= 0.5f && (band == PlanetTerrainBand.Lowland || band == PlanetTerrainBand.Highland))

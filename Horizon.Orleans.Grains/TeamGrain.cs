@@ -164,25 +164,27 @@ namespace Horizon.Orleans.Grains
             {
                 var state = _teamState.State;
 
-                if (!state.Members.ContainsKey(memberId))
+                if (!state.IsCreated || !state.Members.ContainsKey(memberId))
                 {
-                    _logger.LogWarning("不是队伍成员: MemberId={MemberId}", memberId);
+                    _logger.LogWarning("队伍不存在或不是队伍成员: MemberId={MemberId}", memberId);
                     return false;
                 }
 
-                // 队长不能直接离开，需要先转让或解散
-                if (state.LeaderId == memberId)
-                {
-                    _logger.LogWarning("队长不能直接离开队伍: MemberId={MemberId}", memberId);
-                    return false;
-                }
+                if (state.LeaderId == memberId && state.Members.Count == 1)
+                    return await DisbandTeamAsync(memberId);
 
                 state.Members.Remove(memberId);
+                if (state.LeaderId == memberId)
+                {
+                    var newLeader = state.Members.Values.OrderBy(m => m.JoinTime).First();
+                    newLeader.IsLeader = true;
+                    state.LeaderId = newLeader.MemberId;
+                }
                 state.StateVersion++;
                 await _teamState.WriteStateAsync();
                 await GrainFactory.GetGrain<ISocialGrain>(memberId).ReleaseTeamAsync(this.GetPrimaryKey());
 
-                _logger.LogInformation("离开队伍: MemberId={MemberId}", memberId);
+                _logger.LogInformation("离开队伍: MemberId={MemberId}, NewLeaderId={NewLeaderId}", memberId, state.LeaderId);
                 return true;
             }
             catch (Exception ex)
@@ -295,6 +297,8 @@ namespace Horizon.Orleans.Grains
             try
             {
                 var state = _teamState.State;
+
+                if (!state.IsCreated) return new TeamInfo();
 
                 var members = await GetMemberInfoListAsync(state);
 
@@ -531,12 +535,9 @@ namespace Horizon.Orleans.Grains
                 response.ResultMessage = "对方已在队伍中";
                 return response;
             }
-            var inviterSocial = GrainFactory.GetGrain<ISocialGrain>(inviterId);
-            var friends = await inviterSocial.GetFriendsAsync();
-            var friend = friends.FirstOrDefault(f => f.FriendId == response.InviteeId);
-            if (friend == null || !friend.IsOnline)
+            if (!await GrainFactory.GetGrain<ICharacterGrain>((long)response.InviteeId).IsOnlineAsync())
             {
-                response.ResultMessage = "只能邀请在线好友同游";
+                response.ResultMessage = "只能邀请在线玩家同游";
                 return response;
             }
 
@@ -588,6 +589,86 @@ namespace Horizon.Orleans.Grains
             response.Success = true;
             response.ResultMessage = accept ? "已加入队伍" : (isInviter ? "已取消邀请" : "已拒绝邀请");
             if (accept) response.TeamInfo = await GetTeamInfoAsync();
+            return response;
+        }
+
+        /// <summary>
+        /// 玩家申请入队：申请者是 InviterId，队长是 InviteeId。申请与邀请共用 Invites 字典，
+        /// 用 Action / InviteeId==LeaderId 区分，避免为申请单独扩持久化状态。
+        /// </summary>
+        public async Task<TeamInviteMessage> CreateApplyAsync(Guid applicantId, Guid leaderId, string reason)
+        {
+            var state = _teamState.State;
+            if (!state.IsCreated || state.LeaderId != leaderId || applicantId == leaderId ||
+                state.Members.ContainsKey(applicantId) || state.Members.Count >= state.MaxMembers ||
+                state.Invites.Values.Any(i => i.InviterId == applicantId && i.InviteeId == leaderId && i.ExpireTime > Now))
+                return new TeamInviteMessage
+                {
+                    Action = TeamInviteAction.Apply,
+                    Success = false,
+                    ResultMessage = "无法申请入队：队伍不存在、已满、你已在队中或申请重复",
+                };
+
+            var applicantSocial = GrainFactory.GetGrain<ISocialGrain>(applicantId);
+            if (await applicantSocial.GetCurrentTeamIdAsync() != null)
+                return new TeamInviteMessage
+                {
+                    Action = TeamInviteAction.Apply,
+                    Success = false,
+                    ResultMessage = "你已在队伍中，无法申请加入其它队伍",
+                };
+            if (!await GrainFactory.GetGrain<ICharacterGrain>((long)GuidToUInt64(applicantId)).IsOnlineAsync())
+                return new TeamInviteMessage
+                {
+                    Action = TeamInviteAction.Apply,
+                    Success = false,
+                    ResultMessage = "只能在线申请入队",
+                };
+
+            RemoveExpiredInvites(state);
+            var apply = new TeamInviteState
+            {
+                InviteId = Guid.NewGuid(),
+                InviterId = applicantId,
+                InviteeId = leaderId,
+                ExpireTime = Now + 120_000,
+            };
+            state.Invites[apply.InviteId] = apply;
+            await _teamState.WriteStateAsync();
+
+            var response = await BuildInviteMessageAsync(apply);
+            response.Action = TeamInviteAction.Apply;
+            response.Success = true;
+            response.ResultMessage = "入队申请已发送";
+            response.ApplyReason = reason ?? string.Empty;
+            return response;
+        }
+
+        public async Task<TeamInviteMessage> ConsumeApplyAsync(Guid applyId, Guid actorId, bool approve)
+        {
+            var state = _teamState.State;
+            RemoveExpiredInvites(state);
+            if (!state.Invites.TryGetValue(applyId, out var apply) ||
+                state.LeaderId != actorId || apply.InviteeId != actorId || apply.InviteeId != state.LeaderId ||
+                apply.ExpireTime <= Now)
+                return InviteFailure("入队申请不存在、已过期或无权处理",
+                    approve ? TeamInviteAction.ApproveApply : TeamInviteAction.RejectApply);
+
+            if (approve)
+            {
+                if (!state.IsCreated || state.Members.Count >= state.MaxMembers || state.Members.ContainsKey(apply.InviterId))
+                    return InviteFailure("审批失败：队伍已满或申请者已在队伍中", TeamInviteAction.ApproveApply);
+                if (!await JoinTeamAsync(apply.InviterId))
+                    return InviteFailure("审批失败：申请者已在其他队伍或加入失败", TeamInviteAction.ApproveApply);
+            }
+
+            state.Invites.Remove(applyId);
+            await _teamState.WriteStateAsync();
+            var response = await BuildInviteMessageAsync(apply);
+            response.Action = approve ? TeamInviteAction.ApproveApply : TeamInviteAction.RejectApply;
+            response.Success = true;
+            response.ResultMessage = approve ? "已同意入队申请" : "已拒绝入队申请";
+            if (approve) response.TeamInfo = await GetTeamInfoAsync();
             return response;
         }
 

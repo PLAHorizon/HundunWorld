@@ -562,6 +562,8 @@ namespace Horizon.Game.Gateway
                         // 条件掉落要判"玩家是否持有该任务"——这个状态只有 Orleans 侧有，
                         // 所以 DS 只掷、这里判。缺了它，条件掉落一律不给并计入 ConditionalLootSkippedNoReader。
                         var questStates = new Horizon.Game.Core.Sim.Server.OrleansQuestStateReader(clusterClient);
+                        // 拾取落库成功后主动推送背包+钱包快照：客户端行囊/铜钱即时刷新，无需重开面板或重登。
+                        var push = sp.GetService<Horizon.Game.Core.Handlers.IPlayerPushService>();
                         return new Horizon.Game.Core.Sim.Server.OrleansGameplayEventSink(
                             inventory, quests,
                             message => logger.LogDebug("{Message}", message),
@@ -574,7 +576,25 @@ namespace Horizon.Game.Gateway
                             // 击杀经验落库后把权威累计值推回 DS（客户端经验条的数据源）。
                             progress: sp.GetService<Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier>(),
                             achievements: new Horizon.Game.Core.Sim.Server.OrleansAchievementProgressWriter(clusterClient),
-                            pushService: sp.GetService<Horizon.Game.Core.Handlers.IPlayerPushService>());
+                            pushService: sp.GetService<Horizon.Game.Core.Handlers.IPlayerPushService>(),
+                            pushInventorySnapshot: async id =>
+                            {
+                                if (push == null) return;
+                                var inv = clusterClient.GetGrain<Horizon.Orleans.Interface.IInventoryGrain>(
+                                    Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(id));
+                                var info = await inv.GetInventoryAsync();
+                                var wallet = clusterClient.GetGrain<Horizon.Orleans.Interface.ICurrencyGrain>((long)id);
+                                var gold = await wallet.GetBalanceAsync(Horizon.Game.Sim.Economy.WalletCurrency.Gold);
+                                await push.PushAsync(new Horizon.Game.Message.Network.RoleInventorySyncMessage
+                                {
+                                    CharacterId = id,
+                                    Success = true,
+                                    Items = info.Items,
+                                    Capacity = info.Capacity,
+                                    Gold = gold,
+                                }, new[] { id });
+
+                            });
                     });
                     services.AddSingleton<Horizon.Game.Core.Sim.Server.IDsGameplayEventSink>(sp =>
                         sp.GetRequiredService<Horizon.Game.Core.Sim.Server.OrleansGameplayEventSink>());
@@ -802,6 +822,14 @@ namespace Horizon.Game.Gateway
                             sp.GetRequiredService<Horizon.Game.Core.World.IShardRouter>(),
                             () => sp.GetRequiredService<Services.DsUplinkServer>(),
                             sp.GetRequiredService<ILogger<Services.DsPlayerProgressNotifier>>(),
+                            sp.GetService<Horizon.Game.Core.Interfaces.IDSyncDataPlane>()));
+                    // 队伍名册下发：DS 的击杀经验分池与队友包裹拾取权都只认这一份。
+                    // 同样延迟解析 DsUplinkServer（DI 环，理由同上）。
+                    services.AddSingleton<Horizon.Game.Core.Sim.Server.ITeamRosterNotifier>(sp =>
+                        new Services.DsTeamRosterNotifier(
+                            sp.GetRequiredService<Horizon.Game.Core.World.IShardRouter>(),
+                            () => sp.GetRequiredService<Services.DsUplinkServer>(),
+                            sp.GetRequiredService<ILogger<Services.DsTeamRosterNotifier>>(),
                             sp.GetService<Horizon.Game.Core.Interfaces.IDSyncDataPlane>()));
 
                     // 阶段 6.3 P2：自动回滚门（采样→连续窗口判定→回切 override→自愈恢复；UseDS=false 时空采样零副作用）

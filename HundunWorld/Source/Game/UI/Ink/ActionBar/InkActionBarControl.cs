@@ -213,6 +213,9 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             // 拖拽会话由技能栏驱动：幽灵在空闲时是隐藏的，不能指望它的 Update 每帧被调用。
             ActionBarDrag.Tick();
 
+            // 镇岳倒计时：tracker 不是控件、自己没有 Update（原先由五行循环节指示器驱动）。
+            HundunWorld.Game.Combat.Skills.WuxingCycleTracker.Instance.TickGuardCooldown(deltaTime);
+
             // 窗口尺寸变化时外壳只会重算内容层变换，子节点收不到尺寸事件，这里按缩放变化补排一次。
             if (_shell != null && (_shell.DesignScale != _relocatedScale || _shell.DesignSize != _relocatedDesignSize))
                 Relocate();

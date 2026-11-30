@@ -27,12 +27,6 @@ public class CharacterSyncConfigPolicyTests
         Assert.Equal(10, CharacterSyncConfig.MovementStateHeartbeatHz);
     }
 
-    [Fact]
-    public void AttributeHeartbeatHz_Is1()
-    {
-        Assert.Equal(1, CharacterSyncConfig.AttributeHeartbeatHz);
-    }
-
     // ── 间隔（TimeSpan）断言 ───────────────────────────────────────────
 
     [Fact]
@@ -45,12 +39,6 @@ public class CharacterSyncConfigPolicyTests
     public void MovementStateHeartbeatInterval_Is100Ms()
     {
         Assert.Equal(TimeSpan.FromMilliseconds(100), CharacterSyncConfig.MovementStateHeartbeatInterval);
-    }
-
-    [Fact]
-    public void AttributeHeartbeatInterval_Is1Second()
-    {
-        Assert.Equal(TimeSpan.FromSeconds(1), CharacterSyncConfig.AttributeHeartbeatInterval);
     }
 
     // ── 频率与间隔一致性 ───────────────────────────────────────────────
@@ -66,16 +54,11 @@ public class CharacterSyncConfigPolicyTests
         Assert.Equal(CharacterSyncConfig.MovementStateHeartbeatInterval,
             TimeSpan.FromSeconds(1.0 / CharacterSyncConfig.MovementStateHeartbeatHz));
 
-        Assert.Equal(CharacterSyncConfig.AttributeHeartbeatInterval,
-            TimeSpan.FromSeconds(1.0 / CharacterSyncConfig.AttributeHeartbeatHz));
-
         // 验证：Hz == 1s / Interval（以 ticks 精度计算，避免浮点误差）
         Assert.Equal(CharacterSyncConfig.PositionSnapshotHz,
             (int)(TimeSpan.TicksPerSecond / CharacterSyncConfig.PositionSnapshotInterval.Ticks));
         Assert.Equal(CharacterSyncConfig.MovementStateHeartbeatHz,
             (int)(TimeSpan.TicksPerSecond / CharacterSyncConfig.MovementStateHeartbeatInterval.Ticks));
-        Assert.Equal(CharacterSyncConfig.AttributeHeartbeatHz,
-            (int)(TimeSpan.TicksPerSecond / CharacterSyncConfig.AttributeHeartbeatInterval.Ticks));
     }
 
     // ── 带宽预算估算 ───────────────────────────────────────────────────

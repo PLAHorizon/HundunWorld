@@ -31,6 +31,9 @@ public class NpcKillLootTests
         EnableAoiFilter = false,
         MaxSessions = 10,
         MaxEntities = 100,
+        // 本套件钉的是"掉落掷出后进入跨层事件"这一层；关掉地面包裹，让事件在击杀那一拍就走即时入包
+        // 分支。包裹路径（生产默认）另有 LootBagDoubleGrantTests 专门覆盖。
+        SpawnLootBagOnKill = false,
     };
 
     private static NpcContentSnapshot Snapshot(int killCreditNpcId = 0)

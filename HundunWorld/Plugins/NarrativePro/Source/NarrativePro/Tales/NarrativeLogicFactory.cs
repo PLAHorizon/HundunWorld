@@ -268,9 +268,21 @@ namespace NarrativePro.Tales
             {
                 types = assembly.GetTypes();
             }
+            catch (ReflectionTypeLoadException ex)
+            {
+                // 依赖缺失（典型：契约层带 [GenerateSerializer]，而本加载上下文里没有 Orleans.Serialization）
+                // 时 GetTypes 会把每个 LoaderException 的 Message 原样拼进自己的 Message ——
+                // 一次就是几千行，把整块控制台刷红。这里只取已成功加载的类型继续登记，
+                // 并按 NetworkManager.AddAllMessageHandlers 的既有口径报一条可定位的摘要。
+                int failed = ex.LoaderExceptions?.Length ?? 0;
+                types = CollectLoadedTypes(ex);
+                NarrativeLog.LogWarning(
+                    $"NarrativeLogicFactory: 程序集 '{assembly.GetName()}' 部分类型因依赖缺失未加载（失败 {failed} 个），" +
+                    $"已按剩余 {types.Length} 个类型扫描。首个失败: {FirstLoaderMessage(ex)}");
+            }
             catch (Exception ex)
             {
-                NarrativeLog.LogError($"NarrativeLogicFactory: 扫描程序集 '{assembly.GetName()}' 失败: {ex.Message}");
+                NarrativeLog.LogWarning($"NarrativeLogicFactory: 扫描程序集 '{assembly.GetName()}' 跳过: {ex.GetType().Name}: {Clip(ex.Message)}");
                 return;
             }
 
@@ -283,6 +295,39 @@ namespace NarrativePro.Tales
                 else if (typeof(NarrativeEvent).IsAssignableFrom(type)) EventRegistry.Register(type.Name, type, null);
                 else if (typeof(NarrativeCondition).IsAssignableFrom(type)) ConditionRegistry.Register(type.Name, type, null);
             }
+        }
+
+        /// <summary>从 <see cref="ReflectionTypeLoadException"/> 里取出已成功加载的类型（null 项丢弃）。</summary>
+        private static Type[] CollectLoadedTypes(ReflectionTypeLoadException ex)
+        {
+            if (ex?.Types == null || ex.Types.Length == 0) return Type.EmptyTypes;
+
+            var loaded = new List<Type>(ex.Types.Length);
+            foreach (var type in ex.Types)
+            {
+                if (type != null) loaded.Add(type);
+            }
+            return loaded.ToArray();
+        }
+
+        /// <summary>第一条非空 LoaderException 的 Message —— 足以定位缺的是哪个依赖。</summary>
+        private static string FirstLoaderMessage(ReflectionTypeLoadException ex)
+        {
+            var loaders = ex?.LoaderExceptions;
+            if (loaders == null) return "未知";
+            foreach (var loader in loaders)
+            {
+                if (loader != null && !string.IsNullOrEmpty(loader.Message)) return Clip(loader.Message);
+            }
+            return "未知";
+        }
+
+        /// <summary>压成单行并截断：异常 Message 可能内联成百上千个 loader 异常，不能原样进日志。</summary>
+        private static string Clip(string message, int max = 200)
+        {
+            if (string.IsNullOrEmpty(message)) return string.Empty;
+            string single = message.Replace('\r', ' ').Replace('\n', ' ');
+            return single.Length <= max ? single : single.Substring(0, max) + "…";
         }
 
         /// <summary>扫描当前已加载的程序集（插件脚本 + 游戏脚本）做自动登记。</summary>

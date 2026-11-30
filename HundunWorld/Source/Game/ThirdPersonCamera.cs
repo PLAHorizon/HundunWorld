@@ -409,6 +409,9 @@ namespace HundunWorld.Game
 
         [Tooltip("自由飞行按住 Shift 时的速度倍数")]
         public float FreeFlyBoost = 20f;
+
+        [Tooltip("诊断入口：置 true 时下一帧直接进入自由飞行（便于运行态用工具摆机位取证，不依赖按键注入）")]
+        public bool ForceFreeFly = false;
         
         [Header("弹性跟随系统")]
         [Tooltip("启用弹性跟随(角色移动时相机有延迟感,模仿剑侠情缘3/魔兽世界效果)")]
@@ -1213,6 +1216,10 @@ namespace HundunWorld.Game
         {
             if (!EnableFreeFlyToggle || _camera == null)
                 return;
+
+            // 诊断入口：运行态把 ForceFreeFly 置 true 即可进入（不需要按键注入）
+            if (ForceFreeFly && !_freeFlyActive)
+                SetFreeFly(true);
 
             if (Input.GetKeyDown(FreeFlyToggleKey))
                 SetFreeFly(!_freeFlyActive);

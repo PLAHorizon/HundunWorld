@@ -158,6 +158,12 @@ namespace HundunWorld.Game.UI.GameMain
                                           screen.Y - NameplateWidget.PlateHeight);
             _widget.SetContent(name, level, curHp / maxHp, attrs?.Title, isPlayerLike, _localViewerLevel, tag?.Rank ?? 0,
                               attrs != null && attrs.Unattackable, npcStance, questMark, questMarkColor);
+            _widget.SetPlayerTarget(
+                tag != null && tag.Kind == HundunWorld.Game.Selection.SelectableKind.Player && !IsLocalPlayerActor()
+                    ? tag.EntityId
+                    : 0UL,
+                name,
+                level);
 
             // 施法条：状态由服务端的起手/收条事件写进标记（见 HundunWorldGame.TryApplyMonsterCast），
             // 这里只负责"每帧推进本地时钟 + 画出来"。吟唱秒数在本地累加而不是取引擎绝对时钟，
@@ -340,6 +346,13 @@ namespace HundunWorld.Game.UI.GameMain
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
+            };
+
+            _avatar = new PlayerAvatarButton
+            {
+                Parent = _root,
+                Bounds = new Rectangle(-26f, 14f, 22f, 22f),
+                Visible = false,
             };
 
             // 头顶任务符号（WoW 的 ! / ?）：浮在名牌右上角，不占名字与血条的位置。
@@ -556,6 +569,69 @@ namespace HundunWorld.Game.UI.GameMain
                 case 4: return InkWashTheme.ElementColor(InkWashTheme.InkElement.Fire);
                 case 5: return InkWashTheme.ElementColor(InkWashTheme.InkElement.Earth);
                 default: return NeutralCastColor;   // 纯物理或未定系别：不给假颜色
+            }
+        }
+
+        private readonly PlayerAvatarButton _avatar;
+
+        internal void SetPlayerTarget(ulong entityId, string name, int level)
+        {
+            _avatar.TargetId = entityId;
+            _avatar.TargetName = name ?? string.Empty;
+            _avatar.TargetLevel = level;
+            _avatar.Glyph = string.IsNullOrWhiteSpace(name) ? "玩" : name.Substring(0, 1);
+            _avatar.Visible = entityId != 0UL;
+        }
+
+        private sealed class PlayerAvatarButton : Control
+        {
+            public ulong TargetId;
+            public string TargetName = string.Empty;
+            public int TargetLevel;
+            public string Glyph = "玩";
+
+            public PlayerAvatarButton()
+            {
+                BackgroundColor = Color.Transparent;
+
+                AutoFocus = false;
+            }
+
+            public override void Draw()
+            {
+                var center = new Float2(Width * 0.5f, Height * 0.5f);
+                float radius = Mathf.Min(Width, Height) * 0.5f;
+                if (radius <= 0f) return;
+
+                InkRenderHelper.FillCircle(center, radius, new Color(0.83f, 0.69f, 0.33f, 0.96f));
+                InkRenderHelper.DrawCircle(center, radius - 1f, new Color(0.22f, 0.16f, 0.08f, 0.95f), 1f);
+
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 12f).GetFont();
+                if (font != null && !string.IsNullOrEmpty(Glyph))
+                {
+                    Render2D.DrawText(font, Glyph, new Rectangle(0f, 0f, Width, Height),
+                        new Color(0.10f, 0.08f, 0.04f, 1f), TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                }
+            }
+
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                if (button == MouseButton.Left && ContainsPoint(ref location))
+                {
+                    base.OnMouseDown(location, button);
+                    return true;
+                }
+                return base.OnMouseDown(location, button);
+            }
+
+            public override bool OnMouseUp(Float2 location, MouseButton button)
+            {
+                if (button == MouseButton.Left && ContainsPoint(ref location))
+                {
+                    HundunWorld.Game.UI.Ink.PlayerActionMenuOverlay.Open(TargetId, TargetName, TargetLevel);
+                    return true;
+                }
+                return base.OnMouseUp(location, button);
             }
         }
 

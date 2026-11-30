@@ -256,8 +256,8 @@ namespace HundunWorld.Game
             // 取消订阅事件
             UnsubscribeFromSnapshotEvents();
 
-            // 销毁所有已创建的 Actor
-            ClearAllActors();
+            // 引擎正在销毁场景/关卡：远程 Actor 随之释放，这里只丢引用，不能再 Destroy。
+            ForgetAllActors("系统销毁");
 
             Instance = null;
 
@@ -487,19 +487,33 @@ namespace HundunWorld.Game
         }
 
         /// <summary>
-        /// 清理所有远程角色 Actor 并重置内部映射（断线/重连场景使用）。
-        /// 在客户端断线时调用，避免离线期间远程角色 Actor 残留。
+        /// 只丢弃 Actor 引用、**不**调用 Destroy（玩法场景已卸载时使用）。
+        /// <para>
+        /// 远程角色 Actor 全部生成在玩法场景里，场景卸载时引擎已经销毁它们，托管包装只剩失效句柄。
+        /// 此时再调 Destroy 就是对脚本对象的二次释放，实测以
+        /// <c>ScriptingObject::ChangeID ← ManagedScriptingObject::OnScriptingDispose</c> 的空句柄
+        /// 访问违例收场（"进入游戏后闪崩"的根因）。
+        /// </para>
+        /// <para>
+        /// 跨会话/退世界时**只能**走这条路径：远程 Actor 随玩法场景卸载，不存在"活着但需要批量销毁"的场景，
+        /// 单实体移除由 <see cref="OnEntityDespawned"/> 在会话内完成。
+        /// </para>
         /// </summary>
-        public void ClearAllActors()
+        public void ForgetAllActors(string reason = null)
         {
             var count = _entityIdToActor.Count;
-            foreach (var kv in _entityIdToActor)
+            ClearActorMaps();
+
+            if (count > 0)
             {
-                if (kv.Value != null)
-                {
-                    Destroy(kv.Value);
-                }
+                Debug.Log($"[FlaxActorSyncSystem] 已丢弃 {count} 个已随场景销毁的远程角色引用"
+                          + (string.IsNullOrEmpty(reason) ? string.Empty : $"（{reason}）"));
             }
+        }
+
+        /// <summary>清空所有 Actor/实体映射与派生缓存（不触碰任何 Flax 对象）。</summary>
+        private void ClearActorMaps()
+        {
             _entityIdToActor.Clear();
             _entityIdToLastPosition.Clear();
             _entityIdToGroundOffset.Clear();
@@ -512,11 +526,6 @@ namespace HundunWorld.Game
             _entityIdToAnimationController.Clear();
             _entityIdToUpdatePriority.Clear();
             _questOffersRequested.Clear();
-
-            if (count > 0)
-            {
-                Debug.Log($"[FlaxActorSyncSystem] 已清理所有远程角色 Actor: {count} 个");
-            }
         }
 
         /// <summary>
@@ -712,7 +721,7 @@ namespace HundunWorld.Game
                 // 2) Spawn Prefab 到目标场景（与本地玩家一致）
                 // 修复（幽灵角色堆积根因之一）：原实现算出 targetScene 却两个分支走同样的
                 // PrefabManager.SpawnPrefab —— 远程角色实际总落在常驻 RootScene（切场景不卸载）。
-                // 本系统挂在 RootScene 上，退世界时 OnDestroy/ClearAllActors 不会触发，
+                // 本系统挂在 RootScene 上，退世界时 OnDestroy 不会触发，
                 // 落在 RootScene 的旧 Actor 因此跨会话堆积成"离线/不存在角色"的幽灵。
                 // 与本地玩家对齐：生成后若不在目标场景则移入 World 场景，随场景卸载自然销毁。
                 var targetScene = HundunWorldGame.FindGameWorldScene();
@@ -1088,6 +1097,17 @@ namespace HundunWorld.Game
                 var priority = ComputeUpdatePriority(entityId, interp, localPos, degraded);
                 _entityIdToUpdatePriority[entityId] = priority;
 
+                // 队伍面板的血/气数据面与渲染 LOD 无关：在帧预算/上限提前 return 之前先写缓存。
+                // （放到下方 Actor 同步块里会被 Far 档隔帧/ Actor 未建等分支跳过，队友条就永远空白。）
+                // RecordVitals 内部做值比较，值没变不递增版本号，不会让面板反复重绘。
+                if (_archWorld.Has<EntityStateAuthComponent>(entity))
+                {
+                    ref var vitalsState = ref _archWorld.Get<EntityStateAuthComponent>(entity);
+                    HundunWorld.Game.Network.PartyStatusCache.RecordVitals(
+                        entityId, vitalsState.Health, vitalsState.MaxHealth,
+                        vitalsState.Mana, vitalsState.MaxMana);
+                }
+
                 // [Phase C7] 数量硬上限：超限时按距离对最远角色暂停插值推进（不创建/不更新渲染位置）
                 if (maxCapReached)
                 {
@@ -1195,7 +1215,7 @@ namespace HundunWorld.Game
 
                     // 2b) 同步昵称/称号 + 血量/等级到 Actor，供头顶名牌（NameplateUI）读取真实值：
                     //   - 昵称/称号：随 Identity 于 Spawn 下发，SnapshotApplySystem 已写入 NetworkIdentityComponent，此处直读。
-                    //   - 血量/等级：EntityStateAuthComponent 由 SnapshotApplySystem 从网络写入 ECS（1Hz 心跳 + 变化触发）。
+                    //   - 血量/等级：EntityStateAuthComponent 由 SnapshotApplySystem 从网络写入 ECS（变化触发，Spawn 自带全量）。
                     var attrs = actor.GetScript<CharacterAttributesComponent>();
                     if (attrs == null)
                     {
@@ -1223,6 +1243,16 @@ namespace HundunWorld.Game
                             if (stateAuth.MaxHealth > 0)
                                 attrs.MaxHealth = stateAuth.MaxHealth;
                             attrs.CurrentHealth = stateAuth.Health;
+
+                            // 法力走同一条权威下行：原来只落了血，远端队友的气条永远是空的。
+                            if (stateAuth.MaxMana > 0)
+                            {
+                                attrs.MaxEnergy = stateAuth.MaxMana;
+                                attrs.CurrentEnergy = stateAuth.Mana;
+                            }
+
+                            // 队伍面板的数据源已在循环入口（早于 LOD/上限分支）写入 PartyStatusCache，
+                            // 这里只管 Actor 侧的属性镜像。
                             if (stateAuth.Level > 0)
                                 attrs.Level = stateAuth.Level;
                             if (stateAuth.Exp > 0)

@@ -59,6 +59,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private static Color White(float a = 1f) => new Color(0.88f, 0.94f, 0.91f, a);
         private static Color Alpha(Color color, float alpha) => new Color(color.R, color.G, color.B, alpha);
 
+        // 合并后的「同游」页：同游本体 / 好友 / 结伴江湖（含频道聊天）三个子视图。
+        private ContainerControl _mergedHost;
+        private ContainerControl _companionsBody;
+        private FriendsPage _friendsView;
+        private SocialGuildPage _socialView;
+        private InkButton[] _mergedTabs;
+        private int _mergedTab;
+
         private Panel _header;
         private Label _title;
         private Label _subtitle;
@@ -202,15 +210,35 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void Build()
         {
+            // 合并容器先建、后画表头：三个子视图都在同一页内，由页内 Tab 切换。
+            _mergedHost = new ContainerControl
+            {
+                Parent = this, BackgroundColor = Color.Transparent, ClipChildren = false, AutoFocus = false,
+            };
+            _companionsBody = new ContainerControl
+            {
+                Parent = _mergedHost, BackgroundColor = Color.Transparent, ClipChildren = false, AutoFocus = false,
+            };
+
             _header = NewPanel(_ink, this);
-            _title = NewLabel("同游 · 知己", 30f, Gold(), _header);
+            _title = NewLabel("同游", 30f, Gold(), _header);
             _subtitle = NewLabel("COMPANIONS  /  江湖路远，幸有同归", 12f, Muted(), _header);
             _counter = NewLabel("好友同步中", 14f, Cyan(), _header, TextAlignment.Far);
             _teamCounter = NewLabel("同游中 0 队", 14f, Gold(), _header, TextAlignment.Far);
             _backButton = NewButton("← 返回", Gold(), Gold(0.06f), () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel), _header);
-            _footer = NewLabel("点击好友查看资料  ·  双击发起同游  ·  回车发送消息  ·  Tab 切换分组", 12f, Muted(), this);
 
-            _left = NewPanel(_panel, this);
+            string[] mergedTabs = { "同游", "好友", "聊天 · 结伴江湖" };
+            _mergedTabs = new InkButton[mergedTabs.Length];
+            for (int i = 0; i < mergedTabs.Length; i++)
+            {
+                int index = i;
+                _mergedTabs[i] = NewButton(mergedTabs[i], i == 0 ? Gold() : Muted(), Color.Transparent,
+                    () => SetMergedTab(index), _header);
+            }
+
+            _footer = NewLabel("点击好友查看资料  ·  双击发起同游  ·  回车发送消息  ·  Tab 切换分组", 12f, Muted(), _companionsBody);
+
+            _left = NewPanel(_panel, _companionsBody);
             _search = NewInput("搜索知己名号", _left);
             _search.TextChanged += RebuildFriendList;
             string[] filterNames = { "在线", "全部", "同门", "最近" };
@@ -224,7 +252,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _friendList.ReachedTop += () => FriendClientService.Instance.RequestList(true);
             _friendEmpty = NewLabel("正在同步好友名单…", 14f, Muted(), _left, TextAlignment.Center);
 
-            _center = NewPanel(_panel, this);
+            _center = NewPanel(_panel, _companionsBody);
             _conversationTitle = NewLabel("尚未选择好友", 21f, White(), _center);
             _statusPill = new StatusPill { Parent = _center };
             _conversationStatus = NewLabel("选择一位好友，查看真实密聊与共同经历", 13f, Muted(), _center);
@@ -243,13 +271,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _sendButton = NewButton("发送", _ink, Gold(), () => SendMessage(_chatInput.Text), _center);
             _notice = NewLabel("", 12f, Muted(), _center);
 
-            _inviteBar = NewPanel(_raised, this);
+            _inviteBar = NewPanel(_raised, _companionsBody);
             _inviteText = NewLabel("", 13f, White(), _inviteBar);
             _acceptInvite = NewButton("接受", _ink, Cyan(), () => ResolveFirstInvite(true), _inviteBar);
             _declineInvite = NewButton("婉拒", Gold(), Gold(0.08f), () => ResolveFirstInvite(false), _inviteBar);
             _inviteBar.Visible = false;
 
-            _right = NewPanel(_panel, this);
+            _right = NewPanel(_panel, _companionsBody);
             _profileCaption = NewLabel("知己详情 / PROFILE", 12f, Gold(), _right);
             _avatar = new CircleAvatar { Parent = _right };
             _profileName = NewLabel("未选择好友", 23f, White(), _right, TextAlignment.Center);
@@ -283,8 +311,33 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _giftClose = NewButton("关闭", Muted(), Color.Transparent, CloseGiftPicker, giftPanel);
             _giftOverlay.Visible = false;
 
+            // 三个旧页面降级为「同游」页的子视图：保留各自真实数据链路，页内 Tab 切换。
+            _friendsView = new FriendsPage { Parent = _mergedHost, Visible = false };
+            _friendsView.SetEmbedded(true); // 隐藏嵌套页的重复返回键，功能完整保留
+            _friendsView.NavigationRequested += id => NavigationRequested?.Invoke(id);
+            _socialView = new SocialGuildPage { Parent = _mergedHost, Visible = false };
+            _socialView.NavigationRequested += id => NavigationRequested?.Invoke(id);
+            SetMergedTab(0);
+
             SetFilter(0);
             RefreshLayout();
+        }
+
+        /// <summary>在合并后的「同游」页内切换 同游 / 好友 / 聊天·结伴江湖 三个子视图。</summary>
+        private void SetMergedTab(int index)
+        {
+            _mergedTab = index;
+            if (_companionsBody != null) _companionsBody.Visible = index == 0;
+            if (_friendsView != null) _friendsView.Visible = index == 1;
+            if (_socialView != null) _socialView.Visible = index == 2;
+            if (_mergedTabs == null) return;
+            for (int i = 0; i < _mergedTabs.Length; i++)
+            {
+                bool active = i == index;
+                _mergedTabs[i].TextColor = active ? Gold() : Muted();
+                _mergedTabs[i].BorderColor = active ? Gold(0.6f) : Color.Transparent;
+                _mergedTabs[i].BackgroundColor = active ? Gold(0.08f) : Color.Transparent;
+            }
         }
 
         private void SetFilter(int filter)
@@ -378,7 +431,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _inviteCompanionButton.Enabled = canInvite;
             _inviteCompanionButton.TextColor = canInvite ? _ink : Muted();
             _inviteCompanionButton.BackgroundColor = canInvite ? Gold() : Gold(0.06f);
-            _statusPill.SetState(selected, friend.IsOnline);
+            _statusPill.SetState(selected, selected && friend.IsOnline);
             _chatInput.Enabled = selected;
             _sendButton.Enabled = selected && !string.IsNullOrWhiteSpace(_chatInput.Text);
             _giftButton.Enabled = selected;
@@ -529,7 +582,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             if (!TeamClientService.Instance.InviteFriend(friendId)) ShowNotice(TeamClientService.Instance.LastNotice);
             else ShowNotice(TeamClientService.Instance.HasTeam
                 ? $"已向 {DisplayName(friend)} 发起同游邀请。"
-                : "正在创建同行队伍，创建成功后会自动发送同游邀请。");
+                : "正在校验对方队伍状态，确认可组队后自动建队并发出邀请。");
         }
 
         private void ResolveFirstInvite(bool accept)
@@ -755,6 +808,27 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _teamCounter.Size = new Float2(200f, 36f);
             _backButton.Location = new Float2(1740f, 25f);
             _backButton.Size = new Float2(120f, 38f);
+
+            _mergedHost.Size = new Float2(Width, Height);
+            _companionsBody.Size = new Float2(Width, Height);
+            for (int i = 0; i < _mergedTabs.Length; i++)
+            {
+                _mergedTabs[i].Location = new Float2(500f + i * 178f, 26f);
+                _mergedTabs[i].Size = new Float2(168f, 38f);
+            }
+            // 子视图自带表头，整体下移让出合并页的公共表头。
+            if (_friendsView != null)
+            {
+                _friendsView.Location = new Float2(0f, 92f);
+                _friendsView.Size = new Float2(Width, Height - 92f);
+                _friendsView.RefreshLayout();
+            }
+            if (_socialView != null)
+            {
+                _socialView.Location = new Float2(0f, 92f);
+                _socialView.Size = new Float2(Width, Height - 92f);
+                _socialView.RefreshLayout();
+            }
 
             _left.Location = new Float2(60f, 116f);
             _left.Size = new Float2(420f, Height - 158f);

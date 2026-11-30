@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="HundunAgent.csproj">
-      <Project>{0EFE8B0B-137D-4EF9-BABD-8FCE7DBBC93B}</Project>
+      <Project>{AFE32E21-61A2-40BC-A820-E945F4DA0A63}</Project>
       <Name>HundunAgent</Name>
     </ProjectReference>
   </ItemGroup>

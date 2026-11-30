@@ -89,6 +89,16 @@ namespace HundunWorld.Game
         /// <summary>是否有移动输入。</summary>
         public bool HasMoveInput => _moveDirection.LengthSquared > 0.0001f;
 
+        /// <summary>
+        /// 本帧是否由玩家键盘/手势产生手动移动输入（不含点击移动、跟随合成的虚拟方向）。
+        /// <para>
+        /// 跟随等自动移动必须用这个判断"玩家是否已接管"：用 <see cref="HasMoveInput"/>
+        /// 会把自动移动自身的方向当成手动输入，刚走出第一帧就自我取消，
+        /// 表现为跟随目标身边反复启停/原地抖动。
+        /// </para>
+        /// </summary>
+        public bool HasManualMoveInput { get; private set; }
+
         /// <summary>当前状态下的目标水平速度（厘米/秒，与 ECS MaxSpeed 同口径）。</summary>
         public float CurrentTargetSpeed => ComputeCurrentMaxSpeed();
 
@@ -932,6 +942,17 @@ namespace HundunWorld.Game
                 catch { /* 实体已销毁，使用默认值 */ }
             }
 
+            // 内力（蓝条）是客户端本地权威：服务端没有内力池，队友 HUD 要看到真实值，
+            // 只能随输入包把当前/上限镜像上行，再随快照下发（服务端不参与消耗结算）。
+            float currentEnergy = 0f, maxEnergy = 0f;
+            var energyAttrs = HundunWorldGame.Instance?.LocalPlayerActor
+                ?.GetScript<global::Game.Character.Attributes.CharacterAttributesComponent>();
+            if (energyAttrs != null)
+            {
+                currentEnergy = energyAttrs.CurrentEnergy;
+                maxEnergy = energyAttrs.MaxEnergy;
+            }
+
             var inputPacket = new InputPacket
             {
                 ClientTick = _clientTick,
@@ -945,6 +966,8 @@ namespace HundunWorld.Game
                 PredictedEndY = predictedY,
                 PredictedEndZ = predictedZ,
                 MaxSpeed = ComputeCurrentMaxSpeed(),
+                CurrentEnergy = currentEnergy,
+                MaxEnergy = maxEnergy,
             };
 
             // 备用路径统一经受控发送服务 GuardSyncSender，与主链路共用授权规则（spec 5.4.1 规则 1、design 1.1.2）。
@@ -1004,7 +1027,10 @@ namespace HundunWorld.Game
             // 键盘操控归 UI（整屏页/模态弹层/正在打字）时方向输入直接归零：
             // 站在菜单后面还继续往前走，等于没有暂停。
             if (UIMouseCapture.KeyboardCaptured)
+            {
+                HasManualMoveInput = false;
                 return Vector3.Zero;
+            }
 
             Vector3 inputDirection = Vector3.Zero;
 
@@ -1035,6 +1061,8 @@ namespace HundunWorld.Game
 
             if (Camera != null && Camera.IsMouseMoveForwardGesture && Mathf.Abs(inputDirection.Z) < 0.001f)
                 inputDirection += Vector3.Forward;
+
+            HasManualMoveInput = inputDirection.LengthSquared > 0.001f;
 
             // 归一化输入方向
             if (inputDirection.LengthSquared > 0.001f)

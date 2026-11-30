@@ -288,6 +288,19 @@ namespace Horizon.Game.Message
         [MemoryPackUnion(273, typeof(Horizon.Game.Message.Network.MarketOperationRequest))]
         [MemoryPackUnion(274, typeof(Horizon.Game.Message.Network.MarketOperationResponse))]
         [MemoryPackUnion(275, typeof(Horizon.Game.Message.Network.MapMarkerSyncMessage))]
+    [MemoryPackUnion(280, typeof(Horizon.Game.Message.Network.LawSkillCastMessage))]
+    [MemoryPackUnion(281, typeof(Horizon.Game.Message.Network.LawCastResultMessage))]
+    [MemoryPackUnion(282, typeof(Horizon.Game.Message.Network.DaoMarkSyncMessage))]
+    [MemoryPackUnion(283, typeof(Horizon.Game.Message.Network.TribulationSyncMessage))]
+    [MemoryPackUnion(284, typeof(Horizon.Game.Message.Network.TransitionSyncMessage))]
+    [MemoryPackUnion(285, typeof(Horizon.Game.Message.Network.TransitionTriggerMessage))]
+    [MemoryPackUnion(286, typeof(Horizon.Game.Message.Network.TransitionCompleteMessage))]
+    [MemoryPackUnion(287, typeof(Horizon.Game.Message.Network.GetCharacterProfileRequest))]
+    [MemoryPackUnion(288, typeof(Horizon.Game.Message.Network.GetCharacterProfileResponse))]
+    [MemoryPackUnion(289, typeof(Horizon.Game.Message.Network.FollowPlayerRequest))]
+    [MemoryPackUnion(290, typeof(Horizon.Game.Message.Network.FollowPlayerResponse))]
+    [MemoryPackUnion(291, typeof(Horizon.Game.Message.Network.ReportPlayerRequest))]
+    [MemoryPackUnion(292, typeof(Horizon.Game.Message.Network.ReportPlayerResponse))]
     // </generated-union-block>
     public abstract partial class MessageUnion : INetworkMessage
     {

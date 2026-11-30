@@ -28,10 +28,13 @@ namespace HundunWorld.Game.Network
 
         private readonly object _gate = new object();
         private List<FriendInfo> _friends = new List<FriendInfo>();
+        private List<FriendRequest> _requests = new List<FriendRequest>();
         private FriendMessageHandler _handler;
         private int _revision;
         private int _noticeRevision;
         private string _lastNotice = string.Empty;
+        /// <summary>收到的好友申请队列：连接线程入队，HUD 主线程出队弹提示框。</summary>
+        private readonly Queue<FriendRequestNotifyMessage> _pendingRequests = new Queue<FriendRequestNotifyMessage>();
         private double _lastRequestAt = -1d;
 
         private FriendClientService() { }
@@ -43,6 +46,29 @@ namespace HundunWorld.Game.Network
         public string LastNotice { get { lock (_gate) return _lastNotice; } }
 
         public int NoticeRevision { get { lock (_gate) return _noticeRevision; } }
+
+        /// <summary>
+        /// 只统计"我自己发起的操作"的回执（加/删/接受/拒绝）。
+        /// 界面用它弹 Toast；收到别人的申请走 <see cref="NoticeRevision"/> 那条线（弹窗负责）。
+        /// </summary>
+        public int ActionResultRevision { get { lock (_gate) return _actionRevision; } }
+
+        private int _actionRevision;
+
+        /// <summary>主线程取出一条待处理的好友申请（对方推送），没有则返回 false。</summary>
+        public bool TryConsumeFriendRequest(out FriendRequestNotifyMessage request)
+        {
+            lock (_gate)
+            {
+                if (_pendingRequests.Count == 0)
+                {
+                    request = null;
+                    return false;
+                }
+                request = _pendingRequests.Dequeue();
+                return true;
+            }
+        }
 
         /// <summary>已经拿到过服务端名单（false = 还没回包，界面应显示"同步中/空态"而不是假数据）。</summary>
         public bool HasServerData { get { lock (_gate) return _receivedOnce; } }
@@ -63,6 +89,7 @@ namespace HundunWorld.Game.Network
                 _handler.FriendStatusChanged -= OnStatus;
                 _handler.FriendOperationResolved -= OnOperation;
                 _handler.FriendAdded -= OnAdded;
+                _handler.FriendRequestReceived -= OnRequestReceived;
             }
 
             _handler = handler;
@@ -70,6 +97,24 @@ namespace HundunWorld.Game.Network
             _handler.FriendStatusChanged += OnStatus;
             _handler.FriendOperationResolved += OnOperation;
             _handler.FriendAdded += OnAdded;
+            _handler.FriendRequestReceived += OnRequestReceived;
+        }
+
+        public bool AddFriend(ulong targetId, string verificationMessage = "")
+        {
+            var game = HundunWorldGame.Instance;
+            var nm = game?.NetworkManager;
+            if (nm == null || game.PlayerId == 0UL || targetId == 0UL || targetId == game.PlayerId)
+                return false;
+
+            EnsureAttached();
+            _ = nm.SendAsync(new AddFriendRequest
+            {
+                RequesterId = game.PlayerId,
+                TargetId = targetId,
+                VerificationMessage = verificationMessage ?? string.Empty,
+            });
+            return true;
         }
 
         /// <summary>
@@ -131,6 +176,8 @@ namespace HundunWorld.Game.Network
                 RequestId = requestId,
                 TargetCharacterId = requesterId,
             });
+            // 本地先摘掉：弹窗关掉的一瞬间界面就该没有这条，服务端回包会再校准一次。
+            DismissPendingRequest(requestId);
             return true;
         }
 
@@ -138,6 +185,29 @@ namespace HundunWorld.Game.Network
         public FriendInfo[] GetFriends()
         {
             lock (_gate) return _friends.ToArray();
+        }
+
+        /// <summary>
+        /// 取"待我处理"的好友申请快照（UI 线程安全）。
+        /// <para>
+        /// 这份数据来自好友名单回包，和那条瞬时推送是两条独立的路：
+        /// 推送只负责"当场弹一下"，列表负责"我漏掉了还能找回来"。
+        /// </para>
+        /// </summary>
+        public FriendRequest[] GetPendingRequests()
+        {
+            lock (_gate) return _requests.ToArray();
+        }
+
+        /// <summary>本地先摘掉一条已处理的申请（服务端回包会再校准一次）。</summary>
+        public void DismissPendingRequest(Guid requestId)
+        {
+            if (requestId == Guid.Empty) return;
+            lock (_gate)
+            {
+                int removed = _requests.RemoveAll(r => r != null && r.RequestId == requestId);
+                if (removed > 0) _revision++;
+            }
         }
 
         /// <summary>名单里是否一条都没有（含尚未收到回包的情况）。</summary>
@@ -151,11 +221,34 @@ namespace HundunWorld.Game.Network
             if (message == null) return;
             lock (_gate)
             {
-                _friends = message.Friends != null
-                    ? new List<FriendInfo>(message.Friends)
-                    : new List<FriendInfo>();
+                var friends = message.Friends != null ? new List<FriendInfo>(message.Friends) : new List<FriendInfo>();
+                var requests = message.PendingRequests != null ? new List<FriendRequest>(message.PendingRequests) : new List<FriendRequest>();
+
+                // 页面每 8 秒轮询一次名单，而回包里绝大多数时候跟上次一模一样。
+                // 只要有回包就 ++Revision，界面就会每 8 秒整块重建一次（选中项被打回去、行在闪）。
+                // 所以这里只比内容：真的变了才通知重绘。
+                bool changed = !_receivedOnce || friends.Count != _friends.Count || requests.Count != _requests.Count;
+                if (!changed)
+                {
+                    for (int i = 0; i < friends.Count && !changed; i++)
+                    {
+                        var a = friends[i];
+                        var b = _friends[i];
+                        if (a == null || b == null) { changed = !ReferenceEquals(a, b); continue; }
+                        changed = a.FriendId != b.FriendId || a.IsOnline != b.IsOnline || a.Level != b.Level ||
+                                  !string.Equals(a.FriendName, b.FriendName, StringComparison.Ordinal);
+                    }
+                }
+                if (!changed)
+                {
+                    for (int i = 0; i < requests.Count && !changed; i++)
+                        changed = requests[i]?.RequestId != _requests[i]?.RequestId;
+                }
+
+                _friends = friends;
+                _requests = requests;
                 _receivedOnce = true;
-                _revision++;
+                if (changed) _revision++;
             }
         }
 
@@ -179,15 +272,22 @@ namespace HundunWorld.Game.Network
         private void OnOperation(FriendOperationResponse response)
         {
             if (response == null) return;
-            Note(response.Success ? response.Message : "好友操作失败：" + response.Message);
+            NoteAction(response.Success ? response.Message : "好友操作失败：" + response.Message);
             RequestList(force: true);
         }
 
         private void OnAdded(AddFriendResponse response)
         {
             if (response == null) return;
-            Note(response.Message);
+            NoteAction(response.Message);
             RequestList(force: true);
+        }
+
+        private void OnRequestReceived(FriendRequestNotifyMessage request)
+        {
+            if (request == null) return;
+            lock (_gate) _pendingRequests.Enqueue(request);
+            Note($"{request.RequesterName} 请求加你为好友");
         }
 
         private void Note(string text)
@@ -196,6 +296,17 @@ namespace HundunWorld.Game.Network
             {
                 _lastNotice = text ?? string.Empty;
                 _noticeRevision++;
+            }
+            Debug.Log("[FriendClientService] " + text);
+        }
+
+        private void NoteAction(string text)
+        {
+            lock (_gate)
+            {
+                _lastNotice = text ?? string.Empty;
+                _noticeRevision++;
+                _actionRevision++;
             }
             Debug.Log("[FriendClientService] " + text);
         }

@@ -25,7 +25,11 @@ namespace ManagedHundunWorld.Network.Handlers
 
         public override ServiceType ServiceType => ServiceType.System;
 
-        public new bool CanHandle(MessageType messageType)
+        /// <summary>
+        /// 心跳请求由 <c>NetworkManager</c> 自己应答，本处理器只认心跳响应。
+        /// 必须是 override：经 IMessageHandler 接口分发时，<c>new</c> 隐藏的方法不会被调用。
+        /// </summary>
+        public override bool CanHandle(MessageType messageType)
         {
             return messageType == MessageType.HeartbeatResponse;
         }

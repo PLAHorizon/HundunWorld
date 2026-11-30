@@ -26,6 +26,9 @@ public class DsCombatLoopTests
             TicksPerSecond = 60,
             SnapshotIntervalTicks = 3,
             PlayerDefaultMaxHp = playerHp,
+            // 本套件只验"击杀产生 Loot 事件"这一层；关掉地面包裹以走即时入包分支，
+            // 包裹路径（生产默认）由 LootBagDoubleGrantTests 覆盖。
+            SpawnLootBagOnKill = false,
         });
 
         var cfg = SpawnPointConfig.Default;

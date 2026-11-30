@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>第五分册 · 混沌世界·太荒</title>
+<link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+<div id="progress"><i id="bar"></i></div>
+<div id="layout">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-title">混沌世界<span class="dot">·</span>太荒</div>
+      <div class="brand-sub">TAIHUANG CODEX · DOCS</div>
+    </div>
+    <div class="search-wrap">
+      <input id="search" placeholder="搜索章节（按 / 聚焦）…" autocomplete="off" />
+      <div id="search-results"></div>
+    </div>
+    <nav id="nav">
+<div class="nav-group-label">导读</div>
+<a class="side-link" href="index.html"><span class="idx">序</span><span class="nm">总导读与全册目录</span></a>
+<div class="nav-group-label">分册 · 24</div>
+<a class="side-link" href="vol01.html"><span class="idx">01</span><span class="nm">四纪元完整年表</span><span class="wc">13,874</span></a>
+<a class="side-link" href="vol02.html"><span class="idx">02</span><span class="nm">技能 / 敌人 / 道纹全表</span><span class="wc">9,958</span></a>
+<a class="side-link" href="vol03.html"><span class="idx">03</span><span class="nm">叙事全表</span><span class="wc">17,598</span></a>
+<a class="side-link" href="vol04.html"><span class="idx">04</span><span class="nm">经济 / 装备全表</span><span class="wc">5,519</span></a>
+<a class="side-link active" href="vol05.html"><span class="idx">05</span><span class="nm">技术架构</span><span class="wc">10,757</span></a>
+<a class="side-link" href="vol06.html"><span class="idx">06</span><span class="nm">美术</span><span class="wc">28,224</span></a>
+<a class="side-link" href="vol07.html"><span class="idx">07</span><span class="nm">叙事深化</span><span class="wc">28,852</span></a>
+<a class="side-link" href="vol08.html"><span class="idx">08</span><span class="nm">技能与战斗系统全表</span><span class="wc">22,503</span></a>
+<a class="side-link" href="vol09.html"><span class="idx">09</span><span class="nm">世界地理志</span><span class="wc">128,113</span></a>
+<a class="side-link" href="vol10.html"><span class="idx">10</span><span class="nm">主线与支线任务全书</span><span class="wc">77,434</span></a>
+<a class="side-link" href="vol11.html"><span class="idx">11</span><span class="nm">NPC 档案全书</span><span class="wc">105,644</span></a>
+<a class="side-link" href="vol12.html"><span class="idx">12</span><span class="nm">副本与 BOSS 深度战斗脚本</span><span class="wc">32,119</span></a>
+<a class="side-link" href="vol13.html"><span class="idx">13</span><span class="nm">世界精细年表与门派志</span><span class="wc">38,418</span></a>
+<a class="side-link" href="vol14.html"><span class="idx">14</span><span class="nm">生活技能</span><span class="wc">30,884</span></a>
+<a class="side-link" href="vol15.html"><span class="idx">15</span><span class="nm">运营</span><span class="wc">31,166</span></a>
+<a class="side-link" href="vol16.html"><span class="idx">16</span><span class="nm">开发管理</span><span class="wc">15,769</span></a>
+<a class="side-link" href="vol17.html"><span class="idx">17</span><span class="nm">附录</span><span class="wc">12,881</span></a>
+<a class="side-link" href="vol18.html"><span class="idx">18</span><span class="nm">文本与台词库</span><span class="wc">60,156</span></a>
+<a class="side-link" href="vol19.html"><span class="idx">19</span><span class="nm">随机世界事件</span><span class="wc">61,717</span></a>
+<a class="side-link" href="vol20.html"><span class="idx">20</span><span class="nm">图鉴百科旁白</span><span class="wc">69,666</span></a>
+<a class="side-link" href="vol21.html"><span class="idx">21</span><span class="nm">最终扩展</span><span class="wc">41,440</span></a>
+<a class="side-link" href="vol22.html"><span class="idx">22</span><span class="nm">构筑流派详解与怪物生态志</span><span class="wc">80,467</span></a>
+<a class="side-link" href="vol23.html"><span class="idx">23</span><span class="nm">秘境奇遇全书与民间传说</span><span class="wc">29,620</span></a>
+<a class="side-link" href="vol24.html"><span class="idx">24</span><span class="nm">江湖奇遇与轶闻续篇</span><span class="wc">55,727</span></a>
+    </nav>
+<div class="outline"><div class="outline-title">本册大纲</div><a href="#sec-1">技术架构、数据模型与安全全表</a><a href="#sec-2">5.1 总体技术架构</a><a href="#sec-3">5.2 数据库完整表结构</a><a href="#sec-65">5.3 数据字典与枚举</a><a href="#sec-67">5.4 API 接口清单</a><a href="#sec-93">5.5 核心系统伪代码</a><a href="#sec-119">5.6 网络协议与同步策略</a><a href="#sec-120">5.7 服务器进程与部署拓扑</a><a href="#sec-121">5.8 安全与反作弊方案</a><a href="#sec-122">5.9 性能基线与压测方案</a><a href="#sec-123">5.10 运维监控与日志规范</a><a href="#sec-124">5.11 本分册新增内容清单</a><a href="#sec-125">5.12 第六分册预告</a></div>
+    <div class="side-foot">24 分册 · 约 101.0 万字 · 静态文档库</div>
+  </aside>
+  <main id="main">
+    <header id="topbar">
+      <div class="crumb">
+        <a class="c-home" href="index.html">总目录</a>
+        <span class="c-sep">/</span>
+        <span class="c-cur">第五分册 · 技术架构、数据模型与安全全表</span>
+        <span class="c-meta">10,757 字</span>
+      </div>
+      <div class="actions">
+<a class="btn" href="vol04.html">← 第第四分册</a>
+<a class="btn primary" href="vol06.html">第六分册 →</a>
+      </div>
+    </header>
+    <div id="content">
+      <article class="doc">
+<h2 id="sec-1">技术架构、数据模型与安全全表</h2>
+<blockquote><p><strong>分册说明</strong>：本分册面向技术架构组与服务端/客户端开发，交付可直接落库的数据库表结构、数据字典、API 接口清单、核心系统伪代码、网络协议、部署拓扑、安全反作弊、性能基线与运维规范。所有字段与接口为设计基线，工程实现时以本表为准并纳入代码评审与自动化测试。本分册遵循既有架构约束：WebApi 仅负责登录授权，其余逻辑走网关；采用 Orleans 分布式 Actor + Redis 集群；世界坐标以厘米为单位（WorldUnitsPerMeter=100）。</p></blockquote>
+<h2 id="sec-2">5.1 总体技术架构</h2>
+<div class="tablewrap"><table><thead><tr><th>层</th><th>组件</th><th>职责</th></tr></thead><tbody><tr><td>接入层</td><td>网关集群</td><td>无状态水平扩展，负责长连保活与消息路由</td></tr><tr><td>逻辑层</td><td>Orleans Silo群</td><td>角色Grain/世界Grain分布，Redis做集群成员与状态</td></tr><tr><td>战斗层</td><td>DS专用实例池</td><td>按副本/战场预热，弹性扩缩</td></tr><tr><td>数据层</td><td>SQL Server 分库</td><td>账户/角色/经济/日志分库，读写分离</td></tr><tr><td>缓存层</td><td>Redis 集群</td><td>会话、排行、热数据、分布式锁</td></tr><tr><td>消息层</td><td>消息总线</td><td>Outbox投递、事件驱动、解耦</td></tr><tr><td>存储层</td><td>对象存储</td><td>资源包、战报、截图</td></tr><tr><td>运维层</td><td>监控告警平台</td><td>指标/日志/追踪三合一</td></tr></tbody></table></div>
+<p><strong>分层原则</strong>：接入层无状态可横向扩展；逻辑层以 Actor 模型承载角色与世界的强一致状态；战斗层通过独立 DS 进程承载帧同步与权威裁决；数据层分库降低热点，经济与日志独立库便于审计；所有跨聚合写操作统一经 Outbox 最终一致，避免分布式大事务。</p>
+<h2 id="sec-3">5.2 数据库完整表结构</h2>
+<p>本设计共 <strong>61 张核心表</strong>，按账户、角色、成长、物品、技能、战斗、掉落、任务叙事、经济、生活、世界、赛季、社交、运营、反作弊、日志十六个域划分。每表给出用途、字段级说明、索引与关键约束。</p>
+<h3 id="sec-4">5.2.1 账户主表（<code>account</code>）</h3>
+<ul><li><strong>用途</strong>：存储玩家平台账户的基础身份信息，一号一档；<strong>主键</strong>：<code>account_id</code></li><li><strong>索引/约束</strong>：UQ(login_name)；IDX(account_status)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>account_id</td><td>BIGINT</td><td>账户唯一ID，雪花算法生成</td></tr><tr><td>login_name</td><td>VARCHAR(64)</td><td>登录名，全局唯一，支持手机/邮箱</td></tr><tr><td>password_hash</td><td>VARBINARY(128)</td><td>PBKDF2-SHA256 加盐哈希，禁止明文</td></tr><tr><td>salt</td><td>VARBINARY(32)</td><td>口令盐值，每账户独立</td></tr><tr><td>account_status</td><td>TINYINT</td><td>0正常 1冻结 2封禁 3注销中</td></tr><tr><td>register_channel</td><td>VARCHAR(32)</td><td>注册渠道：官网/wegame/steam</td></tr><tr><td>real_name_state</td><td>TINYINT</td><td>实名状态：0未实名 1已实名 2待复核</td></tr><tr><td>last_login_at</td><td>DATETIME</td><td>最近登录时间，用于召回</td></tr><tr><td>created_at</td><td>DATETIME</td><td>创建时间</td></tr><tr><td>updated_at</td><td>DATETIME</td><td>更新时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：account 表按 account_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-5">5.2.2 账户认证表（<code>account_auth</code>）</h3>
+<ul><li><strong>用途</strong>：第三方授权与令牌绑定；<strong>主键</strong>：<code>auth_id</code></li><li><strong>索引/约束</strong>：UQ(auth_type, external_uid)；IDX(account_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>auth_id</td><td>BIGINT</td><td>认证记录ID</td></tr><tr><td>account_id</td><td>BIGINT</td><td>关联账户ID</td></tr><tr><td>auth_type</td><td>VARCHAR(24)</td><td>wechat/steam/apple/token</td></tr><tr><td>external_uid</td><td>VARCHAR(128)</td><td>第三方唯一标识</td></tr><tr><td>access_token</td><td>VARCHAR(512)</td><td>访问令牌密文</td></tr><tr><td>refresh_token</td><td>VARCHAR(512)</td><td>刷新令牌密文</td></tr><tr><td>expire_at</td><td>DATETIME</td><td>令牌过期时间</td></tr><tr><td>created_at</td><td>DATETIME</td><td>创建时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：account_auth 表按 auth_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-6">5.2.3 封禁记录表（<code>account_ban</code>）</h3>
+<ul><li><strong>用途</strong>：风控与客服封禁流水；<strong>主键</strong>：<code>ban_id</code></li><li><strong>索引/约束</strong>：IDX(account_id)；IDX(ban_type)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>ban_id</td><td>BIGINT</td><td>封禁流水ID</td></tr><tr><td>account_id</td><td>BIGINT</td><td>被处理账户</td></tr><tr><td>ban_type</td><td>TINYINT</td><td>1禁言 2限号 3封号 4封设备</td></tr><tr><td>reason_code</td><td>VARCHAR(32)</td><td>处罚原因码</td></tr><tr><td>evidence</td><td>TEXT</td><td>证据快照JSON</td></tr><tr><td>operator</td><td>VARCHAR(64)</td><td>处理人/系统机器人</td></tr><tr><td>start_at</td><td>DATETIME</td><td>开始时间</td></tr><tr><td>end_at</td><td>DATETIME</td><td>结束时间，NULL为永久</td></tr></tbody></table></div>
+<blockquote><p>设计备注：account_ban 表按 ban_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-7">5.2.4 角色槽表（<code>role_slot</code>）</h3>
+<ul><li><strong>用途</strong>：账户下的角色槽（每服独立）；<strong>主键</strong>：<code>slot_id</code></li><li><strong>索引/约束</strong>：UQ(account_id, server_id, slot_index)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>slot_id</td><td>BIGINT</td><td>槽ID</td></tr><tr><td>account_id</td><td>BIGINT</td><td>账户ID</td></tr><tr><td>server_id</td><td>INT</td><td>区服ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID，未创建为0</td></tr><tr><td>slot_index</td><td>TINYINT</td><td>槽位序 0-3</td></tr><tr><td>created_at</td><td>DATETIME</td><td>创建时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_slot 表按 slot_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-8">5.2.5 角色表（<code>role</code>）</h3>
+<ul><li><strong>用途</strong>：角色主档，承载身份与定位；<strong>主键</strong>：<code>role_id</code></li><li><strong>索引/约束</strong>：UQ(server_id, role_name)；IDX(account_id)；IDX(faction_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>account_id</td><td>BIGINT</td><td>所属账户</td></tr><tr><td>server_id</td><td>INT</td><td>区服</td></tr><tr><td>role_name</td><td>VARCHAR(32)</td><td>角色名，含敏感词过滤</td></tr><tr><td>faction_id</td><td>TINYINT</td><td>九大势力归属，0为未选</td></tr><tr><td>main_path</td><td>TINYINT</td><td>主修路径：剑修/体修/法修等</td></tr><tr><td>level</td><td>INT</td><td>等级 1-300</td></tr><tr><td>realm</td><td>TINYINT</td><td>境界枚举</td></tr><tr><td>gender</td><td>TINYINT</td><td>性别</td></tr><tr><td>avatar_ver</td><td>INT</td><td>外观版本号，用于MetaHuman同步</td></tr><tr><td>created_at</td><td>DATETIME</td><td>创建时间</td></tr><tr><td>last_online_at</td><td>DATETIME</td><td>最近在线</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role 表按 role_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-9">5.2.6 角色属性表（<code>role_attr</code>）</h3>
+<ul><li><strong>用途</strong>：角色基础与派生属性快照；<strong>主键</strong>：<code>attr_id</code></li><li><strong>索引/约束</strong>：UQ(role_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>attr_id</td><td>BIGINT</td><td>属性ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>hp_max</td><td>BIGINT</td><td>气血上限</td></tr><tr><td>mp_max</td><td>BIGINT</td><td>内力上限</td></tr><tr><td>atk</td><td>INT</td><td>攻击力</td></tr><tr><td>def</td><td>INT</td><td>防御力</td></tr><tr><td>spd</td><td>INT</td><td>身法</td></tr><tr><td>crit_rate</td><td>DECIMAL(6,4)</td><td>暴击率</td></tr><tr><td>crit_dmg</td><td>DECIMAL(6,4)</td><td>暴击伤害倍率</td></tr><tr><td>element_affinity</td><td>JSON</td><td>五行亲和向量</td></tr><tr><td>updated_at</td><td>DATETIME</td><td>快照时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_attr 表按 attr_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-10">5.2.7 角色外观表（<code>role_appearance</code>）</h3>
+<ul><li><strong>用途</strong>：捏脸与MetaHuman绑定参数；<strong>主键</strong>：<code>app_id</code></li><li><strong>索引/约束</strong>：UQ(role_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>app_id</td><td>BIGINT</td><td>外观ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>face_params</td><td>JSON</td><td>面部参数（MetaHuman映射）</td></tr><tr><td>body_params</td><td>JSON</td><td>体型参数</td></tr><tr><td>hair_id</td><td>INT</td><td>发型</td></tr><tr><td>outfit_id</td><td>INT</td><td>时装</td></tr><tr><td>dye</td><td>JSON</td><td>染色配置</td></tr><tr><td>updated_at</td><td>DATETIME</td><td>更新时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_appearance 表按 app_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-11">5.2.8 角色境界表（<code>role_realm</code>）</h3>
+<ul><li><strong>用途</strong>：境界推进与天劫记录；<strong>主键</strong>：<code>realm_id</code></li><li><strong>索引/约束</strong>：UQ(role_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>realm_id</td><td>BIGINT</td><td>境界记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>realm</td><td>TINYINT</td><td>当前境界</td></tr><tr><td>realm_stage</td><td>TINYINT</td><td>境界小阶</td></tr><tr><td>cultivation</td><td>BIGINT</td><td>当前修为值</td></tr><tr><td>tribulation_count</td><td>INT</td><td>已渡天劫次数</td></tr><tr><td>breakthrough_at</td><td>DATETIME</td><td>最近突破时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_realm 表按 realm_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-12">5.2.9 经脉表（<code>role_meridian</code>）</h3>
+<ul><li><strong>用途</strong>：经脉打通与加成；<strong>主键</strong>：<code>mer_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, meridian_code)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>mer_id</td><td>BIGINT</td><td>经脉ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>meridian_code</td><td>VARCHAR(24)</td><td>经脉编码</td></tr><tr><td>open_level</td><td>TINYINT</td><td>打通层数</td></tr><tr><td>bonus_json</td><td>JSON</td><td>加成明细</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_meridian 表按 mer_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-13">5.2.10 道纹表（<code>role_daowen</code>）</h3>
+<ul><li><strong>用途</strong>：角色道纹携带与共鸣；<strong>主键</strong>：<code>dw_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, slot_index)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>dw_id</td><td>BIGINT</td><td>道纹记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>daowen_code</td><td>VARCHAR(24)</td><td>道纹编码</td></tr><tr><td>slot_index</td><td>TINYINT</td><td>装备槽</td></tr><tr><td>resonance_group</td><td>VARCHAR(24)</td><td>共鸣组</td></tr><tr><td>acquire_time</td><td>DATETIME</td><td>获得时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_daowen 表按 dw_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-14">5.2.11 物品定义表（<code>item_def</code>）</h3>
+<ul><li><strong>用途</strong>：物品静态定义（策划配置）；<strong>主键</strong>：<code>item_def_id</code></li><li><strong>索引/约束</strong>：UQ(item_def_id)；IDX(item_type)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>item_def_id</td><td>INT</td><td>物品定义ID</td></tr><tr><td>item_name</td><td>VARCHAR(64)</td><td>物品名</td></tr><tr><td>item_type</td><td>TINYINT</td><td>类型：装备/消耗/材料/任务</td></tr><tr><td>quality</td><td>TINYINT</td><td>品质0-7</td></tr><tr><td>stack_limit</td><td>INT</td><td>堆叠上限</td></tr><tr><td>bind_type</td><td>TINYINT</td><td>绑定类型</td></tr><tr><td>icon</td><td>VARCHAR(64)</td><td>图标资源</td></tr><tr><td>desc_text</td><td>TEXT</td><td>描述文案</td></tr></tbody></table></div>
+<blockquote><p>设计备注：item_def 表按 item_def_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-15">5.2.12 物品实例表（<code>item_instance</code>）</h3>
+<ul><li><strong>用途</strong>：玩家持有的具体物品实例；<strong>主键</strong>：<code>item_uid</code></li><li><strong>索引/约束</strong>：IDX(owner_role, location)；IDX(item_def_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>item_uid</td><td>BIGINT</td><td>实例唯一ID</td></tr><tr><td>item_def_id</td><td>INT</td><td>定义ID</td></tr><tr><td>owner_role</td><td>BIGINT</td><td>持有角色，0为无主</td></tr><tr><td>location</td><td>TINYINT</td><td>位置：背包/仓库/装备/邮件</td></tr><tr><td>slot_index</td><td>INT</td><td>槽位</td></tr><tr><td>enhance_level</td><td>TINYINT</td><td>强化等级</td></tr><tr><td>extra_attr</td><td>JSON</td><td>附加属性</td></tr><tr><td>bind_state</td><td>TINYINT</td><td>绑定状态</td></tr><tr><td>created_at</td><td>DATETIME</td><td>生成时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：item_instance 表按 item_uid 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-16">5.2.13 背包表（<code>role_bag</code>）</h3>
+<ul><li><strong>用途</strong>：背包格位占用索引；<strong>主键</strong>：<code>bag_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, bag_type)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>bag_id</td><td>BIGINT</td><td>背包记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>bag_type</td><td>TINYINT</td><td>1背包 2仓库 3随身</td></tr><tr><td>capacity</td><td>INT</td><td>容量</td></tr><tr><td>used</td><td>INT</td><td>已用格数</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_bag 表按 bag_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-17">5.2.14 装备表（<code>role_equip</code>）</h3>
+<ul><li><strong>用途</strong>：角色当前穿戴；<strong>主键</strong>：<code>equip_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, part)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>equip_id</td><td>BIGINT</td><td>装备记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>part</td><td>TINYINT</td><td>部位：头/身/手/足/武器/饰</td></tr><tr><td>item_uid</td><td>BIGINT</td><td>物品实例ID</td></tr><tr><td>worn_at</td><td>DATETIME</td><td>穿戴时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_equip 表按 equip_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-18">5.2.15 货币表（<code>role_currency</code>）</h3>
+<ul><li><strong>用途</strong>：角色各类货币余额；<strong>主键</strong>：<code>cur_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, currency_type)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>cur_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>currency_type</td><td>TINYINT</td><td>货币类型：银两/绑银/仙玉</td></tr><tr><td>amount</td><td>BIGINT</td><td>数量</td></tr><tr><td>version</td><td>BIGINT</td><td>乐观锁版本</td></tr></tbody></table></div>
+<blockquote><p>设计备注：role_currency 表按 cur_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-19">5.2.16 技能定义表（<code>skill_def</code>）</h3>
+<ul><li><strong>用途</strong>：技能静态定义；<strong>主键</strong>：<code>skill_def_id</code></li><li><strong>索引/约束</strong>：IDX(element, grade)；IDX(skill_era)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>skill_def_id</td><td>INT</td><td>技能ID</td></tr><tr><td>skill_name</td><td>VARCHAR(48)</td><td>技能名</td></tr><tr><td>element</td><td>TINYINT</td><td>五行归属</td></tr><tr><td>grade</td><td>TINYINT</td><td>阶位0-6</td></tr><tr><td>skill_era</td><td>TINYINT</td><td>世代E0-E4</td></tr><tr><td>skill_type</td><td>TINYINT</td><td>单体/范围/控制/辅助</td></tr><tr><td>coef</td><td>DECIMAL(8,4)</td><td>伤害系数</td></tr><tr><td>cd</td><td>DECIMAL(6,2)</td><td>冷却</td></tr><tr><td>cost</td><td>INT</td><td>内力消耗</td></tr><tr><td>frames</td><td>JSON</td><td>前摇/后摇/动画</td></tr></tbody></table></div>
+<blockquote><p>设计备注：skill_def 表按 skill_def_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-20">5.2.17 已学技能表（<code>skill_learned</code>）</h3>
+<ul><li><strong>用途</strong>：角色已习得技能；<strong>主键</strong>：<code>learn_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, skill_def_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>learn_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>skill_def_id</td><td>INT</td><td>技能ID</td></tr><tr><td>learn_at</td><td>DATETIME</td><td>习得时间</td></tr><tr><td>mastery</td><td>INT</td><td>熟练度</td></tr></tbody></table></div>
+<blockquote><p>设计备注：skill_learned 表按 learn_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-21">5.2.18 技能栏表（<code>skill_loadout</code>）</h3>
+<ul><li><strong>用途</strong>：技能栏装配；<strong>主键</strong>：<code>loadout_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, slot_index)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>loadout_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色ID</td></tr><tr><td>slot_index</td><td>TINYINT</td><td>槽位0-9</td></tr><tr><td>skill_def_id</td><td>INT</td><td>技能ID</td></tr></tbody></table></div>
+<blockquote><p>设计备注：skill_loadout 表按 loadout_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-22">5.2.19 战斗会话表（<code>combat_session</code>）</h3>
+<ul><li><strong>用途</strong>：一次战斗的会话元数据；<strong>主键</strong>：<code>session_id</code></li><li><strong>索引/约束</strong>：IDX(zone_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>session_id</td><td>BIGINT</td><td>战斗会话ID</td></tr><tr><td>zone_id</td><td>INT</td><td>区域</td></tr><tr><td>participant_cnt</td><td>INT</td><td>参与人数</td></tr><tr><td>start_at</td><td>DATETIME</td><td>开始时间</td></tr><tr><td>end_at</td><td>DATETIME</td><td>结束时间</td></tr><tr><td>result</td><td>TINYINT</td><td>结果：胜/败/逃</td></tr></tbody></table></div>
+<blockquote><p>设计备注：combat_session 表按 session_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-23">5.2.20 战斗日志表（<code>combat_log</code>）</h3>
+<ul><li><strong>用途</strong>：逐条伤害与事件流水；<strong>主键</strong>：<code>log_id</code></li><li><strong>索引/约束</strong>：IDX(session_id, tick)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>log_id</td><td>BIGINT</td><td>日志ID</td></tr><tr><td>session_id</td><td>BIGINT</td><td>会话ID</td></tr><tr><td>tick</td><td>INT</td><td>服务器帧</td></tr><tr><td>actor_id</td><td>BIGINT</td><td>施法者</td></tr><tr><td>target_id</td><td>BIGINT</td><td>目标</td></tr><tr><td>skill_def_id</td><td>INT</td><td>技能</td></tr><tr><td>damage</td><td>BIGINT</td><td>伤害值</td></tr><tr><td>is_crit</td><td>TINYINT</td><td>是否暴击</td></tr></tbody></table></div>
+<blockquote><p>设计备注：combat_log 表按 log_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-24">5.2.21 实体状态表（<code>entity_state</code>）</h3>
+<ul><li><strong>用途</strong>：实体运行时状态快照；<strong>主键</strong>：<code>entity_id</code></li><li><strong>索引/约束</strong>：IDX(entity_type)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>entity_id</td><td>BIGINT</td><td>实体ID</td></tr><tr><td>entity_type</td><td>TINYINT</td><td>类型</td></tr><tr><td>hp</td><td>BIGINT</td><td>当前血量</td></tr><tr><td>max_hp</td><td>BIGINT</td><td>上限（等级公式推导）</td></tr><tr><td>pos_x</td><td>DECIMAL(12,2)</td><td>坐标X（厘米）</td></tr><tr><td>pos_y</td><td>DECIMAL(12,2)</td><td>坐标Y</td></tr><tr><td>pos_z</td><td>DECIMAL(12,2)</td><td>坐标Z</td></tr><tr><td>buffs</td><td>JSON</td><td>状态列表</td></tr></tbody></table></div>
+<blockquote><p>设计备注：entity_state 表按 entity_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-25">5.2.22 AI行为表（<code>ai_behavior</code>）</h3>
+<ul><li><strong>用途</strong>：怪物AI行为树配置；<strong>主键</strong>：<code>ai_id</code></li><li><strong>索引/约束</strong>：IDX(monster_def_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>ai_id</td><td>INT</td><td>AI配置ID</td></tr><tr><td>monster_def_id</td><td>INT</td><td>怪物定义</td></tr><tr><td>behavior_tree</td><td>JSON</td><td>行为树节点</td></tr><tr><td>aggro_range</td><td>INT</td><td>仇恨半径</td></tr><tr><td>skill_priority</td><td>JSON</td><td>技能优先级</td></tr><tr><td>updated_at</td><td>DATETIME</td><td>更新时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：ai_behavior 表按 ai_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-26">5.2.23 掉落表（<code>loot_table</code>）</h3>
+<ul><li><strong>用途</strong>：掉落表主定义；<strong>主键</strong>：<code>loot_id</code></li><li><strong>索引/约束</strong>：IDX(source_type, level_band)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>loot_id</td><td>INT</td><td>掉落表ID</td></tr><tr><td>source_type</td><td>TINYINT</td><td>来源：普通/精英/BOSS</td></tr><tr><td>level_band</td><td>VARCHAR(16)</td><td>等级带</td></tr><tr><td>roll_count</td><td>INT</td><td>掷骰次数</td></tr><tr><td>guarantee_rule</td><td>JSON</td><td>保底规则</td></tr></tbody></table></div>
+<blockquote><p>设计备注：loot_table 表按 loot_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-27">5.2.24 掉落明细表（<code>loot_entry</code>）</h3>
+<ul><li><strong>用途</strong>：掉落表条目；<strong>主键</strong>：<code>entry_id</code></li><li><strong>索引/约束</strong>：IDX(loot_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>entry_id</td><td>BIGINT</td><td>条目ID</td></tr><tr><td>loot_id</td><td>INT</td><td>掉落表ID</td></tr><tr><td>item_def_id</td><td>INT</td><td>物品</td></tr><tr><td>weight</td><td>INT</td><td>权重</td></tr><tr><td>min_cnt</td><td>INT</td><td>最小数量</td></tr><tr><td>max_cnt</td><td>INT</td><td>最大数量</td></tr></tbody></table></div>
+<blockquote><p>设计备注：loot_entry 表按 entry_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-28">5.2.25 包裹表（<code>loot_bag</code>）</h3>
+<ul><li><strong>用途</strong>：地面掉落包裹（权威属DS）；<strong>主键</strong>：<code>bag_uid</code></li><li><strong>索引/约束</strong>：IDX(owner_role)；IDX(expire_at)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>bag_uid</td><td>BIGINT</td><td>包裹UID</td></tr><tr><td>owner_role</td><td>BIGINT</td><td>归属角色</td></tr><tr><td>pos_x</td><td>DECIMAL(12,2)</td><td>落点X（厘米）</td></tr><tr><td>pos_y</td><td>DECIMAL(12,2)</td><td>落点Y</td></tr><tr><td>items_json</td><td>JSON</td><td>内含物品（单点发放）</td></tr><tr><td>expire_at</td><td>DATETIME</td><td>超时自动入包时间</td></tr><tr><td>picked</td><td>TINYINT</td><td>是否已拾取</td></tr></tbody></table></div>
+<blockquote><p>设计备注：loot_bag 表按 bag_uid 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-29">5.2.26 拾取记录表（<code>loot_pick_record</code>）</h3>
+<ul><li><strong>用途</strong>：逐槽拾取流水，唯一发放凭证；<strong>主键</strong>：<code>pick_id</code></li><li><strong>索引/约束</strong>：UQ(bag_uid, slot_index)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>pick_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>bag_uid</td><td>BIGINT</td><td>包裹UID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>拾取者</td></tr><tr><td>slot_index</td><td>INT</td><td>槽位</td></tr><tr><td>item_uid</td><td>BIGINT</td><td>发放的实例ID</td></tr><tr><td>status</td><td>TINYINT</td><td>1成功/2已取/4太远/5槽无效/6已空/8不是你的</td></tr><tr><td>pick_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：loot_pick_record 表按 pick_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-30">5.2.27 任务定义表（<code>quest_def</code>）</h3>
+<ul><li><strong>用途</strong>：任务静态定义；<strong>主键</strong>：<code>quest_id</code></li><li><strong>索引/约束</strong>：IDX(quest_type)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>quest_id</td><td>INT</td><td>任务ID</td></tr><tr><td>quest_name</td><td>VARCHAR(64)</td><td>任务名</td></tr><tr><td>quest_type</td><td>TINYINT</td><td>主线/支线/日常/变数</td></tr><tr><td>pre_quest</td><td>INT</td><td>前置任务</td></tr><tr><td>min_level</td><td>INT</td><td>等级需求</td></tr></tbody></table></div>
+<blockquote><p>设计备注：quest_def 表按 quest_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-31">5.2.28 任务进度表（<code>quest_progress</code>）</h3>
+<ul><li><strong>用途</strong>：角色任务进度；<strong>主键</strong>：<code>prog_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, quest_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>prog_id</td><td>BIGINT</td><td>进度ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色</td></tr><tr><td>quest_id</td><td>INT</td><td>任务</td></tr><tr><td>stage</td><td>INT</td><td>当前阶段</td></tr><tr><td>objective_json</td><td>JSON</td><td>目标完成度</td></tr><tr><td>state</td><td>TINYINT</td><td>0未接 1进行 2完成 3失败</td></tr><tr><td>updated_at</td><td>DATETIME</td><td>更新时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：quest_progress 表按 prog_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-32">5.2.29 对话节点表（<code>dialogue_node</code>）</h3>
+<ul><li><strong>用途</strong>：剧情对话节点；<strong>主键</strong>：<code>node_id</code></li><li><strong>索引/约束</strong>：IDX(quest_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>node_id</td><td>BIGINT</td><td>节点ID</td></tr><tr><td>quest_id</td><td>INT</td><td>所属任务</td></tr><tr><td>speaker</td><td>VARCHAR(48)</td><td>说话者</td></tr><tr><td>text</td><td>TEXT</td><td>台词</td></tr><tr><td>next_node</td><td>BIGINT</td><td>下一节点</td></tr><tr><td>branch_json</td><td>JSON</td><td>分支选项</td></tr></tbody></table></div>
+<blockquote><p>设计备注：dialogue_node 表按 node_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-33">5.2.30 NPC定义表（<code>npc_def</code>）</h3>
+<ul><li><strong>用途</strong>：NPC静态档案；<strong>主键</strong>：<code>npc_id</code></li><li><strong>索引/约束</strong>：IDX(faction_id)；IDX(loc_zone)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>npc_id</td><td>INT</td><td>NPC ID</td></tr><tr><td>npc_name</td><td>VARCHAR(48)</td><td>名字</td></tr><tr><td>faction_id</td><td>TINYINT</td><td>势力</td></tr><tr><td>title</td><td>VARCHAR(48)</td><td>称号</td></tr><tr><td>persona_json</td><td>JSON</td><td>性格与反应库</td></tr><tr><td>metahuman_ver</td><td>INT</td><td>MetaHuman版本</td></tr><tr><td>loc_zone</td><td>INT</td><td>所在区域</td></tr></tbody></table></div>
+<blockquote><p>设计备注：npc_def 表按 npc_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-34">5.2.31 NPC对话库表（<code>npc_dialogue</code>）</h3>
+<ul><li><strong>用途</strong>：NPC日常对话与反应；<strong>主键</strong>：<code>nd_id</code></li><li><strong>索引/约束</strong>：IDX(npc_id, trigger)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>nd_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>npc_id</td><td>INT</td><td>NPC</td></tr><tr><td>trigger</td><td>VARCHAR(32)</td><td>触发场景</td></tr><tr><td>text</td><td>TEXT</td><td>台词</td></tr><tr><td>emotion</td><td>VARCHAR(16)</td><td>情绪标签</td></tr></tbody></table></div>
+<blockquote><p>设计备注：npc_dialogue 表按 nd_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-35">5.2.32 拍卖挂单表（<code>auction_listing</code>）</h3>
+<ul><li><strong>用途</strong>：拍卖行挂单；<strong>主键</strong>：<code>listing_id</code></li><li><strong>索引/约束</strong>：IDX(state, end_at)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>listing_id</td><td>BIGINT</td><td>挂单ID</td></tr><tr><td>seller_role</td><td>BIGINT</td><td>卖家</td></tr><tr><td>item_uid</td><td>BIGINT</td><td>物品实例</td></tr><tr><td>start_price</td><td>BIGINT</td><td>起拍价</td></tr><tr><td>buyout_price</td><td>BIGINT</td><td>一口价</td></tr><tr><td>end_at</td><td>DATETIME</td><td>截止时间</td></tr><tr><td>state</td><td>TINYINT</td><td>0竞价 1成交 2流拍</td></tr></tbody></table></div>
+<blockquote><p>设计备注：auction_listing 表按 listing_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-36">5.2.33 拍卖竞价表（<code>auction_bid</code>）</h3>
+<ul><li><strong>用途</strong>：竞价流水；<strong>主键</strong>：<code>bid_id</code></li><li><strong>索引/约束</strong>：IDX(listing_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>bid_id</td><td>BIGINT</td><td>竞价ID</td></tr><tr><td>listing_id</td><td>BIGINT</td><td>挂单</td></tr><tr><td>bidder_role</td><td>BIGINT</td><td>出价者</td></tr><tr><td>bid_price</td><td>BIGINT</td><td>出价</td></tr><tr><td>bid_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：auction_bid 表按 bid_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-37">5.2.34 市场参考价表（<code>market_price</code>）</h3>
+<ul><li><strong>用途</strong>：物品参考价（防操纵）；<strong>主键</strong>：<code>mp_id</code></li><li><strong>索引/约束</strong>：UQ(item_def_id, window_date)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>mp_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>item_def_id</td><td>INT</td><td>物品</td></tr><tr><td>ref_price</td><td>BIGINT</td><td>参考价</td></tr><tr><td>sample_cnt</td><td>INT</td><td>样本数</td></tr><tr><td>window_date</td><td>DATE</td><td>统计日</td></tr></tbody></table></div>
+<blockquote><p>设计备注：market_price 表按 mp_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-38">5.2.35 经济流水表（<code>economy_ledger</code>）</h3>
+<ul><li><strong>用途</strong>：货币与物品产出消耗总账；<strong>主键</strong>：<code>ledger_id</code></li><li><strong>索引/约束</strong>：IDX(created_at)；IDX(reason)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>ledger_id</td><td>BIGINT</td><td>流水ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色</td></tr><tr><td>currency_type</td><td>TINYINT</td><td>货币类型</td></tr><tr><td>delta</td><td>BIGINT</td><td>变动量（正产出负消耗）</td></tr><tr><td>reason</td><td>VARCHAR(32)</td><td>来源码</td></tr><tr><td>created_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：economy_ledger 表按 ledger_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-39">5.2.36 生活技能表（<code>life_skill</code>）</h3>
+<ul><li><strong>用途</strong>：角色生活技能熟练度；<strong>主键</strong>：<code>ls_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, skill_code)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>ls_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色</td></tr><tr><td>skill_code</td><td>VARCHAR(16)</td><td>生活技能编码</td></tr><tr><td>level</td><td>INT</td><td>等级</td></tr><tr><td>exp</td><td>BIGINT</td><td>熟练度</td></tr></tbody></table></div>
+<blockquote><p>设计备注：life_skill 表按 ls_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-40">5.2.37 配方表（<code>life_recipe</code>）</h3>
+<ul><li><strong>用途</strong>：生产配方；<strong>主键</strong>：<code>recipe_id</code></li><li><strong>索引/约束</strong>：IDX(skill_code)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>recipe_id</td><td>INT</td><td>配方ID</td></tr><tr><td>skill_code</td><td>VARCHAR(16)</td><td>所属生活技能</td></tr><tr><td>outputs</td><td>JSON</td><td>产出</td></tr><tr><td>inputs</td><td>JSON</td><td>材料</td></tr><tr><td>craft_time</td><td>INT</td><td>制作时长秒</td></tr><tr><td>req_level</td><td>INT</td><td>需求等级</td></tr></tbody></table></div>
+<blockquote><p>设计备注：life_recipe 表按 recipe_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-41">5.2.38 采集点表（<code>gather_node</code>）</h3>
+<ul><li><strong>用途</strong>：资源采集点；<strong>主键</strong>：<code>node_id</code></li><li><strong>索引/约束</strong>：IDX(zone_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>node_id</td><td>BIGINT</td><td>采集点ID</td></tr><tr><td>zone_id</td><td>INT</td><td>区域</td></tr><tr><td>material</td><td>VARCHAR(32)</td><td>资源</td></tr><tr><td>richness</td><td>INT</td><td>富集度</td></tr><tr><td>regen_state</td><td>TINYINT</td><td>再生状态</td></tr><tr><td>next_regen_at</td><td>DATETIME</td><td>下次再生</td></tr></tbody></table></div>
+<blockquote><p>设计备注：gather_node 表按 node_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-42">5.2.39 区域表（<code>world_zone</code>）</h3>
+<ul><li><strong>用途</strong>：地图区域；<strong>主键</strong>：<code>zone_id</code></li><li><strong>索引/约束</strong>：IDX(continent)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>zone_id</td><td>INT</td><td>区域ID</td></tr><tr><td>zone_name</td><td>VARCHAR(48)</td><td>名称</td></tr><tr><td>continent</td><td>TINYINT</td><td>所属洲</td></tr><tr><td>level_range</td><td>VARCHAR(16)</td><td>等级段</td></tr><tr><td>pvp_rule</td><td>TINYINT</td><td>PVP规则</td></tr><tr><td>weather_pool</td><td>JSON</td><td>天气池</td></tr></tbody></table></div>
+<blockquote><p>设计备注：world_zone 表按 zone_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-43">5.2.40 世界事件表（<code>world_event</code>）</h3>
+<ul><li><strong>用途</strong>：赛季/世界事件；<strong>主键</strong>：<code>event_id</code></li><li><strong>索引/约束</strong>：IDX(season_id, state)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>event_id</td><td>INT</td><td>事件ID</td></tr><tr><td>event_name</td><td>VARCHAR(64)</td><td>名称</td></tr><tr><td>season_id</td><td>INT</td><td>赛季</td></tr><tr><td>start_at</td><td>DATETIME</td><td>开始</td></tr><tr><td>end_at</td><td>DATETIME</td><td>结束</td></tr><tr><td>state</td><td>TINYINT</td><td>状态</td></tr><tr><td>contribution_pool</td><td>BIGINT</td><td>贡献池数值</td></tr></tbody></table></div>
+<blockquote><p>设计备注：world_event 表按 event_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-44">5.2.41 世界状态表（<code>world_state</code>）</h3>
+<ul><li><strong>用途</strong>：世界全局状态变量；<strong>主键</strong>：<code>ws_id</code></li><li><strong>索引/约束</strong>：UQ(state_key)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>ws_id</td><td>INT</td><td>记录ID</td></tr><tr><td>state_key</td><td>VARCHAR(48)</td><td>状态键</td></tr><tr><td>state_value</td><td>BIGINT</td><td>值</td></tr><tr><td>updated_at</td><td>DATETIME</td><td>更新时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：world_state 表按 ws_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-45">5.2.42 势力声望表（<code>faction_reputation</code>）</h3>
+<ul><li><strong>用途</strong>：角色对九大势力声望；<strong>主键</strong>：<code>rep_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, faction_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>rep_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色</td></tr><tr><td>faction_id</td><td>TINYINT</td><td>势力</td></tr><tr><td>rep_value</td><td>INT</td><td>声望0-100</td></tr><tr><td>rank</td><td>TINYINT</td><td>等级称谓</td></tr></tbody></table></div>
+<blockquote><p>设计备注：faction_reputation 表按 rep_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-46">5.2.43 赛季表（<code>season</code>）</h3>
+<ul><li><strong>用途</strong>：赛季元数据；<strong>主键</strong>：<code>season_id</code></li><li><strong>索引/约束</strong>：UQ(season_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>season_id</td><td>INT</td><td>赛季ID</td></tr><tr><td>season_name</td><td>VARCHAR(48)</td><td>名称</td></tr><tr><td>start_at</td><td>DATETIME</td><td>开始</td></tr><tr><td>end_at</td><td>DATETIME</td><td>结束</td></tr><tr><td>theme</td><td>VARCHAR(64)</td><td>主题</td></tr></tbody></table></div>
+<blockquote><p>设计备注：season 表按 season_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-47">5.2.44 赛季排行表（<code>season_rank</code>）</h3>
+<ul><li><strong>用途</strong>：赛季排行榜；<strong>主键</strong>：<code>rank_id</code></li><li><strong>索引/约束</strong>：IDX(season_id, rank_type, rank_pos)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>rank_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>season_id</td><td>INT</td><td>赛季</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色</td></tr><tr><td>rank_type</td><td>TINYINT</td><td>排行类型</td></tr><tr><td>score</td><td>BIGINT</td><td>分数</td></tr><tr><td>rank_pos</td><td>INT</td><td>名次</td></tr></tbody></table></div>
+<blockquote><p>设计备注：season_rank 表按 rank_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-48">5.2.45 对战通行证表（<code>battlepass</code>）</h3>
+<ul><li><strong>用途</strong>：通行证进度；<strong>主键</strong>：<code>bp_id</code></li><li><strong>索引/约束</strong>：UQ(role_id, season_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>bp_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色</td></tr><tr><td>season_id</td><td>INT</td><td>赛季</td></tr><tr><td>level</td><td>INT</td><td>通行证等级</td></tr><tr><td>premium</td><td>TINYINT</td><td>是否进阶</td></tr></tbody></table></div>
+<blockquote><p>设计备注：battlepass 表按 bp_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-49">5.2.46 公会表（<code>guild</code>）</h3>
+<ul><li><strong>用途</strong>：公会主档；<strong>主键</strong>：<code>guild_id</code></li><li><strong>索引/约束</strong>：UQ(guild_name)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>guild_id</td><td>BIGINT</td><td>公会ID</td></tr><tr><td>guild_name</td><td>VARCHAR(48)</td><td>名称</td></tr><tr><td>faction_id</td><td>TINYINT</td><td>倾向势力</td></tr><tr><td>leader_role</td><td>BIGINT</td><td>会长</td></tr><tr><td>level</td><td>INT</td><td>公会等级</td></tr><tr><td>created_at</td><td>DATETIME</td><td>创建</td></tr></tbody></table></div>
+<blockquote><p>设计备注：guild 表按 guild_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-50">5.2.47 公会成员表（<code>guild_member</code>）</h3>
+<ul><li><strong>用途</strong>：公会成员；<strong>主键</strong>：<code>gm_id</code></li><li><strong>索引/约束</strong>：UQ(guild_id, role_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>gm_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>guild_id</td><td>BIGINT</td><td>公会</td></tr><tr><td>role_id</td><td>BIGINT</td><td>成员</td></tr><tr><td>post</td><td>TINYINT</td><td>职位</td></tr><tr><td>join_at</td><td>DATETIME</td><td>加入时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：guild_member 表按 gm_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-51">5.2.48 好友表（<code>friend</code>）</h3>
+<ul><li><strong>用途</strong>：好友关系；<strong>主键</strong>：<code>friend_id</code></li><li><strong>索引/约束</strong>：IDX(role_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>friend_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色</td></tr><tr><td>friend_role</td><td>BIGINT</td><td>好友</td></tr><tr><td>remark</td><td>VARCHAR(32)</td><td>备注</td></tr><tr><td>created_at</td><td>DATETIME</td><td>建立时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：friend 表按 friend_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-52">5.2.49 聊天消息表（<code>chat_message</code>）</h3>
+<ul><li><strong>用途</strong>：聊天消息（分区）；<strong>主键</strong>：<code>msg_id</code></li><li><strong>索引/约束</strong>：IDX(channel, sent_at)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>msg_id</td><td>BIGINT</td><td>消息ID</td></tr><tr><td>channel</td><td>TINYINT</td><td>频道</td></tr><tr><td>sender</td><td>BIGINT</td><td>发送者</td></tr><tr><td>content</td><td>TEXT</td><td>内容（含敏感词过滤）</td></tr><tr><td>sent_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：chat_message 表按 msg_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-53">5.2.50 邮件表（<code>mail</code>）</h3>
+<ul><li><strong>用途</strong>：系统与玩家邮件；<strong>主键</strong>：<code>mail_id</code></li><li><strong>索引/约束</strong>：IDX(role_id, read)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>mail_id</td><td>BIGINT</td><td>邮件ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>收件人</td></tr><tr><td>title</td><td>VARCHAR(64)</td><td>标题</td></tr><tr><td>body</td><td>TEXT</td><td>正文</td></tr><tr><td>read</td><td>TINYINT</td><td>是否已读</td></tr><tr><td>expire_at</td><td>DATETIME</td><td>过期</td></tr></tbody></table></div>
+<blockquote><p>设计备注：mail 表按 mail_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-54">5.2.51 邮件附件表（<code>mail_attachment</code>）</h3>
+<ul><li><strong>用途</strong>：邮件附件；<strong>主键</strong>：<code>ma_id</code></li><li><strong>索引/约束</strong>：IDX(mail_id)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>ma_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>mail_id</td><td>BIGINT</td><td>邮件</td></tr><tr><td>item_def_id</td><td>INT</td><td>物品</td></tr><tr><td>count</td><td>INT</td><td>数量</td></tr><tr><td>claimed</td><td>TINYINT</td><td>是否领取</td></tr></tbody></table></div>
+<blockquote><p>设计备注：mail_attachment 表按 ma_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-55">5.2.52 运营活动表（<code>oper_activity</code>）</h3>
+<ul><li><strong>用途</strong>：运营活动配置；<strong>主键</strong>：<code>act_id</code></li><li><strong>索引/约束</strong>：IDX(act_type, start_at)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>act_id</td><td>INT</td><td>活动ID</td></tr><tr><td>act_name</td><td>VARCHAR(64)</td><td>名称</td></tr><tr><td>act_type</td><td>TINYINT</td><td>类型</td></tr><tr><td>start_at</td><td>DATETIME</td><td>开始</td></tr><tr><td>end_at</td><td>DATETIME</td><td>结束</td></tr><tr><td>config_json</td><td>JSON</td><td>活动配置</td></tr></tbody></table></div>
+<blockquote><p>设计备注：oper_activity 表按 act_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-56">5.2.53 兑换码表（<code>cdk_code</code>）</h3>
+<ul><li><strong>用途</strong>：兑换码；<strong>主键</strong>：<code>cdk_id</code></li><li><strong>索引/约束</strong>：UQ(code)；IDX(batch)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>cdk_id</td><td>BIGINT</td><td>兑换码ID</td></tr><tr><td>code</td><td>VARCHAR(32)</td><td>码值</td></tr><tr><td>reward_json</td><td>JSON</td><td>奖励</td></tr><tr><td>used_by</td><td>BIGINT</td><td>使用人</td></tr><tr><td>used_at</td><td>DATETIME</td><td>使用时间</td></tr><tr><td>batch</td><td>VARCHAR(24)</td><td>批次</td></tr></tbody></table></div>
+<blockquote><p>设计备注：cdk_code 表按 cdk_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-57">5.2.54 充值订单表（<code>recharge_order</code>）</h3>
+<ul><li><strong>用途</strong>：充值订单；<strong>主键</strong>：<code>order_id</code></li><li><strong>索引/约束</strong>：IDX(account_id)；IDX(state)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>order_id</td><td>BIGINT</td><td>订单ID</td></tr><tr><td>account_id</td><td>BIGINT</td><td>账户</td></tr><tr><td>product_id</td><td>VARCHAR(32)</td><td>商品</td></tr><tr><td>amount_fen</td><td>INT</td><td>金额（分）</td></tr><tr><td>channel</td><td>VARCHAR(24)</td><td>支付渠道</td></tr><tr><td>state</td><td>TINYINT</td><td>订单状态</td></tr><tr><td>created_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：recharge_order 表按 order_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-58">5.2.55 反作弊规则表（<code>anti_cheat_rule</code>）</h3>
+<ul><li><strong>用途</strong>：反作弊规则配置；<strong>主键</strong>：<code>rule_id</code></li><li><strong>索引/约束</strong>：IDX(detect_type)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>rule_id</td><td>INT</td><td>规则ID</td></tr><tr><td>rule_name</td><td>VARCHAR(64)</td><td>名称</td></tr><tr><td>detect_type</td><td>TINYINT</td><td>检测类型</td></tr><tr><td>expr</td><td>TEXT</td><td>判定表达式</td></tr><tr><td>action</td><td>TINYINT</td><td>处置动作</td></tr><tr><td>enabled</td><td>TINYINT</td><td>是否启用</td></tr></tbody></table></div>
+<blockquote><p>设计备注：anti_cheat_rule 表按 rule_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-59">5.2.56 风险事件表（<code>risk_event</code>）</h3>
+<ul><li><strong>用途</strong>：风险命中事件；<strong>主键</strong>：<code>risk_id</code></li><li><strong>索引/约束</strong>：IDX(account_id)；IDX(score)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>risk_id</td><td>BIGINT</td><td>事件ID</td></tr><tr><td>account_id</td><td>BIGINT</td><td>账户</td></tr><tr><td>rule_id</td><td>INT</td><td>规则</td></tr><tr><td>score</td><td>INT</td><td>风险分</td></tr><tr><td>detail</td><td>JSON</td><td>详情</td></tr><tr><td>created_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：risk_event 表按 risk_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-60">5.2.57 设备指纹表（<code>device_fingerprint</code>）</h3>
+<ul><li><strong>用途</strong>：设备指纹与关联账户；<strong>主键</strong>：<code>dev_id</code></li><li><strong>索引/约束</strong>：IDX(fingerprint)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>dev_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>fingerprint</td><td>VARCHAR(128)</td><td>指纹</td></tr><tr><td>account_id</td><td>BIGINT</td><td>账户</td></tr><tr><td>first_seen</td><td>DATETIME</td><td>首次</td></tr><tr><td>last_seen</td><td>DATETIME</td><td>最近</td></tr></tbody></table></div>
+<blockquote><p>设计备注：device_fingerprint 表按 dev_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-61">5.2.58 GM操作日志表（<code>gm_log</code>）</h3>
+<ul><li><strong>用途</strong>：GM后台操作审计；<strong>主键</strong>：<code>gm_id</code></li><li><strong>索引/约束</strong>：IDX(operator, created_at)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>gm_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>operator</td><td>VARCHAR(64)</td><td>操作人</td></tr><tr><td>action</td><td>VARCHAR(48)</td><td>动作</td></tr><tr><td>target</td><td>VARCHAR(64)</td><td>目标</td></tr><tr><td>payload</td><td>JSON</td><td>参数</td></tr><tr><td>created_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：gm_log 表按 gm_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-62">5.2.59 登录日志表（<code>login_log</code>）</h3>
+<ul><li><strong>用途</strong>：登录审计；<strong>主键</strong>：<code>login_id</code></li><li><strong>索引/约束</strong>：IDX(account_id, login_at)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>login_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>account_id</td><td>BIGINT</td><td>账户</td></tr><tr><td>ip</td><td>VARCHAR(48)</td><td>IP</td></tr><tr><td>device</td><td>VARCHAR(64)</td><td>设备</td></tr><tr><td>result</td><td>TINYINT</td><td>结果</td></tr><tr><td>login_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：login_log 表按 login_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-63">5.2.60 行为日志表（<code>behavior_log</code>）</h3>
+<ul><li><strong>用途</strong>：关键行为埋点；<strong>主键</strong>：<code>beh_id</code></li><li><strong>索引/约束</strong>：IDX(event, created_at)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>beh_id</td><td>BIGINT</td><td>记录ID</td></tr><tr><td>role_id</td><td>BIGINT</td><td>角色</td></tr><tr><td>event</td><td>VARCHAR(48)</td><td>事件</td></tr><tr><td>props</td><td>JSON</td><td>属性</td></tr><tr><td>created_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：behavior_log 表按 beh_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h3 id="sec-64">5.2.61 变更数据捕获表（<code>cdc_event</code>）</h3>
+<ul><li><strong>用途</strong>：跨服数据变更事件（Outbox）；<strong>主键</strong>：<code>cdc_id</code></li><li><strong>索引/约束</strong>：IDX(published, created_at)</li></ul>
+<div class="tablewrap"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>cdc_id</td><td>BIGINT</td><td>事件ID</td></tr><tr><td>aggregate</td><td>VARCHAR(48)</td><td>聚合根</td></tr><tr><td>agg_id</td><td>BIGINT</td><td>聚合ID</td></tr><tr><td>event_type</td><td>VARCHAR(32)</td><td>事件类型</td></tr><tr><td>payload</td><td>JSON</td><td>负载</td></tr><tr><td>published</td><td>TINYINT</td><td>是否已投递</td></tr><tr><td>created_at</td><td>DATETIME</td><td>时间</td></tr></tbody></table></div>
+<blockquote><p>设计备注：cdc_event 表按 cdc_id 分片路由；写入需版本号或时间戳防并发覆盖；敏感字段（如 token、口令）落库前加密；高频读走 Redis 缓存并以 CDC 事件失效。</p></blockquote>
+<h2 id="sec-65">5.3 数据字典与枚举</h2>
+<h3 id="sec-66">5.3.1 核心枚举</h3>
+<div class="tablewrap"><table><thead><tr><th>枚举</th><th>含义</th><th>取值</th></tr></thead><tbody><tr><td>account_status</td><td>账户状态</td><td>0正常/1冻结/2封禁/3注销中</td></tr><tr><td>item_type</td><td>物品类型</td><td>1装备/2消耗/3材料/4任务/5货币</td></tr><tr><td>quality</td><td>品质</td><td>0白/1绿/2蓝/3紫/4橙/5红/6金/7暗金</td></tr><tr><td>skill_era</td><td>技能世代</td><td>0基础/1武学/2宗师/3法术/4神技</td></tr><tr><td>loot_status</td><td>拾取状态</td><td>1成功/2已取/4太远/5槽无效/6已空/7权威未登记/8不是你的</td></tr><tr><td>ban_type</td><td>处罚类型</td><td>1禁言/2限号/3封号/4封设备</td></tr><tr><td>order_state</td><td>订单状态</td><td>0待支付/1已支付/2已发货/3已退款/4失败</td></tr><tr><td>currency_type</td><td>货币类型</td><td>1银两/2绑银/3仙玉</td></tr><tr><td>faction_id</td><td>势力</td><td>1阐教/2截教/3人教/4天庭/5佛门/6妖族/7幽冥/8龙族/9散修</td></tr><tr><td>main_path</td><td>主修路径</td><td>1剑修/2体修/3法修/4丹修/5符修/6阵修/7御兽/8血修/9器修/10音修</td></tr></tbody></table></div>
+<h2 id="sec-67">5.4 API 接口清单</h2>
+<p>共 <strong>87 个核心接口</strong>，遵循 RESTful 风格，统一前缀 <code>/api/v1</code>，返回体 <code>{code,msg,data,traceId}</code>。写接口幂等（<code>Idempotency-Key</code>），鉴权走网关下发的会话票据。</p>
+<h3 id="sec-68">5.4.1 账户接口组（<code>/account</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/account/register</td><td>账户注册</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/account/login</td><td>账户登录</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/account/verify</td><td>账户实名</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/account/recover</td><td>账户找回密码</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/account/query</td><td>账户查询</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-69">5.4.2 角色接口组（<code>/role</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/role/create</td><td>角色创建</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/role/query</td><td>角色查询</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/role/rename</td><td>角色改名</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/role/delete</td><td>角色删除</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/role/select-slot</td><td>角色选择槽位</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-70">5.4.3 属性接口组（<code>/attr</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/attr/query</td><td>属性查询</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/attr/recalc</td><td>属性重算</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/attr/reset-points</td><td>属性洗点</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-71">5.4.4 背包接口组（<code>/bag</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/bag/query</td><td>背包查询</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/bag/tidy</td><td>背包整理</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/bag/use-item</td><td>背包使用物品</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/bag/discard</td><td>背包丢弃</td><td>会话票据</td><td>—</td></tr></tbody></table></div>
+<h3 id="sec-72">5.4.5 装备接口组（<code>/equip</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/equip/wear</td><td>装备穿戴</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/equip/take-off</td><td>装备卸下</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/equip/enhance</td><td>装备强化</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/equip/refine</td><td>装备精炼</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/equip/inherit</td><td>装备继承</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-73">5.4.6 技能接口组（<code>/skill</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/skill/tree</td><td>技能查询树</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/skill/learn</td><td>技能学习</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/skill/equip</td><td>技能装配</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/skill/reset</td><td>技能重置</td><td>会话票据</td><td>—</td></tr></tbody></table></div>
+<h3 id="sec-74">5.4.7 战斗接口组（<code>/combat</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/combat/enter</td><td>战斗进入</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/combat/settle</td><td>战斗结算</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/combat/report</td><td>战斗战报</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/combat/leave</td><td>战斗退出</td><td>会话票据</td><td>—</td></tr></tbody></table></div>
+<h3 id="sec-75">5.4.8 掉落接口组（<code>/loot</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/loot/bag</td><td>掉落查询包裹</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/loot/pick</td><td>掉落拾取</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/loot/auto-store</td><td>掉落自动入包</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-76">5.4.9 任务接口组（<code>/quest</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/quest/accept</td><td>任务接取</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/quest/submit</td><td>任务提交</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/quest/abandon</td><td>任务放弃</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/quest/progress</td><td>任务进度</td><td>会话票据</td><td>—</td></tr></tbody></table></div>
+<h3 id="sec-77">5.4.10 对话接口组（<code>/dialogue</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/dialogue/nodes</td><td>对话拉取节点</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/dialogue/branch</td><td>对话选择分支</td><td>会话票据</td><td>—</td></tr></tbody></table></div>
+<h3 id="sec-78">5.4.11 NPC接口组（<code>/npc</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/npc/query</td><td>NPC查询</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/npc/interact</td><td>NPC交互</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/npc/gift</td><td>NPC赠礼</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-79">5.4.12 拍卖行接口组（<code>/auction</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/auction/list</td><td>拍卖行挂单</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/auction/bid</td><td>拍卖行出价</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/auction/buyout</td><td>拍卖行一口价</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/auction/query</td><td>拍卖行查询</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/auction/cancel</td><td>拍卖行下架</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-80">5.4.13 市场接口组（<code>/market</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/market/ref-price</td><td>市场参考价</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/market/trend</td><td>市场趋势</td><td>会话票据</td><td>—</td></tr></tbody></table></div>
+<h3 id="sec-81">5.4.14 生活技能接口组（<code>/life</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/life/gather</td><td>生活技能采集</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/life/craft</td><td>生活技能制造</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/life/recipes</td><td>生活技能配方查询</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-82">5.4.15 势力接口组（<code>/faction</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/faction/reputation</td><td>势力声望查询</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/faction/join</td><td>势力加入</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/faction/donate</td><td>势力捐献</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-83">5.4.16 赛季接口组（<code>/season</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/season/state</td><td>赛季状态</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/season/rank</td><td>赛季排行</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/season/claim-reward</td><td>赛季奖励领取</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-84">5.4.17 通行证接口组（<code>/battlepass</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/battlepass/query</td><td>通行证查询</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/battlepass/claim</td><td>通行证领奖</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/battlepass/buy-premium</td><td>通行证购买进阶</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-85">5.4.18 公会接口组（<code>/guild</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/guild/create</td><td>公会创建</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/guild/join</td><td>公会加入</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/guild/leave</td><td>公会退出</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/guild/donate</td><td>公会捐献</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/guild/query</td><td>公会查询</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-86">5.4.19 好友接口组（<code>/friend</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/friend/add</td><td>好友添加</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/friend/delete</td><td>好友删除</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/friend/query</td><td>好友查询</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-87">5.4.20 聊天接口组（<code>/chat</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/chat/send</td><td>聊天发送</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/chat/history</td><td>聊天历史</td><td>会话票据</td><td>—</td></tr></tbody></table></div>
+<h3 id="sec-88">5.4.21 邮件接口组（<code>/mail</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/mail/query</td><td>邮件查询</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/mail/claim-attachment</td><td>邮件领取附件</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/mail/delete</td><td>邮件删除</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-89">5.4.22 运营接口组（<code>/oper</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/oper/activities</td><td>运营活动列表</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/oper/cdk</td><td>运营兑换码</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/oper/notice</td><td>运营公告</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-90">5.4.23 充值接口组（<code>/recharge</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/recharge/order</td><td>充值下单</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/recharge/order-query</td><td>充值查询订单</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/recharge/callback</td><td>充值回调</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<h3 id="sec-91">5.4.24 GM接口组（<code>/gm</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/gm/role</td><td>GM查询角色</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/gm/grant-item</td><td>GM发放物品</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/gm/ban</td><td>GM封禁</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/gm/broadcast</td><td>GM广播</td><td>会话票据</td><td>—</td></tr></tbody></table></div>
+<h3 id="sec-92">5.4.25 世界接口组（<code>/world</code>）</h3>
+<div class="tablewrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th><th>鉴权</th><th>幂等</th></tr></thead><tbody><tr><td>POST</td><td>/api/v1/world/zone-info</td><td>世界区域信息</td><td>会话票据</td><td>是</td></tr><tr><td>GET</td><td>/api/v1/world/world-event</td><td>世界世界事件</td><td>会话票据</td><td>—</td></tr><tr><td>POST</td><td>/api/v1/world/world-state</td><td>世界世界状态</td><td>会话票据</td><td>是</td></tr></tbody></table></div>
+<blockquote><p><strong>接口设计约束</strong>：所有涉及数值写入的接口在服务端二次校验，客户端上报数值不信任；列表接口分页上限 100；错误码分段（1xxx 参数、2xxx 权限、3xxx 业务、4xxx 系统）；关键接口必须带 traceId 便于全链路追踪。</p></blockquote>
+<h2 id="sec-93">5.5 核心系统伪代码</h2>
+<h3 id="sec-94">5.5.1 属性结算</h3>
+<p><strong>设计要点</strong>：根据等级、境界、装备、道纹、buff 合成最终属性；怪物上限须由等级公式统一推导，忽略点位占位血量。</p>
+<pre class="code"><code>func ResolveAttr(role):
+    level = role.Level; realm = role.Realm
+    base = BaseByLevel(level)            # 等级公式
+    realmMul = RealmMult(realm)
+    equip = SumEquipAttr(role.Equip)
+    dw = SumDaoWen(role.DaoWen)
+    buff = FoldBuffs(role.Buffs)
+    hpMax = (base.HP*realmMul + equip.HP + dw.HP) * buff.HPMul
+    # 怪物：上限统一由等级公式，忽略点位占位MaxHp
+    return Final(hpMax, atk, def, spd, crit...)</code></pre>
+<h3 id="sec-95">5.5.2 伤害计算</h3>
+<p><strong>设计要点</strong>：先算基础攻击×技能系数，再乘五行克制（×1.25/×0.8），再算防御减伤与暴击，最后按抗性衰减。</p>
+<pre class="code"><code>func Damage(src, tgt, skill):
+    raw = src.Atk * skill.Coef
+    raw *= ElementFactor(src.Element, skill.Element, tgt.Element) # 1.25/0.8/1.0
+    if rand() &lt; src.CritRate: raw *= src.CritDmg
+    reduce = tgt.Def / (tgt.Def + K)
+    return max(1, floor(raw * (1-reduce) * (1-tgt.Resist(skill.Element))))</code></pre>
+<h3 id="sec-96">5.5.3 连招涌现判定</h3>
+<p><strong>设计要点</strong>：维护最近N个技能的节奏/元素/目标类型序列，命中涌现条件时挂载临时增益，战斗结束清理。</p>
+<pre class="code"><code>func 连招涌现判定(ctx):
+    # 维护最近N个技能的节奏/元素/目标类型序列，命中涌现条件时挂载临时增益，战斗结束清理
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-97">5.5.4 掉落结算</h3>
+<p><strong>设计要点</strong>：击杀只掷骰，包裹路径下击杀瞬间零发放；物品/货币在逐槽拾取或超时自动入包时单点发放一次。</p>
+<pre class="code"><code>func OnKill(killer, monster):
+    drops = RollDice(monster.LootTable)      # 只掷骰，不入账
+    if Config.SpawnLootBagOnKill:
+        SpawnBag(monster.Pos, killer, drops) # 击杀瞬间零发放
+    else if !HasAuthorityStorage(killer):
+        GrantImmediate(killer, drops)        # 唯一即时入包分支（与包裹互斥）</code></pre>
+<h3 id="sec-98">5.5.5 拾取裁决</h3>
+<p><strong>设计要点</strong>：以厘米为世界单位，5.5m=550cm 阈值；本地裁决发放，status 码区分已取/太远/槽无效/已空/不是你的。</p>
+<pre class="code"><code>func Pick(bag, role, slot):
+    if bag.Pos.Dist(role.Pos) &gt; 5.5*100: return 4   # 550cm
+    if bag.PickedSlot[slot]: return 2
+    if slot invalid: return 5
+    if bag empty: return 6
+    if bag.Owner != role.ID: return 8
+    item = bag.Items[slot]
+    GrantOnce(role, item); bag.PickedSlot[slot]=true   # 单点发放一次
+    return 1</code></pre>
+<h3 id="sec-99">5.5.6 经验发放</h3>
+<p><strong>设计要点</strong>：网关落地即主动推送 ExperienceGranted 增量，禁止事件泵同步重查完整画像阻塞队列。</p>
+<pre class="code"><code>func GrantExp(role, amount):
+    role.Exp += amount
+    PushEvent(role.Conn, ExpGranted{delta: amount})  # 主动推增量
+    # 事件泵禁止同步重查完整画像，避免事件排队
+</code></pre>
+<h3 id="sec-100">5.5.7 境界突破</h3>
+<p><strong>设计要点</strong>：修为满且满足天劫条件时进入天劫副本，成功升境界并重算属性，失败按轮回道处理。</p>
+<pre class="code"><code>func Breakthrough(role):
+    if role.Cultivation &lt; Need(role.Realm): return fail
+    enter TribulationDungeon(role, TemplateOf(role.Realm))
+    on win: role.Realm += 1; ResolveAttr(role); save()
+    on lose: Reincarnate(role)</code></pre>
+<h3 id="sec-101">5.5.8 天劫生成</h3>
+<p><strong>设计要点</strong>：按境界档读取天劫模板（波数/元素/心魔），逐波按血量阈值触发，超时判负。</p>
+<pre class="code"><code>func 天劫生成(ctx):
+    # 按境界档读取天劫模板（波数/元素/心魔），逐波按血量阈值触发，超时判负
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-102">5.5.9 五行相生循环</h3>
+<p><strong>设计要点</strong>：同系连携累积亲和，五系圆满触发全属性增益；相克目标增伤，被克减伤。</p>
+<pre class="code"><code>func 五行相生循环(ctx):
+    # 同系连携累积亲和，五系圆满触发全属性增益；相克目标增伤，被克减伤
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-103">5.5.10 AI仇恨选择</h3>
+<p><strong>设计要点</strong>：每帧按仇恨值+距离评分选择目标，超出脱战半径回归，技能按优先级+冷却可用性调度。</p>
+<pre class="code"><code>func AI仇恨选择(ctx):
+    # 每帧按仇恨值+距离评分选择目标，超出脱战半径回归，技能按优先级+冷却可用性调度
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-104">5.5.11 副本进度</h3>
+<p><strong>设计要点</strong>：房间状态机（等待/进行/结算），断线重连按快照恢复，超时解散。</p>
+<pre class="code"><code>func 副本进度(ctx):
+    # 房间状态机（等待/进行/结算），断线重连按快照恢复，超时解散
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-105">5.5.12 匹配撮合</h3>
+<p><strong>设计要点</strong>：按战力分段+延迟+职业缺口做贪心撮合，超时放宽条件，防止无限等待。</p>
+<pre class="code"><code>func 匹配撮合(ctx):
+    # 按战力分段+延迟+职业缺口做贪心撮合，超时放宽条件，防止无限等待
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-106">5.5.13 拍卖撮合</h3>
+<p><strong>设计要点</strong>：挂单进入价格时间优先队列，出价即时校验余额与参考价偏离，成交原子扣款发货。</p>
+<pre class="code"><code>func 拍卖撮合(ctx):
+    # 挂单进入价格时间优先队列，出价即时校验余额与参考价偏离，成交原子扣款发货
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-107">5.5.14 经济监控</h3>
+<p><strong>设计要点</strong>：按日产消比、货币基尼系数、参考价偏离做健康度评分，越界触发告警与自动限流。</p>
+<pre class="code"><code>func 经济监控(ctx):
+    # 按日产消比、货币基尼系数、参考价偏离做健康度评分，越界触发告警与自动限流
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-108">5.5.15 反作弊判定</h3>
+<p><strong>设计要点</strong>：客户端行为序列上送服务端复算，命中速度/伤害/坐标异常按规则打分并累计风险分。</p>
+<pre class="code"><code>func 反作弊判定(ctx):
+    # 客户端行为序列上送服务端复算，命中速度/伤害/坐标异常按规则打分并累计风险分
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-109">5.5.16 会话恢复</h3>
+<p><strong>设计要点</strong>：以Orleans Grain激活角色，断线保留N秒，重连按最新快照+增量事件回放一致。</p>
+<pre class="code"><code>func 会话恢复(ctx):
+    # 以Orleans Grain激活角色，断线保留N秒，重连按最新快照+增量事件回放一致
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-110">5.5.17 世界事件驱动</h3>
+<p><strong>设计要点</strong>：赛季事件按世界状态变量推进，贡献池达标切换阶段并广播全服。</p>
+<pre class="code"><code>func 世界事件驱动(ctx):
+    # 赛季事件按世界状态变量推进，贡献池达标切换阶段并广播全服
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-111">5.5.18 天气与天象</h3>
+<p><strong>设计要点</strong>：按区域天气池滚动生成，特定天象（血月等）叠加掉落/刷新修正。</p>
+<pre class="code"><code>func 天气与天象(ctx):
+    # 按区域天气池滚动生成，特定天象（血月等）叠加掉落/刷新修正
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-112">5.5.19 资源再生</h3>
+<p><strong>设计要点</strong>：采集点按富集度与再生算法恢复，枯竭触发迁徙规则改变刷新。</p>
+<pre class="code"><code>func 资源再生(ctx):
+    # 采集点按富集度与再生算法恢复，枯竭触发迁徙规则改变刷新
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-113">5.5.20 邮件投递</h3>
+<p><strong>设计要点</strong>：离线奖励走邮件，过期回收，附件领取幂等。</p>
+<pre class="code"><code>func 邮件投递(ctx):
+    # 离线奖励走邮件，过期回收，附件领取幂等
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-114">5.5.21 敏感词过滤</h3>
+<p><strong>设计要点</strong>：输入先过DFA敏感词树，命中按策略屏蔽/替换/拦截并记录。</p>
+<pre class="code"><code>func 敏感词过滤(ctx):
+    # 输入先过DFA敏感词树，命中按策略屏蔽/替换/拦截并记录
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-115">5.5.22 分线负载</h3>
+<p><strong>设计要点</strong>：按区域人数动态开分线，跨线传送保持实体一致。</p>
+<pre class="code"><code>func 分线负载(ctx):
+    # 按区域人数动态开分线，跨线传送保持实体一致
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-116">5.5.23 排行榜维护</h3>
+<p><strong>设计要点</strong>：按赛季+类型维护有序集合，定时快照落库，反作弊剔除异常分。</p>
+<pre class="code"><code>func 排行榜维护(ctx):
+    # 按赛季+类型维护有序集合，定时快照落库，反作弊剔除异常分
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-117">5.5.24 CDN资源版本</h3>
+<p><strong>设计要点</strong>：资源包版本化，客户端按清单增量下载，校验哈希防篡改。</p>
+<pre class="code"><code>func CDN资源版本(ctx):
+    # 资源包版本化，客户端按清单增量下载，校验哈希防篡改
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h3 id="sec-118">5.5.25 事务与补偿</h3>
+<p><strong>设计要点</strong>：跨聚合操作走Outbox+最终一致，失败进入补偿队列重试并告警。</p>
+<pre class="code"><code>func 事务与补偿(ctx):
+    # 跨聚合操作走Outbox+最终一致，失败进入补偿队列重试并告警
+    validate(ctx)
+    result = execute(ctx)
+    persist(result)
+    emit(event)
+    return result</code></pre>
+<h2 id="sec-119">5.6 网络协议与同步策略</h2>
+<div class="tablewrap"><table><thead><tr><th>场景</th><th>协议</th><th>流程</th></tr></thead><tbody><tr><td>登录</td><td>TCP长连+HTTPS鉴权</td><td>客户端→网关 LoginReq → 网关校验 → 选服票据 → 进入游戏</td></tr><tr><td>角色同步</td><td>Protobuf over TCP</td><td>增量属性/装备/技能变更以 delta 推送，客户端做版本号合并</td></tr><tr><td>战斗帧同步</td><td>UDP可靠层</td><td>关键帧状态广播+客户端预测回滚，伤害以服务端裁决为准</td></tr><tr><td>聊天</td><td>TCP pub/sub</td><td>频道订阅，敏感词过滤后分发</td></tr><tr><td>排行榜</td><td>HTTP拉取+WS推送</td><td>定时拉取+名次变化推送</td></tr><tr><td>拍卖</td><td>HTTP请求响应</td><td>强一致事务，返回订单号</td></tr><tr><td>副本</td><td>专用DS实例</td><td>进副本分配独立DS，断线重连按会话恢复</td></tr><tr><td>支付</td><td>HTTPS回调</td><td>第三方回调验签，幂等处理发货</td></tr><tr><td>GM</td><td>内网HTTPS+RBAC</td><td>后台操作全审计，二次确认高危动作</td></tr><tr><td>监控上报</td><td>gRPC流</td><td>指标/日志/链路批量上报</td></tr></tbody></table></div>
+<blockquote><p><strong>同步取舍</strong>：角色成长类走「服务端权威+增量推送」；战斗走「帧同步+客户端预测」；社交与查询走「请求响应+缓存」。任何情况下客户端算出的数值都仅作表现，落账以服务端为准。</p></blockquote>
+<h2 id="sec-120">5.7 服务器进程与部署拓扑</h2>
+<div class="tablewrap"><table><thead><tr><th>进程</th><th>角色</th><th>扩缩策略</th></tr></thead><tbody><tr><td>Gateway</td><td>长连接网关，消息路由与保活</td><td>按在线数弹性</td></tr><tr><td>WebApi</td><td>仅登录授权与轻量查询</td><td>按在线数弹性</td></tr><tr><td>Silo</td><td>Orleans 逻辑集群，承载 Grain</td><td>按在线数弹性</td></tr><tr><td>DS</td><td>专用战斗实例</td><td>按在线数弹性</td></tr><tr><td>Silo-Admin</td><td>集群监控与Grain迁移</td><td>按在线数弹性</td></tr><tr><td>Worker</td><td>异步任务：发放/补偿/统计</td><td>按在线数弹性</td></tr></tbody></table></div>
+<blockquote><p><strong>部署约束</strong>：DS/Gateway/Silo 为独立进程，Flax 重新生成脚本只更新客户端，服务端改动须重启对应进程；数据库连接串仅由发布环境进程级注入，禁止硬编码。</p></blockquote>
+<h2 id="sec-121">5.8 安全与反作弊方案</h2>
+<div class="tablewrap"><table><thead><tr><th>领域</th><th>要点</th></tr></thead><tbody><tr><td>账户安全</td><td>口令PBKDF2加盐、登录风控、异地二次验证、找回码有效期</td></tr><tr><td>传输安全</td><td>全链路TLS，战斗UDP包签名防重放，时间戳+序号窗口校验</td></tr><tr><td>数据安全</td><td>敏感字段加密存储，日志脱敏，密钥KMS托管</td></tr><tr><td>内存安全</td><td>服务端权威计算，关键数值不在客户端信任，反调试反注入</td></tr><tr><td>反外挂</td><td>行为序列复算、速度/伤害/坐标异常、内存扫描特征、举报复核</td></tr><tr><td>反工作室</td><td>设备指纹聚类、同设备多号、产出-交易链路异常检测</td></tr><tr><td>交易安全</td><td>拍卖参考价偏离拦截、RMT资金流检测、黑名单冻结</td></tr><tr><td>内容安全</td><td>敏感词DFA、图片鉴黄OCR、语音转写审核、举报闭环</td></tr><tr><td>权限安全</td><td>GM RBAC最小权限、高危操作双人确认、全审计留痕</td></tr><tr><td>容灾安全</td><td>多可用区部署、定期演练、RPO/RTO指标</td></tr></tbody></table></div>
+<p><strong>反作弊评分</strong>：每条规则命中产生风险分，累计超过阈值（如 100 分）进入人工复核；达到封禁阈值（如 300 分）自动限号。所有自动化处置保留证据快照，支持申诉复核。</p>
+<h2 id="sec-122">5.9 性能基线与压测方案</h2>
+<div class="tablewrap"><table><thead><tr><th>场景</th><th>指标</th><th>目标吞吐</th><th>延迟目标</th></tr></thead><tbody><tr><td>登录峰值</td><td>并发登录</td><td>5000 QPS</td><td>P99 &lt; 300ms</td></tr><tr><td>同屏实体</td><td>单区域实体数</td><td>300</td><td>帧率≥30fps，同步延迟&lt;120ms</td></tr><tr><td>战斗结算</td><td>单场结算耗时</td><td>—</td><td>P99 &lt; 50ms</td></tr><tr><td>属性重算</td><td>单角色重算</td><td>—</td><td>P99 &lt; 5ms</td></tr><tr><td>拍卖查询</td><td>挂单检索</td><td>2000 QPS</td><td>P99 &lt; 80ms</td></tr><tr><td>聊天广播</td><td>单频道广播</td><td>1万/秒</td><td>P99 &lt; 100ms</td></tr><tr><td>排行榜拉取</td><td>前100名</td><td>3000 QPS</td><td>P99 &lt; 60ms</td></tr><tr><td>包裹拾取</td><td>单服拾取</td><td>1000 次/秒</td><td>P99 &lt; 20ms</td></tr><tr><td>DB写入</td><td>角色快照落库</td><td>—</td><td>P99 &lt; 30ms</td></tr><tr><td>大世界分线</td><td>单分线切换</td><td>—</td><td>切换&lt;1.5s</td></tr></tbody></table></div>
+<p><strong>压测策略</strong>：以影子流量+合成玩家机器人做阶梯加压（25%/50%/75%/100%/120%），观察拐点；重点压测登录风暴、同屏战斗、拍卖抢购、跨线传送四类尖峰场景，形成容量水位基线。</p>
+<h2 id="sec-123">5.10 运维监控与日志规范</h2>
+<div class="tablewrap"><table><thead><tr><th>项</th><th>规范</th></tr></thead><tbody><tr><td>指标监控</td><td>CPU/内存/GC/QPS/延迟/错误率/在线数</td></tr><tr><td>告警规则</td><td>错误率&gt;1%持续3分钟、P99&gt;阈值、Grain停摆、DB主从延迟&gt;5s</td></tr><tr><td>日志规范</td><td>结构化JSON、traceId贯穿、分级、采样、脱敏、保留90天</td></tr><tr><td>链路追踪</td><td>关键请求全链路Span，定位跨服务耗时</td></tr><tr><td>容量规划</td><td>按在线峰值×单角色资源画像估算扩容</td></tr><tr><td>发布流程</td><td>灰度分线→观察→全量→回滚预案</td></tr><tr><td>故障演练</td><td>混沌注入：断网/慢SQL/Grain迁移/Redis抖动</td></tr><tr><td>值班SOP</td><td>分级响应、升级路径、复盘模板</td></tr><tr><td>数据备份</td><td>全量每日+增量实时，异地容灾</td></tr><tr><td>安全巡检</td><td>弱口令/越权/依赖漏洞扫描定期化</td></tr></tbody></table></div>
+<blockquote><p><strong>可观测三支柱</strong>：Metrics（资源与业务指标）、Logging（结构化日志）、Tracing（全链路）。任一线上故障须能在 5 分钟内通过看板定位到服务与接口级。</p></blockquote>
+<h2 id="sec-124">5.11 本分册新增内容清单</h2>
+<div class="tablewrap"><table><thead><tr><th>部分</th><th>内容</th><th>数量</th></tr></thead><tbody><tr><td>数据库</td><td>核心表结构</td><td>61张</td></tr><tr><td>数据字典</td><td>核心枚举</td><td>10组</td></tr><tr><td>API</td><td>接口组/接口数</td><td>25组/87个</td></tr><tr><td>伪代码</td><td>核心系统</td><td>25套</td></tr><tr><td>协议</td><td>网络协议场景</td><td>10类</td></tr><tr><td>部署</td><td>分层组件</td><td>8项</td></tr><tr><td>安全</td><td>安全领域</td><td>10项</td></tr><tr><td>性能</td><td>压测基线</td><td>10项</td></tr><tr><td>运维</td><td>运维规范</td><td>10项</td></tr></tbody></table></div>
+<h2 id="sec-125">5.12 第六分册预告</h2>
+<blockquote><p><strong>分册说明</strong>：下一分册（第六分册）将交付完整美术、视听与 UI 规范——每个 NPC 的参考图描述与配色、每个 UI 面板的布局与交互流程、50+ 图标、音频矩阵、动画与特效规格、模型面数/LOD 标准、着色器与场景光照参数。</p></blockquote>
+<hr/>
+<p><strong>第五分册结束</strong></p>
+      </article>
+<nav class="pager"><a class="prev" href="vol04.html"><span class="p-dir">← 上一册</span><span class="p-name">第第四分册</span></a><a class="next" href="vol06.html"><span class="p-dir">下一册 →</span><span class="p-name">第六分册</span></a></nav>
+    </div>
+  </main>
+</div>
+<button id="toTop" title="返回顶部">↑</button>
+<script src="assets/search.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

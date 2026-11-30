@@ -754,6 +754,24 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(4)]
         [Id(4)]
         public long Timestamp { get; set; }
+
+        /// <summary>
+        /// 申请者角色名（落库时向 CharacterGrain 补全）。
+        /// <para>
+        /// 申请是"离线也能收到"的东西：接受方上线时只能看到这条记录本身，
+        /// 名字必须跟记录一起存，不能等 UI 打开时再猜。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public string RequesterName { get; set; } = "";
+
+        /// <summary>
+        /// 申请者等级（落库时补全；0 = 未知）。
+        /// </summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public int RequesterLevel { get; set; }
     }
 
     #endregion

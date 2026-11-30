@@ -1,6 +1,6 @@
 # 架构总览 · ARCHITECTURE
 
-> **最后更新**：2026-06-15 · 配套文档：[NETCODE](./NETCODE.md) · [SERVER](./SERVER.md) · [CLIENT](./CLIENT.md)
+> **最后更新**：2026-11-30（校准 Flax 引用、补 DS 数据面与工程基线入口） · 配套文档：[NETCODE](./NETCODE.md) · [SERVER](./SERVER.md) · [CLIENT](./CLIENT.md) · [工程改造基线](./worldsetting/14_工程改造基线_架构权威切片与发布门禁.md)
 
 ---
 
@@ -8,7 +8,7 @@
 
 HundunWorld（产品名"混沌世界"）是武侠题材分布式 MMORPG，采用**双客户端 + Orleans 微服务集群**架构：
 
-- **游戏客户端**：基于 **Flax Engine 1.12**（C# 引擎），叠加自研 **Arch ECS** 同步层
+- **游戏客户端**：基于 **Flax Engine 1.13**（C# 引擎），叠加自研 **Arch ECS** 同步层
 - **桌面启动器**：**Avalonia 11.3.12**（"耕地"游戏中心），负责启动与凭证注入
 - **服务端**：**.NET 10 + Orleans 10.0.1** Actor 集群，拆为 Silo / Gateway / WebApi / IM Gateway 四类宿主
 - **Netcode**：**客户端预测 + 服务端权威 + 快照插值**（CSP + Snapshot Interpolation 混合）
@@ -22,7 +22,7 @@ HundunWorld（产品名"混沌世界"）是武侠题材分布式 MMORPG，采用
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  客户端层                                                                │
 │  ┌────────────────────────────┐      ┌──────────────────────────────┐  │
-│  │ Flax Engine 1.12           │      │ Avalonia 11.3 (耕地启动器)    │  │
+│  │ Flax Engine 1.13           │      │ Avalonia 11.3 (耕地启动器)    │  │
 │  │ ├─ 自研 ECSManager         │      │ ├─ LiteDB 本地存储            │  │
 │  │ ├─ Arch ECS (网络同步层)   │      │ └─ 写入 HorizonGame.ini 凭证  │  │
 │  │ ├─ TouchSocket TCP 客户端  │      └──────────────────────────────┘  │
@@ -42,13 +42,20 @@ HundunWorld（产品名"混沌世界"）是武侠题材分布式 MMORPG，采用
 │  ├─ CharacterFingerprintService（Redis 分布式锁，防多开）               │
 │  └─ OpenTelemetry 链路追踪                                             │
 └────────────────┬────────────────────────────────────────────────────────┘
+                 │ 网关装配 DS 会话；DS 通过 Orleans Client 读取角色属性投影
+                 ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  Horizon.DsHost（实时世界数据面）                                       │
+│  ├─ DsWorldSession：移动/AOI、怪物 AI、命中/伤害、状态、掉落与地面包裹     │
+│  └─ OrleansCharacterStatsSource：读取角色战斗属性，不替代持久领域权威     │
+└────────────────┬────────────────────────────────────────────────────────┘
                  │ Orleans Client（AdoNet clustering via SQL Server）
                  ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  Horizon.Orleans.Silo 集群（虚拟 Actor，可水平扩展）                    │
-│  ├─ ZoneShardGrain    空间权威模拟（1/60s Tick + AOI + MovementValidator)│
+│  ├─ ZoneShardGrain    既有空间模拟/回退路径，须与 DS 明确分界，禁止双裁决   │
 │  ├─ PlayerSessionGrain 瞬态会话 / 输入去重 / 重连决策                   │
-│  ├─ CharacterGrain    [PersistentState] RPG 玩法（937 行）              │
+│  ├─ CharacterGrain    角色/技能/背包/任务/终局等持久业务状态               │
 │  ├─ 100+ Grain：花卉电商 / IM / 支付 / 跨服 / 副本 / 排行 / 社交       │
 │  └─ Orleans Dashboard：http://192.168.1.78:1199                         │
 └────────────────┬────────────────────────────────────────────────────────┘
@@ -61,6 +68,8 @@ HundunWorld（产品名"混沌世界"）是武侠题材分布式 MMORPG，采用
                       9779/9879
 ```
 
+> **当前边界警告（2026-11-30）**：客户端仍保留玩家目标 Orleans 战斗与 DS 战斗两条上行路径，DS 当前仍读取客户端技能倍率，奖励泵尚非持久 outbox。这些是第 14 卷登记的待修缺陷，不是目标架构；首版按“怪物 DS 单裁决、客户端只报意图、奖励持久幂等”收敛。实现状态、迁移与发布门禁以[工程改造基线](./worldsetting/14_工程改造基线_架构权威切片与发布门禁.md)为准。
+
 ---
 
 ## 3. 技术栈链路矩阵
@@ -69,7 +78,7 @@ HundunWorld（产品名"混沌世界"）是武侠题材分布式 MMORPG，采用
 
 | 层 | 技术 | 版本 | 验证来源 |
 |----|------|------|---------|
-| 游戏引擎 | **Flax Engine** | 1.12 | `Game.csproj:35` DefineConstants `FLAX_1_12_OR_NEWER`，HintPath 指向 `Flax\Flax_1.12\` |
+| 游戏引擎 | **Flax Engine** | 1.13 | `HundunWorld/Source/Game.csproj:444` FlaxEngine.CSharp.dll HintPath 指向 `Flax\Flax_1.13\`；`FLAX_1_12_OR_NEWER` 是条件宏，不是当前版本 |
 | 桌面 UI | **Avalonia** | 11.3.12 | `Horizon.Game.GengDi.csproj` |
 | Actor 框架 | **Microsoft Orleans** | **10.0.1** | `Horizon.Orleans.Grains.csproj:16-22`（全部 Orleans 包统一） |
 | ECS | **Arch** | 2.0.0-beta | `Horizon.Game.ECS.Arch.csproj:15` |

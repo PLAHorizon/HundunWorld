@@ -96,6 +96,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         // ---- 玩家自建标记（服务端 Redis 长期保存，回执恒为全量） ----
         private readonly MapMarkerClientService _markerService = MapMarkerClientService.Instance;
         private int _lastMarkerRevision = -1;
+        private float _partyMapRefreshTimer;
         private float _markerSnapshotRetryTimer;
 
         // 右键菜单（点在"我的标记"上弹出）
@@ -1156,6 +1157,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 if (_ctxOverlay != null && _ctxOverlay.Visible) CloseContextMenu();
             }
 
+            // 队友位置来自本地同步 Actor，服务端标记 Revision 不会因队友移动而变，单独定时重算。
+            _partyMapRefreshTimer += dt;
+            if (_partyMapRefreshTimer >= 1f)
+            {
+                _partyMapRefreshTimer = 0f;
+                _canvas?.RefreshPartyMarkers();
+            }
+
             _coordRefreshTimer += dt;
             if (_coordRefreshTimer < CoordRefreshInterval) return;
             _coordRefreshTimer = 0f;
@@ -1773,6 +1782,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 public bool IsPersonal;
                 /// <summary>自建标记的源数据（传送/编辑用；非自建标记为 null）。</summary>
                 public CharacterMapMarker Source;
+                /// <summary>是否是队伍成员（真实同步位置，绘制翡翠金环）。</summary>
+                public bool IsParty;
             }
 
             /// <summary>点击真实标记后触发；演示标记永远不会触发。</summary>
@@ -2123,6 +2134,32 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     });
                 }
 
+                // 队友标记：只用真实同步到的 Actor 位置；不在线/未同步的不猜位置。
+                var team = TeamClientService.Instance.CurrentTeam;
+                ulong localId = HundunWorldGame.Instance?.PlayerId ?? 0UL;
+                if (team?.Members != null && PluginNavigationBridge.TryGetMapProjection(out var origin, out var mapWidth))
+                {
+                    foreach (var member in team.Members)
+                    {
+                        if (member == null || member.CharacterId == 0UL || member.CharacterId == localId) continue;
+                        var actor = FlaxActorSyncSystem.Instance?.GetActorForEntity(member.CharacterId);
+                        if (actor == null) continue;
+                        var normalized = NarrativePro.Navigation.NavigatorStatics
+                            .WorldToNormalizedMapPosition(actor.Position, origin, mapWidth);
+                        markers.Add(new MData
+                        {
+                            Kind = Mk.Player,
+                            Title = string.IsNullOrWhiteSpace(member.CharacterName)
+                                ? $"#{member.CharacterId}" : member.CharacterName,
+                            X = Mathf.Clamp(normalized.X, 0.02f, 0.98f),
+                            Y = Mathf.Clamp(normalized.Y, 0.02f, 0.98f),
+                            World = actor.Position,
+                            IsReal = false,
+                            IsParty = true,
+                        });
+                    }
+                }
+
                 _rawMarkers = markers.ToArray();
                 _rawPlaces = places.ToArray();
                 ApplyMarkerFilter();
@@ -2201,6 +2238,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 _showNavPathLayer = navPath;
                 _showPlayerLayer = player;
             }
+
+            /// <summary>队友会随移动改变地图位置：页面 Update 每秒重算一次标记，不依赖服务端标记回执。</summary>
+            public void RefreshPartyMarkers() => BuildMarkerData();
 
             /// <summary>切换多人层，返回当前可见的其他玩家数量（供页面提示）。</summary>
             public int SetMultiplayerMode(bool on)
@@ -2672,6 +2712,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     if (!IsViewVisible(view)) continue;
                     var pos = ViewToPixel(view, mx, my, mw, mh);
                     DrawMarker(pos, m.Kind);
+                    if (m.IsParty)
+                        InkRenderHelper.DrawCircle(pos, 9f, InkWashTheme.JadeBright, 1.5f);
                     if (m.IsPersonal)
                         DrawPersonalLabel(pos, m.Title);
                     if (m.IsReal && m.Tag == _selectedTag)

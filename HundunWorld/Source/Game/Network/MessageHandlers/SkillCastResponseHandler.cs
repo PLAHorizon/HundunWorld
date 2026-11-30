@@ -216,6 +216,9 @@ namespace ManagedHundunWorld.Network.Handlers
             try
             {
                 FlaxEngine.Debug.Log($"对实体 {effectMessage.TargetId} 应用效果 {effectMessage.EffectId}");
+                // 队伍面板的状态图标取自真实 EffectMessage；原来这里只打日志，
+                // 于是增益/减益永远没有客户端缓存可供显示。
+                HundunWorld.Game.Network.PartyStatusCache.Record(effectMessage);
 
                 // 根据效果类型更新目标实体的状态
                 switch ((EffectType)effectMessage.EffectType)

@@ -184,6 +184,8 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
     private readonly ICurrencyWriter? _currency;
     private readonly IAchievementProgressWriter? _achievements;
     private readonly Horizon.Game.Core.Handlers.IPlayerPushService? _pushService;
+    private readonly Func<ulong, Task>? _pushInventorySnapshot;
+
     private readonly IQuestStateReader? _questStates;
     private readonly int _capacity;
     private readonly System.Threading.Channels.Channel<DsGameplayEvent> _channel;
@@ -218,7 +220,8 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
         ICurrencyWriter? currency = null,
         IPlayerProgressNotifier? progress = null,
         IAchievementProgressWriter? achievements = null,
-        Horizon.Game.Core.Handlers.IPlayerPushService? pushService = null)
+        Horizon.Game.Core.Handlers.IPlayerPushService? pushService = null,
+        Func<ulong, System.Threading.Tasks.Task>? pushInventorySnapshot = null)
     {
         if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
         _inventory = inventory;
@@ -231,6 +234,8 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
         _progress = progress;
         _achievements = achievements;
         _pushService = pushService;
+        _pushInventorySnapshot = pushInventorySnapshot;
+
         _log = log;
         _capacity = capacity;
 
@@ -435,6 +440,7 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
                         {
                             ItemsGranted += evt.ItemCount;
                             ProcessedCount++;
+                            _ = TryPushInventorySnapshotAsync(evt.ActorCharacterId);
                         }
                         else
                         {
@@ -488,6 +494,7 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
                                 ConditionalLootGranted += evt.ItemCount;
                                 ItemsGranted += evt.ItemCount;
                                 ProcessedCount++;
+                                _ = TryPushInventorySnapshotAsync(evt.ActorCharacterId);
                             }
                             else
                             {
@@ -550,6 +557,7 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
                             try { _progress.Notify((long)evt.ActorCharacterId, g.Level, g.Experience); }
                             catch (Exception ex) { _log?.Invoke($"OrleansGameplayEventSink：玩家进度推送异常：{ex.Message}"); }
                         }
+
                         ProcessedCount++;
                     }
                     else
@@ -583,6 +591,7 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
                     {
                         GoldCredited += evt.Money;
                         ProcessedCount++;
+                        _ = TryPushInventorySnapshotAsync(evt.ActorCharacterId);
                     }
                     else
                     {
@@ -615,9 +624,21 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
         }
     }
 
-    /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    private async Task TryPushInventorySnapshotAsync(ulong characterId)
     {
+        if (_pushInventorySnapshot is null || characterId == 0UL) return;
+        try
+        {
+            await _pushInventorySnapshot(characterId).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"OrleansGameplayEventSink：推送背包快照失败：{ex.Message}");
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()    {
         try { _cts.Cancel(); } catch { /* 忽略 */ }
         _channel.Writer.TryComplete();
         try { await _pump.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch { /* 忽略 */ }

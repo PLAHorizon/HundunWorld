@@ -509,7 +509,9 @@ public class MonsterEditorKernelTests
                 world.Tick();
             }
             world.RemovePlayer(7104);
-            Assert.True(world.AddPlayer(7104, 7104, 200f, 0f, 0f, out var r5, "丁", 10), r5);   // 同一个角色，人已经在 200 米外
+            // 同一个角色，人已经在 200 米外。DS 世界坐标是厘米（WorldUnitsPerMeter=100），
+            // 奖励距离 74 米 = 7400 单位——写 200f 只是 2 米，判据根本不会触发。
+            Assert.True(world.AddPlayer(7104, 7104, 20000f, 0f, 0f, out var r5, "丁", 10), r5);
             var third = new List<(ulong Who, long Amount)>();
             for (var i = 0; i < 200; i++)
             {
@@ -7154,6 +7156,8 @@ public class MonsterEditorKernelTests
                 SnapshotIntervalTicks = 3,
                 PlayerAttackPower = 100f,
                 PlayerAttackRange = 50f,
+                // 本用例钉的是"掉落优先用这只怪自己的绑定并发事件"；关包裹走即时入包分支。
+                SpawnLootBagOnKill = false,
             });
             world.ConfigureSpawnPoints(new List<SpawnPointConfig> { point });
             Assert.True(world.AddPlayer(2001, 2001, -2f, 0f, 0f, out var reason), reason);
@@ -7257,6 +7261,8 @@ public class MonsterEditorKernelTests
                 SnapshotIntervalTicks = 3,
                 PlayerAttackPower = 100f,
                 PlayerAttackRange = 50f,
+                // 本用例钉的是条件件在击杀出口按自己的任务号出账；关包裹走即时入包分支。
+                SpawnLootBagOnKill = false,
             });
             world.ConfigureSpawnPoints(new List<SpawnPointConfig> { point });
             Assert.True(world.AddPlayer(2001, 2001, -2f, 0f, 0f, out var reason), reason);
@@ -7353,6 +7359,8 @@ public class MonsterEditorKernelTests
                 SnapshotIntervalTicks = 3,
                 PlayerAttackPower = 100f,
                 PlayerAttackRange = 50f,
+                // 本用例钉的是"击杀掷出的金币带金额发一条 KillMoney 事件"；关包裹走即时入包分支。
+                SpawnLootBagOnKill = false,
             });
             world.ConfigureSpawnPoints(new List<SpawnPointConfig> { point });
             Assert.True(world.AddPlayer(2001, 2001, -2f, 0f, 0f, out var reason), reason);

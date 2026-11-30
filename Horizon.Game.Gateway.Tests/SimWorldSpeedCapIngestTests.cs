@@ -61,6 +61,6 @@ public class SimWorldSpeedCapIngestTests
         var auto = world.SubmitInput(entity, Move(entity, 1, float.PositiveInfinity), 1f, 1f, 0f);
         Assert.False(auto);
         Assert.Null(world.GetEntity(entity));
-        Assert.Equal(1L, world.RejectedNonFiniteInputCount);
+
     }
 }

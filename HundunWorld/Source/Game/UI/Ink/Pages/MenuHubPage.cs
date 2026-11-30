@@ -135,9 +135,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
             new HubGroup("社交", InkWashTheme.JadePrimary, new[]
             {
                 new HubEntry("组队", InkPageDomIds.NavTeam, "队", "队伍 · 匹配"),
-                new HubEntry("好友", InkPageDomIds.NavFriends, "友", "私聊 · 赠礼"),
+                // 好友 / 结伴江湖 已并入「同游」页（页内 Tab 切换）。
+                new HubEntry("同游", InkPageDomIds.NavCompanions, "游", "好友 · 私聊 · 结伴"),
                 new HubEntry("门派", InkPageDomIds.NavSect, "门", "归属 · 贡献"),
-                new HubEntry("结伴江湖", InkPageDomIds.NavSocialGuild, "伴", "结义 · 同行"),
                 new HubEntry("师徒", InkPageDomIds.NavMentor, "师", "拜师 · 传功"),
                 new HubEntry("排行榜", InkPageDomIds.NavLeaderboard, "榜", "名次 · 战绩"),
                 new HubEntry("成就", InkPageDomIds.NavAchievement, "勋", "称号 · 奖励"),

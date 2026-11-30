@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Horizon.Game.Core;
 using Horizon.Game.Core.Handlers;
+using Horizon.Game.Core.Sim.Server;
 using Horizon.Game.Message;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Sim;
+using Horizon.Game.Sim.Monsters;
 using Horizon.Orleans.Interface;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -205,6 +208,58 @@ public class SocialHandlerTeamGuildTests
     }
 
     [Fact]
+    public async Task 邀请成功_向InviteeId推送TeamInviteMessage()
+    {
+        const ulong teamId = 781UL;
+        const ulong inviteeId = 99003UL;
+        var result = new TeamInviteMessage
+        {
+            Action = TeamInviteAction.Invite,
+            TeamId = teamId,
+            InviterId = LeaderId,
+            InviteeId = inviteeId,
+            RequestId = Guid.NewGuid().ToString(),
+            Success = true,
+        };
+
+        var team = new Mock<ITeamGrain>();
+        team.Setup(g => g.CreateInviteAsync(It.IsAny<Guid>(), It.IsAny<Guid>()))
+            .ReturnsAsync(result);
+        var cluster = new Mock<IClusterClient>();
+        cluster.Setup(c => c.GetGrain<ITeamGrain>(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Returns(team.Object);
+
+        TeamInviteMessage pushed = null;
+        IReadOnlyCollection<ulong> targets = null;
+        var push = new Mock<IPlayerPushService>();
+        push.Setup(p => p.PushAsync(It.IsAny<TeamInviteMessage>(), It.IsAny<IReadOnlyCollection<ulong>>()))
+            .Callback<TeamInviteMessage, IReadOnlyCollection<ulong>>((message, characterIds) =>
+            {
+                pushed = message;
+                targets = characterIds;
+            })
+            .Returns(Task.CompletedTask);
+
+        var handler = new SocialHandler(
+            NullLogger<MessageHandlerBase>.Instance, cluster.Object, new HorizonMessageAdapter(), push.Object);
+
+        var (_, packet) = await handler.RouteHandlerAsync(Packet(new TeamInviteMessage
+        {
+            Action = TeamInviteAction.Invite,
+            TeamId = teamId,
+            InviterId = LeaderId,
+            InviteeId = inviteeId,
+        }, MessageType.TeamInvite));
+
+        var response = Assert.IsType<TeamInviteMessage>(packet.Body);
+        Assert.True(response.Success);
+        Assert.Same(result, pushed);
+        Assert.Equal(inviteeId, Assert.Single(targets));
+        team.Verify(g => g.CreateInviteAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Once);
+        push.Verify(p => p.PushAsync(It.IsAny<TeamInviteMessage>(), It.IsAny<IReadOnlyCollection<ulong>>()), Times.Once);
+    }
+
+    [Fact]
     public async Task 创建队伍_角色ID为0时不调用Grain()
     {
         var cluster = new Mock<IClusterClient>();
@@ -344,5 +399,106 @@ public class SocialHandlerTeamGuildTests
         Assert.True(response.Success);
         Assert.Equal(TeamOperation.Disband, response.Operation);
         team.Verify(g => g.DisbandTeamAsync(It.IsAny<Guid>()), Times.Once);
+    }
+
+    [Fact]
+    public void 队伍名册让队友分到经验与包裹资格()
+    {
+        const int templateId = 99001;
+        var bundle = new MonsterContentBundle { ContentRevision = 1 };
+        var cfg = new MonsterRuntimeConfig
+        {
+            TemplateId = templateId,
+            Name = "探针怪",
+            Rank = MonsterRank.Normal,
+            LevelBase = 10,
+            LevelMin = 10,
+            LevelMax = 10,
+            Stats = new MonsterStatsConfig { HpBase = 400, HpPerLevel = 0, AtkBase = 0, AtkPerLevel = 0 },
+            Xp = MonsterXpConfig.Default,
+        };
+        var behavior = MonsterBehaviorConfig.Default;
+        behavior.IsAggressive = false;
+        behavior.AggroRadius = 0f;
+        behavior.MoveSpeed = 0f;
+        behavior.WanderRadius = 0f;
+        cfg.Behavior = behavior;
+        bundle.ByTemplateId[templateId] = cfg;
+        bundle.LootBindings[templateId] = new List<MonsterLootBindingSnapshot>
+        {
+            new MonsterLootBindingSnapshot(
+                lootTableId: 1, rollChanceBps: 10000, minCount: 1, maxCount: 1,
+                conditionKind: 0, questId: 0, moneyMin: 0, moneyMax: 0,
+                entries: new[]
+                {
+                    new MonsterDropSnapshot(itemId: 5001, chanceBps: 10000, countMin: 1, countMax: 1),
+                }),
+        };
+        MonsterContent.Install(bundle);
+        try
+        {
+            var point = SpawnPointConfig.Default;
+            point.SpawnPointId = 1;
+            point.MonsterTemplateId = templateId;
+            point.MaxAlive = 1;
+            point.X = 0f; point.Y = 0f; point.Z = 0f;
+            point.AggroRadius = 0f;
+            point.MoveSpeed = 0f;
+            point.MaxHp = 400;
+
+            var world = new DsWorldSession(new DsWorldSessionOptions
+            {
+                ShardId = 0,
+                TicksPerSecond = 60,
+                SnapshotIntervalTicks = 3,
+                PlayerAttackPower = 100,
+            });
+            world.ConfigureSpawnPoints(new List<SpawnPointConfig> { point });
+
+            const long teamId = 777;
+            Assert.True(world.AddPlayer(1001, 1001, -2.0f, 0f, 0f, out var r1, "甲", 10,
+                teamId: teamId, teamMembers: new ulong[] { 1001, 1002 }), r1);
+            Assert.True(world.AddPlayer(1002, 1002, -2.4f, 0f, 0f, out var r2, "乙", 10,
+                teamId: teamId, teamMembers: new ulong[] { 1001, 1002 }), r2);
+
+            var mob = SpawnDirectorCore.ComputeEntityId(1, 0);
+            var gotA = false;
+            var gotB = false;
+            for (var i = 0; i < 300 && !gotB; i++)
+            {
+                world.SubmitCombatAction(1001, new Horizon.Game.Message.Sync.CombatActionPacket
+                {
+                    AttackerId = 1001, TargetId = mob,
+                    ActionKind = Horizon.Game.Message.Sync.CombatActionKind.NormalAttack,
+                });
+                var r = world.Tick();
+                if (r.GameplayEvents == null) continue;
+                foreach (var e in r.GameplayEvents)
+                {
+                    if (e.Kind != DsGameplayEventKind.KillXp) continue;
+                    if (e.ActorCharacterId == 1001UL) gotA = true;
+                    if (e.ActorCharacterId == 1002UL) gotB = true;
+                }
+            }
+
+            var regs = world.DrainCorpseLootRegistrations();
+            var bagHasB = false;
+            foreach (var reg in regs)
+            {
+                if (reg.Contributors == null) continue;
+                foreach (var c in reg.Contributors)
+                {
+                    if (c == 1002UL) bagHasB = true;
+                }
+            }
+
+            Assert.True(gotA, "击杀者没拿到经验");
+            Assert.True(gotB, $"队友没拿到经验（TeammatesAdded={world.KillXpTeammatesAdded} OutOfRange={world.KillXpTeammatesOutOfRange}）");
+            Assert.True(bagHasB, $"包裹资格里没有队友（RegCount={regs.Count}）");
+        }
+        finally
+        {
+            MonsterContent.ResetToHardcoded();
+        }
     }
 }

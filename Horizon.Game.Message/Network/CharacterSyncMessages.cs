@@ -755,6 +755,11 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(53)]
         [Id(53)]
         public float WhiteMaxEnergy { get; set; }
+
+        /// <summary>本次画像对应的实际经验入账量；默认 0 表示普通画像，正数表示主动下发的经验增量。</summary>
+        [MemoryPackOrder(54)]
+        [Id(54)]
+        public long ExperienceGranted { get; set; }
     }
 
     #endregion

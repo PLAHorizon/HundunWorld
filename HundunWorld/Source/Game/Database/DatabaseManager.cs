@@ -709,7 +709,8 @@ namespace Game.Database
                 UserId = passport.UserId,
                 IsCurrentPassport = passport.IsCurrentPassport,
                 Token = passport.Token,
-                RememberPassword = passport.RememberPassword
+                RememberPassword = passport.RememberPassword,
+                AutoLogin = passport.AutoLogin
             };
 
             var character = Add(

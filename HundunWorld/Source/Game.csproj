@@ -46,6 +46,11 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Source\Platforms\DotNet\Newtonsoft.Json.dll</HintPath>
     </Reference>
   </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
+    <Reference Include="Horizon.Game.World.Contracts">
+      <HintPath>..\..\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
 
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <DebugSymbols>true</DebugSymbols>
@@ -66,6 +71,16 @@
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Newtonsoft.Json">
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Source\Platforms\DotNet\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
+    <Reference Include="Horizon.Game.World.Contracts">
+      <HintPath>..\..\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
+    <Reference Include="Horizon.Share.Client">
+      <HintPath>..\..\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -90,6 +105,21 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Source\Platforms\DotNet\Newtonsoft.Json.dll</HintPath>
     </Reference>
   </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
+    <Reference Include="Horizon.Game.Sim.Contracts">
+      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
+    <Reference Include="Horizon.Game.World.Contracts">
+      <HintPath>..\..\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
+    <Reference Include="Horizon.Share.Client">
+      <HintPath>..\..\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.dll</HintPath>
+    </Reference>
+  </ItemGroup>
 
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <DebugSymbols>true</DebugSymbols>
@@ -110,6 +140,21 @@
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Newtonsoft.Json">
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Source\Platforms\DotNet\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
+    <Reference Include="Horizon.Game.Sim.Contracts">
+      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
+    <Reference Include="Horizon.Game.World.Contracts">
+      <HintPath>..\..\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
+    <Reference Include="Horizon.Share.Client">
+      <HintPath>..\..\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -134,6 +179,21 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Source\Platforms\DotNet\Newtonsoft.Json.dll</HintPath>
     </Reference>
   </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
+    <Reference Include="Horizon.Game.Sim.Contracts">
+      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
+    <Reference Include="Horizon.Game.World.Contracts">
+      <HintPath>..\..\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
+    <Reference Include="Horizon.Share.Client">
+      <HintPath>..\..\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.dll</HintPath>
+    </Reference>
+  </ItemGroup>
 
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <DebugSymbols>true</DebugSymbols>
@@ -154,6 +214,21 @@
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Newtonsoft.Json">
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Source\Platforms\DotNet\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
+    <Reference Include="Horizon.Game.Sim.Contracts">
+      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
+    <Reference Include="Horizon.Game.World.Contracts">
+      <HintPath>..\..\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
+    <Reference Include="Horizon.Share.Client">
+      <HintPath>..\..\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.dll</HintPath>
     </Reference>
   </ItemGroup>
 
@@ -360,7 +435,7 @@
 
   <ItemGroup>
     <Reference Include="Horizon.Game.Message">
-      <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Message\bin\Release\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.ECS">
       <HintPath>..\..\Horizon.Game.ECS\bin\Debug\net10.0\Horizon.Game.ECS.dll</HintPath>
@@ -369,16 +444,16 @@
       <HintPath>..\..\Horizon.Game.ECS.Arch\bin\Debug\net10.0\Horizon.Game.ECS.Arch.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Planet">
-      <HintPath>..\..\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll</HintPath>
+      <HintPath>..\..\Horizon.Planet\bin\Release\net10.0\Horizon.Planet.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.Sim.Contracts">
-      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Release\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.World.Contracts">
-      <HintPath>..\..\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.World.Contracts\bin\Release\net10.0\Horizon.Game.World.Contracts.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Share.Client">
-      <HintPath>..\..\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.dll</HintPath>
+      <HintPath>..\..\Horizon.Share.Client\bin\Release\net10.0\Horizon.Share.Client.dll</HintPath>
     </Reference>
     <Reference Include="Microsoft.Extensions.ObjectPool">
       <HintPath>..\Output\Windows\Microsoft.Extensions.ObjectPool.dll</HintPath>
@@ -444,11 +519,11 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="..\Plugins\NarrativePro\Source\NarrativePro.csproj">
-      <Project>{850A8616-B07E-4B35-AB03-D0D2C108A462}</Project>
+      <Project>{552F6C07-B937-4FFB-B8BC-1BAC09DC4C2F}</Project>
       <Name>NarrativePro</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\MetaHuman\Source\MetaHuman.csproj">
-      <Project>{0BF33968-17F9-407C-A42B-8B8ECA9122F2}</Project>
+      <Project>{81F9C4A7-DB35-4071-A65B-2679E84D6734}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
   </ItemGroup>
@@ -498,9 +573,13 @@
     <Compile Include="Game\Combat\Effects\SkillEffectManager.cs" />
     <Compile Include="Game\Combat\Effects\SkillEffectSystem.cs" />
     <Compile Include="Game\Combat\Effects\WuxingParticleEffects.cs" />
+    <Compile Include="Game\Combat\ExperienceFloatingText.cs" />
+    <Compile Include="Game\Combat\LootBagClient.cs" />
     <Compile Include="Game\Combat\LootSystem.cs" />
     <Compile Include="Game\Combat\MonsterCombatActionRules.cs" />
+    <Compile Include="Game\Combat\Skills\ActionSlots.cs" />
     <Compile Include="Game\Combat\Skills\AnimationGraphController.cs" />
+    <Compile Include="Game\Combat\Skills\MartialSkillTree.cs" />
     <Compile Include="Game\Combat\Skills\SkillAnimationController.cs" />
     <Compile Include="Game\Combat\Skills\SkillAnimationDemo.cs" />
     <Compile Include="Game\Combat\Skills\SkillAnimationMapping.cs" />
@@ -651,6 +730,7 @@
     <Compile Include="Game\Network\MessageHandlers\PlanetRegionBindResponseHandler.cs" />
     <Compile Include="Game\Network\MessageHandlers\PlanetRegionSnapshotResponseHandler.cs" />
     <Compile Include="Game\Network\MessageHandlers\PlanetRegionTransferResponseHandler.cs" />
+    <Compile Include="Game\Network\MessageHandlers\PlayerInteractionMessageHandler.cs" />
     <Compile Include="Game\Network\MessageHandlers\PlayerSettingsMessageHandler.cs" />
     <Compile Include="Game\Network\MessageHandlers\QuestMessageHandler.cs" />
     <Compile Include="Game\Network\MessageHandlers\RankingMessageHandler.cs" />
@@ -675,6 +755,8 @@
     <Compile Include="Game\Network\NetworkManager.cs" />
     <Compile Include="Game\Network\NetworkProbeRunner.cs" />
     <Compile Include="Game\Network\NetworkStateMonitor.cs" />
+    <Compile Include="Game\Network\PartyStatusCache.cs" />
+    <Compile Include="Game\Network\PlayerInteractionClientService.cs" />
     <Compile Include="Game\Network\PlayerSettingsClientService.cs" />
     <Compile Include="Game\Network\QuestClientService.cs" />
     <Compile Include="Game\Network\ReconnectConfig.cs" />
@@ -709,6 +791,7 @@
     <Compile Include="Game\Planet\PlanetShellDriver.cs" />
     <Compile Include="Game\Planet\PlanetSurfaceMotionRules.cs" />
     <Compile Include="Game\Planet\PlanetTerrainMaterial.cs" />
+    <Compile Include="Game\Planet\PlanetTerrainPalette.cs" />
     <Compile Include="Game\Planet\PlanetTerrainSpike.cs" />
     <Compile Include="Game\PlayerController.cs" />
     <Compile Include="Game\RemotePlayerActor.cs" />
@@ -753,6 +836,7 @@
     <Compile Include="Game\Services\ErrorHandlingManager.cs" />
     <Compile Include="Game\Services\GameConfigurationService.cs" />
     <Compile Include="Game\Services\GengDiAuthService.cs" />
+    <Compile Include="Game\Services\GengDiClientLauncher.cs" />
     <Compile Include="Game\Services\HorizonGameIniReader.cs" />
     <Compile Include="Game\Services\MetaHumanAppearanceService.cs" />
     <Compile Include="Game\Services\PlayerInventoryService.cs" />
@@ -860,7 +944,6 @@
     <Compile Include="Game\UI\Ink\ActionBar\ActionBarService.cs" />
     <Compile Include="Game\UI\Ink\ActionBar\InkActionBarControl.cs" />
     <Compile Include="Game\UI\Ink\ActionBar\InkActionBarPicker.cs" />
-    <Compile Include="Game\UI\Ink\ActionBar\InkWuxingCycleIndicator.cs" />
     <Compile Include="Game\UI\Ink\Components\CharacterPreview3D.cs" />
     <Compile Include="Game\UI\Ink\Components\ControlStateChipView.cs" />
     <Compile Include="Game\UI\Ink\Components\HexRadarChartOverlay.cs" />
@@ -869,6 +952,7 @@
     <Compile Include="Game\UI\Ink\Components\InkBackpackGrid.cs" />
     <Compile Include="Game\UI\Ink\Components\InkBadges.cs" />
     <Compile Include="Game\UI\Ink\Components\InkChatChannelView.cs" />
+    <Compile Include="Game\UI\Ink\Components\InkDaoMarkRing.cs" />
     <Compile Include="Game\UI\Ink\Components\InkDialClock.cs" />
     <Compile Include="Game\UI\Ink\Components\InkEquipmentSlot.cs" />
     <Compile Include="Game\UI\Ink\Components\InkFilterBar.cs" />
@@ -879,10 +963,13 @@
     <Compile Include="Game\UI\Ink\Components\InkPlayerHeaderBinder.cs" />
     <Compile Include="Game\UI\Ink\Components\InkSidebarList.cs" />
     <Compile Include="Game\UI\Ink\Components\InkSkillSlotGrid.cs" />
+    <Compile Include="Game\UI\Ink\Components\InkSpellRadialMenu.cs" />
     <Compile Include="Game\UI\Ink\Components\InkTabButton.cs" />
     <Compile Include="Game\UI\Ink\Components\InkToolBarBubble.cs" />
+    <Compile Include="Game\UI\Ink\Components\InkTransitionBanner.cs" />
     <Compile Include="Game\UI\Ink\Components\WhisperRequest.cs" />
     <Compile Include="Game\UI\Ink\Data\InkAnimationSpecs.cs" />
+    <Compile Include="Game\UI\Ink\FriendRequestPromptOverlay.cs" />
     <Compile Include="Game\UI\Ink\IInkPage.cs" />
     <Compile Include="Game\UI\Ink\InkBackgrounds.cs" />
     <Compile Include="Game\UI\Ink\InkBars.cs" />
@@ -969,6 +1056,9 @@
     <Compile Include="Game\UI\Ink\Pages\Time\MenuTimePage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Trade\TradeHousePage.cs" />
     <Compile Include="Game\UI\Ink\Pages\UIGalleryPage.cs" />
+    <Compile Include="Game\UI\Ink\PlayerActionMenuOverlay.cs" />
+    <Compile Include="Game\UI\Ink\TeamApplyPromptOverlay.cs" />
+    <Compile Include="Game\UI\Ink\TeamInvitePromptOverlay.cs" />
     <Compile Include="Game\UI\Ink\UILayout.cs" />
     <Compile Include="Game\UI\Kungfu\KungfuSystemUI.cs" />
     <Compile Include="Game\UI\Layout\ResponsiveLayoutCalculator.cs" />

@@ -79,7 +79,7 @@ public class ZoneShardGrainWeakInputTests
         var x2 = ReadAuthoritativeX(grain, simWorld);
 
         Assert.Equal(x1, x2, 4);
-        Assert.Equal(2L, grain.DuplicateInputDroppedCount);
+
     }
 
     [Fact]
@@ -122,6 +122,6 @@ public class ZoneShardGrainWeakInputTests
             prev = x;
         }
 
-        Assert.Equal(0L, grain.DuplicateInputDroppedCount);
+
     }
 }

@@ -178,6 +178,14 @@ namespace HundunWorld.Game.Selection
             HundunWorld.Game.Combat.LootBagClient.Tick(Time.DeltaTime);
             // 击杀经验「+999」七彩浮字：推进上升与淡出。
             HundunWorld.Game.Combat.ExperienceFloatingText.Tick(Time.DeltaTime);
+            HundunWorld.Game.Network.PlayerInteractionClientService.Instance.Update(Time.DeltaTime);
+            if (HundunWorld.Game.Network.PlayerInteractionClientService.Instance.TryConsumeNotice(out var interactionNotice))
+                UIHelper.ShowToast(interactionNotice, ToastType.Info);
+
+            // 组队回执提示（含"对方已在队伍中"）：连接线程入队，主线程统一弹窗，
+            // 否则从非主线程直接操作 GUI 会失效/崩溃。
+            if (HundunWorld.Game.Network.TeamClientService.Instance.TryConsumeNotice(out var teamNotice, out var teamSuccess))
+                UIHelper.ShowToast(teamNotice, teamSuccess ? ToastType.Success : ToastType.Error);
 
             // 拾取回执与到期提示（CORPSE-LOOT-PATCH）：连接线程置标记、主线程弹提示。
             var lootResult = System.Threading.Interlocked.Exchange(ref _pendingLootResult, null);
@@ -187,6 +195,8 @@ namespace HundunWorld.Game.Selection
                 {
                     if (lootResult.Money > 0) UIHelper.ShowToast($"获得 {lootResult.Money} 铜", ToastType.Loot);
                     else UIHelper.ShowToast($"获得物品 {lootResult.ItemId} × {lootResult.Count}", ToastType.Loot);
+                    // 冗余刷新：主刷新靠服务端落库后推送，这里兜底一次（断网时内部静默返回）。
+                    Services.PlayerInventoryService.Instance.RequestFullRefresh();
                 }
                 else
                 {
@@ -197,6 +207,8 @@ namespace HundunWorld.Game.Selection
                         3 => "太晚了，尸体已经不能取",
                         4 => "离得太远",
                         5 => "这一格没有东西",
+                        6 => "包裹已经空了",
+                        7 => "包裹已失效，请重新击杀",
                         8 => "这不是你打的怪，取不了",
                         9 => "这件要接了对应任务才能拿",
                         _ => "取不了",
@@ -799,6 +811,8 @@ namespace HundunWorld.Game.Selection
                 return;
 
             Select(hit);
+            if (hit.Kind == SelectableKind.Player && hit.EntityId != 0UL)
+                HundunWorld.Game.UI.Ink.PlayerActionMenuOverlay.Open(hit);
 
             // 列表内容 = 光标附近（含刚点中的这个）互相重叠的目标，按离光标由近及远排。
             CollectScreenCandidates(camera, new Vector2(mouse.X, mouse.Y), _pendingStack, hit);

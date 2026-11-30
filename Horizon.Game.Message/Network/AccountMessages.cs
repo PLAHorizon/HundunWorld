@@ -68,6 +68,15 @@ namespace Horizon.Game.Message.Network
     public partial class LoginResponse : MessageUnion, INetworkMessage
     {
         /// <summary>
+        /// 会话失效状态码：通行证已返回登录界面 / 登录令牌失效。
+        /// <para>
+        /// 客户端收到这个 Code 时不能当成普通"登录失败"弹框——必须安全退出世界并回到登录界面；
+        /// 服务端也会用同一个 Code 把"同通行证下其它角色的客户端"一起请回登录页。
+        /// </para>
+        /// </summary>
+        public const int SessionInvalidatedCode = 4011;
+
+        /// <summary>
         /// 是否成功
         /// </summary>
         [MemoryPackOrder(0)]

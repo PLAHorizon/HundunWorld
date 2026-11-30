@@ -17,13 +17,21 @@ namespace Horizon.Game.Core.Handlers
     {
         private readonly IPlayerPushService _pushService;
 
+        /// <summary>
+        /// 队伍名册下发端（网关实现）：DS 的击杀经验分池与队友包裹拾取权都只认这一份。
+        /// null = 未接线（WebApi 等不跑 DS 的宿主），组队退化成"不共享经验/掉落"。
+        /// </summary>
+        private readonly Horizon.Game.Core.Sim.Server.ITeamRosterNotifier _teamRoster;
+
         public SocialHandler(
             ILogger<MessageHandlerBase> logger,
             IClusterClient clusterClient,
             HorizonMessageAdapter adapter,
-            IPlayerPushService pushService = null) : base(logger, clusterClient, adapter)
+            IPlayerPushService pushService = null,
+            Horizon.Game.Core.Sim.Server.ITeamRosterNotifier teamRoster = null) : base(logger, clusterClient, adapter)
         {
             _pushService = pushService;
+            _teamRoster = teamRoster;
         }
 
 
@@ -105,8 +113,7 @@ namespace Horizon.Game.Core.Handlers
                 {
                     if (request.CharacterId != 0UL && request.CharacterId != actorId)
                         return (true, CreateHorizonMessage(new ErrorMessage { ErrorCode = 403, Message = "不能读取他人的好友名单" }));
-                    var friends = await social.GetFriendsAsync();
-                    return (true, CreateHorizonMessage(new FriendListUpdateMessage { CharacterId = actorId, Friends = friends }));
+                    return (true, CreateHorizonMessage(await BuildFriendListUpdateAsync(actorId)));
                 }
 
                 if (message.Body is AddFriendRequest add)
@@ -127,36 +134,119 @@ namespace Horizon.Game.Core.Handlers
             }
         }
 
+        /// <summary>
+        /// 好友名单 + 待处理申请的快照。
+        /// <para>
+        /// 界面上的两类数据（好友、好友申请）来自同一次请求：申请不能只靠那条瞬时推送，
+        /// 否则离线期间收到的、或者弹窗被误关掉的申请就再也看不到了。
+        /// </para>
+        /// </summary>
+        private async Task<FriendListUpdateMessage> BuildFriendListUpdateAsync(ulong characterId)
+        {
+            var social = OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(characterId));
+            var friends = await social.GetFriendsAsync();
+            List<FriendRequest> requests;
+            try
+            {
+                requests = await social.GetFriendRequestsAsync();
+            }
+            catch (Exception ex)
+            {
+                // 申请读失败不该把好友名单一起拖垮：先给名单，下一轮刷新再补申请。
+                Logger.LogWarning(ex, "读取好友申请失败: CharacterId={CharacterId}", characterId);
+                requests = new List<FriendRequest>();
+            }
+            return new FriendListUpdateMessage
+            {
+                CharacterId = characterId,
+                Friends = friends ?? new List<FriendInfo>(),
+                PendingRequests = requests ?? new List<FriendRequest>(),
+            };
+        }
+
         private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> AddFriendAsync(
             ISocialGrain social, ulong actorId, AddFriendRequest request)
         {
             if (request.TargetId == 0UL || request.TargetId == actorId || request.RequesterId != actorId)
                 return FriendResult(1, request.TargetId, false, "好友目标或请求身份无效");
+
+            // 先确认目标角色真实存在：按 ID 加好友时打错一位数字，
+            // 否则会给一个不存在的角色建出一份 SocialGrain，申请永远没人处理。
+            if (!await CharacterExistsAsync(request.TargetId))
+                return FriendResult(1, request.TargetId, false, "找不到该角色，请核对角色 ID");
+
             var ok = await social.SendFriendRequestAsync(ToSocialKey(request.TargetId), request.VerificationMessage);
             if (ok && _pushService != null)
             {
-                var target = OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(request.TargetId));
-                var pending = (await target.GetFriendRequestsAsync())
-                    .FirstOrDefault(r => r.RequesterId == ToSocialKey(actorId) && r.TargetId == ToSocialKey(request.TargetId));
-                var profile = await OrleansClient.GetGrain<ICharacterGrain>((long)actorId).GetCharacterInfoAsync(null);
-                if (pending != null)
+                // 推送是"让对方向刻看到"的加速通道，不是申请成立的前提：申请已落库，
+                // 对方下次拉名单照样能处理。推送失败不能把整次申请判成失败。
+                try
                 {
-                    await _pushService.PushAsync(new FriendRequestNotifyMessage
+                    var target = OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(request.TargetId));
+                    var pending = (await target.GetFriendRequestsAsync())
+                        .FirstOrDefault(r => r.RequesterId == ToSocialKey(actorId) && r.TargetId == ToSocialKey(request.TargetId));
+                    var profile = await OrleansClient.GetGrain<ICharacterGrain>((long)actorId).GetCharacterInfoAsync(null);
+                    if (pending != null)
                     {
-                        RequestId = pending.RequestId,
-                        RequesterId = actorId,
-                        RequesterName = profile?.CharacterName ?? string.Empty,
-                        RequesterLevel = profile?.Level ?? 0,
-                        VerificationMessage = pending.Message,
-                        Timestamp = pending.Timestamp,
-                    }, new[] { request.TargetId });
+                        await _pushService.PushAsync(new FriendRequestNotifyMessage
+                        {
+                            RequestId = pending.RequestId,
+                            RequesterId = actorId,
+                            RequesterName = pending.RequesterName is { Length: > 0 } n ? n : (profile?.CharacterName ?? string.Empty),
+                            RequesterLevel = pending.RequesterLevel > 0 ? pending.RequesterLevel : (profile?.Level ?? 0),
+                            VerificationMessage = pending.Message,
+                            Timestamp = pending.Timestamp,
+                        }, new[] { request.TargetId });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "推送好友申请通知失败: Requester={RequesterId}, Target={TargetId}", actorId, request.TargetId);
                 }
             }
             return (true, CreateHorizonMessage(new AddFriendResponse
             {
                 Success = ok,
-                Message = ok ? "好友申请已发送" : "申请失败：对方已是好友、已拒绝过或好友列表已满",
+                Message = ok ? "好友申请已发送" : await DescribeAddFriendFailureAsync(social, actorId, request.TargetId),
             }));
+        }
+
+        /// <summary>角色是否存在（资料读得到即视为存在；读取异常按"存在"处理，不误伤正常申请）。</summary>
+        private async Task<bool> CharacterExistsAsync(ulong characterId)
+        {
+            try
+            {
+                // CharacterGrain.GetCharacterInfoAsync 对没有存档的键返回 null（不会抛），
+                // 所以"非 null"就是权威的存在性判据；名字可能为空，不能拿它当条件。
+                var info = await OrleansClient.GetGrain<ICharacterGrain>((long)characterId).GetCharacterInfoAsync(null);
+                return info != null;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        /// <summary>把申请失败的通用文案换成能对症的原因，避免界面只显示一句"申请失败"。</summary>
+        private async Task<string> DescribeAddFriendFailureAsync(ISocialGrain social, ulong actorId, ulong targetId)
+        {
+            try
+            {
+                if ((await social.GetFriendsAsync()).Any(f => f != null && f.FriendId == targetId))
+                    return "对方已经在你的好友列表中";
+
+                var target = OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(targetId));
+                if ((await target.GetFriendRequestsAsync()).Any(r => r != null && r.RequesterId == ToSocialKey(actorId)))
+                    return "申请已发送，请等待对方处理";
+
+                if ((await social.GetFriendRequestsAsync()).Any(r => r != null && r.RequesterId == ToSocialKey(targetId)))
+                    return "对方已经申请过你，请到好友页处理这条申请";
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "分析好友申请失败原因时出错: Actor={ActorId}, Target={TargetId}", actorId, targetId);
+            }
+            return "申请失败：对方好友列表已满或已拒绝过你";
         }
 
         private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> RemoveFriendAsync(
@@ -165,6 +255,19 @@ namespace Horizon.Game.Core.Handlers
             if (request.TargetId == 0UL || request.CharacterId != actorId)
                 return FriendResult(2, request.TargetId, false, "删除目标或操作身份无效");
             var ok = await social.RemoveFriendAsync(ToSocialKey(request.TargetId));
+            if (ok && _pushService != null)
+            {
+                // 对方名单里也已经没有我了（SocialGrain 双向删除），顺手把他的新名单推过去，
+                // 免得他还挂着一个已经把我删掉的好友条目直到下次刷新。
+                try
+                {
+                    await _pushService.PushAsync(await BuildFriendListUpdateAsync(request.TargetId), new[] { request.TargetId });
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "推送删除后的好友名单失败: TargetId={TargetId}", request.TargetId);
+                }
+            }
             return FriendResult(2, request.TargetId, ok, ok ? "已删除好友" : "对方不在好友名单中");
         }
 
@@ -182,14 +285,32 @@ namespace Horizon.Game.Core.Handlers
             if (op == FriendOperationType.Remove)
             {
                 var ok = await social.RemoveFriendAsync(ToSocialKey(request.TargetCharacterId));
+                if (ok && _pushService != null)
+                {
+                    try
+                    {
+                        await _pushService.PushAsync(await BuildFriendListUpdateAsync(request.TargetCharacterId),
+                            new[] { request.TargetCharacterId });
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogWarning(ex, "推送删除后的好友名单失败: TargetId={TargetId}", request.TargetCharacterId);
+                    }
+                }
                 return FriendResult(2, request.TargetCharacterId, ok, ok ? "已删除好友" : "对方不在好友名单中");
             }
             if (op == FriendOperationType.Accept || op == FriendOperationType.Reject)
             {
                 if (request.RequestId == Guid.Empty) return FriendResult((int)op + 1, request.TargetCharacterId, false, "好友申请编号无效");
-                var ok = await social.HandleFriendRequestAsync(request.RequestId, op == FriendOperationType.Accept);
+
+                // 先记下申请人：HandleFriendRequestAsync 会把这条申请删掉，事后再查就查不到了。
+                var requesterId = await FindRequesterIdAsync(social, request.RequestId, request.TargetCharacterId);
+                var accept = op == FriendOperationType.Accept;
+                var ok = await social.HandleFriendRequestAsync(request.RequestId, accept);
+                if (ok)
+                    await NotifyFriendRequestHandledAsync(actorId, requesterId, accept);
                 return FriendResult((int)op + 1, request.TargetCharacterId, ok,
-                    ok ? (op == FriendOperationType.Accept ? "已成为好友" : "已拒绝申请") : "申请不存在或好友列表已满");
+                    ok ? (accept ? "已成为好友" : "已拒绝申请") : "申请不存在或好友列表已满");
             }
             if (op == FriendOperationType.Gift)
                 return await GiftItemAsync(social, actorId, request);
@@ -241,13 +362,23 @@ namespace Horizon.Game.Core.Handlers
             await OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(request.TargetCharacterId))
                 .AddIntimacyAsync(ToSocialKey(actorId), intimacyGain);
             if (_pushService != null)
-                await _pushService.PushAsync(new FriendOperationResponse
+            {
+                // 礼物已经转移完成，通知失败只影响对方的即时提示，不能把成功的赠礼回滚成失败回执。
+                try
                 {
-                    Success = true,
-                    Op = 6,
-                    TargetId = actorId,
-                    Message = $"{item.Name} ×{request.Quantity}",
-                }, new[] { request.TargetCharacterId });
+                    await _pushService.PushAsync(new FriendOperationResponse
+                    {
+                        Success = true,
+                        Op = 6,
+                        TargetId = actorId,
+                        Message = $"{item.Name} ×{request.Quantity}",
+                    }, new[] { request.TargetCharacterId });
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "推送赠礼通知失败: Target={TargetId}", request.TargetCharacterId);
+                }
+            }
             return FriendResult(6, request.TargetCharacterId, true, $"已赠送 {item.Name} ×{request.Quantity}，亲密度 +{intimacyGain}");
         }
 
@@ -255,6 +386,66 @@ namespace Horizon.Game.Core.Handlers
         {
             return itemType is (int)ItemType.Consumable or (int)ItemType.Material or (int)ItemType.Potion or
                 (int)ItemType.Food or (int)ItemType.Scroll;
+        }
+
+        /// <summary>
+        /// 处理申请前先定位申请人。客户端会把申请人 ID 放在 TargetCharacterId 里，
+        /// 但那只是它的一面之词；能查库就以库里的 RequesterId 为准。
+        /// </summary>
+        private async Task<ulong> FindRequesterIdAsync(ISocialGrain social, Guid requestId, ulong fallback)
+        {
+            try
+            {
+                var pending = (await social.GetFriendRequestsAsync())
+                    .FirstOrDefault(r => r != null && r.RequestId == requestId);
+                if (pending != null)
+                    return BitConverter.ToUInt64(pending.RequesterId.ToByteArray(), 0);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "查询好友申请申请人失败: RequestId={RequestId}", requestId);
+            }
+            return fallback;
+        }
+
+        /// <summary>
+        /// 把"申请已被处理"的结果推给申请人。
+        /// <para>
+        /// 接受：直接推一份他的新好友名单（对方已在他的名单里）+ 一条成功回执；
+        /// 拒绝：只推回执，不动名单。
+        /// </para>
+        /// 此前这条边完全缺失——申请人永远不知道自己被接受还是被拒绝，只能反复手动刷新。
+        /// </summary>
+        private async Task NotifyFriendRequestHandledAsync(ulong handlerId, ulong requesterId, bool accepted)
+        {
+            if (_pushService == null || requesterId == 0UL || requesterId == handlerId) return;
+
+            try
+            {
+                string handlerName = string.Empty;
+                try
+                {
+                    var profile = await OrleansClient.GetGrain<ICharacterGrain>((long)handlerId).GetCharacterInfoAsync(null);
+                    handlerName = profile?.CharacterName ?? string.Empty;
+                }
+                catch { /* 名字取不到就用 ID 兜底 */ }
+
+                var who = string.IsNullOrWhiteSpace(handlerName) ? $"#{handlerId}" : handlerName;
+                if (accepted)
+                    await _pushService.PushAsync(await BuildFriendListUpdateAsync(requesterId), new[] { requesterId });
+
+                await _pushService.PushAsync(new FriendOperationResponse
+                {
+                    Op = accepted ? 3 : 4,
+                    Success = true,
+                    TargetId = handlerId,
+                    Message = accepted ? $"{who} 接受了你的好友申请" : $"{who} 拒绝了你的好友申请",
+                }, new[] { requesterId });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "通知申请人处理结果失败: RequesterId={RequesterId}, Accepted={Accepted}", requesterId, accepted);
+            }
         }
 
         private (bool IsSuccess, HorizonMessagePacket MessagePacket) FriendResult(int op, ulong targetId, bool success, string message)
@@ -274,34 +465,86 @@ namespace Horizon.Game.Core.Handlers
             {
                 var request = (TeamInviteMessage)message.Body;
                 var actorId = ActorId(message);
-                if (actorId == 0UL || request.TeamId == 0UL)
+                if (actorId == 0UL || request.InviteeId == 0UL)
                     return (true, CreateHorizonMessage(InviteFailure("邀请参数无效", request.Action)));
 
                 TeamInviteMessage result;
                 if (request.Action == TeamInviteAction.Invite)
                 {
-                    if (request.InviterId != actorId || request.InviteeId == 0UL)
+                    if (request.InviterId != actorId)
                         return (true, CreateHorizonMessage(InviteFailure("邀请身份无效", request.Action)));
-                    result = await OrleansClient.GetGrain<ITeamGrain>(ToSocialKey(request.TeamId))
-                        .CreateInviteAsync(ToSocialKey(actorId), ToSocialKey(request.InviteeId));
+
+                    if (request.TeamId == 0UL)
+                    {
+                        // 邀请人尚未建队：服务端先确认双方都可组队，再原子建队并发邀请。
+                        // 绝不能让客户端先建队再被拒——那样会留下一个无人知晓的“临时队伍”。
+                        var inviterSocial = OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(actorId));
+                        var inviteeSocial = OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(request.InviteeId));
+                        if (await inviterSocial.GetCurrentTeamIdAsync() != null)
+                            return (true, CreateHorizonMessage(InviteFailure("你已在队伍中，请先离开或解散", TeamInviteAction.Invite)));
+                        if (await inviteeSocial.GetCurrentTeamIdAsync() != null)
+                            return (true, CreateHorizonMessage(InviteFailure("对方已在队伍中，无法组队", TeamInviteAction.Invite)));
+                        if (!await OrleansClient.GetGrain<ICharacterGrain>((long)request.InviteeId).IsOnlineAsync())
+                            return (true, CreateHorizonMessage(InviteFailure("只能邀请在线玩家同游", TeamInviteAction.Invite)));
+
+                        var teamId = NewTeamId();
+                        var newGrain = OrleansClient.GetGrain<ITeamGrain>(ToSocialKey(teamId));
+                        if (!await newGrain.CreateTeamAsync(ToSocialKey(actorId), "同游小队", "携手闯荡"))
+                            return (true, CreateHorizonMessage(InviteFailure("创建临时队伍失败，请稍后再试", TeamInviteAction.Invite)));
+                        result = await newGrain.CreateInviteAsync(ToSocialKey(actorId), ToSocialKey(request.InviteeId));
+                    }
+                    else
+                    {
+                        result = await OrleansClient.GetGrain<ITeamGrain>(ToSocialKey(request.TeamId))
+                            .CreateInviteAsync(ToSocialKey(actorId), ToSocialKey(request.InviteeId));
+                    }
+                }
+                else if (request.Action == TeamInviteAction.Apply)
+                {
+                    if (request.InviterId != actorId)
+                        return (true, CreateHorizonMessage(InviteFailure("申请身份无效", request.Action)));
+                    // 客户端只需给目标角色 ID；服务端从对方 SocialGrain 解析其所在队伍。
+                    var leaderSocial = OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(request.InviteeId));
+                    var teamId = await leaderSocial.GetCurrentTeamIdAsync();
+                    if (teamId == null)
+                        return (true, CreateHorizonMessage(InviteFailure("对方尚未组队，无法申请入队", request.Action)));
+                    result = await OrleansClient.GetGrain<ITeamGrain>(teamId.Value)
+                        .CreateApplyAsync(ToSocialKey(actorId), ToSocialKey(request.InviteeId), request.ApplyReason);
                 }
                 else if (request.Action is TeamInviteAction.Accept or TeamInviteAction.Decline or TeamInviteAction.Cancel)
                 {
-                    if (!Guid.TryParse(request.RequestId, out var inviteId))
+                    if (request.TeamId == 0UL || !Guid.TryParse(request.RequestId, out var inviteId))
                         return (true, CreateHorizonMessage(InviteFailure("邀请编号无效", request.Action)));
                     result = await OrleansClient.GetGrain<ITeamGrain>(ToSocialKey(request.TeamId))
                         .ConsumeInviteAsync(inviteId, ToSocialKey(actorId), request.Action == TeamInviteAction.Accept);
+                }
+                else if (request.Action is TeamInviteAction.ApproveApply or TeamInviteAction.RejectApply)
+                {
+                    if (request.TeamId == 0UL || !Guid.TryParse(request.RequestId, out var applyId))
+                        return (true, CreateHorizonMessage(InviteFailure("申请编号无效", request.Action)));
+                    result = await OrleansClient.GetGrain<ITeamGrain>(ToSocialKey(request.TeamId))
+                        .ConsumeApplyAsync(applyId, ToSocialKey(actorId), request.Action == TeamInviteAction.ApproveApply);
                 }
                 else
                 {
                     return (true, CreateHorizonMessage(InviteFailure("不支持的邀请操作", request.Action)));
                 }
 
+                // 接受邀请 / 同意申请 ⇒ 队伍名册变了：DS 必须立刻知道，否则新队友这一场战斗
+                // 拿不到经验、也开不了别人打出的包裹（本路径是"临时组队"的主入口，最常被踩到）。
+                if (result.Success
+                    && (result.Action is TeamInviteAction.Accept or TeamInviteAction.ApproveApply)
+                    && result.TeamInfo != null)
+                {
+                    NotifyTeamRosterToDs(result.TeamInfo);
+                }
+
                 if (result.Success && _pushService != null)
                 {
-                    if (request.Action == TeamInviteAction.Invite)
+                    if (request.Action is TeamInviteAction.Invite or TeamInviteAction.Apply)
                         await _pushService.PushAsync(result, new[] { result.InviteeId });
-                    else if (result.Action == TeamInviteAction.Accept && result.TeamInfo != null)
+                    else if (result.TeamInfo != null &&
+                             result.Action is TeamInviteAction.Accept or TeamInviteAction.ApproveApply)
                         await _pushService.PushAsync(result.TeamInfo, result.TeamInfo.Members.Select(m => m.CharacterId).ToArray());
                     else
                         await _pushService.PushAsync(result, new[] { result.InviterId, result.InviteeId }.Distinct().ToArray());
@@ -386,9 +629,22 @@ namespace Horizon.Game.Core.Handlers
                 var social = OrleansClient.GetGrain<ISocialGrain>(ToSocialKey(actorId));
                 var currentTeamId = await social.GetCurrentTeamIdAsync();
                 response.Success = true;
-                response.Message = currentTeamId.HasValue ? "已同步当前队伍" : "当前没有队伍";
+                response.TeamInfo = null;
+                response.Message = "当前没有队伍";
                 if (currentTeamId.HasValue)
-                    response.TeamInfo = await OrleansClient.GetGrain<ITeamGrain>(currentTeamId.Value).GetTeamInfoAsync();
+                {
+                    var info = await OrleansClient.GetGrain<ITeamGrain>(currentTeamId.Value).GetTeamInfoAsync();
+                    if (info != null && info.TeamId != 0UL &&
+                        info.Members != null && info.Members.Any(m => m.CharacterId == actorId))
+                    {
+                        response.TeamInfo = info;
+                        response.Message = "已同步当前队伍";
+                    }
+                    else
+                    {
+                        await social.ReleaseTeamAsync(currentTeamId.Value);
+                    }
+                }
                 return (true, CreateHorizonMessage(response));
             }
 
@@ -396,6 +652,7 @@ namespace Horizon.Game.Core.Handlers
                 return FailTeam(response, "队伍ID无效");
 
             var grain = OrleansClient.GetGrain<ITeamGrain>(ToSocialKey(request.TeamId));
+            var beforeInfo = await grain.GetTeamInfoAsync();
             switch (request.Operation)
             {
                 case TeamOperation.Join:
@@ -405,7 +662,6 @@ namespace Horizon.Game.Core.Handlers
                     if (!ok) return FailTeam(response, "加入队伍失败：队伍不存在、已满或已在队伍中");
                     response.Success = true;
                     response.Message = "加入队伍成功";
-                    response.TeamInfo = await grain.GetTeamInfoAsync();
                     break;
                 }
 
@@ -427,7 +683,6 @@ namespace Horizon.Game.Core.Handlers
                     if (!ok) return FailTeam(response, "踢人失败：只有队长可操作，或目标不在队伍中");
                     response.Success = true;
                     response.Message = "已踢出队员";
-                    response.TeamInfo = await grain.GetTeamInfoAsync();
                     break;
                 }
 
@@ -439,7 +694,6 @@ namespace Horizon.Game.Core.Handlers
                     if (!ok) return FailTeam(response, "转移队长失败：只有队长可操作，或目标不在队伍中");
                     response.Success = true;
                     response.Message = "已转移队长";
-                    response.TeamInfo = await grain.GetTeamInfoAsync();
                     break;
                 }
 
@@ -457,7 +711,79 @@ namespace Horizon.Game.Core.Handlers
                     return FailTeam(response, "不支持的组队操作");
             }
 
+            TeamInfo currentInfo = null;
+            if (request.Operation != TeamOperation.Disband)
+                currentInfo = await grain.GetTeamInfoAsync();
+            if (request.Operation is TeamOperation.Join or TeamOperation.Kick or TeamOperation.Transfer)
+                response.TeamInfo = currentInfo;
+            else if (request.Operation is TeamOperation.Leave or TeamOperation.Disband)
+                response.TeamInfo = null;
+            await BroadcastTeamSnapshotAsync(beforeInfo, currentInfo);
             return (true, CreateHorizonMessage(response));
+        }
+
+        private static ulong[] TeamMemberIds(TeamInfo info)
+        {
+            return info?.Members == null
+                ? Array.Empty<ulong>()
+                : info.Members.Where(m => m != null && m.CharacterId != 0UL).Select(m => m.CharacterId).Distinct().ToArray();
+        }
+
+        private async Task BroadcastTeamSnapshotAsync(TeamInfo beforeInfo, TeamInfo currentInfo)
+        {
+            var beforeIds = TeamMemberIds(beforeInfo);
+            var currentIds = TeamMemberIds(currentInfo);
+            var removedIds = beforeIds.Except(currentIds).ToArray();
+
+            // DS 名册与客户端快照解耦：_pushService 未接线时 DS 仍必须知道"谁和谁一队"，
+            // 否则组队刷怪的经验与队友的包裹拾取权在 DS 侧恒为单人语义。
+            NotifyTeamRosterToDs(currentInfo, removedIds);
+
+            if (_pushService == null) return;
+            if (currentInfo != null && currentInfo.TeamId != 0UL && currentIds.Length > 0)
+                await PushTeamSnapshotAsync(currentInfo, currentIds);
+            if (removedIds.Length > 0)
+                await PushTeamSnapshotAsync(new TeamInfo(), removedIds);
+        }
+
+        /// <summary>
+        /// 把队伍名册推给成员所在的 DS（击杀经验分池 / 队友包裹拾取权的唯一依据）。
+        /// <para>
+        /// 只推给客户端是不够的：客户端拿到的是"界面上的队伍"，而"这只怪的经验该分给谁、
+        /// 这个包裹谁能开"是在 DS 的 60Hz tick 里判的。漏了这一步的现场症状是
+        /// "组队刷怪，队友只看到怪倒地、经验条纹丝不动，队友打出的包裹点开也被拒"。
+        /// </para>
+        /// </summary>
+        /// <param name="info">新名册（null / TeamId=0 表示队伍已不存在）。</param>
+        /// <param name="removedIds">本次起已不在队里的角色（要被清成"未组队"）。</param>
+        private void NotifyTeamRosterToDs(TeamInfo info, ulong[] removedIds = null)
+        {
+            if (_teamRoster == null) return;
+            try
+            {
+                var ids = TeamMemberIds(info);
+                if (info != null && info.TeamId != 0UL && ids.Length > 0)
+                    _teamRoster.Notify((long)info.TeamId, ids);
+                if (removedIds is { Length: > 0 })
+                    _teamRoster.Notify(0L, removedIds);
+            }
+            catch (Exception ex)
+            {
+                // 推不动不阻断组队本身：玩家只是暂时按"未组队"结算，与接线前行为一致。
+                Logger.LogWarning(ex, "推送队伍名册到 DS 失败: TeamId={TeamId}", info?.TeamId ?? 0UL);
+            }
+        }
+
+        private async Task PushTeamSnapshotAsync(TeamInfo info, ulong[] targets)
+        {
+            try
+            {
+                await _pushService.PushAsync(info, targets);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "队伍快照推送失败: TeamId={TeamId}, Targets={Targets}", info?.TeamId ?? 0UL, targets.Length);
+            }
         }
 
         private (bool, HorizonMessagePacket) FailTeam(CreateTeamResponse response, string message)

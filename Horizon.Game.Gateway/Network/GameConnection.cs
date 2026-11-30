@@ -111,6 +111,11 @@ namespace Horizon.Game.Gateway.Network
         public string AuthToken { get; set; } = "";
 
         /// <summary>
+        /// 鉴权令牌里解出的通行证 ID（用于通行证级会话联动）。
+        /// </summary>
+        public string PassportId { get; set; } = "";
+
+        /// <summary>
         /// 连接属性
         /// </summary>
         public Dictionary<string, object> Properties => _properties;

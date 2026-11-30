@@ -122,6 +122,26 @@ namespace HundunWorld.Game.Combat.Skills
         [JsonPropertyName("gradeStage")]
         public int GradeStage { get; set; } = 0;
 
+        /// <summary>世代：0肉身 1内力 2宗师 3仙侠 4修仙（对应 SkillEra），以服务端下行为准。</summary>
+        [JsonPropertyName("era")]
+        public int Era { get; set; } = 0;
+
+        /// <summary>演化式回指的源技 id（0=无）。</summary>
+        [JsonPropertyName("variantOf")]
+        public int VariantOf { get; set; } = 0;
+
+        /// <summary>阶内层级（默认 1）。</summary>
+        [JsonPropertyName("tier")]
+        public int Tier { get; set; } = 1;
+
+        /// <summary>动作槽位索引（0..3=动作槽，-1=非动作槽）。</summary>
+        [JsonPropertyName("keySlot")]
+        public int KeySlot { get; set; } = -1;
+
+        /// <summary>消耗系数（默认 0）。</summary>
+        [JsonPropertyName("costRatio")]
+        public float CostRatio { get; set; } = 0f;
+
         /// <summary>技系标识（五行_阶，如 Metal_4），供技能树把同阶三式归成一组。</summary>
         [JsonPropertyName("seriesId")]
         public string SeriesId { get; set; } = "";
@@ -532,6 +552,9 @@ namespace HundunWorld.Game.Combat.Skills
         private static void ApplyLadder(SkillConfig cfg, Horizon.Game.Message.Network.SkillTemplateEntryInfo t)
         {
             if (cfg == null || t == null) return;
+
+            // 世代以服务端下行为主：下行带值时覆盖本地，未标注（0/Flesh）时保留本地已有值。
+            if (t.SkillEra > 0) cfg.Era = t.SkillEra;
 
             if (t.SkillGrade > 0)
             {

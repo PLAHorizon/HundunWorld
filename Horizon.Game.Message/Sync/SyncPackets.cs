@@ -356,6 +356,24 @@ public sealed partial class HandshakePacket : SyncPacket
     [Id(11)]
     public float Luck { get; set; }
 
+    /// <summary>
+    /// 所在队伍 ID（0 = 未组队；网关权威填充，DS 通道专用）。
+    /// <para>
+    /// 为什么走握手：进世界那一刻玩家可能**已经在队里**（组好队再进图/重连回来），
+    /// 而队伍名册的实时变更走的是另一条通道（<c>DsTeamRosterNotice</c>）——
+    /// 只靠后者，DS 要等到下一次入队/离队才知道这人在队里，期间"队友打怪我没经验"照样发生。
+    /// </para>
+    /// <para>运行中入队/离队/踢人/解散不会重发握手（重复握手会重建会话），走名册通道。</para>
+    /// </summary>
+    [MemoryPackOrder(14)]
+    [Id(12)]
+    public long TeamId { get; set; }
+
+    /// <summary>队友角色 ID（含自己；网关权威填充，DS 通道专用；空 = 无队伍）。</summary>
+    [MemoryPackOrder(15)]
+    [Id(13)]
+    public ulong[] TeamMembers { get; set; } = System.Array.Empty<ulong>();
+
     public HandshakePacket() { Kind = SyncPacketKind.Handshake; }
 }
 
@@ -462,6 +480,22 @@ public sealed partial class InputPacket : SyncPacket
     [MemoryPackOrder(12)]
     [Id(10)]
     public float MaxSpeed { get; set; }
+
+    /// <summary>
+    /// 客户端当前内力/真气（本地权威：消耗与回复都在客户端算）。
+    /// <para>
+    /// 服务端只把这份值镜像进快照，供队友 HUD 的蓝条显示——服务端没有内力池，
+    /// 不参与任何结算（技能消耗仍由客户端扣除，与既有行为一致）。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(13)]
+    [Id(11)]
+    public float CurrentEnergy { get; set; }
+
+    /// <summary>客户端当前内力上限（0 = 旧客户端未提供，服务端保持 0 = 不下发蓝条）。</summary>
+    [MemoryPackOrder(14)]
+    [Id(12)]
+    public float MaxEnergy { get; set; }
 
     public InputPacket() { Kind = SyncPacketKind.Input; }
 }

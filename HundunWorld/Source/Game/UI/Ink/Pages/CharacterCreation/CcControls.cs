@@ -316,6 +316,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             ClipChildren = false;
         }
 
+        // 压暗层只负责画，不吃鼠标：它铺满整页且压在 3D 预览之上，
+        // 若默认吞掉 OnMouseDown，舞台上的左键拖拽（角色自转）永远到不了预览控件。
+        public override bool OnMouseDown(Float2 location, MouseButton button) => false;
+
+        public override bool OnMouseUp(Float2 location, MouseButton button) => false;
+
         public override void Draw()
         {
             if (Width > 0f && Height > 0f && ShadeStrength > 0.001f)

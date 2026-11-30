@@ -19,13 +19,19 @@
 自检用合成图证明尺子会红会绿：平线（矢高≈0）必须 FAIL，矢高 40 px 的弧必须 PASS。
 
 判据（--decay，空气透视近→远衰减）：
-  把地平线以下的地表按行三等分（远/中/近，远段紧贴地平线），各段取平均亮度与平均饱和度，
-  要求远段亮度 ≤ 中段亮度 ≤ 近段亮度，且远段饱和度 < 近段饱和度；
+  以地平线为界，远景带取地平线下方地表高度的 2%–12% 行（贴近地平线，避开上方黑天空）、
+  近景带取 75%–95% 行、中段带取 45%–65% 行（仅打印）；
+  每带先剔除亮度 <20 的像素（天空/黑区），有效像素不足 5% 的带视为无效，
+  打印 decay_<band>=skip 并判 FAIL（不伪造 PASS）；
+  其余各带取平均亮度与平均饱和度（HSV 口径 (max-min)/max）；
+  唯一强判据是去饱和：sat_far ≤ sat_near × 0.8。地形明暗本身不单调，亮度只打印不判定。
   输出 decay_near/decay_mid/decay_far/decay_sat_near/decay_sat_far 与 VERDICT。
 
 判据（--cutoff-check，远裁剪面截断检查）：
-  在地平线以上扫描纯白（各通道 ≥248）与纯黑（各通道 ≤8）像素的连续横向游程，
-  最长游程 ≥3 px 视为远裁剪面截断的平带，判 FAIL；输出 cutoff_band_px 与 VERDICT。
+  只扫地平线下方（地表侧）3 px：far 裁剪只会切断地表，
+  地平线上方是引擎天空黑区（PIE 实测），不能算作裁剪带；
+  纯白（各通道 ≥248）与纯黑（各通道 ≤8）的横向连续游程 ≥3 px 判 FAIL；
+  输出 cutoff_band_px 与 VERDICT。
 
 退出码：PASS=0，FAIL=1；输入图不存在或无地表=2（不判 PASS）。
 """
@@ -101,14 +107,16 @@ def _horizon_row(ys):
     return int(np.median(valid))
 
 
-def _ground_segments(horizon_y, height):
-    """地平线以下三等分：返回 [(y0, y1), ...] 由远到近。"""
+def _band_rows(horizon_y, height, lo_pct, hi_pct):
+    """地平线以下地表高度的 lo_pct–hi_pct 行区间；地表太薄返回 None。"""
     ground = height - horizon_y
-    if ground < 6:
+    if ground < 20:
         return None
-    far_end = horizon_y + ground // 3
-    mid_end = horizon_y + 2 * ground // 3
-    return [(horizon_y, far_end), (far_end, mid_end), (mid_end, height)]
+    y0 = horizon_y + int(round(ground * lo_pct))
+    y1 = horizon_y + int(round(ground * hi_pct))
+    y0 = min(max(y0, horizon_y), height - 1)
+    y1 = min(max(y1, y0 + 1), height)
+    return y0, y1
 
 
 def _luma_sat(rgb):
@@ -130,44 +138,75 @@ def _max_true_run(mask):
     return best
 
 
+VALID_LUMA_MIN = 20.0
+MIN_VALID_FRACTION = 0.05
+
+
+def _band_stats(luma, sat, band):
+    """带内先剔除亮度 < VALID_LUMA_MIN 的像素（天空/黑区）；有效像素不足返回 None。"""
+    if band is None:
+        return None
+    y0, y1 = band
+    l = luma[y0:y1]
+    mask = l >= VALID_LUMA_MIN
+    if mask.size == 0 or float(mask.mean()) < MIN_VALID_FRACTION:
+        return None
+    return float(l[mask].mean()), float(sat[y0:y1][mask].mean())
+
+
 def decay_report(path):
-    """近→远亮度单调衰减 + 远段饱和度下降。返回 True/False；无地表返回 None。"""
+    """远带（贴地平线的地表）饱和度相对近带显著下降。亮度只打印不判定。返回 True/False；无地表返回 None。"""
     ys, _ = horizon_points(path)
     horizon_y = _horizon_row(ys)
     if horizon_y is None:
         print("decay: 找不到地平线（无地表），不判 PASS")
         return None
     rgb = _load_rgb(path)
-    segs = _ground_segments(horizon_y, rgb.shape[0])
-    if segs is None:
-        print(f"decay: 地平线以下地表行数不足 horizon_y={horizon_y} height={rgb.shape[0]}")
+    height = rgb.shape[0]
+    # 远带贴近地平线（2%–12%），避免把上方黑天空算进远段
+    far = _band_rows(horizon_y, height, 0.02, 0.12)
+    mid = _band_rows(horizon_y, height, 0.45, 0.65)
+    near = _band_rows(horizon_y, height, 0.75, 0.95)
+    if far is None or mid is None or near is None:
+        print(f"decay: 地平线以下地表行数不足 horizon_y={horizon_y} height={height}")
         return None
     luma, sat = _luma_sat(rgb)
-    far_l = float(luma[segs[0][0]:segs[0][1]].mean())
-    mid_l = float(luma[segs[1][0]:segs[1][1]].mean())
-    near_l = float(luma[segs[2][0]:segs[2][1]].mean())
-    far_s = float(sat[segs[0][0]:segs[0][1]].mean())
-    near_s = float(sat[segs[2][0]:segs[2][1]].mean())
-    ok = far_l <= mid_l <= near_l and far_s < near_s
-    print(f"decay_near={near_l:.1f} decay_mid={mid_l:.1f} decay_far={far_l:.1f} "
-          f"decay_sat_near={near_s:.3f} decay_sat_far={far_s:.3f} "
-          f"VERDICT: {'PASS' if ok else 'FAIL'}")
+    stats = {
+        "near": _band_stats(luma, sat, near),
+        "mid": _band_stats(luma, sat, mid),
+        "far": _band_stats(luma, sat, far),
+    }
+    parts = []
+    for name in ("near", "mid", "far"):
+        st = stats[name]
+        parts.append(f"decay_{name}=" + ("skip" if st is None else f"{st[0]:.1f}"))
+    for name in ("near", "far"):
+        st = stats[name]
+        parts.append(f"decay_sat_{name}=" + ("skip" if st is None else f"{st[1]:.3f}"))
+    # 地形明暗本身不单调，亮度只作打印；去饱和才是空气透视的唯一强判据
+    ok = (stats["far"] is not None and stats["near"] is not None
+          and stats["far"][1] <= stats["near"][1] * 0.8)
+    parts.append("VERDICT: " + ("PASS" if ok else "FAIL"))
+    print(" ".join(parts))
     return ok
 
 
 def cutoff_report(path):
-    """地平线上方纯白/纯黑连续横向平带 ≥3 px 判 FAIL。返回 True/False；无地表返回 None。"""
+    """只扫地平线下方（地表侧）3 px：纯白/纯黑横向连续 ≥3 px 判 FAIL。返回 True/False；无地表返回 None。"""
     ys, _ = horizon_points(path)
     horizon_y = _horizon_row(ys)
     if horizon_y is None:
         print("cutoff: 找不到地平线（无地表），不判 PASS")
         return None
     rgb = _load_rgb(path)
-    above = rgb[:max(1, horizon_y - 1)]
+    # far 裁剪只会切断地表；地平线上方是引擎天空黑区，不能算作裁剪带
+    y0 = min(horizon_y + 1, rgb.shape[0] - 1)          # 地表侧起：horizon_y + 1
+    y1 = min(rgb.shape[0], horizon_y + 1 + 3)          # 地表侧 3 px：[horizon_y+1, horizon_y+3]
+    ground = rgb[y0:y1]
     band = 0
-    if above.size:
-        pure_white = (above >= 248).all(axis=-1)
-        pure_black = (above <= 8).all(axis=-1)
+    if ground.size:
+        pure_white = (ground >= 248).all(axis=-1)
+        pure_black = (ground <= 8).all(axis=-1)
         band = max(_max_true_run(pure_white), _max_true_run(pure_black))
     ok = band < 3
     print(f"cutoff_band_px={band} VERDICT: {'PASS' if ok else 'FAIL'}")
@@ -201,26 +240,51 @@ def self_test():
     print(f"self-test flat: sagitta={m_flat['sagitta']:.1f} residual={m_flat['residual']:.2f} -> {'PASS' if ok_flat else 'FAIL'} (期望 FAIL)")
     print(f"self-test curve: sagitta={m_curve['sagitta']:.1f} residual={m_curve['residual']:.2f} -> {'PASS' if ok_curve else 'FAIL'} (期望 PASS)")
 
-    # 空气透视：远段（贴地平线）暗且灰、近段亮且饱和 → 应 PASS
+    # 空气透视：远带灰、近带饱和（亮度刻意非单调）→ 应 PASS
     hazy = np.zeros((400, 600, 3), dtype=np.float32)
     hazy[:200] = np.array([10.0, 13.0, 17.0])
-    bands = [(200, 266, 150.0, 0.05), (266, 333, 180.0, 0.15), (333, 400, 210.0, 0.35)]
+    bands = [(200, 266, 150.0, 0.05), (266, 333, 190.0, 0.15), (333, 400, 120.0, 0.35)]
     for y0, y1, luma, sat in bands:
         hazy[y0:y1] = luma * np.array([1.0, 1.0 - 0.5 * sat, 1.0 - sat])
     hazy_path = _write_rgb(os.path.join(tempfile.gettempdir(), "planet_horizon_hazy.png"), hazy)
     ok_decay = decay_report(hazy_path)
     ok_hazy_cutoff = cutoff_report(hazy_path)
 
-    # 远裁剪面截断：地平线上方插一条 4 px 纯白平带 → 应 FAIL
+    # 无空气透视：整块地表同饱和度 → 应 FAIL
+    flat_sat = hazy.copy()
+    flat_sat[200:] = 150.0 * np.array([1.0, 1.0 - 0.5 * 0.3, 1.0 - 0.3])
+    flat_sat_path = _write_rgb(os.path.join(tempfile.gettempdir(), "planet_horizon_flat_sat.png"), flat_sat)
+    bad_decay = decay_report(flat_sat_path)
+
+    # 地平线上方整块天空黑区（引擎天空 / 天空盒）不是 far 裁剪带 → 应 PASS
+    sky_black = hazy.copy()
+    sky_black[0:200] = 0.0
+    sky_black_path = _write_rgb(os.path.join(tempfile.gettempdir(), "planet_horizon_sky_black.png"), sky_black)
+    ok_sky_cutoff = cutoff_report(sky_black_path)
+    ok_sky_decay = decay_report(sky_black_path)
+
+    # 地表大部分是黑区、近带有效像素不足 5% → 该带 skip 并 FAIL（不伪造 PASS）
+    mostly_dark = hazy.copy()
+    mostly_dark[240:] = 10.0 * np.array([1.0, 0.95, 0.9])
+    mostly_dark_path = _write_rgb(os.path.join(tempfile.gettempdir(), "planet_horizon_mostly_dark.png"), mostly_dark)
+    bad_dark_decay = decay_report(mostly_dark_path)
+
+    # 地表侧（地平线脚下）3 px 纯白平带 → 应 FAIL
     cutoff = hazy.copy()
-    cutoff[180:184] = 255.0
+    cutoff[201:204] = 255.0
     cutoff_path = _write_rgb(os.path.join(tempfile.gettempdir(), "planet_horizon_cutoff.png"), cutoff)
     bad_cutoff = cutoff_report(cutoff_path)
 
     print(f"self-test decay: -> {'PASS' if ok_decay else 'FAIL'} (期望 PASS)")
+    print(f"self-test decay flat-sat: -> {'PASS' if bad_decay else 'FAIL'} (期望 FAIL)")
+    print(f"self-test decay sky-black: -> {'PASS' if ok_sky_decay else 'FAIL'} (期望 PASS)")
+    print(f"self-test decay mostly-dark: -> {'PASS' if bad_dark_decay else 'FAIL'} (期望 FAIL)")
     print(f"self-test cutoff clean: -> {'PASS' if ok_hazy_cutoff else 'FAIL'} (期望 PASS)")
+    print(f"self-test cutoff sky-black-edge: -> {'PASS' if ok_sky_cutoff else 'FAIL'} (期望 PASS)")
     print(f"self-test cutoff band: -> {'PASS' if bad_cutoff else 'FAIL'} (期望 FAIL)")
-    return (not ok_flat) and ok_curve and bool(ok_decay) and bool(ok_hazy_cutoff) and bad_cutoff is False
+    return (not ok_flat) and ok_curve and bool(ok_decay) and bad_decay is False \
+        and bool(ok_sky_decay) and bad_dark_decay is False \
+        and bool(ok_hazy_cutoff) and bool(ok_sky_cutoff) and bad_cutoff is False
 
 
 def main():

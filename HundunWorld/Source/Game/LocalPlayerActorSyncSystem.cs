@@ -264,9 +264,8 @@ namespace HundunWorld.Game
         /// <summary>
         /// 把服务端权威的**控制状态位**（<see cref="EntityStateAuthComponent.IsStunned"/>/<c>IsRooted</c>）
         /// 镜像到 <see cref="ControlStateManager"/>——本地角色的移动输入据此被拦（<c>PlayerController</c> 读它），
-        /// 与"服务端把这一帧的输入抹掉"对齐，客户端预测才不会与服务端各算各的。
-        /// <para>为什么是"位在就刷新 TTL、位没了立刻撤"：状态位随快照 1Hz 心跳 + 变化触发下发，
-        /// 本地拿不到"还剩多久"。给一个略长于心跳间隔的 TTL（1.5 秒）能让心跳间隙不闪；
+        /// 与速度无关：状态位随快照"变化才发"（Spawn 自带全量），本地拿不到"还剩多久"。
+        /// 给一个略长于心跳间隔的 TTL（1.5 秒）能让状态位真正消失时不闪；
         /// 位一消失就立刻 Remove——两个写口都只在这一处，别在 HUD/输入里各写一份。</para>
         /// </summary>
         private void ApplyAuthoritativeControlStates(in EntityStateAuthComponent state)

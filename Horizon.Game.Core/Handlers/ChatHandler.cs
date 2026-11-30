@@ -200,10 +200,27 @@ namespace Horizon.Game.Core.Handlers
                         ? new List<ulong> { targetId }
                         : new List<ulong>();
 
+                case ChatChannel.Team:
+                    try
+                    {
+                        var social = _clusterClient.GetGrain<ISocialGrain>(ToSocialKey(senderId));
+                        var teamId = await social.GetCurrentTeamIdAsync();
+                        if (!teamId.HasValue) return Array.Empty<ulong>();
+                        var members = await _clusterClient.GetGrain<ITeamGrain>(teamId.Value).GetMembersAsync();
+                        return members.Where(m => m.CharacterId != 0UL && m.CharacterId != senderId)
+                            .Select(m => m.CharacterId).Distinct().ToList();
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogWarning(ex, "[ChatHandler] 队伍频道收件人解析失败，降级为仅发送者回执: Sender={Sender}", senderId);
+                        return Array.Empty<ulong>();
+                    }
+
                 default:
                     return Array.Empty<ulong>();
             }
         }
+
 
         /// <summary>
         /// 解析「附近」收件人。

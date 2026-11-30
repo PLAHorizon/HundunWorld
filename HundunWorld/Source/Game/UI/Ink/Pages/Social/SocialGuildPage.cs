@@ -106,7 +106,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             AddChild(_headerBar);
 
             // 标题
-            _headerBar.AddChild(MakeLabel("结伴江湖", 24f, 0f, 150f, HeaderH,
+            _headerBar.AddChild(MakeLabel("同游 · 聊天", 24f, 0f, 150f, HeaderH,
                 InkWashTheme.GoldPrimary, 24f, InkWashTheme.FontRole.Display, TextAlignment.Near));
 
             // 导航 Tab：好友(active)/门派/聊天/队伍

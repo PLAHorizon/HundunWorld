@@ -417,6 +417,17 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(3)]
         [Id(3)]
         public ServiceType ServiceType { get; set; } = ServiceType.Social;
+
+        /// <summary>
+        /// 待我处理的入向好友申请（TargetId 恒为本角色）。
+        /// <para>
+        /// 与 <see cref="Friends"/> 同一次回包下发，是为了让"申请"不依赖那条瞬时推送：
+        /// 离线期间收到的申请、弹窗被误关掉的申请，都能在好友页里重新看到并处理。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public List<FriendRequest> PendingRequests { get; set; } = new();
     }
 
     /// <summary>
@@ -1847,7 +1858,11 @@ namespace Horizon.Game.Message.Network
         /// <summary>取消邀请</summary>
         Cancel = 3,
         /// <summary>申请加入</summary>
-        Apply = 4
+        Apply = 4,
+        /// <summary>队长同意入队申请</summary>
+        ApproveApply = 5,
+        /// <summary>队长拒绝入队申请</summary>
+        RejectApply = 6
     }
 
     /// <summary>
@@ -1939,6 +1954,11 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(13)]
         [Id(13)]
         public TeamInfo TeamInfo { get; set; }
+
+        /// <summary>入队申请理由（仅 Action=Apply 时使用）。</summary>
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public string ApplyReason { get; set; } = "";
     }
 
     #endregion

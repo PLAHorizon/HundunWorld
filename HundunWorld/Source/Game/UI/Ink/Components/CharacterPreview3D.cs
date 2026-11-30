@@ -2,6 +2,7 @@ using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
 using HundunWorld.Game.Equipment;
+using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -81,14 +82,14 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>垂直拖拽灵敏度（度/像素）——控制相机绕"角色左右轴"的俯仰查看角</summary>
         private const float DragPitchSensitivity = 0.12f;
 
-        /// <summary>轮询通道起转阈值（像素）：按下后位移超过它才算拖拽，避免点击被当成旋转</summary>
+        /// <summary>原始输入拖拽的起转阈值（窗口像素）：纯点击（手抖几像素）不改朝向</summary>
         private const float DragArmPx = 4f;
 
-        /// <summary>相机俯仰查看角下限（度）：禁止从下往上仰视（防穿帮/全身出框）</summary>
-        private const float CameraPitchMinDeg = -18f;
+        /// <summary>相机俯仰查看角下限（度）：上下拖动只允许 ±5°，避免看到天幕边缘/台底。</summary>
+        private const float CameraPitchMinDeg = -5f;
 
-        /// <summary>相机俯仰查看角上限（度）：限制俯视角度，保证全身完整入画</summary>
-        private const float CameraPitchMaxDeg = 26f;
+        /// <summary>相机俯仰查看角上限（度）</summary>
+        private const float CameraPitchMaxDeg = 5f;
 
         /// <summary>
         /// 相机离台面的最小净空（cm）：再低就会钻进台面里（穿模）。
@@ -346,26 +347,17 @@ namespace HundunWorld.Game.UI.Ink.Components
         // 交互状态
         // =======================================================================
 
-        /// <summary>鼠标左键是否正在拖拽</summary>
-        private bool _isDragging;
+        /// <summary>原始输入拖拽：是否正按住左键拖拽</summary>
+        private bool _rawDragging;
 
-        /// <summary>是否由<b>轮询通道</b>接管拖拽（控件事件被压暗层/UI 路由挡掉时的兜底）</summary>
-        private bool _isPollDragging;
+        /// <summary>原始输入拖拽：本次按下是否已经越过起转阈值</summary>
+        private bool _rawArmed;
 
-        /// <summary>轮询按下后的起点：位移超过 <see cref="DragArmPx"/> 才真正开始转，纯点击不转</summary>
-        private Float2 _pollDragStart;
+        /// <summary>原始输入拖拽：上一次鼠标位置（窗口像素）</summary>
+        private Float2 _rawLastWindow;
 
-        /// <summary>本次按下是否已经越过起转阈值</summary>
-        private bool _pollDragArmed;
-
-        /// <summary>上一帧鼠标位置（用于计算水平增量）</summary>
-        private Float2 _lastMousePosition;
-
-        /// <summary>最近一次 UI 鼠标移动事件时间（秒）——用于判定事件通道是否存活，决定轮询是否接管</summary>
-        private float _lastEventMoveTime;
-
-        /// <summary>诊断日志：拖拽启动是否已记录（仅一次）</summary>
-        private bool _loggedDragStart;
+        /// <summary>原始输入拖拽：越过阈值前攒下的位移</summary>
+        private Float2 _rawAccum;
 
         /// <summary>诊断日志：左右旋转生效是否已记录（仅一次）</summary>
         private bool _loggedYawApplied;
@@ -423,14 +415,17 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>槽位 → 当前骨架实际命中的骨骼名（null 表示这根骨骼不存在）</summary>
         private readonly string[] _idleResolvedBones = new string[IdleBoneSlots.Length];
 
-        /// <summary>当前模型 Yaw 旋转（弧度）</summary>
-        private float _modelYaw;
-
         /// <summary>
         /// 相机俯仰查看角（度）——相机绕"角色左右轴"（过注视点的水平左右方向轴）旋转的偏移角，
         /// 限制在 [<see cref="CameraPitchMinDeg"/> , <see cref="CameraPitchMaxDeg"/>]，保证全身完整入画。
         /// </summary>
         private float _cameraPitchDeg;
+
+        /// <summary>
+        /// 环视角（度）：0 = 正前方（与旧构图一致），绕角色自身垂直轴在 ±180° 内整圈旋转。
+        /// 相机固定、模型与灯光组同角度旋转，视觉上等价于"相机绕角色转"。
+        /// </summary>
+        private float _cameraYawDeg;
 
         /// <summary>站立巡检计时（秒）——用于发现"模型躺倒"异常并自愈</summary>
         private float _uprightCheckTimer;
@@ -1096,7 +1091,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         private void CreateStageBackdrop()
         {
             if (!_stageSkyModelCache)
-                _stageSkyModelCache = BuildStageSkyQuadModel();
+                _stageSkyModelCache = BuildStageSkyRingModel();
             if (!_stageSkyModelCache)
                 return;
 
@@ -1108,7 +1103,8 @@ namespace HundunWorld.Game.UI.Ink.Components
             var sky = _stageRoot.AddChild<StaticModel>();
             sky.Name = "CharacterPreview3D_StageSky";
             sky.Model = _stageSkyModelCache;
-            sky.LocalPosition = new Vector3(0f, 0f, -StageSkyDistance);
+            // 闭合圆环的半径已烘进网格，节点保持在舞台原点上。
+            sky.LocalPosition = Vector3.Zero;
             ApplySkyMaterial(sky, _stageSkyMatCache);
         }
 
@@ -1174,11 +1170,18 @@ namespace HundunWorld.Game.UI.Ink.Components
         }
 
         /// <summary>
-        /// 天幕网格：一整块竖直片（单位厘米，不再按 Actor 缩放）。
+        /// 天幕网格：**闭合圆环**（绕角色一圈的圆柱面），单位厘米。
+        /// <para>
+        /// 旧做法是一块 8000 宽的竖直平面片，相机绕角色环视到侧面/背面时就会看到片的硬边，
+        /// 画面变成"一半雾墙 + 一半纯黑"。改成闭合环后，任意朝向看到的都是同一层雾光，
+        /// 不会露边；环半径就是原来的天幕距离，纵向尺度与 UV 口径完全沿用平面片。
+        /// </para>
+        /// <para>
         /// y 向下为正：y=+StageSkyBottom 是雾墙底、y=0 是地平线、y=−StackHeight 是堆顶；
         /// UV.y 只在地平线以上生长（雾墙整段都用 v=0 的底部色），材质按 v 算指数雾光。
+        /// </para>
         /// </summary>
-        private static Model BuildStageSkyQuadModel()
+        private static Model BuildStageSkyRingModel()
         {
             var model = Content.CreateVirtualAsset<Model>();
             if (model == null)
@@ -1202,38 +1205,70 @@ namespace HundunWorld.Game.UI.Ink.Components
                 return null;
             }
 
-            float halfW = StageSkyWidth * 0.5f;
-            var vertices = new[]
-            {
-                new Float3(-halfW, StageSkyBottom, 0f), new Float3(halfW, StageSkyBottom, 0f),
-                new Float3(-halfW, 0f, 0f),            new Float3(halfW, 0f, 0f),
-                new Float3(-halfW, -StageSkyStackHeight, 0f), new Float3(halfW, -StageSkyStackHeight, 0f),
-            };
-            var indices = new[] { 0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4 };
-            var normal = new Float3(0f, 0f, 1f);
-            var tangent = new Float3(1f, 0f, 0f);
-            var normals = new[] { normal, normal, normal, normal, normal, normal };
-            var tangents = new[] { tangent, tangent, tangent, tangent, tangent, tangent };
-            var uvs = new[]
-            {
-                new Float2(0f, 0f), new Float2(1f, 0f),
-                new Float2(0f, 0f), new Float2(1f, 0f),
-                new Float2(0f, 1f), new Float2(1f, 1f),
-            };
+            // 每段一个角度；纵向三行（雾墙底 / 地平线 / 堆顶），UV 与旧平面片逐行一致。
+            const int segments = 96;
+            float radius = StageSkyDistance;
+            int ringCount = segments + 1;
+            var vertices = new Float3[ringCount * 3];
+            var normals = new Float3[ringCount * 3];
+            var tangents = new Float3[ringCount * 3];
+            var uvs = new Float2[ringCount * 3];
+            var indices = new int[segments * 12];
             var white = Color32.White;
-            var colors = new[] { white, white, white, white, white, white };
+            var colors = new Color32[ringCount * 3];
+
+            for (int i = 0; i < ringCount; i++)
+            {
+                float angle = Mathf.TwoPi * i / segments;
+                float sin = Mathf.Sin(angle);
+                float cos = Mathf.Cos(angle);
+                float x = radius * sin;
+                float z = radius * cos;
+                float u = (float)i / segments;
+
+                int v0 = i * 3;
+                vertices[v0] = new Float3(x, StageSkyBottom, z);
+                vertices[v0 + 1] = new Float3(x, 0f, z);
+                vertices[v0 + 2] = new Float3(x, -StageSkyStackHeight, z);
+
+                // 法线朝环心（相机在环内）；双面材质下即使绕序反了也不会被剔除。
+                var inward = new Float3(-sin, 0f, -cos);
+                var tangent = new Float3(cos, 0f, -sin);
+                for (int r = 0; r < 3; r++)
+                {
+                    normals[v0 + r] = inward;
+                    tangents[v0 + r] = tangent;
+                    colors[v0 + r] = white;
+                }
+
+                uvs[v0] = new Float2(u, 0f);
+                uvs[v0 + 1] = new Float2(u, 0f);
+                uvs[v0 + 2] = new Float2(u, 1f);
+            }
+
+            int k = 0;
+            for (int i = 0; i < segments; i++)
+            {
+                int a = i * 3;
+                int b = (i + 1) * 3;
+
+                // 雾墙（底 → 地平线）
+                indices[k++] = a; indices[k++] = b; indices[k++] = b + 1;
+                indices[k++] = a; indices[k++] = b + 1; indices[k++] = a + 1;
+
+                // 雾带堆（地平线 → 堆顶）
+                indices[k++] = a + 1; indices[k++] = b + 1; indices[k++] = b + 2;
+                indices[k++] = a + 1; indices[k++] = b + 2; indices[k++] = a + 2;
+            }
 
             mesh.UpdateMesh(vertices, indices, normals, tangents, uvs, colors);
             return model;
         }
 
-        /// <summary>天幕宽度（厘米）：要横向盖满取景画面。</summary>
-        private const float StageSkyWidth = 8000f;
-
         /// <summary>
         /// 雾光长尾的高度（厘米）：亮度指数衰减的尺度，t = 高度 / 该值。
         /// <para>
-        /// 与取景一起标定：当前镜头（45° 视场、俯仰 -15.5°、天幕距 1400）下，
+        /// 与取景一起标定：当前镜头（45° 视场、俯仰 -15.5°、天幕半径 1400）下，
         /// 地平线落在画面 68.5%、参考图的雾光可读到约 27%，两者夹角换算约 1000cm。
         /// </para>
         /// </summary>
@@ -1254,7 +1289,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>地平线以下雾墙的高度（厘米）：填住小台面远边与天幕之间的空档（整段用 v=0 的底部色）。</summary>
         private const float StageSkyBottom = 1400f;
 
-        /// <summary>天幕离舞台的深度（厘米）——落在台面远边（800cm）之后。</summary>
+        /// <summary>闭合天幕圆环的半径（厘米）——相机绕角色环视时始终在环内。</summary>
         private const float StageSkyDistance = 1400f;
 
         /// <summary>
@@ -1473,11 +1508,20 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 水平构图偏移：注视点左移 = 角色在画面里右移（出图只翻转竖直方向，X 不翻）。
             // 全屏铺满的选角/创角页靠这一项把立绘让到右半。
             // 系数 ×2：半视宽 = tan(fov/2)*dist*aspect，而 FramingOffsetX 是"整幅宽度"的比例。
+            // 方向随环视一起转（沿相机右方向），转到任何角度构图都不跑。
+            float yaw = Mathf.DegreesToRadians * _cameraYawDeg;
+
+            // 三点光跟着环视一起转：主光/天光始终落在"镜头这一侧"，
+            // 相机绕到角色背面时也照得到，不会整块变黑；轮廓光保持相对机位的勾边位置。
+            if (_lightRoot != null)
+                _lightRoot.Orientation = Quaternion.RotationY(yaw);
+
             if (Mathf.Abs(FramingOffsetX) > 0.0001f)
             {
                 float aspect = Width > 4f && Height > 4f ? Width / Height : 1f;
                 float halfTan = Mathf.Max(Mathf.Tan(Mathf.DegreesToRadians * CameraFieldOfView * 0.5f), 0.01f);
-                focus += new Vector3(-2f * FramingOffsetX * _fitDistance * halfTan * aspect, 0f, 0f);
+                float shift = 2f * FramingOffsetX * _fitDistance * halfTan * aspect;
+                focus += new Vector3(-Mathf.Cos(yaw), 0f, Mathf.Sin(yaw)) * shift;
             }
             // 仰角那一项要往**世界 −Y** 走。出图是竖直翻转的（世界 +Y 在屏幕上是往下），
             // 所以"相机在角色上方俯视"在 world 里是负 Y；旧写法把相机放到世界 +Y ⇒ 注释里的
@@ -1498,11 +1542,19 @@ namespace HundunWorld.Game.UI.Ink.Components
                     elevation = minElevation;
             }
 
+            // 轨道相机：绕角色自身垂直轴（过注视点）环视，相机到注视点距离恒为 _fitDistance。
+            float radius = _fitDistance * Mathf.Cos(elevation);
             _cameraRoot.Position = focus + new Vector3(
-                0f,
+                radius * Mathf.Sin(yaw),
                 -_fitDistance * Mathf.Sin(elevation),
-                _fitDistance * Mathf.Cos(elevation));
-            _cameraRoot.LookAt(focus);
+                radius * Mathf.Cos(yaw));
+
+            // 朝向用显式四元数构造，**不能用 LookAt**：本预览出图是竖直翻转的，
+            // 基线镜头必须带 180° 滚转才是正立（实测基线 Euler = pitch 8.7 / yaw 180 / roll 180）。
+            // LookAt 在相机绕到 −Z 半球时会把滚转翻成 0，画面就变成角色倒立。
+            _cameraRoot.Orientation = Quaternion.RotationY(Mathf.Pi + yaw)
+                                      * Quaternion.RotationX(-elevation)
+                                      * Quaternion.RotationZ(Mathf.Pi);
         }
 
         // ===================================================================
@@ -1675,35 +1727,24 @@ namespace HundunWorld.Game.UI.Ink.Components
         }
 
         // ===================================================================
-        // 鼠标交互（拖拽旋转）
+        // 鼠标交互（拖拽旋转：原始输入轮询，见 UpdateDragByRawInput）
         // =======================================================================
 
-        /// <summary>
-        /// 应用拖拽位移（UI 事件与输入轮询共用，同帧自动去重）：
-        /// 水平拖拽 = 角色绕自身垂直轴左右旋转；垂直拖拽 = 相机小幅俯仰查看。
-        /// </summary>
-        private void ApplyDragMove(Float2 local)
-        {
-            float deltaX = local.X - _lastMousePosition.X;
-            float deltaY = local.Y - _lastMousePosition.Y;
-            _lastMousePosition = local;
-            ApplyDragDelta(deltaX, deltaY);
-        }
-
-        /// <summary>拖拽增量 → 角色自转 + 相机俯仰（事件通道与轮询通道共用）。</summary>
+        /// <summary>拖拽增量 → 角色自转 + 相机俯仰。</summary>
+        /// <summary>拖拽增量 → 相机环视（水平）+ 相机俯仰（垂直）。</summary>
         private void ApplyDragDelta(float deltaX, float deltaY)
         {
-            // 水平拖拽：角色绕自身垂直（左右对称）轴自转——仅角色旋转、保持站立，
-            // 相机固定于正面框架，任意角度均完整显示全身。
+            // 水平拖拽：**相机绕角色自身垂直轴环视**（轨道相机），模型姿态一律不动。
+            // 取负号是为了让"向右拖 = 角色向右转"的观感与旧版一致：
+            // 相机往 −X 侧绕，角色的正脸在画面里就转向右侧。
             if (Mathf.Abs(deltaX) > 0.01f)
             {
-                _modelYaw += deltaX * DragYawSensitivity;
-                _modelYaw = WrapAngle(_modelYaw);
-                ApplyModelYaw();
+                _cameraYawDeg = WrapDegrees(_cameraYawDeg - deltaX * DragYawSensitivity * Mathf.RadiansToDegrees);
+                UpdateCameraTransform();
                 if (!_loggedYawApplied)
                 {
                     _loggedYawApplied = true;
-                    FlaxEngine.Debug.Log($"[CharacterPreview3D] 左右旋转生效：dx={deltaX:F1}px, yaw={_modelYaw * Mathf.RadiansToDegrees:F1}°");
+                    FlaxEngine.Debug.Log($"[CharacterPreview3D] 环视生效：dx={deltaX:F1}px, yaw={_cameraYawDeg:F1}°");
                 }
             }
 
@@ -1718,105 +1759,66 @@ namespace HundunWorld.Game.UI.Ink.Components
             }
         }
 
-        /// <inheritdoc />
-        public override bool OnMouseDown(Float2 location, MouseButton button)
-        {
-            base.OnMouseDown(location, button);
-
-            if (button == MouseButton.Left)
-            {
-                _isDragging = true;
-                _isPollDragging = false;   // 事件通道接管，轮询让位
-                _lastMousePosition = location;
-                _lastEventMoveTime = Time.GameTime;
-                if (!_loggedDragStart)
-                {
-                    _loggedDragStart = true;
-                    FlaxEngine.Debug.Log("[CharacterPreview3D] 拖拽开始（UI 事件通道）");
-                }
-                return true;
-            }
-
-            return false;
-        }
-
-        /// <inheritdoc />
-        public override bool OnMouseUp(Float2 location, MouseButton button)
-        {
-            base.OnMouseUp(location, button);
-
-            if (button == MouseButton.Left)
-            {
-                _isDragging = false;
-                return true;
-            }
-
-            return false;
-        }
-
-        /// <inheritdoc />
-        public override void OnMouseMove(Float2 location)
-        {
-            base.OnMouseMove(location);
-
-            _lastEventMoveTime = Time.GameTime; // 标记事件通道存活
-
-            if (!_isDragging)
-                return;
-
-            ApplyDragMove(location);
-        }
-
         /// <summary>
-        /// 左键拖拽的轮询兜底：舞台预览铺满整页、上面还压着 CcStageScrim 与页面路由，
-        /// 鼠标事件到不了这个控件（2026-10-27 实测：注入拖拽落到 InkPageRouter，日志里
-        /// 连"拖拽开始"都没有），所以直接读原始输入状态。只在按下点落进热区时接管，
-        /// 列表/确认块/键位提示的点击不受影响。
+        /// 拖拽自转：**直接读原始输入**驱动，不依赖 UI 的按下/移动派发与鼠标捕获。
+        /// <para>
+        /// 本控件铺满整页且压在页面/压暗层之下，事件通道在真实拖动中会被上层截断，
+        /// 表现就是"只能摆动几十度、转不满 360°"（历史日志与实机都复现过）。
+        /// 原始输入（<see cref="Input.MousePosition"/> + <see cref="Input.GetMouseButton"/>）
+        /// 与事件派发完全无关，按住多久、拖多远都能连续拿到增量，因此可以整圈自转。
+        /// 起转点用 <c>Root.RayCast</c> 判定：只有按在舞台空白处（压暗层/本控件）才接管，
+        /// 角色行、键位提示、确认块的点击不受影响。
+        /// </para>
         /// </summary>
-        private void PollDragInput()
+        private void UpdateDragByRawInput()
         {
-            if (_modelRoot == null || !VisibleInHierarchy)
+            bool down = Input.GetMouseButton(MouseButton.Left);
+
+            if (!_rawDragging)
             {
-                _isPollDragging = false;
+                if (!down || _modelRoot == null || !VisibleInHierarchy)
+                    return;
+
+                var probe = Input.MousePosition;
+                Control hit = null;
+                bool hasHit = Root != null && Root.RayCast(ref probe, out hit);
+                // 命中不到任何控件（含坐标口径不一致的环境）时按"舞台空白"处理；
+                // 命中角色行/键位提示/确认块等交互控件则不接管，点击仍归它们。
+                if (hasHit && !ReferenceEquals(hit, this) && !(hit is CcStageScrim))
+                    return;
+
+                _rawDragging = true;
+                _rawArmed = false;
+                _rawAccum = Float2.Zero;
+                _rawLastWindow = Input.MousePosition;
                 return;
             }
 
-            bool down = Input.GetMouseButton(MouseButton.Left);
             if (!down)
             {
-                _isPollDragging = false;
+                _rawDragging = false;
+                _rawArmed = false;
                 return;
             }
 
-            var local = PointFromScreen(Input.MousePosition);
+            // 增量用**窗口像素**，与控件坐标换算无关：任何 DPI / 窗口比例下都不会丢步或反向。
+            var current = Input.MousePosition;
+            var step = current - _rawLastWindow;
+            _rawLastWindow = current;
 
-            if (!_isPollDragging)
+            if (!_rawArmed)
             {
-                if (_isDragging)   // 事件通道已经在拖：别重复接管
-                    return;
-                if (local.X < 0f || local.Y < 0f || local.X > Width || local.Y > Height)
+                _rawAccum += step;
+                if (Mathf.Abs(_rawAccum.X) + Mathf.Abs(_rawAccum.Y) < DragArmPx)
                     return;
 
-                _isPollDragging = true;
-                _pollDragStart = local;
-                _pollDragArmed = false;
-                _lastMousePosition = local;
-                return;
+                _rawArmed = true;
+                step = _rawAccum;   // 补上阈值前攒下的位移
+                _rawAccum = Float2.Zero;
             }
 
-            // 先攒位移再起转：纯点击（不改选/不误转）不该把角色转歪，
-            // 也就省掉了"热区里不能有按钮"这种和布局耦合的硬约束。
-            if (!_pollDragArmed)
-            {
-                float dx = local.X - _pollDragStart.X;
-                float dy = local.Y - _pollDragStart.Y;
-                if (Mathf.Abs(dx) + Mathf.Abs(dy) < DragArmPx)
-                    return;
-                _pollDragArmed = true;
-                _lastMousePosition = _pollDragStart;   // 从按下点补上这段位移
-            }
-
-            ApplyDragMove(local);
+            if (Mathf.Abs(step.X) + Mathf.Abs(step.Y) > 0.01f)
+                ApplyDragDelta(step.X, step.Y);
         }
 
         /// <inheritdoc />
@@ -1853,30 +1855,25 @@ namespace HundunWorld.Game.UI.Ink.Components
             return true;
         }
 
-        /// <summary>将弧度角包裹到 (-π, π]，避免无限累积导致浮点精度损失。</summary>
-        private static float WrapAngle(float radians)
+        /// <summary>将角度包裹到 (-180, 180]，避免环视角无限累积。</summary>
+        private static float WrapDegrees(float degrees)
         {
-            while (radians > Mathf.Pi)
-                radians -= Mathf.TwoPi;
-            while (radians < -Mathf.Pi)
-                radians += Mathf.TwoPi;
-            return radians;
-        }
-
-        /// <inheritdoc />
-        public override void OnEndMouseCapture()
-        {
-            _isDragging = false;
-            base.OnEndMouseCapture();
+            degrees %= 360f;
+            if (degrees > 180f)
+                degrees -= 360f;
+            else if (degrees <= -180f)
+                degrees += 360f;
+            return degrees;
         }
 
         /// <summary>
-        /// 将当前 <see cref="_modelYaw"/> 应用到 <see cref="_modelRoot"/>。
+        /// 模型根节点姿态：**恒等**。360° 查看由相机绕角色环视实现（见 <see cref="UpdateCameraTransform"/>），
+        /// 模型本身不转——避免与 MetaHuman 主姿态/动画根节点互相覆盖。
         /// </summary>
         private void ApplyModelYaw()
         {
             if (_modelRoot != null)
-                _modelRoot.Orientation = Quaternion.Euler(0f, _modelYaw * Mathf.RadiansToDegrees, 0f);
+                _modelRoot.Orientation = Quaternion.Identity;
         }
 
         /// <inheritdoc />
@@ -1886,8 +1883,8 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             TickFocusAnimation(deltaTime);
 
-            // 左键拖拽兜底：舞台铺满整页时鼠标事件被压暗层/路由吃掉，这里读原始输入。
-            PollDragInput();
+            // 拖拽自转：读原始输入，不依赖 UI 事件派发/捕获（见 UpdateDragByRawInput 注释）。
+            UpdateDragByRawInput();
 
             // ── 临时诊断（定位"角色信息页预览虚影"用，查完即删）────────────────
             // 要区分两种成因：① 同一控件在反复换绑（每换一次就闪一帧"半具身体"，
@@ -2574,11 +2571,11 @@ namespace HundunWorld.Game.UI.Ink.Components
             _fitTimer = 0f;
         }
 
-        /// <summary>按角度旋转模型（正数向右转），供页面的左旋/右旋按钮调用。</summary>
+        /// <summary>按角度环视（正数向右看），供页面的左旋/右旋按钮调用。</summary>
         public void RotateByDegrees(float degrees)
         {
-            _modelYaw = WrapAngle(_modelYaw + Mathf.DegreesToRadians * degrees);
-            ApplyModelYaw();
+            _cameraYawDeg = WrapDegrees(_cameraYawDeg - degrees);
+            UpdateCameraTransform();
         }
 
         /// <summary>按比例缩放（&lt;1 拉近、&gt;1 拉远），供页面的放大/缩小按钮调用。</summary>
@@ -2596,10 +2593,10 @@ namespace HundunWorld.Game.UI.Ink.Components
             UpdateCameraTransform();
         }
 
-        /// <summary>重置视角：模型朝向与俯仰回零，相机回到自动取景距离。</summary>
+        /// <summary>重置视角：环视与俯仰回零（回到正前方），相机回到自动取景距离。</summary>
         public void ResetView()
         {
-            _modelYaw = 0f;
+            _cameraYawDeg = 0f;
             _cameraPitchDeg = 0f;
             ApplyModelYaw();
 

@@ -174,6 +174,66 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
     /// <summary>累计下发的玩家进度通知数。</summary>
     public long PlayerProgressNoticeCount { get; private set; }
 
+    /// <summary>
+    /// 队伍名册帧的单调序号（同一连接内递增）。
+    /// <para>入队/离队可能背靠背发生，两帧各走一次异步写；没有序号时后发的"离队"可能先到，
+    /// DS 就永远以为这人在队里（"已被踢还能拿前队友的包裹"）。</para>
+    /// </summary>
+    private long _teamRosterSeq;
+
+    /// <summary>累计下发的队伍名册帧数（0 而组队不共享经验/掉落 = 这条通道没接上）。</summary>
+    public long TeamRosterNoticeCount { get; private set; }
+
+    /// <summary>
+    /// 下发某角色的队伍名册（入队/离队/踢人/解散，以及进世界时的补发）。
+    /// <para>
+    /// 不接这条：DS 里所有玩家的 TeamId 恒为 0，击杀经验只发给"摸过怪的人"，
+    /// 队友打出的包裹谁点都是 <c>NotYours</c>。
+    /// </para>
+    /// </summary>
+    /// <param name="teamId">队伍 ID（0 = 已离队/解散）。</param>
+    /// <param name="memberCharacterIds">全员角色 ID（含自己；离队时为空）。</param>
+    public bool NotifyTeamRoster(long shardId, long characterId, long teamId, long[] memberCharacterIds)
+    {
+        if (characterId <= 0) return false;
+
+        var opts = _options.CurrentValue;
+        if (!opts.UseDS) return false;
+
+        if (_registry.TryResolve(shardId, opts.Region, opts.StrictEmptyRegionMode, out var ep)
+            != DsResolveStatus.Ok)
+        {
+            return false;
+        }
+
+        if (!_clientsByDsId.TryGetValue(ep.DsId, out var client)) return false;
+
+        try
+        {
+            var frame = Horizon.Game.Core.Sim.Server.DsUplinkCodec.EncodeFrame(
+                Horizon.Game.Core.Sim.Server.DsUplinkMessageKind.TeamRoster,
+                new Horizon.Game.Core.Sim.Server.DsTeamRosterNotice
+                {
+                    CharacterId = characterId,
+                    TeamId = teamId,
+                    MemberCharacterIds = memberCharacterIds ?? System.Array.Empty<long>(),
+                    Version = System.Threading.Interlocked.Increment(ref _teamRosterSeq),
+                });
+
+            _ = client.SendAsync(frame).ContinueWith(
+                t => _logger.LogWarning(t.Exception, "DsUplinkServer：下发队伍名册失败。DsId={DsId}", ep.DsId),
+                System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+
+            TeamRosterNoticeCount++;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "DsUplinkServer：下发队伍名册失败。DsId={DsId}", ep.DsId);
+            return false;
+        }
+    }
+
     /// <inheritdoc cref="Horizon.Game.Core.Sim.Server.IDsScriptDispatcher.DispatchAsync"/>
     public async System.Threading.Tasks.Task<bool> DispatchAsync(
         long shardId, Horizon.Game.Message.Network.ScriptGrantToken token)

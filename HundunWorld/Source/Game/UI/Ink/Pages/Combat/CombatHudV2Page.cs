@@ -6,6 +6,7 @@ using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
+using System.Collections.Generic;
 using Game.Character.Attributes;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Combat
@@ -63,8 +64,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private const float PartyWidth = 220f;
         private const float PartyHeaderHeight = 20f;
         private const float PartyRowGap = 4f;
-        // 没有队伍名册服务：面板只保留头部 + 一行"未组队"，不再为 3 名示例队友留空白高度
-        private const float PartyHeight = PartyHeaderHeight + PartyRowGap + 24f;
+        private const float PartyRowHeight = 30f;
+        private const int PartyMaxRows = 4;
+        /// <summary>未组队时的面板高度（仅标题 + 空态行）。</summary>
+        private const float PartyEmptyHeight = PartyHeaderHeight + PartyRowGap + 24f;
+        /// <summary>队伍面板最大高度，实际高度由真实名册人数决定。</summary>
+        private const float PartyHeight = PartyHeaderHeight + PartyRowGap + PartyMaxRows * PartyRowHeight;
 
         // --- 右上（队伍下方）：状态效果 ---
         private const float BuffPanelTop = 256f;
@@ -232,8 +237,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private Label _targetDistanceLabel;
         private readonly System.Collections.Generic.List<HudRoundCell> _targetMetaChips = new System.Collections.Generic.List<HudRoundCell>();
 
-        // 右上：队伍状态
+        // 右上：队伍状态（真实名册来自 TeamClientService）
         private ContainerControl _partyPanel;
+        private Label _partyTitleLabel;
+        private Label _partyEmptyLabel;
+        private readonly List<Control> _partyRows = new List<Control>();
+        private int _partyRevision = -1;
 
         // 右上：状态效果
         private ContainerControl _buffPanel;
@@ -695,25 +704,25 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         // =======================================================================
 
         /// <summary>
-        /// 右上队伍状态：队伍 (4/4) 标题 + 同步徽章 + 3 名成员卡
-        /// （32 圆形头像 + 名称/等级 + 6px 血条 + 内力标签与 3px 气条，低血成员朱红脉冲）。
-        /// 对齐设计 .hud-party。
+        /// 右上队伍状态：队伍 (N/5) 标题 + 同步徽章 + 真实成员行
+        /// （24px 圆形头像 + 名称/等级 + 队长/职业/在线状态）。对齐设计 .hud-party。
         /// </summary>
         private void BuildPartyPanel()
         {
             _partyPanel = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
-                Size = new Float2(PartyWidth, PartyHeight),
+                Size = new Float2(PartyWidth, PartyEmptyHeight),
                 BackgroundColor = Color.Transparent,
                 ClipChildren = false,
             };
 
-            // 头部：侠 + 队伍 (4/4) + 同步
+            // 头部：侠 + 队伍 (N/5) + 同步
             _partyPanel.AddChild(MakeLabel("侠", 0f, 0f, 14f, PartyHeaderHeight,
                 InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Display, TextAlignment.Center));
-            _partyPanel.AddChild(MakeLabel(PartyTitleText, 16f, 0f, 132f, PartyHeaderHeight,
-                InkWashTheme.GoldBright, 13f, InkWashTheme.FontRole.Display));
+            _partyTitleLabel = MakeLabel(PartyTitleText, 16f, 0f, 132f, PartyHeaderHeight,
+                InkWashTheme.GoldBright, 13f, InkWashTheme.FontRole.Display);
+            _partyPanel.AddChild(_partyTitleLabel);
 
             var syncTag = new InkTag
             {
@@ -726,14 +735,92 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             };
             _partyPanel.AddChild(syncTag);
 
-            // 客户端没有队伍名册服务（服务端仅部分 CreateTeam），成员是设计稿 mock；
-            // 显示假队友会让人以为已经组队，这里改为诚实的空态。
-            var empty = MakeLabel("未组队", 0f, PartyHeaderHeight + PartyRowGap, PartyWidth, 24f,
+            _partyEmptyLabel = MakeLabel("未组队", 0f, PartyHeaderHeight + PartyRowGap, PartyWidth, 24f,
                 InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Center);
-            empty.VerticalAlignment = TextAlignment.Center;
-            _partyPanel.AddChild(empty);
+            _partyEmptyLabel.VerticalAlignment = TextAlignment.Center;
+            _partyPanel.AddChild(_partyEmptyLabel);
 
             _hudLayers.AddToLayer(_partyPanel, InkHudLayer.Persistent);
+            RefreshPartyPanel(true);
+        }
+
+        /// <summary>
+        /// 名册变更时重建队伍行。服务端推送只写 TeamClientService 缓存，
+        /// 这里按 Revision 在主线程重建控件。
+        /// </summary>
+        private void RefreshPartyPanel(bool force = false)
+        {
+            if (_partyPanel == null) return;
+            var service = HundunWorld.Game.Network.TeamClientService.Instance;
+            service.EnsureAttached();
+            if (!force && service.Revision == _partyRevision) return;
+            _partyRevision = service.Revision;
+
+            for (int i = _partyRows.Count - 1; i >= 0; i--)
+            {
+                var old = _partyRows[i];
+                if (old != null && old.Parent != null) old.Parent.RemoveChild(old);
+            }
+            _partyRows.Clear();
+
+            var team = service.CurrentTeam;
+            bool inTeam = team != null && team.TeamId != 0UL;
+            int count = team?.Members?.Count ?? 0;
+            _partyTitleLabel.Text = $"队伍 ({count}/5)";
+
+            if (!inTeam || count == 0)
+            {
+                _partyEmptyLabel.Visible = true;
+                _partyEmptyLabel.Text = inTeam ? "队伍中 · 等待队友加入"
+                    : (service.HasServerData ? "未组队" : "队伍同步中…");
+                _partyPanel.Size = new Float2(PartyWidth, PartyEmptyHeight);
+                ApplyLayout();
+                return;
+            }
+
+            _partyEmptyLabel.Visible = false;
+            var selfId = HundunWorldGame.Instance?.PlayerId ?? 0UL;
+            int shown = 0;
+            foreach (var member in team.Members)
+            {
+                if (member == null || shown >= PartyMaxRows) continue;
+
+                string name = string.IsNullOrWhiteSpace(member.CharacterName)
+                    ? $"#{member.CharacterId}" : member.CharacterName;
+                if (member.CharacterId == selfId) name += " (我)";
+                var nameColor = member.IsLeader ? InkWashTheme.GoldBright : InkWashTheme.TextDefault;
+                float rowY = PartyHeaderHeight + PartyRowGap + shown * PartyRowHeight;
+
+                var row = new ContainerControl
+                {
+                    Location = new Float2(0f, rowY),
+                    Size = new Float2(PartyWidth, PartyRowHeight - 4f),
+                    BackgroundColor = Color.Transparent,
+                    ClipChildren = false,
+                };
+                row.AddChild(MakeCircle(0f, 0f, 24f,
+                    InkWashTheme.PanelSolid,
+                    member.IsLeader ? InkWashTheme.GoldPrimary : InkWashTheme.BorderGold, 1f,
+                    name.Substring(0, 1), nameColor, 10f, InkWashTheme.FontRole.Display));
+
+                string levelText = member.Level > 0 ? $"  Lv.{member.Level}" : string.Empty;
+                row.AddChild(MakeLabel(name + levelText, 30f, 0f, PartyWidth - 30f, 15f,
+                    nameColor, 11f, InkWashTheme.FontRole.Body));
+                string roleText = member.IsLeader ? "队长" : "队员";
+                if (!string.IsNullOrWhiteSpace(member.Profession)) roleText += " · " + member.Profession;
+                roleText += member.IsOnline ? " · 在线" : " · 离线";
+                row.AddChild(MakeLabel(roleText, 30f, 16f, PartyWidth - 30f, 11f,
+                    member.IsOnline ? InkWashTheme.TextSecondary : InkWashTheme.TextFaint,
+                    9f, InkWashTheme.FontRole.Body));
+
+                _partyPanel.AddChild(row);
+                _partyRows.Add(row);
+                shown++;
+            }
+
+            _partyPanel.Size = new Float2(PartyWidth,
+                PartyHeaderHeight + PartyRowGap + shown * PartyRowHeight);
+            ApplyLayout();
         }
 
         // ===================================================================
@@ -1247,7 +1334,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             // 右上：状态效果（设计稿固定 256px；队伍更高时自动下移避免重叠）
             if (_buffPanel != null)
             {
-                float buffTop = Mathf.Max(BuffPanelTop, Edge + PartyHeight + 8f);
+                float partyHeight = _partyPanel != null ? _partyPanel.Height : PartyEmptyHeight;
+                float buffTop = Mathf.Max(BuffPanelTop, Edge + partyHeight + 8f);
                 _buffPanel.Location = new Float2(sw - BuffPanelWidth - Edge, buffTop);
             }
 
@@ -1310,6 +1398,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         public void BindCharacter(CharacterAttributesComponent component)
         {
             _boundCharacter = component;
+            // 换绑/进场：重建经验基线，避免"进场直接弹一个整条经验"的假 +N。
+            HundunWorld.Game.Combat.ExperienceFloatingText.ResetAll();
             RefreshPlayerIdentity();
         }
 
@@ -1366,6 +1456,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 _minimapCoordTimer = 0f;
                 RefreshMinimapCoord();
             }
+
+            // 队伍名册 Revision 由网络回调递增；面板重建留在主线程。
+            RefreshPartyPanel();
         }
 
         private float _minimapCoordTimer;
@@ -1435,6 +1528,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             // 经验条：同一次刷新里跟血/气一起更新，否则绑定后经验条会永远停在设计稿 54%
             if (_xpBar != null && _boundCharacter.MaxExp > 0)
                 _xpBar.Value = Mathf.Clamp((float)_boundCharacter.Exp / _boundCharacter.MaxExp, 0f, 1f);
+
+            // 击杀经验反馈：经验上涨时在经验条上方弹七彩「+N」。
+            HundunWorld.Game.Combat.ExperienceFloatingText.ObserveExp(_boundCharacter.Exp);
         }
 
         /// <summary>刷新玩家身份信息（名称、等级、头像字）。未绑定时保留设计稿 mock。</summary>

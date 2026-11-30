@@ -97,6 +97,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private Label _bagCapLabel;
         private int _invSelected = -1;
         private int _invFilterIndex;              // 0=全部 1=武器 2=防具 3=丹药 4=材料 5=任务
+        private TextBox _invSearchBox;            // 行囊搜索框（按物品名过滤）
+        private string _invSearchText = string.Empty;
         private InvFilterChip[] _invFilterChips;
         private ContainerControl _invCapFill;
         private Label _invCountLabel;
@@ -1359,7 +1361,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             {
                 if (item.TemplateId <= 0 || item.Count <= 0) continue;
                 if (!PassesFilter(item.TemplateId)) continue;
-                filtered.Add((item, ItemCatalog.Resolve(item.TemplateId)));
+                var def = ItemCatalog.Resolve(item.TemplateId);
+                string name = !string.IsNullOrEmpty(item.Name) ? item.Name : def.Name;
+                if (!PassesSearch(name)) continue;
+                filtered.Add((item, def));
             }
 
             int start = _invPage * InvPageSize;
@@ -1453,6 +1458,25 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             }
         }
 
+        /// <summary>行囊搜索框文本变化：记录关键词、回到第一页并刷新（名称子串匹配）。</summary>
+        private void OnInvSearchChanged()
+        {
+            string query = _invSearchBox?.Text?.Trim() ?? string.Empty;
+            if (query == _invSearchText) return;
+            _invSearchText = query;
+            _invPage = 0;
+            _invSelected = -1;
+            RefreshInventoryView();
+        }
+
+        /// <summary>搜索词是否命中物品名（空串放行；中文按子串包含匹配，忽略大小写）。</summary>
+        private bool PassesSearch(string name)
+        {
+            if (string.IsNullOrWhiteSpace(_invSearchText)) return true;
+            return !string.IsNullOrEmpty(name) &&
+                   name.IndexOf(_invSearchText, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         /// <summary>行囊卡片：搜索/分类筛选 + 12x5 物品网格（品质六态）+ 容量页脚 + 货币栏。</summary>
         private ContainerControl BuildInventoryCard()
         {
@@ -1497,8 +1521,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             };
             filterRow.AddChild(searchBox);
             searchBox.AddChild(new InvRoundedBox(InkWashTheme.BaseTertiary, InkWashTheme.BorderNeutralL2, 4f));
-            searchBox.AddChild(MakeLabel("寻 搜索物品...", 10f, 0f, 200f, 28f,
-                InkWashTheme.TextTertiary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+            _invSearchBox = new TextBox
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(10f, 2f),
+                Size = new Float2(200f, 24f),
+                WatermarkText = "寻 搜索物品...",
+                WatermarkTextColor = InkWashTheme.TextFaint,
+                TextColor = InkWashTheme.TextDefault,
+                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
+                BackgroundColor = Color.Transparent,
+            };
+            _invSearchBox.TextChanged += OnInvSearchChanged;
+            searchBox.AddChild(_invSearchBox);
 
             string[] filters = { "全部", "武器", "防具", "丹药", "材料", "任务" };
             _invFilterChips = new InvFilterChip[filters.Length];
@@ -1621,11 +1656,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             capTrack.AddChild(_invCapFill);
 
             // 分页控件：‹ 页码 ›（540 格 → 9 页，不再截断物品）
-            var prevPageButton = new InkButton
+            var prevPageButton = new InvPageTriangleButton(true)
             {
-                Text = "<",
-                Width = 28f,
-                Height = 26f,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(gridW - pageW, 4f),
                 Size = new Float2(28f, 26f),
@@ -1637,11 +1669,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 InkWashTheme.PaperAged, 12f, InkWashTheme.FontRole.Number, TextAlignment.Center);
             footer.AddChild(_invPageLabel);
 
-            var nextPageButton = new InkButton
+            var nextPageButton = new InvPageTriangleButton(false)
             {
-                Text = ">",
-                Width = 28f,
-                Height = 26f,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(gridW - 32f, 4f),
                 Size = new Float2(28f, 26f),
@@ -1700,6 +1729,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     currX += 1f;
                 }
             }
+
+            // 初次打开即按当前快照填一次容量/货币：否则只能等下一次 Changed 事件，
+            // 快照早已就绪时计数会一直停在构建期的占位文案 "0/540"。
+            UpdateCapacityFooter();
+            RefreshCurrencyView();
 
             return card;
         }
@@ -4047,6 +4081,122 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 if (button == MouseButton.Left && ContainsPoint(ref location))
                     Clicked?.Invoke();
                 return base.OnMouseUp(location, button);
+            }
+        }
+
+        /// <summary>背包分页三角形图标按钮：自绘实心三角（指向左/右），悬停泛金光。</summary>
+        internal class InvPageTriangleButton : ContainerControl
+        {
+            private readonly bool _pointLeft;
+            private bool _isHovered;
+            private bool _isMouseDown;
+
+            public event Action Clicked;
+
+            public InvPageTriangleButton(bool pointLeft)
+            {
+                _pointLeft = pointLeft;
+                BackgroundColor = Color.Transparent;
+                AutoFocus = true;
+            }
+
+            public override void OnMouseEnter(Float2 location)
+            {
+                base.OnMouseEnter(location);
+                _isHovered = true;
+            }
+
+            public override void OnMouseLeave()
+            {
+                base.OnMouseLeave();
+                _isHovered = false;
+                _isMouseDown = false;
+            }
+
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                base.OnMouseDown(location, button);
+                if (button == MouseButton.Left) _isMouseDown = true;
+                return true;
+            }
+
+            public override bool OnMouseUp(Float2 location, MouseButton button)
+            {
+                base.OnMouseUp(location, button);
+                if (button == MouseButton.Left && _isMouseDown)
+                {
+                    _isMouseDown = false;
+                    if (location.X >= 0f && location.X <= Width &&
+                        location.Y >= 0f && location.Y <= Height)
+                    {
+                        Clicked?.Invoke();
+                    }
+                }
+                return true;
+            }
+
+            public override void Draw()
+            {
+                base.Draw();
+                if (Width <= 0f || Height <= 0f) return;
+
+                Color color = _isHovered ? InkWashTheme.GoldBright : InkWashTheme.GoldPrimary;
+
+                // 悬停柔光底
+                if (_isHovered)
+                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0, 0, Width, Height), 4f,
+                        new Color(color.R, color.G, color.B, 0.10f));
+
+                float cx = Width * 0.5f;
+                float cy = Height * 0.5f;
+                const float halfW = 5f;
+                const float halfH = 7f;
+                float tailX = _pointLeft ? cx + halfW : cx - halfW;
+                float tipX = _pointLeft ? cx - halfW : cx + halfW;
+
+                FillTriangle(
+                    new Float2(tipX, cy),
+                    new Float2(tailX, cy - halfH),
+                    new Float2(tailX, cy + halfH),
+                    color);
+            }
+
+            /// <summary>扫描线填充实心三角形（不依赖 Render2D 三角绘制）。</summary>
+            private static void FillTriangle(Float2 a, Float2 b, Float2 c, Color color)
+            {
+                float minY = Mathf.Min(a.Y, Mathf.Min(b.Y, c.Y));
+                float maxY = Mathf.Max(a.Y, Mathf.Max(b.Y, c.Y));
+                int steps = Mathf.Max(1, (int)(maxY - minY));
+                for (int i = 0; i <= steps; i++)
+                {
+                    float y = minY + (maxY - minY) * i / steps;
+                    float xL = float.MaxValue;
+                    float xR = float.MinValue;
+                    ScanX(a, b, y, ref xL, ref xR);
+                    ScanX(b, c, y, ref xL, ref xR);
+                    ScanX(c, a, y, ref xL, ref xR);
+                    if (xL <= xR)
+                        Render2D.DrawLine(new Float2(xL, y), new Float2(xR, y), color, 1f);
+                }
+            }
+
+            private static void ScanX(Float2 p, Float2 q, float y, ref float xL, ref float xR)
+            {
+                float y0 = Mathf.Min(p.Y, q.Y);
+                float y1 = Mathf.Max(p.Y, q.Y);
+                if (y < y0 || y > y1) return;
+                if (Mathf.Abs(q.Y - p.Y) < 0.0001f)
+                {
+                    float lo = Mathf.Min(p.X, q.X);
+                    float hi = Mathf.Max(p.X, q.X);
+                    if (lo < xL) xL = lo;
+                    if (hi > xR) xR = hi;
+                    return;
+                }
+                float t = (y - p.Y) / (q.Y - p.Y);
+                float x = p.X + (q.X - p.X) * t;
+                if (x < xL) xL = x;
+                if (x > xR) xR = x;
             }
         }
 

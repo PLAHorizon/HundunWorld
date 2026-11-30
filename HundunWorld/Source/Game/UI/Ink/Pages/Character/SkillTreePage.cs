@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
+using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.Combat.Skills;
 using HundunWorld.Game.Inventory;
@@ -13,9 +14,21 @@ using Hud = global::Game.UI.HUD;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Character
 {
-    /// <summary>武学·心法：真实技能目录驱动的三栏经脉视图。</summary>
+    /// <summary>
+    /// 武学·心法：真实技能目录驱动的三栏视图。
+    /// 四页签按世代分栏（肉身/武学/仙侠/修仙）：肉身与武学段走动作槽、武学槽，不入五行经脉图；
+    /// 只有仙侠/修仙段渲染五行经脉。
+    /// </summary>
     public class SkillTreePage : ContainerControl, IInkPage, IInkNavigationSource
     {
+        /// <summary>技能树页签；与 <see cref="SkillEra"/> 一一对应（武学页覆盖内力/宗师两段）。</summary>
+        private enum SkillTreeTab
+        {
+            Flesh = 0,
+            Martial = 1,
+            Xianxia = 2,
+            Immortal = 3,
+        }
         private const float DesignWidth = 1920f;
         private const float DesignHeight = 1080f;
         private const int VisibleCards = 5;
@@ -27,6 +40,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private static readonly Rectangle RightPanel = new Rectangle(1400f, 128f, 460f, 800f);
         private static readonly Rectangle PrimaryButton = new Rectangle(1424f, 558f, 412f, 50f);
         private static readonly Rectangle SecondaryButton = new Rectangle(1424f, 620f, 412f, 44f);
+
+        private static readonly Rectangle[] TabRects =
+        {
+            new Rectangle(500f, 96f, 112f, 28f),
+            new Rectangle(620f, 96f, 112f, 28f),
+            new Rectangle(740f, 96f, 112f, 28f),
+            new Rectangle(860f, 96f, 112f, 28f),
+        };
 
         private static readonly Rectangle[] CardRects =
         {
@@ -89,9 +110,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private CharacterAttributesComponent _boundCharacter;
         private SkillConfig _selected;
+        private SkillTreeTab _tab = SkillTreeTab.Flesh;
         private int _listOffset;
         private int _hoverCard = -1;
         private int _hoverMeridian = -1;
+        private int _hoverTab = -1;
         private bool _hoverPrimary;
         private bool _hoverSecondary;
         private bool _dataDirty = true;
@@ -210,24 +233,37 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 var cfg = all[i];
                 if (cfg == null) continue;
                 _byId[cfg.SkillId] = cfg;
-                if (cfg.Grade >= 1 && cfg.Grade <= Columns) _tree.Add(cfg);
             }
-            _tree.Sort((a, b) =>
+
+            // 一技只落一个页签：肉身/武学走世代分组，仙侠/修仙走五行树按世代分栏。
+            switch (_tab)
             {
-                int cmp = a.Grade.CompareTo(b.Grade);
-                if (cmp != 0) return cmp;
-                cmp = a.GradeStage.CompareTo(b.GradeStage);
-                if (cmp != 0) return cmp;
-                cmp = RowOf(a).CompareTo(RowOf(b));
-                return cmp != 0 ? cmp : a.SkillId.CompareTo(b.SkillId);
-            });
+                case SkillTreeTab.Martial:
+                    _tree.AddRange(MartialSkillTree.Collect(SkillEra.Inner));
+                    _tree.AddRange(MartialSkillTree.Collect(SkillEra.Grandmaster));
+                    _tree.Sort((a, b) =>
+                    {
+                        int cmp = a.Era.CompareTo(b.Era);
+                        return cmp != 0 ? cmp : a.SkillId.CompareTo(b.SkillId);
+                    });
+                    break;
+                case SkillTreeTab.Xianxia:
+                    _tree.AddRange(WuxingSkillTree.CollectTree(SkillEra.Xianxia));
+                    break;
+                case SkillTreeTab.Immortal:
+                    _tree.AddRange(WuxingSkillTree.CollectTree(SkillEra.Immortal));
+                    break;
+                default:
+                    _tree.AddRange(MartialSkillTree.Collect(SkillEra.Flesh));
+                    break;
+            }
 
             _learned.Clear();
             foreach (int id in WuxingSkillTree.LearnedIds()) _learned.Add(id);
             _retired.Clear();
             foreach (int id in WuxingSkillTree.ComputeRetired(_learned)) _retired.Add(id);
 
-            if (_selected == null || !_byId.ContainsKey(_selected.SkillId))
+            if (_selected == null || !_tree.Contains(_selected))
             {
                 _selected = _tree.Find(IsLearned) ?? (_tree.Count > 0 ? _tree[0] : null);
             }
@@ -308,6 +344,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             if (cfg == null) return "";
             if (IsRetired(cfg)) return "已融于演化式（散功可解封）";
             if (IsLearned(cfg)) return $"已习得{LevelNote(cfg)} · 可拖入技能栏";
+            if (!IsWuxingTab) return "未修习 · 走动作槽与武学槽";
             string missing = UnlockBlocker(cfg);
             if (missing != null) return $"暂不可学：{missing}";
             long cost = CultivationCostOfCharacter();
@@ -343,6 +380,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 return;
             }
             if (IsLearned(cfg)) return;
+            if (!IsWuxingTab)
+            {
+                Hud.ShowNotification($"{cfg.SkillName}：基础/武学招式，选中后按数字键 1~0 放入当前技能栏对应槽位", 2.6f, Gold);
+                return;
+            }
             string blocker = UnlockBlocker(cfg);
             Hud.ShowNotification(blocker == null
                     ? $"{cfg.SkillName}：条件已具，持有《{BookNameOf(cfg)}》并在右下「研习武学」耗修为习得"
@@ -352,11 +394,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         internal bool TryBeginDrag(SkillConfig cfg, Float2 screenPos)
         {
-            if (!IsLearned(cfg) || IsRetired(cfg)) return false;
+            if (IsRetired(cfg)) return false;
+            if (!IsLearned(cfg) && IsWuxingTab) return false;
             return ActionBarDrag.Begin(ActionBarSlotContent.OfSkill(cfg.SkillId), -1, screenPos);
         }
 
-        /// <summary>按列号把当前选中的已习得心法放进技能栏当前行的对应槽位。</summary>
+        /// <summary>按列号把当前选中的招式放进技能栏当前行的对应槽位；五行心法须已习得，武学招式选中即可入栏。</summary>
         internal bool TryAssignHotkeyColumn(int column, out string message)
         {
             message = null;
@@ -364,7 +407,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             var cfg = _selected;
             if (cfg == null)
             {
-                message = "先在左侧选中一式已习得的心法";
+                message = "先在左侧选中一式技能";
                 return true;
             }
             if (IsRetired(cfg))
@@ -372,7 +415,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 message = "该式已融于演化式，无法放入技能栏";
                 return true;
             }
-            if (!IsLearned(cfg))
+            if (!IsLearned(cfg) && IsWuxingTab)
             {
                 message = $"《{cfg.SkillName}》尚未习得，无法放入技能栏";
                 return true;
@@ -418,6 +461,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         {
             var cfg = _selected;
             if (cfg == null || IsLearned(cfg) || IsRetired(cfg)) return;
+            if (!IsWuxingTab)
+            {
+                Hud.ShowNotification($"《{cfg.SkillName}》为基础/武学招式，无需研习；选中后按数字键 1~0 放入当前技能栏对应槽位", 2.6f, Gold);
+                return;
+            }
 
             string blocker = UnlockBlocker(cfg);
             if (blocker != null)
@@ -496,6 +544,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         {
             var cfg = _selected;
             if (cfg == null || index < 0 || index >= MeridianPositions.Length) return;
+            if (!IsWuxingTab) return;
             int percent = MasteryPercent(cfg);
             bool opened = IsMeridianOpen(cfg, index);
             string text = opened
@@ -536,6 +585,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             if (cfg == null) return "未选择心法";
             if (IsRetired(cfg)) return "已融于演化式";
             if (IsLearned(cfg)) return IsMaxed(cfg) ? "已臻圆满" : "精研心法 · 突破";
+            if (!IsWuxingTab) return "按数字键入栏";
             return UnlockBlocker(cfg) == null ? "研习武学 · 习得" : "条件未具 · 查看";
         }
 
@@ -565,11 +615,88 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         {
             DrawBackground();
             DrawHeader();
+            DrawTabs();
             DrawPanels();
             DrawLeftPanel();
             DrawCenterPanel();
             DrawRightPanel();
             DrawFooter();
+        }
+
+        private static SkillEra EraOfTab(SkillTreeTab tab) => tab switch
+        {
+            SkillTreeTab.Martial => SkillEra.Inner,
+            SkillTreeTab.Xianxia => SkillEra.Xianxia,
+            SkillTreeTab.Immortal => SkillEra.Immortal,
+            _ => SkillEra.Flesh,
+        };
+
+        private static string TabName(SkillTreeTab tab) => tab switch
+        {
+            SkillTreeTab.Martial => "武学",
+            SkillTreeTab.Xianxia => "法术",
+            SkillTreeTab.Immortal => "神技",
+            _ => "基础",
+        };
+
+        private int CharacterLevel => _boundCharacter?.Level ?? 1;
+
+        /// <summary>当前页签是否走五行经脉语义（只有仙侠/修仙两段）。</summary>
+        private bool IsWuxingTab => _tab == SkillTreeTab.Xianxia || _tab == SkillTreeTab.Immortal;
+
+        private bool IsTabUnlocked(SkillTreeTab tab) =>
+            CharacterLevel >= MartialSkillTree.UnlockLevel(EraOfTab(tab));
+
+        private void DrawTabs()
+        {
+            for (int i = 0; i < TabRects.Length; i++)
+            {
+                var tab = (SkillTreeTab)i;
+                var rect = TabRects[i];
+                bool active = tab == _tab;
+                bool locked = !IsTabUnlocked(tab);
+                bool hover = i == _hoverTab && !locked;
+
+                Color fill = active
+                    ? new Color(92f / 255f, 79f / 255f, 128f / 255f, 0.95f)
+                    : new Color(28f / 255f, 26f / 255f, 40f / 255f, 0.8f);
+                Color border = active ? new Color(Gold.R, Gold.G, Gold.B, 0.9f)
+                    : hover ? new Color(Gold.R, Gold.G, Gold.B, 0.7f)
+                    : new Color(PurpleDim.R, PurpleDim.G, PurpleDim.B, 0.5f);
+                FillRoundedRectangle(rect, 4f, fill);
+                InkRenderHelper.DrawRoundedRectangle(rect, 4f, border, active || hover ? 1.5f : 1f);
+
+                string label = locked
+                    ? $"{TabName(tab)} · Lv{MartialSkillTree.UnlockLevel(EraOfTab(tab))}"
+                    : TabName(tab);
+                Color color = active ? Paper : locked ? LabelLocked : Purple;
+                DrawText(InkWashTheme.FontRole.Body, 11f, label, rect, color, TextAlignment.Center);
+                if (locked) DrawLockGlyph(new Rectangle(rect.Right - 20f, rect.Y + 6f, 14f, 16f));
+            }
+        }
+
+        private static void DrawLockGlyph(Rectangle rect)
+        {
+            Render2D.FillRectangle(new Rectangle(rect.X, rect.Y + 8f, rect.Width, rect.Height - 8f),
+                new Color(LabelLocked.R, LabelLocked.G, LabelLocked.B, 0.55f));
+            InkRenderHelper.DrawCircle(new Float2(rect.X + rect.Width * 0.5f, rect.Y + 8f),
+                rect.Width * 0.5f, new Color(LabelLocked.R, LabelLocked.G, LabelLocked.B, 0.55f), 1f);
+        }
+
+        private void OnTabClicked(SkillTreeTab tab)
+        {
+            if (!IsTabUnlocked(tab))
+            {
+                var era = EraOfTab(tab);
+                Hud.ShowNotification(
+                    $"尚未踏入{TabName(tab)}：需 Lv{MartialSkillTree.UnlockLevel(era)}（当前 Lv{CharacterLevel}）",
+                    2.4f, Gold);
+                return;
+            }
+            if (tab == _tab) return;
+            _tab = tab;
+            _listOffset = 0;
+            RebuildData();
         }
 
         private void DrawBackground()
@@ -625,11 +752,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private void DrawLeftPanel()
         {
-            DrawText(InkWashTheme.FontRole.Heading, 13.5f, "心法总览",
+            string heading = _tab switch
+            {
+                SkillTreeTab.Flesh => "基础动作",
+                SkillTreeTab.Martial => "武学招式",
+                _ => "心法总览",
+            };
+            DrawText(InkWashTheme.FontRole.Heading, 13.5f, heading,
                 new Rectangle(84f, 150f, 240f, 26f), Paper);
             int ready = 0;
             for (int i = 0; i < _tree.Count; i++)
-                if (!IsLearned(_tree[i]) && !IsRetired(_tree[i]) && UnlockBlocker(_tree[i]) == null) ready++;
+            {
+                if (IsLearned(_tree[i]) || IsRetired(_tree[i])) continue;
+                // 肉身/武学段没有五行门槛，未习得即可研习，不按亲和要求筛"可参悟"。
+                if (!IsWuxingTab || UnlockBlocker(_tree[i]) == null) ready++;
+            }
             DrawText(InkWashTheme.FontRole.Body, 9f,
                 $"已习 {CountLearned()}/{_tree.Count} · 可参悟 {ready}",
                 new Rectangle(85f, 181f, 330f, 18f), Purple);
@@ -641,7 +778,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 int index = _listOffset + i;
                 if (index < _tree.Count) DrawCard(_tree[index], CardRects[i], index == _hoverCard);
             }
-            DrawUnknownCard(CardRects[VisibleCards]);
+            if (_tab == SkillTreeTab.Xianxia || _tab == SkillTreeTab.Immortal)
+                DrawUnknownCard(CardRects[VisibleCards]);
         }
 
         private int CountLearned()
@@ -657,7 +795,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             bool selected = cfg == _selected;
             bool learned = IsLearned(cfg);
             bool retired = IsRetired(cfg);
-            string blocker = learned || retired ? null : UnlockBlocker(cfg);
+            string blocker = learned || retired || !IsWuxingTab ? null : UnlockBlocker(cfg);
             bool ready = !learned && !retired && blocker == null;
 
             if (selected)
@@ -697,7 +835,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
             string detail = retired ? "已融于演化式"
                 : learned ? $"第 {LevelName(LevelOf(cfg))} 重 · 精熟 {MasteryPercent(cfg)}%"
+                : !IsWuxingTab ? "未修习 · 走动作槽与武学槽"
                 : ready ? "未修习 · 可参悟" : "未修习 · 条件未具";
+            if (!retired && MartialSkillTree.IsUnclassified(cfg)) detail = "未分类 · " + detail;
             Color detailColor = retired ? PurpleDim
                 : learned ? Muted
                 : ready ? Gold : Muted;
@@ -722,6 +862,73 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         }
 
         private void DrawCenterPanel()
+        {
+            // 肉身/武学段没有阶境与经脉：画"不入五行图"的说明与招式清单，不画经脉。
+            if (_tab == SkillTreeTab.Flesh || _tab == SkillTreeTab.Martial)
+            {
+                DrawMartialCenter();
+                return;
+            }
+            DrawWuxingCenter();
+        }
+
+        private void DrawMartialCenter()
+        {
+            var cfg = _selected;
+            string title = cfg == null ? $"{TabName(_tab)} · 招式" : $"{cfg.SkillName} · 招式";
+            DrawText(InkWashTheme.FontRole.Heading, 15f, title,
+                new Rectangle(532f, 151f, 720f, 30f), Paper);
+            DrawText(InkWashTheme.FontRole.Body, 9f,
+                "此段招式走动作槽与武学槽，不入五行经脉图",
+                new Rectangle(532f, 184f, 760f, 20f), Gold);
+
+            if (_tree.Count == 0)
+            {
+                DrawText(InkWashTheme.FontRole.Body, 12f,
+                    _tab == SkillTreeTab.Flesh
+                        ? "基础阶段尚无招式模板 · 随世代与下行目录开放"
+                        : "武学段尚无招式模板 · 踏入内力期并习得后开放",
+                    new Rectangle(532f, 240f, 816f, 24f), LabelLocked);
+                return;
+            }
+
+            const int rows = 9;
+            for (int i = 0; i < rows; i++)
+            {
+                int index = _listOffset + i;
+                if (index >= _tree.Count) break;
+                var row = _tree[index];
+                float y = 232f + i * 64f;
+                var rect = new Rectangle(532f, y, 816f, 52f);
+                bool selected = row == cfg;
+                FillRoundedRectangle(rect, 6f, selected ? SelectedStart : CardFill);
+                InkRenderHelper.DrawRoundedRectangle(rect, 6f,
+                    selected ? Fade(SelectedAccent, 0.8f)
+                        : new Color(PurpleDim.R, PurpleDim.G, PurpleDim.B, 0.4f), 1f);
+                DrawText(InkWashTheme.FontRole.Heading, 12.75f, row.SkillName,
+                    new Rectangle(rect.X + 16f, rect.Y + 8f, 300f, 22f),
+                    IsRetired(row) ? PurpleDim : Paper);
+                DrawText(InkWashTheme.FontRole.Body, 9f, MartialRowNote(row),
+                    new Rectangle(rect.X + 16f, rect.Y + 28f, 520f, 18f), Muted);
+                DrawText(InkWashTheme.FontRole.Body, 9f,
+                    row.KeySlot >= 0 ? $"动作槽 {row.KeySlot + 1}" : "武学槽",
+                    new Rectangle(rect.Right - 140f, rect.Y + 8f, 124f, 20f),
+                    row.KeySlot >= 0 ? Gold : Purple, TextAlignment.Far);
+                DrawText(InkWashTheme.FontRole.Number, 14f,
+                    row.DamageMultiplier > 0f ? $"{row.DamageMultiplier:0.##}" : "—",
+                    new Rectangle(rect.Right - 140f, rect.Y + 26f, 124f, 20f),
+                    Jade, TextAlignment.Far);
+            }
+        }
+
+        private string MartialRowNote(SkillConfig cfg)
+        {
+            if (MartialSkillTree.IsUnclassified(cfg)) return "未分类 · 世代未标注（按肉身期归页）";
+            if (IsRetired(cfg)) return "已融于演化式";
+            return IsLearned(cfg) ? $"已习得{LevelNote(cfg)}" : "未修习";
+        }
+
+        private void DrawWuxingCenter()
         {
             var cfg = _selected;
             string title = cfg == null ? "心法 · 经脉" : $"{cfg.SkillName} · 经脉";
@@ -900,6 +1107,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
             string note = IsRetired(cfg) ? "源式已融入演化式，散功后可重新参悟"
                 : IsLearned(cfg) ? (IsMaxed(cfg) ? "已至当前上限 · 无从再进" : "精研不耗材料 · 结果由服务器结算")
+                : !IsWuxingTab ? "未修习 · 选中后按数字键放入技能栏槽位"
                 : UnlockBlocker(cfg) ?? ResearchNote(cfg);
             DrawText(InkWashTheme.FontRole.Body, 12f, note,
                 new Rectangle(1424f, 522f, 412f, 32f), IsLearned(cfg) ? Gold : Muted,
@@ -1169,8 +1377,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             return null;
         }
 
+        private int HitTab(Float2 location)
+        {
+            for (int i = 0; i < TabRects.Length; i++)
+                if (Contains(TabRects[i], location)) return i;
+            return -1;
+        }
+
         private int HitMeridian(Float2 location)
         {
+            // 肉身/武学段不入五行经脉图：这两页签上的点击一律不落到穴位上。
+            if (!IsWuxingTab) return -1;
             for (int i = 0; i < MeridianPositions.Length; i++)
             {
                 var delta = location - MeridianPositions[i];
@@ -1215,6 +1432,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             {
                 if (button != MouseButton.Left) return base.OnMouseDown(location, button);
                 Focus();
+                int tab = _page.HitTab(location);
+                if (tab >= 0)
+                {
+                    _page.OnTabClicked((SkillTreeTab)tab);
+                    return true;
+                }
                 if (Contains(PrimaryButton, location))
                 {
                     _page.OnPrimaryClicked();
@@ -1247,6 +1470,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 var card = _page.HitCard(location);
                 _page._hoverCard = card == null ? -1 : _page._tree.IndexOf(card);
                 _page._hoverMeridian = _page.HitMeridian(location);
+                _page._hoverTab = _page.HitTab(location);
                 _page._hoverPrimary = Contains(PrimaryButton, location);
                 _page._hoverSecondary = Contains(SecondaryButton, location);
             }
@@ -1256,6 +1480,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 base.OnMouseLeave();
                 _page._hoverCard = -1;
                 _page._hoverMeridian = -1;
+                _page._hoverTab = -1;
                 _page._hoverPrimary = false;
                 _page._hoverSecondary = false;
             }

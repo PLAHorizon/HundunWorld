@@ -282,6 +282,19 @@ namespace Horizon.Orleans.Grains
         }
 
         /// <summary>
+        /// 境界数值校准开关。默认关闭 —— 关闭时结算路径与既有 91 式完全一致（live 测试依赖此默认值）。
+        /// 开启后 Realm_Coef 只乘到最终伤害一次，不与 AttackPower 重复乘。
+        /// </summary>
+        public static bool RealmCalibrationEnabled { get; set; } = false;
+
+        /// <summary>等级 → 阶段 → 境界系数（肉身 1.0 / 内力 1.5 / 宗师 3.0 / 仙侠 8.0 / 凡人修仙 20.0）。</summary>
+        public static float RealmMultiplier(int level) =>
+            EraCatalog.RealmCoef(EraCatalog.EraForLevel(level));
+
+        /// <summary>流派加成倍率，钳制在 0.8~1.6，防止极端 build 把校准曲线顶穿。</summary>
+        public static float BuildMultiplier(float buildBonus) => Math.Clamp(1f + buildBonus, 0.8f, 1.6f);
+
+        /// <summary>
         /// 五行相克（有向）：本行克到的那一行。1金 2木 3水 4火 5土 →
         /// 金克木、木克土、土克水、水克火、火克金（与客户端 WuxingRules.GetCounterElement 同表）。
         /// </summary>

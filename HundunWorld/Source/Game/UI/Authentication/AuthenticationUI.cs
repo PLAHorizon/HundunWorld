@@ -101,6 +101,19 @@ namespace HundunWorld.Game.UI.Authentication
                             _loginPanel.SetStatus("请登录后选择角色", LoginInkTokens.StateInfo);
                     });
                 }
+
+                // 登录页就绪后消费待处理的自动登录；无任务时静默，失败则停留在登录页展示错误。
+                bool autoLoginPending = AuthenticationManager.Instance.Passport?.AutoLogin == true;
+                var autoLoginResult = await AuthenticationManager.Instance.StartAutoLoginIfPendingAsync();
+                if (autoLoginPending && !autoLoginResult.IsSuccess)
+                {
+                    var errorMessage = autoLoginResult.ErrorMessage ?? "自动登录失败，请重新登录";
+                    RunOnMainThread(() =>
+                    {
+                        if (_loginPanel != null)
+                            _loginPanel.SetStatus(errorMessage, UIStyleTokens.StatusError);
+                    });
+                }
             }
             catch (Exception ex)
             {
@@ -528,13 +541,15 @@ namespace HundunWorld.Game.UI.Authentication
                 {
                     PassportId = loginPanel.UsernameInput.Text,
                     Password = loginPanel.PasswordInput.Text,
-                    RememberPassword = loginPanel.RememberPasswordCheckBox.Checked
+                    RememberPassword = loginPanel.RememberPasswordCheckBox.Checked || loginPanel.AutoLoginChecked,
+                    AutoLogin = loginPanel.AutoLoginChecked
                 };
 
                 var result = await _authManager.LoginAsync(
                     loginPanel.UsernameInput.Text,
                     loginPanel.PasswordInput.Text,
-                    loginPanel.RememberPasswordCheckBox.Checked
+                    loginPanel.RememberPasswordCheckBox.Checked || loginPanel.AutoLoginChecked,
+                    loginPanel.AutoLoginChecked
                 );
 
                 // 根据结果更新提示信息（仅更新状态标签，不弹窗）

@@ -27,6 +27,7 @@ public class ConnectionGovernanceTests
         public bool IsConnected { get; set; } = true;
         public bool IsAuthenticated { get; set; }
         public string AuthToken { get; set; } = "";
+        public string PassportId { get; set; } = "";
         public Dictionary<string, object> Properties { get; } = new();
         public event EventHandler<ConnectionClosedEventArgs>? Closed;
 

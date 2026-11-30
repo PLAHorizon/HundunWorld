@@ -2,6 +2,7 @@ using System;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using HundunWorld.Game.Navigation;
+using HundunWorld.Game.Network;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.StyleSystem;
 
@@ -239,7 +240,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         public bool RefreshFromNavigation()
         {
             var views = new System.Collections.Generic.List<MapMarkerView>();
-            if (!PluginNavigationBridge.TryGetMarkers(views)) return false;
+            bool hasNavigationMarkers = PluginNavigationBridge.TryGetMarkers(views);
             if (!PluginNavigationBridge.TryGetPlayerPose(out var playerPos, out var yaw)) return false;
 
             PlayerYaw = yaw;
@@ -248,24 +249,52 @@ namespace HundunWorld.Game.UI.Ink.Components
             AddEntity(InkMinimapEntityType.Player, 0f, 0f);
 
             float range = NavigationRange <= 0f ? 1f : NavigationRange;
-            foreach (var v in views)
+            if (hasNavigationMarkers)
             {
-                // 迷雾语义：小地图只显示已发现的目标；未发现的 POI 由世界地图以「？」提示方位
-                if (v.IsDiscoverable && !v.Discovered) continue;
+                foreach (var v in views)
+                {
+                    // 迷雾语义：小地图只显示已发现的目标；未发现的 POI 由世界地图以「？」提示方位
+                    if (v.IsDiscoverable && !v.Discovered) continue;
 
-                float x = (v.WorldPosition.X - playerPos.X) / range;
-                float z = (v.WorldPosition.Z - playerPos.Z) / range;
-                if (x < -1f || x > 1f || z < -1f || z > 1f) continue;
+                    float x = (v.WorldPosition.X - playerPos.X) / range;
+                    float z = (v.WorldPosition.Z - playerPos.Z) / range;
+                    if (x < -1f || x > 1f || z < -1f || z > 1f) continue;
 
-                // 支持快速旅行的 POI 用翡翠色（友方样式）区分，其余按 NPC 样式；
-                // 移动目的地走独立样式（实心点 + 环）
-                var type = v.Tag == PluginNavigationBridge.MoveDestinationTag
-                    ? InkMinimapEntityType.Destination
-                    : (v.SupportsFastTravel ? InkMinimapEntityType.Friendly : InkMinimapEntityType.NPC);
-                AddEntity(type, x, z);
+                    // 支持快速旅行的 POI 用翡翠色（友方样式）区分，其余按 NPC 样式；
+                    // 移动目的地走独立样式（实心点 + 环）
+                    var type = v.Tag == PluginNavigationBridge.MoveDestinationTag
+                        ? InkMinimapEntityType.Destination
+                        : (v.SupportsFastTravel ? InkMinimapEntityType.Friendly : InkMinimapEntityType.NPC);
+                    AddEntity(type, x, z);
+                }
             }
 
+            // 队友点位：DS 同步到的 Actor 才算；超出 NavigationRange 的直接忽略。
+            AddPartyEntities(playerPos, range);
             return true;
+        }
+
+        /// <summary>
+        /// 队伍成员点位：只用本地同步到的真实 Actor 位置，超出小地图半径则忽略；
+        /// 不在线或尚未同步（不在 AOI）的队友不画，避免编造位置。
+        /// </summary>
+        private void AddPartyEntities(Vector3 playerPos, float range)
+        {
+            var team = TeamClientService.Instance.CurrentTeam;
+            if (team?.Members == null || range <= 0f) return;
+            ulong selfId = HundunWorld.Game.HundunWorldGame.Instance?.PlayerId ?? 0UL;
+
+            foreach (var member in team.Members)
+            {
+                if (member == null || member.CharacterId == 0UL || member.CharacterId == selfId) continue;
+                var actor = HundunWorld.Game.FlaxActorSyncSystem.Instance?.GetActorForEntity(member.CharacterId);
+                if (actor == null) continue;
+
+                float x = (actor.Position.X - playerPos.X) / range;
+                float z = (actor.Position.Z - playerPos.Z) / range;
+                if (x < -1f || x > 1f || z < -1f || z > 1f) continue;
+                AddEntity(InkMinimapEntityType.Friendly, x, z);
+            }
         }
 
         /// <summary>
