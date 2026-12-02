@@ -301,6 +301,7 @@ namespace Horizon.Game.Message
     [MemoryPackUnion(290, typeof(Horizon.Game.Message.Network.FollowPlayerResponse))]
     [MemoryPackUnion(291, typeof(Horizon.Game.Message.Network.ReportPlayerRequest))]
     [MemoryPackUnion(292, typeof(Horizon.Game.Message.Network.ReportPlayerResponse))]
+    [MemoryPackUnion(294, typeof(Horizon.Game.Message.Network.PcgSceneUpdateMessage))]
     // </generated-union-block>
     public abstract partial class MessageUnion : INetworkMessage
     {

@@ -55,13 +55,41 @@ public class WorldScriptCommandHandlerTests
         public int ShardCount => 8;
     }
 
+    /// <summary>出站推送的替身：记下"推了什么、推给谁"，并统计在线集合被问了几次。</summary>
+    private sealed class FakePushService : IPlayerPushService
+    {
+        public readonly List<(MessageUnion Message, ulong[] Targets)> Pushed = new();
+
+        public IReadOnlyCollection<ulong> Online { get; set; } = new ulong[] { 11, 22, 33 };
+
+        public int OnlineQueries;
+
+        public Task<IReadOnlyCollection<ulong>> GetOnlineCharacterIdsAsync()
+        {
+            OnlineQueries++;
+            return Task.FromResult(Online);
+        }
+
+        public Task PushAsync<T>(T message, IReadOnlyCollection<ulong> targetCharacterIds)
+            where T : MessageUnion, INetworkMessage
+        {
+            Pushed.Add((message, targetCharacterIds?.ToArray() ?? Array.Empty<ulong>()));
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> DisconnectCharacterAsync(ulong characterId, string reason) => Task.FromResult(false);
+    }
+
     private sealed class Harness
     {
         public WorldScriptCommandHandler Handler = null!;
         public Mock<IGmCommandGrain> Grain = null!;
+        public Mock<IPcgSceneGrain> Pcg = null!;
         public FakeDispatcher Dispatcher = new();
+        public FakePushService Push = new();
         public string AuthToken = string.Empty;
         public GmScriptTicket? CapturedTicket;
+        public PcgSceneSubmission? CapturedSubmission;
     }
 
     private static Harness Build(
@@ -69,7 +97,11 @@ public class WorldScriptCommandHandlerTests
         bool delivered = true,
         string secretKey = "unit-test-secret-key",
         bool adminGrantAllowed = true,
-        string adminGrantError = "")
+        string adminGrantError = "",
+        bool pcgAllowed = true,
+        int pcgCurrentRevision = 6,
+        PcgSceneSnapshot? pcgSnapshot = null,
+        bool withPushService = true)
     {
         var provider = new UserAuthTokenProvider(secretKey, NullLogger<UserAuthTokenProvider>.Instance);
         var harness = new Harness
@@ -142,6 +174,25 @@ public class WorldScriptCommandHandlerTests
                 },
             });
 
+        // PCG 场景文档：修订号权威在 Grain，网关只负责"推给谁"。
+        var pcg = new Mock<IPcgSceneGrain>();
+        pcg.Setup(g => g.SubmitAsync(It.IsAny<PcgSceneSubmission>()))
+            .ReturnsAsync((PcgSceneSubmission submission) =>
+            {
+                harness.CapturedSubmission = submission;
+                return new PcgSceneVerdict
+                {
+                    Allowed = pcgAllowed,
+                    Reason = pcgAllowed ? ScriptRejectReason.None : ScriptRejectReason.StaleRevision,
+                    Message = pcgAllowed ? "已受理。" : $"服务器当前是 #{pcgCurrentRevision}。",
+                    Revision = pcgAllowed ? pcgCurrentRevision + 1 : pcgCurrentRevision,
+                    Checksum = pcgAllowed ? submission.Checksum : string.Empty,
+                };
+            });
+        pcg.Setup(g => g.GetCurrentAsync()).ReturnsAsync(pcgSnapshot ?? new PcgSceneSnapshot());
+        cluster.Setup(c => c.GetGrain<IPcgSceneGrain>(0L, It.IsAny<string>())).Returns(pcg.Object);
+        harness.Pcg = pcg;
+
         harness.Grain = grain;
         harness.Handler = new WorldScriptCommandHandler(
             NullLogger<MessageHandlerBase>.Instance,
@@ -150,7 +201,8 @@ public class WorldScriptCommandHandlerTests
             provider,
             new FakeShardRouter(),
             harness.Dispatcher,
-            new ScriptedSpawnOptions { Enabled = true });
+            new ScriptedSpawnOptions { Enabled = true },
+            withPushService ? harness.Push : null);
         return harness;
     }
 
@@ -340,5 +392,128 @@ public class WorldScriptCommandHandlerTests
         Assert.Equal(TokenCharacterId, invocation.Arguments[0]);   // 目标缺省 = 令牌角色
         Assert.Equal(TokenCharacterId, invocation.Arguments[1]);   // 调用者同样来自令牌
         Assert.Empty(h.Dispatcher.Calls);
+    }
+
+    // ---- PCG 场景文档：修订权威在 Grain，分发在网关 ----
+
+    private static GmScriptCommandMessage PcgCommand(int expected = 6, string? document = null) => new()
+    {
+        RequestId = 777,
+        Op = ScriptOp.WorldPcg,
+        SceneDocument = document ?? "{\"Format\":1,\"Revision\":7,\"Areas\":[]}",
+        ExpectedRevision = expected,
+        SceneChecksum = "abc123",
+    };
+
+    [Fact]
+    public async Task PCG提交受理后全服广播且不经DS()
+    {
+        var h = Build(pcgCurrentRevision: 6);
+
+        var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, PcgCommand()));
+
+        Assert.True(ok);
+        Assert.Empty(h.Dispatcher.Calls);                       // 场景内容不走 DS
+        Assert.NotNull(h.CapturedSubmission);
+        Assert.Equal(TokenCharacterId, h.CapturedSubmission!.OperatorCharacterId);  // 身份仍来自令牌
+        Assert.Equal(6, h.CapturedSubmission.ExpectedRevision);
+        Assert.Equal("abc123", h.CapturedSubmission.Checksum);
+
+        var pushed = Assert.Single(h.Push.Pushed);
+        var message = Assert.IsType<PcgSceneUpdateMessage>(pushed.Message);
+        Assert.Equal(7, message.Revision);
+        Assert.False(message.IsSnapshot);                       // 广播，不是补发
+        Assert.Equal(h.Push.Online.ToArray(), pushed.Targets);   // "全服" = 本网关在线集合
+
+        var result = Assert.IsType<GmScriptResultMessage>(response);
+        Assert.True(result.Success);
+        Assert.Equal(7, result.SceneRevision);
+    }
+
+    [Fact]
+    public async Task PCG提交被拒时不广播且回传当前修订()
+    {
+        var h = Build(pcgAllowed: false, pcgCurrentRevision: 9);
+
+        var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, PcgCommand()));
+
+        Assert.False(ok);
+        Assert.Empty(h.Push.Pushed);                            // 被拒绝不能把旧版本推出去
+        var result = Assert.IsType<GmScriptResultMessage>(response);
+        Assert.Equal(ScriptRejectReason.StaleRevision, result.Reason);
+        Assert.Equal(9, result.SceneRevision);                  // 操作者据此知道自己落后几版
+        Assert.Contains("#9", result.Message);
+    }
+
+    [Fact]
+    public async Task PCG文档超限在网关就拦下且不打Grain()
+    {
+        var h = Build();
+        string oversized = new string('x', PcgSceneLimits.MaxDocumentBytes + 1);
+
+        var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, PcgCommand(document: oversized)));
+
+        Assert.False(ok);
+        Assert.Null(h.CapturedSubmission);                      // 连 Grain 都不该进
+        Assert.Empty(h.Push.Pushed);
+        Assert.Equal(ScriptRejectReason.PayloadTooLarge,
+            Assert.IsType<GmScriptResultMessage>(response).Reason);
+    }
+
+    [Fact]
+    public async Task PCG同步只推给调用者本人()
+    {
+        const string document = "{\"Format\":1,\"Revision\":4,\"Areas\":[]}";
+        var snapshot = new PcgSceneSnapshot
+        {
+            HasDocument = true,
+            Revision = 4,
+            Checksum = "cs",
+            Document = document,
+            OperatorCharacterId = 99,
+            UpdatedAtUnixMs = 1,
+        };
+
+        var h = Build(pcgSnapshot: snapshot);
+        var cmd = SpawnCommand();
+        cmd.Op = ScriptOp.WorldPcgSync;
+
+        var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, cmd));
+
+        Assert.True(ok);
+        var pushed = Assert.Single(h.Push.Pushed);
+        Assert.Equal(new[] { (ulong)TokenCharacterId }, pushed.Targets);   // 补发只给本人
+
+        var message = Assert.IsType<PcgSceneUpdateMessage>(pushed.Message);
+        Assert.True(message.IsSnapshot);
+        Assert.Equal(4, message.Revision);
+        Assert.Equal(document, message.Document);
+        Assert.Equal(4, Assert.IsType<GmScriptResultMessage>(response).SceneRevision);
+    }
+
+    [Fact]
+    public async Task PCG同步在没有文档时如实说没有()
+    {
+        var h = Build(pcgSnapshot: new PcgSceneSnapshot { HasDocument = false });
+        var cmd = SpawnCommand();
+        cmd.Op = ScriptOp.WorldPcgSync;
+
+        var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, cmd));
+
+        Assert.True(ok);
+        Assert.Empty(h.Push.Pushed);
+        Assert.Contains("还没有", Assert.IsType<GmScriptResultMessage>(response).Message);
+    }
+
+    [Fact]
+    public async Task PCG没有推送通道时不谎称已下发()
+    {
+        var h = Build(withPushService: false);
+
+        var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, PcgCommand()));
+
+        // 受理本身成功（文档已进账本），但必须如实说"送达 0 个"。
+        Assert.True(ok);
+        Assert.Contains("送达 0", Assert.IsType<GmScriptResultMessage>(response).Message);
     }
 }

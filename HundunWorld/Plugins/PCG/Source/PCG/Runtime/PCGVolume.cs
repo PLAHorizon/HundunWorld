@@ -107,6 +107,33 @@ namespace PCG.Runtime
         [Tooltip("图文件名或路径（裸名字会去 Content/PCG/Graphs 下找）。空着时这个体积什么都不做。")]
         public string GraphPath;
 
+        /// <summary>
+        /// 图的解析器：给了它就先问它，拿不到再回落 <see cref="GraphPath"/> 指向的文件。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 存在的理由是"发布之后图还得能变"。图文件是插件的磁盘载体（见 <see cref="PCGGraphFile"/>），
+        /// 而线上客户端没有工程目录、也不该让 GM 往玩家磁盘上写文件；把图从内存递进来，
+        /// 于是"工程里的文件"与"服务端推来的字节"走同一条编译/执行路径。
+        /// </para>
+        /// <para>
+        /// 语义是**优先**而不是"有就用"：解析器对某个名字返回图，那个名字就再也不去碰磁盘。
+        /// 它同时覆盖子图与分层——两侧都经这个入口解析，否则一次推送里主图变了、子图还是旧的。
+        /// </para>
+        /// </remarks>
+        [NoSerialize]  // 运行期注入的委托：存进场景既没意义，还会把闭包一起序列化
+        public Func<string, PCGGraph> GraphResolver;
+
+        /// <summary>
+        /// 这次产出属于哪一版场景文档（形如 <c>valley@7</c>）。
+        /// </summary>
+        /// <remarks>
+        /// 只进日志，不参与生成。有了它，"这片林子看起来不对"就能对到具体那一版推送，
+        /// 而不必去猜是初始烘焙还是后来某次 GM 改的。
+        /// </remarks>
+        [NoSerialize]  // 运行期标记：由场景导演写，不该跟着场景存盘
+        public string RevisionTag;
+
         /// <summary>生成区域，在这个 Actor 的局部空间里。</summary>
         [Tooltip("生成区域，在这个 Actor 的局部空间里。")]
         public BoundingBox Volume = new BoundingBox(new Vector3(-500.0f), new Vector3(500.0f));
@@ -415,6 +442,8 @@ namespace PCG.Runtime
         private PCGGenerationResult _result;
         [NoSerialize]  // 运行时状态：存进场景只会存进一份过期、还可能成环的对象图
         private PCGData _lastOutput;
+        [NoSerialize]  // 运行时状态：这一轮实际用的图名（解析器给的名字或文件裸名）
+        private string _graphDisplayName;
         [NoSerialize]  // 运行时状态：存进场景只会存进一份过期、还可能成环的对象图
         private bool _isGenerating;
 
@@ -700,24 +729,44 @@ namespace PCG.Runtime
         {
             var run = _run;
 
-            if (string.IsNullOrWhiteSpace(run.GraphFile))
+            // 图从哪来：先问注入的解析器（场景文档/线上推送走这条），再回落磁盘文件。
+            // 顺序不能反：反了就等于"磁盘上恰好有个同名文件时，推来的那一版被静默忽略"。
+            PCGGraph graph = null;
+            bool fromResolver = false;
+
+            if (GraphResolver != null && !string.IsNullOrWhiteSpace(run.GraphFile))
             {
-                Debug.LogWarning($"[PCG] {Name}: no graph file is set{LayerSuffix()}.");
-                return false;
+                graph = GraphResolver(run.GraphFile);
+                fromResolver = graph != null;
             }
 
-            if (!PCGGraphFile.TryLoad(run.GraphFile, out var graph, out string loadError))
+            if (graph == null)
             {
-                Debug.LogError($"[PCG] {Name}: {loadError}");
-                return false;
+                if (string.IsNullOrWhiteSpace(run.GraphFile))
+                {
+                    Debug.LogWarning($"[PCG] {Name}: no graph file is set{LayerSuffix()}.");
+                    return false;
+                }
+
+                if (!PCGGraphFile.TryLoad(run.GraphFile, out graph, out string loadError))
+                {
+                    Debug.LogError($"[PCG] {Name}: {loadError}");
+                    return false;
+                }
             }
 
             // 编译之前先走一遍子图引用：跨两个文件的环在各自文件里看着都合法，
             // 而拉取式执行器会一直递归到栈撑不住。
-            string graphName = System.IO.Path.GetFileNameWithoutExtension(PCGGraphFile.ResolvePath(run.GraphFile));
+            string graphName = fromResolver
+                ? run.GraphFile
+                : System.IO.Path.GetFileNameWithoutExtension(PCGGraphFile.ResolvePath(run.GraphFile));
+
+            _graphDisplayName = graphName;
+
             var subgraphIssues = PCGSubgraphInspector.Inspect(
                 graph, graphName,
-                name => PCGGraphFile.TryLoad(name, out var child, out _) ? child : null);
+                name => GraphResolver?.Invoke(name) ??
+                        (PCGGraphFile.TryLoad(name, out var child, out _) ? child : null));
 
             if (PCGSubgraphInspector.HasErrors(subgraphIssues))
             {
@@ -850,7 +899,8 @@ namespace PCG.Runtime
                 AdoptGeneratedActors(run.Result, pendingDestruction);
 
                 Debug.Log($"[PCG] {Name}: generated {run.Result.PointCount} point(s) in {result.Milliseconds:F1} ms" +
-                          $"{LayerSuffix()} ({run.Result.SpawnedActors.Count} actor(s), mode {Mode}).");
+                          $"{LayerSuffix()} ({run.Result.SpawnedActors.Count} actor(s), mode {Mode}" +
+                          $"{(string.IsNullOrEmpty(RevisionTag) ? string.Empty : ", rev " + RevisionTag)}).");
 
                 if (run.Partitioned && run.Cache != null)
                 {
@@ -1767,12 +1817,18 @@ namespace PCG.Runtime
                 // 正常使用时为 null；想要这次运行逐节点报告的调用者会设置它。
                 Inspection = NodeInspection,
                 Source = this,
-                GraphName = System.IO.Path.GetFileNameWithoutExtension(PCGGraphFile.ResolvePath(_run?.GraphFile ?? GraphPath)),
+                GraphName = string.IsNullOrEmpty(_graphDisplayName)
+                    ? System.IO.Path.GetFileNameWithoutExtension(PCGGraphFile.ResolvePath(_run?.GraphFile ?? GraphPath))
+                    : _graphDisplayName,
                 LayerIndex = _run?.Index ?? 0,
                 SubgraphLoader = name =>
                 {
-                    // 子图的解析方式与这个体积自己的图完全一样，于是一个叫
-                    // "rocks" 的子图，行为等同于把 "rocks" 放到另一个体积上。
+                    // 子图与主图同源：解析器先答（一次推送里的整套图都在它手上），文件兜底。
+                    // 只查文件的话，推来的主图会与磁盘上的旧子图拼在一起——那种组合谁都没设计过。
+                    var injected = GraphResolver?.Invoke(name);
+                    if (injected != null)
+                        return injected;
+
                     return PCGGraphFile.TryLoad(name, out var child, out _) ? child : null;
                 },
             };

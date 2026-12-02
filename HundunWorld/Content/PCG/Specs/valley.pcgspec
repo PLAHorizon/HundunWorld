@@ -1,0 +1,32 @@
+# 温带山谷：一份能直接按「生成」的设定描述
+# 一行的语法见 docs/PCG_PLUGIN_DESIGN.md §5.1.39；改完在图表编辑器第二行填 valley 再点「生成」。
+# 模型写**引擎内建图元的名字**（Cone/Sphere/Cube/Plane…）：换机器、换引擎安装目录都不受影响，
+# 随仓库交出去的描述第一次就能真跑（绝对路径与工程相对路径两条老写法的代价见设计文档 §5.1.39）。
+
+world 温带山谷
+seed 20261008
+
+# 区域是场景侧的设置（生成范围来自体积），这里写下来是给宿主用的
+region 2000 1600 height 800
+
+# 地貌底图：把地形判成平原/丘陵/山地/盆地/水面
+biome cell 50 water 12 relief 200 region 1000 samples 4 hill-slope 8 mountain-slope 25
+
+# 植被与石头：按面积密度撒点，再按坡度筛一遍
+scatter forest per-block 1.5 density 0.6 slope 15 90 model "Cone" model-scale 1.2 yaw on
+scatter rocks points 40 density 0.4 model "Sphere"
+scatter grass per-block 8.0 model "Plane" yaw off
+
+# 水：从地形算出湖泊与江河
+water cell 40 threshold 250 min-lake-cells 12 model "Plane"
+
+# 村庄：切分语法把地块切成一栋栋房子
+village lots 12 rules "X:0.5,0.5; Z:0.6,0.4" cell 120 40 120 model "Cube"
+
+# 一条从西北到东南的山路：via 是必须绕经的点（最多六个），用来让路拐过一片林子或岩体。
+# 路面用**程序化几何**（`geometry grid` + `geometry-size`）而不是"竖着的 Plane 模型"：
+# 后者的面片立在地面上，铺出来像一排墙。
+road from -800 -600 via -200 100 via 300 -200 to 900 700 cell 40 slope 20 spacing 120 detour 1200 geometry grid geometry-size 100 1 100
+
+# 山体里的洞穴（它自己就出网格，不需要模型资产）
+cave depth 400 segments 24 radius 60 tunnels 10 branch 0.25 turn 30 sides 12

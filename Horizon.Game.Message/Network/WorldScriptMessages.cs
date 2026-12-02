@@ -9,6 +9,23 @@ namespace Horizon.Game.Message.Network
     #region 脚本化世界生成契约（DS 怪物/NPC/特殊事件 + Grain 权威授权）
 
     /// <summary>
+    /// PCG 场景文档这条通道的硬上限。
+    /// </summary>
+    /// <remarks>
+    /// 一份文档要发给**全服每个在线角色**，所以它的体积是"乘上在线人数"的成本，不是单包成本。
+    /// 256 KB 是拍过板的口径：一次推送在最坏情况下约等于 1 万个连接 × 256 KB ≈ 2.5 GB 出站，
+    /// 这已经是"必须挑时间推"的量级；再大就不是文档而是资产包，该走版本更新。
+    /// </remarks>
+    public static class PcgSceneLimits
+    {
+        /// <summary>单份文档 JSON 的字节上限（UTF-8）。</summary>
+        public const int MaxDocumentBytes = 256 * 1024;
+
+        /// <summary>一次推送最多覆盖多少个区域（与客户端 <c>PCGSceneDoc.MaxAreas</c> 对齐）。</summary>
+        public const int MaxAreas = 256;
+    }
+
+    /// <summary>
     /// 脚本生成物类别（设计方案 §3）。
     /// </summary>
     [GenerateSerializer]
@@ -64,6 +81,20 @@ namespace Horizon.Game.Message.Network
 
         /// <summary>查询操作审计。</summary>
         Audit = 7,
+
+        /// <summary>
+        /// 提交一份 PCG 场景文档并全服下发（GM 实时更新世界外观）。
+        /// <para>
+        /// 与 Spawn/Despawn 不同：它**不经 DS**（DS 不渲染场景内容，PCG 在各客户端场景里生成），
+        /// 由 Grain 裁决并持修订号，网关把文档原样广播给全体在线角色。
+        /// </para>
+        /// </summary>
+        WorldPcg = 8,
+
+        /// <summary>
+        /// 取回当前生效的 PCG 场景文档（晚加入/重连补发）。只回给调用者本人。
+        /// </summary>
+        WorldPcgSync = 9,
     }
 
     /// <summary>触发区域重复模式。</summary>
@@ -120,6 +151,12 @@ namespace Horizon.Game.Message.Network
 
         /// <summary>内部错误（授权层不可用等，一律 fail-closed）。</summary>
         Internal = 12,
+
+        /// <summary>PCG 文档的修订号不是"当前 + 1"：调用方手上那一版过期或已被人抢先推过。</summary>
+        StaleRevision = 13,
+
+        /// <summary>PCG 文档超过体积上限（<see cref="PcgSceneLimits.MaxDocumentBytes"/>）。</summary>
+        PayloadTooLarge = 14,
     }
 
     /// <summary>
@@ -329,6 +366,30 @@ namespace Horizon.Game.Message.Network
         [Id(19)]
         public int AuditLimit { get; set; } = 20;
 
+        /// <summary>
+        /// PCG 场景文档 JSON 全文；仅 <see cref="ScriptOp.WorldPcg"/> 使用。
+        /// </summary>
+        /// <remarks>
+        /// 原样透传，服务端**不改写**它：文档里的 <c>Checksum</c> 是对内容算的，
+        /// 服务端动一个字节（哪怕只是把 <c>Revision</c> 加一）都会让客户端判定"校验和不符"。
+        /// 所以修订号由调用方在提交前写好，服务端只做"是不是合法下一步"的裁决。
+        /// </remarks>
+        [MemoryPackOrder(20)]
+        [Id(20)]
+        public string SceneDocument { get; set; } = "";
+
+        /// <summary>
+        /// 提交方手上那一版的修订号；服务端要求本次提交等于它 + 1（乐观并发，0 = 从未推过）。
+        /// </summary>
+        [MemoryPackOrder(21)]
+        [Id(21)]
+        public int ExpectedRevision { get; set; }
+
+        /// <summary>提交方自算的校验和，只用于审计与日志对账（服务端不解析文档内容）。</summary>
+        [MemoryPackOrder(22)]
+        [Id(22)]
+        public string SceneChecksum { get; set; } = "";
+
         [MemoryPackOrder(14)]
         [Id(14)]
         public MessageType Type { get; set; } = MessageType.ScriptCommand;
@@ -385,6 +446,77 @@ namespace Horizon.Game.Message.Network
 
         [MemoryPackOrder(8)]
         [Id(8)]
+        public ServiceType ServiceType { get; set; } = ServiceType.System;
+
+        /// <summary>PCG 提交受理后的新修订号（拒绝时为当前生效的修订号）。</summary>
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public int SceneRevision { get; set; }
+
+        /// <summary>PCG 提交受理后的修订校验和（拒绝时为空）。</summary>
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public string SceneChecksum { get; set; } = "";
+    }
+
+    /// <summary>
+    /// 服务端 → 客户端：一版 PCG 场景文档（union tag 294）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 它同时承担两条语义：**广播**（GM 推送生效）与**补发**（晚加入/重连时取回当前版本）。
+    /// 两者带的是同一份字节，所以客户端只有一条落地路径——不会出现"广播的文档能应用、
+    /// 补发的文档解不开"这种只在特定时序下暴露的缺陷。
+    /// </para>
+    /// <para>
+    /// 文档是原文，不是结构化字段：服务端不解析 PCG 图与区域，解析与校验属于客户端插件
+    /// （<c>PCGSceneDocJson</c>）。服务端只保证"这份字节是我裁决通过的那一版"。
+    /// </para>
+    /// </remarks>
+    [MemoryPackable]
+    [GenerateSerializer]
+    [NetworkMessage(294, Enums.ServiceType.System)]
+    public partial class PcgSceneUpdateMessage : MessageUnion, INetworkMessage
+    {
+        /// <summary>这一版文档的修订号（由 Grain 持有并单调递增）。</summary>
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int Revision { get; set; }
+
+        /// <summary>提交方自算的校验和（客户端据此判断传输有没有把字节弄坏）。</summary>
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public string Checksum { get; set; } = "";
+
+        /// <summary>文档 JSON 全文。</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public string Document { get; set; } = "";
+
+        /// <summary>签发者角色 ID（由 Grain 从票据带入，不是文档自报的那个）。</summary>
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public long OperatorCharacterId { get; set; }
+
+        /// <summary>这一版生效的时刻（Unix 毫秒）。</summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public long IssuedAtUnixMs { get; set; }
+
+        /// <summary>
+        /// true 表示这是**补发**（回应 <see cref="ScriptOp.WorldPcgSync"/>），false 表示实时广播。
+        /// 客户端据此决定文案与是否需要强制覆盖本地已有内容。
+        /// </summary>
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public bool IsSnapshot { get; set; }
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public MessageType Type { get; set; } = MessageType.PcgSceneUpdate;
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
         public ServiceType ServiceType { get; set; } = ServiceType.System;
     }
 
@@ -461,17 +593,26 @@ namespace Horizon.Game.Message.Network
         /// <summary>v18：放置世界物品/宝箱（与生成怪物/NPC 分列，避免内容编排连带生成战斗实体）。</summary>
         SpawnWorldObject = 1u << 12,
 
-        /// <summary>玩法编排档：世界编排 + 查询（不含 GmOps）。</summary>
+        /// <summary>
+        /// 提交 PCG 场景文档（全服实时更新世界外观）。
+        /// <para>
+        /// 单独一位而不是挂在 <see cref="WorldDirector"/> 里：它能把世界改成**所有在线玩家**看到的样子，
+        /// 影响面与"在自己脚下刷一只怪"不是一个量级。给谁这一位，等于给谁"换场景"的能力。
+        /// </para>
+        /// </summary>
+        WorldPcg = 1u << 13,
+
+        /// <summary>玩法编排档：世界编排 + 查询（不含 GmOps）。**不含** <see cref="WorldPcg"/>：换世界外观另给。</summary>
         WorldDirector = 0x7FF,
 
         /// <summary>运营档：GM 运维 + 查询。</summary>
         Operator = (uint)(GmOps | Query),
 
-        /// <summary>玩法编排 + GM 运维。</summary>
-        GameMaster = (uint)(WorldDirector | GmOps),
+        /// <summary>玩法编排 + GM 运维（含 PCG 场景更新：运维面本来就该能换场景）。</summary>
+        GameMaster = (uint)(WorldDirector | GmOps | WorldPcg),
 
         /// <summary>管理员档：当前等于 <see cref="GameMaster"/>，更高位留给未来跨服运营。</summary>
-        Admin = (uint)(WorldDirector | GmOps),
+        Admin = (uint)(WorldDirector | GmOps | WorldPcg),
     }
 
     /// <summary>

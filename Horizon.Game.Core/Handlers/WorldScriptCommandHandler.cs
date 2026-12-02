@@ -42,6 +42,13 @@ namespace Horizon.Game.Core.Handlers
         private readonly IDsScriptDispatcher _dispatcher;
         private readonly byte[]? _signingKey;
 
+        /// <summary>
+        /// 全服下发通道。PCG 场景文档不像刷怪那样交给 DS，而是发回各客户端场景；
+        /// 这是唯一一个"从网关注入的、面向连接集合"的依赖，因此可空——
+        /// 缺它时提交仍会被受理，但只会记一条"没人收到"的告警，不会假装成功。
+        /// </summary>
+        private readonly IPlayerPushService? _pushService;
+
         public WorldScriptCommandHandler(
             ILogger<MessageHandlerBase> logger,
             IClusterClient clusterClient,
@@ -49,12 +56,14 @@ namespace Horizon.Game.Core.Handlers
             UserAuthTokenProvider tokenProvider,
             IShardRouter shardRouter,
             IDsScriptDispatcher dispatcher,
-            ScriptedSpawnOptions? scriptOptions = null) : base(logger, clusterClient, adapter)
+            ScriptedSpawnOptions? scriptOptions = null,
+            IPlayerPushService? pushService = null) : base(logger, clusterClient, adapter)
         {
             _cluster = clusterClient;
             _tokenProvider = tokenProvider;
             _shardRouter = shardRouter;
             _dispatcher = dispatcher;
+            _pushService = pushService;
 
             // 密钥与 Grain / DS 同源（配置节 ScriptedSigningKey 的 SigningKeyBase64）。
             // 取不到时不做自检而交由 DS 强制验签兜底——DS 无密钥则一律丢弃，不会误执行。
@@ -132,6 +141,13 @@ namespace Horizon.Game.Core.Handlers
             if (cmd.Op == ScriptOp.Grant || cmd.Op == ScriptOp.Revoke || cmd.Op == ScriptOp.Audit)
                 return await HandleAuthorityAdminAsync(operatorId, cmd);
 
+            // PCG 场景文档同样不经 DS：DS 不渲染场景内容，这份东西的落点是各客户端的场景。
+            if (cmd.Op == ScriptOp.WorldPcg)
+                return await HandlePcgSubmitAsync(operatorId, cmd);
+
+            if (cmd.Op == ScriptOp.WorldPcgSync)
+                return await HandlePcgSyncAsync(operatorId, cmd);
+
             GmScriptVerdict verdict;
             try
             {
@@ -198,6 +214,146 @@ namespace Horizon.Game.Core.Handlers
             var entityIds = cmd.Op == ScriptOp.Spawn ? PredictEntityIds(token) : new List<ulong>();
             return (true, Result(cmd.RequestId, true, ScriptRejectReason.None, verdict.Message,
                 verdict.RemainingBudget, verdict.EffectiveFlags, entityIds));
+        }
+
+        /// <summary>
+        /// PCG 场景文档提交：由 <see cref="IPcgSceneGrain"/> 裁决并持修订号，随后**全服广播**。
+        /// </summary>
+        /// <remarks>
+        /// 网关在这里仍然只做搬运：能不能推由 Grain 定（权限位 + 修订并发），推到谁由网关定
+        /// （它才知道有哪些连接）。文档原文不解析、不改写——校验和是客户端按内容算的，
+        /// 服务端动一个字节都会让对端判成传输损坏。
+        /// </remarks>
+        private async Task<(bool IsSuccess, MessageUnion? Response)> HandlePcgSubmitAsync(
+            long operatorId, GmScriptCommandMessage cmd)
+        {
+            string document = cmd.SceneDocument ?? string.Empty;
+
+            if (document.Length == 0)
+                return (false, Result(cmd.RequestId, false, ScriptRejectReason.InvalidArgument, "场景文档是空的。", 0, 0));
+
+            // 体积先在网关挡一道：不必为一个注定被拒的包做一次 Grain RPC，
+            // 也避免把超限的大包塞进集群内部链路。
+            int bytes = System.Text.Encoding.UTF8.GetByteCount(document);
+
+            if (bytes > PcgSceneLimits.MaxDocumentBytes)
+            {
+                return (false, Result(cmd.RequestId, false, ScriptRejectReason.PayloadTooLarge,
+                    $"场景文档 {bytes} 字节，超过上限 {PcgSceneLimits.MaxDocumentBytes}。", 0, 0));
+            }
+
+            PcgSceneVerdict verdict;
+
+            try
+            {
+                verdict = await _cluster.GetGrain<IPcgSceneGrain>(0L).SubmitAsync(new PcgSceneSubmission
+                {
+                    OperatorCharacterId = operatorId,
+                    Document = document,
+                    ExpectedRevision = cmd.ExpectedRevision,
+                    Checksum = cmd.SceneChecksum ?? string.Empty,
+                });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "PCG 场景文档提交失败（场景服务不可达）。Operator={Operator}", operatorId);
+                return (false, Result(cmd.RequestId, false, ScriptRejectReason.Internal, "场景服务暂不可用，未提交。", 0, 0));
+            }
+
+            if (!verdict.Allowed)
+            {
+                Logger.LogInformation(
+                    "PCG 场景文档被拒。Operator={Operator} Expected={Expected} Current={Current} Reason={Reason}",
+                    operatorId, cmd.ExpectedRevision, verdict.Revision, verdict.Reason);
+
+                return (false, Result(cmd.RequestId, false, verdict.Reason, verdict.Message,
+                    0, 0, null, verdict.Revision, string.Empty));
+            }
+
+            int delivered = await PushPcgAsync(document, verdict.Revision, verdict.Checksum,
+                operatorId, isSnapshot: false, targets: null);
+
+            Logger.LogInformation(
+                "PCG 场景文档已下发。Revision={Revision} Operator={Operator} Delivered={Delivered}",
+                verdict.Revision, operatorId, delivered);
+
+            return (true, Result(cmd.RequestId, true, ScriptRejectReason.None,
+                $"{verdict.Message}（本网关送达 {delivered} 个在线角色）",
+                0, 0, null, verdict.Revision, verdict.Checksum));
+        }
+
+        /// <summary>补发当前生效的文档给**调用者本人**（晚加入 / 重连）。</summary>
+        private async Task<(bool IsSuccess, MessageUnion? Response)> HandlePcgSyncAsync(
+            long operatorId, GmScriptCommandMessage cmd)
+        {
+            PcgSceneSnapshot snapshot;
+
+            try
+            {
+                snapshot = await _cluster.GetGrain<IPcgSceneGrain>(0L).GetCurrentAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "PCG 场景文档同步失败（场景服务不可达）。Operator={Operator}", operatorId);
+                return (false, Result(cmd.RequestId, false, ScriptRejectReason.Internal, "场景服务暂不可用。", 0, 0));
+            }
+
+            if (snapshot == null || !snapshot.HasDocument)
+                return (true, Result(cmd.RequestId, true, ScriptRejectReason.None, "服务器还没有任何 PCG 场景文档。", 0, 0));
+
+            int delivered = await PushPcgAsync(snapshot.Document, snapshot.Revision, snapshot.Checksum,
+                snapshot.OperatorCharacterId, isSnapshot: true, targets: new List<ulong> { (ulong)operatorId });
+
+            if (delivered == 0)
+            {
+                return (false, Result(cmd.RequestId, false, ScriptRejectReason.Internal,
+                    "同步包没能送达本连接（可能刚断开），请重试。", 0, 0, null, snapshot.Revision, snapshot.Checksum));
+            }
+
+            return (true, Result(cmd.RequestId, true, ScriptRejectReason.None,
+                $"已同步第 #{snapshot.Revision} 版。", 0, 0, null, snapshot.Revision, snapshot.Checksum));
+        }
+
+        /// <summary>
+        /// 把一版文档推给一组角色（<paramref name="targets"/> 为 null 时=本网关全部在线角色）。
+        /// </summary>
+        /// <returns>实际投递的**目标数**（不保证每条都写成功，写失败会由推送服务逐条记日志）。</returns>
+        private async Task<int> PushPcgAsync(string document, int revision, string checksum,
+                                            long operatorId, bool isSnapshot,
+                                            IReadOnlyCollection<ulong>? targets)
+        {
+            if (_pushService == null)
+            {
+                // 没有推送通道时如实说"没人收到"，而不是回一句"已下发"。
+                Logger.LogWarning("PCG 场景文档没有下发通道（IPlayerPushService 未注册）。Revision={Revision}", revision);
+                return 0;
+            }
+
+            targets ??= await _pushService.GetOnlineCharacterIdsAsync();
+
+            if (targets == null || targets.Count == 0)
+                return 0;
+
+            var message = new PcgSceneUpdateMessage
+            {
+                Revision = revision,
+                Checksum = checksum ?? string.Empty,
+                Document = document,
+                OperatorCharacterId = operatorId,
+                IssuedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                IsSnapshot = isSnapshot,
+            };
+
+            try
+            {
+                await _pushService.PushAsync(message, targets);
+                return targets.Count;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "PCG 场景文档推送异常。Revision={Revision}", revision);
+                return 0;
+            }
         }
 
         /// <summary>
@@ -308,7 +464,9 @@ namespace Horizon.Game.Core.Handlers
             string message,
             int remainingBudget,
             uint permissionFlags,
-            List<ulong>? entityIds = null) => new()
+            List<ulong>? entityIds = null,
+            int sceneRevision = 0,
+            string sceneChecksum = "") => new()
             {
                 RequestId = requestId,
                 Success = success,
@@ -317,6 +475,8 @@ namespace Horizon.Game.Core.Handlers
                 RemainingBudget = remainingBudget,
                 PermissionFlags = permissionFlags,
                 EntityIds = entityIds ?? new List<ulong>(),
+                SceneRevision = sceneRevision,
+                SceneChecksum = sceneChecksum ?? string.Empty,
             };
     }
 }

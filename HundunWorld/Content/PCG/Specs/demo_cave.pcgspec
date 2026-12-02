@@ -1,0 +1,20 @@
+# 演示用：山体洞穴——洞穴是自己出网格的那一类，不需要任何模型资产，
+# 所以这一份在"模型还没准备好"的工程里也一定看得见东西（隧道内壁）。
+# 顺带撒一层石头，好让洞穴入口在场景里有个参照物。摆位在 Main 场景的东北象限。
+# 石头用内建图元的名字（Sphere），不依赖任何机器上的绝对路径。
+world 演示·山体洞穴
+seed 20261010
+
+region 1200 1200 height 800
+
+# 一座边缘很陡的山体（台地 220 高、过渡只占 20%），洞穴往它里面钻——这样"洞穴在山里"才是真的。
+terrain noise 25 noise-scale 500 shapes "plateau 5000 5000 600 220 0.2"
+
+# 地貌底图：洞穴往山里钻，先知道哪片是山地
+biome cell 50 water 8 relief 200 region 600 samples 4 hill-slope 8 mountain-slope 25
+
+# 洞体：入口在生成范围中心，往下钻 depth 深，最多 tunnels 条，每段最多 turn 度，管道一圈 sides 边
+cave depth 500 segments 28 radius 70 tunnels 12 branch 0.3 turn 32 sides 14
+
+# 洞口的石头：按坡度撒，只在陡一点的地方（山体那一片）
+scatter rocks per-block 1.5 density 0.5 slope 20 90 model "Sphere" model-scale 1.5

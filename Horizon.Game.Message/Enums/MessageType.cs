@@ -563,6 +563,12 @@ namespace Horizon.Game.Message.Enums
         [Description("脚本化世界生成结果")]
         ScriptResult = 1110,
 
+        /// <summary>
+        /// PCG 场景文档下发（服务端 → 客户端，全服广播或补发）
+        /// </summary>
+        [Description("PCG 场景文档下发")]
+        PcgSceneUpdate = 1111,
+
         #endregion
 
         #region 其他消息 (1300+)

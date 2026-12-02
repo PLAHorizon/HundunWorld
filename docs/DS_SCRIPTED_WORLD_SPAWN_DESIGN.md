@@ -647,6 +647,8 @@ DsUplinkClient：注册成功。DsId=ds-smoke Shards=999 Port=29880
 | `Query` 0x400 | `/scriptperm`、审计查询 | 第 2 步 | `缺位置只拦生成类操作_查询与按ID清除不受影响` |
 | `GmOps` 0x800 | `/grant` `/revoke` `/audit`、封禁/补偿等运维面 | `GmCommandGrain.AssertGmAsync` | `GmCommandGrainScriptAuthorityTests` |
 | `GlobalCast` 0x200 | **无消费方**（保留位） | 全服公告走 `BroadcastAnnouncementAsync`，由 `GmOps` 把关 | 不参与判定，故无法也不需要测试 |
+| `SpawnWorldObject` 0x1000 | `/spawn item\|chest`（v18） | 第 2 步 | `WorldObject` 目录与生成用例 |
+| `WorldPcg` 0x2000 | `/pcg push <文档>`（2026-12-02） | `PcgSceneGrain.SubmitAsync`（不在 `ScriptAuthorityCore.Evaluate` 里：文档不经 DS，也不签令牌） | `PcgSceneGrainTests.缺WorldPcg位一律拒绝且不落库`；`WorldScriptWireContractTests.PCG提交字段往返且编号冻结` |
 
 四处真实缺陷（前三处是"看着有、其实没判"，第四处是"取名只管 A 却顺手关了 B 的闸"）与修法：
 

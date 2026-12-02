@@ -526,6 +526,10 @@
       <Project>{81F9C4A7-DB35-4071-A65B-2679E84D6734}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
+    <ProjectReference Include="..\Plugins\PCG\Source\PCG.csproj">
+      <Project>{A18C4F62-7B31-4E0D-9E5C-2D6B8F1A3C74}</Project>
+      <Name>PCG</Name>
+    </ProjectReference>
   </ItemGroup>
 
   <ItemGroup>
@@ -747,6 +751,8 @@
     <Compile Include="Game\Network\MessageHandlers\TeamMessageHandler.cs" />
     <Compile Include="Game\Network\MessageHandlers\TradeMessageHandler.cs" />
     <Compile Include="Game\Network\MessageHandlers\WorldScriptMessageHandler.cs" />
+    <Compile Include="Game\Network\MessageHandlers\PcgSceneMessageHandler.cs" />
+    <Compile Include="Game\PCG\PcgSceneClientBridge.cs" />
     <Compile Include="Game\Network\MountClientService.cs" />
     <Compile Include="Game\Network\MountMovementRules.cs" />
     <Compile Include="Game\Network\NetworkAvailabilityChecker.cs" />

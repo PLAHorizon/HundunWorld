@@ -20,6 +20,10 @@ public class Game : GameModule
         // NarrativePro 插件（任务/对话/地图导航）——游戏侧 UI 需直接读取其导航数据（POI/标记/瓦片）
         options.PublicDependencies.Add("NarrativePro");
 
+        // PCG 插件——GM 推送的场景文档要在客户端场景里落地（PCGSceneDirector.ApplyDocument），
+        // 缺这一条不会报"插件不存在"，而是 Game 模块编译时看不到 PCG 命名空间（CS0246）。
+        options.PublicDependencies.Add("PCG");
+
         // MetaHuman 插件——创角捏脸页（CcFaceSculptPage/MetaHumanSculptPanel）需直接驱动 MetaHumanCharacter 数值会话
         options.PublicDependencies.Add("MetaHuman");
 

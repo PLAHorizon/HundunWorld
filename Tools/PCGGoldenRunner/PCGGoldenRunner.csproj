@@ -78,6 +78,7 @@
     <Compile Include="MeshCutTests.cs" />
     <Compile Include="CavePipelineTests.cs" />
     <Compile Include="ClipToConvexTests.cs" />
+    <Compile Include="SceneDocTests.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGSeededNoise.cs" Link="PCGSeededNoise.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGMeshSurfaceSampling.cs" Link="PCGMeshSurfaceSampling.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGDeterministicRng.cs" Link="PCGDeterministicRng.cs" />
@@ -137,6 +138,15 @@
     <Compile Include="$(PluginRoot)\Graph\PCGBuiltinModels.cs" Link="PCGBuiltinModels.cs" />
     <Compile Include="$(PluginRoot)\Graph\PCGSpecCompiler.cs" Link="PCGSpecCompiler.cs" />
     <Compile Include="$(PluginRoot)\Graph\PCGSpecFile.cs" Link="PCGSpecFile.cs" />
+
+    <!--
+      场景文档这一层（开发期文件 / 热更文件 / GM 推送共用的描述与应用计划）。
+      它们全是纯数据与纯比较：不建 Actor、不读盘、不碰引擎服务，所以能在这里逐条跑。
+      把体积真建出来那一半在 PCGSceneDirector 里，只能 PIE 看。
+    -->
+    <Compile Include="$(PluginRoot)\Runtime\PCGSceneDoc.cs" Link="PCGSceneDoc.cs" />
+    <Compile Include="$(PluginRoot)\Runtime\PCGScenePlan.cs" Link="PCGScenePlan.cs" />
+    <Compile Include="$(PluginRoot)\Runtime\PCGSceneAudit.cs" Link="PCGSceneAudit.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGNodeParameters.cs" Link="PCGNodeParameters.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGPointTransform.cs" Link="PCGPointTransform.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGDensityFilterNode.cs" Link="PCGDensityFilterNode.cs" />

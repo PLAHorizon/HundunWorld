@@ -1,0 +1,80 @@
+{
+  "Format": 1,
+  "Name": "valley_north",
+  "Revision": 1,
+  "IssuedAtUtcTicks": 0,
+  "Operator": "designer",
+  "Note": "北谷示例：谷底分块流式 + 坡地整块生成（字段含义见 docs/PCG_DUAL_MODE_AUDIT_2026-12-02.md §3）",
+  "Checksum": "",
+  "Graphs": [],
+  "Areas": [
+    {
+      "Id": "valley_floor",
+      "Enabled": true,
+      "Graph": "demo_valley",
+      "Position": [0, 0, 0],
+      "Rotation": [0, 0, 0],
+      "Scale": [1, 1, 1],
+      "VolumeMin": [-1000, -200, -1000],
+      "VolumeMax": [1000, 400, 1000],
+      "Seed": 20261202,
+      "Mode": "Runtime",
+      "Partition": {
+        "Enabled": true,
+        "CellSize": 500,
+        "Padding": -1,
+        "WorldVersion": 1,
+        "Hierarchical": true,
+        "CoarseSize": 2000,
+        "Levels": 2,
+        "MinCoarsePoints": 1
+      },
+      "Streaming": {
+        "Enabled": true,
+        "Center": [0, 0, 0],
+        "Radius": 1200,
+        "KeepRadius": 1800,
+        "ChunkSize": 500,
+        "Border": 1,
+        "CellsPerRequest": 2,
+        "MaxViewers": 8
+      },
+      "Layers": [],
+      "Parameters": []
+    },
+    {
+      "Id": "valley_slope",
+      "Enabled": true,
+      "Graph": "demo_valley",
+      "Position": [2400, 0, 0],
+      "Rotation": [0, 30, 0],
+      "Scale": [1, 1, 1],
+      "VolumeMin": [-600, -100, -600],
+      "VolumeMax": [600, 300, 600],
+      "Seed": 777,
+      "Mode": "Runtime",
+      "Partition": {
+        "Enabled": true,
+        "CellSize": 300,
+        "Padding": -1,
+        "WorldVersion": 1,
+        "Hierarchical": false,
+        "CoarseSize": -1,
+        "Levels": 2,
+        "MinCoarsePoints": 1
+      },
+      "Streaming": {
+        "Enabled": false,
+        "Center": [0, 0, 0],
+        "Radius": 1000,
+        "KeepRadius": -1,
+        "ChunkSize": 0,
+        "Border": 0,
+        "CellsPerRequest": 0,
+        "MaxViewers": 8
+      },
+      "Layers": [],
+      "Parameters": []
+    }
+  ]
+}

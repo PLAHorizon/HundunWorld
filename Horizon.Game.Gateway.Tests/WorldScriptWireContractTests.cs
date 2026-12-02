@@ -186,8 +186,95 @@ public class WorldScriptWireContractTests
         Assert.Equal(10, (int)ScriptRejectReason.QuotaExhausted);
         Assert.Equal(11, (int)ScriptRejectReason.EntityBudgetExceeded);
         Assert.Equal(12, (int)ScriptRejectReason.Internal);
+        Assert.Equal(13, (int)ScriptRejectReason.StaleRevision);
+        Assert.Equal(14, (int)ScriptRejectReason.PayloadTooLarge);
 
         // 底层类型是 byte（本条第一次跑就把这点顶了出来：IsDefined 要求实参与底层类型同型）。
         Assert.False(Enum.IsDefined(typeof(ScriptRejectReason), (byte)8));
+    }
+
+    /// <summary>
+    /// PCG 下行（全服广播 / 补发）在线格式上必须是它自己，且字段一个不丢。
+    /// <para>
+    /// 这条最容易漏的是 union tag 只写在生成表里而忘了手写块（或反过来）：
+    /// 表现是"服务端说发了、客户端什么都没收到"，而两端日志都干净。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void PCG场景文档下行整包往返保住全部字段()
+    {
+        const string document = "{\"Format\":1,\"Revision\":12,\"Areas\":[{\"Id\":\"forest\"}]}";
+
+        var body = new PcgSceneUpdateMessage
+        {
+            Revision = 12,
+            Checksum = "0123456789abcdef",
+            Document = document,
+            OperatorCharacterId = 4242,
+            IssuedAtUnixMs = 1_800_000_000_123,
+            IsSnapshot = true,
+            Type = MessageType.PcgSceneUpdate,
+            ServiceType = ServiceType.System,
+        };
+
+        var packet = new HorizonMessagePacket
+        {
+            ServiceType = ServiceType.System,
+            Header = new MessageHeader
+            {
+                MessageType = MessageType.PcgSceneUpdate,
+                ServiceType = ServiceType.System,
+            },
+            Body = body,
+        };
+
+        var wire = MemoryPackSerializer.Deserialize<HorizonMessagePacket>(MemoryPackSerializer.Serialize(packet));
+        var back = Assert.IsType<PcgSceneUpdateMessage>(wire.Body);
+
+        Assert.Equal(12, back.Revision);
+        Assert.Equal("0123456789abcdef", back.Checksum);
+        Assert.Equal(document, back.Document);
+        Assert.Equal(4242L, back.OperatorCharacterId);
+        Assert.Equal(1_800_000_000_123L, back.IssuedAtUnixMs);
+        Assert.True(back.IsSnapshot);
+        Assert.Equal(MessageType.PcgSceneUpdate, ((INetworkMessage)back).Type);
+        Assert.Equal((int)MessageType.PcgSceneUpdate, 1111);
+
+        // 它是下行类型，不能与上行指令撞成同一个解析结果。
+        Assert.IsNotType<GmScriptCommandMessage>(back);
+    }
+
+    /// <summary>PCG 上行：文档原文与并发基础版本必须原样到达服务端。</summary>
+    [Fact]
+    public void PCG提交字段往返且编号冻结()
+    {
+        const string document = "{\"Format\":1,\"Revision\":8,\"Areas\":[]}";
+
+        var body = new GmScriptCommandMessage
+        {
+            RequestId = 909,
+            Op = ScriptOp.WorldPcg,
+            SceneDocument = document,
+            ExpectedRevision = 7,
+            SceneChecksum = "abcdef0123456789",
+        };
+
+        var back = Assert.IsType<GmScriptCommandMessage>(
+            MemoryPackSerializer.Deserialize<MessageUnion>(MemoryPackSerializer.Serialize<MessageUnion>(body)));
+
+        Assert.Equal(ScriptOp.WorldPcg, back.Op);
+        Assert.Equal(document, back.SceneDocument);
+        Assert.Equal(7, back.ExpectedRevision);
+        Assert.Equal("abcdef0123456789", back.SceneChecksum);
+
+        // 操作码与权限位是**线上整数**（权限位还会进数据库授权表），冻结它们。
+        Assert.Equal(8, (int)ScriptOp.WorldPcg);
+        Assert.Equal(9, (int)ScriptOp.WorldPcgSync);
+        Assert.Equal(1u << 13, (uint)ScriptPermissionFlags.WorldPcg);
+
+        // 换世界外观不该随"世界编排档"一起发出去：它能把所有在线玩家看到的场景换掉。
+        Assert.Equal(0u, (uint)(ScriptPermissionFlags.WorldDirector & ScriptPermissionFlags.WorldPcg));
+        Assert.Equal(ScriptPermissionFlags.WorldPcg,
+            ScriptPermissionFlags.GameMaster & ScriptPermissionFlags.WorldPcg);
     }
 }

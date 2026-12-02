@@ -289,6 +289,10 @@
     <Compile Include="PCG\Runtime\PCGStreamingDriver.cs" />
     <Compile Include="PCG\Runtime\PCGTerrainWriter.cs" />
     <Compile Include="PCG\Runtime\PCGVolume.cs" />
+    <Compile Include="PCG\Runtime\PCGSceneAudit.cs" />
+    <Compile Include="PCG\Runtime\PCGSceneDirector.cs" />
+    <Compile Include="PCG\Runtime\PCGSceneDoc.cs" />
+    <Compile Include="PCG\Runtime\PCGScenePlan.cs" />
     <Compile Include="PCG\Terrain\PCGTerrainCalibrationStore.cs" />
     <Compile Include="PCG\Terrain\PCGTerrainProbe.cs" />
     <Compile Include="PCG\Terrain\PCGTerrainSampler.cs" />

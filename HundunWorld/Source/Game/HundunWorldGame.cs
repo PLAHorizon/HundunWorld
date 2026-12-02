@@ -2870,6 +2870,18 @@ namespace HundunWorld.Game
                 return;
             }
 
+            // 进入玩法世界后补一次 PCG 场景文档：服务端只在"推送那一刻"广播，
+            // 晚加入/重连的客户端必须主动取回当前版本，否则与世界外观权威分叉。
+            // 失败会安静地退回"没有 PCG 文档"的旧世界，不影响进入游戏。
+            try
+            {
+                global::HundunWorld.Game.Chat.WorldScriptClient.Instance.RequestPcgSyncSilently();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] PCG 场景文档自动补发失败：{ex.Message}");
+            }
+
             if (!_hasPendingLocalPlayerActorRequest)
                 return;
 

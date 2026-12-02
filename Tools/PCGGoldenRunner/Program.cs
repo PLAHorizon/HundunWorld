@@ -10,6 +10,7 @@ using System.Globalization;
 using FlaxEngine;
 using PCG;
 using PCG.Graph;
+using PCG.Runtime;
 
 internal static class Program
 {
@@ -25,6 +26,29 @@ internal static class Program
         // 有了它，"描述 → 图"这条链路不必开编辑器就能被验证——仓库里那份示例描述就是拿它核对的。
         if (args != null && args.Length > 0 && System.IO.File.Exists(args[0]))
         {
+            // `.pcgscene`：只校验、不落地。这是"推之前先看一眼"的那一步——
+            // 一份文档在现场被拒时，最想知道的正是"它到底哪里不合法"，而这一步不需要开编辑器。
+            if (args[0].EndsWith(".pcgscene", StringComparison.OrdinalIgnoreCase))
+            {
+                string text = System.IO.File.ReadAllText(args[0]);
+                bool ok = PCGSceneDocJson.TryParse(text, out var scene, out string sceneError);
+
+                Console.WriteLine(ok
+                    ? $"OK #{scene.Revision} {scene.Name}: {scene.Areas.Length} 个区域, " +
+                      $"{scene.Graphs.Length} 张随文档的图, 校验和 {(string.IsNullOrEmpty(scene.Checksum) ? "未带" : scene.Checksum.Substring(0, Math.Min(16, scene.Checksum.Length)))}"
+                    : $"FAIL {sceneError}");
+
+                if (ok)
+                {
+                    var plan = PCGScenePlan.Build(null, scene, out string planError);
+                    Console.WriteLine(plan != null
+                        ? $"首次落地将：{plan.Summary()}"
+                        : $"算不出计划：{planError}");
+                }
+
+                return ok ? 0 : 1;
+            }
+
             var cli = PCGSpecFile.TryLoad(args[0], null);
 
             Console.WriteLine(cli.Ok
@@ -265,6 +289,10 @@ internal static class Program
         Console.WriteLine();
         Console.WriteLine("-- literal point source --");
         PCGGoldenRunner.PointListTests.Run(Check);
+
+        Console.WriteLine();
+        Console.WriteLine("-- 场景文档（开发期 / 线上 GM 共用的一份描述） --");
+        PCGGoldenRunner.SceneDocTests.Run(Check);
 
         Console.WriteLine();
         Console.WriteLine($"== {_pass} passed, {_fail} failed ==");

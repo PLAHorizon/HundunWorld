@@ -1,6 +1,7 @@
 ﻿using FlaxEngine;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
+using HundunWorld.Game.PCG;
 using ManagedHundunWorld.Network.Handlers;
 using System;
 using System.Collections.Generic;
@@ -48,11 +49,18 @@ namespace HundunWorld.Game.Chat
             public readonly ScriptOp Op;
             public readonly long SentTicks;
 
-            public PendingRequest(string command, ScriptOp op)
+            /// <summary>
+            /// 静默请求：成功回包不写聊天（进入世界时的自动补发用）。
+            /// 失败仍然回显——"世界没对齐"这件事必须让玩家/操作者看见。
+            /// </summary>
+            public readonly bool Silent;
+
+            public PendingRequest(string command, ScriptOp op, bool silent = false)
             {
                 Command = command;
                 Op = op;
                 SentTicks = DateTime.UtcNow.Ticks;
+                Silent = silent;
             }
         }
 
@@ -69,6 +77,35 @@ namespace HundunWorld.Game.Chat
 
             _handler = handler;
             _handler.ScriptResultReceived += OnScriptResult;
+        }
+
+        /// <summary>
+        /// 进入玩法世界时<b>静默</b>向服务端要一次当前 PCG 场景文档。
+        /// <para>
+        /// 广播只送达"推送那一刻在线的人"，晚加入/重连的客户端手上什么都没有；
+        /// 没有这一次补发，同一张地图上两拨玩家会站在两个世界里。
+        /// 回执成功不写聊天，失败才提示；文档本身走 <c>PcgSceneUpdateMessage</c> 那条下行，
+        /// 与广播是同一条落地路径。
+        /// </para>
+        /// </summary>
+        public bool RequestPcgSyncSilently()
+        {
+            EnsureAttached();
+
+            var nm = HundunWorldGame.Instance?.NetworkManager;
+            if (nm == null)
+                return false;
+
+            var cmd = New(ScriptOp.WorldPcgSync, ScriptedKind.None);
+
+            lock (_gate)
+            {
+                PruneExpired();
+                _pending[cmd.RequestId] = new PendingRequest("/pcg sync", cmd.Op, silent: true);
+            }
+
+            _ = DeliverAsync(cmd, "/pcg sync");
+            return true;
         }
 
         /// <summary>
@@ -96,9 +133,10 @@ namespace HundunWorld.Game.Chat
                 case "grant": return HandleGrant(parts, raw);
                 case "revoke": return HandleRevoke(parts, raw);
                 case "audit": return HandleAudit(parts, raw);
+                case "pcg": return HandlePcg(parts, raw);
                 default:
                     Echo($"{raw}：未知指令。可用 /spawn monster|npc、/event、/trigger、/despawn <实体ID>|mine、"
-                         + "/scriptperm、/grant、/revoke、/audit。");
+                         + "/scriptperm、/grant、/revoke、/audit、/pcg push|sync|status。");
                     return true;
             }
         }
@@ -272,6 +310,50 @@ namespace HundunWorld.Game.Chat
             return Submit(cmd, raw);
         }
 
+        /// <summary>
+        /// /pcg push &lt;文档&gt; | /pcg sync | /pcg status：PCG 场景文档通道。
+        /// <para>
+        /// 提交是**乐观并发**的：本地必须先对齐到服务器当前版本（<c>/pcg sync</c>），
+        /// 再推"当前 + 1"。不对齐时服务端会回一条 <c>StaleRevision</c> 并附上当前版本号——
+        /// 那是这条通道唯一能防止"两台机器同时改、后到的那份覆盖掉先到的"的机制。
+        /// </para>
+        /// </summary>
+        private bool HandlePcg(string[] parts, string raw)
+        {
+            var sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "status";
+
+            switch (sub)
+            {
+                case "status":
+                    Echo($"/pcg status：{PcgSceneClientBridge.StatusText()}");
+                    return true;
+
+                case "sync":
+                    return Submit(New(ScriptOp.WorldPcgSync, ScriptedKind.None), raw);
+
+                case "push":
+                {
+                    if (parts.Length < 3)
+                        return Reject(raw, "用法：/pcg push <文档名>（先 /pcg sync 把本地对齐到服务器当前版本）。");
+
+                    if (!PcgSceneClientBridge.TryBuildPush(parts[2], out string document, out int expected,
+                            out string checksum, out string error))
+                    {
+                        return Reject(raw, error);
+                    }
+
+                    var cmd = New(ScriptOp.WorldPcg, ScriptedKind.None);
+                    cmd.SceneDocument = document;
+                    cmd.ExpectedRevision = expected;
+                    cmd.SceneChecksum = checksum;
+                    return Submit(cmd, raw);
+                }
+
+                default:
+                    return Reject(raw, "用法：/pcg push <文档> | /pcg sync | /pcg status。");
+            }
+        }
+
         private static GmScriptCommandMessage New(ScriptOp op, ScriptedKind kind) => new GmScriptCommandMessage
         {
             RequestId = NextRequestId,
@@ -360,14 +442,24 @@ namespace HundunWorld.Game.Chat
 
             string command = null;
             bool isQuery = false;
+            bool silent = false;
             lock (_gate)
             {
                 if (_pending.TryGetValue(result.RequestId, out var pending))
                 {
                     command = pending.Command;
                     isQuery = pending.Op == ScriptOp.Query;
+                    silent = pending.Silent;
                     _pending.Remove(result.RequestId);
                 }
+            }
+
+            // 自动补发的成功回执不写聊天：每次进世界都刷一行"已同步"只会变成噪声。
+            // 失败不走这条分支（下面照常回显原因），"世界没对齐"必须让人看见。
+            if (silent && result.Success)
+            {
+                Debug.Log($"[WorldScriptClient] 自动补发场景文档 → 版本 #{result.SceneRevision}");
+                return;
             }
 
             var head = string.IsNullOrEmpty(command) ? "脚本指令" : command;
@@ -383,7 +475,13 @@ namespace HundunWorld.Game.Chat
             var extras = new List<string>();
             if (result.EntityIds != null && result.EntityIds.Count > 0)
                 extras.Add($"实体ID：{string.Join(", ", result.EntityIds)}");
-            extras.Add($"剩余配额：{result.RemainingBudget}");
+
+            // PCG 通道没有配额的语义，回显版本号；其余操作照旧报配额。
+            if (result.SceneRevision > 0)
+                extras.Add($"版本：#{result.SceneRevision}");
+            else
+                extras.Add($"剩余配额：{result.RemainingBudget}");
+
             // 查询才展开权限位：其余操作回显保持一行，避免刷屏。
             if (isQuery)
                 extras.Add($"权限位：{FlagText(result.PermissionFlags)}");
