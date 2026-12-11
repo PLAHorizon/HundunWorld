@@ -122,7 +122,8 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
                 Close();
                 return;
             }
-            if (Input.GetMouseButtonDown(MouseButton.Left) && !ContainsScreenPoint(Input.MousePosition))
+            // ContainsScreenPoint 内部走 PointFromScreen，需要与之一致的屏幕坐标。
+            if (Input.GetMouseButtonDown(MouseButton.Left) && !ContainsScreenPoint(Input.MouseScreenPosition))
                 Close();
         }
 

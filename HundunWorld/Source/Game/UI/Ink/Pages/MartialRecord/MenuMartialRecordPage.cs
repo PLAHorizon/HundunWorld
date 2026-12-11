@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
@@ -297,9 +297,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 }
                 else if (State == MarkerState.Current)
                 {
-                    var vermilion = InkWashTheme.VermilionPrimary;
-                    InkRenderHelper.FillCircle(center, 12f * scale, new Color(vermilion.R, vermilion.G, vermilion.B, 0.35f));
-                    InkRenderHelper.FillCircle(center, 8f * scale, InkWashTheme.VermilionPrimary);
+                    var gold = InkWashTheme.GoldPrimary;
+                    InkRenderHelper.FillCircle(center, 12f * scale, new Color(gold.R, gold.G, gold.B, 0.28f));
+                    InkRenderHelper.FillCircle(center, 8f * scale, InkWashTheme.GoldBright);
                     InkRenderHelper.DrawCircle(center, 8f * scale, InkWashTheme.GoldPrimary, 2f);
                 }
                 else
@@ -332,8 +332,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                         break;
                     case MarkerState.Current:
                         labelText = InkWashTheme.PaperBright;
-                        labelBg = new Color(InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G, InkWashTheme.VermilionPrimary.B, 0.35f);
-                        labelBorder = InkWashTheme.VermilionDeep;
+                        labelBg = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.24f);
+                        labelBorder = InkWashTheme.BorderGold;
                         break;
                     default:
                         labelText = InkWashTheme.TextBrand;
@@ -508,6 +508,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
         // ═════════════════════════ 常量与字段 ═════════════════════════
 
         private const float TopBarH = 60f;
+        private const float PageHeaderBottom = 136f;
         private const float FooterH = 32f;
         private const float MapRatio = 0.6f;
         private const float DetailPad = 24f;
@@ -530,6 +531,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
         private ShapeSwatch _gemSwatch;
         private Label _gemValue;
         private InkButton _backButton;
+        private InkPageHeader _pageHeader;
 
         // 地图区
         private Panel _mapPanel;
@@ -730,6 +732,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             {
                 BuildBackground();
                 BuildTopBar();
+                BuildPageHeader();
                 BuildMapPanel();
                 BuildDetailPanel();
                 BuildFooter();
@@ -757,7 +760,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
         private void BuildTopBar()
         {
-            _topBar = new Panel
+            _topBar = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseTertiary,
                 Parent = this
@@ -781,7 +784,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _levelTag = new InkTag
             {
                 Text = "—",
-                TagVariant = InkTagVariant.Vermilion,
+                TagVariant = InkTagVariant.Brand,
                 Parent = _topBar
             };
 
@@ -789,7 +792,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             {
                 Text = "—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                TextColor = InkWashTheme.Info,
+                TextColor = InkWashTheme.PaperAged,
                 VerticalAlignment = TextAlignment.Center,
                 Parent = _topBar
             };
@@ -839,11 +842,27 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _backButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
         }
 
+        /// <summary>构建奇珍阁式页头；地图与区域详情从页头下缘开始。</summary>
+        private void BuildPageHeader()
+        {
+            _pageHeader = new InkPageHeader
+            {
+                Title = "武林录",
+                Subtitle = "MARTIAL RECORD ／ 行旅山河 · 探索九州",
+                SealText = "录",
+                Dense = true,
+                Padding = 24f,
+                Height = 76f,
+                Location = new Float2(0f, TopBarH),
+                Parent = this,
+            };
+        }
+
         // ═════════════════════════ 构建：地图区 ═════════════════════════
 
         private void BuildMapPanel()
         {
-            _mapPanel = new Panel
+            _mapPanel = new InkSurface
             {
                 BackgroundColor = InkWashTheme.Void,
                 ClipChildren = true,
@@ -875,14 +894,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _mapTitleLabel = new Label
             {
-                Text = "武林录",
+                Text = "山河图",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 15f),
-                TextColor = InkWashTheme.TextDefault,
+                TextColor = InkWashTheme.PaperAged,
                 VerticalAlignment = TextAlignment.Center,
                 Parent = _mapTitleChip
             };
 
-            _exploreChip = new Panel
+            _exploreChip = new InkSurface
             {
                 BackgroundColor = InkWashTheme.Scrim,
                 Parent = _mapPanel
@@ -917,7 +936,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             };
 
             // 图例（左下）：已探索 / 当前位置 / 未探索
-            _legendPanel = new Panel
+            _legendPanel = new InkSurface
             {
                 BackgroundColor = InkWashTheme.Scrim,
                 Parent = _mapPanel
@@ -934,7 +953,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _legendSwatchCurrent = new ShapeSwatch
             {
                 Diamond = false,
-                Tint = InkWashTheme.VermilionPrimary,
+                Tint = InkWashTheme.GoldBright,
                 Parent = _legendPanel
             };
             _legendLabelCurrent = MakeLegendLabel("当前位置");
@@ -979,13 +998,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
         private void BuildDetailPanel()
         {
-            _detailPanel = new Panel
+            _detailPanel = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseSecondary,
                 Parent = this
             };
 
-            _detailEdge = new Panel
+            _detailEdge = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BorderNeutralL1,
                 Parent = _detailPanel
@@ -1003,7 +1022,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _regionProgressTag = new InkTag
             {
                 Text = "探索度 85%",
-                TagVariant = InkTagVariant.Vermilion,
+                TagVariant = InkTagVariant.Brand,
                 Parent = _detailPanel
             };
 
@@ -1111,13 +1130,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
         private void BuildFooter()
         {
-            _footer = new Panel
+            _footer = new InkSurface
             {
                 BackgroundColor = InkWashTheme.Void,
                 Parent = this
             };
 
-            _footerEdge = new Panel
+            _footerEdge = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BorderNeutralL1,
                 Parent = _footer
@@ -1211,7 +1230,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
         {
             while (_achRows.Count < count)
             {
-                var root = new Panel
+                var root = new InkSurface
                 {
                     BackgroundColor = Color.Transparent,
                     Parent = _detailPanel
@@ -1241,7 +1260,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                     Parent = root
                 };
 
-                view.Divider = new Panel
+                view.Divider = new InkSurface
                 {
                     BackgroundColor = InkWashTheme.Divider,
                     Parent = root
@@ -1424,11 +1443,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             // ── 主内容 3:2 ──
             float contentW = sw;
-            float contentH = Mathf.Max(200f, sh - TopBarH - FooterH);
+            if (_pageHeader != null)
+            {
+                _pageHeader.Location = new Float2(0f, TopBarH);
+                _pageHeader.ApplyLayout(topW);
+            }
+
+            float contentH = Mathf.Max(200f, sh - PageHeaderBottom - FooterH);
             float mapW = contentW * MapRatio;
             float detailW = contentW - mapW;
 
-            _mapPanel.Location = new Float2(0f, TopBarH);
+            _mapPanel.Location = new Float2(0f, PageHeaderBottom);
             _mapPanel.Size = new Float2(mapW, contentH);
 
             _mapBackdrop.Location = Float2.Zero;
@@ -1477,7 +1502,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             }
 
             // ── 区域详情 ──
-            _detailPanel.Location = new Float2(mapW, TopBarH);
+            _detailPanel.Location = new Float2(mapW, PageHeaderBottom);
             _detailPanel.Size = new Float2(detailW, contentH);
 
             _detailEdge.Location = Float2.Zero;

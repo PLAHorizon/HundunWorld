@@ -1,6 +1,7 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 
@@ -34,7 +35,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         // =======================================================================
 
         /// <summary>顶部标题栏高度（像素）</summary>
-        private const float HeaderHeight = 60f;
+        private const float HeaderHeight = 112f;
 
         /// <summary>底部导航按钮栏高度（像素）</summary>
         private const float BottomNavHeight = 36f;
@@ -85,8 +86,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         /// <summary>顶部标题栏面板</summary>
         private InkPanel _headerPanel;
 
-        /// <summary>页面标题"飞鸽传书"</summary>
-        private Label _titleLabel;
+        /// <summary>统一墨金页头</summary>
+        private InkPageHeader _pageHeader;
 
         /// <summary>未读邮件数标签</summary>
         private Label _unreadCountLabel;
@@ -322,20 +323,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _headerPanel = new InkPanel
             {
                 AnchorPreset = AnchorPresets.TopLeft,
+                BackgroundColor = Color.Transparent,
+                GlassGradient = false,
+                BorderThickness = 0f,
             };
 
-            _titleLabel = new Label
+            _pageHeader = new InkPageHeader
             {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(20f, 0f),
-                Size = new Float2(160f, HeaderHeight),
-                Text = "飞鸽传书",
-                TextColor = InkWashTheme.TextGold,
-                Font = new FontReference(InkWashTheme.GetFont(InkWashTheme.FontRole.Display), 22f),
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
+                Title = "飞鸽传书",
+                Subtitle = "MAIL ／ 鸿雁传书 · 纸短情长",
+                SealText = "书",
+                Dense = true,
+                Padding = 48f,
+                Location = new Float2(0f, 10f),
             };
-            _headerPanel.AddChild(_titleLabel);
+            _headerPanel.AddChild(_pageHeader);
 
             _unreadCountLabel = new Label
             {
@@ -343,9 +345,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(200f, 0f),
                 Size = new Float2(240f, HeaderHeight),
                 Text = "未读  0 封",
-                TextColor = InkWashTheme.TextJade,
-                Font = new FontReference(InkWashTheme.GetFont(InkWashTheme.FontRole.Number), 14f),
-                HorizontalAlignment = TextAlignment.Near,
+                TextColor = InkWashTheme.TextTertiary,
+                Font = new FontReference(InkWashTheme.GetFont(InkWashTheme.FontRole.Number), 13f),
+                HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
             };
             _headerPanel.AddChild(_unreadCountLabel);
@@ -442,9 +444,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             string[] groupNames = { "◆ 系统  0", "◆ 帮派  0", "◆ 玩家  0" };
             Color[] groupColors =
             {
-                InkWashTheme.TextGold,
-                InkWashTheme.TextJade,
-                InkWashTheme.TextBrand,
+                InkWashTheme.GoldPrimary,
+                InkWashTheme.TextSecondary,
+                InkWashTheme.GoldBright,
             };
             for (int i = 0; i < _groupLabels.Length; i++)
             {
@@ -500,7 +502,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 _mailListPanel.AddChild(item);
 
                 // 未读圆点
-                var dot = new InkDot
+                var dot = new MailUnreadDot
                 {
                     AnchorPreset = AnchorPresets.TopLeft,
                     Location = new Float2(8f, (MailItemHeight - 8f) * 0.5f),
@@ -513,9 +515,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 // 头像首字（系/帮/张/李/王）
                 Color avatarColor = groupIdx switch
                 {
-                    0 => InkWashTheme.TextGold,
-                    1 => InkWashTheme.TextJade,
-                    _ => InkWashTheme.TextBrand,
+                    0 => InkWashTheme.GoldPrimary,
+                    1 => InkWashTheme.TextSecondary,
+                    _ => InkWashTheme.GoldBright,
                 };
                 var avatarLabel = new Label
                 {
@@ -748,7 +750,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(24f, letterY + 8f),
                 Size = new Float2(300f, 24f),
                 Text = "◆ 赏赐明细（4 件）",
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkWashTheme.GoldPrimary,
                 Font = new FontReference(InkWashTheme.GetFont(InkWashTheme.FontRole.Heading), 14f),
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
@@ -881,7 +883,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(16f, 12f),
                 Size = new Float2(180f, 24f),
                 Text = "◆ 信物附件",
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkWashTheme.GoldPrimary,
                 Font = new FontReference(InkWashTheme.GetFont(InkWashTheme.FontRole.Heading), 14f),
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
@@ -1225,16 +1227,23 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     _headerPanel.Size = new Float2(panelW, HeaderHeight);
 
                     // 写信 / 关闭按钮靠右排列
-                    float rightX = panelW - 8f;
+                    float rightX = panelW - 104f;
                     if (_closeButton != null)
                     {
-                        _closeButton.Location = new Float2(rightX - 32f, (HeaderHeight - 32f) * 0.5f);
+                        _closeButton.Location = new Float2(rightX - 32f, 40f);
                         rightX -= 32f + 8f;
                     }
                     if (_composeButton != null)
                     {
-                        _composeButton.Location = new Float2(rightX - 96f, (HeaderHeight - 32f) * 0.5f);
+                        _composeButton.Location = new Float2(rightX - 96f, 40f);
+                        rightX -= 96f + 8f;
                     }
+                    if (_unreadCountLabel != null)
+                    {
+                        _unreadCountLabel.Location = new Float2(rightX - 160f, 40f);
+                        _unreadCountLabel.Size = new Float2(160f, 32f);
+                    }
+                    _pageHeader?.ApplyLayout(panelW);
                 }
 
                 // 2. 底部导航栏：底部全宽
@@ -1435,6 +1444,29 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         {
             base.OnParentResized();
             RefreshLayout();
+        }
+
+        /// <summary>未读使用朱砂；已读保留共享圆点的灰色普通品质语义。</summary>
+        private sealed class MailUnreadDot : InkDot
+        {
+            public override void Draw()
+            {
+                if (!Online)
+                {
+                    base.Draw();
+                    return;
+                }
+
+                if (!Visible || Width <= 0f || Height <= 0f)
+                    return;
+
+                var center = new Float2(Width * 0.5f, Height * 0.5f);
+                float radius = Mathf.Min(Width, Height) * 0.5f;
+                var color = InkWashTheme.VermilionBright;
+                InkRenderHelper.FillCircle(center, radius + 3f,
+                    new Color(color.R, color.G, color.B, 0.16f));
+                InkRenderHelper.FillCircle(center, radius, color);
+            }
         }
     }
 }

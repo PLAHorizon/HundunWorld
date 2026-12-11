@@ -21,7 +21,14 @@ namespace ItemEditor
         private const float ConsoleHeight = 130f;
         private const float TabBarHeight = 26f;
         private const float RowHeight = 26f;
-        private const int MaxListRows = 80;
+        private const float ListHeaderHeight = 56f;
+        private const float ListFooterHeight = 28f;
+
+        /// <summary>每页行数。行按钮按页创建，翻页只换文字——不随库里物品总数无限长。</summary>
+        private const int PageSize = 100;
+
+        /// <summary>边打边搜的静默窗口：停手 300ms 才真的查库，敲字期间一次子进程都不起。</summary>
+        private const int SearchDebounceMs = 300;
 
         private static ItemEditorWindow _instance;
 
@@ -31,12 +38,14 @@ namespace ItemEditor
             "图标", "使用", "插槽", "词缀", "套装", "出处",
         };
 
-        private readonly Button[] _listButtons = new Button[MaxListRows];
+        private readonly List<Button> _listButtons = new List<Button>();
         private readonly List<string> _listLabels = new List<string>();
         private readonly Button[] _tabButtons = new Button[TabTitles.Length];
 
         private Panel _toolbar;
         private Panel _leftPanel;
+        private Panel _leftHeader;
+        private Panel _leftFooter;
         private Panel _tabBar;
         private Panel _formHost;
         private Panel _viewHost;
@@ -44,6 +53,24 @@ namespace ItemEditor
         private TextBox _consoleBox;
         private Label _statusLabel;
         private TextBox _cliPathBox;
+
+        private TextBox _searchBox;
+        private Button _btnSearch;
+        private Button _btnClearSearch;
+        private Button _btnPrevPage;
+        private Button _btnNextPage;
+        private Label _pageLabel;
+
+        // 分页/搜索状态：offset 是全局序号而不是页号——库里新增物品时页码会漂，偏移量不会。
+        private int _listTotal;
+        private int _listOffset;
+        private string _searchText = string.Empty;
+        private readonly HashSet<int> _knownIds = new HashSet<int>();
+
+        // 防抖：定时器线程只做"到点往主线程排一次"，代数对不上就作废（用户在 300ms 内又敲了字）。
+        private System.Threading.Timer _searchTimer;
+        private int _searchGeneration;
+        private bool _searchQueued;
 
         private readonly Panel[] _forms = new Panel[TabTitles.Length];
 
@@ -227,18 +254,62 @@ namespace ItemEditor
 
         private void BuildList()
         {
-            _leftPanel = new Panel(ScrollBars.Vertical) { Parent = this };
-            for (var i = 0; i < _listButtons.Length; i++)
+            _leftHeader = new Panel(ScrollBars.None) { Parent = this };
+            _searchBox = new TextBox(false, 4f, 4f, LeftWidth - 8f)
             {
-                var captured = i;
-                var button = new Button(4f, 4f + i * 24f, LeftWidth - 16f, 22f)
+                Parent = _leftHeader,
+                WatermarkText = "搜索：编号 / 名称 / 号段 720001-720128（边打边搜）",
+            };
+            _searchBox.TextChanged += OnSearchTextChanged;
+            _searchTimer = new System.Threading.Timer(OnSearchDebounceElapsed, null,
+                System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            _btnSearch = new Button(4f, 30f, 84f, 22f) { Parent = _leftHeader, Text = "搜索" };
+            _btnSearch.Clicked += () =>
+            {
+                CancelPendingSearch();
+                RunListAt(0);
+            };
+            _btnClearSearch = new Button(94f, 30f, 84f, 22f) { Parent = _leftHeader, Text = "清空" };
+            _btnClearSearch.Clicked += () =>
+            {
+                CancelPendingSearch();
+                if (_searchBox != null) _searchBox.Text = string.Empty;
+                // 赋值 Text 会同步触发 TextChanged（已排了一轮防抖），这里再作废一次。
+                CancelPendingSearch();
+                RunListAt(0);
+            };
+
+            _leftPanel = new Panel(ScrollBars.Vertical) { Parent = this };
+
+            _leftFooter = new Panel(ScrollBars.None) { Parent = this };
+            _btnPrevPage = new Button(4f, 2f, 70f, 22f) { Parent = _leftFooter, Text = "上一页" };
+            _btnPrevPage.Clicked += () => RunListAt(Math.Max(0, _listOffset - PageSize));
+            _btnNextPage = new Button(LeftWidth - 74f, 2f, 70f, 22f) { Parent = _leftFooter, Text = "下一页" };
+            _btnNextPage.Clicked += () =>
+            {
+                if (_listOffset + PageSize < _listTotal) RunListAt(_listOffset + PageSize);
+            };
+            _pageLabel = new Label(80f, 4f, LeftWidth - 158f, 18f) { Parent = _leftFooter, Text = "—/—" };
+
+            // 首次装载前没有"上一页"也没有"下一页"：先置灰，免得看起来能点却什么都不发生。
+            _btnPrevPage.Enabled = false;
+            _btnNextPage.Enabled = false;
+        }
+
+        /// <summary>按需补行按钮：行数跟着目录走，不再固定 80 行把后面的物品藏掉。</summary>
+        private void EnsureListButtons(int count)
+        {
+            while (_listButtons.Count < count)
+            {
+                var index = _listButtons.Count;
+                var button = new Button(4f, 4f + index * 24f, LeftWidth - 16f, 22f)
                 {
                     Parent = _leftPanel,
                     Text = string.Empty,
                     Visible = false,
                 };
-                button.Clicked += () => SelectListRow(captured);
-                _listButtons[i] = button;
+                button.Clicked += () => SelectListRow(index);
+                _listButtons.Add(button);
             }
         }
 
@@ -352,7 +423,8 @@ namespace ItemEditor
             var y = 6f;
             Section(host, ref y, "② 品质与稀有度（两个字段，不要混用）");
 
-            _qualityDrop = Drop(host, ref y, "品质 base_quality", ItemPreviewMath.QualityNames, 110f, 150f);
+            // 下拉项显示两列「4 极品（紫）」：只写品名会不知道是哪一色，只写色名又对不上玩家看到的词。
+            _qualityDrop = Drop(host, ref y, "品质 base_quality", ItemPreviewMath.QualityLabels, 110f, 190f);
             _rarityDrop = Drop(host, ref y, "掉落稀有度 rarity",
                 new[] { "常见", "少见", "稀少", "罕见", "极其罕见", "绝世珍稀" }, 110f, 150f);
             _elementDrop = Drop(host, ref y, "五行元素", new[] { "金", "木", "水", "火", "土", "无" }, 110f, 120f);
@@ -623,7 +695,15 @@ namespace ItemEditor
                 _viewHost.Bounds = new Rectangle(0f, 0f, 0f, 0f);
             }
 
-            _leftPanel.Bounds = new Rectangle(0f, 0f, LeftWidth, height - ConsoleHeight);
+            var leftBottom = height - ConsoleHeight;
+            if (_leftHeader != null) _leftHeader.Bounds = new Rectangle(0f, 0f, LeftWidth, ListHeaderHeight);
+            if (_leftFooter != null)
+                _leftFooter.Bounds = new Rectangle(0f, leftBottom - ListFooterHeight, LeftWidth, ListFooterHeight);
+            _leftPanel.Bounds = new Rectangle(0f, ListHeaderHeight, LeftWidth,
+                Math.Max(40f, leftBottom - ListHeaderHeight - ListFooterHeight));
+            if (_searchBox != null) _searchBox.Bounds = new Rectangle(4f, 4f, LeftWidth - 8f, 22f);
+            if (_btnNextPage != null) _btnNextPage.Bounds = new Rectangle(LeftWidth - 74f, 2f, 70f, 22f);
+            if (_pageLabel != null) _pageLabel.Bounds = new Rectangle(80f, 4f, LeftWidth - 158f, 18f);
             _consolePanel.Bounds = new Rectangle(0f, height - ConsoleHeight, width, ConsoleHeight);
             if (_statusLabel != null)
                 _statusLabel.Bounds = new Rectangle(6f, 66f, 420f, 18f);
@@ -998,10 +1078,13 @@ namespace ItemEditor
         {
             var d = _draft;
             var budget = ItemPreviewMath.StatBudget(d.ItemLevel, d.Quality);
-            _budgetLabel.Text = string.Format("预算：{0}（ilvl {1}／品质 {2}）", budget, d.ItemLevel,
-                ItemPreviewMath.QualityName(d.Quality));
-            _qualityHint.Text = string.Format("品质色：{0}　预算系数：{1}‰",
-                ItemPreviewMath.QualityColorHex(d.Quality), ItemPreviewMath.QualityMultiplierBps(d.Quality) / 10);
+            _budgetLabel.Text = string.Format("预算：{0}（ilvl {1}／{2}）", budget, d.ItemLevel,
+                ItemPreviewMath.QualityLabel(d.Quality));
+            // 品质色一行同时给三样：色值（基座）/ 色名 / 品质名，策划照着颜色和名字都能对上。
+            _qualityHint.Text = string.Format("品质：{0}　色：{1}　预算系数：{2}‰",
+                ItemPreviewMath.QualityLabel(d.Quality),
+                ItemPreviewMath.QualityColorHex(d.Quality),
+                ItemPreviewMath.QualityMultiplierBps(d.Quality) / 10);
 
             var dps = d.Damage != null && d.Damage.Count > 0
                 ? ItemPreviewMath.WeaponDps(d.Damage[0].DamageMin, d.Damage[0].DamageMax, d.AttackDelayMs)
@@ -1103,12 +1186,96 @@ namespace ItemEditor
             }
         }
 
-        private void RunList()
+        private void RunList() => RunListAt(_listOffset);
+
+        /// <summary>每敲一个字就作废上一轮防抖：定时器醒来时对不上代数直接退出，不查库。</summary>
+        private void OnSearchTextChanged()
+        {
+            System.Threading.Interlocked.Increment(ref _searchGeneration);
+            var timer = _searchTimer;
+            if (timer == null) return;
+            try
+            {
+                timer.Change(SearchDebounceMs, System.Threading.Timeout.Infinite);
+            }
+            catch (ObjectDisposedException)
+            {
+                // 窗口正在销毁，忽略这次输入。
+            }
+        }
+
+        /// <summary>
+        /// 防抖到点（定时器线程）：只把"查一次"排到主线程，真正的库查询还在主线程上发起。
+        /// <para>
+        /// 三个线程面要分清：定时器线程不改任何 GUI 状态；代数校验在主线程再比一次
+        /// （排队期间用户可能又敲了字）；忙的时候不报错而是置位排队，等这次回执结束再查。
+        /// </para>
+        /// </summary>
+        private void OnSearchDebounceElapsed(object state)
+        {
+            var generation = System.Threading.Volatile.Read(ref _searchGeneration);
+            try
+            {
+                Scripting.InvokeOnUpdate(() =>
+                {
+                    if (generation != System.Threading.Volatile.Read(ref _searchGeneration)) return;
+                    if (_busy)
+                    {
+                        // 上一次还在跑（翻页/刷新目录），等它回执后立刻补这次搜索。
+                        _searchQueued = true;
+                        return;
+                    }
+                    RunListAt(0);
+                });
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogWarning("物品编辑器：排入搜索失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>停掉待触发的防抖并作废其代数（按钮直达时用，避免"点一次查两次"）。</summary>
+        private void CancelPendingSearch()
+        {
+            System.Threading.Interlocked.Increment(ref _searchGeneration);
+            var timer = _searchTimer;
+            if (timer == null) return;
+            try
+            {
+                timer.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        /// <summary>回执结束时补跑被挡下的搜索：否则用户打字时撞上一次加载，这次输入就永远丢了。</summary>
+        private void DrainQueuedSearch()
+        {
+            if (!_searchQueued) return;
+            _searchQueued = false;
+            RunListAt(0);
+        }
+
+        /// <summary>
+        /// 拉一页目录。<paramref name="offset"/> 是全局偏移，搜索条件取搜索框当前文本。
+        /// <para>
+        /// 分页必须由 CLI 做：把 684 行全抓到内存再切片，等库涨到几万件时"刷新目录"会先卡住整个编辑器。
+        /// </para>
+        /// </summary>
+        private void RunListAt(int offset)
         {
             ApplyCliOverride();
+            var search = _searchBox != null ? (_searchBox.Text ?? string.Empty).Trim() : string.Empty;
+            _searchText = search;
             GuardBusy("刷新目录", () =>
             {
-                ItemCli.RunAsync("list", null, result =>
+                var args = "list --limit " + PageSize.ToString(CultureInfo.InvariantCulture)
+                           + " --offset " + Math.Max(0, offset).ToString(CultureInfo.InvariantCulture)
+                           + " --with-ids";
+                if (search.Length > 0)
+                    args += " --search \"" + search.Replace("\"", "\\\"") + "\"";
+                ItemCli.RunAsync(args, null, result =>
                 {
                     if (!result.Ok)
                     {
@@ -1117,13 +1284,64 @@ namespace ItemEditor
                         EndBusy("刷新目录 失败");
                         return;
                     }
-                    _statusLabel.Text = "目录已装载";
-                    Log("目录：" + result.Message);
+
+                    var total = ReadInt(result, "total", -1);
+                    var pageOffset = ReadInt(result, "offset", offset);
+                    var count = ReadInt(result, "count", 0);
+                    var page = ReadInt(result, "page", 1);
+                    var pageCount = ReadInt(result, "pageCount", 1);
+
+                    // 换搜索词后当前偏移可能已越界（page 6 → 只匹配 3 件）：自动回到第一页，
+                    // 否则界面会停在一片空白上，看起来像"搜索没结果"。
+                    if (count == 0 && total > 0 && pageOffset > 0)
+                    {
+                        Log("偏移 " + pageOffset + " 已越界，回到第一页");
+                        _searchQueued = false;   // 下面这次 RunListAt(0) 就是补跑，别再排一次
+                        EndBusy("刷新目录 换页");
+                        RunListAt(0);
+                        return;
+                    }
+
+                    _listTotal = total < 0 ? 0 : total;
+                    _listOffset = pageOffset;
                     PopulateList(result);
+                    MergeKnownIds(result);
+                    UpdatePager(page, pageCount, count);
+
+                    var scope = _searchText.Length > 0 ? "匹配「" + _searchText + "」" : "目录";
+                    _statusLabel.Text = scope + " " + _listTotal.ToString(CultureInfo.InvariantCulture)
+                                        + " 件 ｜ 第 " + page.ToString(CultureInfo.InvariantCulture)
+                                        + "/" + pageCount.ToString(CultureInfo.InvariantCulture) + " 页";
+                    Log("目录：" + result.Message);
                     EndBusy("刷新目录 成功");
                 });
             });
         }
+
+        private void UpdatePager(int page, int pageCount, int count)
+        {
+            if (_pageLabel != null)
+                _pageLabel.Text = page.ToString(CultureInfo.InvariantCulture) + "/"
+                                  + pageCount.ToString(CultureInfo.InvariantCulture);
+            // 越界按钮不隐藏而是置灰：位置固定，翻到底时手指不会点空。
+            if (_btnPrevPage != null) _btnPrevPage.Enabled = _listOffset > 0;
+            if (_btnNextPage != null) _btnNextPage.Enabled = _listOffset + count < _listTotal;
+        }
+
+        private void MergeKnownIds(ItemCliResult result)
+        {
+            if (!result.HasData || !result.Data.TryGetProperty("allIds", out var ids)
+                || ids.ValueKind != JsonValueKind.Array) return;
+            foreach (var id in ids.EnumerateArray())
+            {
+                if (id.ValueKind == JsonValueKind.Number) _knownIds.Add(id.GetInt32());
+            }
+        }
+
+        private static int ReadInt(ItemCliResult result, string name, int fallback)
+            => result.HasData && result.Data.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
+                ? v.GetInt32()
+                : fallback;
 
         private void PopulateList(ItemCliResult result)
         {
@@ -1137,10 +1355,12 @@ namespace ItemEditor
                     var id = item.TryGetProperty("templateId", out var p) ? p.GetInt32() : 0;
                     var name = item.TryGetProperty("name", out var n) ? n.GetString() : string.Empty;
                     var quality = item.TryGetProperty("quality", out var q) ? q.GetInt32() : 0;
+                    if (id > 0) _knownIds.Add(id);
                     _listLabels.Add(id + "｜" + name + "｜" + ItemPreviewMath.QualityName(quality));
                 }
             }
-            for (var i = 0; i < _listButtons.Length; i++)
+            EnsureListButtons(_listLabels.Count);
+            for (var i = 0; i < _listButtons.Count; i++)
             {
                 var has = i < _listLabels.Count;
                 _listButtons[i].Visible = has;
@@ -1170,17 +1390,13 @@ namespace ItemEditor
 
         private int NextTemplateId()
         {
-            var used = new HashSet<int>();
-            foreach (var label in _listLabels)
-            {
-                var split = label.Split('｜');
-                if (int.TryParse(split[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)) used.Add(id);
-            }
+            // 编号分配必须看全库：只扫当前页会挑中别的页上的 id，保存时才炸主键冲突。
+            // 搜索过滤后列表更短，这层区分更明显。
             var classIndex = Index(_classDrop);
             var (min, max) = RangeOfClass(classIndex);
             for (var candidate = min; candidate <= max; candidate++)
             {
-                if (!used.Contains(candidate)) return candidate;
+                if (!_knownIds.Contains(candidate)) return candidate;
             }
             return min;
         }
@@ -1510,6 +1726,7 @@ namespace ItemEditor
         {
             _busy = false;
             if (_statusLabel != null && !string.IsNullOrEmpty(label)) _statusLabel.Text = label;
+            DrainQueuedSearch();
         }
 
         private void Report(ItemCliResult result, string label)
@@ -1539,6 +1756,9 @@ namespace ItemEditor
             {
                 foreach (var w in warnings.EnumerateArray()) Log("  ! " + w.GetString());
             }
+
+            // 打字撞上别的动词时被挡下的那次搜索，在这里补跑（Report 自己复位了 _busy）。
+            DrainQueuedSearch();
         }
 
         private void Log(string text)
@@ -1670,6 +1890,22 @@ namespace ItemEditor
                 }
                 Log(sb.ToString().TrimEnd());
             }
+        }
+
+        /// <summary>
+        /// 关窗时把防抖定时器停掉：它挂在 CLR 线程池上，留着会一直握着一个已销毁窗口的引用。
+        /// </summary>
+        public override void OnDestroy()
+        {
+            var timer = _searchTimer;
+            _searchTimer = null;
+            if (timer != null)
+            {
+                try { timer.Dispose(); }
+                catch (Exception) { /* 已经停了就算了 */ }
+            }
+            if (ReferenceEquals(_instance, this)) _instance = null;
+            base.OnDestroy();
         }
     }
 }

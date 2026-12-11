@@ -1,6 +1,9 @@
 using Horizon.Core.Abstract;
 using Horizon.Entities;
+using Horizon.Game.Core;
+using Horizon.Game.Core.Sim.Server;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Sim.Quests;
 using Horizon.Model.GameModel;
 using Horizon.Orleans.Interface;
 using Microsoft.Extensions.Logging;
@@ -24,6 +27,10 @@ namespace Horizon.Orleans.Grains
         private readonly IPersistentState<QuestState> _questState;
         private readonly IDataContext<GameEntityContext, QuestTemplateEntity, int>? _templates;
 
+        /// <summary>活动目标触发索引；不持久化，激活/接取时从权威任务状态重建。</summary>
+        private readonly QuestTriggerIndex _triggerIndex = new();
+        private readonly List<QuestTriggerIndex.Slot> _candidateSlots = new();
+
         public QuestGrain(
             ILogger<QuestGrain> logger,
             [PersistentState("quest", "GameStore")] IPersistentState<QuestState> questState,
@@ -42,6 +49,8 @@ namespace Horizon.Orleans.Grains
                 _questState.State.ActiveQuests = new Dictionary<int, QuestData>();
             if (_questState.State.CompletedQuests == null)
                 _questState.State.CompletedQuests = new Dictionary<int, QuestData>();
+
+            _triggerIndex.Rebuild(_questState.State.ActiveQuests.Values);
 
             await base.OnActivateAsync(cancellationToken);
         }
@@ -96,6 +105,7 @@ namespace Horizon.Orleans.Grains
                 };
 
                 state.ActiveQuests[questId] = questData;
+                _triggerIndex.Rebuild(state.ActiveQuests.Values);
                 await _questState.WriteStateAsync();
 
                 _logger.LogInformation("接受任务成功: QuestId={QuestId}, Name={QuestName}", questId, questName);
@@ -138,14 +148,16 @@ namespace Horizon.Orleans.Grains
                     return false;
                 }
 
-                quest.Objectives.Add(new QuestObjectiveData
+                var objective = new QuestObjectiveData
                 {
                     ObjectiveType = objectiveType.Trim(),
                     Description = description ?? "",
                     RequiredCount = requiredCount,
                     CurrentCount = 0,
                     IsCompleted = false
-                });
+                };
+                quest.Objectives.Add(objective);
+                _triggerIndex.Add(questId, quest.Objectives.Count - 1, objective);
 
                 await _questState.WriteStateAsync();
 
@@ -236,8 +248,11 @@ namespace Horizon.Orleans.Grains
                 }
             }
 
-            await AcceptQuestAsync(template.Id, template.QuestName, template.Description,
+            // AcceptQuestAsync 会拒绝重复接取/达到上限；不能忽略返回值继续追加目标，
+            // 否则并发或重复请求会给同一条活动任务重复塞目标，后续计数与交付都会错乱。
+            var accepted = await AcceptQuestAsync(template.Id, template.QuestName, template.Description,
                 template.QuestType, template.LevelRequire, ParseRewards(template.Rewards));
+            if (!accepted) return null;
 
             // 目标：没有这一段时"接了就能交"，任务这条产出通路就是个空转按钮（§14.2 要求的是
             // 通过任务获得初级书，前提是任务真的要求你做点什么）。
@@ -371,7 +386,7 @@ namespace Horizon.Orleans.Grains
 
                     // 带冒号却没解出正对象 id（kill_monster:、talk_npc:0）谁都推不动；
                     // 无冒号的历史裸串（kill / hunt）留 0 是合法的，匹配器按关键词兜底认它。
-                    if (type.IndexOf(':') >= 0 && spec.TemplateId <= 0)
+                    if (type.IndexOf(':') >= 0 && spec.EventTargetId <= 0)
                     {
                         rejected++;
                         continue;
@@ -399,30 +414,7 @@ namespace Horizon.Orleans.Grains
         /// 只丢脏的那一条键，不让整个任务因为一个写坏的数值接不上。
         /// </summary>
         internal static Dictionary<string, int> ParseRewards(string? json)
-        {
-            var rewards = new Dictionary<string, int>();
-            if (string.IsNullOrWhiteSpace(json)) return rewards;
-
-            try
-            {
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Object) return rewards;
-
-                foreach (var prop in doc.RootElement.EnumerateObject())
-                {
-                    // TryGetInt32 遇到字符串值是抛异常而不是返回 false，所以先看 ValueKind。
-                    if (prop.Value.ValueKind == JsonValueKind.Number
-                        && prop.Value.TryGetInt32(out var value) && value > 0)
-                        rewards[prop.Name] = value;
-                }
-            }
-            catch (JsonException)
-            {
-                // 整份 JSON 坏掉：返回空表，任务照样能接，只是不发东西——发奖侧会记日志，比抛出来好。
-            }
-
-            return rewards;
-        }
+            => QuestRewardSpec.FromJson(json).ToLegacyDictionary();
 
         public async Task<bool> UpdateQuestProgressAsync(int questId, int objectiveIndex, int progressCount)
         {
@@ -478,6 +470,22 @@ namespace Horizon.Orleans.Grains
 
                 await _questState.WriteStateAsync();
 
+                // 兼容 GM/脚本/旧调用方：这条入口不经过 ReportTriggerAsync，也要给在线客户端推权威进度。
+                await NotifyProgressToGatewaysAsync(new List<QuestTriggeredObjective>
+                {
+                    new()
+                    {
+                        QuestId = quest.QuestId,
+                        QuestName = quest.QuestName ?? string.Empty,
+                        ObjectiveIndex = objectiveIndex,
+                        CurrentCount = objective.CurrentCount,
+                        RequiredCount = objective.RequiredCount,
+                        IsCompleted = objective.IsCompleted,
+                        QuestReadyToSubmit = quest.Status == (int)QuestProgressStatus.ReadyToSubmit,
+                        CharacterId = GrainKeyMapper.ResolveCharacterId(this.GetPrimaryKey()),
+                    },
+                });
+
                 _logger.LogInformation("更新任务进度: QuestId={QuestId}, ObjectiveIndex={ObjectiveIndex}, Current={Current}/{Required}",
                     questId, objectiveIndex, objective.CurrentCount, objective.RequiredCount);
                 return true;
@@ -486,6 +494,133 @@ namespace Horizon.Orleans.Grains
             {
                 _logger.LogError(ex, "更新任务进度失败: QuestId={QuestId}", questId);
                 throw;
+            }
+        }
+
+        /// <inheritdoc />
+        public Task<QuestTriggerResult> ReportTriggerAsync(QuestTriggerEvent trigger)
+        {
+            var result = new QuestTriggerResult();
+            if (trigger == null || trigger.Count <= 0) return Task.FromResult(result);
+            if (!TryMapTriggerKind(trigger.Kind, out var kind)) return Task.FromResult(result);
+
+            // 击杀域事件同时携带怪物模板与域：按"指定怪 + 任意击杀 + 该域"取并集候选。
+            _triggerIndex.Collect(kind, trigger.TargetId, trigger.Domain, _candidateSlots);
+            if (_candidateSlots.Count == 0) return Task.FromResult(result);
+
+            return ApplyCandidatesAsync(trigger.Count, setAbsolute: false, result, trigger.SuppressRelayPush);
+        }
+
+        /// <inheritdoc />
+        public async Task NotifyTriggerAsync(QuestTriggerEvent trigger)
+            => await ReportTriggerAsync(trigger);
+
+        /// <inheritdoc />
+        public async Task NotifyItemHoldingsAsync(int templateId, int heldCount)
+            => await SyncItemHoldingsAsync(templateId, heldCount);
+
+        /// <inheritdoc />
+        public Task<QuestTriggerResult> SyncItemHoldingsAsync(int templateId, int heldCount)
+        {
+            var result = new QuestTriggerResult();
+            if (templateId <= 0 || heldCount < 0) return Task.FromResult(result);
+
+            _triggerIndex.Collect(QuestObjectiveKind.CollectItem, templateId, 0, _candidateSlots);
+            return ApplyCandidatesAsync(heldCount, setAbsolute: true, result, suppressRelayPush: false);
+        }
+
+        private static bool TryMapTriggerKind(QuestTriggerKind source, out QuestObjectiveKind kind)
+        {
+            switch (source)
+            {
+                case QuestTriggerKind.KillMonster: kind = QuestObjectiveKind.KillMonster; return true;
+                case QuestTriggerKind.KillDomain: kind = QuestObjectiveKind.KillDomain; return true;
+                case QuestTriggerKind.TalkNpc: kind = QuestObjectiveKind.TalkNpc; return true;
+                case QuestTriggerKind.CollectItem: kind = QuestObjectiveKind.CollectItem; return true;
+                case QuestTriggerKind.UseItem: kind = QuestObjectiveKind.UseItem; return true;
+                case QuestTriggerKind.ReachZone: kind = QuestObjectiveKind.ReachZone; return true;
+                case QuestTriggerKind.InteractProp: kind = QuestObjectiveKind.InteractProp; return true;
+                default: kind = default; return false;
+            }
+        }
+
+        private async Task<QuestTriggerResult> ApplyCandidatesAsync(
+            int amount, bool setAbsolute, QuestTriggerResult result, bool suppressRelayPush)
+        {
+            var state = _questState.State;
+            var changed = false;
+
+            // Collect 返回的是索引列表副本（写入复用的 _candidateSlots），执行中不能再调用 Collect。
+            var slots = _candidateSlots.ToArray();
+            for (var n = 0; n < slots.Length; n++)
+            {
+                var slot = slots[n];
+                if (!state.ActiveQuests.TryGetValue(slot.QuestId, out var quest)) continue;
+                // 只推进进行中；所有目标完成后状态变为可提交，重复击杀/交互不再累加。
+                if (quest.Status != (int)QuestProgressStatus.InProgress) continue;
+                if (slot.ObjectiveIndex < 0 || slot.ObjectiveIndex >= quest.Objectives.Count) continue;
+
+                var objective = quest.Objectives[slot.ObjectiveIndex];
+                if (objective is null || objective.IsCompleted) continue;
+
+                var before = objective.CurrentCount;
+                objective.CurrentCount = setAbsolute
+                    ? Math.Min(objective.RequiredCount, Math.Max(before, amount))
+                    : Math.Min(objective.RequiredCount, before + amount);
+
+                // 收集目标可能因为交易/消耗导致持有量下降。任务进度只记录"曾经达到的最高持有"，
+                // 否则交任务前把物品花掉会让已完成条件重新变灰；校准只增不减。
+                if (objective.CurrentCount == before) continue;
+
+                if (objective.CurrentCount >= objective.RequiredCount)
+                    objective.IsCompleted = true;
+
+                if (quest.Objectives.Count > 0 && quest.Objectives.All(o => o?.IsCompleted == true))
+                    quest.Status = (int)QuestProgressStatus.ReadyToSubmit;
+
+                changed = true;
+                result.Updated.Add(new QuestTriggeredObjective
+                {
+                    QuestId = quest.QuestId,
+                    QuestName = quest.QuestName ?? string.Empty,
+                    ObjectiveIndex = slot.ObjectiveIndex,
+                    CurrentCount = objective.CurrentCount,
+                    RequiredCount = objective.RequiredCount,
+                    IsCompleted = objective.IsCompleted,
+                    QuestReadyToSubmit = quest.Status == (int)QuestProgressStatus.ReadyToSubmit,
+                    CharacterId = GrainKeyMapper.ResolveCharacterId(this.GetPrimaryKey()),
+                });
+
+                _logger.LogInformation(
+                    "任务触发进度: QuestId={QuestId}, Objective={ObjectiveIndex}, Current={Current}/{Required}",
+                    quest.QuestId, slot.ObjectiveIndex, objective.CurrentCount, objective.RequiredCount);
+            }
+
+            if (changed)
+            {
+                await _questState.WriteStateAsync();
+                if (!suppressRelayPush) await NotifyProgressToGatewaysAsync(result.Updated);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// 任务 Grain 不认识具体网关连接，只调用集群内的网关观察者。
+        /// 未配置观察者（测试 Silo/旧网关）时跳过，不影响任务状态持久化。
+        /// </summary>
+        private async Task NotifyProgressToGatewaysAsync(List<QuestTriggeredObjective> updates)
+        {
+            // 观察者按网关注册在单例中继 Grain 上；具体注册见 QuestProgressRelayGrain。
+            try
+            {
+                var relay = GrainFactory.GetGrain<IQuestProgressRelayGrain>(QuestProgressRelayKeys.Singleton);
+                foreach (var update in updates)
+                    await relay.BroadcastAsync(update);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "任务进度网关中继不可用（状态已保存）");
             }
         }
 

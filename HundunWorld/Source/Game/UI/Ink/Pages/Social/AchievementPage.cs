@@ -1,4 +1,4 @@
-using FlaxEngine;
+﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
 using HundunWorld.Game.UI.Ink;
@@ -14,7 +14,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
     public class AchievementPage : ContainerControl, IInkPage, IInkNavigationSource
     {
         private const float ScreenEdge = 16f;
-        private const float HeaderHeight = 60f;
+        private const float HeaderHeight = 112f;
         private const float TreeWidth = 240f;
         private const float DetailWidth = 300f;
         private const float CardGap = 12f;
@@ -22,13 +22,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private const float CardHeight = 158f;
 
         private InkBackButton _backButton;
-        private Label _titleLabel;
-        private Label _subtitleLabel;
+        private InkPageHeader _pageHeader;
         private Label _overallLabel;
         private Label _overallCount;
         private Label _overallPct;
         private InkBar _overallBar;
         private Label _pointsValue;
+        private ContainerControl _pointsPanel;
         private InkButton _filterBtn;
         private InkButton _closeBtn;
         private Label _syncLabel;
@@ -92,7 +92,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         {
             AnchorPreset = AnchorPresets.StretchAll;
             Offsets = Margin.Zero;
-            BackgroundColor = InkWashTheme.BaseSecondary;
+            BackgroundColor = Color.Transparent;
             ClipChildren = false;
             AutoFocus = false;
 
@@ -124,38 +124,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _backButton = new InkBackButton
             {
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(0f, (HeaderHeight - 40f) * 0.5f),
+                Location = new Float2(0f, 10f),
             };
             _backButton.Clicked += OnBackClicked;
             header.AddChild(_backButton);
 
-            _titleLabel = new Label
+            _pageHeader = new InkPageHeader
             {
-                Text = "江湖百艺录",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 22f),
-                TextColor = InkWashTheme.GoldPrimary,
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(52f, 6f),
-                Size = new Float2(180f, 24f),
-                BackgroundColor = Color.Transparent,
+                Title = "江湖百艺录",
+                Subtitle = "ACHIEVEMENTS ／ 百艺通鉴 · 武学考工",
+                SealText = "艺",
+                Dense = true,
+                Padding = 48f,
+                Location = new Float2(0f, 10f),
             };
-            header.AddChild(_titleLabel);
-
-            _subtitleLabel = new Label
-            {
-                Text = "百艺通鉴 · 武学考工",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.TextTertiary,
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(52f, 32f),
-                Size = new Float2(180f, 16f),
-                BackgroundColor = Color.Transparent,
-            };
-            header.AddChild(_subtitleLabel);
+            header.AddChild(_pageHeader);
 
             _syncLabel = new Label
             {
@@ -165,13 +148,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(240f, 32f),
+                Location = new Float2(420f, 54f),
                 Size = new Float2(420f, 16f),
                 BackgroundColor = Color.Transparent,
             };
             header.AddChild(_syncLabel);
 
-            float overallX = 260f;
+            float overallX = 420f;
             _overallLabel = new Label
             {
                 Text = "总体完成度",
@@ -224,8 +207,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             };
             header.AddChild(_overallBar);
 
-            float rightX = headerW - 200f;
-            var pointsPanel = new ContainerControl
+            float rightX = headerW - 330f;
+            _pointsPanel = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(rightX, 10f),
@@ -245,7 +228,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Size = new Float2(50f, 30f),
                 BackgroundColor = Color.Transparent,
             };
-            pointsPanel.AddChild(pointsLabel);
+            _pointsPanel.AddChild(pointsLabel);
             _pointsValue = new Label
             {
                 Text = "0",
@@ -258,8 +241,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Size = new Float2(64f, 30f),
                 BackgroundColor = Color.Transparent,
             };
-            pointsPanel.AddChild(_pointsValue);
-            header.AddChild(pointsPanel);
+            _pointsPanel.AddChild(_pointsValue);
+            header.AddChild(_pointsPanel);
 
             _filterBtn = new InkButton
             {
@@ -290,7 +273,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildTree()
         {
-            _tree = new Panel
+            _tree = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(TreeWidth, 600f),
@@ -302,7 +285,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "成就分类",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 14f),
-                TextColor = InkWashTheme.TextSecondary,
+                TextColor = InkWashTheme.GoldPrimary,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -392,7 +375,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 // 没有"本月新增"数据源，不摆设计稿的 +7；用 ASCII 占位避开小字号缺"——"字形
                 Text = "--",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.JadePrimary,
+                TextColor = InkWashTheme.GoldPrimary,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -473,7 +456,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildGridSection()
         {
-            _gridSection = new Panel
+            _gridSection = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(600f, 600f),
@@ -515,7 +498,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
             _gridSection.AddChild(_gridHead);
 
-            _gridScroll = new Panel
+            _gridScroll = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 // 卡片网格必须落在 44 高的筛选条下方；不设 Location 时卡片从 y=0 画起，首行会被筛选条压住。
@@ -769,7 +752,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildDetail()
         {
-            _detail = new Panel
+            _detail = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(DetailWidth, 600f),
@@ -894,7 +877,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "完成条件",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 13f),
-                TextColor = InkWashTheme.TextSecondary,
+                TextColor = InkWashTheme.GoldPrimary,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -964,7 +947,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "奖励预览",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 13f),
-                TextColor = InkWashTheme.TextSecondary,
+                TextColor = InkWashTheme.GoldPrimary,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -1079,6 +1062,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 header.Location = new Float2(ScreenEdge, headerY);
                 header.Size = new Float2(sw - 2f * ScreenEdge, HeaderHeight);
+                _pageHeader?.ApplyLayout(header.Width);
+
+                float rightX = header.Width - 330f;
+                _pointsPanel?.Location = new Float2(rightX, 10f);
+                if (_filterBtn != null)
+                    _filterBtn.Location = new Float2(rightX + 138f, 12f);
+                if (_closeBtn != null)
+                    _closeBtn.Location = new Float2(header.Width - 40f, 12f);
             }
 
             if (_tree != null)

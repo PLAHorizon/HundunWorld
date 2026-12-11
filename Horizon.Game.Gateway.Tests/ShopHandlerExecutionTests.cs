@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Horizon.Game.Core;
 using Horizon.Game.Core.Handlers;
@@ -43,9 +45,12 @@ public class ShopHandlerExecutionTests
     private sealed class Harness
     {
         public ShopHandler Handler = null!;
+        public Mock<IClusterClient> Cluster = null!;
         public Mock<ICurrencyGrain> Wallet = null!;
         public Mock<INpcShopGrain> Stock = null!;
         public Mock<IInventoryGrain> Inventory = null!;
+        public Mock<IItemCatalogGrain> Catalog = null!;
+        public Mock<IPlayerPushService> Push = null!;
     }
 
     private static NpcContentSnapshot Snapshot(uint serviceFlags) => new()
@@ -128,6 +133,14 @@ public class ShopHandlerExecutionTests
                  .ReturnsAsync(addItemSucceeds);
         inventory.Setup(i => i.ConsumeByTemplateAsync(It.IsAny<ulong>(), It.IsAny<int>(), It.IsAny<int>()))
                  .ReturnsAsync(consumeSucceeds);
+        inventory.Setup(i => i.GetInventoryAsync())
+                 .ReturnsAsync(new InventoryInfo { Capacity = 120, Items = new List<ItemInfo>() });
+
+        var push = new Mock<IPlayerPushService>();
+
+        var catalog = new Mock<IItemCatalogGrain>();
+        catalog.Setup(c => c.GetPricesAsync(It.IsAny<List<int>>()))
+               .ReturnsAsync(new Dictionary<int, ItemTemplatePriceInfo>());
 
         var character = new Mock<ICharacterGrain>();
         character.Setup(c => c.GetLastPositionAsync()).ReturnsAsync((position.X, position.Y, position.Z, 0f));
@@ -137,11 +150,13 @@ public class ShopHandlerExecutionTests
         cluster.Setup(c => c.GetGrain<ICurrencyGrain>(It.IsAny<long>(), It.IsAny<string>())).Returns(wallet.Object);
         cluster.Setup(c => c.GetGrain<INpcShopGrain>(It.IsAny<long>(), It.IsAny<string>())).Returns(stock.Object);
         cluster.Setup(c => c.GetGrain<IInventoryGrain>(It.IsAny<Guid>(), It.IsAny<string>())).Returns(inventory.Object);
+        cluster.Setup(c => c.GetGrain<IItemCatalogGrain>(It.IsAny<long>(), It.IsAny<string>())).Returns(catalog.Object);
 
         var handler = new ShopHandler(
-            NullLogger<MessageHandlerBase>.Instance, cluster.Object, new HorizonMessageAdapter(), registry, shardRouter: null);
+            NullLogger<MessageHandlerBase>.Instance, cluster.Object, new HorizonMessageAdapter(), registry,
+            shardRouter: null, pushService: push.Object);
 
-        return new Harness { Handler = handler, Wallet = wallet, Stock = stock, Inventory = inventory };
+        return new Harness { Handler = handler, Cluster = cluster, Wallet = wallet, Stock = stock, Inventory = inventory, Catalog = catalog, Push = push };
     }
 
     private static HorizonMessagePacket Packet(MessageUnion body) => new()
@@ -204,6 +219,12 @@ public class ShopHandlerExecutionTests
             h.Wallet.Verify(w => w.SpendAsync(WalletCurrency.Gold, BuyPrice * 3, $"npc_buy:{VendorNpcId}:{ItemId}"), Times.Once);
             h.Stock.Verify(s => s.TakeAsync(ItemId, 3, 5, 60), Times.Once);
             h.Inventory.Verify(i => i.AddItemAsync(ItemId, 3, It.IsAny<int>()), Times.Once);
+            // 必须取角色对应的大端背包键；GrainKeys.ForEntity 的小端键会写到另一个空背包。
+            h.Cluster.Verify(c => c.GetGrain<IInventoryGrain>(
+                GrainKeyMapper.ToInventoryKey(CharacterId), It.IsAny<string>()), Times.AtLeastOnce);
+            h.Push.Verify(p => p.PushAsync(
+                It.Is<RoleInventorySyncMessage>(m => m.CharacterId == CharacterId && m.Success),
+                It.Is<ulong[]>(ids => ids.Length == 1 && ids[0] == CharacterId)), Times.Once);
             // 成功路径不需要补偿
             h.Stock.Verify(s => s.ReturnAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
         }
@@ -259,6 +280,58 @@ public class ShopHandlerExecutionTests
             h.Wallet.Verify(w => w.AddAsync(WalletCurrency.Gold, SellPrice * 2, $"npc_sell:{VendorNpcId}:{ItemId}"), Times.Once);
             // 卖出不改货架
             h.Stock.Verify(s => s.TakeAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Never);
+        }
+        finally
+        {
+            NpcContent.ResetToHardcoded();
+        }
+    }
+
+    [Fact]
+    public async Task 未填覆盖价_使用物品模板基础价成交()
+    {
+        var snapshot = Snapshot((uint)NpcServiceBits.Vendor);
+        snapshot.VendorRows[0].BuyPriceOverride = 0;
+        snapshot.VendorRows[0].SellPriceOverride = 0;
+        var (bundle, receipt) = NpcContentLoader.Compile(snapshot);
+        Assert.Equal(0, receipt.ProblemCount);
+        NpcContent.Install(bundle);
+
+        var h = Build(EntityId, VendorNpcId);
+        h.Catalog.Setup(c => c.GetPricesAsync(It.IsAny<List<int>>()))
+                 .ReturnsAsync(new Dictionary<int, ItemTemplatePriceInfo>
+                 {
+                     [ItemId] = new() { TemplateId = ItemId, BuyPrice = 123, SellPrice = 45 },
+                 });
+
+        try
+        {
+            var (_, openPacket) = await h.Handler.RouteHandlerAsync(Packet(new ShopOpenRequestMessage
+            {
+                CharacterId = CharacterId, EntityId = EntityId,
+            }));
+            var opened = Assert.IsType<ShopOpenResultMessage>(openPacket.Body);
+            Assert.True(opened.Ok, opened.Reason);
+            Assert.Equal(123, Assert.Single(opened.Items).BuyPrice);
+            Assert.Equal(45, opened.Items[0].SellPrice);
+
+            var (_, buyPacket) = await h.Handler.RouteHandlerAsync(Packet(new ShopBuyRequestMessage
+            {
+                CharacterId = CharacterId, EntityId = EntityId, Slot = Slot, Count = 2,
+            }));
+            var bought = Assert.IsType<ShopBuyResultMessage>(buyPacket.Body);
+            Assert.True(bought.Ok, bought.Reason);
+            Assert.Equal(246, bought.TotalCost);
+
+            var (_, sellPacket) = await h.Handler.RouteHandlerAsync(Packet(new ShopSellRequestMessage
+            {
+                CharacterId = CharacterId, EntityId = EntityId, ItemId = ItemId, Count = 3,
+            }));
+            var sold = Assert.IsType<ShopSellResultMessage>(sellPacket.Body);
+            Assert.True(sold.Ok, sold.Reason);
+            Assert.Equal(45, sold.UnitPrice);
+            h.Wallet.Verify(w => w.SpendAsync(WalletCurrency.Gold, 246, It.IsAny<string>()), Times.Once);
+            h.Wallet.Verify(w => w.AddAsync(WalletCurrency.Gold, 135, It.IsAny<string>()), Times.Once);
         }
         finally
         {
@@ -404,6 +477,96 @@ public class ShopHandlerExecutionTests
             h.Inventory.Verify(i => i.ConsumeByTemplateAsync(CharacterId, 50001, 1), Times.Once);
             h.Wallet.Verify(w => w.AddAsync(WalletCurrency.Gold, 8, $"npc_sell:{generalVendor}:50001"), Times.Once);
             h.Stock.Verify(s => s.TakeAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()), Times.Once);
+        }
+        finally
+        {
+            NpcContent.ResetToHardcoded();
+        }
+    }
+
+    /// <summary>
+    /// 交易编排不能只对杂货商成立：多个NPC、多个货架行（含限量/不限量）都必须能开窗、买入、卖出。
+    /// 使用独立测试内容，避免依赖被 .gitignore 排除的本地导出文件。
+    /// </summary>
+    [Fact]
+    public async Task 多商人多货架_每件商品均可开窗买卖()
+    {
+        var bundle = new NpcContentBundle { ContentRevision = 1 };
+        var fixtures = new (int NpcId, NpcVendorRow[] Rows)[]
+        {
+            (71001, new[]
+            {
+                new NpcVendorRow(50001, 0, 20, 8, 0, 0),
+                new NpcVendorRow(50002, 1, 24, 10, 99, 10),
+            }),
+            (71002, new[]
+            {
+                new NpcVendorRow(60002, 0, 100000, 6000, 7, 10),
+                new NpcVendorRow(10155, 1, 200, 100, 10, 60),
+            }),
+            (71003, new[]
+            {
+                new NpcVendorRow(700032, 0, 600, 200, 2, 7200),
+            }),
+        };
+
+        foreach (var (npcId, rows) in fixtures)
+        {
+            bundle.ByNpcId[npcId] = new NpcRuntimeConfig
+            {
+                NpcId = npcId,
+                Name = $"测试商人{npcId}",
+                ServiceFlags = (uint)NpcServiceBits.Vendor,
+                DeclaredServiceFlags = (uint)NpcServiceBits.Vendor,
+            };
+            bundle.VendorRows[npcId] = rows.ToList();
+        }
+
+        NpcContent.Install(bundle);
+
+        try
+        {
+            ulong entityId = 71000UL;
+            foreach (var (npcId, expectedRows) in fixtures)
+            {
+                var rows = NpcContent.VendorRows(npcId);
+                Assert.Equal(expectedRows.Length, rows.Count);
+                entityId++;
+
+                var h = Build(entityId, npcId);
+                var (_, openPacket) = await h.Handler.RouteHandlerAsync(Packet(new ShopOpenRequestMessage
+                {
+                    CharacterId = CharacterId, EntityId = entityId,
+                }));
+                var opened = Assert.IsType<ShopOpenResultMessage>(openPacket.Body);
+                Assert.True(opened.Ok, $"NPC {npcId} 开窗失败：{opened.Reason}");
+                Assert.Equal(rows.Count, opened.Items.Length);
+
+                foreach (var row in rows)
+                {
+                    var openedRow = Assert.Single(opened.Items, item => item.Slot == row.Slot);
+                    Assert.Equal(row.ItemId, openedRow.ItemId);
+                    Assert.True(openedRow.BuyPrice > 0, $"NPC {npcId} 槽位 {row.Slot} 买价无效");
+                    Assert.True(openedRow.SellPrice > 0, $"NPC {npcId} 槽位 {row.Slot} 收购价无效");
+
+                    var (_, buyPacket) = await h.Handler.RouteHandlerAsync(Packet(new ShopBuyRequestMessage
+                    {
+                        CharacterId = CharacterId, EntityId = entityId, Slot = row.Slot, Count = 1,
+                    }));
+                    var bought = Assert.IsType<ShopBuyResultMessage>(buyPacket.Body);
+                    Assert.True(bought.Ok, $"NPC {npcId} 物品 {row.ItemId} 购买失败：{bought.Reason}");
+
+                    var (_, sellPacket) = await h.Handler.RouteHandlerAsync(Packet(new ShopSellRequestMessage
+                    {
+                        CharacterId = CharacterId, EntityId = entityId, ItemId = row.ItemId, Count = 1,
+                    }));
+                    var sold = Assert.IsType<ShopSellResultMessage>(sellPacket.Body);
+                    Assert.True(sold.Ok, $"NPC {npcId} 物品 {row.ItemId} 出售失败：{sold.Reason}");
+                }
+
+                h.Cluster.Verify(c => c.GetGrain<IInventoryGrain>(
+                    GrainKeyMapper.ToInventoryKey(CharacterId), It.IsAny<string>()), Times.AtLeastOnce);
+            }
         }
         finally
         {

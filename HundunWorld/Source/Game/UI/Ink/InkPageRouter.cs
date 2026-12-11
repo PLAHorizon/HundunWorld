@@ -173,6 +173,9 @@ namespace HundunWorld.Game.UI.Ink
         /// <summary>时间菜单（时辰系统）</summary>
         public const string NavTime = "nav-time";
 
+        /// <summary>天象与 PCG 运行时诊断页（开发/运维排查用）</summary>
+        public const string NavWeatherDiagnostics = "nav-weather-diagnostics";
+
         /// <summary>奇珍阁菜单（稀有商品）</summary>
         public const string NavShopRare = "nav-shop-rare";
 
@@ -400,6 +403,9 @@ namespace HundunWorld.Game.UI.Ink
         /// </summary>
         public string CurrentPageDomId => _currentPageDomId;
 
+        /// <summary>当前活动页面控件；供主管理器驱动周期性刷新（见 <see cref="IInkPageTick"/>）。</summary>
+        public Control? CurrentPage => _shell?.CurrentPage;
+
         /// <summary>返回栈是否非空（Esc/返回按钮会回上一层而非直接回 HUD）。</summary>
         public bool CanGoBack => _history.Count > 0;
 
@@ -614,6 +620,12 @@ namespace HundunWorld.Game.UI.Ink
                     // 顶部对齐后设计坐标 y=0 贴合窗口上边缘（罗盘带/屏幕边缘边距才是真实像素距离）。
                     _shell.TopAnchoredContent = isHud;
 
+                    // 标准菜单页的根背景改为透明，让外壳统一的奇珍阁活水墨透上来。
+                    // 只清页面根本身，不清子面板——卡片/三栏的底色与可读性保持不变；
+                    // 自铺舞台（创角/加载/过场/拍照）和 HUD 不在此列。
+                    if (!isHud && !frame.SelfLitStage && !frame.NoBackdrop)
+                        page.BackgroundColor = Color.Transparent;
+
                     // 通过 Shell 挂载页面（Shell 负责生命周期管理，UnloadPage 时销毁旧页面）
                     _shell.LoadPage(page);
 
@@ -641,6 +653,10 @@ namespace HundunWorld.Game.UI.Ink
                     // 页面自己的雾白底铺不到信箱区；关掉这层会让非 16:9 窗口的上下/左右黑边露出 3D 场景。
                     // 16:9 全屏时该层被页面完全盖住，视觉无差别；暗角层则确实要关（会压在浅色舞台上留黑边）。
                     _shell.ShowBackgroundLayer(!frame.IsBare && !frame.NoBackdrop);
+                    // 活水墨只给标准全屏菜单页：自铺舞台（创角/加载/过场/拍照）与 HUD 不叠；
+                    // 页面已自带同款背景（IInkOwnLivingBackdrop）时也让位，避免双重远山。
+                    bool ownLivingBackdrop = page is IInkOwnLivingBackdrop;
+                    _shell.ShowLivingBackdrop(!frame.IsBare && !frame.SelfLitStage && !frame.NoBackdrop && !ownLivingBackdrop);
                     _shell.ShowVignette(!frame.IsBare && !frame.SelfLitStage && !frame.NoBackdrop);
                 }
 

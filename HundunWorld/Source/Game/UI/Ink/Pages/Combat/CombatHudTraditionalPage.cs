@@ -1,4 +1,4 @@
-using FlaxEngine;
+﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
 using Game.Combat.Skills;
@@ -9,6 +9,8 @@ using ChatClient = HundunWorld.Game.Chat.ChatClient;
 using ChatLine = HundunWorld.Game.Chat.ChatLine;
 using HundunWorld.Game.UI.Ink.ActionBar;
 using HundunWorld.Game.UI.Ink.Components;
+using HundunWorld.Game.UI.Ink;
+using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -153,6 +155,30 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private float _targetRefreshTimer = TargetRefreshInterval;
 
         /// <summary>
+        /// 顶部目标信息条（含打断/嘲讽动作行）可见的最大水平距离（厘米；Flax 1 米 = 100）。
+        /// <para>
+        /// 默认 <b>6000（60 米）</b>，与
+        /// <see cref="HundunWorld.Game.Selection.WorldSelectionService.MaxSelectDistance"/>
+        /// 同一条线（"还能不能点到它"），所以"点得到"和"看得到"不会各说各话；
+        /// 调小则更早收框（画面更干净），调大则更晚收框。
+        /// </para>
+        /// <para>
+        /// <b>0 或负值 = 运行时跟随</b> <c>MaxSelectDistance</c>，不写死一份会漂移的数。
+        /// 设计稿里没有这个概念，这是运行时行为。
+        /// </para>
+        /// </summary>
+        public float TargetInfoMaxDistance = 6000f;
+
+        /// <summary>恢复显示的距离系数（滞回）：隐藏用上限，恢复要回到 90% 以内，避免站在边界上每 4Hz 闪一次。</summary>
+        private const float TargetInfoShowRatio = 0.9f;
+
+        /// <summary>目标框当前是否在可见距离内（滞回状态）。</summary>
+        private bool _targetInfoInRange = true;
+
+        /// <summary>滞回状态属于哪一个选中目标；换目标时重置，免得上一个目标的"已走远"状态漏到新目标上。</summary>
+        private object _targetInfoRangeTarget;
+
+        /// <summary>
         /// 上一帧的选中引用与"是否还活着"。目标被击杀/离开 AOI 时 Actor 会被销毁，
         /// 这种消失必须**当帧**反映到信息框上（否则 4Hz 节流会让死目标滞留 0.25 秒），
         /// 所以节流只对血量生效，身份与存活变化一律立即刷新。
@@ -267,7 +293,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private bool _questCollapsed;
         private Label _questEmpty;
         private int _questRevision = -1;
-        private float _questRequestTimer = 1f;
+        private bool _questInitialLoadRequested;
 
         private ChatFrame _chatPanel;
         private InkMessageList _chatMessages;
@@ -1317,6 +1343,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         /// 用世界选中服务的当前目标刷新顶部信息框。无选中时隐藏。
         /// 血量读目标 Actor 上的 CharacterAttributesComponent——那是 FlaxActorSyncSystem
         /// 每帧从网络状态搬运过来的值，本层不再另开一条取数链路。
+        /// <para>
+        /// <b>走远就不显示</b>：超过 <see cref="TargetInfoMaxDistance"/> 的整块收掉（含血条与动作行），
+        /// 但<b>不动选中状态</b>——"选中是粘住的"是 <see cref="HundunWorld.Game.Selection.WorldSelectionService"/>
+        /// 写明的设计（打空、走远都不清目标），这里只负责"看不清的东西不占着屏幕"，走近再回来它自然重现。
+        /// </para>
         /// </summary>
         private void RefreshTargetInfo()
         {
@@ -1325,6 +1356,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             var selected = HundunWorld.Game.Selection.WorldSelectionService.Instance?.Selected;
             if (selected == null || selected.Actor == null || !selected.Actor.IsActive)
+            {
+                _targetPanel.Visible = false;
+                _targetInfoRangeTarget = null;
+                _targetInfoInRange = true;
+                return;
+            }
+
+            // 距离闸门放在取属性之前：走远时连取数带重排都省掉，也不会把一块过期血条留在屏幕上。
+            if (!IsTargetInfoInRange(selected))
             {
                 _targetPanel.Visible = false;
                 return;
@@ -1358,6 +1398,45 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             _targetHpValueLabel.Text = maxHp > 0f ? $"{(int)curHp}/{(int)maxHp}" : string.Empty;
 
             RefreshTargetActions(selected);
+        }
+
+        /// <summary>
+        /// 顶部目标框的可见距离闸门（带滞回）。
+        /// <para>
+        /// 取不到距离（本地玩家还没同步出来 / 目标位置还没下发）时按"显示"处理：
+        /// 那时把框藏起来会表现成"选中了却什么都没有"，比多显示一会儿更难归因。
+        /// </para>
+        /// </summary>
+        private bool IsTargetInfoInRange(HundunWorld.Game.Selection.SelectableEntityTag selected)
+        {
+            // 换目标 = 状态归零：新目标默认可见，由这一帧的实测距离决定去留。
+            if (!ReferenceEquals(_targetInfoRangeTarget, selected))
+            {
+                _targetInfoRangeTarget = selected;
+                _targetInfoInRange = true;
+            }
+
+            float maxDistance = TargetInfoMaxDistance;
+            if (maxDistance <= 0f)
+                maxDistance = HundunWorld.Game.Selection.WorldSelectionService.Instance?.MaxSelectDistance ?? 0f;
+            if (maxDistance <= 0f
+                || !HundunWorld.Game.Selection.WorldSelectionService.TryGetSelectedPlayerDistance(out var distance))
+            {
+                return true;
+            }
+
+            if (_targetInfoInRange)
+            {
+                if (distance > maxDistance)
+                    _targetInfoInRange = false;
+            }
+            else if (distance <= maxDistance * TargetInfoShowRatio)
+            {
+                // 回程要越过 10% 的余量才重新亮起，否则停在阈值上会看到条子一明一灭。
+                _targetInfoInRange = true;
+            }
+
+            return _targetInfoInRange;
         }
 
         /// <summary>
@@ -1840,7 +1919,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     row.Size.X - PartyAvatarSize - 6f - 100f, 15f,
                     nameColor, 11f, InkWashTheme.FontRole.Body));
                 string roleText = member.IsLeader ? "队长" : "队员";
-                if (!string.IsNullOrWhiteSpace(member.Profession)) roleText += " · " + member.Profession;
+                // 服务端未入门派时会带出枚举名 "None"，清洗掉再拼，别让中英混杂的占位词上屏
+                string profession = CcSectNames.Display(member.Profession);
+                if (profession != "—") roleText += " · " + profession;
                 roleText += member.IsOnline ? " · 在线" : " · 离线";
                 row.AddChild(MakeLabel(roleText, PartyAvatarSize + 6f, 15f,
                     row.Size.X - PartyAvatarSize - 6f - 100f, 12f,
@@ -2155,7 +2236,9 @@ _minimapContainer.AddChild(_minimap);
                 ClipChildren = false,
                 AnchorPreset = AnchorPresets.TopLeft,
             };
-            _areaLabel = MakeLabel("洛阳城", 10f * MinimapScale, 4f, 100f * MinimapScale, 16f,
+            // 区域名来自服务端区域名目录（PlanetMapStateClientService）：取不到就显示「—」，
+            // 不拿设计稿里的样例地名顶着——那会让人以为已经站在洛阳城。
+            _areaLabel = MakeLabel("—", 10f * MinimapScale, 4f, 100f * MinimapScale, 16f,
                 InkWashTheme.GoldBright, 11f, InkWashTheme.FontRole.Display);
             coordBar.AddChild(_areaLabel);
             _coordLabel = MakeLabel("--, --", 110f * MinimapScale, 4f, 80f * MinimapScale, 16f,
@@ -2206,6 +2289,7 @@ _minimapContainer.AddChild(_minimap);
             // 3 任务：整行可点击（打开任务日志并定位到该条）；进度条颜色分别为青/金/血。
             // 内容一律来自服务端清单（QuestClientService），这里不再有写死的三行——
             // 写死的样本会让"界面有任务"和"身上有任务"变成两件事。
+            HundunWorld.Game.Network.QuestClientService.Instance.EnsureAttached();
             RebuildQuestRows();
 
             _hudLayers.AddToLayer(_questPanel, InkHudLayer.Persistent);
@@ -2213,7 +2297,7 @@ _minimapContainer.AddChild(_minimap);
 
         /// <summary>
         /// 按服务端清单重画追踪行：进行中/可交付的前 3 条。
-        /// <para>进度显示的是"已完成目标数 / 目标总数"，由服务端算好后照抄；
+        /// <para>进度显示的是"各目标当前计数之和 / 所需计数之和"，由服务端算好后照抄；
         /// 客户端不判断任何完成条件，否则两处规则一旦分叉，玩家会看见自己"做完了"却交不了。</para>
         /// </summary>
         private void RebuildQuestRows()
@@ -2226,7 +2310,9 @@ _minimapContainer.AddChild(_minimap);
             _questEmpty?.Dispose();
             _questEmpty = null;
 
-            var all = HundunWorld.Game.Network.QuestClientService.Instance.GetQuests();
+            var questService = HundunWorld.Game.Network.QuestClientService.Instance;
+            questService.EnsureAttached();
+            var all = questService.GetQuests();
             var shown = new List<Horizon.Game.Message.Network.QuestSummary>(3);
             foreach (var quest in all)
             {
@@ -3202,15 +3288,15 @@ _minimapContainer.AddChild(_minimap);
                 RefreshControlChips();
             }
 
-            // 任务清单是网络回包（连接线程写入），这里只在主线程读一个版本号决定是否重画，
-            // 避免在回调线程上直接动 GUI。
-            _questRequestTimer -= deltaTime;
-            if (_questRequestTimer <= 0f)
+            // 只在 HUD 首次显示时拉一次活动任务；之后由任务事件推送、接取/交付回包和主动打开 NPC 更新。
+            if (!_questInitialLoadRequested)
             {
-                _questRequestTimer = 10f;
-                HundunWorld.Game.Network.QuestClientService.Instance.RequestList();
+                _questInitialLoadRequested = true;
+                HundunWorld.Game.Network.QuestClientService.Instance.RequestList(activeOnly: true);
             }
 
+            // 任务清单是网络回包（连接线程写入），这里只在主线程读一个版本号决定是否重画，
+            // 避免在回调线程上直接动 GUI。
             var questRevision = HundunWorld.Game.Network.QuestClientService.Instance.Revision;
             if (questRevision != _questRevision)
             {
@@ -3262,6 +3348,14 @@ _minimapContainer.AddChild(_minimap);
                     _coordRefreshTimer = 0f;
                     if (PluginNavigationBridge.TryGetPlayerPose(out var pose, out _))
                         _coordLabel.Text = $"{Mathf.RoundToInt(pose.X)}, {Mathf.RoundToInt(pose.Z)}";
+
+                    // 区域名：服务端区域名目录（换区时由 PlanetRegionWatches 上报，回执带名字回来）。
+                    // 拿不到就显示「—」——不编地名，"第 3 面 · 14 区"那种编号也不往 HUD 上摆。
+                    if (_areaLabel != null)
+                    {
+                        _areaLabel.Text = HundunWorld.Game.Network.PlanetMapStateClientService.Instance
+                            .TryGetCurrentRegionName(out var areaName) ? areaName : "—";
+                    }
                 }
             }
 

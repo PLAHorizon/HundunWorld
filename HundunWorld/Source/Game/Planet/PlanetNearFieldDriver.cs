@@ -6,7 +6,9 @@ using System.IO;
 using System.Text;
 using FlaxEngine;
 using Horizon.Planet;
+using Horizon.Planet.Content;
 using Horizon.Planet.Dem;
+using HundunWorld.Game.PCG;
 
 namespace HundunWorld.Game.Planet
 {
@@ -112,6 +114,14 @@ namespace HundunWorld.Game.Planet
         // ---- 运行态 ----
         private readonly List<string> _log = new List<string>();
         private readonly Dictionary<PatchKey, int> _requestFrame = new Dictionary<PatchKey, int>();
+
+        /// <summary>
+        /// 在飞期间又被编辑过的 patch：它完成时必须**再生成一次**。
+        /// <para>不加这一步的话，最后一次涂抹会被"已经有一件在飞"跳过，旧覆盖层生成的那份最后落盘，
+        /// 于是相邻 patch 来自不同覆盖层版本——接缝处高程对不上（2026-12-06 用户反馈的"地形块接口脱落"）。</para>
+        /// </summary>
+        private readonly HashSet<PatchKey> _rebuildAfterDone = new HashSet<PatchKey>();
+
         private readonly List<Int2> _engineResident = new List<Int2>();
 
         private Terrain _terrain;
@@ -122,6 +132,7 @@ namespace HundunWorld.Game.Planet
         private PlanetPatchCache _cache;
         private PlanetTerrain _planetTerrain;
         private PlanetHeightField _field;
+        private HeightOverlay _overlay;
         private RegionFrame _frame;
         private int _edge;
         private float _patchSizeCm;
@@ -130,6 +141,11 @@ namespace HundunWorld.Game.Planet
         private PlanetVector3 _pendingLocal;
         private bool _swapPending;
         private bool _worldWindowChecked;
+        // 首窗自检的分帧状态：一次把 25 块全查完会在主线程卡住数秒（见 MaybeCheckResidentWindow）。
+        private List<PatchKey> _worldCheckKeys;
+        private float[] _worldCheckScratch;
+        private int _worldCheckIndex, _worldCheckChecked, _worldCheckMissing, _worldCheckRayHits;
+        private double _worldCheckWorst;
         private bool _tornDown;
         private int _swapFrames, _swapStartFrame, _unloadSubmitted, _queueOverflow;
         private int _staleUploadsDuringSwap, _swapRepairSubmitted;
@@ -162,6 +178,13 @@ namespace HundunWorld.Game.Planet
                 _hasTerrainAt = true;                   // 世界模式下自建地形，绝不 FindActor 抢产品地形
                 _terrainAt = Actor.Position + OwnTerrainAt;
                 UseRealDem = !string.IsNullOrEmpty(DemDir) && Directory.Exists(DemDir);
+                // 打包版里场景序列化的 DemDir（编辑器绝对路径）必然失效，此时按与大地图
+                // 同一套规则重新定位 DEM，否则世界地形会静默退化成平面球。
+                if (!UseRealDem && HundunWorld.Game.Map.PlanetMapAtlasSource.TryResolveDemDirectory(out string resolvedDem, out _))
+                {
+                    DemDir = resolvedDem;
+                    UseRealDem = true;
+                }
             }
             EnsureAtmosphere();
             try
@@ -176,6 +199,29 @@ namespace HundunWorld.Game.Planet
                 Say("crash_stack=" + OneLine(FirstFrames(e.StackTrace, 3)));
                 Finish(false);
             }
+        }
+
+        /// <summary>
+        /// 当前玩家所在的球面单位方向（只读，给大地图定球心与地形瓦片范围用）。
+        /// 世界坐标基就是近景驱动的 <see cref="_frame"/>，不依赖服务端区域号。
+        /// </summary>
+        public bool TryGetPlayerDirection(out PlanetVector3 direction)
+        {
+            direction = default;
+            if (!_started || _frame.RadiusCm <= 0) return false;
+
+            var actor = HundunWorldGame.Instance?.LocalPlayerActor;
+            if (actor == null) return false;
+
+            var pose = actor.Position;
+            var local = PlanetActorPoseRules.ToLocalCm(pose.X, pose.Y, pose.Z,
+                                                       PlanetActorPoseRules.AxisConvention.FlaxYUp);
+            var global = _frame.GlobalFromLocalCm(local);
+            double len = global.Length;
+            if (!(len > 0) || !double.IsFinite(len)) return false;
+
+            direction = global / len;
+            return true;
         }
 
         public override void OnUpdate()
@@ -356,6 +402,10 @@ namespace HundunWorld.Game.Planet
                 Geodetic.DirectionFromLatLon(LatDeg * Math.PI / 180.0, LonDeg * Math.PI / 180.0),
                 PlanetConstants.DefaultRegionLevel), PlanetConstants.PlanetRadiusCm);
 
+            // 区域编辑覆盖层：即使现在没人编辑也要先建出来——GM 提交时只换它内部的算子快照，
+            // 不重建采样器/流送器（否则正在排队的那批 patch 会握着旧口径）。
+            _overlay = new HeightOverlay(_frame.Key, PlanetConstants.PlanetRadiusCm);
+
             IHeightSource source;
             HeightSampler sampler = null;
             if (UseRealDem && !string.IsNullOrEmpty(DemDir) && Directory.Exists(DemDir))
@@ -363,7 +413,7 @@ namespace HundunWorld.Game.Planet
                 // 装配只在这一处：manifest → grid → profile → hybrid → sampler 的顺序由 PlanetHeightField 定，
                 // 服务端的地面来源（DemPlanetGroundSource）走的是同一个入口。这里再手拼一遍，
                 // 就是"两边各算一份海拔"的开工方式——而那不报错，只让人站在地面下面。
-                if (!PlanetHeightField.TryCreateFromDirectory(DemDir, out var field, out string fieldWhy))
+                if (!PlanetHeightField.TryCreateFromDirectory(DemDir, _overlay, out var field, out string fieldWhy))
                 {
                     Say("height_field_error=" + OneLine(fieldWhy));
                     // 原因同时写进 CaliberStatus：回执行（PlanetRegionTransfers.Describe）会把它念出来，
@@ -397,8 +447,10 @@ namespace HundunWorld.Game.Planet
             else
             {
                 source = new EastSouthRamp(_frame.East, _frame.South);
+                // v2：旧实现 sampler=null 时识别不到覆盖层，会把"含编辑增量"的高度写进基础缓存。
+                // 不换目录的话，算子清空后仍会命中那些脏块，地形看起来"撤销不回去"。
                 _cache = new PlanetPatchCache(
-                    Path.Combine(Globals.ProjectFolder, "Saved", "planet_patch_cache_ramp"),
+                    Path.Combine(Globals.ProjectFolder, "Saved", "planet_patch_cache_ramp_v2"),
                     0x05EED123456789ABL, 0x1234ABCD);
             }
 
@@ -424,7 +476,8 @@ namespace HundunWorld.Game.Planet
 
             _planetTerrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, source);
             _streamer = new PlanetTerrainStreamer(_frame, _planetTerrain, _cache, sampler);
-            _pump = new PlanetPatchPump(_frame, _planetTerrain, _cache, sampler, maxWorkers: 2);
+            _pump = new PlanetPatchPump(_frame, _planetTerrain, _cache, sampler, maxWorkers: 2,
+                                        overlay: _overlay);
             _uploader = new PlanetTerrainUploader(new TerrainUploadTarget(_terrain, this),
                                                   capacity: UploadQueueCap, runInline: UploadsInline);
             Say(string.Format(Inv, "uploader mode={0} capacity={1}",
@@ -433,7 +486,27 @@ namespace HundunWorld.Game.Planet
                 Say("uploader_mode_warning=后台线程改 patch 表已实测与渲染线程竞争并崩溃(§13.35)，此项只为复现");
             Say(string.Format(Inv, "region={0} window_edge={1}", _frame.Key, _streamer.WindowEdge));
 
+            // 世界形态下才接区域内容：上订阅、拉当前版、把缓存里的算子先落到覆盖层。
+            // 自测形态（marker/spike）不接网络，免得一次验收被一场编辑干扰。
+            if (_worldMode)
+            {
+                // 散布渲染器：挂在本驱动所在 Actor 上，靠 Driver 读窗口/高度/规则。
+                var scatter = Actor.GetScript<PlanetScatterRenderer>() ?? Actor.AddScript<PlanetScatterRenderer>();
+
+                if (scatter != null)
+                    scatter.Driver = this;
+
+                RegionContentRuntime.OnRegionChanged(_frame.Key.ToId());
+            }
+
             _localX = 0; _localZ = 0;
+
+            // 自检状态每轮会话重置：脚本实例可能跨 PIE 会话存活，上一轮的"已查过"不能让这轮跳过。
+            _worldWindowChecked = false;
+            _worldCheckKeys = null;
+            _requestFrame.Clear();
+            _rebuildAfterDone.Clear();
+
             ProbeActorPose("start");
             if (_bindOnStart)
             {
@@ -456,15 +529,364 @@ namespace HundunWorld.Game.Planet
             foreach (var key in plan.ToLoad) RequestQuietly(key);
         }
 
-        private void RequestQuietly(PatchKey key)
+        /// <param name="fresh">
+        /// true = 这次是"覆盖层刚改过"的重生成请求。若同一块已经有件在飞，不重复投，
+        /// 但记下来：它完成时再生成一次，保证最终落盘的是最新覆盖层（接缝两侧必须同一版本）。
+        /// </param>
+        private void RequestQuietly(PatchKey key, bool fresh = false)
         {
-            if (_requestFrame.ContainsKey(key)) return;              // 已经投过或正在排队，别重复投
+            if (_requestFrame.ContainsKey(key))
+            {
+                if (fresh)
+                    _rebuildAfterDone.Add(key);
+
+                return;                                              // 已经投过或正在排队，别重复投
+            }
+
             _requestFrame[key] = _frameNo;
+
             if (!_pump.Request(key))
             {
                 _requestsRejected++;
                 _requestFrame.Remove(key);
+
+                // 泵里已有一件在飞（同一块）：等它完成后补一次最新覆盖层的重生成。
+                if (fresh)
+                    _rebuildAfterDone.Add(key);
             }
+        }
+
+        // ==================== 区域编辑 ====================
+
+        /// <summary>本驱动的区域编辑覆盖层（GM 提交时只更新它，不重建采样链）。</summary>
+        public HeightOverlay Overlay => _overlay;
+
+        /// <summary>当前区域帧（编辑工具的坐标口径）。</summary>
+        public RegionFrame CurrentFrame => _frame;
+
+        /// <summary>区域局部坐标的世界原点（引擎地形所在处）。世界坐标减它就是区域局部厘米。</summary>
+        public Vector3 RegionOriginWorld => _terrain != null ? _terrain.Position : Actor.Position;
+
+        /// <summary>
+        /// 世界坐标（厘米）→ 区域局部米（东、南）。GM 笔刷取落点时用。
+        /// <para>口径与 <see cref="FollowPlayer"/> 同一份：世界 = 地形位置 + 局部（X 东、Y 上、Z 南），
+        /// 所以这里只做一次平移，不再写第二套轴序判断。</para>
+        /// </summary>
+        public bool TryWorldToRegionM(Vector3 worldCm, out double eastM, out double southM)
+        {
+            eastM = 0.0;
+            southM = 0.0;
+
+            var local = worldCm - RegionOriginWorld;
+
+            if (!double.IsFinite(local.X) || !double.IsFinite(local.Z))
+                return false;
+
+            eastM = local.X / 100.0;
+            southM = local.Z / 100.0;
+            return true;
+        }
+
+        /// <summary>流送中心（玩家）在区域切平面上的东向坐标（厘米）。</summary>
+        public double LocalXCm => _localX;
+
+        /// <summary>流送中心（玩家）在区域切平面上的南向坐标（厘米）。</summary>
+        public double LocalZCm => _localZ;
+
+        /// <summary>引擎地形（GM 笔刷要打射线取落点时用；可能为空）。</summary>
+        public Terrain EngineTerrain => _terrain;
+
+        /// <summary>区域地表（高度/高程查询；散布渲染器填 patch 高度时用）。</summary>
+        public PlanetTerrain PlanetTerrain => _planetTerrain;
+
+        /// <summary>
+        /// 区域局部坐标（米）处的地面高程（厘米，**含 GM 编辑覆盖层**）。
+        /// <para>城市体块、POI、任何"贴地摆放"的代码路径都必须走这一条：直接读
+        /// <see cref="PlanetTerrain.ElevationCm"/> 拿到的是**编辑前**的基础地形，
+        /// 抬/压过的地面上摆出来的房子会整层悬空或埋进土里（2026-12-06 用户反馈）。</para>
+        /// </summary>
+        /// <returns>能取到地面为 true；<paramref name="elevationCm"/> 是该点在区域局部 Y 上的绝对高程。</returns>
+        public bool TryGetGroundElevationMCm(double eastM, double southM, out double elevationCm)
+        {
+            elevationCm = 0.0;
+
+            var frame = _frame;
+            PlanetVector3 global = frame.GlobalFromLocalCm(
+                new PlanetVector3(eastM * 100.0, 0.0, southM * 100.0));
+
+            double length = global.Length;
+
+            if (!double.IsFinite(length) || length <= 1e-300)
+                return false;
+
+            var direction = global / length;
+
+            // 高度场（含覆盖层）优先：它与 patch 生成用的是同一个采样器，画面上看到的地面就是它。
+            if (_field != null)
+            {
+                elevationCm = _field.SampleElevationCm(direction);
+                return double.IsFinite(elevationCm);
+            }
+
+            if (_planetTerrain != null)
+            {
+                elevationCm = _planetTerrain.ElevationCm(direction);
+                return double.IsFinite(elevationCm);
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Flax 世界水平 (x, z) 处的地表世界 Y（厘米，**含 GM 编辑覆盖层**），与近景地形逐顶点同源。
+        /// <para><b>为什么不能只靠碰撞。</b>相机托底与角色地面采样本来走物理射线，而地形碰撞是
+        /// patch 高度场重新烘焙后才有的：笔刷抬高地面后、或打包版里运行时碰撞烘焙缺席时，
+        /// 射线拿到的是旧地表甚至什么都拿不到——相机于是钻进抬起来的新山体（坡后机位在地表下），
+        /// 角色则站在旧高度（穿透 PCG 画出来的地形）。2026-12-06 用户反馈的这两条。
+        /// 这里给同一条公式（<see cref="PlanetPatchSampler.SampleGroundLocalYCm"/>，含覆盖层）的单点版，
+        /// 让调用方在碰撞缺失/滞后时仍能拿到"画面上看到的那张地面"。</para>
+        /// </summary>
+        /// <returns>能取到地面为 true；<paramref name="worldY"/> 是 Flax 世界 Y（= ECS.Z，厘米）。</returns>
+        public bool TryGetSurfaceWorldY(float worldX, float worldZ, out float worldY)
+        {
+            worldY = 0.0f;
+
+            var terrain = _planetTerrain;
+            if (!_started || _terrain == null || terrain == null)
+                return false;
+
+            // 与 RegionOriginWorld / TryWorldToRegionM 同一口径：世界 = 地形位置 + 局部（X 东、Y 上、Z 南）。
+            var origin = _terrain.Position;
+            double localX = worldX - origin.X;
+            double localZ = worldZ - origin.Z;
+
+            double localY;
+            try
+            {
+                var onPlane = _frame.GlobalFromLocalCm(new PlanetVector3(localX, 0.0, localZ));
+                double length = onPlane.Length;
+
+                // 切平面点退化成零向量（世界原点正好在区域中心）：取不到就不猜。
+                if (!double.IsFinite(length) || length <= 1e-300)
+                    return false;
+
+                var direction = onPlane / length;
+
+                // 高程必须含 GM 编辑覆盖层：<see cref="PlanetTerrain.ElevationCm"/> 拿的是**编辑前**的基础
+                // 地形（覆盖层只在 HeightSampler / _field 上），直接用它会让兜底地面比画面上看到的地形
+                // 低一整笔抬升量——那正是要修的"穿透"。
+                double elevationCm = _field != null
+                    ? _field.SampleElevationCm(direction)
+                    : terrain.ElevationCm(direction);
+
+                if (!double.IsFinite(elevationCm))
+                    return false;
+
+                // 与近景 patch 逐顶点同一条公式（含曲率下垂），见 PlanetPatchSampler。
+                double radius = terrain.RadiusCm;
+                localY = (radius + elevationCm) * PlanetVector3.Dot(direction, _frame.Up) - radius;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+
+            if (!double.IsFinite(localY))
+                return false;
+
+            double world = origin.Y + localY;
+
+            if (!double.IsFinite(world) || world < float.MinValue || world > float.MaxValue)
+                return false;
+
+            worldY = (float)world;
+            return true;
+        }
+
+        /// <summary>窗口当前希望保留的 patch（流送器每帧算出来的那一份）。</summary>
+        public IReadOnlyList<PatchKey> DesiredPatches => _desiredPatches;
+
+        private PatchKey[] _desiredPatches = Array.Empty<PatchKey>();
+
+        /// <summary>已经上传到引擎的那份高度图（散布按它摆，避免主线程重新采样 509²）。</summary>
+        private readonly Dictionary<PatchKey, float[]> _uploadedHeights = new Dictionary<PatchKey, float[]>();
+
+        /// <summary>每块 patch 的高度版本：每上传一次加一。散布靠它认出"这块地已经变了、要重摆"。</summary>
+        private readonly Dictionary<PatchKey, long> _uploadedVersion = new Dictionary<PatchKey, long>();
+        private long _heightsCounter;
+        private readonly object _heightsGate = new object();
+
+        /// <summary>上传线程把高度图交回（复制一份：上传缓冲池会被复用）。</summary>
+        internal void StoreUploadedHeights(PatchKey key, float[] heights)
+        {
+            if (heights == null)
+                return;
+
+            var copy = new float[heights.Length];
+            Array.Copy(heights, copy, heights.Length);
+
+            lock (_heightsGate)
+            {
+                _uploadedHeights[key] = copy;
+                _uploadedVersion[key] = ++_heightsCounter;
+            }
+        }
+
+        internal void ForgetUploadedHeights(PatchKey key)
+        {
+            lock (_heightsGate)
+            {
+                _uploadedHeights.Remove(key);
+                _uploadedVersion.Remove(key);
+            }
+        }
+
+        internal void ClearUploadedHeights()
+        {
+            lock (_heightsGate)
+            {
+                _uploadedHeights.Clear();
+                _uploadedVersion.Clear();
+            }
+        }
+
+        /// <summary>
+        /// 这块 patch 当前高度版本的编号（没有上传过返回 0）。
+        /// <para>散布渲染器用它来判断"我摆的时候用的是不是这一份"：地形编辑后 patch 会重传，
+        /// 版本一变就说明旧实例的高度已经过期，必须重摆——否则抬/压完的地面上会浮着一层旧树。</para>
+        /// </summary>
+        public long UploadedVersion(PatchKey key)
+        {
+            lock (_heightsGate)
+                return _uploadedVersion.TryGetValue(key, out long version) ? version : 0L;
+        }
+
+        /// <summary>
+        /// 地形重传是否已经做完（没有排队/在飞/在换区）。
+        /// <para>体积生成按地形射线取地面高度，必须等重传落地后再跑，否则会按旧地形再摆一遍。</para>
+        /// </summary>
+        public bool IsPatchWorkIdle =>
+            !_swapPending && _uploader != null && _pump != null &&
+            _uploader.IsIdle && _pump.PendingCount == 0 && _pump.InFlightCount == 0;
+
+        /// <summary>取一块 patch 的已上传高度（没有返回 false；散布下一帧再试）。</summary>
+        public bool TryGetUploadedHeights(PatchKey key, float[] destination) =>
+            TryGetUploadedHeights(key, destination, out _);
+
+        /// <summary>
+        /// 取高度与它的版本号。<b>两者必须在同一把锁里取</b>：上传线程随时会替换高度并加版本，
+        /// 分两次取会出现"拿到旧高度、记下新版本"，于是这块地再也不会被判定为过期。
+        /// </summary>
+        public bool TryGetUploadedHeights(PatchKey key, float[] destination, out long version)
+        {
+            version = 0L;
+
+            if (destination == null || destination.Length != PlanetPatchSampler.HeightmapLength)
+                return false;
+
+            lock (_heightsGate)
+            {
+                if (!_uploadedHeights.TryGetValue(key, out var heights) || heights == null)
+                    return false;
+
+                Array.Copy(heights, destination, heights.Length);
+                _uploadedVersion.TryGetValue(key, out version);
+                return true;
+            }
+        }
+
+        /// <summary>这块 patch 的引擎地形是否已经就位（没就位的别往上摆东西）。</summary>
+        public bool IsPatchReady(PatchKey key) => _streamer != null && _streamer.IsReady(key);
+
+        /// <summary>
+        /// 让矩形（米，区域局部）覆盖到的、<b>已经驻留</b>的 patch 重新生成一次。
+        /// <para>没驻留的不必管：它们下一次生成时自然会从带覆盖层的采样器取高度。
+        /// 已驻留的 patch 之所以要重投，是因为高度已经写进引擎，覆盖层改了不会自己回去。</para>
+        /// </summary>
+        /// <param name="fresh">
+        /// true = 这是覆盖层更新后的最终口径：在飞的旧件完成后必须再生成一次，
+        /// 否则接缝两侧可能来自不同编辑版本（表现为块与块之间的裂口）。
+        /// </param>
+        /// <returns>本次投出去的 patch 数。</returns>
+        public int RegeneratePatchesInRect(double minXM, double minZM, double maxXM, double maxZM,
+                                           bool fresh = true)
+        {
+            if (_streamer == null)
+                return 0;
+
+            double minX = minXM * 100.0, maxX = maxXM * 100.0;
+            double minZ = minZM * 100.0, maxZ = maxZM * 100.0;
+
+            int count = 0;
+
+            bool Intersects(PatchKey key)
+            {
+                double x0 = key.OriginXCm;
+                double z0 = key.OriginZCm;
+                double x1 = x0 + PlanetConstants.TerrainPatchSizeCm;
+                double z1 = z0 + PlanetConstants.TerrainPatchSizeCm;
+                return x1 >= minX && x0 <= maxX && z1 >= minZ && z0 <= maxZ;
+            }
+
+            var keys = new List<PatchKey>(_streamer.ResidentPatches);
+            var resident = new HashSet<PatchKey>(keys);
+
+            foreach (var key in keys)
+            {
+                if (!Intersects(key))
+                    continue;
+
+                RequestQuietly(key, fresh);
+                count++;
+            }
+
+            // 还没驻留、但已经在生成中的块：它此刻读到的是**旧**覆盖层。
+            // 不在这里登记的话，它落地后会成为接缝一侧唯一的旧地形（RegeneratePatchesInRect 看不到它）。
+            if (fresh)
+            {
+                foreach (var key in _requestFrame.Keys)
+                {
+                    if (!resident.Contains(key) && Intersects(key))
+                    {
+                        _rebuildAfterDone.Add(key);
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>重生成当前窗口里的所有 patch（改整区规则、改了采样器口径时用）。</summary>
+        public int RegenerateAllPatches(bool fresh = true)
+        {
+            if (_streamer == null)
+                return 0;
+
+            int count = 0;
+            var keys = new List<PatchKey>(_streamer.ResidentPatches);
+            var resident = new HashSet<PatchKey>(keys);
+
+            foreach (var key in keys)
+            {
+                RequestQuietly(key, fresh);
+                count++;
+            }
+
+            // 在飞但未驻留的块同样要等落地后再生成一次（原因同 RegeneratePatchesInRect）。
+            if (fresh)
+            {
+                foreach (var key in _requestFrame.Keys)
+                {
+                    if (!resident.Contains(key))
+                    {
+                        _rebuildAfterDone.Add(key);
+                        count++;
+                    }
+                }
+            }
+
+            return count;
         }
 
         // ==================== 每帧 ====================
@@ -477,6 +899,7 @@ namespace HundunWorld.Game.Planet
             else if (StepFrames > 0 && _frameNo % StepFrames == 0) AdvancePlayer();
 
             var plan = _streamer.BuildPlan(_localX, _localZ);
+            _desiredPatches = plan.DesiredPatches as PatchKey[] ?? new List<PatchKey>(plan.DesiredPatches).ToArray();
             if (plan.ReadyInWindow > _worstReadyInWindow) _worstReadyInWindow = plan.ReadyInWindow;
             if (!plan.IsSatisfied) _unsatisfiedFrames++;
 
@@ -562,6 +985,11 @@ namespace HundunWorld.Game.Planet
                     }
                 }
                 if (done.Heights != null) _pump.Release(done.Heights);
+
+                // 这一块在飞期间又被编辑过：旧件落地后按**最新**覆盖层再生成一次。
+                // 漏掉这一步，相邻 patch 会来自不同的编辑版本，接缝处就是一道裂口。
+                if (!done.IsRemove && _rebuildAfterDone.Remove(done.Key))
+                    RequestQuietly(done.Key, fresh: true);
             }
         }
 
@@ -647,6 +1075,7 @@ namespace HundunWorld.Game.Planet
             }
             _engineResident.Clear();
             _requestFrame.Clear();
+            _rebuildAfterDone.Clear();     // 旧区的"完成后补生成"对新坐标系没有意义
 
             _pendingFrame = nextFrame;
             _pendingLocal = newLocal;
@@ -676,7 +1105,20 @@ namespace HundunWorld.Game.Planet
             var crossedGlobalCm = _pendingFrame.GlobalFromLocalCm(_pendingLocal);
             _uploader.BeginRegion();          // 队列已空，这里只是把"旧坐标不许再落地"钉成代次
             _streamer.AttachRegion(_pendingFrame);
+            ClearUploadedHeights();
             _frame = _pendingFrame;
+
+            // 覆盖层是区域局部的：换区必须换一个空覆盖层，否则旧区的算子会按新帧坐标继续抬地。
+            // 采样器实例不重建（流送队列/后台泵都握着它），只换引用。
+            _overlay = new HeightOverlay(_frame.Key, PlanetConstants.PlanetRadiusCm);
+            _field?.Sampler.SetOverlay(_overlay);
+
+            // 首窗自检的块坐标是旧区的：换区后重新开始，别拿旧键去比新区的高程。
+            _worldWindowChecked = false;
+            _worldCheckKeys = null;
+            if (_worldMode)
+                HundunWorld.Game.PCG.RegionContentRuntime.OnRegionChanged(_frame.Key.ToId());
+
             _frameReportDirty = true;              // 换区：锚点/区域变了，重报服务端
             _localX = _pendingLocal.X;
             _localZ = _pendingLocal.Z;
@@ -714,6 +1156,14 @@ namespace HundunWorld.Game.Planet
         private bool _frameEverSent;
         private long _lastSentRegion;
         private Vector3 _lastSentAnchor;
+
+        /// <summary>
+        /// 立刻再报一次"区域 + 锚点"给服务端。
+        /// <para>服务端据这条上报刷新权威地面的地形覆盖层（见 <c>ZoneShardGrain</c>）。GM 提交的
+        /// 一版区域文档刚落地时调用它，服务端的权威地面就能在下一帧跟上，而不是等下一个
+        /// 5s 周期——否则这段时间里服务端仍按旧地面回放，Correction 会把角色拽进新地形。</para>
+        /// </summary>
+        public void RequestLocalFrameReport() => _frameReportDirty = true;
 
         /// <summary>
         /// 把"当前区域号 + 地形锚点（星球局部原点的 Flax 世界坐标）"报给服务端。
@@ -811,26 +1261,68 @@ namespace HundunWorld.Game.Planet
         /// </summary>
         private void MaybeCheckResidentWindow()
         {
-            if (_worldWindowChecked) return;
-            var plan = _streamer.BuildPlan(_localX, _localZ);
-            if (!plan.IsSatisfied) return;
-            _worldWindowChecked = true;
-            int checkedPatches = 0, missing = 0, rayHits = 0;
-            double worstErr = 0;
-            var scratch = new float[PlanetPatchSampler.HeightmapLength];
-            foreach (var key in plan.DesiredPatches)
+            // 自检不是玩法路径：结果只用来看"高程有没有真的进引擎"，所以分帧做。
+            // 2026-12-05 实测：一次查完 25 块（每块 FillPatch ≈180 ms）会在进世界首窗装满时
+            // 让主线程停 3 秒（日志里 world_window 之前整整 3.0 s 无输出）。
+            if (_worldCheckKeys == null)
             {
-                var coord = new Int2(key.X, key.Z);
-                if (!_terrain.HasPatch(ref coord)) { missing++; continue; }
-                var patch = _terrain.GetPatch(ref coord);
-                if (patch == null) { missing++; continue; }
-                _streamer.FillPatch(key, scratch, parallel: false);
-                worstErr = Math.Max(worstErr, RayErr(patch, scratch, coord, out int hits));
-                rayHits += hits;
-                checkedPatches++;
+                if (_worldWindowChecked) return;
+                var plan = _streamer.BuildPlan(_localX, _localZ);
+                if (!plan.IsSatisfied) return;
+                _worldWindowChecked = true;
+                _worldCheckKeys = new List<PatchKey>(plan.DesiredPatches);
+                _worldCheckScratch ??= new float[PlanetPatchSampler.HeightmapLength];
+                _worldCheckIndex = 0;
+                _worldCheckChecked = 0;
+                _worldCheckMissing = 0;
+                _worldCheckRayHits = 0;
+                _worldCheckWorst = 0.0;
             }
+
+            var sw = Stopwatch.StartNew();
+
+            while (_worldCheckIndex < _worldCheckKeys.Count && sw.Elapsed.TotalMilliseconds < 4.0)
+            {
+                var key = _worldCheckKeys[_worldCheckIndex++];
+                var coord = new Int2(key.X, key.Z);
+
+                if (!_terrain.HasPatch(ref coord))
+                {
+                    _worldCheckMissing++;
+                    continue;
+                }
+
+                var patch = _terrain.GetPatch(ref coord);
+
+                if (patch == null)
+                {
+                    _worldCheckMissing++;
+                    continue;
+                }
+
+                // 不再 FillPatch：上传器已经把"刚写进引擎的那一份"存下来了（StoreUploadedHeights），
+                // 拿它比对射线，口径不变（都是我们写下去的数），但省掉了整块重采样。
+                if (!TryGetUploadedHeights(key, _worldCheckScratch))
+                {
+                    _worldCheckMissing++;
+                    continue;
+                }
+
+                _worldCheckWorst = Math.Max(_worldCheckWorst, RayErr(patch, _worldCheckScratch, coord, out int hits));
+                _worldCheckRayHits += hits;
+                _worldCheckChecked++;
+            }
+
+            if (_worldCheckIndex < _worldCheckKeys.Count)
+                return;                                        // 还有：下一帧继续
+
+            int checkedPatches = _worldCheckChecked, missing = _worldCheckMissing, rayHits = _worldCheckRayHits;
+            double worstErr = _worldCheckWorst;
+            int desired = _worldCheckKeys.Count;
+            _worldCheckKeys = null;
+
             Say(string.Format(Inv, "world_window: desired={0} checked={1} missing={2} ray_hits={3} worst_ray_err_cm={4:0.####}",
-                             plan.DesiredPatches.Count, checkedPatches, missing, rayHits, worstErr));
+                             desired, checkedPatches, missing, rayHits, worstErr));
             // 一条都没打中时 worstErr 恒等于 0：不把 hits 作为合取项，空转也会被读成 PASS
             Say("world_window_verdict=" + ((checkedPatches > 0 && missing == 0 && rayHits > 0 && worstErr < 1.0) ? "PASS" : "FAIL"));
         }
@@ -1075,9 +1567,18 @@ namespace HundunWorld.Game.Planet
             public bool Upload(PatchKey key, float[] heights)
             {
                 var coord = new Int2(key.X, key.Z);
-                _terrain.AddPatch(ref coord);
+
+                // 重生成（GM 编辑 / 撤销 / 换区回流）时这块 patch 通常已经驻留：
+                // 再调一次 AddPatch 只会得到引擎警告，真正需要的是把新高度写进去。
+                if (!_terrain.HasPatch(ref coord))
+                    _terrain.AddPatch(ref coord);
+
                 bool failed = _terrain.SetupPatchHeightMap(ref coord, heights, (byte[])null, true);   // true = 失败
-                if (!failed) _owner.ApplyChunkBands(key, heights);
+                if (!failed)
+                {
+                    _owner.ApplyChunkBands(key, heights);
+                    _owner.StoreUploadedHeights(key, heights);
+                }
                 return failed;
             }
 
@@ -1085,6 +1586,7 @@ namespace HundunWorld.Game.Planet
             {
                 var coord = new Int2(key.X, key.Z);
                 if (_terrain.HasPatch(ref coord)) _terrain.RemovePatch(ref coord);
+                _owner.ForgetUploadedHeights(key);
             }
         }
 

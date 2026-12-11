@@ -44,9 +44,25 @@ namespace MetaHuman.Runtime
         [Serialize]
         public float BlinkIntervalMax = 6.0f;
 
-        /// <summary>眨眼一次的开合时长（秒）：闭眼比睁眼快，这里用一个正弦包络近似。</summary>
+        /// <summary>眨眼一次的开合时长（秒）：闭合占 40%、张开占 60%，由 MetaHumanIdleExpression 的双阶段包络实现。</summary>
         [Serialize]
         public float BlinkDuration = 0.22f;
+
+        [Tooltip("微扫视：每隔几秒让眼球轻微偏移一下，避免静态凝视。默认关——需要显式给眼球骨名。")]
+        [Serialize]
+        public bool IdleSaccade = false;
+
+        [Tooltip("微扫视作用的左右眼球骨名（逗号分隔留空则不开）。必须在本角色骨架上存在。")]
+        [Serialize]
+        public string IdleEyeBones = "FACIAL_L_Eye,FACIAL_R_Eye";
+
+        [Tooltip("呼吸：让颈部骨做低频微动。默认关——需要显式给骨名。")]
+        [Serialize]
+        public bool IdleBreath = false;
+
+        [Tooltip("呼吸作用的骨名（如 neck_01），留空不开。")]
+        [Serialize]
+        public string IdleBreathBone = "neck_01";
 
         /// <summary>
         /// 调试用：周期性张嘴，验证张口平移通道是否真的落到脸上。
@@ -73,10 +89,9 @@ namespace MetaHuman.Runtime
         [Tooltip("调试：每秒打一行 morph/写回端诊断。")]
         public bool DebugLog { get; set; }
 
-        private float _blinkTime;
-        private float _blinkStartAt = -999f;
-        private float _nextBlinkAt = 3f;
-        private readonly System.Random _blinkRandom = new System.Random();
+        // 待机层（眨眼/微扫视/呼吸）走 Core 的纯逻辑类，离线门禁能直接测相位与幅度。
+        // 旧字段 AutoBlink/BlinkInterval*/BlinkDuration 仍是配置源，每帧同步进去，不改既有序列化数据。
+        private readonly MetaHumanIdleExpression _idle = new MetaHumanIdleExpression();
         private float _autoBlinkValue;
         private string _blinkLeftId;
         private string _blinkRightId;
@@ -109,8 +124,22 @@ namespace MetaHuman.Runtime
         private readonly Dictionary<string, MetaHumanVec3> _offsets = new Dictionary<string, MetaHumanVec3>();
         private readonly Dictionary<string, MetaHumanBoneRotation> _rotations = new Dictionary<string, MetaHumanBoneRotation>();
 
+        /// <summary>RigLogic 同源的父子空间关节增量（raw 表产出），走单独的写回通道。</summary>
+        private readonly Dictionary<string, MetaHumanRigJointDelta> _rigJointDeltas =
+            new Dictionary<string, MetaHumanRigJointDelta>();
+
         /// <summary>表情骨骼表（控制 → 眼睑骨旋转）。装载失败时为 null，表情只剩 morph 这一层。</summary>
         private MetaHumanExpressionRig _rig;
+
+        /// <summary>
+        /// raw 表情控制 → 关节驱动表（OpenRigLogic 实测，UE 同源）。
+        /// 有它，控制表里 76 条 unresolved、8 条占位 raw 才有真实骨落点；
+        /// 装载失败时为 null，退回旧的"沿轴整块平推"粗落点。
+        /// </summary>
+        private MetaHumanRawJointDrive _rawJointDrive;
+
+        private int _rigDriveControls;
+        private int _rigDriveBones;
 
         private MetaHumanFaceControlTable _table;
         private int _unresolved;
@@ -180,6 +209,12 @@ namespace MetaHuman.Runtime
                 Debug.LogWarning("MetaHuman 表情动画器：表情骨骼表缺失，眨眼/眼睑只会走 morph（幅度约 0.1mm）");
             }
 
+            _rawJointDrive = MetaHumanTemplateStore.RawJointDrive;
+            if (_rawJointDrive == null)
+            {
+                Debug.LogWarning("MetaHuman 表情动画器：raw 关节驱动表缺失，除 7 条手工通道外的表情只会走控制表的粗落点");
+            }
+
             ResolveOwner();
 
             if (AutoPlayDemo)
@@ -231,7 +266,20 @@ namespace MetaHuman.Runtime
                 dirty = true;
             }
 
-            if (UpdateAutoBlink(deltaSeconds))
+            // 待机层：配置从既有序列化字段同步进来，相位由 Core 纯逻辑推进。
+            // 每帧都 Advance（即使 AutoBlink 关）——这样微扫视/呼吸能独立工作，
+            // 且 blink 关掉时 _idle.BlinkLeft 恒 0，不会残留上一次的闭眼。
+            _idle.BlinkEnabled = AutoBlink;
+            _idle.BlinkIntervalMin = BlinkIntervalMin;
+            _idle.BlinkIntervalMax = BlinkIntervalMax;
+            _idle.BlinkDuration = BlinkDuration;
+            _idle.SaccadeEnabled = IdleSaccade;
+            _idle.BreathEnabled = IdleBreath;
+            ApplyIdleBones(_idle, IdleEyeBones, IdleBreathBone);
+            float blinkBefore = _autoBlinkValue;
+            _idle.Advance(deltaSeconds);
+            _autoBlinkValue = System.Math.Max(_idle.BlinkLeft, _idle.BlinkRight);
+            if (System.Math.Abs(_autoBlinkValue - blinkBefore) > 1e-6f || _idle.Offsets.Count > 0)
             {
                 dirty = true;
             }
@@ -256,6 +304,40 @@ namespace MetaHuman.Runtime
             if (dirty || _manual.Count > 0)
             {
                 Rebuild();
+            }
+        }
+
+        /// <summary>
+        /// 把 UI 上逗号分隔的骨名填进待机层。只在值变化时写，避免每帧分配字符串数组。
+        /// 留空即不启用对应通道（即使开关打开），防止骨名不存在时静默动错骨。
+        /// </summary>
+        private static void ApplyIdleBones(MetaHumanIdleExpression idle, string eyeBones, string breathBone)
+        {
+            if (!idle.SaccadeEnabled)
+            {
+                idle.EyeLeftBone = null;
+                idle.EyeRightBone = null;
+            }
+            else
+            {
+                string left = null, right = null;
+                if (!string.IsNullOrEmpty(eyeBones))
+                {
+                    string[] parts = eyeBones.Split(',');
+                    if (parts.Length > 0) left = parts[0].Trim();
+                    if (parts.Length > 1) right = parts[1].Trim();
+                }
+                idle.EyeLeftBone = string.IsNullOrEmpty(left) ? null : left;
+                idle.EyeRightBone = string.IsNullOrEmpty(right) ? null : right;
+            }
+
+            if (!idle.BreathEnabled || string.IsNullOrEmpty(breathBone))
+            {
+                idle.NeckBone = null;
+            }
+            else
+            {
+                idle.NeckBone = breathBone.Trim();
             }
         }
 
@@ -494,13 +576,22 @@ namespace MetaHuman.Runtime
 
             _morphs.Clear();
             _offsets.Clear();
+            // 待机层的微扫视/呼吸骨偏移：放在 _layered 循环之前，让显式动画/manual 覆盖它。
+            // 不进 History：这是每帧重算的瞬时贡献，Session.Commit 只记录形状参数。
+            foreach (KeyValuePair<string, MetaHumanVec3> kv in _idle.Offsets)
+            {
+                _offsets[kv.Key] = kv.Value;
+            }
             _rotations.Clear();
+            _rigJointDeltas.Clear();
             _rotationBones = 0;
             _translationBones = 0;
             _unresolved = 0;
             _rawTargetsWithoutMorph = 0;
             _rawTargetsResolvedByMorphTable = 0;
             _morphsDeferredToApplier = 0;
+            _rigDriveControls = 0;
+            _rigDriveBones = 0;
             _morphGui = MetaHumanTemplateStore.MorphGui;
             _ueMorphGui = MetaHumanTemplateStore.UeMorphGui;
 
@@ -526,11 +617,14 @@ namespace MetaHuman.Runtime
                     ApplyRigChannel(rigChannel, kv.Value);
                 }
 
+                bool rigDriveApplied = false;
+
                 if (control.RawTargets != null && control.RawTargets.Count > 0)
                 {
                     // 有权威换算段就走 GUI→raw 这条路：双极控制的正负半轴会落到不同的 raw，
                     // 折线段还能表达阶段间的交叉淡入淡出。
-                    WriteConverted(control, kv.Value);
+                    // 手工骨骼表已经解过的控制（眨眼/眼睑/张口）不再叠加 raw 驱动，否则同一动作动两遍。
+                    rigDriveApplied = WriteConverted(control, kv.Value, rigChannel != null);
                 }
                 else
                 {
@@ -548,7 +642,9 @@ namespace MetaHuman.Runtime
                     }
                 }
 
-                if (control.Joints.Count > 0 && rigChannel == null)
+                // 控制表里那套"沿控制轴整块平推所有 Joints"是没骨表时的粗落点。
+                // raw 关节驱动已经在承重时就不再叠它：两者都在动同一批骨，粗落点会把实测结果盖掉。
+                if (control.Joints.Count > 0 && rigChannel == null && !rigDriveApplied)
                 {
                     MetaHumanVec3 axis = AxisFor(control.Axis);
                     MetaHumanVec3 offset = new MetaHumanVec3(
@@ -572,7 +668,7 @@ namespace MetaHuman.Runtime
 
             if (Owner != null)
             {
-                Owner.PushExpression(_morphs, _offsets, _rotations);
+                Owner.PushExpression(_morphs, _offsets, _rotations, _rigJointDeltas);
             }
 
             if (DebugLog)
@@ -618,43 +714,6 @@ namespace MetaHuman.Runtime
             }
 
             _autoJawValue = value;
-            return true;
-        }
-
-        /// <summary>
-        /// 自然眨眼。返回 true 表示这一帧的值变了、需要重写一次表情。
-        /// 没有骨骼表时直接不跑：只走 morph 的眨眼实测 0.1mm，动了也看不见，不如别白算。
-        /// </summary>
-        private bool UpdateAutoBlink(float deltaSeconds)
-        {
-            if (!AutoBlink || _rig == null || _blinkLeftId == null)
-            {
-                return false;
-            }
-
-            _blinkTime += deltaSeconds;
-            if (_blinkTime >= _nextBlinkAt)
-            {
-                _blinkStartAt = _blinkTime;
-                float min = Mathf.Max(0.2f, BlinkIntervalMin);
-                float max = Mathf.Max(min, BlinkIntervalMax);
-                _nextBlinkAt = _blinkTime + min + (float)_blinkRandom.NextDouble() * (max - min) + BlinkDuration;
-            }
-
-            float elapsed = _blinkTime - _blinkStartAt;
-            float value = 0f;
-            if (elapsed >= 0f && elapsed <= BlinkDuration && BlinkDuration > 0.01f)
-            {
-                // 正弦包络：0→1→0，比线性更像真实眨眼（闭合快、张开略慢由后半段承担）。
-                value = (float)System.Math.Sin(System.Math.PI * elapsed / BlinkDuration);
-            }
-
-            if (System.Math.Abs(value - _autoBlinkValue) < 1e-4f)
-            {
-                return false;
-            }
-
-            _autoBlinkValue = value;
             return true;
         }
 
@@ -766,13 +825,24 @@ namespace MetaHuman.Runtime
         /// <summary>本轮落到骨上的旋转条数（同一根骨被两条控制写到会算两次，用来判断表在不在承重）。</summary>
         public int RotationBonesLastPass { get { return _rotationBones; } }
 
+        /// <summary>本轮由 raw 关节驱动表落地的 raw 条数（0 说明这张表没在承重或没装载）。</summary>
+        public int RigDriveControlsLastPass { get { return _rigDriveControls; } }
+
+        /// <summary>本轮由 raw 关节驱动表落地的骨数（含平移与旋转两路）。</summary>
+        public int RigDriveBonesLastPass { get { return _rigDriveBones; } }
+
         /// <summary>
         /// 按 UE 的换算语义把一个 GUI 控制值摊到它各自的 raw 落点上。
         /// 与 MetaHumanGuiToRawMap.ConvertInto 是同一套规则，差别只在这里的值来自控制表自带的段，
         /// 不必在运行期加载全量 251 控制表（cooked 包里少一份散文件）。
         /// </summary>
-        private void WriteConverted(MetaHumanFaceControl control, float guiValue)
+        /// <param name="skipJointDrive">
+        /// 手工骨骼表已经解过这个控制时置 true：raw 关节驱动会让同一动作在骨上动两遍。
+        /// </param>
+        /// <returns>本控制是否真的落到了关节上（供调用方决定要不要再用粗落点兜底）。</returns>
+        private bool WriteConverted(MetaHumanFaceControl control, float guiValue, bool skipJointDrive)
         {
+            bool jointDriveApplied = false;
             float low = control.RangeLow;
             float high = control.RangeHigh;
 
@@ -815,6 +885,14 @@ namespace MetaHuman.Runtime
                 if (System.Math.Abs(contribution) < 1e-6f)
                 {
                     continue;
+                }
+
+                // UE 的求值链是 raw →（关节 + blendshape）。这里先把关节那一半落下去：
+                // 有实测驱动数据的 raw 会按贡献值缩放后写到骨上，没有的就什么都不做。
+                // 手工骨骼表已解过的控制（眨眼/眼睑/张口）走 skipJointDrive 分支，避免同一动作动两遍。
+                if (!skipJointDrive && ApplyRawJointDrive(target.Raw, contribution))
+                {
+                    jointDriveApplied = true;
                 }
 
                 if (target.MorphTargets == null || target.MorphTargets.Count == 0)
@@ -860,6 +938,94 @@ namespace MetaHuman.Runtime
                     _morphs[target.MorphTargets[i]] = existing + contribution;
                 }
             }
+
+            return jointDriveApplied;
+        }
+
+        /// <summary>
+        /// 把一条 raw 控制的实测关节增量按贡献值写到骨上。
+        ///
+        /// 语义与 RigLogic 一致：平移是骨局部厘米增量、旋转是骨局部轴角度增量（绕骨自身原点）。
+        /// 写回端认 PivotBone == 骨自己 这个约定表示"局部轴旋转"，所以这里不填别的支点。
+        /// </summary>
+        /// <returns>是否至少落到一根骨上。</returns>
+        private bool ApplyRawJointDrive(string raw, float value)
+        {
+            if (_rawJointDrive == null || string.IsNullOrEmpty(raw) || System.Math.Abs(value) < 1e-6f)
+            {
+                return false;
+            }
+
+            MetaHumanRawJointDriveEntry entry = _rawJointDrive.Find(raw);
+            if (entry == null || entry.Bones == null || entry.Bones.Count == 0)
+            {
+                return false;
+            }
+
+            bool applied = false;
+            for (int i = 0; i < entry.Bones.Count; i++)
+            {
+                MetaHumanRawJointDriveBone bone = entry.Bones[i];
+                if (bone == null || string.IsNullOrEmpty(bone.Bone))
+                {
+                    continue;
+                }
+
+                MetaHumanRigJointDelta delta = new MetaHumanRigJointDelta();
+                delta.TranslationCm = MetaHumanVec3.Zero;
+                delta.Rotation = MetaHumanQuat.Identity;
+
+                if (bone.TranslationCm != null && bone.TranslationCm.Count >= 3)
+                {
+                    // 表里就是物理厘米的局部增量，1:1 缩放；不接受 FaceBoneGain（那是模型空间平移通道的口径）。
+                    delta.TranslationCm = new MetaHumanVec3(
+                        bone.TranslationCm[0] * value,
+                        bone.TranslationCm[1] * value,
+                        bone.TranslationCm[2] * value);
+                }
+
+                if (bone.RotationDeg != null && bone.RotationDeg.Count >= 3)
+                {
+                    delta.Rotation = MetaHumanQuat.FromEulerDegrees(
+                        bone.RotationDeg[0] * value,
+                        bone.RotationDeg[1] * value,
+                        bone.RotationDeg[2] * value);
+                }
+
+                MetaHumanRigJointDelta existing;
+                if (_rigJointDeltas.TryGetValue(bone.Bone, out existing))
+                {
+                    existing.TranslationCm.Add(delta.TranslationCm);
+                    existing.Rotation = MetaHumanQuat.Multiply(existing.Rotation, delta.Rotation);
+                    _rigJointDeltas[bone.Bone] = existing;
+                }
+                else
+                {
+                    _rigJointDeltas[bone.Bone] = delta;
+                }
+
+                // 计数器按"真的写了哪一路"分开记：旋转条数与平移条数各自有意义，
+                // 混着记会让"表里的旋转在不在承重"这个判断失真。
+                if (!delta.Rotation.IsIdentity)
+                {
+                    _rotationBones++;
+                }
+
+                if (delta.TranslationCm.X != 0f || delta.TranslationCm.Y != 0f || delta.TranslationCm.Z != 0f)
+                {
+                    _translationBones++;
+                }
+
+                applied = true;
+            }
+
+            if (applied)
+            {
+                _rigDriveControls++;
+                _rigDriveBones += entry.Bones.Count;
+            }
+
+            return applied;
         }
 
         private static MetaHumanVec3 AxisFor(string axis)

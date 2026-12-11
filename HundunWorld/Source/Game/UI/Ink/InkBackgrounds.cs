@@ -99,6 +99,16 @@ namespace HundunWorld.Game.UI.Ink
         }
 
         /// <summary>
+        /// 按文本内容取字体：角色字体缺字时自动换成能覆盖该文本的水墨字体。
+        /// 画中文时不要用 <see cref="InkWashTheme.FontRole.Number"/>（Inter-Bold 只有拉丁字形），
+        /// 否则打包后会整片变方块 —— 走这个重载即可自动兜住。
+        /// </summary>
+        internal static FontReference GetFontRef(InkWashTheme.FontRole role, float size, string text)
+        {
+            return new FontReference(InkWashTheme.GetFontForText(role, text), size);
+        }
+
+        /// <summary>
         /// 【重构】获取圆角矩形的外围轮廓顶点（逆时针顺序）。
         /// </summary>
         private static Float2[] GetRoundedRectOutline(Rectangle rect, float radius, float offset = 0f)

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Message.Security;
 using Horizon.Orleans.Grains.World;
 using Horizon.Orleans.Interface.World;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,6 +33,17 @@ public class PcgSceneGrainTests
 {
     private const long OperatorId = 7001;
 
+    /// <summary>测试用签名私钥（每次进程内现生成，不把任何密钥写进仓库）。</summary>
+    private static readonly string TestPrivateKeyPem = CreateTestPrivateKey();
+
+    private static string CreateTestPrivateKey()
+    {
+        using var ecdsa = System.Security.Cryptography.ECDsa.Create(
+            System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+
+        return ecdsa.ExportPkcs8PrivateKeyPem();
+    }
+
     private sealed class Harness
     {
         public PcgSceneAuthorityState State = new();
@@ -46,7 +59,8 @@ public class PcgSceneGrainTests
     private static Harness Build(
         ScriptPermissionFlags flags = ScriptPermissionFlags.WorldPcg,
         bool hasGrant = true,
-        bool expired = false)
+        bool expired = false,
+        PcgSceneOptions signingOptions = null)
     {
         var harness = new Harness();
 
@@ -56,7 +70,7 @@ public class PcgSceneGrainTests
         harness.Store.Setup(s => s.WriteStateAsync()).Returns(Task.CompletedTask);
 
         harness.Gm = new Mock<IGmCommandGrain>();
-        harness.Gm.Setup(g => g.GetScriptPermissionsAsync(It.IsAny<long>()))
+        harness.Gm.Setup(g => g.GetEffectiveScriptPermissionsAsync(It.IsAny<long>(), It.IsAny<string>()))
             .ReturnsAsync(hasGrant
                 ? new GmScriptGrantSnapshot { Flags = (uint)flags, IsExpired = expired, OperatorCharacterId = OperatorId }
                 : null);
@@ -67,7 +81,11 @@ public class PcgSceneGrainTests
         var factory = new Mock<IGrainFactory>();
         factory.Setup(f => f.GetGrain<IGmCommandGrain>(0L, It.IsAny<string>())).Returns(harness.Gm.Object);
 
-        harness.Grain = new PcgSceneGrain(NullLogger<PcgSceneGrain>.Instance, harness.Store.Object, factory.Object);
+        var options = signingOptions ?? new PcgSceneOptions { SigningKeyPem = TestPrivateKeyPem };
+
+        harness.Grain = new PcgSceneGrain(
+            NullLogger<PcgSceneGrain>.Instance, harness.Store.Object, factory.Object, options);
+
         return harness;
     }
 
@@ -237,5 +255,78 @@ public class PcgSceneGrainTests
         Assert.False(verdict.Allowed);
         Assert.Equal(ScriptRejectReason.InsufficientPermission, verdict.Reason);
         h.Store.Verify(s => s.WriteStateAsync(), Times.Never);
+    }
+
+    // ---- 内容签名：受理即签，快照原样带回 ----
+
+    [Fact]
+    public async Task 受理后带回可验签的内容签名()
+    {
+        var h = Build();
+
+        var verdict = await h.Grain.SubmitAsync(Submission(0, 1));
+
+        Assert.True(verdict.Allowed);
+        Assert.False(string.IsNullOrEmpty(verdict.Signature));
+        Assert.False(string.IsNullOrEmpty(verdict.SignatureKeyId));
+
+        using var ecdsa = ECDsa.Create();
+        ecdsa.ImportFromPem(TestPrivateKeyPem);
+        string publicKey = Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo());
+
+        Assert.True(PcgSceneSignature.TryVerify(publicKey, verdict.Revision, verdict.Checksum,
+            DocJson(1), verdict.Signature, out string error), error);
+
+        // 改一个字节就验不过：签名覆盖的是内容，不只是"修订号"这一个数。
+        Assert.False(PcgSceneSignature.TryVerify(publicKey, verdict.Revision, verdict.Checksum,
+            DocJson(1).Replace("test", "evil"), verdict.Signature, out _));
+    }
+
+    [Fact]
+    public async Task 没有签名私钥时拒绝且不落库()
+    {
+        // 开发机可能配了 HUNDUN_PCG_SIGNING_KEY_FILE/PEM；这条用例要测的是"一把钥匙都没有"，
+        // 所以临时把两个环境变量清空，结束后原样恢复。
+        string? keyFile = Environment.GetEnvironmentVariable("HUNDUN_PCG_SIGNING_KEY_FILE");
+        string? keyPem = Environment.GetEnvironmentVariable("HUNDUN_PCG_SIGNING_KEY_PEM");
+
+        Environment.SetEnvironmentVariable("HUNDUN_PCG_SIGNING_KEY_FILE", string.Empty);
+        Environment.SetEnvironmentVariable("HUNDUN_PCG_SIGNING_KEY_PEM", string.Empty);
+
+        try
+        {
+            var h = Build(signingOptions: new PcgSceneOptions());
+
+            var verdict = await h.Grain.SubmitAsync(Submission(0, 1));
+
+            Assert.False(verdict.Allowed);
+            Assert.Equal(ScriptRejectReason.Internal, verdict.Reason);
+            Assert.Equal(0, h.State.Revision);
+            h.Store.Verify(s => s.WriteStateAsync(), Times.Never);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HUNDUN_PCG_SIGNING_KEY_FILE", keyFile);
+            Environment.SetEnvironmentVariable("HUNDUN_PCG_SIGNING_KEY_PEM", keyPem);
+        }
+    }
+
+    [Fact]
+    public async Task 快照原样带回签名()
+    {
+        var h = Build();
+        Assert.True((await h.Grain.SubmitAsync(Submission(0, 1))).Allowed);
+
+        var snapshot = await h.Grain.GetCurrentAsync();
+
+        Assert.False(string.IsNullOrEmpty(snapshot.Signature));
+        Assert.Equal(h.State.SignatureKeyId, snapshot.SignatureKeyId);
+
+        using var ecdsa = ECDsa.Create();
+        ecdsa.ImportFromPem(TestPrivateKeyPem);
+        string publicKey = Convert.ToBase64String(ecdsa.ExportSubjectPublicKeyInfo());
+
+        Assert.True(PcgSceneSignature.TryVerify(publicKey, snapshot.Revision, snapshot.Checksum,
+            snapshot.Document, snapshot.Signature, out string error), error);
     }
 }

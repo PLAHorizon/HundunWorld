@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Horizon.Game.Message.Network;
 using Horizon.Game.Sim;
 
 namespace Horizon.Game.Core.Sim.Server;
@@ -382,11 +383,39 @@ public sealed class OrleansGameplayEventSink : IDsGameplayEventSink, IAsyncDispo
                 case DsGameplayEventKind.Kill:
                 {
                     // 击杀 → 任务进度（"击杀 N 只 X"类目标的唯一推进入口）。
-                    if (_quests is not null)
+                    if (_quests is not null && evt.ActorCharacterId != 0UL)
                     {
-                        var advanced = await _quests.AdvanceKillObjectiveAsync(
+                        // 适配器返回更新后的权威目标值；测试替身未提供快照时 Updates 为空。
+                        var advanceResult = await _quests.AdvanceKillObjectivesAsync(
                             evt.ActorCharacterId, evt.MonsterTemplateId, 1, _cts.Token).ConfigureAwait(false);
-                        QuestObjectiveAdvances += advanced;
+
+                        QuestObjectiveAdvances += advanceResult.AdvancedCount;
+
+                        // Grain 更新成功不等于玩家界面会动：以前没有任何 QuestProgressNotify 生产者，
+                        // 客户端只能等 10 秒一次的全量清单。这里把每条已确认的进度实时推给本人。
+                        if (_pushService is not null)
+                        {
+                            var targets = new[] { evt.ActorCharacterId };
+                            foreach (var update in advanceResult.Updates)
+                            {
+                                try
+                                {
+                                    await _pushService.PushAsync(new QuestProgressNotifyMessage
+                                    {
+                                        QuestId = update.QuestId,
+                                        QuestName = update.QuestName,
+                                        ObjectiveIndex = update.ObjectiveIndex,
+                                        CurrentProgress = update.CurrentProgress,
+                                        TargetProgress = update.RequiredProgress,
+                                        IsCompleted = update.IsCompleted,
+                                    }, targets).ConfigureAwait(false);
+                                }
+                                catch (Exception ex)
+                                {
+                                    _log?.Invoke($"OrleansGameplayEventSink：任务进度推送失败：{ex.Message}");
+                                }
+                            }
+                        }
                     }
 
                     if (_achievements is not null && evt.ActorCharacterId != 0UL)

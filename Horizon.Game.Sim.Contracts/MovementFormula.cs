@@ -21,22 +21,26 @@ public static class MovementFormula
 {
     /// <summary>
     /// 移动公式版本号；客户端/服务器不一致则视为协议不兼容，须升级包体。
-    /// 与 Horizon.Game.Core.Sim.MovementFormula.FormulaVersion 保持一致。
     /// <para>v3（1.3.4）：权威路径跨 tick 跳跃状态持久化——<c>MovementValidator.Validate</c>
     /// 接受 <c>startJumpCount</c>，<c>SimWorld</c> 传入/回写 <c>SimWorldEntity.JumpCount</c>；
     /// 轻功连按跨批延续段数（不再每批从 0 起跳只给首段冲量）。位置/速度数学本身未变，
     /// 但回放语义演进（跳跃段数决定冲量）不同，故 bump 强制两端同步升级。</para>
+    /// <para>v4（2026-12-06）：垂直物理与反作弊阈值统一改为**厘米**口径——位置空间一直是 cm，
+    /// 而 <see cref="Gravity"/> 曾按 m/s² 写 9.81，导致跳跃顶点只有 1.54 cm、下落慢 100 倍。
+    /// 现在 <c>Gravity=981</c>、<c>TerminalVelocity=5000</c>、<c>DefaultMaxSpeed=500</c>、
+    /// 段冲量 550/450/350（跳跃顶点 ≈154 cm）。位置/速度数学的<b>形式</b>没变，但同一输入
+    /// 的结果变了，旧客户端回放必然分叉，故 bump 并在握手中硬拒 v3。</para>
     /// </summary>
-    public const int FormulaVersion = 3;
+    public const int FormulaVersion = 4;
 
-    /// <summary>世界重力加速度（米/秒²），沿 -Z 方向。</summary>
-    public const float Gravity = 9.81f;
+    /// <summary>世界重力加速度（厘米/秒²），沿 -Z 方向。与引擎默认 -981 cm/s² 同口径。</summary>
+    public const float Gravity = 981f;
 
-    /// <summary>垂直速度终端值（达到后不再加速）。</summary>
-    public const float TerminalVelocity = 50f;
+    /// <summary>垂直速度终端值（厘米/秒，达到后不再加速）。</summary>
+    public const float TerminalVelocity = 5000f;
 
-    /// <summary>玩家移动的默认最大水平速度（米/秒）；可被外部 override。</summary>
-    public const float DefaultMaxSpeed = 6f;
+    /// <summary>玩家移动的默认最大水平速度（厘米/秒）；可被外部 override。</summary>
+    public const float DefaultMaxSpeed = 500f;
 
     /// <summary>
     /// 水平移动一步：在 XY 平面按 (moveX, moveY) 输入量以 <paramref name="maxSpeed"/> 前进 <paramref name="dt"/> 秒。
@@ -79,7 +83,7 @@ public static class MovementFormula
     /// </summary>
     /// <param name="z">当前 Z。</param>
     /// <param name="vz">当前 Z 方向速度。</param>
-    /// <param name="jumpImpulse">本帧跳跃冲量（0 表示不跳；推荐 5.5f ≈ 1.5m 跳高）。</param>
+    /// <param name="jumpImpulse">本帧跳跃冲量（0 表示不跳；推荐 550f cm/s，顶点 ≈1.54 m）。</param>
     /// <param name="dt">时间步长（秒）。</param>
     /// <returns>(新 Z, 新 Vz)。</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

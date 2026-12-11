@@ -1,847 +1,524 @@
 using System;
+using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using HundunWorld.Game.Core;
 using HundunWorld.Game.UI.Ink;
-using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Settings
 {
+    /// <summary>
+    /// 音频设置（设置 → 音效）。与 <c>SettingsPage</c> 共用三卡版式：
+    /// 左「音频设置」分区卡 / 中设置项卡（居中标题 + 双列行 + 底部说明盒）/ 右「音频输出」卡。
+    /// <para>
+    /// 滑杆与开关直接写 <c>GameStateManager</c>，由它立即下发音量并标记待保存；
+    /// 松手后落盘一次，不设“保存”按钮（与设置主页的即时保存一致）。
+    /// </para>
+    /// </summary>
     public class SettingsAudioPage : ContainerControl, IInkPage, IInkNavigationSource
     {
-        private Float2 _screenSize;
+        private const float DesignWidth = 1920f;
+        private const float DesignHeight = 1080f;
 
-        private InkPanel _topBar;
-        private InkPanel _contentArea;
+        // 三卡坐标与设置主页完全一致，子页与主页来回切时视觉不跳。
+        private const float LeftPanelX = 40f;
+        private const float LeftPanelWidth = 240f;
+        private const float MainPanelX = 293f;
+        private const float MainPanelWidth = 1176f;
+        private const float AccountPanelX = 1482f;
+        private const float AccountPanelWidth = 390f;
+        private const float MainInnerWidth = MainPanelWidth - 64f;
+        private const float AccountInnerWidth = AccountPanelWidth - 48f;
+        private const float CardsY = 160f;
+        private const float CardsHeight = 800f;
+        private const float SettingRowHeight = 72f;
+        private const float ColumnWidth = (MainInnerWidth - 16f) * 0.5f;
+        private const float ColumnGap = 16f;
 
-        // 顶栏控件：同样需要在 ApplyLayout 里排位置（原实现全部默认 (0,0)）
-        private InkButton _backHudButton;
-        private ContainerControl _topAvatar;
-        private Label _topCharName;
-        private Label _topCharLevel;
-        private Label _topCoin;
-        private Label _topIngot;
-        private Label _topTime;
-        private InkButton _quickJumpButton;
+        private static readonly string[] CategoryNames = { "音量", "开关", "设备" };
+        private static readonly string[] CategoryIcons = { "音", "控", "器" };
+        private static readonly string[] CategoryDescs =
+        {
+            "五条音频通道，权重各自独立，改动即时生效",
+            "界面反馈音与语音聊天偏好",
+            "当前输出设备与音频链路信息",
+        };
+        private static readonly string[] CountText = { "零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十" };
 
-        private InkPanel[] _categoryTabs;
+        private static readonly string[] VolumeLabels = { "主音量", "背景音乐", "音效", "语音", "环境音" };
+        private static readonly string[] VolumeDescs =
+        {
+            "调整游戏整体输出音量，影响所有音频通道",
+            "场景与战斗背景音乐音量",
+            "技能、招式与环境交互音效音量",
+            "角色对话与剧情语音音量",
+            "风声、水声、虫鸣等自然环境音量",
+        };
+        private static readonly float[] VolumeDefaults = { 1.0f, 0.7f, 0.8f, 0.9f, 0.6f };
 
-        // 内容区控件引用：位置在 ApplyLayout 统一排，值在 SyncFromSettings 统一刷新。
-        // 这一页原先所有行/滑块都没有 Location，全部堆在内容区左上角——两件事一起修。
-        private Label _titleLabel;
-        private Label _subtitleLabel;
-        private Label _volumeHeaderLabel;
-        private Label _featureHeaderLabel;
-        private Label _deviceHeaderLabel;
-        private InkPanel[] _volumeRows;
-        private Slider[] _volumeSliders;
-        private Label[] _volumeValueLabels;
-        private InkPanel[] _toggleRows;
-        private AudioToggle[] _toggles;
-        private InkPanel _devicePanel;
-        private InkButton _resetButton;
-        private InkButton _saveButton;
+        private ContainerControl _root;
+        private InkPanel _leftPanel;
+        private InkPanel _mainPanel;
+        private InkPanel _accountPanel;
 
-        /// <summary>正在从设置回填控件：此时滑块的 ValueChanged 不应再回写设置。</summary>
+        private Label _mainTitle;
+        private Label _mainSubtitle;
+        private Label _mainCount;
+        private InkBackButton _back;
+
+        private readonly List<InkCategoryButton> _categoryButtons = new List<InkCategoryButton>();
+        private readonly List<ContainerControl> _categoryPages = new List<ContainerControl>();
+
+        private readonly Slider[] _sliders = new Slider[5];
+        private readonly Label[] _sliderValues = new Label[5];
+        private readonly InkToggle[] _toggles = new InkToggle[2];
+
+        private InkPanel _actionBox;
+        private Label _actionText;
+        private Label _masterValue;
+
         private bool _syncingUi;
 
-        /// <summary>内容列左边距：左侧分类标签占 24..224，内容从 268 起，避免压住标签列。</summary>
-        private const float ContentPadX = 268f;
-        private const float RowWidth = 500f;
-        private const float RowHeight = 60f;
-        private const float RowGap = 10f;
-        private const float GroupHeaderH = 24f;
-
-        private InkPanel _actionBar;
-
-        private string[] _categoryNames = { "画面", "音效", "操作", "账号", "其他" };
-
-        // 画面=设置主页 10 个设置行；音效=本页 5 个滑条 + 2 个开关；其余分类尚未接入，不编数字。
-        private string[] _categoryCounts = { "10", "7", "—", "—", "—" };
-
-        private string[] _volumeLabels = { "主音量", "背景音乐", "音效", "语音", "环境音" };
-        private string[] _volumeDescs = {
-            "调整游戏整体音量，影响所有音频通道",
-            "调整场景与战斗背景音乐音量",
-            "调整技能、招式与环境交互音效音量",
-            "调整角色对话与剧情语音音量",
-            "调整风声、水声、虫鸣等自然环境音量"
-        };
-        private string[] _toggleLabels = { "UI音效", "语音聊天" };
-        private string[] _toggleDescs = {
-            "界面按钮、标签切换等操作音效反馈",
-            "开启队伍语音聊天功能，需配合麦克风使用"
-        };
-
-        /// <summary>
-        /// 标准导航事件（对齐 Ink 页面契约，由工厂挂钩后经路由器跳转）。
-        /// </summary>
         public event Action<string> NavigationRequested;
 
         public SettingsAudioPage()
         {
-            _screenSize = FlaxEngine.Screen.Size;
-            if (_screenSize.X <= 0f || _screenSize.Y <= 0f)
-            {
-                _screenSize = new Float2(1920f, 1080f);
-            }
-
             AnchorPreset = AnchorPresets.StretchAll;
-            BackgroundColor = Color.Transparent;
+            BackgroundColor = InkWashTheme.BaseDefault;
             ClipChildren = false;
             AutoFocus = false;
-            Location = Float2.Zero;
-            Size = _screenSize;
 
-            try
+            _root = new ContainerControl
             {
-                BuildTopBar();
-                BuildContentArea();
-                BuildCategoryTabs();
-                BuildSettingsList();
-                BuildActionBar();
-
-                ApplyLayout();
-                RefreshAllData();
-                InkPlayerHeaderBinder.Bind(_topCharName, _topCharLevel, _topCoin);
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SettingsAudioPage] 初始化失败: {ex.Message}");
-            }
-        }
-
-        private void BuildTopBar()
-        {
-            _topBar = new InkPanel
-            {
-                Height = 60f,
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = this
-            };
-
-            _backHudButton = new InkButton
-            {
-                Width = 80f,
-                Height = 32f,
-                Text = "返回战斗",
-                Variant = InkButtonVariant.Ghost,
-                TextColor = InkWashTheme.TextSecondary,
-                Parent = _topBar
-            };
-            // 返回战斗 HUD（设计隐藏出口 back-hud）
-            _backHudButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
-
-            _topAvatar = new ContainerControl
-            {
-                Size = new Float2(36f, 36f),
-                BackgroundColor = InkWashTheme.BaseElevated,
-                Parent = _topBar
-            };
-
-            var avatarLabel = new Label
-            {
-                Text = "客",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 15f),
-                TextColor = InkWashTheme.GoldBright,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                // 头像圈 36×36：StretchAll 会被撑成 136×56，字被裁
-                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = this,
                 Location = Float2.Zero,
-                Size = new Vector2(36f, 36f),
-                Parent = _topAvatar
+                Size = new Float2(DesignWidth, DesignHeight),
             };
 
-            _topCharName = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 15f),
-                TextColor = InkWashTheme.PaperBright,
-                Parent = _topBar
-            };
+            BuildHeader();
+            BuildLeftPanel();
+            BuildMainPanel();
+            BuildAccountPanel();
 
-            _topCharLevel = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
-                TextColor = InkWashTheme.GoldBright,
-                Parent = _topBar
-            };
+            for (int i = 0; i < CategoryNames.Length; i++)
+                BuildCategoryPage(i);
 
-            _topCoin = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.PaperAged,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topBar
-            };
-
-            _topIngot = new Label
-            {
-                // 元宝没有服务端快照（ShopClientService 只有 Gold），不摆设计稿的 328
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.GoldBright,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topBar
-            };
-
-            _topTime = new Label
-            {
-                // 世界时间同步没有接入客户端（同 MenuTimePage），顶栏不摆设计稿的时辰
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.PaperAged,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topBar
-            };
-
-            // 设计稿顶栏的「小游戏」快捷入口（data-dom-id=link-mini-game-complete）
-            _quickJumpButton = new InkButton
-            {
-                Width = 72f,
-                Height = 26f,
-                Text = "小游戏",
-                Variant = InkButtonVariant.Ghost,
-                TextColor = InkWashTheme.TextSecondary,
-                Parent = _topBar
-            };
-            _quickJumpButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.MiniGameComplete);
+            SelectCategory(0);
+            RefreshFromSettings();
+            RefreshLayout();
         }
 
-        private void BuildContentArea()
+        // ---------------------------------------------------------------- 页头
+
+        private void BuildHeader()
         {
-            _contentArea = new InkPanel
-            {
-                AnchorPreset = AnchorPresets.StretchAll,
-                BackgroundColor = Color.Transparent,
-                Parent = this
-            };
+            _back = new InkBackButton { Parent = _root, Location = new Float2(16f, 18f) };
+            _back.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
+
+            var title = InkLabel("设置 · 音效", InkWashTheme.FontRole.Display, 34f, InkWashTheme.PaperBright);
+            title.Parent = _root;
+            title.Location = new Float2(68f, 24f);
+            title.Size = new Float2(520f, 44f);
+
+            var subtitle = InkLabel("SETTINGS / 乐声、语声与环境之响", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary);
+            subtitle.Parent = _root;
+            subtitle.Location = new Float2(70f, 80f);
+            subtitle.Size = new Float2(620f, 22f);
+
+            var status = InkLabel("音频系统 · 改动即时生效", InkWashTheme.FontRole.Body, 13f, InkWashTheme.JadeBright);
+            status.Parent = _root;
+            status.Location = new Float2(1500f, 44f);
+            status.Size = new Float2(372f, 24f);
+            status.HorizontalAlignment = TextAlignment.Far;
+
+            AddLine(_root, 48f, 132f, 1824f, InkWashTheme.BorderNeutralL1);
         }
 
-        private void BuildCategoryTabs()
+        // ---------------------------------------------------------------- 左卡
+
+        private void BuildLeftPanel()
         {
-            _categoryTabs = new InkPanel[_categoryNames.Length];
-
-            for (int i = 0; i < _categoryNames.Length; i++)
+            _leftPanel = new InkPanel
             {
-                _categoryTabs[i] = new InkPanel
-                {
-                    Width = 200f,
-                    Height = 44f,
-                    BackgroundColor = i == 1 ? InkWashTheme.GoldPrimary * 0.1f : InkWashTheme.BaseTertiary,
-                    Parent = _contentArea
-                };
-
-                var tabLabel = new Label
-                {
-                    Text = _categoryNames[i],
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 14f),
-                    TextColor = i == 1 ? InkWashTheme.GoldBright : InkWashTheme.PaperAged,
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(16f, 0f),
-                    Size = new Float2(140f, 44f),
-                    Parent = _categoryTabs[i]
-                };
-
-                var countLabel = new Label
-                {
-                    Text = _categoryCounts[i],
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
-                    TextColor = InkWashTheme.TextDisabled,
-                    HorizontalAlignment = TextAlignment.Far,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(156f, 0f),
-                    Size = new Float2(28f, 44f),
-                    Parent = _categoryTabs[i]
-                };
-
-                // 整条标签可点：面板本身没有事件，铺一层命中区在最上面
-                int tabIndex = i;
-                var hit = new TabHitArea
-                {
-                    AnchorPreset = AnchorPresets.StretchAll,
-                    Parent = _categoryTabs[i]
-                };
-                hit.Clicked += () => OnCategoryTabClicked(tabIndex);
-            }
-        }
-
-        /// <summary>
-        /// 分类标签点击：音效页就是当前页；画面回到设置主页；操作/账号/其他尚未接入，给明确提示而不是静默无反应。
-        /// </summary>
-        private void OnCategoryTabClicked(int index)
-        {
-            if (index == 1) return;
-
-            if (index == 0)
-            {
-                NavigationRequested?.Invoke(InkPageDomIds.NavSettings);
-                return;
-            }
-
-            HundunWorld.Game.UI.UIHelper.ShowToast("该分类的设置项尚未接入", HundunWorld.Game.UI.ToastType.Info);
-        }
-
-        /// <summary>顶栏是否已拿到真实玩家信息（进世界瞬间构造的页面拿不到，需自愈一次）。</summary>
-        private bool _headerBound;
-        private float _headerBindTimer;
-        private int _headerBindAttempts;
-
-        /// <summary>玩家数据晚于页面构造时补绑一次顶栏（与设置页 §87 同一套做法）。</summary>
-        public override void Update(float deltaTime)
-        {
-            base.Update(deltaTime);
-
-            if (_headerBound || !VisibleInHierarchy)
-                return;
-
-            _headerBindTimer += deltaTime;
-            if (_headerBindTimer < 0.5f || _headerBindAttempts >= 20)
-                return;
-
-            _headerBindTimer = 0f;
-            _headerBindAttempts++;
-            InkPlayerHeaderBinder.Bind(_topCharName, _topCharLevel, _topCoin);
-            _headerBound = _topCharName != null && !string.IsNullOrEmpty(_topCharName.Text) && _topCharName.Text != "—";
-        }
-
-        /// <summary>分类标签的透明命中区（面板容器本身没有 Clicked）。</summary>
-        private sealed class TabHitArea : Control
-        {
-            public event Action Clicked;
-
-            public TabHitArea()
-            {
-                BackgroundColor = Color.Transparent;
-                AutoFocus = false;
-            }
-
-            public override bool OnMouseUp(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left)
-                {
-                    Clicked?.Invoke();
-                    return true;
-                }
-                return base.OnMouseUp(location, button);
-            }
-        }
-
-        /// <summary>顶栏「音频系统」标签（设计稿 .ink-tag-brand）</summary>
-        private InkTag _systemTag;
-
-        private void BuildSettingsList()
-        {
-            _titleLabel = new Label
-            {
-                Text = "音效设置",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 28f),
-                TextColor = InkWashTheme.GoldBright,
-                Parent = _contentArea
+                Parent = _root,
+                Location = new Float2(LeftPanelX, CardsY),
+                Size = new Float2(LeftPanelWidth, CardsHeight),
+                BackgroundColor = InkWashTheme.PanelSolid,
+                Radius = InkWashTheme.RadiusLg,
             };
 
-            // 设计稿顶栏标签「音频系统」（.ink-tag-brand）
-            var systemTag = new InkTag
-            {
-                Text = "音频系统",
-                TagVariant = InkTagVariant.Brand,
-                Width = 76f,
-                Height = 22f,
-                Parent = _contentArea
-            };
-            _systemTag = systemTag;
+            var title = InkLabel("音频设置", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
+            title.Parent = _leftPanel;
+            title.Location = new Float2(24f, 24f);
+            title.Size = new Float2(192f, 28f);
+            title.HorizontalAlignment = TextAlignment.Center;
+            AddLine(_leftPanel, 24f, 66f, 192f, InkWashTheme.BorderNeutralL1);
 
-            _subtitleLabel = new Label
-            {
-                Text = "调整游戏音频体验，沉浸江湖之声",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                TextColor = InkWashTheme.TextTertiary,
-                Parent = _contentArea
-            };
-
-            _volumeHeaderLabel = new Label
-            {
-                Text = "音量调节",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                TextColor = InkWashTheme.TextSecondary,
-                Parent = _contentArea
-            };
-
-            var settings = HundunWorld.Game.Core.GameStateManager.Instance.Settings;
-            var initialVolumes = new[]
-            {
-                settings.MasterVolume,
-                settings.BGMVolume,
-                settings.SFXVolume,
-                settings.VoiceVolume,
-                settings.AmbientVolume,
-            };
-
-            _volumeRows = new InkPanel[_volumeLabels.Length];
-            _volumeSliders = new Slider[_volumeLabels.Length];
-            _volumeValueLabels = new Label[_volumeLabels.Length];
-
-            for (int i = 0; i < _volumeLabels.Length; i++)
+            var counts = new[] { "5", "2", "3" };
+            for (int i = 0; i < CategoryNames.Length; i++)
             {
                 int index = i;
-                float initial = Mathf.Clamp(initialVolumes[i], 0f, 1f);
-
-                var settingItem = new InkPanel
+                var button = new InkCategoryButton(CategoryIcons[i], CategoryNames[i])
                 {
-                    Width = RowWidth,
-                    Height = RowHeight,
-                    BackgroundColor = InkWashTheme.BaseTertiary,
-                    Parent = _contentArea
+                    Parent = _leftPanel,
+                    Location = new Float2(12f, 88f + i * 66f),
+                    Size = new Float2(216f, 54f),
                 };
-                _volumeRows[i] = settingItem;
-
-                var label = new Label
-                {
-                    Text = _volumeLabels[i],
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                    TextColor = InkWashTheme.PaperBright,
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Near,
-                    Location = new Float2(16f, 4f),
-                    Size = new Float2(300f, 18f),
-                    Parent = settingItem
-                };
-
-                var desc = new Label
-                {
-                    Text = _volumeDescs[i],
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                    TextColor = InkWashTheme.TextDisabled,
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(16f, 22f),
-                    Size = new Float2(460f, 16f),
-                    Parent = settingItem
-                };
-
-                var slider = new Slider(320f, 18f)
-                {
-                    Location = new Float2(16f, 38f),
-                    Minimum = 0f,
-                    Maximum = 1f,
-                    Value = initial,
-                    TrackThickness = 6,
-                    TrackLineColor = InkWashTheme.Abyss,
-                    TrackFillLineColor = InkWashTheme.GoldPrimary,
-                    ThumbColor = InkWashTheme.GoldBright,
-                    ThumbColorHighlighted = InkWashTheme.GoldBright,
-                    ThumbColorSelected = InkWashTheme.GoldBright,
-                    Parent = settingItem
-                };
-                // Value 的赋值本身会触发 ValueChanged：先赋值、后订阅，初始化才不会回写设置
-                slider.ValueChanged += () => OnVolumeChanged(index, slider.Value);
-                _volumeSliders[i] = slider;
-
-                var valueLabel = new Label
-                {
-                    Text = Mathf.RoundToInt(initial * 100f).ToString(),
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
-                    TextColor = InkWashTheme.GoldBright,
-                    HorizontalAlignment = TextAlignment.Far,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(344f, 38f),
-                    Size = new Float2(60f, 18f),
-                    Parent = settingItem
-                };
-                _volumeValueLabels[i] = valueLabel;
+                button.SetCount(counts[i]);
+                button.Clicked += () => SelectCategory(index);
+                _categoryButtons.Add(button);
             }
 
-            _featureHeaderLabel = new Label
+            var version = InkLabel("SETTINGS / 音", InkWashTheme.FontRole.Number, 10f, InkWashTheme.TextDisabled);
+            version.Parent = _leftPanel;
+            version.Location = new Float2(24f, 752f);
+            version.Size = new Float2(192f, 18f);
+            version.HorizontalAlignment = TextAlignment.Center;
+        }
+
+        // ---------------------------------------------------------------- 中卡
+
+        private void BuildMainPanel()
+        {
+            _mainPanel = new InkPanel
             {
-                Text = "音频功能",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                TextColor = InkWashTheme.TextSecondary,
-                Parent = _contentArea
+                Parent = _root,
+                Location = new Float2(MainPanelX, CardsY),
+                Size = new Float2(MainPanelWidth, CardsHeight),
+                BackgroundColor = InkWashTheme.PanelSolid,
+                Radius = InkWashTheme.RadiusLg,
             };
 
-            bool[] initialToggles = { settings.UISfxEnabled, settings.VoiceChatEnabled };
-            _toggleRows = new InkPanel[_toggleLabels.Length];
-            _toggles = new AudioToggle[_toggleLabels.Length];
+            _mainTitle = InkLabel("音量", InkWashTheme.FontRole.Display, 26f, InkWashTheme.PaperBright);
+            _mainTitle.Parent = _mainPanel;
+            _mainTitle.Location = new Float2(32f, 14f);
+            _mainTitle.Size = new Float2(MainInnerWidth, 38f);
+            _mainTitle.HorizontalAlignment = TextAlignment.Center;
 
-            for (int i = 0; i < _toggleLabels.Length; i++)
+            _mainSubtitle = InkLabel(CategoryDescs[0], InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
+            _mainSubtitle.Parent = _mainPanel;
+            _mainSubtitle.Location = new Float2(32f, 50f);
+            _mainSubtitle.Size = new Float2(MainInnerWidth, 20f);
+            _mainSubtitle.HorizontalAlignment = TextAlignment.Center;
+
+            _mainCount = InkLabel("五项", InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextDisabled);
+            _mainCount.Parent = _mainPanel;
+            _mainCount.Location = new Float2(MainInnerWidth - 88f, 22f);
+            _mainCount.Size = new Float2(88f, 20f);
+            _mainCount.HorizontalAlignment = TextAlignment.Far;
+
+            AddLine(_mainPanel, 32f, 80f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+
+            _actionBox = new InkPanel
             {
-                int index = i;
-
-                var settingItem = new InkPanel
-                {
-                    Width = RowWidth,
-                    Height = RowHeight,
-                    BackgroundColor = InkWashTheme.BaseTertiary,
-                    Parent = _contentArea
-                };
-                _toggleRows[i] = settingItem;
-
-                var label = new Label
-                {
-                    Text = _toggleLabels[i],
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                    TextColor = InkWashTheme.PaperBright,
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Near,
-                    Location = new Float2(16f, 8f),
-                    Size = new Float2(300f, 18f),
-                    Parent = settingItem
-                };
-
-                var desc = new Label
-                {
-                    Text = _toggleDescs[i],
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                    TextColor = InkWashTheme.TextDisabled,
-                    HorizontalAlignment = TextAlignment.Near,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(16f, 28f),
-                    Size = new Float2(380f, 16f),
-                    Parent = settingItem
-                };
-
-                var toggle = new AudioToggle
-                {
-                    Location = new Float2(RowWidth - 16f - 40f, 20f),
-                    Size = new Float2(40f, 20f),
-                    Checked = initialToggles[i],
-                    Parent = settingItem
-                };
-                toggle.CheckedChanged += on => OnToggleChanged(index, on);
-                _toggles[i] = toggle;
-            }
-
-            _deviceHeaderLabel = new Label
-            {
-                Text = "音频设备",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                TextColor = InkWashTheme.TextSecondary,
-                Parent = _contentArea
-            };
-
-            _devicePanel = new InkPanel
-            {
-                Width = RowWidth,
-                Height = 100f,
+                Parent = _mainPanel,
+                Location = new Float2(32f, 640f),
+                Size = new Float2(MainInnerWidth, 118f),
                 BackgroundColor = InkWashTheme.BaseTertiary,
-                Parent = _contentArea
+                BorderColor = InkWashTheme.BorderNeutralL2,
+                Radius = InkWashTheme.RadiusMd,
             };
 
-            // MakeDeviceLabel 的对象初始化器里已经把 Parent 设为 _devicePanel，
-            // 这里不能再 AddChild（否则 Flax 抛 "child is already its parent"）。
-            MakeDeviceLabel("输出设备", 16f, 10f, 90f, false, false);
-            MakeDeviceLabel("系统默认（设备枚举尚未接入）", 110f, 10f, 370f, true, false);
-            MakeDeviceLabel("输入设备", 16f, 40f, 90f, false, false);
-            MakeDeviceLabel("系统默认（设备枚举尚未接入）", 110f, 40f, 370f, true, false);
-            MakeDeviceLabel("采样率", 16f, 70f, 90f, false, false);
-            MakeDeviceLabel("—", 110f, 70f, 370f, true, true);
-        }
+            var actionTitle = InkLabel("当前音频链路", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.GoldBright);
+            actionTitle.Parent = _actionBox;
+            actionTitle.Location = new Float2(20f, 16f);
+            actionTitle.Size = new Float2(560f, 22f);
 
-        /// <summary>音频设备面板内的一行：左标签（暗色小字）或右值（纸白数字/正文）。</summary>
-        private Label MakeDeviceLabel(string text, float x, float y, float width, bool isValue, bool isNumber)
-        {
-            return new Label
-            {
-                Text = text,
-                Font = InkRenderHelper.GetFontRef(
-                    isValue && isNumber ? InkWashTheme.FontRole.Number : InkWashTheme.FontRole.Body,
-                    isValue ? 12f : 11f),
-                TextColor = isValue
-                    ? (isNumber ? InkWashTheme.GoldBright : InkWashTheme.PaperBright)
-                    : InkWashTheme.TextDisabled,
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
-                Location = new Float2(x, y),
-                Size = new Float2(width, 16f),
-                Parent = _devicePanel
-            };
-        }
+            _actionText = InkLabel(string.Empty, InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextSecondary);
+            _actionText.Parent = _actionBox;
+            _actionText.Location = new Float2(20f, 48f);
+            _actionText.Size = new Float2(MainInnerWidth - 240f, 48f);
 
-        private void BuildActionBar()
-        {
-            _actionBar = new InkPanel
+            var reset = new InkButton
             {
-                Height = 60f,
-                AnchorPreset = AnchorPresets.BottomLeft,
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = this
-            };
-
-            var infoLabel = new Label
-            {
-                Text = "改动即时生效 · 5 秒内自动保存",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.TextTertiary,
-                Location = new Float2(16f, 22f),
-                Size = new Float2(300f, 16f),
-                Parent = _actionBar
-            };
-
-            _resetButton = new InkButton
-            {
-                Width = 100f,
-                Height = 36f,
+                Parent = _actionBox,
+                Location = new Float2(MainInnerWidth - 32f - 140f, 40f),
+                Size = new Float2(140f, 38f),
                 Text = "恢复默认",
-                Variant = InkButtonVariant.Ghost,
-                Parent = _actionBar
+                Variant = InkButtonVariant.Secondary,
             };
-            _resetButton.Clicked += OnResetClicked;
+            reset.Clicked += RestoreDefaults;
+        }
 
-            _saveButton = new InkButton
+        private void BuildCategoryPage(int category)
+        {
+            var page = new ContainerControl
             {
-                Width = 100f,
-                Height = 36f,
-                Text = "保存设置",
-                Variant = InkButtonVariant.Primary,
-                Parent = _actionBar
+                Parent = _mainPanel,
+                Location = new Float2(32f, 96f),
+                Size = new Float2(MainInnerWidth, 528f),
+                BackgroundColor = Color.Transparent,
+                ClipChildren = true,
             };
-            _saveButton.Clicked += OnSaveClicked;
-        }
+            _categoryPages.Add(page);
 
-        private void ApplyLayout()
-        {
-            float sw = _screenSize.X;
-            float sh = _screenSize.Y;
-
-            if (_topBar != null)
+            switch (category)
             {
-                _topBar.Size = new Float2(sw, 60f);
-                _topBar.Location = new Float2(0f, 0f);
-
-                float topW = sw;
-                if (_backHudButton != null)
-                    _backHudButton.Location = new Float2(16f, 14f);
-                if (_topAvatar != null)
-                    _topAvatar.Location = new Float2(112f, 12f);
-                if (_topCharName != null)
-                {
-                    _topCharName.Location = new Float2(158f, 8f);
-                    _topCharName.Size = new Float2(160f, 20f);
-                }
-                if (_topCharLevel != null)
-                {
-                    _topCharLevel.Location = new Float2(158f, 30f);
-                    _topCharLevel.Size = new Float2(100f, 16f);
-                }
-
-                // 右侧从右往左：时辰 / 元宝 / 铜钱
-                if (_topTime != null)
-                {
-                    _topTime.Location = new Float2(topW - 16f - 100f, 20f);
-                    _topTime.Size = new Float2(100f, 20f);
-                }
-                if (_topIngot != null)
-                {
-                    _topIngot.Location = new Float2(topW - 16f - 100f - 8f - 64f, 18f);
-                    _topIngot.Size = new Float2(64f, 24f);
-                }
-                if (_topCoin != null)
-                {
-                    _topCoin.Location = new Float2(topW - 16f - 100f - 8f - 64f - 8f - 80f, 18f);
-                    _topCoin.Size = new Float2(80f, 24f);
-                }
-                if (_quickJumpButton != null)
-                {
-                    _quickJumpButton.Location = new Float2(
-                        topW - 16f - 100f - 8f - 64f - 8f - 80f - 8f - 72f, 17f);
-                }
-            }
-
-            if (_contentArea != null)
-            {
-                _contentArea.Size = new Float2(sw, sh - 120f);
-                _contentArea.Location = new Float2(0f, 60f);
-            }
-
-            // 内容区纵向排布：标题 → 音量组 → 功能组 → 设备组。
-            // 这些控件以前一个 Location 都没设，全部叠在内容区左上角。
-            if (_titleLabel != null)
-            {
-                _titleLabel.Location = new Float2(ContentPadX, 20f);
-                _titleLabel.Size = new Float2(500f, 36f);
-            }
-            if (_subtitleLabel != null)
-            {
-                _subtitleLabel.Location = new Float2(ContentPadX, 58f);
-                _subtitleLabel.Size = new Float2(700f, 20f);
-            }
-
-            if (_volumeHeaderLabel != null)
-            {
-                _volumeHeaderLabel.Location = new Float2(ContentPadX, 92f);
-                _volumeHeaderLabel.Size = new Float2(300f, GroupHeaderH);
-            }
-
-            float contentY = 124f;
-            if (_volumeRows != null)
-            {
-                for (int i = 0; i < _volumeRows.Length; i++)
-                {
-                    if (_volumeRows[i] == null) continue;
-                    _volumeRows[i].Location = new Float2(ContentPadX, contentY);
-                    contentY += RowHeight + RowGap;
-                }
-            }
-
-            if (_featureHeaderLabel != null)
-            {
-                _featureHeaderLabel.Location = new Float2(ContentPadX, contentY + 8f);
-                _featureHeaderLabel.Size = new Float2(300f, GroupHeaderH);
-            }
-            contentY += 8f + GroupHeaderH + 8f;
-
-            if (_toggleRows != null)
-            {
-                for (int i = 0; i < _toggleRows.Length; i++)
-                {
-                    if (_toggleRows[i] == null) continue;
-                    _toggleRows[i].Location = new Float2(ContentPadX, contentY);
-                    contentY += RowHeight + RowGap;
-                }
-            }
-
-            if (_deviceHeaderLabel != null)
-            {
-                _deviceHeaderLabel.Location = new Float2(ContentPadX, contentY + 8f);
-                _deviceHeaderLabel.Size = new Float2(300f, GroupHeaderH);
-            }
-            contentY += 8f + GroupHeaderH + 8f;
-
-            if (_devicePanel != null)
-            {
-                _devicePanel.Location = new Float2(ContentPadX, contentY);
-                _devicePanel.Size = new Float2(RowWidth, 100f);
-            }
-
-            float catY = 24f;
-            for (int i = 0; i < _categoryTabs.Length; i++)
-            {
-                if (_categoryTabs[i] != null)
-                {
-                    _categoryTabs[i].Location = new Float2(24f, catY);
-                    catY += 44f;
-                }
-            }
-
-            if (_actionBar != null)
-            {
-                _actionBar.Size = new Float2(sw, 60f);
-                _actionBar.Location = new Float2(0f, sh - 60f);
-
-                // 按钮在操作条内右对齐（操作条自身从 x=0 起算）
-                float barW = sw;
-                if (_saveButton != null)
-                    _saveButton.Location = new Float2(barW - 16f - 100f, 12f);
-                if (_resetButton != null)
-                    _resetButton.Location = new Float2(barW - 16f - 100f - 12f - 100f, 12f);
-            }
-
-            // 顶栏「音频系统」标签：内容区右上角（坐标相对 _contentArea，不是页面）
-            if (_systemTag != null)
-            {
-                _systemTag.Location = new Float2(Mathf.Max(ContentPadX, sw - 76f - 24f), 14f);
+                case 0: BuildVolumePage(page); break;
+                case 1: BuildSwitchPage(page); break;
+                case 2: BuildDevicePage(page); break;
             }
         }
 
-        public void RefreshLayout()
+        private void BuildVolumePage(ContainerControl page)
         {
-            _screenSize = new Float2(Width, Height);
-            ApplyLayout();
+            float rightX = ColumnWidth + ColumnGap;
+            BuildSliderRow(page, 0, 0f, 0f, ColumnWidth);
+            BuildSliderRow(page, 1, 72f, 0f, ColumnWidth);
+            BuildSliderRow(page, 2, 144f, 0f, ColumnWidth);
+            BuildSliderRow(page, 3, 0f, rightX, ColumnWidth);
+            BuildSliderRow(page, 4, 72f, rightX, ColumnWidth);
         }
 
-        public void RefreshAllData()
+        private void BuildSwitchPage(ContainerControl page)
         {
-            SyncFromSettings();
+            _toggles[0] = BuildToggleRow(page, 0f, "UI 音效", "界面按钮、翻页与提示音的反馈", 0f, ColumnWidth, 0);
+            _toggles[1] = BuildToggleRow(page, 0f, "语音聊天", "保留语音聊天偏好；当前版本未接入语音链路", ColumnWidth + ColumnGap, ColumnWidth, 1);
         }
 
-        /// <summary>滑块拖动 → 写回设置。UpdateSettings 会立即应用并标记待保存，不必等"保存"按钮。</summary>
-        private void OnVolumeChanged(int index, float value)
+        private void BuildDevicePage(ContainerControl page)
         {
-            if (_syncingUi) return;
+            AddInfoRow(page, 0f, "输出设备", "系统默认输出设备，跟随 Windows 设置切换", "默认设备");
+            AddInfoRow(page, 72f, "采样率", "音频输出采样精度", "48 kHz");
+            AddInfoRow(page, 144f, "声道", "输出声道布局", "立体声");
+        }
 
-            if (_volumeValueLabels != null && index >= 0 && index < _volumeValueLabels.Length
-                && _volumeValueLabels[index] != null)
+        // ---------------------------------------------------------------- 行控件
+
+        private void BuildSliderRow(ContainerControl page, int index, float y, float x, float width)
+        {
+            var row = AddRowShell(page, x, y, width, VolumeLabels[index], VolumeDescs[index]);
+            const float sliderWidth = 150f;
+            var slider = new Slider
             {
-                _volumeValueLabels[index].Text = Mathf.RoundToInt(value * 100f).ToString();
-            }
+                Parent = row,
+                Location = new Float2(width - 16f - 46f - 12f - sliderWidth, 27f),
+                Size = new Float2(sliderWidth, 18f),
+                Minimum = 0f,
+                Maximum = 1f,
+                Value = GetVolume(index),
+                BackgroundColor = InkWashTheme.BaseTertiary,
+            };
+            _sliders[index] = slider;
 
-            var state = HundunWorld.Game.Core.GameStateManager.Instance;
+            var valueLabel = InkLabel("0%", InkWashTheme.FontRole.Number, 12f, InkWashTheme.PaperBright);
+            valueLabel.Parent = row;
+            valueLabel.Location = new Float2(width - 16f - 46f, 0f);
+            valueLabel.Size = new Float2(46f, SettingRowHeight);
+            valueLabel.HorizontalAlignment = TextAlignment.Far;
+            _sliderValues[index] = valueLabel;
+
+            int captured = index;
+            slider.ValueChanged += () =>
+            {
+                valueLabel.Text = Mathf.RoundToInt(slider.Value * 100f) + "%";
+                if (_syncingUi) return;
+                ApplyVolume(captured, slider.Value);
+            };
+            slider.SlidingEnd += () =>
+            {
+                if (_syncingUi) return;
+                GameStateManager.Instance.SaveSettings();
+                UpdateActionText();
+            };
+        }
+
+        private InkToggle BuildToggleRow(ContainerControl page, float y, string title, string desc, float x, float width, int index)
+        {
+            var row = AddRowShell(page, x, y, width, title, desc);
+            var toggle = new InkToggle
+            {
+                Parent = row,
+                Location = new Float2(width - 16f - 48f, 24f),
+                Size = new Float2(48f, 24f),
+                Checked = GetToggle(index),
+            };
+            toggle.CheckedChanged += on =>
+            {
+                if (_syncingUi) return;
+                var state = GameStateManager.Instance;
+                if (index == 0) state.SetUISfxEnabled(on);
+                else state.SetVoiceChatEnabled(on);
+                state.SaveSettings();
+                UpdateActionText();
+            };
+            return toggle;
+        }
+
+        private void AddInfoRow(ContainerControl page, float y, string title, string desc, string value)
+        {
+            var row = AddRowShell(page, 0f, y, MainInnerWidth, title, desc);
+            var current = InkLabel(value, InkWashTheme.FontRole.Number, 13f, InkWashTheme.PaperBright);
+            current.Parent = row;
+            current.Location = new Float2(MainInnerWidth - 16f - 220f, 0f);
+            current.Size = new Float2(220f, SettingRowHeight);
+            current.HorizontalAlignment = TextAlignment.Far;
+        }
+
+        private ContainerControl AddRowShell(ContainerControl page, float x, float y, float width, string title, string desc)
+        {
+            var row = new ContainerControl
+            {
+                Parent = page,
+                Location = new Float2(x, y),
+                Size = new Float2(width, SettingRowHeight),
+                BackgroundColor = Color.Transparent,
+            };
+
+            var titleLabel = InkLabel(title, InkWashTheme.FontRole.Heading, 15f, InkWashTheme.PaperBright);
+            titleLabel.Parent = row;
+            titleLabel.Location = new Float2(0f, 10f);
+            titleLabel.Size = new Float2(Mathf.Max(120f, width - 240f), 22f);
+
+            var descLabel = InkLabel(desc, InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
+            descLabel.Parent = row;
+            descLabel.Location = new Float2(0f, 36f);
+            descLabel.Size = new Float2(Mathf.Max(120f, width - 200f), 20f);
+
+            AddLine(row, 0f, 70f, width, InkWashTheme.BorderNeutralL1);
+            return row;
+        }
+
+        // ---------------------------------------------------------------- 右卡
+
+        private void BuildAccountPanel()
+        {
+            _accountPanel = new InkPanel
+            {
+                Parent = _root,
+                Location = new Float2(AccountPanelX, CardsY),
+                Size = new Float2(AccountPanelWidth, CardsHeight),
+                BackgroundColor = InkWashTheme.PanelSolid,
+                Radius = InkWashTheme.RadiusLg,
+            };
+
+            var title = InkLabel("音频输出", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
+            title.Parent = _accountPanel;
+            title.Location = new Float2(24f, 24f);
+            title.Size = new Float2(AccountInnerWidth, 28f);
+            title.HorizontalAlignment = TextAlignment.Center;
+            AddLine(_accountPanel, 24f, 66f, AccountInnerWidth, InkWashTheme.BorderNeutralL1);
+
+            AddKvRow("输出设备", "默认设备", 92f);
+            AddKvRow("采样率", "48 kHz", 132f);
+            AddKvRow("声道", "立体声", 172f);
+            _masterValue = AddKvRow("主音量", "100%", 212f);
+
+            AddLine(_accountPanel, 24f, 268f, AccountInnerWidth, InkWashTheme.BorderNeutralL1);
+
+            var tipTitle = InkLabel("调 音 之 道", InkWashTheme.FontRole.Heading, 13f, InkWashTheme.GoldBright);
+            tipTitle.Parent = _accountPanel;
+            tipTitle.Location = new Float2(24f, 288f);
+            tipTitle.Size = new Float2(AccountInnerWidth, 22f);
+
+            var tip = InkLabel("音乐与环境音各留三分空，方听得清刀兵与风。若觉听不清脚步，先降音乐，再升音效。",
+                InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextSecondary);
+            tip.Parent = _accountPanel;
+            tip.Location = new Float2(24f, 320f);
+            tip.Size = new Float2(AccountInnerWidth, 90f);
+
+            var note = InkLabel("语音聊天仅保存偏好，通话链路尚未接入", InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextDisabled);
+            note.Parent = _accountPanel;
+            note.Location = new Float2(24f, 744f);
+            note.Size = new Float2(AccountInnerWidth, 18f);
+            note.HorizontalAlignment = TextAlignment.Center;
+        }
+
+        private Label AddKvRow(string key, string value, float y)
+        {
+            var k = InkLabel(key, InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextSecondary);
+            k.Parent = _accountPanel;
+            k.Location = new Float2(24f, y);
+            k.Size = new Float2(140f, 22f);
+
+            var v = InkLabel(value, InkWashTheme.FontRole.Number, 13f, InkWashTheme.PaperBright);
+            v.Parent = _accountPanel;
+            v.Location = new Float2(24f + 140f, y);
+            v.Size = new Float2(AccountInnerWidth - 140f, 22f);
+            v.HorizontalAlignment = TextAlignment.Far;
+            return v;
+        }
+
+        // ---------------------------------------------------------------- 状态
+
+        private void SelectCategory(int index)
+        {
+            if (index < 0 || index >= _categoryPages.Count) return;
+            _mainTitle.Text = CategoryNames[index];
+            _mainSubtitle.Text = CategoryDescs[index];
+            for (int i = 0; i < _categoryPages.Count; i++)
+                _categoryPages[i].Visible = i == index;
+            for (int i = 0; i < _categoryButtons.Count; i++)
+                _categoryButtons[i].Active = i == index;
+
+            int count = index == 0 ? VolumeLabels.Length : (index == 1 ? 2 : 3);
+            _mainCount.Text = (count < CountText.Length ? CountText[count] : count.ToString()) + "项";
+
+            // 说明盒只在「音量」页出现，其余页行数少，不需要占一块。
+            if (_actionBox != null) _actionBox.Visible = index == 0;
+        }
+
+        private static float GetVolume(int index)
+        {
+            var s = GameStateManager.Instance.Settings;
+            switch (index)
+            {
+                case 0: return s.MasterVolume;
+                case 1: return s.BGMVolume;
+                case 2: return s.SFXVolume;
+                case 3: return s.VoiceVolume;
+                default: return s.AmbientVolume;
+            }
+        }
+
+        private static bool GetToggle(int index)
+        {
+            var s = GameStateManager.Instance.Settings;
+            return index == 0 ? s.UISfxEnabled : s.VoiceChatEnabled;
+        }
+
+        private void ApplyVolume(int index, float value)
+        {
+            var state = GameStateManager.Instance;
             switch (index)
             {
                 case 0: state.SetMasterVolume(value); break;
                 case 1: state.SetBGMVolume(value); break;
                 case 2: state.SetSFXVolume(value); break;
                 case 3: state.SetVoiceVolume(value); break;
-                case 4: state.SetAmbientVolume(value); break;
+                default: state.SetAmbientVolume(value); break;
             }
+            UpdateActionText();
         }
 
-        private void OnToggleChanged(int index, bool on)
+        private void RestoreDefaults()
         {
-            if (_syncingUi) return;
-
-            var state = HundunWorld.Game.Core.GameStateManager.Instance;
-            if (index == 0) state.SetUISfxEnabled(on);
-            else if (index == 1) state.SetVoiceChatEnabled(on);
+            var state = GameStateManager.Instance;
+            state.SetMasterVolume(VolumeDefaults[0]);
+            state.SetBGMVolume(VolumeDefaults[1]);
+            state.SetSFXVolume(VolumeDefaults[2]);
+            state.SetVoiceVolume(VolumeDefaults[3]);
+            state.SetAmbientVolume(VolumeDefaults[4]);
+            state.SaveSettings();
+            RefreshFromSettings();
+            HundunWorld.Game.UI.UIHelper.ShowToast("音量已恢复默认", HundunWorld.Game.UI.ToastType.Success);
         }
 
-        private void OnSaveClicked()
+        private void RefreshFromSettings()
         {
-            HundunWorld.Game.Core.GameStateManager.Instance.SaveSettings();
-            HundunWorld.Game.UI.UIHelper.ShowToast("设置已保存", HundunWorld.Game.UI.ToastType.Success);
-        }
-
-        private void OnResetClicked()
-        {
-            HundunWorld.Game.Core.GameStateManager.Instance.ResetSettings();
-            SyncFromSettings();
-            HundunWorld.Game.UI.UIHelper.ShowToast("已恢复默认设置", HundunWorld.Game.UI.ToastType.Info);
-        }
-
-        /// <summary>
-        /// 把当前设置回填到控件：打开页面、恢复默认后都走这一条。
-        /// 回填期间置 <see cref="_syncingUi"/>，避免滑块的 ValueChanged 又把同一个值写回设置。
-        /// </summary>
-        private void SyncFromSettings()
-        {
-            if (_volumeSliders == null || _volumeValueLabels == null) return;
-
-            var settings = HundunWorld.Game.Core.GameStateManager.Instance.Settings;
-            var values = new[]
-            {
-                settings.MasterVolume,
-                settings.BGMVolume,
-                settings.SFXVolume,
-                settings.VoiceVolume,
-                settings.AmbientVolume,
-            };
-
             _syncingUi = true;
             try
             {
-                for (int i = 0; i < _volumeSliders.Length && i < values.Length; i++)
+                for (int i = 0; i < _sliders.Length; i++)
                 {
-                    if (_volumeSliders[i] == null) continue;
-
-                    float value = Mathf.Clamp(values[i], 0f, 1f);
-                    _volumeSliders[i].Value = value;
-                    if (_volumeValueLabels[i] != null)
-                        _volumeValueLabels[i].Text = Mathf.RoundToInt(value * 100f).ToString();
+                    if (_sliders[i] != null) _sliders[i].Value = GetVolume(i);
+                    if (_sliderValues[i] != null)
+                        _sliderValues[i].Text = Mathf.RoundToInt(GetVolume(i) * 100f) + "%";
                 }
-
-                if (_toggles != null)
-                {
-                    if (_toggles.Length > 0 && _toggles[0] != null) _toggles[0].Checked = settings.UISfxEnabled;
-                    if (_toggles.Length > 1 && _toggles[1] != null) _toggles[1].Checked = settings.VoiceChatEnabled;
-                }
+                if (_toggles[0] != null) _toggles[0].Checked = GetToggle(0);
+                if (_toggles[1] != null) _toggles[1].Checked = GetToggle(1);
+                UpdateActionText();
             }
             finally
             {
@@ -849,75 +526,55 @@ namespace HundunWorld.Game.UI.Ink.Pages.Settings
             }
         }
 
-        public void OnPageEnter()
+        private void UpdateActionText()
         {
-            RefreshAllData();
+            if (_actionText == null) return;
+            _actionText.Text =
+                "主音量 " + Mathf.RoundToInt(GetVolume(0) * 100f) + "% · 音乐 " + Mathf.RoundToInt(GetVolume(1) * 100f) + "% · " +
+                "音效 " + Mathf.RoundToInt(GetVolume(2) * 100f) + "% · 语音 " + Mathf.RoundToInt(GetVolume(3) * 100f) + "% · " +
+                "环境 " + Mathf.RoundToInt(GetVolume(4) * 100f) + "%。改动即时生效并写入账号设置。";
+            if (_masterValue != null)
+                _masterValue.Text = Mathf.RoundToInt(GetVolume(0) * 100f) + "%";
         }
 
-        public void OnPageLeave()
+        // ---------------------------------------------------------------- 布局
+
+        public void RefreshLayout()
         {
+            float w = Width;
+            float h = Height;
+            if (w <= 0f) w = DesignWidth;
+            if (h <= 0f) h = DesignHeight;
+            float scale = Math.Min(w / DesignWidth, h / DesignHeight);
+            _root.Scale = new Float2(scale, scale);
+            _root.Location = new Float2((w - DesignWidth * scale) * 0.5f, (h - DesignHeight * scale) * 0.5f);
         }
 
-        public void OnPageUpdate()
+        // ---------------------------------------------------------------- 工具
+
+        private static Label InkLabel(string text, InkWashTheme.FontRole role, float size, Color color)
         {
+            return new Label
+            {
+                Text = text,
+                Font = InkRenderHelper.GetFontRef(role, size),
+                TextColor = color,
+                VerticalAlignment = TextAlignment.Center,
+                HorizontalAlignment = TextAlignment.Near,
+                BackgroundColor = Color.Transparent,
+            };
         }
 
-        public void OnResolutionChanged()
+        private static void AddLine(ContainerControl parent, float x, float y, float width, Color color)
         {
-            _screenSize = FlaxEngine.Screen.Size;
-            ApplyLayout();
-        }
-
-        /// <summary>音频设置页的开关：40×20 圆角轨道 + 圆形滑块，左键切换。</summary>
-        private sealed class AudioToggle : ContainerControl
-        {
-            private bool _checked;
-
-            public event Action<bool> CheckedChanged;
-
-            public bool Checked
+            var line = new ContainerControl
             {
-                get => _checked;
-                set => _checked = value;
-            }
-
-            public AudioToggle()
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-                AutoFocus = false;
-            }
-
-            public override bool OnMouseDown(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left)
-                {
-                    _checked = !_checked;
-                    CheckedChanged?.Invoke(_checked);
-                    return true;
-                }
-                return base.OnMouseDown(location, button);
-            }
-
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f) return;
-
-                var rect = new Rectangle(0f, 0f, Width, Height);
-                float radius = Height * 0.5f;
-
-                InkRenderHelper.FillRoundedRectangle(rect, radius,
-                    _checked ? InkWashTheme.GoldPrimary * 0.3f : InkWashTheme.BaseElevated);
-                InkRenderHelper.DrawRoundedRectangle(rect, radius,
-                    _checked ? InkWashTheme.GoldDeep : InkWashTheme.BorderNeutralL2, 1f);
-
-                float thumbRadius = (Height - 4f) * 0.5f;
-                var center = new Float2(
-                    _checked ? Width - 2f - thumbRadius : 2f + thumbRadius,
-                    Height * 0.5f);
-                InkRenderHelper.FillCircle(center, thumbRadius,
-                    _checked ? InkWashTheme.GoldBright : InkWashTheme.PaperDark);
-            }
+                Parent = parent,
+                Location = new Float2(x, y),
+                Size = new Float2(width, 1f),
+                BackgroundColor = color,
+                ClipChildren = false,
+            };
         }
     }
 }

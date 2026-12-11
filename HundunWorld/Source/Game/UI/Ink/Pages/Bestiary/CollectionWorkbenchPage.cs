@@ -15,7 +15,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
     {
         private const float ScreenEdge = 16f;
         private const float HeaderHeight = 64f;
-        private const float ContentTop = 88f;
+        private const float ContentTop = 116f;
         private const float CardHeight = 84f;
         private const float CardGap = 10f;
 
@@ -38,8 +38,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         };
 
         private InkBackButton _back;
-        private InkTextBlock _title;
-        private InkTextBlock _subtitle;
+        private InkPageHeader _pageHeader;
         private InkTextBlock _note;
         private InkFilterBar _filter;
         private InkActivityCard[] _cards;
@@ -87,10 +86,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
             _back.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
             AddChild(_back);
 
-            _title = MakeText("武林录", InkTextStyle.Display, InkWashTheme.GoldPrimary, 26f);
-            AddChild(_title);
-            _subtitle = MakeText("区域 · 分类 · 收集进度", InkTextStyle.Caption, InkWashTheme.TextTertiary, 12f);
-            AddChild(_subtitle);
+            _pageHeader = new InkPageHeader
+            {
+                Title = "武林录",
+                Subtitle = "BESTIARY ／ 区域 · 分类 · 收集进度",
+                SealText = "录",
+                Dense = true,
+                Padding = 64f,
+                Location = new Float2(0f, 46f),
+            };
+            AddChild(_pageHeader);
             _note = MakeText("博物志服务尚未接入 · 分类结构为目录示例", InkTextStyle.Caption, InkWashTheme.TextFaint, 11f);
             _note.HorizontalAlignment = TextAlignment.Far;
             AddChild(_note);
@@ -196,11 +201,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
             float h = Height > 0f ? Height : 1080f;
 
             _back.Location = new Float2(ScreenEdge, ScreenEdge);
-            _title.Location = new Float2(64f, 8f);
-            _title.Size = new Float2(220f, 32f);
-            _subtitle.Location = new Float2(64f, 38f);
-            _subtitle.Size = new Float2(420f, 18f);
-            _note.Location = new Float2(w - 560f, 24f);
+            _pageHeader.Location = new Float2(0f, 42f);
+            _pageHeader.ApplyLayout(w);
+            _note.Location = new Float2(w - 560f, 20f);
             _note.Size = new Float2(540f, 18f);
 
             float contentX = ScreenEdge;

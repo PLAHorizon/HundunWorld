@@ -105,6 +105,11 @@ namespace HundunWorld.Game.UI.Ink.Components
             _extraLabel.Text = extra;
             _enhanceLabel.Text = enhance > 0 ? $"+{enhance}" : "";
 
+            // 属性行常带中文（"攻击 +10"、"五行破防 +6"），数字字体的 Inter-Bold 没有中文字形，
+            // 按文本重新挑字体，避免打包后整行变方块。
+            _attrLabel.Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f, attr);
+            _extraLabel.Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 10f, extra);
+
             if (target != null)
             {
                 var pos = target.PointToParent(target.Parent, Float2.Zero);

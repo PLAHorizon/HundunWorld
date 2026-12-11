@@ -137,6 +137,10 @@ namespace PCG.Nodes
                     $"{Id}: {source.Length} points x {perPoint} copies overflows the point array.");
 
             var data = PCGData.Create((int)total);
+
+            // 复制点仍是同一层数据：标签跟着副本一起走，否则下游按标签过滤时整层会突然"没有标签"。
+            data.Tags = input.Tags != null ? (string[])input.Tags.Clone() : Array.Empty<string>();
+
             var result = data.Points;
             int seed = context.Seed + SeedOffset;
             int nodeId = context.CurrentNodeId;

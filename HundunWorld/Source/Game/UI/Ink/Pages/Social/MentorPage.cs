@@ -10,7 +10,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 {
     public class MentorPage : ContainerControl, IInkPage, IInkNavigationSource
     {
-        private const float TopHeaderHeight = 56f;
+        private const float TopHeaderHeight = 112f;
         private const float ScreenEdge = 16f;
         private const float ColumnGap = 12f;
         private const float LeftColumnWidth = 280f;
@@ -24,13 +24,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private const float ActionBtnGap = 8f;
 
         private static Color Gold(float a) => new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, a);
-        private static Color Jade(float a) => new Color(InkWashTheme.JadeDeep.R, InkWashTheme.JadeDeep.G, InkWashTheme.JadeDeep.B, a);
 
         // Top header
         private InkPanel _topHeader;
         private InkButton _backButton;
-        private Label _titleLabel;
-        private Label _subtitleLabel;
+        private InkPageHeader _pageHeader;
         private Label _mentorLevelLabel;
         private Label _legacyValueLabel;
         private Label _charLevelLabel;
@@ -106,6 +104,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(1200f, TopHeaderHeight),
+                BackgroundColor = Color.Transparent,
+                GlassGradient = false,
+                BorderThickness = 0f,
             };
 
             _backButton = new InkButton
@@ -120,31 +121,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _backButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.CombatHud);
             _topHeader.AddChild(_backButton);
 
-            _titleLabel = new Label
+            _pageHeader = new InkPageHeader
             {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(56f, 8f),
-                Size = new Float2(160f, 28f),
-                Text = "师徒传承",
-                TextColor = InkWashTheme.TextGold,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f),
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
+                Title = "师徒传承",
+                Subtitle = "MENTOR LINEAGE ／ 传道授业 · 薪火相承",
+                SealText = "师",
+                Dense = true,
+                Padding = 64f,
+                Location = new Float2(0f, 10f),
             };
-            _topHeader.AddChild(_titleLabel);
-
-            _subtitleLabel = new Label
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(56f + 160f, 16f),
-                Size = new Float2(140f, 20f),
-                Text = "MENTOR LINEAGE",
-                TextColor = InkWashTheme.TextTertiary,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
-            };
-            _topHeader.AddChild(_subtitleLabel);
+            _topHeader.AddChild(_pageHeader);
 
             _mentorLevelLabel = new Label
             {
@@ -178,7 +164,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(740f, 18f),
                 Size = new Float2(56f, 20f),
                 Text = "Lv.—",
-                TextColor = InkWashTheme.TextJade,
+                TextColor = InkWashTheme.GoldBright,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
                 HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
@@ -324,7 +310,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(12f, 98f),
                 Size = new Float2(LeftColumnWidth - ScreenEdge * 2f - 24f, 18f),
                 Text = "拜师后显示在师门天数",
-                TextColor = InkWashTheme.TextJade,
+                TextColor = InkWashTheme.TextTertiary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
@@ -379,7 +365,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     AnchorPreset = AnchorPresets.TopLeft,
                     Location = new Float2(10f, 6f),
                     Size = new Float2(36f, 36f),
-                    BackgroundColor = Jade(0.15f),
+                    BackgroundColor = Gold(0.12f),
                 };
                 item.AddChild(avatarSmall);
 
@@ -388,7 +374,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     AnchorPreset = AnchorPresets.StretchAll,
                     Offsets = Margin.Zero,
                     Text = d[0],
-                    TextColor = InkWashTheme.TextJade,
+                    TextColor = InkWashTheme.GoldBright,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 14f),
                     HorizontalAlignment = TextAlignment.Center,
                     VerticalAlignment = TextAlignment.Center,
@@ -1007,7 +993,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     Location = new Float2(0f, 4f),
                     Size = new Float2(6f, 6f),
                     Text = "●",
-                    TextColor = i == 0 ? InkWashTheme.TextJade : InkWashTheme.TextGold,
+                    TextColor = i == 0 ? InkWashTheme.GoldBright : InkWashTheme.TextGold,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 6f),
                     HorizontalAlignment = TextAlignment.Near,
                     VerticalAlignment = TextAlignment.Center,
@@ -1287,7 +1273,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     Location = new Float2(w - 60f, 8f),
                     Size = new Float2(60f, 20f),
                     Text = t[2],
-                    TextColor = i == 0 ? InkWashTheme.TextBrand : (i < 2 ? InkWashTheme.TextJade : InkWashTheme.TextTertiary),
+                    TextColor = i == 0 ? InkWashTheme.GoldBright : (i < 2 ? InkWashTheme.TextSecondary : InkWashTheme.TextTertiary),
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                     HorizontalAlignment = TextAlignment.Far,
                     VerticalAlignment = TextAlignment.Center,
@@ -1340,6 +1326,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 {
                     _topHeader.Location = new Float2(ScreenEdge, ScreenEdge);
                     _topHeader.Size = new Float2(sw - ScreenEdge * 2f, TopHeaderHeight);
+                    _pageHeader?.ApplyLayout(_topHeader.Width);
+
+                    if (_mentorLevelLabel != null)
+                        _mentorLevelLabel.Location = new Float2(_topHeader.Width - 450f, 18f);
+                    if (_legacyValueLabel != null)
+                        _legacyValueLabel.Location = new Float2(_topHeader.Width - 350f, 18f);
+                    if (_charLevelLabel != null)
+                        _charLevelLabel.Location = new Float2(_topHeader.Width - 236f, 18f);
                 }
 
                 if (_leftPanel != null)

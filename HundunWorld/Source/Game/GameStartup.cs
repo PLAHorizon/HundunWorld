@@ -23,6 +23,18 @@ namespace HundunWorld.Game
                 Debug.LogWarning("[GameStartup] 无法确认所在场景，GameStartup 应挂载在 RootScene 上");
             }
 
+            if (Weather.Runtime.WeatherRuntimePlugin.Instance == null)
+            {
+                try
+                {
+                    new Weather.Runtime.WeatherRuntimePlugin().Initialize();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[WorldWeather] 插件显式初始化失败（场景导演仍可独立运行）：{ex.Message}");
+                }
+            }
+
             if (HundunWorldGamePlugin.Instance == null)
             {
                 // 修复：Flax 不会自动发现并实例化游戏主程序集中的 Plugin 类，

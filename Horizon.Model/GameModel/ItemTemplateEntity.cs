@@ -437,5 +437,28 @@ namespace Horizon.Model.GameModel
         [Column("remark", TypeName = "nvarchar(200)", Order = 70), TableDescription(TypeName = "nvarchar(200)", Name = "remark", Order = "70", Description = "备注")]
         [Comment("策划备注")]
         public string? Remark { get; set; }
+
+        // ── 五行铸器 · 装备门槛（本作不分职业，只按角色属性判定）──
+        // 全部默认 0：老数据不需要回填即可读；0 表示"无该属性门槛"。
+
+        /// <summary>装备所需体质。</summary>
+        [Column("require_constitution", TypeName = "int", Order = 71), TableDescription(TypeName = "int", Name = "require_constitution", Order = "71", Description = "所需体质")]
+        [Comment("装备所需体质（0=无门槛）")]
+        public int RequireConstitution { get; set; }
+
+        /// <summary>装备所需敏捷。</summary>
+        [Column("require_agility", TypeName = "int", Order = 72), TableDescription(TypeName = "int", Name = "require_agility", Order = "72", Description = "所需敏捷")]
+        [Comment("装备所需敏捷（0=无门槛）")]
+        public int RequireAgility { get; set; }
+
+        /// <summary>装备所需力量。</summary>
+        [Column("require_strength", TypeName = "int", Order = 73), TableDescription(TypeName = "int", Name = "require_strength", Order = "73", Description = "所需力量")]
+        [Comment("装备所需力量（0=无门槛）")]
+        public int RequireStrength { get; set; }
+
+        /// <summary>装备所需智力。</summary>
+        [Column("require_intelligence", TypeName = "int", Order = 74), TableDescription(TypeName = "int", Name = "require_intelligence", Order = "74", Description = "所需智力")]
+        [Comment("装备所需智力（0=无门槛）")]
+        public int RequireIntelligence { get; set; }
     }
 }

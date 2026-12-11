@@ -19,6 +19,7 @@ using Horizon.Game.Message.Sync.Components;
 using Horizon.Orleans.Interface.World;
 using Horizon.Orleans.Interface;
 using Horizon.Planet;
+using Horizon.Planet.Content;
 
 namespace Horizon.Orleans.Grains.World;
 
@@ -256,13 +257,16 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
         ISceneObjectPersistenceStore? sceneObjectPersistence = null,
         ISyncInterestGradeStrategy? interestGradeStrategy = null,
         ITickLoop? tickLoop = null,
-        IPlanetGroundSource? planetGroundSource = null)
+        IPlanetGroundSource? planetGroundSource = null,
+        IGrainFactory? grainFactory = null)
     {
         _logger = logger;
         _zoneState = zoneState;
         _sceneObjectPersistence = sceneObjectPersistence;
         _interestGradeStrategy = interestGradeStrategy;
         _planetGroundSource = planetGroundSource;
+        // 取区域文档（GM 地形编辑覆盖层）用；测试装配不给时权威地面只按基础 DEM 采样。
+        _grainFactory = grainFactory;
         // 阶段 3.4：外部注入优先；未注入时在激活时创建默认 Orleans 定时器实现（_ownsTickLoop=true）。
         _tickLoop = tickLoop;
         _ownsTickLoop = tickLoop == null;
@@ -284,34 +288,126 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
     /// <summary>星球高度场来源（可空：没挂基场的部署保持原有兜底行为）。</summary>
     private readonly IPlanetGroundSource? _planetGroundSource;
 
-    /// <summary>每实体客户端上报的星球局部帧（区域 + Flax 锚点）。换区时整体替换。</summary>
-    private readonly Dictionary<ulong, PlanetAnchorGroundSampler> _planetFrames = new();
+    /// <summary>每实体客户端上报的星球局部帧（区域 + Flax 锚点）与它的地面来源。换区时整体替换。</summary>
+    private readonly Dictionary<ulong, PlanetGroundBinding> _planetFrames = new();
 
+    /// <summary>实体那份地面映射的组成：采样器 + 可换覆盖层的高度来源（两者生命周期一致，放一起免得多一张会漂的账）。</summary>
+    private readonly struct PlanetGroundBinding
+    {
+        public readonly PlanetAnchorGroundSampler Sampler;
+        public readonly PlanetGroundSourceHeightAdapter Adapter;
+
+        public PlanetGroundBinding(PlanetAnchorGroundSampler sampler, PlanetGroundSourceHeightAdapter adapter)
+        {
+            Sampler = sampler;
+            Adapter = adapter;
+        }
+    }
+
+    /// <summary>每个区域当前的 GM 地形覆盖层（按区域号缓存，同一区的所有实体共用一份）。</summary>
+    private readonly Dictionary<long, HeightOverlay> _regionOverlays = new();
+
+    /// <summary>每个区域已经吃进覆盖层的文档修订：同修订不再重建（区域文档每提交一版才变一次）。</summary>
+    private readonly Dictionary<long, int> _regionOverlayRevisions = new();
+
+    /// <summary>取区域文档用的 Grain 工厂（测试装配可为空：那时跳过覆盖层，只采基础地面）。</summary>
+    private readonly IGrainFactory? _grainFactory;
+
+    /// <summary>
+    /// 装实体局部帧：区域 + 锚点 + <b>含 GM 编辑覆盖层</b>的地面来源。
+    /// <para>覆盖层每次都从 <see cref="IPcgRegionDocGrain"/> 取当前权威文档刷新一次——客户端按 5s
+    /// 周期重发这条上报，所以 GM 提交后最迟一个周期内服务端的权威地面就会跟上新地形。
+    /// 不刷新的后果很具体：编辑过的地形在服务端仍是旧高度，玩家会被 Correction 拽进新山体。</para>
+    /// </summary>
     /// <inheritdoc />
-    public Task SetPlanetLocalFrameAsync(ulong entityId, long regionId, float anchorX, float anchorY, float anchorZ)
+    public async Task SetPlanetLocalFrameAsync(ulong entityId, long regionId, float anchorX, float anchorY, float anchorZ)
     {
         _logger.LogInformation("ZoneShard {ShardId}: SetPlanetLocalFrame 收到 entity={EntityId} region={Region} groundSource={HasSource}",
             this.GetPrimaryKeyLong(), entityId, regionId, _planetGroundSource is not null);
         if (_planetGroundSource is null)
         {
             _logger.LogDebug("ZoneShard {ShardId}: 未挂星球基场，忽略实体 {EntityId} 的局部帧上报", this.GetPrimaryKeyLong(), entityId);
-            return Task.CompletedTask;
+            return;
         }
+
+        // 先把覆盖层拉到最新，再装采样器：顺序反了会让这一轮仍按旧地面采样。
+        await RefreshRegionOverlayAsync(regionId);
+
+        var adapter = new PlanetGroundSourceHeightAdapter(_planetGroundSource, GetRegionOverlay(regionId));
         var frame = RegionFrame.Build(RegionKey.FromId(regionId), PlanetConstants.PlanetRadiusCm);
         var anchor = new PlanetVector3(anchorX, anchorY, anchorZ);
-        _planetFrames[entityId] = new PlanetAnchorGroundSampler(
-            frame, anchor, new PlanetGroundSourceHeightAdapter(_planetGroundSource));
+        _planetFrames[entityId] = new PlanetGroundBinding(new PlanetAnchorGroundSampler(frame, anchor, adapter), adapter);
         _logger.LogInformation(
-            "ZoneShard {ShardId}: 实体 {EntityId} 星球局部帧已装 region={Region} anchor=({AX:F1},{AY:F1},{AZ:F1})",
-            this.GetPrimaryKeyLong(), entityId, regionId, anchorX, anchorY, anchorZ);
-        return Task.CompletedTask;
+            "ZoneShard {ShardId}: 实体 {EntityId} 星球局部帧已装 region={Region} anchor=({AX:F1},{AY:F1},{AZ:F1}) overlay={Overlay}",
+            this.GetPrimaryKeyLong(), entityId, regionId, anchorX, anchorY, anchorZ,
+            GetRegionOverlay(regionId) is { IsEmpty: false } ? "edited" : "empty");
+    }
+
+    /// <summary>该区域当前的覆盖层；没有编辑过返回 null（采样端等价于"没有增量"）。</summary>
+    private HeightOverlay? GetRegionOverlay(long regionId)
+        => _regionOverlays.TryGetValue(regionId, out var overlay) ? overlay : null;
+
+    /// <summary>
+    /// 把区域文档里的地形算子吃进覆盖层。
+    /// <para>只做一件事、也只该做一件事：让服务端权威地面与客户端看到的近景地形同源。
+    /// 文档没提交过、修订没变、解析失败都直接返回（保留上一版覆盖层而不是清空——
+    /// 清空意味着"把玩家刚抬起来的地又按旧 DEM 判一次"，比旧数据更糟）。</para>
+    /// </summary>
+    private async Task RefreshRegionOverlayAsync(long regionId)
+    {
+        if (_grainFactory is null || regionId == 0)
+            return;
+
+        try
+        {
+            var snapshot = await _grainFactory.GetGrain<IPcgRegionDocGrain>(regionId).GetCurrentAsync();
+
+            if (snapshot is null || !snapshot.HasDocument || snapshot.Revision <= 0)
+                return;
+
+            if (_regionOverlayRevisions.TryGetValue(regionId, out int known) && known == snapshot.Revision)
+                return;
+
+            if (!PcgRegionDocJson.TryParse(snapshot.Document, out var doc, out string parseError))
+            {
+                _logger.LogWarning("ZoneShard {ShardId}: 区域 {Region} 地形覆盖层解析失败，保留上一版：{Error}",
+                    this.GetPrimaryKeyLong(), regionId, parseError);
+                return;
+            }
+
+            if (!_regionOverlays.TryGetValue(regionId, out var overlay))
+            {
+                overlay = new HeightOverlay(RegionKey.FromId(regionId), PlanetConstants.PlanetRadiusCm);
+                _regionOverlays[regionId] = overlay;
+            }
+
+            // HeightOverlay 内部是"建新快照 + 原子换指针"，采样侧的 PlanetTerrain 持有的是同一个实例。
+            overlay.Update(doc.Terrain);
+            _regionOverlayRevisions[regionId] = snapshot.Revision;
+
+            // 本区已有采样器也换上新覆盖层（同一实例更新即可，这里只是覆盖"先有采样器、后有覆盖层"的顺序）。
+            foreach (var pair in _planetFrames)
+            {
+                if (pair.Value.Sampler.Frame.Key.ToId() == regionId)
+                    pair.Value.Adapter.Overlay = overlay;
+            }
+
+            _logger.LogInformation(
+                "ZoneShard {ShardId}: 区域 {Region} 地形覆盖层已更新 rev={Revision} ops={Ops}（权威地面跟随 GM 编辑）",
+                this.GetPrimaryKeyLong(), regionId, snapshot.Revision, doc.Terrain?.Ops?.Length ?? 0);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "ZoneShard {ShardId}: 取区域 {Region} 地形覆盖层失败（本轮仍用上一版）",
+                this.GetPrimaryKeyLong(), regionId);
+        }
     }
 
     /// <summary>权威地面采样：按实体查帧；没上报或取不到高程返回 NaN（调用方跳过约束）。</summary>
     private float SampleEntityPlanetGround(ulong entityId, float ecsX, float ecsY)
     {
-        if (!_planetFrames.TryGetValue(entityId, out var sampler)) return float.NaN;
-        return sampler.TryGroundEcsZ(ecsX, ecsY, out double z) ? (float)z : float.NaN;
+        if (!_planetFrames.TryGetValue(entityId, out var binding)) return float.NaN;
+        return binding.Sampler.TryGroundEcsZ(ecsX, ecsY, out double z) ? (float)z : float.NaN;
     }
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Horizon.Game.Message\Horizon.Game.Message.csproj" />
+    <ProjectReference Include="..\Horizon.Game.Weather.Contracts\Horizon.Game.Weather.Contracts.csproj" />
     <ProjectReference Include="..\Horizon.IM.Message\Horizon.IM.Message.csproj" />
     <ProjectReference Include="..\Horizon.Share\Horizon.Share.csproj" />
   </ItemGroup>

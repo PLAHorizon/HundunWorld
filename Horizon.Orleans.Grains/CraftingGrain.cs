@@ -1,4 +1,5 @@
 using Horizon.Game.Message.Network;
+using Horizon.Game.Sim.Items;
 using Horizon.Game.Sim.Npcs;
 using Horizon.Orleans.Interface;
 using Microsoft.Extensions.Logging;
@@ -262,19 +263,11 @@ namespace Horizon.Orleans.Grains
         }
 
         /// <summary>
-        /// 品质名称映射
+        /// 获取品质名称：与物品品质/材料品阶同一套九色（白/绿/蓝/黄/紫/绯红/京红/橙/金）。
+        /// <para>旧实现自带一张 5 项表（普通/精良/稀有/史诗/传说），与物品表数值同序但名字不同，
+        /// 改成委托 <see cref="ItemQualityChain"/> 后只维护一份。</para>
         /// </summary>
-        private static readonly string[] QualityNames = { "普通", "精良", "稀有", "史诗", "传说" };
-
-        /// <summary>
-        /// 获取品质名称
-        /// </summary>
-        public static string GetQualityName(int quality)
-        {
-            if (quality >= 0 && quality < QualityNames.Length)
-                return QualityNames[quality];
-            return QualityNames[0];
-        }
+        public static string GetQualityName(int quality) => ItemQualityChain.Display(quality);
 
         /// <summary>
         /// 计算制作品质 (0-4: 普通、精良、稀有、史诗、传说)
@@ -286,16 +279,18 @@ namespace Horizon.Orleans.Grains
             // Higher-difficulty recipes (lower success rate) have better quality chances
             float difficultyBonus = Math.Max(0, 1.0f - successRate);
 
-            if (roll < 0.01 + difficultyBonus * 0.04)       // 1-5% 传说
+            // 品质取值按九档：0 白 / 1 绿 / 2 蓝 / 3 黄 / 4 紫 / 5 绯红 / 6 京红 / 7 橙 / 8 金。
+            // 普通合成封顶在紫（4）：橙、金留给特殊配方与升阶，不从这条随机里出。
+            if (roll < 0.01 + difficultyBonus * 0.04)       // 1-5% 紫
                 return 4;
-            if (roll < 0.05 + difficultyBonus * 0.10)       // 5-15% 史诗
+            if (roll < 0.05 + difficultyBonus * 0.10)       // 5-15% 黄
                 return 3;
-            if (roll < 0.15 + difficultyBonus * 0.15)       // 15-30% 稀有
+            if (roll < 0.15 + difficultyBonus * 0.15)       // 15-30% 蓝
                 return 2;
-            if (roll < 0.35 + difficultyBonus * 0.15)       // 35-50% 精良
+            if (roll < 0.35 + difficultyBonus * 0.15)       // 35-50% 绿
                 return 1;
 
-            return 0; // 普通
+            return 0; // 白
         }
     }
 }

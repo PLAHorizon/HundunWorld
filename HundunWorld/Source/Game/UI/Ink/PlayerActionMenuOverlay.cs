@@ -5,6 +5,7 @@ using Game.Character.Attributes;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.Selection;
+using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.UI.Ink
@@ -361,7 +362,8 @@ namespace HundunWorld.Game.UI.Ink
 
             _profileName.Text = string.IsNullOrWhiteSpace(profile.CharacterName) ? _targetName : profile.CharacterName;
             _profileLevel.Text = $"Lv.{profile.Level}";
-            _profileProfession.Text = string.IsNullOrWhiteSpace(profile.Profession) ? "—" : profile.Profession;
+            // 未入门派时服务端会回枚举名 "None"，展示层统一换成「—」
+            _profileProfession.Text = CcSectNames.Display(profile.Profession);
             _profileFaction.Text = profile.Faction switch { 1 => "正派", 2 => "邪派", _ => "未入阵营" };
             _profileHealth.Text = profile.MaxHealth > 0f ? $"{(int)profile.CurrentHealth}/{(int)profile.MaxHealth}" : "—";
             _profileOnline.Text = profile.IsOnline ? (profile.IsAlive ? "在线" : "在线·重伤") : "离线";

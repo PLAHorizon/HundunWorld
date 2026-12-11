@@ -411,6 +411,110 @@ public sealed class DemGrid : IHeightSource, IDisposable
         }
     }
 
+    // ── 整幅栅格：给"一次要采几十万到几百万个点"的调用方 ──────────────────
+
+    /// <summary>
+    /// 把某一级整幅读进内存（level 5 = 2700×1350 int16 ≈ 7.3 MB）。
+    ///
+    /// <para><b>什么时候必须用它：</b>一次要采几十万点以上时（整面底图、全图统计）。
+    /// 逐点走 <see cref="SampleElevationCmAt"/> 是给"每块 patch 采 1.6 万点"设计的，
+    /// 每次要 seek 两行并分配两个数组；而文件流用 <c>FileOptions.RandomAccess</c> 打开，
+    /// Windows 上这会关掉预读 ⇒ 每次读都是一次真实访问。实测整面 512²×6 = 157 万次采样
+    /// 走那条路径要 <b>63 秒</b>，走整幅栅格是几十毫秒。</para>
+    ///
+    /// <para>内存换速度：7.3 MB 常驻，对客户端与服务端都无所谓。返回的数组交给
+    /// <see cref="SampleElevationCmFromRaster"/> 复用，不要每次采样都重新加载。</para>
+    /// </summary>
+    public short[] LoadLevelRaster(int level)
+    {
+        if (!_manifest.TryGetLevel(level, out var info))
+            throw new ArgumentException($"没有 level {level}", nameof(level));
+
+        long count = (long)info.Rows * info.Cols;
+        if (count > Array.MaxLength)
+            throw new InvalidOperationException($"level {level} 的 {count} 格超过单数组上限，不能整幅加载");
+
+        var data = new short[count];
+        var stream = OpenStream(info);
+        var buffer = new byte[info.Cols * 2];
+
+        lock (_gate)
+        {
+            stream.Seek(0, SeekOrigin.Begin);
+            for (int r = 0; r < info.Rows; r++)
+            {
+                int read = 0;
+                while (read < buffer.Length)
+                {
+                    int got = stream.Read(buffer, read, buffer.Length - read);
+                    if (got <= 0) break;
+                    read += got;
+                }
+                if (read != buffer.Length)
+                    throw new EndOfStreamException($"level {info.Level} 第 {r} 行只读到 {read}/{buffer.Length} 字节");
+
+                int rowBase = r * info.Cols;
+                for (int c = 0; c < info.Cols; c++)
+                    data[rowBase + c] = (short)(buffer[c * 2] | (buffer[c * 2 + 1] << 8));
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// 在整幅栅格上做双线性采样：无 I/O、无分配。约定（格心坐标、经度环绕、极点夹紧、
+    /// nodata 兜底）与 <see cref="SampleElevationCmAt"/> 逐条一致——否则同一点在两条路径上
+    /// 会得到不同高程，而这类差异只会在"底图和近景对不上"时才被发现。
+    /// </summary>
+    public double SampleElevationCmFromRaster(short[] raster, int level, double latRadians, double lonRadians)
+    {
+        if (raster is null) throw new ArgumentNullException(nameof(raster));
+        if (!TryMap(level, latRadians, lonRadians, out var info, out long row0, out long col0, out double fx, out double fy))
+            return NodataFallbackCm;
+        if (raster.Length < (long)info.Rows * info.Cols)
+            throw new ArgumentException($"栅格只有 {raster.Length} 格，level {level} 需要 {(long)info.Rows * info.Cols}", nameof(raster));
+
+        int cols = info.Cols;
+        double weightSum = 0;
+        double valueSum = 0;
+
+        for (int dr = 0; dr < 2; dr++)
+        {
+            long row = row0 + dr;
+            if (row < 0 || row >= info.Rows) continue;
+            int rowBase = (int)row * cols;
+            double wr = dr == 0 ? 1.0 - fy : fy;
+            for (int dc = 0; dc < 2; dc++)
+            {
+                double w = wr * (dc == 0 ? 1.0 - fx : fx);
+                if (w <= 0.0) continue;
+                short v = raster[rowBase + WrapCol(col0 + dc, cols)];
+                if (v == _manifest.Nodata) continue;
+                weightSum += w;
+                valueSum += w * v;
+            }
+        }
+
+        if (weightSum > 0.0) return valueSum / weightSum * 100.0;
+
+        int baseRow = (int)Math.Clamp(row0, 0, info.Rows - 1);
+        int baseCol = WrapCol(col0, cols);
+        for (int dr = -NearestScanRadius; dr <= NearestScanRadius; dr++)
+        {
+            int r = baseRow + dr;
+            if (r < 0 || r >= info.Rows) continue;
+            int rowBase = r * cols;
+            for (int dc = -NearestScanRadius; dc <= NearestScanRadius; dc++)
+            {
+                short v = raster[rowBase + WrapCol((long)baseCol + dc, cols)];
+                if (v != _manifest.Nodata) return v * 100.0;
+            }
+        }
+
+        return NodataFallbackCm;
+    }
+
     private void EvictIfNeeded()
     {
         if (_blocks.Count <= MaxCachedBlocks) return;

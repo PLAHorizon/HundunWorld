@@ -49,6 +49,10 @@ namespace MetaHuman.Runtime
         private readonly Dictionary<string, MetaHumanBoneRotation> _expressionRotations =
             new Dictionary<string, MetaHumanBoneRotation>();
 
+        /// <summary>RigLogic 同源的关节增量（父骨空间）。与模型空间那条通路坐标系不同，不能混。</summary>
+        private readonly Dictionary<string, MetaHumanRigJointDelta> _rigJointDeltas =
+            new Dictionary<string, MetaHumanRigJointDelta>();
+
 
 
         private MetaHumanSolution _composed;
@@ -313,6 +317,17 @@ namespace MetaHuman.Runtime
         public void SetExpression(Dictionary<string, float> morphWeights, Dictionary<string, MetaHumanVec3> jointOffsets,
             Dictionary<string, MetaHumanBoneRotation> jointRotations)
         {
+            SetExpression(morphWeights, jointOffsets, jointRotations, null);
+        }
+
+        /// <summary>
+        /// 表情通道入口。<paramref name="rigJointDeltas"/> 是 RigLogic 同源的关节增量（父骨空间），
+        /// 与 <paramref name="jointRotations"/>（模型空间绕支点）坐标系不同，因此单独一条通路。
+        /// </summary>
+        public void SetExpression(Dictionary<string, float> morphWeights, Dictionary<string, MetaHumanVec3> jointOffsets,
+            Dictionary<string, MetaHumanBoneRotation> jointRotations,
+            Dictionary<string, MetaHumanRigJointDelta> rigJointDeltas)
+        {
             _expressionMorphs.Clear();
             if (morphWeights != null)
             {
@@ -337,6 +352,15 @@ namespace MetaHuman.Runtime
                 foreach (KeyValuePair<string, MetaHumanBoneRotation> kv in jointRotations)
                 {
                     _expressionRotations[kv.Key] = kv.Value;
+                }
+            }
+
+            _rigJointDeltas.Clear();
+            if (rigJointDeltas != null)
+            {
+                foreach (KeyValuePair<string, MetaHumanRigJointDelta> kv in rigJointDeltas)
+                {
+                    _rigJointDeltas[kv.Key] = kv.Value;
                 }
             }
 
@@ -453,6 +477,30 @@ namespace MetaHuman.Runtime
                 // 同一根骨被多条表情同时写到时按四元数叠乘（角度相加的通用形式）。
                 op.Rotation = MetaHumanQuat.Multiply(op.Rotation, kv.Value.Rotation);
                 op.PivotBone = kv.Value.PivotBone;
+            }
+
+            foreach (KeyValuePair<string, MetaHumanRigJointDelta> kv in _rigJointDeltas)
+            {
+                if (_faceOnly && !kv.Key.StartsWith("FACIAL_", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                MetaHumanBoneOp op;
+                if (!composed.Bones.TryGetValue(kv.Key, out op))
+                {
+                    op = new MetaHumanBoneOp();
+                }
+                else
+                {
+                    op = op.Clone();
+                }
+
+                composed.Bones[kv.Key] = op;
+
+                // 多条 raw 同时驱动同一根骨：平移相加、旋转叠乘（都是父骨空间的量，可直接累加）。
+                op.LocalTranslate.Add(kv.Value.TranslationCm);
+                op.LocalRotation = MetaHumanQuat.Multiply(op.LocalRotation, kv.Value.Rotation);
             }
 
             // 这里**不加**"内容与上一轮相同就跳过"的短路：2026-10-19 试过，签名逐条比数值看似稳妥，
@@ -696,6 +744,18 @@ namespace MetaHuman.Runtime
 
             _nodeCache[boneName] = index;
             return index;
+        }
+
+        /// <summary>节点在骨架里的父索引（-1 = 根或解析不到）；RigLogic 增量要按父骨朝向换轴。</summary>
+        private int ParentIndexOf(int index)
+        {
+            SkinnedModel asset = _model != null ? _model.SkinnedModel : null;
+            if (asset == null || asset.Nodes == null || index < 0 || index >= asset.Nodes.Length)
+            {
+                return -1;
+            }
+
+            return asset.Nodes[index].ParentIndex;
         }
 
         /// <summary>
@@ -1016,26 +1076,68 @@ namespace MetaHuman.Runtime
 
                 if (!op.Rotation.IsIdentity && !string.IsNullOrEmpty(op.PivotBone))
                 {
-                    int pivotIndex = NodeIndex(op.PivotBone);
-                    if (pivotIndex < 0 || pivotIndex >= pose.Length)
+                    if (string.Equals(op.PivotBone, boneName, StringComparison.Ordinal))
                     {
-                        SkippedBoneCount++;
-                        RememberSkippedBone(boneName);
-                        if (Warnings.Count < 32 && !Warnings.Contains("表情旋转支点骨不可用：" + op.PivotBone))
-                        {
-                            Warnings.Add("表情旋转支点骨不可用：" + op.PivotBone);
-                        }
+                        // PivotBone == 骨自己 = "绕骨自身原点、按骨自身轴转"：这是 RigLogic 关节增量的语义
+                        // （MetaHumanFaceAnimator.ApplyRawJointDrive 用这个约定）。
+                        // 右乘 = 在骨的局部空间里叠一次旋转，与上面平移的约定一致，不必再查支点骨做矩阵绕转。
+                        result = result * Matrix.RotationQuaternion(
+                            new Quaternion(op.Rotation.X, op.Rotation.Y, op.Rotation.Z, op.Rotation.W));
                     }
                     else
                     {
-                        // 模型空间绕支点转：p' = (p − P)·R + P，行向量约定写成
-                        // Translation(−P) * Rotation * Translation(P)，右乘到当前位姿上。
-                        Vector3 pivot = pose[pivotIndex].TranslationVector;
-                        MetaHumanQuat q = op.Rotation;
-                        Matrix aroundPivot = Matrix.Translation(-pivot)
-                            * Matrix.RotationQuaternion(new Quaternion(q.X, q.Y, q.Z, q.W))
-                            * Matrix.Translation(pivot);
-                        result = result * aroundPivot;
+                        int pivotIndex = NodeIndex(op.PivotBone);
+                        if (pivotIndex < 0 || pivotIndex >= pose.Length)
+                        {
+                            SkippedBoneCount++;
+                            RememberSkippedBone(boneName);
+                            if (Warnings.Count < 32 && !Warnings.Contains("表情旋转支点骨不可用：" + op.PivotBone))
+                            {
+                                Warnings.Add("表情旋转支点骨不可用：" + op.PivotBone);
+                            }
+                        }
+                        else
+                        {
+                            // 模型空间绕支点转：p' = (p − P)·R + P，行向量约定写成
+                            // Translation(−P) * Rotation * Translation(P)，右乘到当前位姿上。
+                            Vector3 pivot = pose[pivotIndex].TranslationVector;
+                            MetaHumanQuat q = op.Rotation;
+                            Matrix aroundPivot = Matrix.Translation(-pivot)
+                                * Matrix.RotationQuaternion(new Quaternion(q.X, q.Y, q.Z, q.W))
+                                * Matrix.Translation(pivot);
+                            result = result * aroundPivot;
+                        }
+                    }
+                }
+
+                // RigLogic 同源增量（父骨空间）：平移按父骨朝向换到模型空间；旋转绕骨自身原点、
+                // 轴取父骨朝向（父朝向 × 增量 × 父朝向⁻¹）。骨架是单位缩放，所以转置即逆。
+                if (!op.LocalRotation.IsIdentity
+                    || op.LocalTranslate.X != 0f || op.LocalTranslate.Y != 0f || op.LocalTranslate.Z != 0f)
+                {
+                    int parentIndex = ParentIndexOf(index);
+                    Matrix parentPose = parentIndex >= 0 && parentIndex < pose.Length
+                        ? pose[parentIndex]
+                        : Matrix.Identity;
+
+                    if (op.LocalTranslate.X != 0f || op.LocalTranslate.Y != 0f || op.LocalTranslate.Z != 0f)
+                    {
+                        Vector3 localDelta = new Vector3(op.LocalTranslate.X, op.LocalTranslate.Y, op.LocalTranslate.Z);
+                        result = result * Matrix.Translation(Vector3.TransformNormal(localDelta, parentPose));
+                    }
+
+                    if (!op.LocalRotation.IsIdentity)
+                    {
+                        Matrix parentRot = parentPose;
+                        parentRot.TranslationVector = Vector3.Zero;
+                        MetaHumanQuat q = op.LocalRotation;
+                        Matrix delta = Matrix.RotationQuaternion(new Quaternion(q.X, q.Y, q.Z, q.W));
+                        Matrix modelRot = parentRot * delta * Matrix.Transpose(parentRot);
+                        Vector3 localPivot = pose[index].TranslationVector;
+                        result = result
+                                 * Matrix.Translation(-localPivot)
+                                 * modelRot
+                                 * Matrix.Translation(localPivot);
                     }
                 }
 

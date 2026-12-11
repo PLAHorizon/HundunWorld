@@ -161,6 +161,19 @@ namespace MetaHuman
                 a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W,
                 a.W * b.W - a.X * b.X - a.Y * b.Y - a.Z * b.Z);
         }
+
+        /// <summary>
+        /// 欧拉角（度）按 XYZ 顺序合成：先绕 X、再绕 Y、最后绕 Z。
+        /// 用于 RigLogic 的关节增量——DNA 里的旋转是关节局部增量，三轴同时非零时按这个顺序叠。
+        /// </summary>
+        public static MetaHumanQuat FromEulerDegrees(float xDeg, float yDeg, float zDeg)
+        {
+            const float DegToRad = (float)(Math.PI / 180.0);
+            MetaHumanQuat qx = FromAxisAngle(new MetaHumanVec3(1f, 0f, 0f), xDeg * DegToRad);
+            MetaHumanQuat qy = FromAxisAngle(new MetaHumanVec3(0f, 1f, 0f), yDeg * DegToRad);
+            MetaHumanQuat qz = FromAxisAngle(new MetaHumanVec3(0f, 0f, 1f), zDeg * DegToRad);
+            return Multiply(Multiply(qz, qy), qx);
+        }
     }
 
     /// <summary>纯数据结构里的颜色，分量归一到 0..1。</summary>

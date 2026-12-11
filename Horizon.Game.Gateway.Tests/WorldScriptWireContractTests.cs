@@ -213,6 +213,8 @@ public class WorldScriptWireContractTests
             OperatorCharacterId = 4242,
             IssuedAtUnixMs = 1_800_000_000_123,
             IsSnapshot = true,
+            Signature = "MEUCIQD-test-signature",
+            SignatureKeyId = "34a84e00af6fabe5",
             Type = MessageType.PcgSceneUpdate,
             ServiceType = ServiceType.System,
         };
@@ -237,6 +239,8 @@ public class WorldScriptWireContractTests
         Assert.Equal(4242L, back.OperatorCharacterId);
         Assert.Equal(1_800_000_000_123L, back.IssuedAtUnixMs);
         Assert.True(back.IsSnapshot);
+        Assert.Equal("MEUCIQD-test-signature", back.Signature);   // 签名丢失 = 客户端全部拒收
+        Assert.Equal("34a84e00af6fabe5", back.SignatureKeyId);
         Assert.Equal(MessageType.PcgSceneUpdate, ((INetworkMessage)back).Type);
         Assert.Equal((int)MessageType.PcgSceneUpdate, 1111);
 

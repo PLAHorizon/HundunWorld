@@ -72,7 +72,8 @@ public class PlanetRegionHandlerTests
 
     private sealed class Harness
     {
-        public Harness(Mock<IPlanetRegionGrain>? grain = null, ISessionBindingValidator? validator = null)
+        public Harness(Mock<IPlanetRegionGrain>? grain = null, ISessionBindingValidator? validator = null,
+                        bool preserveNullValidator = false)
         {
             Grain = grain ?? new Mock<IPlanetRegionGrain>();
             var cluster = new Mock<IClusterClient>();
@@ -81,6 +82,9 @@ public class PlanetRegionHandlerTests
             Cluster = cluster;
             Client = new Mock<ITcpSessionClient>();
             Client.SetupGet(c => c.Id).Returns("conn-1");
+            // 未显式传入策略的既有测试统一使用“显式关闭灰度”的合法兼容桩；
+            // 安全用例自行传 enabled=true 的 mock，不受这里影响。
+            if (!preserveNullValidator) validator ??= Validator(enabled: false, bound: false, allowLegacy: true);
             Handler = new PlanetRegionHandler(NullLogger<MessageHandlerBase>.Instance, cluster.Object,
                 new HorizonMessageAdapter(), validator);
             // RouteHandlerAsync 直接调用时不经过 HandleAsync，连接态得自己摆好（会话绑定要读连接号）
@@ -93,10 +97,11 @@ public class PlanetRegionHandlerTests
         public PlanetRegionHandler Handler { get; }
     }
 
-    private static ISessionBindingValidator Validator(bool enabled, bool bound)
+    private static ISessionBindingValidator Validator(bool enabled, bool bound, bool allowLegacy = false)
     {
         var mock = new Mock<ISessionBindingValidator>();
         mock.SetupGet(v => v.IsEnabled).Returns(enabled);
+        mock.SetupGet(v => v.AllowLegacyDisabled).Returns(allowLegacy);
         mock.Setup(v => v.IsCharacterBoundToConnection(It.IsAny<string>(), It.IsAny<long>())).Returns(bound);
         return mock.Object;
     }
@@ -163,22 +168,31 @@ public class PlanetRegionHandlerTests
     }
 
     [Fact]
-    public async Task 校验器缺失或灰度关闭时如实放行()
+    public async Task 灰度显式关闭时兼容放行_但校验器缺失fail_closed()
     {
-        // 与输入热路径同一口径：没有校验器（或未开启）不做"假装校验过"，也不因此拒绝
-        foreach (var validator in new ISessionBindingValidator?[] { null, Validator(enabled: false, bound: false) })
-        {
-            var h = new Harness(validator: validator);
-            h.Grain.Setup(g => g.TransferAsync(It.IsAny<PlanetRegionTransferRequest>()))
-                   .ReturnsAsync(Result(PlanetRegionRejectCode.None, accepted: true, applied: true));
-            var (success, _) = await h.Handler.RouteHandlerAsync(Packet(Request()));
-            Assert.True(success);
-            h.Grain.Verify(g => g.TransferAsync(It.IsAny<PlanetRegionTransferRequest>()), Times.Once);
-        }
+        var disabled = new Harness(validator: Validator(enabled: false, bound: false, allowLegacy: true));
+        disabled.Grain.Setup(g => g.TransferAsync(It.IsAny<PlanetRegionTransferRequest>()))
+                .ReturnsAsync(Result(PlanetRegionRejectCode.None, accepted: true, applied: true));
+        var (success, _) = await disabled.Handler.RouteHandlerAsync(Packet(Request()));
+        Assert.True(success);
+
+        // 仅关闭校验不等于接受风险；未显式打开 legacy 闸门时仍 fail-closed。
+        var implicitDisabled = new Harness(validator: Validator(enabled: false, bound: false));
+        var (implicitRejected, implicitPacket) = await implicitDisabled.Handler.RouteHandlerAsync(Packet(Request()));
+        Assert.False(implicitRejected);
+        Assert.Equal(PlanetRegionRejectCode.SessionMismatch,
+            Assert.IsType<PlanetRegionTransferResult>(implicitPacket.Body).Code);
+        implicitDisabled.Grain.Verify(g => g.TransferAsync(It.IsAny<PlanetRegionTransferRequest>()), Times.Never);
+
+        var missing = new Harness(validator: null, preserveNullValidator: true);
+        var (missingSuccess, missingPacket) = await missing.Handler.RouteHandlerAsync(Packet(Request()));
+        Assert.False(missingSuccess);
+        Assert.IsType<PlanetRegionTransferResult>(missingPacket.Body);
+        missing.Grain.Verify(g => g.TransferAsync(It.IsAny<PlanetRegionTransferRequest>()), Times.Never);
     }
 
     [Fact]
-    public async Task 拿不到连接号时判不了就不假装校验过()
+    public async Task 启用后拿不到连接号必须拒绝()
     {
         var validator = new Mock<ISessionBindingValidator>();
         validator.SetupGet(v => v.IsEnabled).Returns(true);
@@ -190,10 +204,11 @@ public class PlanetRegionHandlerTests
 
         var (success, packet) = await h.Handler.RouteHandlerAsync(Packet(Request()));
 
-        Assert.True(success);                                        // 放行，但理由是"判不了"，不是"校验过了"
-        Assert.IsType<PlanetRegionTransferResult>(packet.Body);
-        // 空连接号不该被拿去比对：拿空串问绑定关系会得到一个假失败，把正常玩家挡在门外
+        Assert.False(success);
+        var rejection = Assert.IsType<PlanetRegionTransferResult>(packet.Body);
+        Assert.Equal(PlanetRegionRejectCode.SessionMismatch, rejection.Code);
         validator.Verify(v => v.IsCharacterBoundToConnection(It.IsAny<string>(), It.IsAny<long>()), Times.Never);
+        h.Grain.Verify(g => g.TransferAsync(It.IsAny<PlanetRegionTransferRequest>()), Times.Never);
     }
 
     [Fact]

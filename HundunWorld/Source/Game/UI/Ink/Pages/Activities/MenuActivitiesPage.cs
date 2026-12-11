@@ -25,6 +25,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         /// <summary>顶部信息栏高度（设计 60px）</summary>
         private const float TopBarHeight = 60f;
 
+        /// <summary>页头金线之下的内容起点。</summary>
+        private const float ContentTop = 140f;
+
         /// <summary>内容区内边距（设计 --ink-space-5 = 24px）</summary>
         private const float ContentPadding = 24f;
 
@@ -190,7 +193,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 TimeGlyph = "时",
                 TimeText = "—",
                 Progress = 0f,
-                BarVariant = InkBarFillVariant.Jade,
+                BarVariant = InkBarFillVariant.Gold,
                 ProgressCaption = "参与进度",
                 ProgressValueText = "0%",
                 IconGlyph = "灯",
@@ -225,7 +228,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 ProgressCaption = "参与进度",
                 ProgressValueText = "—",
                 IconGlyph = "书",
-                IconAccent = InkWashTheme.Info,
+                IconAccent = InkWashTheme.GoldPrimary,
                 Preview = new[]
                 {
                     new RewardPreview { Glyph = "卷", Quality = InkWashTheme.InkQuality.Rare },
@@ -257,7 +260,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 ProgressCaption = "参与进度",
                 ProgressValueText = "0%",
                 IconGlyph = "盾",
-                IconAccent = InkWashTheme.JadeBright,
+                IconAccent = InkWashTheme.GoldBright,
                 Preview = new[]
                 {
                     new RewardPreview { Glyph = "盾", Quality = InkWashTheme.InkQuality.Uncommon },
@@ -284,7 +287,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 TimeGlyph = "时",
                 TimeText = "—",
                 Progress = 0f,
-                BarVariant = InkBarFillVariant.Jade,
+                BarVariant = InkBarFillVariant.Gold,
                 ProgressCaption = "参与进度",
                 ProgressValueText = "0%",
                 IconGlyph = "匣",
@@ -351,6 +354,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
         // 主区域 / 顶部信息栏
         private InkPanel _mainArea;
         private InkPanel _topBar;
+        private InkPageHeader _pageHeader;
         private InkButton _backButton;
         private ContainerControl _playerAvatar;
         private Label _playerNameLabel;
@@ -443,6 +447,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 BuildBackground();
                 BuildMainArea();
                 BuildTopBar();
+                BuildPageHeader();
                 BuildFeaturedBanner();
                 BuildActivityList();
                 BuildDetailPanel();
@@ -582,11 +587,26 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             _currencyIngotValue = NewLabel(_topBar, CurrencyIngotValueText, InkWashTheme.FontRole.Number, 12f, InkWashTheme.TextDefault);
 
             _currencyDivider = new InkDividerVertical { Parent = _topBar };
-            _timeGlyph = NewLabel(_topBar, "时", InkWashTheme.FontRole.Body, 12f, InkWashTheme.Info, TextAlignment.Center);
-            _timeLabel = NewLabel(_topBar, TimeText, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.Info);
+            _timeGlyph = NewLabel(_topBar, "时", InkWashTheme.FontRole.Body, 12f, InkWashTheme.GoldPrimary, TextAlignment.Center);
+            _timeLabel = NewLabel(_topBar, TimeText, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.GoldPrimary);
 
             // 真实玩家信息可用时覆盖设计稿示例值（元宝/时辰暂无数据源）
             InkPlayerHeaderBinder.Bind(_playerNameLabel, _playerLevelLabel, _currencyCoinValue);
+        }
+
+        /// <summary>旧版活动页也保留统一页头；横幅标题属于活动内容，不与之合并。</summary>
+        private void BuildPageHeader()
+        {
+            _pageHeader = new InkPageHeader
+            {
+                Title = "活动",
+                Subtitle = "ACTIVITIES ／ 江湖盛会 · 限时轶闻",
+                SealText = "游",
+                Dense = true,
+                Padding = 24f,
+                Location = new Float2(0f, 64f),
+                Parent = _mainArea,
+            };
         }
 
         // ==================================================================
@@ -742,7 +762,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             _detailHeaderDivider = new InkDivider { Parent = _detailPanel };
 
             _sectionTimeLabel = NewLabel(_detailPanel, SectionTimeText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary);
-            _sectionTimeGlyph = NewLabel(_detailPanel, "历", InkWashTheme.FontRole.Body, 11f, InkWashTheme.Info, TextAlignment.Center);
+            _sectionTimeGlyph = NewLabel(_detailPanel, "历", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
             _detailTime = NewLabel(_detailPanel, Activities[0].DetailTime, InkWashTheme.FontRole.Number, 13f, InkWashTheme.PaperAged);
 
             _sectionDescLabel = NewLabel(_detailPanel, SectionDescText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary);
@@ -771,8 +791,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             };
             _detailParticipateButton.Clicked += OnParticipateClicked;
 
-            _detailArrowGlyph = NewLabel(_detailPanel, "›", InkWashTheme.FontRole.Body, 14f, InkWashTheme.Info, TextAlignment.Center);
-            _rulesGlyph = NewLabel(_detailPanel, "文", InkWashTheme.FontRole.Body, 11f, InkWashTheme.Info, TextAlignment.Center);
+            _detailArrowGlyph = NewLabel(_detailPanel, "›", InkWashTheme.FontRole.Body, 14f, InkWashTheme.GoldPrimary, TextAlignment.Center);
+            _rulesGlyph = NewLabel(_detailPanel, "文", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
             _detailRulesButton = new InkButton
             {
                 Text = RulesLinkText,
@@ -805,7 +825,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             Place(_mainArea, 0f, 0f, mainW, h);
             LayoutTopBar(mainW);
 
-            float contentTop = TopBarHeight + ContentPadding;
+            if (_pageHeader != null)
+                _pageHeader.ApplyLayout(mainW);
+
+            float contentTop = ContentTop;
             float contentBottom = Mathf.Max(contentTop + 120f, h - ContentPadding);
             float contentHeight = contentBottom - contentTop;
 
@@ -1484,7 +1507,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                     1f);
             }
 
-            /// <summary>按状态应用标签配色（进行中=春青 / 即将开始=鎏金 / 已结束=纸暗）。</summary>
+            /// <summary>按状态应用标签配色（进行中/即将开始=鎏金 / 已结束=纸暗）。</summary>
             private static void ApplyStatusTagStyle(InkTag tag, string status)
             {
                 if (tag == null)
@@ -1494,8 +1517,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 {
                     case "进行中":
                         tag.TagVariant = InkTagVariant.Default;
-                        tag.BackgroundColor = Alpha(InkWashTheme.JadePrimary, 0.12f);
-                        tag.TextColor = InkWashTheme.JadeBright;
+                        tag.BackgroundColor = Alpha(InkWashTheme.GoldPrimary, 0.12f);
+                        tag.TextColor = InkWashTheme.GoldBright;
                         break;
                     case "即将开始":
                         tag.TagVariant = InkTagVariant.Brand;

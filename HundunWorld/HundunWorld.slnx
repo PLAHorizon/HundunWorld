@@ -268,9 +268,22 @@
       <Platform Solution="*|Win64" Project="x64" />
     </Project>
   </Folder>
+  <Folder Name="/Plugins/Weather/">
+    <Project Path="Plugins/Weather/Source/Weather.csproj">
+      <BuildType Solution="Editor.Debug|*" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Editor.Development|*" Project="Editor.Windows.Development" />
+      <BuildType Solution="Editor.Release|*" Project="Editor.Windows.Release" />
+      <BuildType Solution="Game.Debug|*" Project="Game.Windows.Debug" />
+      <BuildType Solution="Game.Development|*" Project="Game.Windows.Development" />
+      <BuildType Solution="Game.Release|*" Project="Game.Windows.Release" />
+      <Platform Solution="*|Win64" Project="x64" />
+    </Project>
+  </Folder>
   <Project Path="Source/Game.csproj">
     <BuildDependency Project="Plugins/NarrativePro/Source/NarrativePro.csproj" />
+    <BuildDependency Project="Plugins/PCG/Source/PCG.csproj" />
     <BuildDependency Project="Plugins/MetaHuman/Source/MetaHuman.csproj" />
+    <BuildDependency Project="Plugins/Weather/Source/Weather.csproj" />
     <BuildType Solution="Editor.Debug|*" Project="Editor.Windows.Debug" />
     <BuildType Solution="Editor.Development|*" Project="Editor.Windows.Development" />
     <BuildType Solution="Editor.Release|*" Project="Editor.Windows.Release" />

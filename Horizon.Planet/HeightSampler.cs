@@ -1,4 +1,5 @@
 using System;
+using Horizon.Planet.Content;
 using Horizon.Planet.Dem;
 
 namespace Horizon.Planet;
@@ -15,6 +16,7 @@ public sealed class HeightSampler
 
     private readonly DemGrid _grid;
     private readonly HybridHeightSource? _hybrid;
+    private volatile HeightOverlay? _overlay;
     private readonly DemLevel _level;
     private readonly short[,] _cache = new short[Window, Window];
     private int _originRow = int.MinValue;
@@ -34,17 +36,31 @@ public sealed class HeightSampler
     /// <summary>整点委托回 DemGrid 的次数（极边、跨窗口、模板含 nodata）。</summary>
     public long DelegatedSamples { get; private set; }
 
-    public HeightSampler(DemGrid grid, HybridHeightSource? hybrid = null)
+    public HeightSampler(DemGrid grid, HybridHeightSource? hybrid = null, HeightOverlay? overlay = null)
     {
         _grid = grid ?? throw new ArgumentNullException(nameof(grid));
         if (hybrid is not null && !ReferenceEquals(hybrid.BaseField, grid))
             throw new ArgumentException("hybrid 的基场必须是同一个 grid", nameof(hybrid));
         _hybrid = hybrid;
+        _overlay = overlay;
         _level = grid.Manifest.Finest;
     }
 
     public DemGrid Grid => _grid;
     public HybridHeightSource? Hybrid => _hybrid;
+
+    /// <summary>
+    /// 区域编辑覆盖层（可为空 = 未编辑）。它是<b>可变对象</b>：GM 提交新一版时只换内部的算子快照，
+    /// 采样器实例不重建——否则流送队列、并行行采样器都会握着旧的那一份。
+    /// </summary>
+    public HeightOverlay? Overlay => _overlay;
+
+    /// <summary>
+    /// 换一个覆盖层（换区时用：算子坐标是区域局部的，旧区域的算子在新帧里没有意义）。
+    /// <para>只换引用，不重建采样器——流送队列与后台泵都握着这个实例，
+    /// 重建会让它们继续用旧口径，而那种分叉不会报错。</para>
+    /// </summary>
+    public void SetOverlay(HeightOverlay? overlay) => _overlay = overlay;
 
     /// <summary>基场高程（厘米），不含细节层。</summary>
     public double BaseElevationCm(in PlanetVector3 unitDirection)
@@ -125,8 +141,28 @@ public sealed class HeightSampler
             : _grid.SampleElevationCmAt(_level.Level, latRad, lonRad);
     }
 
-    /// <summary>完整高度：基场 × baseGain + 细节层；口径与 <see cref="HybridHeightSource.SampleElevationCm"/> 一致。</summary>
+    /// <summary>完整高度：基场 × baseGain + 细节层 + 区域覆盖层。</summary>
     public double SampleElevationCm(in PlanetVector3 unitDirection)
+    {
+        double raw = SampleRawElevationCm(unitDirection);
+        return _overlay is null ? raw : raw + _overlay.DeltaCm(unitDirection, raw);
+    }
+
+    /// <summary>
+    /// 完整高度（patch 生成专用）：调用方已经知道该点的区域局部坐标，
+    /// 于是不必再做一次"方向 → 切平面"的反投影。
+    /// </summary>
+    /// <param name="unitDirection">该点的单位方向。</param>
+    /// <param name="localEastCm">区域切平面东向坐标（厘米）。</param>
+    /// <param name="localSouthCm">区域切平面南向坐标（厘米）。</param>
+    public double SampleElevationCm(in PlanetVector3 unitDirection, double localEastCm, double localSouthCm)
+    {
+        double raw = SampleRawElevationCm(unitDirection);
+        return _overlay is null ? raw : raw + _overlay.DeltaCm(localEastCm / 100.0, localSouthCm / 100.0, raw);
+    }
+
+    /// <summary>不含区域覆盖层的完整高度（基场 + 细节）。</summary>
+    public double SampleRawElevationCm(in PlanetVector3 unitDirection)
     {
         if (_hybrid is null) return BaseElevationCm(unitDirection);
 

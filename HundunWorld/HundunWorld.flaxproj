@@ -36,6 +36,9 @@
 		},
 		{
 			"Name": "$(ProjectPath)/Plugins/MetaHuman/MetaHuman.flaxproj"
+		},
+		{
+			"Name": "$(ProjectPath)/Plugins/Weather/Weather.flaxproj"
 		}
 	],
 	"DefaultScene": "dc72848f4b0f90ee2df186a728f14858",

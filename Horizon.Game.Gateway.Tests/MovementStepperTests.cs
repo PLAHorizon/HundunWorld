@@ -6,7 +6,7 @@ namespace Horizon.Game.Gateway.Tests;
 /// <summary>
 /// 阶段 1.2.1 / 1.3 — IMovementStepper（MovementFormulaStepper）行为等价性与
 /// SimulationOptions 配置收敛回归。
-/// 验证：①三段跳冲量与历史硬编码 switch（5.5/4.5/3.5，越界 0）逐位一致；
+/// 验证：①三段跳冲量与历史硬编码 switch（厘米口径 550/450/350，越界 0）逐位一致；
 /// ②预测（LocalSimulationSystem）与重放（ReconciliationSystem）共用同一 stepper 语义；
 /// ③普通跳跃固定首段冲量；④未按轻功清零/非轻功清零；⑤SimulationOptions 自定义冲量生效。
 /// </summary>
@@ -14,9 +14,9 @@ public class MovementStepperTests
 {
     private const float Dt = 1f / 60f;
 
-    /// <summary>旧实现三段跳冲量 switch（历史硬编码，预期基准）。</summary>
+    /// <summary>旧实现三段跳冲量 switch（历史硬编码，厘米口径 FormulaVersion=4 的预期基准）。</summary>
     private static float LegacyQinggongImpulse(int jumpCount)
-        => jumpCount switch { 1 => 5.5f, 2 => 4.5f, 3 => 3.5f, _ => 0f };
+        => jumpCount switch { 1 => 550f, 2 => 450f, 3 => 350f, _ => 0f };
 
     [Fact]
     public void QinggongTripleJump_ImpulsesMatchLegacySwitch()
@@ -69,7 +69,7 @@ public class MovementStepperTests
     [Fact]
     public void NormalJump_AlwaysFirstImpulse_ResetsJumpCountToOne()
     {
-        // 普通跳跃（非轻功）：jumpCount 重置为 1，冲量 = 首段 5.5f。
+        // 普通跳跃（非轻功）：jumpCount 重置为 1，冲量 = 首段 550 cm/s。
         var stepper = new MovementFormulaStepper();
         var step = new MovementStepInput
         {
@@ -82,7 +82,7 @@ public class MovementStepperTests
         var result = stepper.Step(step, Dt);
 
         var appliedImpulse = result.Vz - step.Vz + MovementFormula.Gravity * Dt;
-        Assert.Equal(5.5f, appliedImpulse, 5);
+        Assert.Equal(550f, appliedImpulse, 5);
         Assert.Equal(1, result.JumpCount);
     }
 
@@ -130,7 +130,7 @@ public class MovementStepperTests
     public void Qinggong_ReleaseOneFrameThenPress_ContinuesFromSecondJump()
     {
         // 对齐契约的核心场景：轻功三段跳中间完全松键一帧再按，预测必须延续第二段（非重新起跳）。
-        // 旧实现清零 → 预测从首段 5.5 起跳，权威按第二段 4.5 → 漂移；修复后两路径一致。
+        // 旧实现清零 → 预测从首段 550 起跳，权威按第二段 450 → 漂移；修复后两路径一致。
         var stepper = new MovementFormulaStepper();
         int jumpCount = 0;
 
@@ -152,7 +152,7 @@ public class MovementStepperTests
         jumpCount = r2.JumpCount;
         Assert.Equal(1, jumpCount); // 保留计数（修复：不再清零）
 
-        // 再按：第二段（4.5），而非重新首段（5.5）
+        // 再按：第二段（450），而非重新首段（550）
         var r3 = stepper.Step(new MovementStepInput
         {
             X = r2.X, Y = r2.Y, Z = r2.Z, Vz = r2.Vz,
@@ -160,7 +160,8 @@ public class MovementStepperTests
         }, Dt);
         var appliedImpulse = r3.Vz - r2.Vz + MovementFormula.Gravity * Dt;
         Assert.Equal(2, r3.JumpCount);
-        Assert.Equal(4.5f, appliedImpulse, 5);
+        // 竖直速度经由 float 反推冲量，厘米量级尾部有 ~3e-5 的舍入；容差取 3 位小数。
+        Assert.Equal(450f, appliedImpulse, 3);
     }
 
     [Fact]
@@ -225,11 +226,11 @@ public class MovementStepperTests
         Assert.Equal(7f, validatorOptions.JumpImpulses[2], 5);
         Assert.NotSame(options.JumpImpulses, validatorOptions.JumpImpulses); // 复制防共享修改
 
-        // 默认 validator Options 与默认 SimulationOptions 冲量一致（历史值 5.5/4.5/3.5 回归）。
+        // 默认 validator Options 与默认 SimulationOptions 冲量一致（厘米口径 550/450/350 回归）。
         var defaults = new MovementValidator.Options();
-        Assert.Equal(5.5f, defaults.JumpImpulses[0], 5);
-        Assert.Equal(4.5f, defaults.JumpImpulses[1], 5);
-        Assert.Equal(3.5f, defaults.JumpImpulses[2], 5);
+        Assert.Equal(550f, defaults.JumpImpulses[0], 5);
+        Assert.Equal(450f, defaults.JumpImpulses[1], 5);
+        Assert.Equal(350f, defaults.JumpImpulses[2], 5);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using Horizon.Planet.Content;
 using Horizon.Planet.Dem;
 using Horizon.Planet.Wire;
 
@@ -43,7 +44,16 @@ public sealed class PlanetHeightField : IDisposable
     /// 从 manifest 装配。<b>失败回 false 并给出原因</b>：启动路径拿不到高度场是配置问题，
     /// 要能被日志说清，而不是抛一个 "file not found" 让人去猜是哪一步。
     /// </summary>
-    public static bool TryCreate(DemManifest manifest, out PlanetHeightField field, out string why)
+    public static bool TryCreate(DemManifest manifest, out PlanetHeightField field, out string why) =>
+        TryCreate(manifest, null, out field, out why);
+
+    /// <summary>
+    /// 同上，但把区域编辑覆盖层一起装进采样链。
+    /// <para>覆盖层是<b>可变对象</b>（内部快照原子替换），所以 GM 后续提交新一版时
+    /// 不需要重建高度场，也不会让已经握着这个 sampler 的流送队列看到旧口径。</para>
+    /// </summary>
+    public static bool TryCreate(DemManifest manifest, HeightOverlay? overlay,
+                                 out PlanetHeightField field, out string why)
     {
         field = null!;
         why = "";
@@ -62,7 +72,7 @@ public sealed class PlanetHeightField : IDisposable
             var grid = new DemGrid(manifest);
             var profile = TerrainProfile.ForPlanet(manifest.ArcSecond / 3600.0);
             var hybrid = new HybridHeightSource(grid, profile, manifest.ContentSeed, manifest.Format);
-            var sampler = new HeightSampler(grid, hybrid);
+            var sampler = new HeightSampler(grid, hybrid, overlay);
             field = new PlanetHeightField(manifest, grid, sampler, caliber);
             return true;
         }
@@ -77,7 +87,11 @@ public sealed class PlanetHeightField : IDisposable
         }
     }
 
-    public static bool TryCreateFromDirectory(string root, out PlanetHeightField field, out string why)
+    public static bool TryCreateFromDirectory(string root, out PlanetHeightField field, out string why) =>
+        TryCreateFromDirectory(root, null, out field, out why);
+
+    public static bool TryCreateFromDirectory(string root, HeightOverlay? overlay,
+                                              out PlanetHeightField field, out string why)
     {
         if (!DemManifest.TryLoad(root, out var manifest, out string loadError))
         {
@@ -85,7 +99,7 @@ public sealed class PlanetHeightField : IDisposable
             why = $"读不到 manifest（{root}）：{loadError}";
             return false;
         }
-        return TryCreate(manifest, out field, out why);
+        return TryCreate(manifest, overlay, out field, out why);
     }
 
     /// <summary>单位方向处的海拔（厘米，相对海平面）。走的是 sampler，即基场 + 细节那一套完整口径。</summary>

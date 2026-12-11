@@ -1,6 +1,7 @@
 ﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using HundunWorld.Game.UI.StyleSystem;
+using HundunWorld.Game.UI.Ink.Components;
 using System;
 using System.Collections.Generic;
 
@@ -27,6 +28,13 @@ namespace HundunWorld.Game.UI.Ink
 
         /// <summary>全局水墨背景层（z-index 0，最底层）</summary>
         private readonly InkBackgroundLayer _backgroundLayer;
+
+        /// <summary>
+        /// 奇珍阁同款「活的水墨」背景（月轮/云气/远山/墨竹/飞鸟）。
+        /// 与 <see cref="_backgroundLayer"/> 同处底层：后者负责压暗与暖金晕染，
+        /// 前者负责山水层次。所有标准菜单页共用，避免逐页重复注入。
+        /// </summary>
+        private readonly InkLivingBackdrop _livingBackdrop;
 
         /// <summary>暗角晕影层（z-index 1）</summary>
         private readonly InkVignette _vignette;
@@ -157,6 +165,18 @@ namespace HundunWorld.Game.UI.Ink
                     AutoFocus = false,
                 };
                 AddChild(_backgroundLayer);
+
+                // 1b. 活水墨层：叠在压暗/暖金晕染之上。
+                // 默认隐藏，路由在标准菜单页打开；页面自带同款背景时自动让位，避免双重山水。
+                _livingBackdrop = new InkLivingBackdrop
+                {
+                    AnchorPreset = AnchorPresets.StretchAll,
+                    Offsets = Margin.Zero,
+                    Visible = false,
+                    ClipChildren = false,
+                    AutoFocus = false,
+                };
+                AddChild(_livingBackdrop);
 
                 // 2. 暗角晕影层（z-index 1，不接收鼠标事件）
                 // 默认隐藏：与背景层一致，仅非 HUD 菜单页需要暗角聚焦效果。
@@ -398,6 +418,16 @@ namespace HundunWorld.Game.UI.Ink
             {
                 FlaxEngine.Debug.LogError($"[InkPageShell] ShowBackgroundLayer 失败: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// 显示/隐藏奇珍阁同款活水墨背景。
+        /// 仅标准菜单页开启；战斗 HUD、模态弹层、透明取景页保持关闭。
+        /// </summary>
+        public void ShowLivingBackdrop(bool show)
+        {
+            if (_livingBackdrop != null)
+                _livingBackdrop.Visible = show;
         }
 
         /// <summary>

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
@@ -276,13 +276,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         /// <summary>背景层：深墨底 + 暗角晕影。</summary>
         private void BuildBackground()
         {
-            _backgroundLayer = new Panel
+            _backgroundLayer = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseDefault,
                 Parent = this
             };
 
-            _vignette = new Panel
+            _vignette = new InkSurface
             {
                 BackgroundColor = WithAlpha(InkWashTheme.Abyss, 0.55f),
                 Parent = this
@@ -298,13 +298,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
 
         private void BuildMainArea()
         {
-            _mainArea = new Panel
+            _mainArea = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = this
             };
 
-            _contentArea = new Panel
+            _contentArea = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _mainArea
@@ -314,7 +314,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         /// <summary>顶部 60px 角色信息栏：头像 + 名号 + 等级 + 门派 + 三种货币。</summary>
         private void BuildTopHeader()
         {
-            _topHeader = new Panel
+            _topHeader = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseTertiary,
                 Parent = _mainArea
@@ -391,7 +391,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         /// <summary>左侧收集区：标题 + 副标题 + 总收集进度。</summary>
         private void BuildListSection()
         {
-            _listSection = new Panel
+            _listSection = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _contentArea
@@ -448,13 +448,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         /// <summary>分类标签栏（设计稿 cat-tab：花草/禽鸟/走兽/鱼虫/矿石/器物）。</summary>
         private void BuildCategoryTabs()
         {
-            _categoryBar = new Panel
+            _categoryBar = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _listSection
             };
 
-            _categoryBarBorder = new Panel
+            _categoryBarBorder = new InkSurface
             {
                 Height = 1f,
                 BackgroundColor = InkWashTheme.BorderNeutralL1,
@@ -489,7 +489,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
                     Parent = tab
                 };
 
-                Panel underline = new Panel
+                Panel underline = new InkSurface
                 {
                     Height = 2f,
                     BackgroundColor = InkWashTheme.GoldPrimary,
@@ -505,7 +505,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         /// <summary>收集品卡片网格（设计稿 grid-cols-4，12 张卡片）。</summary>
         private void BuildCardGrid()
         {
-            _gridArea = new Panel
+            _gridArea = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _listSection
@@ -533,7 +533,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
                 card.Clicked += () => SelectCard(index);
 
                 // 选中态金色微弱背景（子控件，不受按钮悬停态复位影响）
-                Panel selectedTint = new Panel
+                Panel selectedTint = new InkSurface
                 {
                     BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.08f),
                     Visible = false,
@@ -541,7 +541,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
                 };
                 selectedTint.Enabled = false;
 
-                Panel thumb = new Panel
+                Panel thumb = new InkSurface
                 {
                     BackgroundColor = InkWashTheme.BaseElevated,
                     Parent = card
@@ -569,7 +569,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
                 InkTag quality = new InkTag { Parent = card };
 
                 // 未收集态压暗遮罩（对应设计稿 opacity .45 + grayscale）
-                Panel veil = new Panel
+                Panel veil = new InkSurface
                 {
                     BackgroundColor = WithAlpha(InkWashTheme.BaseDefault, 0.62f),
                     Visible = false,
@@ -601,13 +601,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
         /// <summary>右侧 400px 详情预览面板：插图 + 分类 + 物志描述 + 获取途径 + 收集进度。</summary>
         private void BuildDetailPanel()
         {
-            _detailPanel = new Panel
+            _detailPanel = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseSecondary,
                 Parent = _contentArea
             };
 
-            _detailIllust = new Panel
+            _detailIllust = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseTertiary,
                 Parent = _detailPanel
@@ -623,7 +623,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Bestiary
                 Parent = _detailIllust
             };
 
-            _detailIllustFade = new Panel
+            _detailIllustFade = new InkSurface
             {
                 BackgroundColor = WithAlpha(InkWashTheme.BaseSecondary, 0.9f),
                 Parent = _detailIllust

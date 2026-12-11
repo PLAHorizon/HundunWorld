@@ -569,6 +569,32 @@ namespace Horizon.Game.Message.Enums
         [Description("PCG 场景文档下发")]
         PcgSceneUpdate = 1111,
 
+        [Description("区域天气快照")]
+        WorldWeatherSnapshot = 1112,
+
+        [Description("区域天气查询")]
+        WorldWeatherQuery = 1113,
+
+        [Description("区域天气控制")]
+        WorldWeatherControl = 1114,
+
+        [Description("区域天气控制结果")]
+        WorldWeatherControlResult = 1115,
+
+        /// <summary>
+        /// PCG 实时内容包下发（服务端 → 客户端）：一版可签名的分块内容，装载在
+        /// <c>PcgLivePackWireMessage</c> 的体积里。与 1111 的区别是"整份场景文档"与"分块增量"：
+        /// 前者换整张世界，后者只换视野里的那几格。
+        /// </summary>
+        [Description("PCG 实时内容包下发")]
+        PcgLivePack = 1116,
+
+        /// <summary>
+        /// PCG 补块请求（客户端 → 服务端）：客户端已持有修订 N、还缺哪些块。
+        /// </summary>
+        [Description("PCG 补块请求")]
+        PcgLiveChunkRequest = 1117,
+
         #endregion
 
         #region 其他消息 (1300+)
@@ -1034,6 +1060,9 @@ namespace Horizon.Game.Message.Enums
 
         [Description("地图标记同步（客户端拉取/新增修改/删除，服务端回全量列表）")]
         MapMarkerSync = 1410,
+
+        [Description("星球地图状态同步（区域名目录 + 角色已探索区域/迷雾，请求与回执同型）")]
+        PlanetMapState = 1411,
         #endregion
 
         #region CrossServer

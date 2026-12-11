@@ -1,0 +1,39 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "Horizon.Game.World/1.0.0": {
+        "dependencies": {
+          "Horizon.Game.World.Contracts": "1.0.0"
+        },
+        "runtime": {
+          "Horizon.Game.World.dll": {}
+        }
+      },
+      "Horizon.Game.World.Contracts/1.0.0": {
+        "runtime": {
+          "Horizon.Game.World.Contracts.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Horizon.Game.World/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Horizon.Game.World.Contracts/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

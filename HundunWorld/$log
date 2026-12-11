@@ -1,0 +1,580 @@
+[00:00:005] Flax.Build 1.0.0
+[00:00:006]   Arguments: -build -buildtargets=GameEditorTarget -platform=Windows -arch=x64 -configuration=Development -log -logfile=$log
+[00:00:006]   Workspace: C:\Works\GitHubProjects\HundunWorld\HundunWorld
+[00:00:006]   Engine: C:\Program Files (x86)\Flax\Flax_1.13
+[00:00:006]   .NET 10.0.13
+[00:00:018] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\HundunWorld.flaxproj"...
+[00:00:041] Loading project file from "C:\Program Files (x86)\Flax\Flax_1.13\Flax.flaxproj"...
+[00:00:043] Loaded project Flax, version 1.13.7017.2
+[00:00:043] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NarrativePro\NarrativePro.flaxproj"...
+[00:00:043] Loaded project NarrativePro, version 1.0
+[00:00:043] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\HundunAgent\HundunAgent.flaxproj"...
+[00:00:043] Loaded project HundunAgent, version 1.0
+[00:00:043] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\QuestEditor\QuestEditor.flaxproj"...
+[00:00:044] Loaded project QuestEditor, version 1.0
+[00:00:044] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MonsterEditor\MonsterEditor.flaxproj"...
+[00:00:044] Loaded project MonsterEditor, version 1.0
+[00:00:044] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NpcEditor\NpcEditor.flaxproj"...
+[00:00:044] Loaded project NpcEditor, version 1.0
+[00:00:044] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PetEditor\PetEditor.flaxproj"...
+[00:00:044] Loaded project PetEditor, version 1.0
+[00:00:044] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\ItemEditor\ItemEditor.flaxproj"...
+[00:00:045] Loaded project ItemEditor, version 1.0
+[00:00:045] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PCG\PCG.flaxproj"...
+[00:00:045] Loaded project PCG, version 1.0
+[00:00:045] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MetaHuman\MetaHuman.flaxproj"...
+[00:00:045] Loaded project MetaHuman, version 1.0
+[00:00:045] Loading project file from "C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\Weather\Weather.flaxproj"...
+[00:00:045] Loaded project Weather, version 1.0
+[00:00:045] Loaded project HundunWorld, version 1.0
+[00:00:117] Engine build version: 1.13.7017.2
+[00:00:178] Building targets...
+[00:00:213] Found Android SDK at C:\Program Files (x86)\Android\android-sdk
+[00:00:214] Missing Linux Toolchain. Cannot build for Linux platform.
+[00:00:220] Found Windows SDK v10_0_22621_0 at C:\Program Files (x86)\Windows Kits\10\
+[00:00:220] Found Windows SDK v10_0_26100_0 at C:\Program Files (x86)\Windows Kits\10\
+[00:00:236] Unknown Visual Studio installation. Display name: SQL Server Management Studio 22, Version: 22.7.11919.86
+[00:00:239] Found VisualStudio2026 at C:\Program Files\Microsoft Visual Studio\18\Enterprise
+[00:00:243] Found Windows toolset v142 at C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.29.30133
+[00:00:243] Found Windows toolset v143 at C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.38.33130
+[00:00:243] Found Windows toolset v144 at C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.44.35207
+[00:00:243] Found Windows toolset v145 at C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.51.36231
+[00:00:246] Missing Emscripten SDK. Cannot build for Web platform.
+[00:00:257] Building target GameEditorTarget in Development for Windows x64
+[00:00:266] Using Windows Toolset v145, 14.51.36231 (C:\Program Files (x86)\Windows Kits\10\)
+[00:00:267] Using Windows SDK 10.0.26100.0 (C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.51.36231\bin\Hostx64\x64)
+[00:00:269] Building referenced target Flax
+[00:00:281] Missing VULKAN_SDK environment variable. Cannot build Vulkan.
+[00:00:281] Building for Windows without Vulkan rendering backend (Vulkan SDK is missing)
+[00:00:286] Parsing API bindings for Profiler (FlaxEngine)
+[00:00:398] Parsing API bindings for Platform (FlaxEngine)
+[00:00:507] Parsing API bindings for Core (FlaxEngine)
+[00:01:534] Parsing API bindings for Debug (FlaxEngine)
+[00:01:603] Parsing API bindings for Physics (FlaxEngine)
+[00:01:794] Parsing API bindings for AudioTool (FlaxEngine)
+[00:01:799] Parsing API bindings for TextureTool (FlaxEngine)
+[00:01:814] Parsing API bindings for ModelTool (FlaxEngine)
+[00:01:839] Found the following .NET SDK versions: 10.0.402, 9.0.321, 8.0.428
+[00:01:841] Found the following .NET runtime versions: 10.0.13, 9.0.23, 9.0.21, 8.0.34, 8.0.32
+[00:01:850] Using .NET SDK 10.0.402, runtime 10.0.13 (C:\Program Files\dotnet)
+[00:01:852]   - Host Runtime for Windows x64
+[00:01:852]   - Host Runtime for Windows x86
+[00:01:852]   - Host Runtime for Windows ARM64
+[00:01:852]   - Host Runtime for Android ARM
+[00:01:852]   - Host Runtime for Android ARM64
+[00:01:852]   - Host Runtime for iOS ARM
+[00:01:852]   - Host Runtime for iOS ARM64
+[00:01:853] Parsing API bindings for ShaderCompilerD3D (FlaxEngine)
+[00:01:854] Parsing API bindings for ShaderCompilerDX (FlaxEngine)
+[00:01:856] Parsing API bindings for Graphics (FlaxEngine)
+[00:02:194] Parsing API bindings for Utilities (FlaxEngine)
+[00:02:206] Parsing API bindings for Particles (FlaxEngine)
+[00:02:225] Parsing API bindings for Visject (FlaxEngine)
+[00:02:232] Parsing API bindings for ContentImporters (FlaxEngine)
+[00:02:233] Parsing API bindings for ContentExporters (FlaxEngine)
+[00:02:233] Parsing API bindings for Content (FlaxEngine)
+[00:02:297] Parsing API bindings for Renderer (FlaxEngine)
+[00:02:324] Parsing API bindings for Scripting (FlaxEngine)
+[00:02:400] Parsing API bindings for Serialization (FlaxEngine)
+[00:02:404] Parsing API bindings for CSG (FlaxEngine)
+[00:02:405] Parsing API bindings for Level (FlaxEngine)
+[00:02:535] Parsing API bindings for Navigation (FlaxEngine)
+[00:02:546] Parsing API bindings for AI (FlaxEngine)
+[00:02:563] Parsing API bindings for Animations (FlaxEngine)
+[00:02:671] Parsing API bindings for Audio (FlaxEngine)
+[00:02:698] Parsing API bindings for Video (FlaxEngine)
+[00:02:701] Parsing API bindings for Foliage (FlaxEngine)
+[00:02:719] Parsing API bindings for Render2D (FlaxEngine)
+[00:02:748] Parsing API bindings for Input (FlaxEngine)
+[00:02:802] Parsing API bindings for Networking (FlaxEngine)
+[00:02:829] Parsing API bindings for Streaming (FlaxEngine)
+[00:02:832] Parsing API bindings for Terrain (FlaxEngine)
+[00:02:854] Parsing API bindings for Threading (FlaxEngine)
+[00:02:860] Parsing API bindings for Localization (FlaxEngine)
+[00:02:879] Parsing API bindings for UI (FlaxEngine)
+[00:02:884] Parsing API bindings for Online (FlaxEngine)
+[00:02:892] Parsing API bindings for Engine (FlaxEngine)
+[00:02:902] Using Dotnet runtime versions range 10-11 for Game Cooker
+[00:02:903] Parsing API bindings for Editor (FlaxEngine)
+[00:02:919] Building module tracy
+[00:02:921] Building module Profiler
+[00:02:921] Building module Platform
+[00:02:921] Building module fmt
+[00:02:921] Building module Core
+[00:02:921] Building module Debug
+[00:02:922] Building module Main
+[00:02:922] Building module PhysX
+[00:02:922] Building module NvCloth
+[00:02:922] Building module Physics
+[00:02:922] Building module lz4
+[00:02:922] Building module minimp3
+[00:02:922] Building module ogg
+[00:02:922] Building module vorbis
+[00:02:922] Building module AudioTool
+[00:02:922] Building module DirectXTex
+[00:02:922] Building module tinyexr
+[00:02:922] Building module astc
+[00:02:922] Building module basis_universal
+[00:02:922] Building module TextureTool
+[00:02:922] Building module assimp
+[00:02:922] Building module OpenFBX
+[00:02:922] Building module DirectXMesh
+[00:02:922] Building module UVAtlas
+[00:02:922] Building module meshoptimizer
+[00:02:922] Building module MikkTSpace
+[00:02:922] Building module ModelTool
+[00:02:922] Building module GraphicsDeviceNull
+[00:02:922] Building module nvapi
+[00:02:922] Building module AGS
+[00:02:922] Building module GraphicsDeviceDX11
+[00:02:922] Building module D3D12MemoryAllocator
+[00:02:922] Building module GraphicsDeviceDX12
+[00:02:922] Building module ShaderCompilerD3D
+[00:02:922] Building module ShaderCompilerDX
+[00:02:922] Building module glslang
+[00:02:922] Building module spirv-tools
+[00:02:922] Building module ShaderCompilerVulkan
+[00:02:922] Building module ShaderCompilerWebGPU
+[00:02:922] Building module ShadersCompilation
+[00:02:922] Building module Graphics
+[00:02:922] Building module Utilities
+[00:02:922] Building module Particles
+[00:02:922] Building module Visject
+[00:02:922] Building module MaterialGenerator
+[00:02:922] Building module ContentImporters
+[00:02:923] Building module ContentExporters
+[00:02:923] Building module Content
+[00:02:923] Building module Renderer
+[00:02:923] Building module nethost
+[00:02:923] Building module Scripting
+[00:02:923] Building module rapidjson
+[00:02:923] Building module Serialization
+[00:02:923] Building module CSG
+[00:02:923] Building module Level
+[00:02:923] Building module recastnavigation
+[00:02:923] Building module Navigation
+[00:02:923] Building module AI
+[00:02:923] Building module Animations
+[00:02:923] Building module Audio
+[00:02:923] Building module Video
+[00:02:923] Building module Foliage
+[00:02:923] Building module freetype
+[00:02:923] Building module msdfgen
+[00:02:923] Building module Render2D
+[00:02:923] Building module Input
+[00:02:923] Building module Networking
+[00:02:924] Building module Streaming
+[00:02:924] Building module Terrain
+[00:02:924] Building module Threading
+[00:02:924] Building module Localization
+[00:02:924] Building module UI
+[00:02:924] Building module Online
+[00:02:924] Building module Engine
+[00:02:924] Building module pugixml
+[00:02:924] Building module curl
+[00:02:924] Building module ShadowsOfMordor
+[00:02:924] Building module Editor
+[00:02:927] Skipping build for target FlaxEditor
+[00:02:927] Building referenced target NarrativePro
+[00:02:977] Generating binary module bindings for NarrativePro
+[00:02:981] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NarrativePro\Source\NarrativePro.Gen.cs
+[00:02:981] Generating binary module bindings for NarrativeProEditor
+[00:02:982] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NarrativePro\Source\NarrativeProEditor.Gen.cs
+[00:02:982] Building module NarrativePro
+[00:02:982] Building module NarrativeProEditor
+[00:02:989] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NarrativePro\Cache/Intermediate\NarrativeProEditorTarget\Windows\x64\Development\NarrativePro.CSharp.response
+[00:02:992] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NarrativePro\Cache/Intermediate\NarrativeProEditorTarget\Windows\x64\Development\NarrativeProEditor.CSharp.response
+[00:03:002] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NarrativePro\Binaries\NarrativeProEditorTarget\Windows\x64\Development\NarrativeProEditorTarget.Build.json
+[00:03:111] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:111] 
+[00:03:111] Total 4 tasks
+[00:03:112] Done!
+[00:03:112] Building referenced target HundunAgent
+[00:03:152] Generating binary module bindings for HundunAgent
+[00:03:152] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\HundunAgent\Source\HundunAgent.Gen.cs
+[00:03:152] Generating binary module bindings for HundunAgentEditor
+[00:03:152] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\HundunAgent\Source\HundunAgentEditor.Gen.cs
+[00:03:152] Building module HundunAgent
+[00:03:152] Building module HundunAgentEditor
+[00:03:154] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\HundunAgent\Cache/Intermediate\HundunAgentEditorTarget\Windows\x64\Development\HundunAgent.CSharp.response
+[00:03:156] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\HundunAgent\Cache/Intermediate\HundunAgentEditorTarget\Windows\x64\Development\HundunAgentEditor.CSharp.response
+[00:03:157] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\HundunAgent\Binaries\HundunAgentEditorTarget\Windows\x64\Development\HundunAgentEditorTarget.Build.json
+[00:03:171] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:171] 
+[00:03:171] Total 4 tasks
+[00:03:171] Done!
+[00:03:171] Building referenced target QuestEditor
+[00:03:217] Generating binary module bindings for QuestEditor
+[00:03:218] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\QuestEditor\Source\QuestEditor.Gen.cs
+[00:03:218] Generating binary module bindings for QuestEditorEditor
+[00:03:218] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\QuestEditor\Source\QuestEditorEditor.Gen.cs
+[00:03:218] Building module QuestEditor
+[00:03:218] Building module QuestEditorEditor
+[00:03:219] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\QuestEditor\Cache/Intermediate\QuestEditorEditorTarget\Windows\x64\Development\QuestEditor.CSharp.response
+[00:03:221] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\QuestEditor\Cache/Intermediate\QuestEditorEditorTarget\Windows\x64\Development\QuestEditorEditor.CSharp.response
+[00:03:222] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\QuestEditor\Binaries\QuestEditorEditorTarget\Windows\x64\Development\QuestEditorEditorTarget.Build.json
+[00:03:233] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:233] 
+[00:03:233] Total 4 tasks
+[00:03:233] Done!
+[00:03:233] Building referenced target MonsterEditor
+[00:03:274] Generating binary module bindings for MonsterEditor
+[00:03:274] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MonsterEditor\Source\MonsterEditor.Gen.cs
+[00:03:274] Generating binary module bindings for MonsterEditorEditor
+[00:03:274] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MonsterEditor\Source\MonsterEditorEditor.Gen.cs
+[00:03:275] Building module MonsterEditor
+[00:03:275] Building module MonsterEditorEditor
+[00:03:276] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MonsterEditor\Cache/Intermediate\MonsterEditorEditorTarget\Windows\x64\Development\MonsterEditor.CSharp.response
+[00:03:277] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MonsterEditor\Cache/Intermediate\MonsterEditorEditorTarget\Windows\x64\Development\MonsterEditorEditor.CSharp.response
+[00:03:277] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MonsterEditor\Binaries\MonsterEditorEditorTarget\Windows\x64\Development\MonsterEditorEditorTarget.Build.json
+[00:03:286] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:286] 
+[00:03:286] Total 4 tasks
+[00:03:286] Done!
+[00:03:286] Building referenced target NpcEditor
+[00:03:327] Generating binary module bindings for NpcEditor
+[00:03:328] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NpcEditor\Source\NpcEditor.Gen.cs
+[00:03:328] Generating binary module bindings for NpcEditorEditor
+[00:03:328] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NpcEditor\Source\NpcEditorEditor.Gen.cs
+[00:03:328] Building module NpcEditor
+[00:03:328] Building module NpcEditorEditor
+[00:03:330] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NpcEditor\Cache/Intermediate\NpcEditorEditorTarget\Windows\x64\Development\NpcEditor.CSharp.response
+[00:03:332] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NpcEditor\Cache/Intermediate\NpcEditorEditorTarget\Windows\x64\Development\NpcEditorEditor.CSharp.response
+[00:03:333] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NpcEditor\Binaries\NpcEditorEditorTarget\Windows\x64\Development\NpcEditorEditorTarget.Build.json
+[00:03:340] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:340] 
+[00:03:340] Total 4 tasks
+[00:03:340] Done!
+[00:03:340] Building referenced target PetEditor
+[00:03:380] Generating binary module bindings for PetEditor
+[00:03:380] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PetEditor\Source\PetEditor.Gen.cs
+[00:03:380] Generating binary module bindings for PetEditorEditor
+[00:03:381] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PetEditor\Source\PetEditorEditor.Gen.cs
+[00:03:381] Building module PetEditor
+[00:03:381] Building module PetEditorEditor
+[00:03:382] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PetEditor\Cache/Intermediate\PetEditorEditorTarget\Windows\x64\Development\PetEditor.CSharp.response
+[00:03:383] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PetEditor\Cache/Intermediate\PetEditorEditorTarget\Windows\x64\Development\PetEditorEditor.CSharp.response
+[00:03:384] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PetEditor\Binaries\PetEditorEditorTarget\Windows\x64\Development\PetEditorEditorTarget.Build.json
+[00:03:394] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:394] 
+[00:03:394] Total 4 tasks
+[00:03:394] Done!
+[00:03:394] Building referenced target ItemEditor
+[00:03:435] Generating binary module bindings for ItemEditor
+[00:03:435] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\ItemEditor\Source\ItemEditor.Gen.cs
+[00:03:435] Generating binary module bindings for ItemEditorEditor
+[00:03:435] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\ItemEditor\Source\ItemEditorEditor.Gen.cs
+[00:03:435] Building module ItemEditor
+[00:03:435] Building module ItemEditorEditor
+[00:03:436] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\ItemEditor\Cache/Intermediate\ItemEditorEditorTarget\Windows\x64\Development\ItemEditor.CSharp.response
+[00:03:437] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\ItemEditor\Cache/Intermediate\ItemEditorEditorTarget\Windows\x64\Development\ItemEditorEditor.CSharp.response
+[00:03:438] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\ItemEditor\Binaries\ItemEditorEditorTarget\Windows\x64\Development\ItemEditorEditorTarget.Build.json
+[00:03:445] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:445] 
+[00:03:445] Total 4 tasks
+[00:03:445] Done!
+[00:03:445] Building referenced target PCG
+[00:03:490] Generating binary module bindings for PCG
+[00:03:490] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PCG\Source\PCG.Gen.cs
+[00:03:490] Generating binary module bindings for PCGEditor
+[00:03:490] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PCG\Source\PCGEditor.Gen.cs
+[00:03:490] Building module PCG
+[00:03:490] Building module PCGEditor
+[00:03:492] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PCG\Cache/Intermediate\PCGEditorTarget\Windows\x64\Development\PCG.CSharp.response
+[00:03:493] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PCG\Cache/Intermediate\PCGEditorTarget\Windows\x64\Development\PCGEditor.CSharp.response
+[00:03:494] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\PCG\Binaries\PCGEditorTarget\Windows\x64\Development\PCGEditorTarget.Build.json
+[00:03:531] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:531] 
+[00:03:531] Total 4 tasks
+[00:03:531] Done!
+[00:03:531] Building referenced target MetaHuman
+[00:03:595] Generating binary module bindings for MetaHuman
+[00:03:596] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MetaHuman\Source\MetaHuman.Gen.cs
+[00:03:596] Generating binary module bindings for MetaHumanEditor
+[00:03:596] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MetaHuman\Source\MetaHumanEditor.Gen.cs
+[00:03:596] Building module MetaHuman
+[00:03:596] Building module MetaHumanEditor
+[00:03:597] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MetaHuman\Cache/Intermediate\MetaHumanEditorTarget\Windows\x64\Development\MetaHuman.CSharp.response
+[00:03:599] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MetaHuman\Cache/Intermediate\MetaHumanEditorTarget\Windows\x64\Development\MetaHumanEditor.CSharp.response
+[00:03:600] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MetaHuman\Binaries\MetaHumanEditorTarget\Windows\x64\Development\MetaHumanEditorTarget.Build.json
+[00:03:614] Found 13 valid and 0 invalid actions in Task Graph cache
+[00:03:614] 
+[00:03:614] Total 4 tasks
+[00:03:614] Done!
+[00:03:614] Building referenced target Weather
+[00:03:651] Generating binary module bindings for Weather
+[00:03:652] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\Weather\Source\Weather.Gen.cs
+[00:03:652] Building module Weather
+[00:03:654] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\Weather\Cache/Intermediate\WeatherEditorTarget\Windows\x64\Development\Weather.CSharp.response
+[00:03:655] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\Weather\Binaries\WeatherEditorTarget\Windows\x64\Development\WeatherEditorTarget.Build.json
+[00:03:658] Found 11 valid and 0 invalid actions in Task Graph cache
+[00:03:658] 
+[00:03:658] Total 6 tasks
+[00:03:658] Executing 1 task using 1 thread
+[00:03:701] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll
+[00:03:717] ������ 1 ���ļ�
+[00:03:719] Done!
+[00:03:808] Generating binary module bindings for Game
+[00:03:808] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game.Gen.cs
+[00:03:808] Building module Game
+[00:03:811] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Cache/Intermediate\GameEditorTarget\Windows\x64\Development\Game.CSharp.response
+[00:03:818] Skipped saving file to C:\Works\GitHubProjects\HundunWorld\HundunWorld\Binaries\GameEditorTarget\Windows\x64\Development\GameEditorTarget.Build.json
+[00:03:907] Found 111 valid and 0 invalid actions in Task Graph cache
+[00:03:908] 
+[00:03:908] Total 43 tasks
+[00:03:908] Executing 21 tasks using 16 threads
+[00:03:908] Compiling C:\Works\GitHubProjects\HundunWorld\HundunWorld\Binaries\GameEditorTarget\Windows\x64\Development\Game.CSharp.dll
+[00:03:957] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll
+[00:03:962] ������ 1 ���ļ�
+[00:03:966] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.pdb
+[00:03:972] ������ 1 ���ļ�
+[00:03:976] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll
+[00:03:987] ������ 1 ���ļ�
+[00:03:992] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.pdb
+[00:03:993] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.xml
+[00:04:003] ������ 1 ���ļ�
+[00:04:004] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.ECS\bin\Debug\net10.0\Horizon.Game.ECS.dll
+[00:04:005] ������ 1 ���ļ�
+[00:04:008] ������ 1 ���ļ�
+[00:04:018] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.ECS\bin\Debug\net10.0\Horizon.Game.ECS.pdb
+[00:04:024] ������ 1 ���ļ�
+[00:04:026] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.ECS\bin\Debug\net10.0\Horizon.Game.ECS.xml
+[00:04:033] ������ 1 ���ļ�
+[00:04:034] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.ECS.Arch\bin\Debug\net10.0\Horizon.Game.ECS.Arch.dll
+[00:04:041] ������ 1 ���ļ�
+[00:04:043] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.ECS.Arch\bin\Debug\net10.0\Horizon.Game.ECS.Arch.pdb
+[00:04:051] ������ 1 ���ļ�
+[00:04:052] C:\Works\GitHubProjects\HundunWorld\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.pdb
+[00:04:059] ������ 1 ���ļ�
+[00:04:067] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll
+[00:04:069] C:\Works\GitHubProjects\HundunWorld\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.pdb
+[00:04:073] ������ 1 ���ļ�
+[00:04:081] ������ 1 ���ļ�
+[00:04:083] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.pdb
+[00:04:088] ������ 1 ���ļ�
+[00:04:089] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.dll
+[00:04:098] ������ 1 ���ļ�
+[00:04:100] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.World.Contracts\bin\Debug\net10.0\Horizon.Game.World.Contracts.pdb
+[00:04:104] ������ 1 ���ļ�
+[00:04:107] C:\Works\GitHubProjects\HundunWorld\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.dll
+[00:04:111] ������ 1 ���ļ�
+[00:04:115] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.ECS.Arch\bin\Debug\net10.0\Horizon.Game.ECS.Arch.xml
+[00:04:120] C:\Works\GitHubProjects\HundunWorld\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll
+[00:04:120] ������ 1 ���ļ�
+[00:04:121] C:\Works\GitHubProjects\HundunWorld\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.xml
+[00:04:125] ������ 1 ���ļ�
+[00:04:126] ������ 1 ���ļ�
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\SocialGuildPage.cs(17,34,17,34): warning CS1570: XML comment has badly formed XML -- 'Reference to undefined entity '帮会信息卡'.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(1995,13,1995,14): warning CS1570: XML comment has badly formed XML -- 'End tag was not expected at this location.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\PlayerController.cs(752,54,752,54): warning CS1570: XML comment has badly formed XML -- 'An identifier was expected.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\LocalPlayerActorSyncSystem.cs(269,57,269,61): warning CS1570: XML comment has badly formed XML -- 'End tag 'para' does not match the start tag 'summary'.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\LocalPlayerActorSyncSystem.cs(270,13,270,14): warning CS1570: XML comment has badly formed XML -- 'End tag was not expected at this location.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\InkPageRouter.cs(804,34,804,54): warning CS1584: XML comment has syntactically incorrect cref attribute 'InkPageDomIds.Action*'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\PlayerController.cs(752,54,752,55): warning CS1570: XML comment has badly formed XML -- 'The character(s) '=' cannot be used at this location.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Selection\NpcStanceCatalog.cs(359,48,359,48): warning CS1570: XML comment has badly formed XML -- 'An identifier was expected.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Selection\NpcStanceCatalog.cs(359,48,359,49): warning CS1570: XML comment has badly formed XML -- 'The character(s) '=' cannot be used at this location.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspDebugDraw.cs(14,21,14,28): warning CS0108: 'GaspDebugDraw.Enabled' hides inherited member 'Script.Enabled'. Use the new keyword if hiding was intended.
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\QuestTrackerHUD.cs(261,25,261,33): warning CS0109: The member 'QuestTrackerHUD.OnUpdate()' does not hide an accessible member. The new keyword is not required.
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkSkillSlotGrid.cs(532,22,532,34): warning CS0108: 'InkSkillSlotGrid.UpdateBounds()' hides inherited member 'Control.UpdateBounds()'. Use the new keyword if hiding was intended.
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(362,30,362,31): warning CS0168: The variable 'e' is declared but never used
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Security\LocalSecretProtector.cs(183,30,183,112): warning SYSLIB0060: 'Rfc2898DeriveBytes.Rfc2898DeriveBytes(string, byte[], int, HashAlgorithmName)' is obsolete: 'The constructors on Rfc2898DeriveBytes are obsolete. Use the static Pbkdf2 method instead.' (https://aka.ms/dotnet-warnings/SYSLIB0060)
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\WaterSkills.cs(381,59,381,74): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\WaterSkills.cs(402,71,402,86): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\EarthSkills.cs(586,82,586,97): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Audio\MusicManager.cs(126,60,126,95): warning CS0618: 'AudioSource.IsActuallyPlayingSth' is obsolete: 'Use IsActuallyPlaying instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Audio\MusicManager.cs(203,43,203,78): warning CS0618: 'AudioSource.IsActuallyPlayingSth' is obsolete: 'Use IsActuallyPlaying instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\FireSkills.cs(329,61,329,76): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\AI\BehaviorTreeComponent.cs(215,18,215,28): warning CS0219: The variable 'anyRunning' is assigned but its value is never used
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\FireSkills.cs(184,82,184,97): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\FireSkills.cs(351,73,351,88): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Audio\GameAudioManager.cs(305,63,305,92): warning CS0618: 'AudioSource.IsActuallyPlayingSth' is obsolete: 'Use IsActuallyPlaying instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Audio\GameAudioManager.cs(315,45,315,78): warning CS0618: 'AudioSource.IsActuallyPlayingSth' is obsolete: 'Use IsActuallyPlaying instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Audio\GameAudioManager.cs(331,45,331,78): warning CS0618: 'AudioSource.IsActuallyPlayingSth' is obsolete: 'Use IsActuallyPlaying instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\MetalSkills.cs(154,60,154,75): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\TargetSelectionSystem.cs(133,17,133,26): warning CS0618: 'Actor.Tag' is obsolete: 'Use HasTag instead'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\TargetSelectionSystem.cs(133,41,133,50): warning CS0618: 'Actor.Tag' is obsolete: 'Use HasTag instead'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\TargetSelectionSystem.cs(133,67,133,76): warning CS0618: 'Actor.Tag' is obsolete: 'Use HasTag instead'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\AOEIndicatorSystem.cs(192,33,192,48): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:428] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\AOEIndicatorSystem.cs(237,33,237,48): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\AOEIndicatorSystem.cs(264,33,264,48): warning CS0618: 'Actor.Direction' is obsolete: 'Use GetForward instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Character\MetaHumanEyebrowBinder.cs(48,17,48,23): warning CS0162: Unreachable code detected
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Character\CharacterEquipmentManager.cs(311,21,311,54): warning CS0618: 'AnimatedModel.SetupSkinningData()' is obsolete: 'Not used anymore. Does nothing.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\FlaxActorSyncSystem.cs(1155,26,1155,41): warning CS0219: The variable 'positionUpdated' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Kungfu\KungfuSystemUI.cs(202,19,202,33): warning CS0219: The variable 'sectionSpacing' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Selection\WorldSelectionService.cs(1426,26,1426,35): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\ThirdPersonCamera.cs(2446,37,2446,43): warning CS0162: Unreachable code detected
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Trade\TradeHousePage.cs(579,29,579,30): warning CS0219: The variable 'x' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Trade\TradeHousePage.cs(580,29,580,30): warning CS0219: The variable 'y' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Character\CharacterSceneController.cs(151,13,151,15): warning CS0162: Unreachable code detected
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Character\CharacterCreationPanel.cs(159,19,159,26): warning CS0219: The variable 'spacing' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(2560,23,2560,31): warning CS0219: The variable 'AxisBias' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(1425,17,1425,51): warning CS0618: 'AnimatedModel.SetupSkinningData()' is obsolete: 'Not used anymore. Does nothing.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(1934,35,1934,53): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(3217,18,3217,30): warning CS0219: The variable 'typeMismatch' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(2252,21,2252,51): warning CS0618: 'AnimatedModel.SetupSkinningData()' is obsolete: 'Not used anymore. Does nothing.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(2275,26,2275,40): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(2276,26,2276,44): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(2631,26,2631,43): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(2695,26,2695,43): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(4008,17,4008,22): warning CS0162: Unreachable code detected
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(4164,21,4164,54): warning CS0618: 'AnimatedModel.SetupSkinningData()' is obsolete: 'Not used anymore. Does nothing.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(2740,27,2740,44): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(2741,27,2741,41): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\GameMain\GameMainUI.cs(559,25,559,38): warning CS0219: The variable 'minimapHeight' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\GameMain\GameMainUI.cs(560,25,560,36): warning CS0219: The variable 'rightMargin' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\GameMain\GameMainUI.cs(561,25,561,34): warning CS0219: The variable 'topMargin' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(3064,19,3064,36): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(3150,28,3150,37): warning CS0618: 'Actor.Box' is obsolete: 'Use GetBoundingBox instead.'
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\GameMain\GameMainUI.cs(742,25,742,41): warning CS0219: The variable 'menuBottomMargin' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Character\SkillTreePage.cs(1505,17,1505,23): warning CS0162: Unreachable code detected
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\AchievementPage.cs(120,19,120,26): warning CS0219: The variable 'headerX' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\AchievementPage.cs(122,19,122,26): warning CS0219: The variable 'headerY' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(515,19,515,26): warning CS0219: The variable 'padding' is assigned but its value is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(116,27,116,37): warning CS0649: Field 'LeaderboardPage.RankRowInfo.AvatarChar' is never assigned to, and will always have its default value null
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\RemoteVisibility\RemoteVisibilityAudit.cs(28,18,28,33): warning CS0169: The field 'RemoteVisibilityAudit._lastCheckTicks' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\AlchemyPage.cs(32,37,32,56): warning CS0067: The event 'AlchemyPage.NavigationRequested' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\UIAnimationSystem.cs(90,34,90,49): warning CS0169: The field 'UIAnimationSystem._toastContainer' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Character\GenderSelectionUI.cs(65,23,65,34): warning CS0169: The field 'GenderSelectionUI._titleLabel' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\CombatHudPage.cs(166,28,166,36): warning CS0169: The field 'CombatHudPage._minimap' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\UIAnimationSystem.cs(94,34,94,50): warning CS0169: The field 'UIAnimationSystem._damageContainer' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(118,27,118,31): warning CS0649: Field 'LeaderboardPage.RankRowInfo.Sect' is never assigned to, and will always have its default value null
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(120,24,120,29): warning CS0649: Field 'LeaderboardPage.RankRowInfo.Power' is never assigned to, and will always have its default value 0
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudTraditionalPage.cs(323,21,323,27): warning CS0649: Field 'CombatHudTraditionalPage._mpMax' is never assigned to, and will always have its default value 0
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\PopupPages.cs(1263,29,1263,44): warning CS0067: The event 'PopupVerification.ViewAchievement' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\SettingsPage.cs(74,37,74,56): warning CS0067: The event 'SettingsPage.NavigationRequested' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudTraditionalPage.cs(322,21,322,31): warning CS0649: Field 'CombatHudTraditionalPage._mpCurrent' is never assigned to, and will always have its default value 0
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\CombatHudPage.cs(258,23,258,41): warning CS0169: The field 'CombatHudPage._minimapCoordLabel' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\MenuQuestsPage.cs(73,25,73,34): warning CS0649: Field 'MenuQuestsPage.RewardData.Legendary' is never assigned to, and will always have its default value false
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Social\TeamSystem.cs(114,41,114,57): warning CS0067: The event 'TeamSystem.OnInviteReceived' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\CombatHudPage.cs(261,34,261,49): warning CS0169: The field 'CombatHudPage._playerBuffsRow' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Performance\RenderingOptimizer.cs(94,26,94,39): warning CS0649: Field 'RenderingOptimizer.ParticleEmitterEntry.SpawnDistance' is never assigned to, and will always have its default value 0
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\GameMain\TeamInviteUI.cs(52,29,52,40): warning CS0067: The event 'TeamInviteUI.OnLeaveTeam' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(122,25,122,29): warning CS0649: Field 'LeaderboardPage.RankRowInfo.IsMe' is never assigned to, and will always have its default value false
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(119,24,119,29): warning CS0649: Field 'LeaderboardPage.RankRowInfo.Level' is never assigned to, and will always have its default value 0
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\CombatHudPage.cs(153,27,153,35): warning CS0169: The field 'CombatHudPage._splash2' is never used
+[00:14:429] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\DeathScreenPage.cs(60,30,60,40): warning CS0169: The field 'DeathScreenPage._titleText' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Character\GenderSelectionUI.cs(64,23,64,40): warning CS0169: The field 'GenderSelectionUI._selectorBackdrop' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(115,24,115,28): warning CS0649: Field 'LeaderboardPage.RankRowInfo.Rank' is never assigned to, and will always have its default value 0
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudTraditionalPage.cs(320,21,320,31): warning CS0649: Field 'CombatHudTraditionalPage._hpCurrent' is never assigned to, and will always have its default value 0
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudTraditionalPage.cs(321,21,321,27): warning CS0649: Field 'CombatHudTraditionalPage._hpMax' is never assigned to, and will always have its default value 0
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkDaoMarkRing.cs(113,34,113,47): warning CS0067: The event 'InkDaoMarkRing.LawKeyPressed' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\CombatHudPage.cs(264,25,264,46): warning CS0169: The field 'CombatHudPage._playerBuffTimeLabels' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\MountPet\MountPetPage.cs(52,37,52,56): warning CS0067: The event 'MountPetPage.NavigationRequested' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Components\FloatingParticles.cs(133,23,133,40): warning CS0169: The field 'FloatingParticles._spawnAccumulator' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudTraditionalPage.cs(319,21,319,33): warning CS0649: Field 'CombatHudTraditionalPage._playerLevel' is never assigned to, and will always have its default value 0
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\ElementVision\ElementVisionPage.cs(49,34,49,48): warning CS0067: The event 'ElementVisionPage.MarkerSelected' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\CombatHudPage.cs(196,26,196,41): warning CS0169: The field 'CombatHudPage._sysNavExtended' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Services\CharacterPersistenceService.cs(108,24,108,40): warning CS0169: The field 'CharacterPersistenceService._databaseManager' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudTraditionalPage.cs(324,23,324,32): warning CS0649: Field 'CombatHudTraditionalPage._expRatio' is never assigned to, and will always have its default value 0
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\RemoteVisibility\ReconnectResumeStateMachine.cs(19,19,19,31): warning CS0649: Field 'ReconnectResumeStateMachine._characterId' is never assigned to, and will always have its default value 0
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\GameMain\GuildManagementUI.cs(37,44,37,58): warning CS0067: The event 'GuildManagementUI.OnDemoteMember' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(117,27,117,31): warning CS0649: Field 'LeaderboardPage.RankRowInfo.Name' is never assigned to, and will always have its default value null
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\PopupPages.cs(2412,29,2412,37): warning CS0067: The event 'PopupSkillRealization.Verified' is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Social\LeaderboardPage.cs(121,24,121,29): warning CS0649: Field 'LeaderboardPage.RankRowInfo.Trend' is never assigned to, and will always have its default value 0
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\CombatHudPage.cs(374,24,374,37): warning CS0414: The field 'CombatHudPage._locationName' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\FireSkills.cs(572,22,572,32): warning CS0414: The field 'FengHuangNiePan.isReviving' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Authentication\AuthenticationUI.cs(47,22,47,35): warning CS0414: The field 'AuthenticationUI._isFirstLogin' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\ECSUpdateDriver.cs(22,22,22,43): warning CS0414: The field 'ECSUpdateDriver._actorSyncInitialized' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Authentication\LoginPanel.cs(32,41,32,64): warning CS0414: The field 'LoginPanel.SwitchToRegisterClicked' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\NetworkManager.cs(40,31,40,45): warning CS0414: The field 'NetworkManager._isInitialized' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\PlanetMapStateClientService.cs(33,22,33,30): warning CS0414: The field 'PlanetMapStateClientService._pending' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkTabButton.cs(34,22,34,32): warning CS0414: The field 'InkTabButton._isHovered' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Planet\PlanetNearFieldDriver.cs(120,22,120,41): warning CS0414: The field 'PlanetNearFieldDriver._engineTerrainOwned' is assigned but its value is never used
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Character\EquipmentAttributeBridge.cs(13,71,13,82): warning CS1574: XML comment has cref attribute 'WuxingBonus' that could not be resolved
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\Skills\MartialSkillTree.cs(47,38,47,65): warning CS0419: Ambiguous reference in cref attribute: 'WuxingSkillTree.CollectTree'. Assuming 'HundunWorld.Game.Combat.Skills.WuxingSkillTree.CollectTree()', but could have also matched other overloads including 'HundunWorld.Game.Combat.Skills.WuxingSkillTree.CollectTree(Horizon.Game.Message.Enums.SkillEra)'.
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\Skills\SkillDisplayNameRules.cs(9,42,9,50): warning CS1574: XML comment has cref attribute 'FullName' that could not be resolved
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspFootstepTimeline.cs(24,23,24,33): warning CS1573: Parameter 'outIndices' has no matching param tag in the XML comment for 'GaspFootstepTimeline.Collect(float[], float, float, bool, float, List<int>)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(438,36,438,41): warning CS1573: Parameter 'query' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(438,47,438,58): warning CS1573: Parameter 'currentClip' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(438,66,438,77): warning CS1573: Parameter 'currentTime' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(438,85,438,94): warning CS1573: Parameter 'deltaTime' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(439,19,439,35): warning CS1573: Parameter 'continuationBias' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(439,61,439,67): warning CS1573: Parameter 'recent' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(439,75,439,78): warning CS1573: Parameter 'now' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(439,85,439,96): warning CS1573: Parameter 'desiredGait' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(440,34,440,38): warning CS1573: Parameter 'best' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(440,50,440,64): warning CS1573: Parameter 'continuingCost' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspMotionDatabase.cs(440,96,440,110): warning CS1573: Parameter 'desiredYawRate' has no matching param tag in the XML comment for 'GaspMotionDatabase.Search(float[], int, float, float, float, Dictionary<long, float>, float, byte, out GaspSearchResult, out float, int, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Gasp\GaspPoseWarp.cs(52,36,52,46): warning CS1573: Parameter 'maxDegrees' has no matching param tag in the XML comment for 'GaspPoseWarp.ComputeSteer(float, float, float, float, float)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(1820,27,1820,42): warning CS0419: Ambiguous reference in cref attribute: 'Physics.RayCast'. Assuming 'FlaxEngine.Physics.RayCast(FlaxEngine.Vector3, FlaxEngine.Vector3, float, uint, bool)', but could have also matched other overloads including 'FlaxEngine.Physics.RayCast(FlaxEngine.Vector3, FlaxEngine.Vector3, out FlaxEngine.RayCastHit, float, uint, bool)'.
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(1838,26,1838,30): warning CS1572: XML comment has a param tag for 'ecsX', but there is no parameter by that name
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(1839,26,1839,30): warning CS1572: XML comment has a param tag for 'ecsY', but there is no parameter by that name
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(2337,26,2337,29): warning CS1572: XML comment has a param tag for 'poi', but there is no parameter by that name
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(2347,51,2347,57): warning CS1573: Parameter 'poiTag' has no matching param tag in the XML comment for 'HundunWorldGame.SendFastTravelRequest(string, float, float, float, float, long)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\HundunWorldGame.cs(2613,27,2613,88): warning CS1574: XML comment has cref attribute 'HandleSpawn' that could not be resolved
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Map\PlanetMapTileSource.cs(58,76,58,84): warning CS1573: Parameter 'identity' has no matching param tag in the XML comment for 'PlanetMapTileSource.PlanetMapTileSource(IHeightSource, MapAtlasIdentity, int, string, IDisposable)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Map\PlanetMapTileSource.cs(59,40,59,50): warning CS1573: Parameter 'tilePixels' has no matching param tag in the XML comment for 'PlanetMapTileSource.PlanetMapTileSource(IHeightSource, MapAtlasIdentity, int, string, IDisposable)' (but other parameters do)
+[00:14:430] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Map\PlanetMapTileSource.cs(60,43,60,52): warning CS1573: Parameter 'cacheRoot' has no matching param tag in the XML comment for 'PlanetMapTileSource.PlanetMapTileSource(IHeightSource, MapAtlasIdentity, int, string, IDisposable)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\MessageHandlers\SkillLearnHandler.cs(42,71,42,82): warning CS1573: Parameter 'characterId' has no matching param tag in the XML comment for 'SkillLearnHandler.LearnByTransmissionAsync(ulong, int, ulong)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\MessageHandlers\SkillLearnHandler.cs(42,88,42,95): warning CS1573: Parameter 'skillId' has no matching param tag in the XML comment for 'SkillLearnHandler.LearnByTransmissionAsync(ulong, int, ulong)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\MessageHandlers\SkillLearnHandler.cs(63,70,63,81): warning CS1573: Parameter 'characterId' has no matching param tag in the XML comment for 'SkillLearnHandler.LearnByCultivationAsync(ulong, int, long)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\MessageHandlers\SkillLearnHandler.cs(63,87,63,94): warning CS1573: Parameter 'skillId' has no matching param tag in the XML comment for 'SkillLearnHandler.LearnByCultivationAsync(ulong, int, long)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\MessageHandlers\SkillUpgradeHandler.cs(23,45,23,55): warning CS1574: XML comment has cref attribute 'SkillGrain' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\NetworkManager.cs(1498,105,1498,109): warning CS1573: Parameter 'posX' has no matching param tag in the XML comment for 'NetworkManager.SendSubscriptionUpdateAsync(ulong[], ulong[], float, float, float, bool)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\NetworkManager.cs(1498,122,1498,126): warning CS1573: Parameter 'posY' has no matching param tag in the XML comment for 'NetworkManager.SendSubscriptionUpdateAsync(ulong[], ulong[], float, float, float, bool)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\NetworkManager.cs(1498,139,1498,143): warning CS1573: Parameter 'posZ' has no matching param tag in the XML comment for 'NetworkManager.SendSubscriptionUpdateAsync(ulong[], ulong[], float, float, float, bool)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\NetworkManager.cs(1498,155,1498,166): warning CS1573: Parameter 'hasPosition' has no matching param tag in the XML comment for 'NetworkManager.SendSubscriptionUpdateAsync(ulong[], ulong[], float, float, float, bool)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\QuestClientService.cs(17,33,17,39): warning CS1574: XML comment has cref attribute 'Quests' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\QuestClientService.cs(17,56,17,62): warning CS1574: XML comment has cref attribute 'Offers' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\QuestClientService.cs(93,29,93,35): warning CS1574: XML comment has cref attribute 'Offers' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Network\QuestClientService.cs(278,39,278,55): warning CS1574: XML comment has cref attribute 'InteractResolved' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\PCG\PcgSceneClientBridge.cs(57,65,57,73): warning CS1573: Parameter 'document' has no matching param tag in the XML comment for 'PcgSceneClientBridge.TryBuildPush(string, out string, out int, out string, out string)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\PCG\PcgSceneClientBridge.cs(57,83,57,99): warning CS1573: Parameter 'expectedRevision' has no matching param tag in the XML comment for 'PcgSceneClientBridge.TryBuildPush(string, out string, out int, out string, out string)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\PCG\PcgSceneClientBridge.cs(58,52,58,60): warning CS1573: Parameter 'checksum' has no matching param tag in the XML comment for 'PcgSceneClientBridge.TryBuildPush(string, out string, out int, out string, out string)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\PCG\PcgSceneClientBridge.cs(58,73,58,78): warning CS1573: Parameter 'error' has no matching param tag in the XML comment for 'PcgSceneClientBridge.TryBuildPush(string, out string, out int, out string, out string)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Planet\PlanetRegionTransferRules.cs(74,35,74,45): warning CS1734: XML comment on 'PlanetRegionTransferRules.TryBuild(ulong, RegionKey, PlanetVector3, long, in PlanetHandshake, out PlanetRegionTransferRules.Request, out string)' has a paramref tag for 'toRegionId', but there is no parameter by that name
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\RemoteVisibility\Contracts\IReconnectResumeStateMachine.cs(39,19,39,35): warning CS1574: XML comment has cref attribute 'RecoveryComplete' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\RemoteVisibility\ReconnectResumeSender.cs(15,18,15,60): warning CS1574: XML comment has cref attribute 'SendAsync(SyncFrameMessage)' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\RemoteVisibility\ReconnectResumeStateMachine.cs(10,16,10,46): warning CS1574: XML comment has cref attribute 'Connected' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Services\MetaHumanAppearanceService.cs(20,56,20,74): warning CS1574: XML comment has cref attribute 'MetaHumanLookStore' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\SyncGuard\GuardSyncSender.cs(13,38,13,80): warning CS1574: XML comment has cref attribute 'SendAsync(SyncFrameMessage)' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\SyncGuard\OutboundSyncGuardImpl.cs(10,56,10,70): warning CS1574: XML comment has cref attribute 'NetworkManager' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\SyncGuard\OutboundSyncGuardImpl.cs(14,26,14,40): warning CS1734: XML comment on 'OutboundSyncGuardImpl' has a paramref tag for 'senderEntityId', but there is no parameter by that name
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Authentication\AuthenticationManager.cs(111,73,111,97): warning CS1574: XML comment has cref attribute 'AuthenticationController' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Components\FacePresetCard.cs(108,26,108,36): warning CS1572: XML comment has a param tag for 'presetData', but there is no parameter by that name
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\CharacterPreview3D.cs(2383,37,2383,65): warning CS1574: XML comment has cref attribute 'TemplateSkinnedBodyModelPath' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkAttributeTooltip.cs(186,46,186,53): warning CS1574: XML comment has cref attribute 'Visible' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkBackpackGrid.cs(262,34,262,54): warning CS0419: Ambiguous reference in cref attribute: 'Content.LoadAsync{T}'. Assuming 'FlaxEngine.Content.LoadAsync<T>(System.Guid)', but could have also matched other overloads including 'FlaxEngine.Content.LoadAsync<T>(string)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkDialClock.cs(146,29,146,46): warning CS0419: Ambiguous reference in cref attribute: 'Render2D.DrawLine'. Assuming 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, float)', but could have also matched other overloads including 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, FlaxEngine.Color, float)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkEquipmentSlot.cs(176,48,176,61): warning CS1574: XML comment has cref attribute 'PointToScreen' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkMeridianDiagram.cs(305,29,305,46): warning CS0419: Ambiguous reference in cref attribute: 'Render2D.DrawLine'. Assuming 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, float)', but could have also matched other overloads including 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, FlaxEngine.Color, float)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkMinimap.cs(657,29,657,46): warning CS0419: Ambiguous reference in cref attribute: 'Render2D.DrawLine'. Assuming 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, float)', but could have also matched other overloads including 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, FlaxEngine.Color, float)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkSkillSlotGrid.cs(589,35,589,57): warning CS0419: Ambiguous reference in cref attribute: 'Render2D.FillTriangles'. Assuming 'FlaxEngine.Render2D.FillTriangles(FlaxEngine.Float2[], FlaxEngine.Color)', but could have also matched other overloads including 'FlaxEngine.Render2D.FillTriangles(FlaxEngine.Float2[], FlaxEngine.Color[], bool)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Components\InkSkillSlotGrid.cs(624,38,624,55): warning CS0419: Ambiguous reference in cref attribute: 'Render2D.DrawLine'. Assuming 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, float)', but could have also matched other overloads including 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, FlaxEngine.Color, float)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudTraditionalPage.cs(1735,29,1735,46): warning CS1574: XML comment has cref attribute 'TeamClientService' that could not be resolved
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudV2Page.cs(438,9,438,10): warning CS1587: XML comment is not placed on a valid language element
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\CombatHudV2Page.cs(1573,9,1573,10): warning CS1587: XML comment is not placed on a valid language element
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\DeathScreenPage.cs(91,9,91,10): warning CS1587: XML comment is not placed on a valid language element
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\QtePage.cs(586,29,586,46): warning CS0419: Ambiguous reference in cref attribute: 'Render2D.DrawLine'. Assuming 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, float)', but could have also matched other overloads including 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, FlaxEngine.Color, float)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Combat\QtePage.cs(610,29,610,46): warning CS0419: Ambiguous reference in cref attribute: 'Render2D.DrawLine'. Assuming 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, float)', but could have also matched other overloads including 'FlaxEngine.Render2D.DrawLine(FlaxEngine.Float2, FlaxEngine.Float2, FlaxEngine.Color, FlaxEngine.Color, float)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\Reward\RewardLevelUpPage.cs(781,49,781,60): warning CS0419: Ambiguous reference in cref attribute: 'Mathf.Clamp'. Assuming 'FlaxEngine.Mathf.Clamp(long, long, long)', but could have also matched other overloads including 'FlaxEngine.Mathf.Clamp(ulong, ulong, ulong)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Ink\Pages\RewardPages.cs(518,49,518,60): warning CS0419: Ambiguous reference in cref attribute: 'Mathf.Clamp'. Assuming 'FlaxEngine.Mathf.Clamp(long, long, long)', but could have also matched other overloads including 'FlaxEngine.Mathf.Clamp(ulong, ulong, ulong)'.
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Layout\ResponsiveLayoutCalculator.cs(89,26,89,36): warning CS1572: XML comment has a param tag for 'targetSize', but there is no parameter by that name
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\MainUIManager.cs(1983,9,1983,10): warning CS1587: XML comment is not placed on a valid language element
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Character\Attributes\CharacterAttributesComponent.cs(761,60,761,65): warning CS1573: Parameter 'alloc' has no matching param tag in the XML comment for 'CharacterAttributesComponent.ApplyAllocation(in CharacterAttributesComponent.AttributeAllocation, int)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\EarthSkills.cs(11,5,11,6): warning CS1587: XML comment is not placed on a valid language element
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\FireSkills.cs(11,5,11,6): warning CS1587: XML comment is not placed on a valid language element
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\WaterSkills.cs(11,5,11,6): warning CS1587: XML comment is not placed on a valid language element
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Combat\WuxingSystem\WoodSkills.cs(11,5,11,6): warning CS1587: XML comment is not placed on a valid language element
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(246,65,246,81): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.Where_<T>(LiteDatabaseKind, Func<T, bool>)' (but other parameters do)
+[00:14:431] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(256,57,256,73): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.Add<T>(LiteDatabaseKind, T)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(268,56,268,72): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.AddRange<T>(LiteDatabaseKind, IEnumerable<T>, bool)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(291,55,291,71): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.Remove<T>(LiteDatabaseKind, BsonValue)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(299,26,299,32): warning CS1572: XML comment has a param tag for 'models', but there is no parameter by that name
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(302,58,302,74): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.Removes<T, K>(LiteDatabaseKind, IEnumerable<BsonValue>, bool)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(302,99,302,102): warning CS1573: Parameter 'ids' has no matching param tag in the XML comment for 'LiteDataContext.Removes<T, K>(LiteDatabaseKind, IEnumerable<BsonValue>, bool)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(302,38,302,39): warning CS1712: Type parameter 'K' has no matching typeparam tag in the XML comment on 'LiteDataContext.Removes<T, K>(LiteDatabaseKind, IEnumerable<BsonValue>, bool)' (but other type parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(324,58,324,74): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.Upsert<T, K>(LiteDatabaseKind, K, T)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(324,38,324,39): warning CS1712: Type parameter 'K' has no matching typeparam tag in the XML comment on 'LiteDataContext.Upsert<T, K>(LiteDatabaseKind, K, T)' (but other type parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(335,55,335,71): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.Update<T>(LiteDatabaseKind, T)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(346,58,346,74): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.Updates<T, K>(LiteDatabaseKind, IEnumerable<T>, bool)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(346,38,346,39): warning CS1712: Type parameter 'K' has no matching typeparam tag in the XML comment on 'LiteDataContext.Updates<T, K>(LiteDatabaseKind, IEnumerable<T>, bool)' (but other type parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(383,59,383,75): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.DeletedMany<T>(LiteDatabaseKind, Expression<Func<T, bool>>)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(411,57,411,73): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.Where<T>(LiteDatabaseKind, Expression<Func<T, bool>>)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Database\LiteDataContext.cs(422,60,422,76): warning CS1573: Parameter 'liteDatabaseKind' has no matching param tag in the XML comment for 'LiteDataContext.FirstOrDefault<T>(LiteDatabaseKind, Expression<Func<T, bool>>)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\Selection\MonsterTextCatalog.cs(15,21,15,41): warning CS1574: XML comment has cref attribute 'MonsterVisualCatalog' that could not be resolved
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Authentication\AuthenticationController.cs(426,78,426,88): warning CS1573: Parameter 'isRegisted' has no matching param tag in the XML comment for 'AuthenticationController.PerformSwitchToLogin(string, string, bool)' (but other parameters do)
+[00:14:432] C:\Works\GitHubProjects\HundunWorld\HundunWorld\Source\Game\UI\Authentication\AuthenticationController.cs(464,87,464,97): warning CS1573: Parameter 'isRegisted' has no matching param tag in the XML comment for 'AuthenticationController.ShowLoginPanelWithCredentials(string, string, bool)' (but other parameters do)
+[00:14:438] Done!
+[00:14:445] Total time: 00:00:14.4599602
+[00:14:445] End.

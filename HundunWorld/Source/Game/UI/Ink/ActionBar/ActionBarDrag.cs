@@ -94,7 +94,10 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
         {
             if (!IsActive) return;
 
-            var pos = Input.MousePosition;
+            // 拖拽全程用“屏幕坐标”：Begin/落点判定都走 PointToScreen/PointFromScreen，
+            // 而 Input.MousePosition 是游戏窗口内坐标（PIE 下还差着 Game 视口偏移），
+            // 两者混用会让幽灵整体偏到左上。MouseScreenPosition 才是与 PointToScreen 同一口径。
+            var pos = Input.MouseScreenPosition;
             float dx = pos.X - _startScreenPos.X;
             float dy = pos.Y - _startScreenPos.Y;
             if (!_moved && dx * dx + dy * dy > DragThreshold * DragThreshold)
@@ -132,6 +135,9 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
         {
             AnchorPreset = AnchorPresets.TopLeft;
             Size = new Float2(GhostSize, GhostSize);
+            // 缩放轴固定在控件中心：Follow 只用设计尺寸的一半做偏移，任意设计缩放下
+            // 幽灵的视觉中心都会正好落在指针上（不能依赖引擎默认轴，也不能把偏移乘缩放）。
+            Pivot = new Float2(0.5f, 0.5f);
             BackgroundColor = Color.Transparent;
             Visible = false;
             AutoFocus = false;
@@ -152,7 +158,10 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             Scale = new Float2(s, s);
 
             var local = Parent.PointFromScreen(screenPos);
-            Location = new Float2(local.X - GhostSize * s * 0.5f, local.Y - GhostSize * s * 0.5f);
+            // Pivot=中心 + Scale=s 时，视觉中心 = Location + GhostSize*0.5（未缩放）。
+            // 因此这里只能减“设计尺寸的一半”；再乘 s 会残留 26*(1-s) 的偏移
+            // （缩放 >1 时表现为幽灵向左上偏，<1 时向右下偏）。
+            Location = new Float2(local.X - GhostSize * 0.5f, local.Y - GhostSize * 0.5f);
         }
 
         public override void Draw()

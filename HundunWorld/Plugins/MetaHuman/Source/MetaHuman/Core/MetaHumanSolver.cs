@@ -17,6 +17,16 @@ namespace MetaHuman
 
         public string PivotBone;
 
+        /// <summary>
+        /// **父骨空间**的局部增量（RigLogic 的关节输出走这条）：平移按父骨朝向解释，
+        /// 旋转绕骨自身原点、轴取父骨朝向。
+        /// 为什么不并进 <see cref="Translate"/> / <see cref="Rotation"/>：那两个是模型空间语义，
+        /// 坐标系不同，混写会把方向算错（面骨朝向各不相同，不是轴对齐的）。
+        /// </summary>
+        public MetaHumanVec3 LocalTranslate;
+
+        public MetaHumanQuat LocalRotation = MetaHumanQuat.Identity;
+
         public MetaHumanVec3 FinalScale
         {
             get
@@ -31,7 +41,8 @@ namespace MetaHuman
             {
                 return ScaleDelta.X == 0f && ScaleDelta.Y == 0f && ScaleDelta.Z == 0f
                     && Translate.X == 0f && Translate.Y == 0f && Translate.Z == 0f
-                    && Rotation.IsIdentity;
+                    && LocalTranslate.X == 0f && LocalTranslate.Y == 0f && LocalTranslate.Z == 0f
+                    && Rotation.IsIdentity && LocalRotation.IsIdentity;
             }
         }
 
@@ -47,8 +58,20 @@ namespace MetaHuman
             copy.Translate = Translate;
             copy.Rotation = Rotation;
             copy.PivotBone = PivotBone;
+            copy.LocalTranslate = LocalTranslate;
+            copy.LocalRotation = LocalRotation;
             return copy;
         }
+    }
+
+    /// <summary>
+    /// 一根骨的 RigLogic 关节增量（相对静止位，父骨空间）：平移 cm、旋转四元数。
+    /// 由 raw 关节驱动表按 raw 值线性缩放后合成。
+    /// </summary>
+    public struct MetaHumanRigJointDelta
+    {
+        public MetaHumanVec3 TranslationCm;
+        public MetaHumanQuat Rotation;
     }
 
     /// <summary>表情通道的一根骨旋转：绕 <see cref="PivotBone"/> 的当前位置转 <see cref="Rotation"/>。</summary>

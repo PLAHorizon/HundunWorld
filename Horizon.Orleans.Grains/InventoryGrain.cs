@@ -1,7 +1,10 @@
 using Horizon.Core.Abstract;
 using Horizon.Entities;
+using Horizon.Game.Core;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Core.Sim.Server;
+using Horizon.Game.Sim.Items;
 using Horizon.Orleans.Interface;
 using Microsoft.Extensions.Logging;
 using Orleans;
@@ -159,18 +162,54 @@ namespace Horizon.Orleans.Grains
         {
             if (templateId <= 0 || quantity <= 0 || quality < 0) return null;
             var state = _inventoryState.State;
+            var facts = await ReadItemFactsAsync(templateId);
+            // 材料实例的品质跟着模板品阶走（见 NormalizeQuality），要赶在容量/堆叠判定之前换算，
+            // 否则会按调用方随手传的 0 去比堆叠，同一个材料被拆成两行。
+            quality = NormalizeQuality(facts, quality);
             if (state.Items.Count >= state.Capacity && !state.Items.Values.Any(i => i.TemplateId == templateId && i.Quality == quality))
                 return null;
 
-            var granted = AddItemCore(state, await ReadItemFactsAsync(templateId), templateId, quantity, quality);
+            var granted = AddItemCore(state, facts, templateId, quantity, quality);
             await _inventoryState.WriteStateAsync();
+            if (granted != null)
+                await NotifyQuestTriggerAsync(new QuestTriggerEvent
+                {
+                    Kind = QuestTriggerKind.CollectItem,
+                    TargetId = templateId,
+                    Count = granted.Count,
+                });
             return granted;
         }
+
+        /// <summary>
+        /// 材料实例的品质不是自由属性：每个材料模板本身就是一个品阶（720 段是「一档一个 item_id」），
+        /// 所以实例品质必须等于模板的 <c>base_quality</c>（= 全局品阶 - 1，见 <see cref="ItemQualityChain"/>）。
+        /// <para>
+        /// 在 Grain 这一层收敛，是因为发材料的入口太多（掉落、商店、任务、拍卖、合成），
+        /// 任何一个漏传 quality 都会让「紫材料」在行囊里显示成「凡品」白框。
+        /// 装备/丹药这类品质可变的物品不受影响——只有 <see cref="ItemClass.Material"/> 会被改写。
+        /// </para>
+        /// <para>模板表查不到（单测/降级）时保留调用方传进来的值，不凭空造品质。</para>
+        /// </summary>
+        private static int NormalizeQuality(in ItemTemplateFacts facts, int quality)
+            => IsMaterial(facts) ? ItemQualityChain.Clamp(facts.BaseQuality) : quality;
+
+        /// <summary>模板是否材料（item_type = 4）。未解析的模板一律当作"不是"。</summary>
+        private static bool IsMaterial(in ItemTemplateFacts facts)
+            => facts.Resolved && facts.ItemType == (int)ItemClass.Material;
 
         private static ItemInfo? AddItemCore(InventoryState state, ItemTemplateFacts facts, int templateId, int quantity, int quality)
         {
             if (templateId <= 0 || quantity <= 0 || quality < 0) return null;
+            quality = NormalizeQuality(facts, quality);
             var existing = state.Items.Values.FirstOrDefault(i => i.TemplateId == templateId && i.Quality == quality);
+            if (existing == null && IsMaterial(facts))
+            {
+                // 旧存档里的材料行可能还是 quality 0（历史上发材料一律传 0）。材料的品质由模板品阶唯一决定，
+                // 同模板不该因为品质不同拆成两格——顺手把老行归位，而不是新开一格。
+                existing = state.Items.Values.FirstOrDefault(i => i.TemplateId == templateId);
+                if (existing != null) existing.Quality = quality;
+            }
             if (existing == null)
             {
                 if (state.Items.Count >= state.Capacity) return null;
@@ -256,6 +295,7 @@ namespace Horizon.Orleans.Grains
                 AddItemCore(state, facts[need.Key], need.Key, need.Value, 0);
             journal.MaterialsRefunded = true;
             await _inventoryState.WriteStateAsync();
+            // 退款只是撤销本次炼丹消耗，不是新获得物品：不能借持有量校准把收集目标向前推。
             return true;
         }
 
@@ -271,6 +311,12 @@ namespace Horizon.Orleans.Grains
             if (granted == null) return null;
             state.AlchemyOperations[operationId] = new InventoryAlchemyJournal { Granted = granted };
             await _inventoryState.WriteStateAsync();
+            await NotifyQuestTriggerAsync(new QuestTriggerEvent
+            {
+                Kind = QuestTriggerKind.CollectItem,
+                TargetId = templateId,
+                Count = granted.Count,
+            });
             return CloneReceipt(granted);
         }
 
@@ -505,12 +551,12 @@ namespace Horizon.Orleans.Grains
         }
 
         /// <summary>
-        /// 物品模板的行囊事实（名称/描述/类型/堆叠/绑定）。
+        /// 物品模板的行囊事实（名称/描述/类型/堆叠/绑定/基础品质）。
         /// <c>Resolved=false</c> 表示模板表没查到这一行，其余字段无意义。
         /// </summary>
         private readonly record struct ItemTemplateFacts(
             bool Resolved, string Name, string Description, int ItemType, int MaxStack, int BindType,
-            int InventoryType);
+            int InventoryType, int BaseQuality);
 
         /// <summary>
         /// 按模板 id 读一次行囊事实。模板表不可用时返回 <c>Resolved=false</c>，
@@ -539,7 +585,8 @@ namespace Horizon.Orleans.Grains
                     row.ItemType,
                     row.MaxStack > 0 ? row.MaxStack : 1,
                     row.BindType,
-                    row.InventoryType);
+                    row.InventoryType,
+                    row.BaseQuality);
             }
             catch (Exception ex)
             {
@@ -730,6 +777,39 @@ namespace Horizon.Orleans.Grains
             return Task.FromResult(total);
         }
 
+        /// <summary>
+        /// 读取装备门槛。模板表不可用/行不存在/四项门槛全 0 时返回 null，调用方按 fail-open 处理，
+        /// 不让"查不到门槛"变成"所有老装备都穿不上"。
+        /// </summary>
+        public async Task<EquipRequirementInfo?> GetEquipRequirementAsync(int templateId)
+        {
+            if (_itemTemplateContext == null || templateId <= 0) return null;
+
+            try
+            {
+                var rows = await _itemTemplateContext.QueryAsync(t => t.Id == templateId);
+                var row = rows?.FirstOrDefault();
+                if (row == null) return null;
+                if (row.RequireConstitution <= 0 && row.RequireAgility <= 0 &&
+                    row.RequireStrength <= 0 && row.RequireIntelligence <= 0)
+                    return null;
+
+                return new EquipRequirementInfo
+                {
+                    Level = row.LevelRequire,
+                    Constitution = row.RequireConstitution,
+                    Agility = row.RequireAgility,
+                    Strength = row.RequireStrength,
+                    Intelligence = row.RequireIntelligence,
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "读取装备门槛失败 TemplateId={TemplateId}", templateId);
+                return null;
+            }
+        }
+
         public async Task<bool> UseItemAsync(long itemId, int quantity = 1)
         {
             try
@@ -756,7 +836,17 @@ namespace Horizon.Orleans.Grains
                     state.Items.Remove(itemId);
                 }
 
+                var templateId = item.TemplateId;
                 await _inventoryState.WriteStateAsync();
+
+                // 只在实际消耗成功后计数。使用效果仍由上层处理器按物品表执行，
+                // 这里只负责任务事件，不把"打开使用界面/校验失败"算成使用次数。
+                await NotifyQuestTriggerAsync(new QuestTriggerEvent
+                {
+                    Kind = QuestTriggerKind.UseItem,
+                    TargetId = templateId,
+                    Count = quantity,
+                });
 
                 _logger.LogInformation("使用物品成功: ItemId={ItemId}, UsedCount={Quantity}", itemId, quantity);
                 return true;
@@ -765,6 +855,22 @@ namespace Horizon.Orleans.Grains
             {
                 _logger.LogError(ex, "使用物品失败: ItemId={ItemId}", itemId);
                 throw;
+            }
+        }
+
+        private async Task NotifyQuestTriggerAsync(QuestTriggerEvent trigger)
+        {
+            try
+            {
+                var characterId = GrainKeyMapper.ResolveCharacterId(this.GetPrimaryKey());
+                if (characterId == 0) return;
+                var quests = GrainFactory.GetGrain<IQuestGrain>(GrainKeys.ForQuest(characterId));
+                await quests.NotifyTriggerAsync(trigger);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "物品使用任务事件上报失败 Kind={Kind}, Target={TargetId}",
+                    trigger.Kind, trigger.TargetId);
             }
         }
 

@@ -18,6 +18,30 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
     /// </summary>
     public static class CcSectNames
     {
+        /// <summary>
+        /// 门派/职业字段是否是「没有门派」的占位：空串、<c>None</c>、<c>Null</c>、<c>0</c>。
+        /// 服务端把枚举直接序列化进字符串字段时，未入门派就会带出这些字面量。
+        /// </summary>
+        public static bool IsUnknown(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return true;
+
+            string text = raw.Trim();
+            return string.Equals(text, "None", StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(text, "Null", StringComparison.OrdinalIgnoreCase)
+                   || text == "0";
+        }
+
+        /// <summary>
+        /// 界面展示用的门派名清洗：未入门派（含服务端带出的 <c>None</c>）统一显示为破折号「—」，
+        /// 避免界面上出现中英混杂的占位词。调用方若要别的空态文案，先用 <see cref="IsUnknown"/> 判断。
+        /// </summary>
+        public static string Display(string raw)
+        {
+            return IsUnknown(raw) ? "—" : raw.Trim();
+        }
+
         /// <summary>取门派名；无门派返回空串（调用方据此决定是否显示）。</summary>
         public static string Get(Profession profession)
         {

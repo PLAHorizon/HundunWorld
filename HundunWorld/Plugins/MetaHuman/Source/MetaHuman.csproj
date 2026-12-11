@@ -173,6 +173,7 @@
     <Compile Include="MetaHuman\Core\MetaHumanExpressionRig.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanGuiToRawMap.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanHistory.cs" />
+    <Compile Include="MetaHuman\Core\MetaHumanIdleExpression.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanLodPolicy.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanLook.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanLookRevisionPolicy.cs" />
@@ -180,6 +181,7 @@
     <Compile Include="MetaHuman\Core\MetaHumanMorphBridge.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanMorphGuiMap.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanParameter.cs" />
+    <Compile Include="MetaHuman\Core\MetaHumanRawJointDrive.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanRetarget.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanSession.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanSolver.cs" />

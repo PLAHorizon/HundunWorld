@@ -33,6 +33,13 @@ namespace PCG.Runtime
         /// <summary>向量载荷（Kind = Vector 时使用）。</summary>
         public Vector3 Vector;
 
+        /// <summary>
+        /// 文本载荷（Kind = Text / Polygon / Spline 时使用）。
+        /// <para>Polygon/Spline 的格式是 <c>"x z; x z; …"</c>（与 <c>PCGPolygon</c> 同一口径），
+        /// 由节点侧解析；场景文档只负责把它原样送到暴露参数上。</para>
+        /// </summary>
+        public string Text = string.Empty;
+
         /// <summary>把种类与载荷折成 <see cref="PCGParameterValue"/>。</summary>
         public bool TryToValue(out PCGParameterValue value, out string error)
         {
@@ -53,8 +60,15 @@ namespace PCG.Runtime
             case "vector":
                 value = PCGParameterValue.FromVector(Vector);
                 return true;
+            case "text":
+            case "string":
+            case "polygon":
+            case "spline":
+                value = PCGParameterValue.FromString(Text ?? string.Empty);
+                return true;
             default:
-                error = $"参数覆盖 '{Name}' 的种类 '{Kind}' 不是 Float/Int/Bool/Vector 之一。";
+                error = $"参数覆盖 '{Name}' 的种类 '{Kind}' 不在支持列表里" +
+                        "（Float/Int/Bool/Vector/Text/Polygon/Spline）。";
                 return false;
             }
         }

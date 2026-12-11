@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Horizon.Planet.Content;
 
 namespace Horizon.Planet;
 
@@ -139,6 +140,16 @@ public static class PlanetScatter
     /// <summary>散布口径版本。改动采样方式或阈值都要升它（会改变全世界的植被分布）。</summary>
     public const int AlgorithmVersion = 1;
 
+    /// <summary>
+    /// 默认散布种子。客户端渲染、服务端生态栅格必须用同一个数——
+    /// 两边各写一个"看起来一样"的字面量，改了一处就会让生态与画面分家。
+    /// </summary>
+    public const long DefaultSeed = 0x5EED_5C47_7E12L;
+
+    /// <summary>由世界种子派生散布噪声（客户端与服务端共用这一处）。</summary>
+    public static DeterministicValueNoise CreateNoise(long seed) =>
+        new DeterministicValueNoise(unchecked((long)((ulong)seed * 0x9E3779B97F4A7C15UL ^ 0x5DEECE66DUL)));
+
     /// <summary>抖动幅度（相对格间距）：0.8 表示点在格中心 ±0.4 格内。</summary>
     public const double JitterRatio = 0.8;
 
@@ -154,7 +165,17 @@ public static class PlanetScatter
     /// <param name="heights">该 patch 的 509² 高度图（<see cref="PlanetPatchSampler.HeightmapLength"/> 项，局部 Y，厘米）。</param>
     /// <param name="seed">世界种子。同一世界必须恒定。</param>
     public static void BuildPatch(PatchKey key, in RegionFrame frame, ReadOnlySpan<float> heights,
-                                  IReadOnlyList<ScatterSpecies> species, List<ScatterPoint> output, long seed)
+                                  IReadOnlyList<ScatterSpecies> species, List<ScatterPoint> output, long seed) =>
+        BuildPatch(key, in frame, heights, species, output, seed, null);
+
+    /// <summary>
+    /// 带区域编辑规则的散布：排除区（建筑/路面）不长东西，密度按群系缩放，物种阈值可覆盖。
+    /// <para><b>随机序列不受规则影响</b>：<c>Hash(seed, species, patch, cell, stream)</c> 里没有文档修订，
+    /// 所以改一座城不会让城外一公里的树重新摇一遍——这既是性能，也是"编辑"这件事本身的可预期性。</para>
+    /// </summary>
+    public static void BuildPatch(PatchKey key, in RegionFrame frame, ReadOnlySpan<float> heights,
+                                  IReadOnlyList<ScatterSpecies> species, List<ScatterPoint> output, long seed,
+                                  BiomeRules? rules)
     {
         if (species is null) throw new ArgumentNullException(nameof(species));
         if (output is null) throw new ArgumentNullException(nameof(output));
@@ -163,13 +184,27 @@ public static class PlanetScatter
 
         output.Clear();
 
-        var noise = new DeterministicValueNoise(unchecked((long)((ulong)seed * 0x9E3779B97F4A7C15UL ^ 0x5DEECE66DUL)));
+        var noise = CreateNoise(seed);
         const int patchSize = PlanetConstants.TerrainPatchSizeCm;
+        bool hasRules = rules is not null && !rules.IsEmpty;
 
         for (int s = 0; s < species.Count; s++)
         {
             ScatterSpecies sp = species[s];
             if (sp is null) continue;
+
+            // 物种级覆盖：只在本地算有效值，不改共享的物种表（那张表是全场共享、并行读的）。
+            SpeciesRule? rule = hasRules ? rules!.FindSpecies(sp.Id) : null;
+            double minSlope = rule?.MinSlope ?? sp.MinSlope;
+            double maxSlope = rule?.MaxSlope ?? sp.MaxSlope;
+            double minElevation = rule?.MinElevationCm ?? sp.MinElevationAboveSeaCm;
+            double maxElevation = rule?.MaxElevationCm ?? sp.MaxElevationAboveSeaCm;
+            double weight = rule?.Weight ?? 1.0;
+            double scaleMulXZ = rule?.ScaleXZ ?? 1.0;
+            double scaleMulY = rule?.ScaleY ?? 1.0;
+
+            if (weight <= 0)
+                continue;
 
             double step = sp.GridStepCm < MinGridStepCm ? MinGridStepCm : sp.GridStepCm;
             int cells = (int)Math.Ceiling(patchSize / step);
@@ -191,23 +226,32 @@ public static class PlanetScatter
                     if (eastLocal < 0 || southLocal < 0) continue;
                     if (eastLocal >= patchSize || southLocal >= patchSize) continue;
 
+                    double east = key.OriginXCm + eastLocal;
+                    double south = key.OriginZCm + southLocal;
+                    double eastM = east / 100.0;
+                    double southM = south / 100.0;
+
+                    // 排除区判定放在高度采样之前：城区里成千上万个候选点不值得先算一遍坡度。
+                    if (hasRules && rules!.IsExcluded(eastM, southM))
+                        continue;
+
                     double upCm = HeightAt(heights, eastLocal, southLocal);
                     if (!double.IsFinite(upCm)) continue;
 
                     double slope = SlopeAt(heights, eastLocal, southLocal);
-                    if (slope < sp.MinSlope || slope > sp.MaxSlope) continue;
+                    if (slope < minSlope || slope > maxSlope) continue;
 
-                    double east = key.OriginXCm + eastLocal;
-                    double south = key.OriginZCm + southLocal;
                     double seaLevel = PlanetBiome.SeaLevelLocalYCm(in frame, east, south);
                     double elevation = upCm - seaLevel;
-                    if (elevation < sp.MinElevationAboveSeaCm || elevation > sp.MaxElevationAboveSeaCm) continue;
+                    if (elevation < minElevation || elevation > maxElevation) continue;
 
                     PlanetVector3 global = frame.GlobalFromLocalCm(new PlanetVector3(east, 0.0, south));
                     double moisture = PlanetBiome.Moisture(in global, noise);
-                    BiomeId biome = PlanetBiome.Classify(elevation, slope, moisture).Biome;
+                    BiomeId biome = PlanetBiome.Classify(elevation, slope, moisture, rules, eastM, southM).Biome;
 
                     double density = sp.DensityFor(biome);
+                    if (hasRules)
+                        density *= rules!.DensityFor((int)biome) * weight;
                     if (density <= 0) continue;
                     // 湿度成簇：湿处更密、干处更疏，避免整片均匀撒点像"刷子刷出来"的。
                     // 系数 0.45~2.0 倍，再夹到 [0,1] 作为出现概率。
@@ -217,9 +261,9 @@ public static class PlanetScatter
                     if (Unit(Hash(seed, sp.Id, key.X, key.Z, i, j, 3)) > density) continue;
 
                     double scaleXZ = Lerp(sp.MinScaleXZ, sp.MaxScaleXZ,
-                                          Unit(Hash(seed, sp.Id, key.X, key.Z, i, j, 4)));
+                                          Unit(Hash(seed, sp.Id, key.X, key.Z, i, j, 4))) * scaleMulXZ;
                     double scaleY = Lerp(sp.MinScaleY, sp.MaxScaleY,
-                                         Unit(Hash(seed, sp.Id, key.X, key.Z, i, j, 5)));
+                                         Unit(Hash(seed, sp.Id, key.X, key.Z, i, j, 5))) * scaleMulY;
                     double yaw = Unit(Hash(seed, sp.Id, key.X, key.Z, i, j, 6)) * sp.YawRangeDeg;
 
                     double sink = sp.SinkCm + sp.EmbedRatio * scaleY * sp.ModelHeightCm;

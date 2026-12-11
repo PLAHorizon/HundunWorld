@@ -8,6 +8,42 @@ using FlaxEngine;
 namespace PCG
 {
     /// <summary>
+    /// 样条上的一个切分点：位置、所在段、段内参数、累计距离与弧长归一化参数。
+    /// </summary>
+    /// <remarks>
+    /// <see cref="T"/> 是"从起点走了整条样条的百分之几"（<see cref="Distance"/> / 总长），
+    /// 节点把它写成 <c>$SegmentT</c> 时用的是 <see cref="SegmentT"/>；两者一个是整条曲线的参数，
+    /// 一个是所在折线段的局部参数，混用会让下游重采样到错误的位置。
+    /// </remarks>
+    public readonly struct PCGSplineSplitPoint
+    {
+        /// <summary>世界坐标下的切分点位置。</summary>
+        public readonly Vector3 Position;
+
+        /// <summary>切分点所在的折线段下标（从 0 开始）。</summary>
+        public readonly int SegmentIndex;
+
+        /// <summary>切分点在该段内的参数（0 在段首、1 在段尾）。</summary>
+        public readonly float SegmentT;
+
+        /// <summary>从样条起点到这里的累计弧长。</summary>
+        public readonly float Distance;
+
+        /// <summary>弧长归一化参数：<see cref="Distance"/> / 样条总长。</summary>
+        public readonly float T;
+
+        /// <summary>创建一个切分点。</summary>
+        public PCGSplineSplitPoint(Vector3 position, int segmentIndex, float segmentT, float distance, float t)
+        {
+            Position = position;
+            SegmentIndex = segmentIndex;
+            SegmentT = segmentT;
+            Distance = distance;
+            T = t;
+        }
+    }
+
+    /// <summary>
     /// 一条带弧长参数化的世界坐标折线：图在节点之间能携带的那种样条。
     /// </summary>
     /// <remarks>
@@ -145,6 +181,136 @@ namespace PCG
                 samples.Add(PositionAt(step * i));
 
             return samples;
+        }
+
+        /// <summary>
+        /// 按固定间距切分：每走 <paramref name="spacing"/> 给一个切分点。
+        /// </summary>
+        /// <param name="spacing">间距（必须大于 0）。</param>
+        /// <param name="includeEnds">
+        /// 是否包含两端。为 true 时开放样条一定有起点与终点；为 false 时只给严格位于中间的点。
+        /// </param>
+        /// <param name="points">切分点；失败时是空表而不是 null。</param>
+        /// <param name="error">失败原因；成功时为 null。</param>
+        /// <returns>样条可用且间距合法时为 true。</returns>
+        /// <remarks>
+        /// 100 m 的样条按 10 m 切分（<paramref name="includeEnds"/> = true）得到 11 个点：
+        /// 0、10、…、90 与 100，相邻距离正好 10 m。长度不是间距整数倍时，最后一段会短一些，
+        /// 但终点仍然保留——差一步没到终点的折线读起来像图里出了 bug，而不是一种间距选择。
+        /// 闭合样条的终点就是起点，所以不会为它重复加一个点。
+        /// </remarks>
+        public bool TrySplitByDistance(
+            float spacing, bool includeEnds, out List<PCGSplineSplitPoint> points, out string error)
+        {
+            points = new List<PCGSplineSplitPoint>();
+            error = null;
+
+            if (!IsUsable)
+            {
+                error = $"样条无法切分：需要至少 2 个顶点且长度大于 0" +
+                        $"（当前 {Points.Length} 个顶点，长度 {Length:0.###}）";
+                return false;
+            }
+
+            if (!(spacing > Epsilon))
+            {
+                error = $"切分间距必须大于 0（当前 {spacing:0.###}）";
+                return false;
+            }
+
+            if (includeEnds)
+                points.Add(CreateSplitPoint(0.0f));
+
+            // 用整数倍的间距而不是累加，避免浮点漂移让第 10 个点差一点点没到 100。
+            int steps = (int)Math.Floor((Length - Epsilon) / spacing);
+
+            for (int k = 1; k <= steps; k++)
+            {
+                float distance = k * spacing;
+
+                if (distance >= Length - Epsilon)
+                    break;
+
+                points.Add(CreateSplitPoint(distance));
+            }
+
+            // 开放样条补上终点；闭合样条的终点与起点重合，不再重复。
+            if (includeEnds && !IsClosed)
+            {
+                if (points.Count == 0 || Length - points[points.Count - 1].Distance > Epsilon)
+                    points.Add(CreateSplitPoint(Length));
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 按切分点个数切分。
+        /// </summary>
+        /// <param name="count">
+        /// 切分点个数。包含两端时至少 2 个；不包含两端时是中间点的个数。
+        /// 闭合样条按 <paramref name="count"/> 等分整圈（终点与起点重合，不会重复给点）。
+        /// </param>
+        /// <param name="includeEnds">是否包含两端。</param>
+        /// <param name="points">切分点；失败时是空表而不是 null。</param>
+        /// <param name="error">失败原因；成功时为 null。</param>
+        /// <returns>样条可用且个数合法时为 true。</returns>
+        public bool TrySplitByCount(
+            int count, bool includeEnds, out List<PCGSplineSplitPoint> points, out string error)
+        {
+            points = new List<PCGSplineSplitPoint>();
+            error = null;
+
+            if (!IsUsable)
+            {
+                error = $"样条无法切分：需要至少 2 个顶点且长度大于 0" +
+                        $"（当前 {Points.Length} 个顶点，长度 {Length:0.###}）";
+                return false;
+            }
+
+            if (count <= 0)
+            {
+                error = $"切分点个数必须大于 0（当前 {count}）";
+                return false;
+            }
+
+            if (IsClosed)
+            {
+                for (int i = 0; i < count; i++)
+                    points.Add(CreateSplitPoint(Length * i / count));
+
+                return true;
+            }
+
+            if (includeEnds)
+            {
+                if (count < 2)
+                {
+                    error = "包含两端时至少需要 2 个切分点";
+                    return false;
+                }
+
+                for (int i = 0; i < count; i++)
+                    points.Add(CreateSplitPoint(Length * i / (count - 1)));
+
+                return true;
+            }
+
+            for (int i = 0; i < count; i++)
+                points.Add(CreateSplitPoint(Length * (i + 1) / (count + 1)));
+
+            return true;
+        }
+
+        /// <summary>在给定弧长处造一个切分点（位置、段号、段内参数与累计距离都按同一处求）。</summary>
+        private PCGSplineSplitPoint CreateSplitPoint(float distance)
+        {
+            distance = Math.Min(Math.Max(distance, 0.0f), Length);
+
+            int segment = SegmentAt(distance, out float t);
+
+            return new PCGSplineSplitPoint(
+                PositionAt(distance), segment, t, distance, Length > Epsilon ? distance / Length : 0.0f);
         }
 
         private float Wrap(float distance)

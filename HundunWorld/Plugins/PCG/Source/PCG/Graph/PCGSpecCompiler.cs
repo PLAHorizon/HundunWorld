@@ -69,6 +69,13 @@ namespace PCG.Graph
 
             var builder = new Builder();
 
+            // `expose` 要按"这一层的哪个槽位"落位：点源、坡度筛与生成器各记一份下标。
+            // 让 expose 自己去图里"找第一个 sampler"会把树的结果挂到石头那一层上。
+            // 它们在 try 外面声明，因为建图那一步（try 之后）也要用到。
+            var scatterSources = new int[spec.Scatters.Count];
+            var scatterSlopes = new int[spec.Scatters.Count];
+            var scatterSpawners = new int[spec.Scatters.Count];
+
             try
             {
                 int biomeNode = -1;
@@ -82,7 +89,6 @@ namespace PCG.Graph
                 var sources = new Dictionary<string, int>(StringComparer.Ordinal);
                 var relations = new List<ScatterRelation>();
                 var scatterTails = new int[spec.Scatters.Count];
-                var scatterSpawners = new int[spec.Scatters.Count];
 
                 // 散布层排在固定行上，一行一条链，免得所有节点叠在原点。
                 for (int layer = 0; layer < spec.Scatters.Count; layer++)
@@ -94,6 +100,8 @@ namespace PCG.Graph
                     // （例如既按地貌筛又按坡度筛）会把两个框摆在同一个坐标上——图照跑，只是画布上看着像一个。
                     int nextColumn = 1;
                     int tail;
+                    int source = -1;
+                    int slopeNode = -1;
 
                     if (!string.IsNullOrEmpty(scatter.BiomeNames))
                     {
@@ -126,7 +134,7 @@ namespace PCG.Graph
                     }
                     else
                     {
-                        int source = builder.Add(PCGVolumeSamplerNode.Id, 0, row);
+                        source = builder.Add(PCGVolumeSamplerNode.Id, 0, row);
                         builder.Note(source, $"散布层 {scatter.Name}");
 
                         // 点数与面积密度二选一；两个都没写就按每块一个点，至少撒得出东西来。
@@ -148,9 +156,12 @@ namespace PCG.Graph
                     // 而屏幕上只表现为"这层什么都没长"，看不出原因）。这也是决定 D 的另一半：
                     // 光把地形写出来不够，产出还得真的落在它上面，否则树会浮在半空或埋进山脊。
                     // 水面 / 道路 / 洞穴不走这里：它们的 Y 各有含义（水位、沿线高度、地下隧道），压平就毁了。
+                    // `align`：默认 `upright`，只把点压到表面、不动它的朝向——整棵树跟着坡法线倒正是"一眼假"的一半。
+                    // 石头、倒木这类要贴着地面的层写 `align normal`，那时才把法线写进点的旋转。
+                    bool alignNormal = IsNormalAlign(scatter.AlignMode);
                     int ground = builder.Add(PCGProjectPointsNode.Id, nextColumn++, row);
-                    builder.Set(ground, "Align To Normal", true);
-                    builder.Note(ground, $"散布层 {scatter.Name}：落到地形表面");
+                    builder.Set(ground, "Align To Normal", alignNormal);
+                    builder.Note(ground, $"散布层 {scatter.Name}：落到地形表面（{(alignNormal ? "贴法线" : "竖直向上")}）");
                     builder.Wire(tail, ground);
                     tail = ground;
 
@@ -180,12 +191,12 @@ namespace PCG.Graph
 
                     if (scatter.MinSlope.HasValue || scatter.MaxSlope.HasValue)
                     {
-                        int slope = builder.Add(PCGSlopeFilterNode.Id, nextColumn++, row);
+                        slopeNode = builder.Add(PCGSlopeFilterNode.Id, nextColumn++, row);
 
-                        Set(builder, slope, "Min Slope Degrees", scatter.MinSlope);
-                        Set(builder, slope, "Max Slope Degrees", scatter.MaxSlope);
-                        builder.Wire(tail, slope);
-                        tail = slope;
+                        Set(builder, slopeNode, "Min Slope Degrees", scatter.MinSlope);
+                        Set(builder, slopeNode, "Max Slope Degrees", scatter.MaxSlope);
+                        builder.Wire(tail, slopeNode);
+                        tail = slopeNode;
                     }
 
                     bool procedural = !string.IsNullOrWhiteSpace(scatter.GeometryShape);
@@ -247,10 +258,34 @@ namespace PCG.Graph
                         }
                     }
 
+                    // `model "a|3, b|1"`：一层里的多种模型。单选时仍走原来的生成器，多选时换成**加权生成器**
+                    // （它早就会按点的 Seed 做确定性选择，描述层只是以前够不着它）。
+                    List<ModelChoice> palette = null;
+
+                    if (!procedural && !string.IsNullOrEmpty(scatter.ModelPath))
+                    {
+                        if (!TryParseModelPalette(scatter.ModelPath, out palette, out string paletteError))
+                        {
+                            result.Error = $"第 {scatter.Line} 行：散布层 {scatter.Name} 的 model 调色板：{paletteError}";
+                            return result;
+                        }
+
+                        if (palette.Count > 1 && (instanced || merged))
+                        {
+                            result.Error = $"第 {scatter.Line} 行：散布层 {scatter.Name} 写了多模型调色板，" +
+                                           $"又写了 output {(instanced ? "instanced" : "merged")}；" +
+                                           "调色板目前只能逐块摆 Actor，植被宿主与合并都只挂得下一个模型。";
+                            return result;
+                        }
+                    }
+
+                    bool weighted = palette != null && palette.Count > 1;
+
                     // 三种输出形态各自落到哪一类生成器：`instanced` 走**实例化**那两条路（实例不是 Actor），
                     // `merged` 只有程序化几何有（解析期已拦住别的写法），其余是逐块建 Actor。
                     int spawner = builder.Add(
                         procedural ? PCGSpawnGeometryNode.Id
+                                   : weighted ? PCGWeightedMeshSpawnerNode.Id
                                    : instanced ? PCGSpawnFoliageNode.Id
                                    : PCGSpawnStaticModelNode.Id, nextColumn, row);
 
@@ -284,14 +319,29 @@ namespace PCG.Graph
                     }
                     else
                     {
-                        Set(builder, spawner, "Scale Multiplier", scatter.ModelScale);
-                        Set(builder, spawner, "Random Yaw", scatter.RandomYaw);
+                        if (weighted)
+                        {
+                            builder.Set(spawner, "Weighted Models", WeightedModelsText(palette, modelResolver, result));
+                            builder.Set(spawner, "Model Scale Min", scatter.ModelScale ?? 1.0f);
+                            builder.Set(spawner, "Model Scale Max",
+                                scatter.ModelScaleMax ?? scatter.ModelScale ?? 1.0f);
 
-                        if (!string.IsNullOrEmpty(scatter.ModelPath))
+                            // 点的旋转已经由 `align` 决定了，加权生成器照原样用即可。
+                            builder.Set(spawner, "Align To Normal", true);
+                            Set(builder, spawner, "Random Yaw", scatter.RandomYaw);
+                        }
+                        else
+                        {
+                            Set(builder, spawner, "Scale Multiplier", scatter.ModelScale);
+                            Set(builder, spawner, "Scale Max", scatter.ModelScaleMax);
+                            Set(builder, spawner, "Random Yaw", scatter.RandomYaw);
+                        }
+
+                        if (!weighted && !string.IsNullOrEmpty(scatter.ModelPath))
                         {
                             Set(builder, spawner, "Model", Resolve(modelResolver, scatter.ModelPath, result));
                         }
-                        else
+                        else if (!weighted)
                         {
                             // 没给模型的那一层，图上照样挂着一个生成器，而它**永远长不出东西**：运行期只会
                             // 报一句"没有指定模型"然后原样放行。描述说了要长草、编译通过、跑起来什么都不长，
@@ -309,6 +359,8 @@ namespace PCG.Graph
                     // 于是"挨着石头长树"（`scatter trees near rocks …`）这种层间关系也能写。
                     scatterTails[layer] = tail;
                     scatterSpawners[layer] = spawner;
+                    scatterSources[layer] = source;
+                    scatterSlopes[layer] = slopeNode;
                     sources[scatter.Name] = tail;
 
                     if (scatter.NearSource != null)
@@ -350,7 +402,7 @@ namespace PCG.Graph
                                             $"z[{spec.Water.AreaMinZ.Value:F0},{spec.Water.AreaMaxZ.Value:F0}] 这片里发源");
                     }
 
-                    AddSpawner(builder, water, 1, nextRow, spec.Water.ModelPath, spec.Water.ModelScale, null,
+                    AddSpawner(builder, water, 1, nextRow, spec.Water.ModelPath, spec.Water.ModelScale, null, null,
                         "水面", modelResolver, result);
 
                     nextRow++;
@@ -393,7 +445,7 @@ namespace PCG.Graph
                     // 村庄 / 城市的产出同样要落地：语法只写出"地块在水平面上的位置"（Y 恒为 0），
                     // 不投影的话整座城会埋在抬高过的地形底下。水/路/洞穴同理不走这里。
                     int villageGround = builder.Add(PCGProjectPointsNode.Id, villageColumn + 1, nextRow);
-                    builder.Set(villageGround, "Align To Normal", true);
+                    builder.Set(villageGround, "Align To Normal", IsNormalAlign(settlement.AlignMode));
                     builder.Note(villageGround, "聚居地：落到地形表面");
                     builder.Wire(grammar, villageGround);
 
@@ -416,7 +468,8 @@ namespace PCG.Graph
                         builder, settlement, villageGround, villageColumn + 2, nextRow, $"聚居地 {i + 1}");
 
                     AddSpawner(builder, villageTail, villageColumnNext, nextRow, settlement.ModelPath,
-                        settlement.ModelScale, settlement.RandomYaw, $"房屋 {i + 1}", modelResolver, result,
+                        settlement.ModelScale, settlement.ModelScaleMax, settlement.RandomYaw, $"房屋 {i + 1}",
+                        modelResolver, result,
                         settlement.GeometryShape, settlement.GeometrySize, settlement.GeometrySegments,
                         settlementMerged, settlementInstanced);
 
@@ -452,7 +505,7 @@ namespace PCG.Graph
                     Set(builder, grammar, "Cell Size", city.CellSize);
 
                     int cityGround = builder.Add(PCGProjectPointsNode.Id, cityColumn + 1, nextRow);
-                    builder.Set(cityGround, "Align To Normal", true);
+                    builder.Set(cityGround, "Align To Normal", IsNormalAlign(city.AlignMode));
                     builder.Note(cityGround, "城市：落到地形表面");
                     builder.Wire(grammar, cityGround);
 
@@ -488,7 +541,7 @@ namespace PCG.Graph
                     else
                     {
                         AddSpawner(builder, cityTail, cityColumnNext, nextRow, city.ModelPath, city.ModelScale,
-                            city.RandomYaw, $"城区 {i + 1}", modelResolver, result,
+                            city.ModelScaleMax, city.RandomYaw, $"城区 {i + 1}", modelResolver, result,
                             city.GeometryShape, city.GeometrySize, city.GeometrySegments,
                             cityMerged, cityInstanced);
                     }
@@ -597,7 +650,7 @@ namespace PCG.Graph
                                            $"z[{road.AreaMinZ.Value:F0},{road.AreaMaxZ.Value:F0}]");
                     }
 
-                    AddSpawner(builder, path, 2, row, road.ModelPath, road.ModelScale, road.RandomYaw,
+                    AddSpawner(builder, path, 2, row, road.ModelPath, road.ModelScale, null, road.RandomYaw,
                         "路面", modelResolver, result,
                         road.GeometryShape, road.GeometrySize, road.GeometrySegments);
                 }
@@ -613,16 +666,204 @@ namespace PCG.Graph
                 return result;
             }
 
+            var exposed = BuildExposedParameters(spec, builder, scatterSources, scatterSlopes, scatterSpawners, result);
+
+            if (!string.IsNullOrEmpty(result.Error))
+            {
+                result.Graph = null;
+                return result;
+            }
+
             var graph = new PCGGraph
             {
                 Name = spec.Name,
                 Nodes = builder.Nodes.ToArray(),
                 Edges = builder.Edges.ToArray(),
+                ExposedParameters = exposed,
                 Settings = new PCGGraphSettings { DefaultSeed = spec.Seed, Terrain = ToTerrainRecipe(spec.Terrain) },
             };
 
             result.Graph = graph;
             return result;
+        }
+
+        /// <summary>
+        /// 把描述里的 `expose` 落成图上的暴露参数：名字、节点下标、槽位下标、默认值与可选映射。
+        /// </summary>
+        /// <remarks>
+        /// 默认值取**这一层写下的那个数**：暴露参数的默认值是"没人覆盖时槽位应该是什么"，而作者在那一行
+        /// 写的正是这个答案。所以 `expose` 指向的选项必须在这一层写明数值——没写就没有默认值可填，与其塞一个 0，
+        /// 不如带行号说清楚。
+        /// </remarks>
+        private static PCGParameterDefinition[] BuildExposedParameters(PCGWorldSpec spec, Builder builder,
+            int[] sources, int[] slopes, int[] spawners, PCGSpecCompileResult result)
+        {
+            if (spec.Exposes == null || spec.Exposes.Count == 0)
+                return Array.Empty<PCGParameterDefinition>();
+
+            var definitions = new List<PCGParameterDefinition>(spec.Exposes.Count);
+
+            for (int i = 0; i < spec.Exposes.Count; i++)
+            {
+                var expose = spec.Exposes[i];
+                int layer = -1;
+
+                for (int s = 0; s < spec.Scatters.Count; s++)
+                {
+                    if (!string.Equals(spec.Scatters[s].Name, expose.Layer, StringComparison.Ordinal))
+                        continue;
+
+                    if (layer >= 0)
+                    {
+                        result.Error = $"第 {expose.Line} 行：有不止一层叫 '{expose.Layer}'，expose 不知道指哪一层；" +
+                                       "层名要唯一。";
+                        return null;
+                    }
+
+                    layer = s;
+                }
+
+                if (layer < 0)
+                {
+                    result.Error = $"第 {expose.Line} 行：expose 指向的散布层 '{expose.Layer}' 不存在；" +
+                                   "先写 scatter <层名> … 定义它（顺序不限）。";
+                    return null;
+                }
+
+                var scatter = spec.Scatters[layer];
+                int node;
+                string slot;
+                float authored;
+
+                switch (expose.Option)
+                {
+                case "density":
+                    if (!RequireValue(scatter.Density, expose, "density", result, out authored))
+                        return null;
+                    node = sources[layer];
+                    slot = "Density";
+                    break;
+
+                case "points":
+                    if (!RequireValue(scatter.Points.HasValue ? scatter.Points.Value : null,
+                            expose, "points", result, out authored))
+                        return null;
+                    node = sources[layer];
+                    slot = "Point Count";
+                    break;
+
+                case "per-block":
+                    if (!RequireValue(scatter.PointsPerBlock, expose, "per-block", result, out authored))
+                        return null;
+                    node = sources[layer];
+                    slot = "Points Per Block";
+                    break;
+
+                case "scale":
+                    if (!RequireValue(scatter.Scale, expose, "scale", result, out authored))
+                        return null;
+                    node = sources[layer];
+                    slot = "Scale";
+                    break;
+
+                case "model-scale":
+                    if (!RequireValue(scatter.ModelScale, expose, "model-scale", result, out authored))
+                        return null;
+                    node = spawners[layer];
+                    slot = "Scale Multiplier";
+                    break;
+
+                case "slope-min":
+                    if (!RequireValue(scatter.MinSlope, expose, "slope-min", result, out authored))
+                        return null;
+                    node = slopes[layer];
+                    slot = "Min Slope Degrees";
+                    break;
+
+                default:
+                    if (!RequireValue(scatter.MaxSlope, expose, "slope-max", result, out authored))
+                        return null;
+                    node = slopes[layer];
+                    slot = "Max Slope Degrees";
+                    break;
+                }
+
+                if (node < 0)
+                {
+                    result.Error = $"第 {expose.Line} 行：散布层 '{scatter.Name}' 没有可以挂 {expose.Option} 的节点" +
+                                   "（按地貌撒点的层没有点源；没写 slope 的层没有坡度筛）。";
+                    return null;
+                }
+
+                string typeId = builder.Nodes[node].TypeId;
+
+                if (!PCGNodeRegistry.TryGet(typeId, out var info) || info.Parameters == null)
+                {
+                    result.Error = $"第 {expose.Line} 行：节点 '{typeId}' 没有参数表，expose 无处落位（插件缺陷）。";
+                    return null;
+                }
+
+                int valueIndex = -1;
+
+                for (int p = 0; p < info.Parameters.Length; p++)
+                {
+                    if (!string.Equals(info.Parameters[p].Name, slot, StringComparison.Ordinal))
+                        continue;
+
+                    valueIndex = p;
+                    break;
+                }
+
+                if (valueIndex < 0)
+                {
+                    result.Error = $"第 {expose.Line} 行：节点 '{typeId}' 没有名为 '{slot}' 的槽位" +
+                                   "（节点改过参数表就会这样；插件缺陷，不是描述写错了）。";
+                    return null;
+                }
+
+                var kind = info.Parameters[valueIndex].Kind;
+
+                if (kind != PCGParameterType.Float && kind != PCGParameterType.Int)
+                {
+                    result.Error = $"第 {expose.Line} 行：槽位 '{slot}' 不是数值（{kind}），至少现在的天气值覆盖不了它。";
+                    return null;
+                }
+
+                definitions.Add(new PCGParameterDefinition
+                {
+                    Name = expose.Name,
+                    DisplayName = expose.Name,
+                    Type = kind,
+                    NodeIndex = node,
+                    ValueIndex = valueIndex,
+                    DefaultValue = kind == PCGParameterType.Int
+                        ? PCGParameterValue.FromInt((int)Math.Round(authored))
+                        : PCGParameterValue.FromFloat(authored),
+                    HasMap = expose.HasMap,
+                    MapFromParameter = expose.MapFromParameter,
+                    MapFromValue = expose.MapFromValue,
+                    MapToParameter = expose.MapToParameter,
+                    MapToValue = expose.MapToValue,
+                });
+            }
+
+            return definitions.ToArray();
+        }
+
+        /// <summary>expose 指向的选项必须在这一层写了数值——它同时就是默认值与映射的起点。</summary>
+        private static bool RequireValue(float? value, PCGSpecExpose expose, string option,
+            PCGSpecCompileResult result, out float authored)
+        {
+            if (value.HasValue)
+            {
+                authored = value.Value;
+                return true;
+            }
+
+            authored = 0.0f;
+            result.Error = $"第 {expose.Line} 行：散布层 '{expose.Layer}' 没写 {option}，" +
+                           $"expose {expose.Name} 没有默认值可填；在那一层写上 {option} <数值> 再暴露它。";
+            return false;
         }
 
         /// <summary>描述层的地形 → 图设置里的配方；没写 `terrain` 时给 null（那张图不造地形）。</summary>
@@ -1016,7 +1257,7 @@ namespace PCG.Graph
         }
 
         private static int AddSpawner(Builder builder, int input, int column, int row, string modelPath,
-            float? modelScale, bool? randomYaw, string label, Func<string, Guid> resolver,
+            float? modelScale, float? modelScaleMax, bool? randomYaw, string label, Func<string, Guid> resolver,
             PCGSpecCompileResult result,
             string geometryShape = null, Vector3? geometrySize = null, int? geometrySegments = null,
             bool merged = false, bool instanced = false)
@@ -1074,8 +1315,31 @@ namespace PCG.Graph
                 }
             }
 
+            // `model "a|3, b|1"`：多模型时换成加权生成器（与散布层同一套写法）。
+            List<ModelChoice> palette = null;
+
+            if (!procedural && !string.IsNullOrWhiteSpace(modelPath))
+            {
+                if (!TryParseModelPalette(modelPath, out palette, out string paletteError))
+                {
+                    result.Error = $"{label}：model 调色板：{paletteError}";
+                    return -1;
+                }
+
+                if (palette.Count > 1 && (merged || instanced))
+                {
+                    result.Error = $"{label}：写了多模型调色板，又写了 output {(instanced ? "instanced" : "merged")}；" +
+                                   "调色板目前只能逐块摆 Actor。";
+                    return -1;
+                }
+            }
+
+            bool weighted = palette != null && palette.Count > 1;
+
             int spawner = builder.Add(
-                procedural ? PCGSpawnGeometryNode.Id : PCGSpawnStaticModelNode.Id, column, row);
+                procedural ? PCGSpawnGeometryNode.Id
+                           : weighted ? PCGWeightedMeshSpawnerNode.Id
+                           : PCGSpawnStaticModelNode.Id, column, row);
 
             builder.Note(spawner, label);
 
@@ -1086,9 +1350,18 @@ namespace PCG.Graph
                 builder.Set(spawner, "To Foliage Host", instanced);
                 builder.Set(spawner, "Label", label);
             }
+            else if (weighted)
+            {
+                builder.Set(spawner, "Weighted Models", WeightedModelsText(palette, resolver, result));
+                builder.Set(spawner, "Model Scale Min", modelScale ?? 1.0f);
+                builder.Set(spawner, "Model Scale Max", modelScaleMax ?? modelScale ?? 1.0f);
+                builder.Set(spawner, "Align To Normal", true);
+                Set(builder, spawner, "Random Yaw", randomYaw);
+            }
             else
             {
                 Set(builder, spawner, "Scale Multiplier", modelScale);
+                Set(builder, spawner, "Scale Max", modelScaleMax);
                 Set(builder, spawner, "Random Yaw", randomYaw);
 
                 if (!string.IsNullOrEmpty(modelPath))
@@ -1366,6 +1639,106 @@ namespace PCG.Graph
             }
 
             return id;
+        }
+
+        /// <summary>`align normal` 为真；空或 `upright` 为假（植被与房子默认站直）。</summary>
+        private static bool IsNormalAlign(string mode) =>
+            string.Equals(mode, "normal", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>一个模型候选：模型写法与它的相对权重。</summary>
+        private readonly struct ModelChoice
+        {
+            /// <summary>模型写法（内建图元名、资产路径或 Guid）。</summary>
+            public readonly string Model;
+
+            /// <summary>相对权重（正数）。</summary>
+            public readonly float Weight;
+
+            public ModelChoice(string model, float weight)
+            {
+                Model = model;
+                Weight = weight;
+            }
+        }
+
+        /// <summary>
+        /// 解析 `model "a|3, b|1"`：没写 `|` 时就是单模型（权重 1，与旧写法完全兼容）。
+        /// </summary>
+        private static bool TryParseModelPalette(string text, out List<ModelChoice> choices, out string error)
+        {
+            choices = new List<ModelChoice>();
+            error = null;
+
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                error = "模型是空的。";
+                return false;
+            }
+
+            if (text.IndexOf('|') < 0)
+            {
+                choices.Add(new ModelChoice(text.Trim(), 1.0f));
+                return true;
+            }
+
+            foreach (string raw in text.Split(new[] { ',', ';' }))
+            {
+                string entry = raw.Trim();
+
+                if (entry.Length == 0)
+                    continue;
+
+                int bar = entry.LastIndexOf('|');
+
+                if (bar <= 0 || bar >= entry.Length - 1)
+                {
+                    error = $"'{entry}' 要写成 模型|权重（例如 Pine|3）";
+                    return false;
+                }
+
+                string model = entry.Substring(0, bar).Trim();
+                string weightText = entry.Substring(bar + 1).Trim();
+
+                if (model.Length == 0 ||
+                    !float.TryParse(weightText, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out float weight) ||
+                    !float.IsFinite(weight) || weight <= 0.0f)
+                {
+                    error = $"'{entry}' 的权重要是正数（例如 Pine|3）";
+                    return false;
+                }
+
+                choices.Add(new ModelChoice(model, weight));
+            }
+
+            if (choices.Count == 0)
+            {
+                error = "调色板里没有可用的 模型|权重。";
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>调色板 → 加权生成器的 `模型|权重` 多行文本（模型优先写成解析出的 Guid）。</summary>
+        private static string WeightedModelsText(List<ModelChoice> choices, Func<string, Guid> resolver,
+            PCGSpecCompileResult result)
+        {
+            var text = new System.Text.StringBuilder();
+
+            foreach (var choice in choices)
+            {
+                if (text.Length > 0)
+                    text.Append('\n');
+
+                Guid id = Resolve(resolver, choice.Model, result);
+
+                text.Append(id == Guid.Empty ? choice.Model : id.ToString());
+                text.Append('|');
+                text.Append(choice.Weight.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            return text.ToString();
         }
 
         /// <summary>

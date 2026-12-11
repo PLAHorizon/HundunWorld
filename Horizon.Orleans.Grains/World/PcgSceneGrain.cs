@@ -1,8 +1,10 @@
 using System;
+using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Message.Security;
 using Horizon.Orleans.Interface.World;
 using MemoryPack;
 using Microsoft.Extensions.Logging;
@@ -51,6 +53,16 @@ public partial class PcgSceneAuthorityState
     [MemoryPackOrder(4)]
     [Id(4)]
     public long UpdatedAtUnixMs { get; set; }
+
+    /// <summary>这一版的服务端签名（Base64）。补发必须原样带回。</summary>
+    [MemoryPackOrder(5)]
+    [Id(5)]
+    public string Signature { get; set; } = string.Empty;
+
+    /// <summary>签发公钥指纹（SHA-256 前 8 字节十六进制）。</summary>
+    [MemoryPackOrder(6)]
+    [Id(6)]
+    public string SignatureKeyId { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -74,6 +86,11 @@ public sealed class PcgSceneGrain : Grain, IPcgSceneGrain
     private readonly ILogger<PcgSceneGrain> _logger;
     private readonly IPersistentState<PcgSceneAuthorityState> _state;
     private readonly IGrainFactory _grainFactory;
+    private readonly PcgSceneOptions? _options;
+
+    /// <summary>解析出来的私钥缓存（一次激活只读一次；轮换密钥靠重启 Grain）。</summary>
+    private string? _signingKeyPem;
+    private bool _signingKeyResolved;
 
     /// <remarks>
     /// <paramref name="grainFactory"/> 走构造注入而不是用 <c>GrainFactory</c> 属性：
@@ -83,11 +100,13 @@ public sealed class PcgSceneGrain : Grain, IPcgSceneGrain
     public PcgSceneGrain(
         ILogger<PcgSceneGrain> logger,
         [PersistentState("pcgscene", "GameStore")] IPersistentState<PcgSceneAuthorityState> state,
-        IGrainFactory grainFactory)
+        IGrainFactory grainFactory,
+        PcgSceneOptions? options = null)
     {
         _logger = logger;
         _state = state;
         _grainFactory = grainFactory;
+        _options = options;
     }
 
     /// <inheritdoc />
@@ -115,7 +134,7 @@ public sealed class PcgSceneGrain : Grain, IPcgSceneGrain
         }
 
         // 权限：唯一真值源仍在校验通道那边（Grain 按操作者查授权位），这里不另立一套。
-        var permission = await CheckPermissionAsync(submission.OperatorCharacterId);
+        var permission = await CheckPermissionAsync(submission.OperatorCharacterId, submission.PassportId);
         if (permission != null)
             return permission;
 
@@ -152,17 +171,43 @@ public sealed class PcgSceneGrain : Grain, IPcgSceneGrain
 
         string checksum = submission.Checksum ?? string.Empty;
 
+        // 内容签名：没钥匙就不受理（fail-closed）。
+        // "先收下、以后再补签名"会让账本里躺着一版谁也证明不了来源的文档，
+        // 而客户端的验签闸会把它拒在门外——两边各说各话，比直接拒绝更难查。
+        string signingKey = ResolveSigningKeyPem();
+
+        if (string.IsNullOrWhiteSpace(signingKey))
+        {
+            _logger.LogError("PCG 场景文档无法受理：未配置签名私钥。Operator={Operator}", submission.OperatorCharacterId);
+            return Reject(ScriptRejectReason.Internal,
+                "服务器未配置 PCG 场景签名私钥（fail-closed）：请设置 PcgScene:SigningKeyPem、" +
+                "PcgScene:SigningKeyFile 或环境变量 HUNDUN_PCG_SIGNING_KEY_PEM。");
+        }
+
+        if (!PcgSceneSignature.TrySign(signingKey, documentRevision, checksum, document,
+                out string signature, out string signError))
+        {
+            _logger.LogError("PCG 场景文档签名失败。Operator={Operator} Error={Error}",
+                submission.OperatorCharacterId, signError);
+
+            return Reject(ScriptRejectReason.Internal, signError);
+        }
+
+        PcgSceneSignature.TryKeyIdFromPrivateKey(signingKey, out string keyId);
+
         _state.State.Revision = documentRevision;
         _state.State.Checksum = checksum;
         _state.State.Document = document;
         _state.State.OperatorCharacterId = submission.OperatorCharacterId;
         _state.State.UpdatedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _state.State.Signature = signature;
+        _state.State.SignatureKeyId = keyId;
 
         await _state.WriteStateAsync();
 
         _logger.LogInformation(
-            "PCG 场景文档已受理。Revision={Revision} Operator={Operator} Bytes={Bytes} Areas={Areas}",
-            documentRevision, submission.OperatorCharacterId, bytes, CountAreas(document));
+            "PCG 场景文档已受理。Revision={Revision} Operator={Operator} Bytes={Bytes} Areas={Areas} KeyId={KeyId}",
+            documentRevision, submission.OperatorCharacterId, bytes, CountAreas(document), keyId);
 
         await RecordAuditAsync(new GmAuditEntry
         {
@@ -170,7 +215,8 @@ public sealed class PcgSceneGrain : Grain, IPcgSceneGrain
             GmId = submission.OperatorCharacterId,
             TargetCharacterId = submission.OperatorCharacterId,
             OperationType = "Script.WorldPcg",
-            Details = $"受理：#{documentRevision} {bytes}B 区域 {CountAreas(document)} 校验和 {Shorten(checksum)}",
+            Details = $"受理：#{documentRevision} {bytes}B 区域 {CountAreas(document)} " +
+                      $"校验和 {Shorten(checksum)} 签名钥 {Shorten(keyId)}",
         });
 
         return new PcgSceneVerdict
@@ -179,6 +225,8 @@ public sealed class PcgSceneGrain : Grain, IPcgSceneGrain
             Reason = ScriptRejectReason.None,
             Revision = documentRevision,
             Checksum = checksum,
+            Signature = signature,
+            SignatureKeyId = keyId,
             Message = $"已受理第 #{documentRevision} 版，正在下发给在线玩家。",
         };
     }
@@ -196,17 +244,84 @@ public sealed class PcgSceneGrain : Grain, IPcgSceneGrain
             Document = state.Document ?? string.Empty,
             OperatorCharacterId = state.OperatorCharacterId,
             UpdatedAtUnixMs = state.UpdatedAtUnixMs,
+            Signature = state.Signature ?? string.Empty,
+            SignatureKeyId = state.SignatureKeyId ?? string.Empty,
         });
     }
 
-    /// <summary>查操作者是否持 <see cref="ScriptPermissionFlags.WorldPcg"/>；通过时返回 null。</summary>
-    private async Task<PcgSceneVerdict> CheckPermissionAsync(long operatorId)
+    /// <summary>
+    /// 解析签名私钥：配置 → 环境变量（一次激活只读一次，轮换密钥靠重启 Grain）。
+    /// </summary>
+    /// <remarks>
+    /// 只认**显式配置**的来源，不去用户目录里"顺手捡一把钥匙"：
+    /// 一个隐式兜底会让"没配密钥"看起来像配好了，fail-closed 就成了一句话。
+    /// 开发机要跑推送就显式设 <c>PcgScene:SigningKeyFile</c> 或环境变量
+    /// <c>HUNDUN_PCG_SIGNING_KEY_PEM</c>（私钥仍然留在仓库外）。
+    /// </remarks>
+    private string? ResolveSigningKeyPem()
+    {
+        if (_signingKeyResolved)
+            return _signingKeyPem;
+
+        _signingKeyResolved = true;
+
+        if (!string.IsNullOrWhiteSpace(_options?.SigningKeyPem))
+        {
+            _signingKeyPem = _options!.SigningKeyPem;
+            return _signingKeyPem;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_options?.SigningKeyFile))
+            TryReadKeyFile(_options.SigningKeyFile);
+
+        if (_signingKeyPem != null)
+            return _signingKeyPem;
+
+        // 部署口径允许"只给路径、不给内容"：环境变量里放一整个 PEM 会被很多启动器截断/转义搞坏。
+        string? keyFileFromEnvironment = Environment.GetEnvironmentVariable("HUNDUN_PCG_SIGNING_KEY_FILE");
+
+        if (!string.IsNullOrWhiteSpace(keyFileFromEnvironment))
+            TryReadKeyFile(keyFileFromEnvironment);
+
+        if (_signingKeyPem != null)
+            return _signingKeyPem;
+
+        string? fromEnvironment = Environment.GetEnvironmentVariable("HUNDUN_PCG_SIGNING_KEY_PEM");
+
+        if (!string.IsNullOrWhiteSpace(fromEnvironment))
+            _signingKeyPem = fromEnvironment;
+
+        return _signingKeyPem;
+    }
+
+    /// <summary>读一个私钥文件；不存在/读不动都只记日志，由调用方继续尝试下一来源。</summary>
+    private void TryReadKeyFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                _signingKeyPem = File.ReadAllText(path);
+                return;
+            }
+
+            _logger.LogWarning("PCG 签名私钥文件不存在：{Path}", path);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "读取 PCG 签名私钥文件失败：{Path}", path);
+        }
+    }
+
+    /// <summary>查操作者（角色级 + 通行证级）是否持 <see cref="ScriptPermissionFlags.WorldPcg"/>；通过时返回 null。</summary>
+    private async Task<PcgSceneVerdict> CheckPermissionAsync(long operatorId, string? passportId)
     {
         GmScriptGrantSnapshot? grant;
 
         try
         {
-            grant = await _grainFactory.GetGrain<IGmCommandGrain>(0L).GetScriptPermissionsAsync(operatorId);
+            grant = await _grainFactory.GetGrain<IGmCommandGrain>(0L)
+                                       .GetEffectiveScriptPermissionsAsync(operatorId, passportId ?? string.Empty);
         }
         catch (Exception ex)
         {

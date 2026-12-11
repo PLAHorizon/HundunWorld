@@ -101,7 +101,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
         {
             float y = 0f;
 
-            Panel headerPanel = new Panel
+            Panel headerPanel = new InkSurface
             {
                 Width = 380f,
                 Height = 48f,
@@ -109,7 +109,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
                 Parent = _modal
             };
 
-            Panel decoLine = new Panel
+            Panel decoLine = new InkSurface
             {
                 Width = 3f,
                 Height = 18f,
@@ -152,7 +152,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
             };
             y += 16f;
 
-            Panel infoPanel = new Panel
+            Panel infoPanel = new InkSurface
             {
                 Width = 380f,
                 Height = 64f,
@@ -180,7 +180,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
                 Parent = _skillIcon
             };
 
-            Panel metaPanel = new Panel
+            Panel metaPanel = new InkSurface
             {
                 Width = 300f,
                 Height = 64f,
@@ -230,7 +230,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
             };
             y += 16f;
 
-            Panel sectionPanel = new Panel
+            Panel sectionPanel = new InkSurface
             {
                 Width = 380f,
                 Height = 280f,
@@ -262,7 +262,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
                     Parent = sectionPanel
                 };
 
-                Panel leftLine = new Panel
+                Panel leftLine = new InkSurface
                 {
                     Width = 3f,
                     Height = 72f,
@@ -335,7 +335,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
 
                 if (i < 2)
                 {
-                    Panel arrowPanel = new Panel
+                    Panel arrowPanel = new InkSurface
                     {
                         Width = 340f,
                         Height = 20f,
@@ -343,7 +343,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
                         Parent = sectionPanel
                     };
 
-                    Panel arrowLine = new Panel
+                    Panel arrowLine = new InkSurface
                     {
                         Width = 1f,
                         Height = 12f,
@@ -366,7 +366,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
             };
             y += 16f;
 
-            Panel timingSection = new Panel
+            Panel timingSection = new InkSurface
             {
                 Width = 380f,
                 Height = 60f,
@@ -405,7 +405,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
             };
             y += 16f;
 
-            Panel actionPanel = new Panel
+            Panel actionPanel = new InkSurface
             {
                 Width = 380f,
                 Height = 44f,

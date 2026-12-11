@@ -69,7 +69,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
         
         private void BuildBackground()
         {
-            var bgPanel = new Panel
+            var bgPanel = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = InkWashTheme.BaseSecondary,
@@ -79,14 +79,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
         
         private void BuildOverlay()
         {
-            _visionOverlay = new Panel
+            _visionOverlay = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = new Color(45f/255f, 55f/255f, 65f/255f, 0.35f),
                 Parent = this
             };
             
-            _visionVignette = new Panel
+            _visionVignette = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Parent = this
@@ -95,7 +95,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
         
         private void BuildTimer()
         {
-            var timerPanel = new Panel
+            var timerPanel = new InkSurface
             {
                 Width = 100f,
                 Height = 120f,
@@ -103,7 +103,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
                 Parent = this
             };
             
-            _timerRing = new Panel
+            _timerRing = new InkSurface
             {
                 Width = 80f,
                 Height = 80f,
@@ -112,7 +112,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
                 Parent = timerPanel
             };
             
-            var ringBg = new Panel
+            var ringBg = new InkSurface
             {
                 Width = 80f,
                 Height = 80f,
@@ -184,7 +184,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
             
             for (int i = 0; i < 4; i++)
             {
-                _visionMarkers[i] = new Panel
+                _visionMarkers[i] = new InkSurface
                 {
                     Width = 60f,
                     Height = 60f,
@@ -267,7 +267,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
                 Parent = this
             };
             
-            var header = new Panel
+            var header = new InkSurface
             {
                 Height = 36f,
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
@@ -285,7 +285,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
                 Parent = header
             };
             
-            var divider = new Panel
+            var divider = new InkSurface
             {
                 Height = 1f,
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
@@ -296,7 +296,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.ElementVision
             
             for (int i = 0; i < 4; i++)
             {
-                var listItem = new Panel
+                var listItem = new InkSurface
                 {
                     Height = 40f,
                     AnchorPreset = AnchorPresets.HorizontalStretchTop,

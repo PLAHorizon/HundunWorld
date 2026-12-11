@@ -36,6 +36,7 @@ namespace HundunWorld.Game.PCG
                 return;
 
             // 复制一份局部引用再排队：消息对象归网络层所有，不该被跨线程长期持有。
+            // 签名两字段必须一起复制——漏了它们，落到主线程时每一版都会被判"没有签名"而拒收。
             var copy = new PcgSceneUpdateMessage
             {
                 Revision = message.Revision,
@@ -44,6 +45,8 @@ namespace HundunWorld.Game.PCG
                 OperatorCharacterId = message.OperatorCharacterId,
                 IssuedAtUnixMs = message.IssuedAtUnixMs,
                 IsSnapshot = message.IsSnapshot,
+                Signature = message.Signature ?? string.Empty,
+                SignatureKeyId = message.SignatureKeyId ?? string.Empty,
             };
 
             Scripting.InvokeOnUpdate(() => Apply(copy));
@@ -136,6 +139,24 @@ namespace HundunWorld.Game.PCG
 
         private static void Apply(PcgSceneUpdateMessage message)
         {
+            // 先验签再落地：修订号只防乱序/重推，防不了有人伪造一份"修订更大"的文档。
+            // 验不过就**一步都不动**（既不建 Actor 也不改体积），并留一条拒绝审计——
+            // 静默显示旧世界会让人以为是"这次推送没效果"，而不是"有人动过手"。
+            if (!Horizon.Game.Message.Security.PcgSceneSignature.TryVerify(
+                    PcgSceneTrust.PublicKeyBase64,
+                    message.Revision,
+                    message.Checksum ?? string.Empty,
+                    message.Document,
+                    message.Signature,
+                    out string signatureError))
+            {
+                Debug.LogError($"[PCG] 场景文档 #{message.Revision} 验签失败，已拒绝落地：{signatureError}" +
+                               $"（签名钥 {message.SignatureKeyId}）");
+
+                RecordRejected(message, signatureError);
+                return;
+            }
+
             var directors = FindDirectors();
 
             if (directors.Count == 0)
@@ -172,8 +193,34 @@ namespace HundunWorld.Game.PCG
             }
         }
 
-        private static bool TryReadDocument(string name, out string json, out string error)
+        /// <summary>验签失败时把这次拒绝写进每个导演的审计（没有导演就只剩 Debug.LogError）。</summary>
+        private static void RecordRejected(PcgSceneUpdateMessage message, string reason)
         {
+            var directors = FindDirectors();
+
+            if (directors.Count == 0)
+                return;
+
+            string checksum = message.Checksum ?? string.Empty;
+
+            if (checksum.Length > 16)
+                checksum = checksum.Substring(0, 16);
+
+            for (int i = 0; i < directors.Count; i++)
+            {
+                directors[i].Audit.Record(new PCGSceneAuditEntry
+                {
+                    Revision = message.Revision,
+                    Outcome = PCGSceneOutcome.Rejected,
+                    Origin = PCGSceneOrigin.Remote.ToString(),
+                    Operator = message.OperatorCharacterId.ToString(),
+                    Checksum = checksum,
+                    Detail = "验签失败：" + reason,
+                });
+            }
+        }
+
+        private static bool TryReadDocument(string name, out string json, out string error)        {
             json = null;
             error = null;
 

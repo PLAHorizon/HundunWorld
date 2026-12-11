@@ -301,7 +301,16 @@ namespace Horizon.Game.Message
     [MemoryPackUnion(290, typeof(Horizon.Game.Message.Network.FollowPlayerResponse))]
     [MemoryPackUnion(291, typeof(Horizon.Game.Message.Network.ReportPlayerRequest))]
     [MemoryPackUnion(292, typeof(Horizon.Game.Message.Network.ReportPlayerResponse))]
+    [MemoryPackUnion(293, typeof(Horizon.Game.Message.Network.PlanetMapStateSyncMessage))]
     [MemoryPackUnion(294, typeof(Horizon.Game.Message.Network.PcgSceneUpdateMessage))]
+    [MemoryPackUnion(295, typeof(Horizon.Game.Message.Network.WorldWeatherSnapshotMessage))]
+    [MemoryPackUnion(296, typeof(Horizon.Game.Message.Network.WorldWeatherQueryMessage))]
+    [MemoryPackUnion(297, typeof(Horizon.Game.Message.Network.WorldWeatherControlMessage))]
+        [MemoryPackUnion(298, typeof(Horizon.Game.Message.Network.WorldWeatherControlResultMessage))]
+        // ---- PCG 实时内容包（信封 + 原文；见 Network/PcgLivePackWire.cs）----
+        [MemoryPackUnion(299, typeof(Horizon.Game.Message.Network.PcgLivePackWireMessage))]
+        // ---- PCG 补块请求（客户端 → 服务端；见 Network/PcgLiveChunkRequestWire.cs）----
+        [MemoryPackUnion(300, typeof(Horizon.Game.Message.Network.PcgLiveChunkRequestWireMessage))]
     // </generated-union-block>
     public abstract partial class MessageUnion : INetworkMessage
     {

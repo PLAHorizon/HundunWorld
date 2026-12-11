@@ -130,11 +130,16 @@ namespace Horizon.Game.Gateway.Configuration
         public int MaxDispatcherWorkers { get; set; } = 1;
 
         /// <summary>
-        /// 灰度开关（Phase 2 安全补全）：启用后，网关将对上行的交互意图/场景对象交互/订阅变更包
-        /// 执行会话绑定校验（验证 characterId 是否与当前 TCP 连接绑定一致），
-        /// 防止身份伪造。默认 <c>false</c>（关闭），验证通过后开启。
+        /// 会话绑定校验：验证 characterId 是否与当前 TCP 连接绑定一致，防止身份伪造。
+        /// 默认启用；仅在显式设置 <see cref="AllowLegacySessionBindingDisabled"/> 时才允许关闭兼容。
         /// </summary>
-        public bool EnableSessionBindingValidation { get; set; } = false;
+        public bool EnableSessionBindingValidation { get; set; } = true;
+
+        /// <summary>
+        /// 高风险兼容闸门：只有显式设为 true 且 EnableSessionBindingValidation=false 时才保留旧放行行为。
+        /// 部署时应记录安全风险接受；普通配置不得关闭。
+        /// </summary>
+        public bool AllowLegacySessionBindingDisabled { get; set; } = false;
 
         /// <summary>
         /// ZoneShard 分片数量（Phase 3.3 统一 Shard 路由）。默认 1（单 Shard 模式，向后兼容）。

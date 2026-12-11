@@ -4,6 +4,7 @@ using System.IO;
 using FlaxEngine;
 using Game.Character.Attributes;
 using HundunWorld.Game.Equipment;
+using Horizon.Game.Sim.Items;
 
 namespace HundunWorld.Game.Inventory
 {
@@ -214,7 +215,7 @@ namespace HundunWorld.Game.Inventory
                     : isMaterial ? ItemKind.Material
                     : isQuest ? ItemKind.Quest
                     : ItemKind.Unknown,
-                Quality = Clamp(ReadInt(item, "quality", 0), 0, 6),
+                Quality = ItemQualityChain.Clamp(ReadInt(item, "quality", 0)),
                 EquipSlot = ToEquipSlot(inventoryType),
                 TypeName = isWuxingFavorToken ? "五行信物"
                     : isWuxingMaterial ? "灵材/信物"
@@ -252,6 +253,16 @@ namespace HundunWorld.Game.Inventory
                     var value = ReadInt(stat, "value", 0);
                     if (string.IsNullOrEmpty(statName) || value == 0) continue;
                     definition.Stats.Add((statName, value >= 0 ? "+" + value : value.ToString()));
+
+                    // 材料四通道：类型号与服务端 ItemStatType 同序（Attack=6 / Defense=7 /
+                    // MaxHealth=14 / *Affinity=36–40）。按 type 而不是按名字取，
+                    // 名字会被本地化改掉，类型号是协议的一部分。
+                    var statType = ReadInt(stat, "type", 0);
+                    if (statType == 6) definition.MaterialAttack = value;
+                    else if (statType == 7) definition.MaterialDefense = value;
+                    else if (statType == 14) definition.MaterialHealth = value;
+                    else if (statType >= 36 && statType <= 40 && value > definition.MaterialAffinity)
+                        definition.MaterialAffinity = value;
                 }
             }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
@@ -11,6 +11,7 @@ using HundunWorld.Game.UI;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
+using Horizon.Game.Sim.Items;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Appearance
 {
@@ -131,6 +132,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// <summary>顶部角色信息条高度（设计稿 h-[60px]）</summary>
         private const float TopHeaderHeight = 60f;
 
+        /// <summary>页头下缘；预览与右侧工具区从其下方开始。</summary>
+        private const float PageHeaderBottom = 136f;
+
         /// <summary>内容区内边距（设计稿 p-6 = 24px）</summary>
         private const float ContentPadding = 24f;
 
@@ -191,6 +195,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         private InkColorDot _ingotDot;
         private Label _currencyCoinLabel;
         private Label _currencyIngotLabel;
+        private InkPageHeader _pageHeader;
 
         private InkPanelSolid _previewPanel;
         private InkVerticalTitle _previewTitle;
@@ -268,6 +273,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 BuildBackground();
                 BuildMainArea();
                 BuildTopHeader();
+                BuildPageHeader();
                 BuildPreviewPanel();
                 BuildTabBar();
                 BuildSetGrid();
@@ -342,7 +348,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// </summary>
         private void BuildMainArea()
         {
-            _mainArea = new Panel
+            _mainArea = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = Color.Transparent,
@@ -355,7 +361,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// </summary>
         private void BuildTopHeader()
         {
-            _topHeader = new Panel
+            _topHeader = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = InkWashTheme.BaseTertiary,
@@ -409,7 +415,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
             _playerLevelTag = new InkTag
             {
                 Text = "—",
-                TagVariant = InkTagVariant.Vermilion,
+                TagVariant = InkTagVariant.Brand,
                 Parent = _topHeader
             };
 
@@ -455,6 +461,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 TextColor = InkWashTheme.PaperBright,
                 VerticalAlignment = TextAlignment.Center,
                 Parent = _topHeader
+            };
+        }
+
+        /// <summary>构建左上压缩页头，避开 3D 角色与预览工具条。</summary>
+        private void BuildPageHeader()
+        {
+            _pageHeader = new InkPageHeader
+            {
+                Title = "外观",
+                Subtitle = "APPEARANCE ／ 云衣霓裳 · 饰我江湖",
+                SealText = "裳",
+                Dense = true,
+                Padding = ContentPadding,
+                Height = 76f,
+                Location = new Float2(0f, TopHeaderHeight),
+                Parent = _mainArea,
             };
         }
 
@@ -505,7 +527,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// </summary>
         private void BuildPreviewToolbar()
         {
-            _previewToolbar = new Panel
+            _previewToolbar = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = Color.Transparent,
@@ -550,7 +572,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// <returns>竖线面板</returns>
         private Panel CreateToolbarDivider()
         {
-            return new Panel
+            return new InkSurface
             {
                 Width = 1f,
                 Height = 20f,
@@ -598,7 +620,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// </summary>
         private void BuildTabBar()
         {
-            _tabBar = new Panel
+            _tabBar = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = Color.Transparent,
@@ -620,7 +642,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 tab.Clicked += () => OnTabClicked(index);
                 _tabButtons.Add(tab);
 
-                _tabUnderlines.Add(new Panel
+                _tabUnderlines.Add(new InkSurface
                 {
                     Height = TabUnderlineHeight,
                     BackgroundColor = InkWashTheme.GoldPrimary,
@@ -672,7 +694,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// </summary>
         private void BuildSetGrid()
         {
-            _setGrid = new Panel
+            _setGrid = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = Color.Transparent,
@@ -845,29 +867,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         private static Color ThumbColorFor(EquipmentData item)
         {
             if (item == null) return InkWashTheme.BaseElevated;
-            if (item.RequiredGender == 0) return InkWashTheme.ElementWater;
-            if (item.RequiredGender == 1) return InkWashTheme.JadePrimary;
-            return InkWashTheme.GoldDeep;
+            if (item.RequiredGender == 0) return InkWashTheme.GoldDeep;
+            if (item.RequiredGender == 1) return InkWashTheme.PaperDark;
+            return InkWashTheme.GoldPrimary;
         }
 
-        private static string QualityName(int quality) => quality switch
-        {
-            0 => "凡品",
-            1 => "珍品",
-            2 => "仙品",
-            3 => "灵品",
-            4 => "神品",
-            _ => "神品"
-        };
+        private static string QualityName(int quality) => ItemQualityChain.Display(quality);
 
-        private static Color QualityColor(int quality) => quality switch
-        {
-            0 => InkWashTheme.PaperDark,
-            1 => InkWashTheme.QualityRare,
-            2 => InkWashTheme.TextBrand,
-            3 => InkWashTheme.JadeBright,
-            _ => InkWashTheme.TextVermilion
-        };
+        /// <summary>品质色走全局九色表，不再自建一套（旧实现在 3 档之后全靠默认值，颜色是错的）。</summary>
+        private static Color QualityColor(int quality)
+            => InkWashTheme.QualityColor((InkWashTheme.InkQuality)ItemQualityChain.Clamp(quality));
 
         /// <summary>
         /// 卡片点击：穿/卸外观。全部走 <see cref="PlayerInventoryService"/> 的服务端权威链路，
@@ -1069,7 +1078,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
             _btnApplyDye = new InkButton
             {
                 Text = "√ 应用染色",
-                Variant = InkButtonVariant.Vermilion,
+                Variant = InkButtonVariant.Primary,
                 ButtonSize = InkButtonSize.Md,
                 Parent = _dyePanel
             };
@@ -1164,6 +1173,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
             }
 
             ApplyTopHeaderLayout(areaWidth);
+            if (_pageHeader != null)
+            {
+                _pageHeader.Location = new Float2(0f, TopHeaderHeight);
+                _pageHeader.ApplyLayout(areaWidth);
+            }
             ApplyContentLayout(areaWidth, sh);
         }
 
@@ -1239,7 +1253,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         /// <param name="sh">屏幕高度</param>
         private void ApplyContentLayout(float areaWidth, float sh)
         {
-            float contentTop = TopHeaderHeight + ContentPadding;
+            float contentTop = PageHeaderBottom + 8f;
             float contentHeight = sh - contentTop - ContentPadding;
 
             float leftSectionWidth = areaWidth * PreviewColumnRatio;
@@ -1735,7 +1749,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 ClipChildren = false;
                 AutoFocus = false;
 
-                _thumb = new Panel
+                _thumb = new InkSurface
                 {
                     BackgroundColor = thumbColor,
                     Parent = this

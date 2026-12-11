@@ -366,6 +366,7 @@ namespace Horizon.Game.Core.Security
             (uint)ScriptPermissionFlags.GmOps => "GmOps(0x800, GM运维)",
             (uint)ScriptPermissionFlags.SpawnWorldObject => "SpawnWorldObject(0x1000, 放置世界物品/宝箱)",
             (uint)ScriptPermissionFlags.WorldPcg => "WorldPcg(0x2000, 提交PCG场景文档)",
+            (uint)ScriptPermissionFlags.WorldWeather => "WorldWeather(0x4000, 控制区域时间与天气)",
             _ => $"0x{required:X8}",
         };
 
@@ -384,6 +385,8 @@ namespace Horizon.Game.Core.Security
             // 因此单独一位。实际裁决在 IGmCommandGrain 的授权快照上（PcgSceneGrain 消费），
             // 这里保留映射是为了"操作 → 所需位"仍然只有这一份真值源。
             ScriptOp.WorldPcg => (uint)ScriptPermissionFlags.WorldPcg,
+            ScriptOp.WorldWeatherControl => (uint)ScriptPermissionFlags.WorldWeather,
+            ScriptOp.WorldWeatherQuery => 0u,
             // 取回当前文档是只读补发（广播本来就发给所有在线角色），不需要换场景的权限。
             ScriptOp.WorldPcgSync => 0u,
             ScriptOp.Spawn => kind switch

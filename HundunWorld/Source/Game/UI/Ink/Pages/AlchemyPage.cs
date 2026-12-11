@@ -6,7 +6,9 @@ using FlaxEngine.GUI;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.UI.Ink.ActionBar;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
+using Horizon.Game.Sim.Items;
 
 namespace HundunWorld.Game.UI.Ink.Pages
 {
@@ -74,15 +76,22 @@ namespace HundunWorld.Game.UI.Ink.Pages
             };
             AddChild(_canvas);
 
-            // 顶栏：标题、副标题、右侧炉火/草药状态。
-            _canvas.AddChild(MakeLabel("炼丹 · 百草炉", LeftX, 32f, 620f, 56f, 34f,
-                InkWashTheme.PaperBright, InkWashTheme.FontRole.Display));
-            _canvas.AddChild(MakeLabel("ALCHEMY  /  采四时百草，炼一味长生", LeftX + 3f, 88f, 700f, 24f, 13f,
-                InkWashTheme.JadeDim, InkWashTheme.FontRole.Body));
+            // 顶栏：奇珍阁式标题/副题/朱印 + 右侧炉火/草药实时状态。
+            var pageHeader = new InkPageHeader
+            {
+                Title = "炼丹 · 百草炉",
+                Subtitle = "ALCHEMY ／ 采四时百草，炼一味长生",
+                SealText = "丹",
+                Padding = LeftX,
+                Location = new Float2(0f, 18f),
+                Size = new Float2(DesignWidth, 120f),
+            };
+            pageHeader.TitleFontSize = 40f;
+            _canvas.AddChild(pageHeader);
+
             _headerStatus = MakeLabel("", 1180f, 46f, 680f, 28f, 14f,
                 InkWashTheme.SpringGreenPrimary, InkWashTheme.FontRole.Body, TextAlignment.Far);
             _canvas.AddChild(_headerStatus);
-            _canvas.AddChild(MakeDivider(60f, 118f, 1800f, InkWashTheme.GoldPrimary, 0.22f));
 
             // 左：丹方目录。
             var left = MakePanel(LeftX, PanelY, LeftWidth, PanelHeight);
@@ -521,10 +530,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             return text.ToString();
         }
 
-        private static string QualityName(int quality) => quality switch
-        {
-            1 => "精良", 2 => "稀有", 3 => "史诗", 4 => "传说", _ => "普通",
-        };
+        private static string QualityName(int quality) => ItemQualityChain.Display(quality);
 
         /// <summary>丹方条目：左侧圆形丹纹 + 丹名 + 阶位/功效摘要。</summary>
         private sealed class AlchemyRecipeRow : ContainerControl

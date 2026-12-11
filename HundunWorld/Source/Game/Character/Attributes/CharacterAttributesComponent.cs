@@ -629,8 +629,16 @@ namespace Game.Character.Attributes
 
         /// <summary>精神（智力×10）。</summary>
         public int Spirit => _alloc.Intelligence * IntelligenceSpiritPerPoint;
-        /// <summary>智慧（智力×1）。</summary>
-        public int Wisdom => _alloc.Intelligence * IntelligenceWisdomPerPoint;
+        /// <summary>
+        /// 智慧 / 悟性 = 出生资质 + 智力加点。
+        /// <para>
+        /// 必须含 <see cref="Horizon.Game.Message.Network.AttributeBaseline.Intelligence"/>：
+        /// 服务端 <c>AttributeDerivation.DerivedBonuses.Wisdom</c> 吃的是 <c>TotalAllocation</c>（资质 + 加点），
+        /// 客户端此前只算加点，新角色（一点未加）会显示 0，与服务端口径不一致。
+        /// </para>
+        /// </summary>
+        public int Wisdom => Horizon.Game.Message.Network.AttributeBaseline.Intelligence
+                             + _alloc.Intelligence * IntelligenceWisdomPerPoint;
         /// <summary>神识（智力×3）。</summary>
         public int Perception => _alloc.Intelligence * IntelligencePerceptionPerPoint;
         /// <summary>幸运值（智力×0.2）。</summary>

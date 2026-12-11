@@ -67,8 +67,8 @@ public sealed class QuestObjectiveDraft
 {
     /// <summary>类别串（与 <see cref="QuestObjectiveCodec.VerbOf"/> 同名）。</summary>
     public string Kind { get; set; } = "kill_monster";
-    /// <summary>对象模板 id；<c>kill_domain</c> 时为五行域号、<c>reach_zone</c> 时为区域 id。</summary>
-    public int TemplateId { get; set; }
+    /// <summary>对象目标编号；普通模板与域号在 int 范围内，<c>reach_zone</c> 使用 64 位区域 id。</summary>
+    public long TemplateId { get; set; }
     /// <summary>需要完成的次数。</summary>
     public int Count { get; set; } = 1;
     /// <summary>展示给玩家的描述。</summary>
@@ -88,7 +88,11 @@ public sealed class QuestObjectiveDraft
     public string? ToTypeString()
     {
         var kind = KindOrNone();
-        return kind == null ? null : QuestObjectiveCodec.Encode(new QuestObjectiveSpec(kind.Value, TemplateId));
+        if (kind == null) return null;
+        var intId = TemplateId is > 0 and <= int.MaxValue ? (int)TemplateId : 0;
+        // 只有区域允许使用 64 位 TargetKey；其他目标超出模板 id 范围时仍按无效配置拒绝。
+        var targetKey = kind.Value == QuestObjectiveKind.ReachZone && TemplateId > int.MaxValue ? TemplateId : 0;
+        return QuestObjectiveCodec.Encode(new QuestObjectiveSpec(kind.Value, intId, targetKey));
     }
 
     /// <summary>从库里的类型串还原草稿条目。</summary>
@@ -101,7 +105,7 @@ public sealed class QuestObjectiveDraft
             return draft;
         }
         draft.Kind = QuestObjectiveCodec.VerbOf(spec.Kind) ?? spec.Kind.ToString().ToLowerInvariant();
-        draft.TemplateId = spec.TemplateId;
+        draft.TemplateId = spec.EventTargetId;
         return draft;
     }
 

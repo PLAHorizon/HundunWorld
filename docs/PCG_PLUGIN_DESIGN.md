@@ -1813,6 +1813,27 @@ public class PCGEdge
 >
 > **诚实的边界**：画布节点 → 图下标只能靠**画布位置**对齐（载入时是把图的值数组**拷进**画布节点的，所以引用相同性不是可用的链接）。两个节点叠在同一格时只会解析出第一个，面板标题因此写"识别出 N / 选中 M 个节点"，识别不足时也会在状态行说明——不假装一一对应。批量写只改图数据，**必须点保存**才落盘。
 
+> **v1.5 落地实况：向 UE5 PCG Graph 的交互与调试体验靠拢**
+>
+> 画布从 `new VisjectSurface(...)` 换成 `PCGSurface`（`PCGEditor/PCGSurface.cs`，继承 `VisjectSurface`）。之所以要派生，是因为引擎把两个**空钩子**留给了宿主：`DrawContents()`（引擎画完节点之后）与 `OnShowSecondaryContextMenu(...)`（右键菜单构造完成之后）。用它们做叠加，比在窗口里另起一层控件稳：坐标与裁剪天然与画布一致，也不会挡住节点的鼠标事件。
+>
+> **一、节点读数叠加（对应 UE5 每个节点显示产出点数）**
+> - `DrawContents()` 调完 base 后，为每个节点画一圈状态色边框 + 右上角一枚小徽标。颜色优先级固定为 **编译错误（红） > 试跑点数（绿）/ 0 点（黄） > 编译警告（黄） > 未运行（灰）**。错误必须压过一切：那时点数来自上一轮，而眼前这张图根本跑不起来。
+> - 数据来源就是**已有的**两条链路：试跑的 `PCGNodeInspection.Summarize(index)` 与 `PCGCompileDiagnostic.NodeIndex`，没有为此新增执行路径。窗口按"节点 id → 读数"缓存，`TryGetNodeBadge` 只在脏标记置位时重建一次。
+> - **诚实的失效边界**：读数按**画布节点顺序**索引（执行器的图下标就是 `ExtractGraph()` 时的画布顺序）。所以只要发生**增删节点/按数据重建画布**，上一轮读数与诊断立即作废（`InvalidateDiagnostics`），宁可让设计师再点一次「试跑」，也不把旧数字挂在错节点上。移动节点、改参数都不改变顺序，读数保留。
+>
+> **二、工具栏第三行 + 右键命令（都调用引擎已有能力，不另造轮子）**
+> - 第三行：**添加 / 全图 / 聚焦 / 整理 / 注释 / 读数**。「添加」调 `ShowPrimaryMenu`（即自带搜索的节点面板，等价于 UE5 的空格/右键搜节点）；「整理」调 `FormatGraph`（Sugiyama 布局）；「注释」调 `CommentSelection`。右键节点另有同一组命令，并带 `F`/`Shift+F` 提示。
+> - **快捷键**：画布上 `F` = 聚焦选中（无选中则整图）；窗口 `Ctrl+S/O/N` = 保存/打开/新建。引擎自带的删除/全选/复制/粘贴/自动排版等 InputActions **保持原样**，我们的 `OnKeyDown` 一律先问 base，不抢引擎的键。
+> - `网格吸附` 直接切 `VisjectSurface.GridSnappingEnabled`（引擎字段，会话内有效，不写进图文件）。
+>
+> **三、窗口细节**
+> - 标题带未保存标记 `*`（`MarkDirty` 只在第一次变脏时改标题，保存成功后清除）。
+> - 表头高度从 56 提到 84，第三行独立成排；窄窗口里按钮在窗口内夹住而不是跑出可视区。
+> - 节点读数默认打开；关掉后边框与文字一起消失（`读数` 按钮或右键菜单可切回）。
+>
+> **验证边界**：`PCGEditorVerify` 覆盖 `PCGSurface` 参与编译（0 错误）；`PCGGoldenRunner` 2450 passed / 0 failed，说明运行时行为未被触碰。叠加层是**像素**，最终仍需在编辑器里目视确认一次（试跑 → 看节点徽标与边框是否落在节点右上角、缩放后是否仍对齐），它不在离屏门禁能证明的范围内。
+
 ### 6.3 实时预览机制
 
 当图表发生变化时：
@@ -2221,14 +2242,21 @@ Flax 编辑器在脚本重载时会销毁所有脚本实例。PCG 插件需在�
 > | --- | --- | --- |
 > | 图资产 + 节点画布编辑 | ✅ | §6 画布/参数面板/复制粘贴/多选批量；剪贴板 38 条断言 |
 > | Points 数据类型 + 属性（Attribute Set） | ✅ | `PCGData`/`PCGAttributeSet`；Set/Remap/Math/Filter/Smooth 全离线断言 |
-> | **Spline 数据类型** | 🟡 | `PCGSpline` + `CreateSpline`/`SampleSpline`（折线；**本轮加了 Catmull-Rom 细分**，见 §5.1.23，故"曲率"不再是缺口）；**仍缺**：逐点插值模式（UE5 的 per-point InterpMode）与**类型检查只是文档约定**（边模型无输出 pin） |
-> | Volume/Landscape/Mesh/Spline/Noise 采样器 | ✅ | 5 个采样器 + 数据版 `SampleSpline`；地形与模型两条只能 PIE 复核；**本轮又加 `ProjectPoints`**（把**已有**的点投到地形面上，UE5 Projection 的对位；与采样器的区别是它移动而不造点，见 §5.1.24） |
-> | Geometry/Surface/Texture/Polygon2D 等其他数据类型 | 🟡 | **Texture 已落地**：`TextureSampler`（CPU 通路 `TextureBase.GetPixels`，**仅未压缩/单平面**）+ 纯采样核 `PCGTextureSampling`（**27 条**离屏断言，含世界→UV 映射）；**Polygon2D 已落地**（v1.5）：`Data/PCGPolygon.cs` 纯核 + `PolygonFilter` 节点 + 描述层 `polygon "…"`，39 条离屏断言（含凹多边形与"凸性实现会误杀"的那条对照），见 §5.1.42——所以矩阵里这一格的 ❌ 只剩 **Geometry 数据类型**（真正需要几何承载类型：`MeshSampler` 目前把几何当"采样建议"而不是数据类型） |
-> | Filter 族（Density/Distance/Height/Slope/SelfPruning/**Attribute**） | ✅ | 6 个过滤器，含"按任意列"过滤（UE5 Filter by Attribute 对位） |
+> | **Spline 数据类型** | 🟡 更近一步 | `PCGSpline` + `CreateSpline`/`SampleSpline`（折线；**本轮加了 Catmull-Rom 细分**，见 §5.1.23，故"曲率"不再是缺口）；**已补 `SplineSplit`**：按距离/个数切分并输出切分点（Flax 适配：受数据类型限制输出**点**而不是多条子样条，点带 `$SegmentIndex/$SegmentT/$Distance`，见 §5.1.45）；**仍缺**：逐点插值模式（UE5 的 per-point InterpMode）与**类型检查只是文档约定**（边模型无输出 pin） |
+> | Volume/Landscape/Mesh/Spline/Noise 采样器 | ✅ | 5 个采样器 + 数据版 `SampleSpline`；地形与模型两条只能 PIE 复核；**本轮又加 `ProjectPoints`**（把**已有**的点投到地形面上，UE5 Projection 的对位；与采样器的区别是它移动而不造点，见 §5.1.24）；**并补 `TerrainLayerSampler`**（Flax 适配：没有 UE 的地形层权重通道，以**遮罩纹理资产**代替，缺资产原样透传并报一次错，见 §5.1.46）与 **`PointStamp`**（手工印章作为一等输入，见 §5.1.51） |
+> | Geometry/Surface/Texture/Polygon2D 等其他数据类型 | 🟡 | **Texture 已落地**：`TextureSampler`（CPU 通路 `TextureBase.GetPixels`，**仅未压缩/单平面**）+ 纯采样核 `PCGTextureSampling`（**27 条**离屏断言，含世界→UV 映射）；**Polygon2D 已落地**（v1.5）：`Data/PCGPolygon.cs` 纯核 + `PolygonFilter` 节点 + 描述层 `polygon "…"`，39 条离屏断言（含凹多边形与"凸性实现会误杀"的那条对照），见 §5.1.42；**本轮补上 Polygon2D 的布尔与偏移**：`PCGPolygon.Boolean`（Greiner–Hormann 并/交/差，自交/退化返回失败）与 `PCGPolygon.Offset`（miter + 自交清理，过缩返回空），节点按**点级过滤语义**工作（见 §5.1.45）——所以矩阵里这一格的 ❌ 只剩 **Geometry 数据类型**（真正需要几何承载类型：`MeshSampler` 目前把几何当"采样建议"而不是数据类型） |
+> | Filter 族（Density/Distance/Height/Slope/SelfPruning/Attribute/**PolygonBoolean/PolygonOffset/FilterDataByTag**） | ✅ | 6 个过滤器，含"按任意列"过滤（UE5 Filter by Attribute 对位）；本轮补三个：`PolygonBoolean`（并/交/差，点级过滤）、`PolygonOffset`（外扩/内缩，点级过滤）与 `FilterDataByTag`（按整层标签 Include/Exclude，见 §5.1.45） |
 > | Point Ops（布尔/复制/排序/包围盒/邻域/松弛/朝向密度/距离/噪声属性/通道拆列/按列缩放/按列位移/按列朝向） | ✅ | Difference/Intersection/Copy/Sort/BoundsModifier/Neighborhood/Relax/NormalToDensity/**DistanceToPoints**/**NoiseToAttribute**/**ChannelToAttribute**（把点的 scale/bounds/facing 读成一个数）/**ScaleByAttribute** / **OffsetByAttribute** / **RotateByAttribute**（**反方向**：用一列驱动点的尺寸、位移与朝向） |
 > | Attribute ops（Set/Remap/Math/Copy-by-source/Filter/Smooth/**Transfer**） | ✅ | 七件套齐；写时复制契约有断言；**Transfer 按最近源点把一列从另一层搬过来**（网格搜索 + 独立暴力参照对照，含平面模式与并列决胜，§5.1.17），**并可一并采用最近点的放置**（`Match` = Position/Transform，UE5 `PCGPointMatchAndSet` 对位） |
 > | Control Flow（Branch/Switch/Select/Gate） | 🟡 更近一步 | `Select`（整层择一）之外本轮加了 **`Branch`**（单进单出：条件开则原样透传、关则吐空层；条件是**节点参数**⇒ Volume 可覆盖，于是"关掉"是按放置位置的）；**UE5 式多输出 Switch 仍不可表达**（`PCGEdge` 无输出 pin 下标），分档要用两个 Filter |
-> | Spawner（StaticMesh/Actor/Decal/Foliage-ISM/**SplineMesh**） | ✅ | 5 个；资产与场景写入需 PIE；**SplineMesh 用"等长块链"实现**（本 Flax 版无 `SplineRope` 类型，已反射核验） |
+> | Spawner（StaticMesh/Actor/Decal/Foliage-ISM/SplineMesh/**WeightedMesh**） | ✅ | 5 个；资产与场景写入需 PIE；**SplineMesh 用"等长块链"实现**（本 Flax 版无 `SplineRope` 类型，已反射核验）；**本轮补 `WeightedMeshSpawner`**：按点 Seed 在多个模型间确定性选择（同种子同模型），沿用既有归属/预算/清理规则（见 §5.1.49） |
+> | 数据标签（Tag 过滤/传递） | ✅ | `PCGData.Tags` 为不可变整层标签，Clone / Gather / CopyPoints / 子图 / 分区执行全部传播；`DataTags`（Add/Remove/Replace，大小写不敏感、空项与重复项安全）与 `FilterDataByTag`（Include/Exclude，空标签不筛选），跨子图有断言（见 §5.1.45） |
+> | 群系/密度/物种权重输入 | ✅ | `BiomeRuleTable` 读宿主注入的 `PCGWorldContext.BiomeSource`，逐点写 `$Biome/$DensityScale/$SpeciesWeight<id>`；无来源时写回退群系并只告警一次（见 §5.1.50） |
+> | 非破坏手工编辑（Manual Edits） | 🟡（v1 边界） | `PCGPointStamp` + `PCGVolume.Stamps` 作为一等输入，`Generate()` 只清生成物、不清印章，重生成前后位置/Id 不变（见 §5.1.51）；**仍不做**"对生成点逐点改写"，那需要属性级覆盖与合并规则，另立 spec |
+> | 复杂属性类型（Array/Struct/Set/Map） | ❌ | `PCGAttributeSet` 只承载 float/int/bool/string/Vector/Quaternion 的列式存储，加容器类型要重写存储、比较与序列化，并破坏旧图/存档往返——单独 spec，不在本批 |
+> | 多输出 Switch / Select (Multi) | ❌ | `PCGEdge` 没有输出 pin 下标，一个节点只能有一条出边；改成多输出会动图模型与画布/存档格式（破坏性），单列迁移 spec |
+> | GPU / HLSL 节点 | ❌ | 托管插件够不到 GPU kernel（16 HLSL 同此定性），不是"再写一个节点"能解决的 |
+> | Mesh Terrain 互操作 / PVE | ❌ | Flax 没有 mesh terrain 与 PVE 概念，缺少可对齐的引擎承载 |
 > | 分区生成（Grid2D + 跨格 padding） | ✅ | planner/runner/cache 全离线断言 + 接缝性质对照 |
 > | 分层/Hierarchical Grid | ✅（v1.4 推广到任意层数） | `PCGVolume.Layers`（每层一图一格尺寸）之外，是**级联式层级生成**：`Hierarchical` + `HierarchicalCoarseSize` + `HierarchicalLevels`（2–8）+ `HierarchicalMinCoarsePoints`，层间尺寸由 `GeometricSizes` 等比插值；规划 `PCGPartitionHierarchyPlanner`（纯，26 条断言，含两级等价性）；**每个决定层都用 `DryRun` 只判定不落地**，末层只跑"活格之下 ∩ 窗口内"的格子。**层数有代价**：多一层多一次 DryRun，只有该层判定真砍掉下一层格子时才省钱。与 UE5 的差异写在 §7.4：**细层拿不到粗层的点**（本插件执行器没有跨运行数据通道），决定层结果是过滤器而不是输入。 |
 > | 增量执行 / 脏格重算 | ✅ | 逐格签名 + 名字归属 + 截断失效；`PartitionWorldVersion` 是**手工**世界版本（无地形变脏信号） |
@@ -2237,7 +2265,9 @@ Flax 编辑器在脚本重载时会销毁所有脚本实例。PCG 插件需在�
 > | Determinism / 并行执行 / 预算 | ✅ | 索引键控 RNG、`PCGParallel`（等价断言）、100k 预算与尖峰量表 |
 > | 蓝图/自定义节点扩展 | ✅ | C# 节点注册表 + 槽位 schema 断言（UE5 走 Blueprint PCG Element） |
 >
-> **结论**：UE5 的"数据面 + 算子面 + 分区/流式 + 编辑器检视"已经补齐到可用；剩下的缺口集中在两类——**引擎绑定**（**只剩 Geometry 数据类型**：Polygon2D 已于 v1.5 落地为纯核 + 节点 + 描述层子句，§5.1.42；16 HLSL 是 GPU kernel，托管插件够不到，属已定性的不可达）、**规模调度**（世界可见分块驱动窗口：插件侧**已经完整**——分块对齐窗口、世界直接喂"可见 chunk 清单"的钩子、多视角并集选择；剩下的是游戏侧真的接上这个钩子），外加**编辑器可视化做得更细**（沿图着色的数据流等，属锦上添花）。这些都不是"再写几个节点"能解决的，需要单独定方案。
+> **结论**：UE5.8 这一批补完后，UE5 的"数据面 + 算子面 + 分区/流式 + 编辑器检视"补齐到可用，注册类型 **62 → 71**。本轮把 7 个旧缺口（地形层采样 / 多模型加权生成 / Polygon2D 布尔 / Polygon2D 偏移 / 样条切分 / 群系规则表 / 手工印章）与数据标签两件（DataTags / FilterDataByTag）全部补上，Flax 适配处已在覆盖矩阵逐条写明（`TerrainLayerSampler`=遮罩资产、`SplineSplit`=输出点、Polygon 布尔/偏移=点级过滤）。剩下的缺口不再是"再写几个节点"能解决的，集中在：**复杂属性类型（Array/Struct/Set/Map）**——要重写列式属性存储与序列化并破坏旧图往返；**多输出 Switch / Select (Multi)**——`PCGEdge` 没有输出 pin 下标，改图模型与存档格式属破坏性迁移；**GPU / HLSL**——托管插件够不到 GPU kernel；**Mesh Terrain 互操作 / PVE**——Flax 没有对应引擎概念。这四项都需要单独的 spec 与迁移方案。
+>
+> **覆盖矩阵里仍为 🟡 的两格**：**Spline 数据类型**（仍缺逐点插值模式与边模型的类型检查）与**非破坏手工编辑**（v1 只覆盖印章点，不覆盖对生成点逐点改写）。
 >
 > **逐节点检视的落地形状（本轮）**：`Execution/PCGNodeInspection.cs` —— 一次运行里按**求值顺序**记录每个节点的 `PointCount / 曲线数 / 列名 / 若干采样位置`，采样有上限（默认 8），所以十万点的一层也只被"记成"一个数字加几个样本；执行器在填完缓存后调 `context.Inspection?.Record(...)`，**没挂记录器时每节点只多一次 null 判断**（断言直接钉住"挂不挂记录器，图产出完全相同"）。编辑器「试跑」已挂上它并在状态行打印"逐节点产出：…"，于是"这个剪枝器吃掉了十分之九"这类问题不必再从终点反推。**按节点折叠（本轮补）**：`Summarize(nodeIndex)` 把一个节点的**多次运行**（分区/层级下每格一次）折成一个答案——`3 run(s), 12 point(s)` 加有上限的采样，而不是四百条十点的记录；`Ran=false` 时输出"**did not run**"，因为"没跑"与"跑了但产出为零"是两个不同的答案（前者通常是没接进 sink 路径，后者是过滤条件一个都没匹配）。编辑器里**点选单个节点即显示该节点上次试跑的产出**（`InspectionReadout`，4 条离屏断言覆盖折叠与两种措辞）。**顺带查清一件事**：插件的列名里始终存在内建列（`$Density/$Position/$Rotation/$Scale/$Seed/$Slope/$Bounds`），所以"这个节点没发布任何列"在报告里**不是空列表**——断言因此分两条：内建列要出现，而"完全无属性存储的数据集"才报空。
 
@@ -2247,6 +2277,48 @@ Flax 编辑器在脚本重载时会销毁所有脚本实例。PCG 插件需在�
 > **v1.3 核验补充（编辑器可行性的前提已经查实）**：托管编辑器 API 与引擎 API 同处一个程序集 —— `FlaxEngine.CSharp.dll`（Editor 目标）里含 1183 个 `FlaxEditor.*` 类型，`FlaxEditor.Surface.VisjectSurface` / `NodeArchetype` / `GroupArchetype` 都在其中；安装目录里**没有** `FlaxEditor.CSharp.dll`，也不带编辑器 C# 源码（`Source/Editor/Managed` 只有 `ManagedEditor.h`）。已核验的关键签名：`VisjectSurface.#ctor(IVisjectSurfaceOwner, System.Action, FlaxEditor.Undo, SurfaceStyle, List{GroupArchetype}, bool)`、`IVisjectSurfaceOwner` 只有 `OnSurfaceClose/OnSurfaceEditedChanged/OnSurfaceGraphEdited` + `Undo` 属性、`ISurfaceContext` 只有 `SurfaceName/SurfaceAsset/SurfaceData/ParentContext` + `OnContextCreated`、`NodeArchetype` 是字段表（`TypeID/Title/SubTitle/Size/Flags/Create/DefaultValues/IndependentBoxes/...`）。**因此写编辑器代码可以先离线编译校验**：照 `Tools/PCGVerify` 再建一个引用同一个 `FlaxEngine.CSharp.dll` 的 editor 校验工程即可，不必先启 FlaxEditor。
 
 
+
+### 5.1.45 UE5.8 补齐批次（v1.6，注册类型 62 → 71）
+
+本轮新增 9 个节点，注册表、中文参数标签、离屏断言与节点文件四处一一对应：**71 个有 Id 的节点文件 + 2 个无 Id 的辅助类**（`PCGNodeParameters`、`PCGPointTransform`），共 73 个 `.cs`。每个节点的参数槽位表与构造函数读取顺序、默认值完全一致（`Tools/PCGGoldenRunner` 的 schema 断言会当场比出差异）。
+
+| 节点 | 分组 | Flax 适配与语义 |
+| --- | --- | --- |
+| `PolygonBoolean` | 筛选器 | `PCGPolygon.Boolean`（Greiner–Hormann）算并/交/差；节点按**点级过滤语义**只留结果内的点，`Invert` 取补。自交/顶点不足/退化输入报错且**不产出**（不静默透传）。 |
+| `PolygonOffset` | 筛选器 | `PCGPolygon.Offset`（miter + 自交清理）正外扩、负内缩；节点按点级过滤语义保留形状内的点，过缩（空多边形）输出空层并告警一次。 |
+| `SplineSplit` | 点操作 | `PCGSpline.TrySplitByDistance/TrySplitByCount` 按距离或个数切分；受数据类型限制，**输出切分点**而不是多条子样条，点带 `$SegmentIndex/$SegmentT/$Distance`。 |
+| `TerrainLayerSampler` | 采样器 | Flax **没有地形层权重通道**，以**遮罩纹理资产**代替：双线性灰度核采样，`Filter` 只留区间内的点、`Write` 保留全部并写 `$LayerWeight`；缺资产原样透传并报一次可读错误。 |
+| `WeightedMeshSpawner` | 生成器 | 多行 `模型\|权重`，按点 `Seed` 做确定性加权选择（同种子同模型），沿用静态模型生成器的命名归属、预算与清理；坏表在构造期记配置错误。 |
+| `BiomeRuleTable` | 修饰 | 读宿主注入的 `PCGWorldContext.BiomeSource`，逐点写 `$Biome`、`$DensityScale` 与 `$SpeciesWeight<id>`（物种列有上限）；无来源时写 `Fallback Biome` 并只告警一次。 |
+| `PointStamp` | 采样器 | 把手工印章（默认 `PCGVolume.Stamps`）作为**一等输入**输出成点，`Seed` 由印章 `Id` 经 FNV-1a 稳定派生；支持按 `Tag` 过滤与统一缩放。 |
+| `DataTags` | 修饰 | 作用于**整层** `PCGData.Tags`：Add / Remove / Replace，逗号分隔、大小写不敏感，空项与重复项安全忽略；结果随 Clone/Gather/CopyPoints/子图/分区传播。 |
+| `FilterDataByTag` | 筛选器 | 按整层标签 Include / Exclude，空标签表示不筛选；标签是整层属性，所以只有"原样通过"或"空层"两种结果。 |
+
+#### 5.1.46 TerrainLayerSampler（采样器）
+
+参数：`Mask Texture`、`UV Mode`（World XZ / Local XZ）、`UV Scale`、`UV Offset`、`Weight Min/Max`、`Invert`、`Output Mode`（Filter / Write `$LayerWeight`）。采样只走 `PCGTextureSampling` 的双线性灰度核；**不做**压缩纹理或多平面隐式解码——取不到 CPU 像素时透传并报错。
+
+#### 5.1.47 DataTags（修饰）
+
+参数：`Op`（Add / Remove / Replace）、`Tags`。写入的是整层不可变标签数组，节点先 Clone 再改，兄弟分支看不到被悄悄替换的标签。
+
+#### 5.1.48 FilterDataByTag（筛选器）
+
+参数：`Tag`、`Mode`（Include / Exclude）。与逐点过滤器不同，它不删点，只决定整层通过还是变空。
+
+#### 5.1.49 WeightedMeshSpawner（生成器）
+
+参数：`Weighted Models`、`Model Scale Min/Max`、`Align To Normal`、`Random Yaw`、`Max Instances`、`Parent To Terrain`。抽签是纯函数（SplitMix64），所以权重分布与"同种子同模型"都能离屏断言。
+
+#### 5.1.50 BiomeRuleTable（修饰）
+
+参数：`Fallback Biome`（Water..Snow）、`Max Species Columns`。宿主来源坏掉时逐点退回默认值，不让整张图失败。
+
+#### 5.1.51 PointStamp（采样器）
+
+参数：`Filter Tag`、`Scale Multiplier`、`Max Count`。`PCGVolume.Generate()` 只清理上次生成物，`Stamps` 与参数覆盖不参与清理，因此重生成前后印章数量、位置与 Id 不变。
+
+**仍未做（写明原因）**：复杂属性类型（Array/Struct/Set/Map）要重写列式属性存储与序列化并破坏旧图往返；多输出 Switch / Select (Multi) 要改 `PCGEdge` 模型与图存档格式；GPU / HLSL 需要 GPU kernel，托管插件够不到；Mesh Terrain 互操作 / PVE 在 Flax 没有对应概念。
 
 ### Phase 2：编辑器与可视化
 

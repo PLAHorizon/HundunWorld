@@ -58,7 +58,8 @@ public static class Program
             return verb switch
             {
                 "help" or "--help" or "-h" => Run(verb, true,
-                    "物品 CLI：catalog | assets | list [--class N] [--quality N] [--segment N] | get <id> | "
+                    "物品 CLI：catalog | assets | list [--class N] [--quality N] [--segment N] "
+                    + "[--search 文本|编号|号段] [--offset N] [--limit N（0=全部）] [--with-ids] | get <id> | "
                     + "validate - | save - | publish <id> | retire <id> | delete <id> | "
                     + "draft save|list|get|delete | export-client --out <path> | "
                     + "preview-tooltip - [--level N] [--setPieces N] | preview-budget --ilvl N --quality Q [--sweep] | "
@@ -126,11 +127,18 @@ public static class Program
             });
 
         var qualities = new List<Dictionary<string, object?>>();
-        for (var value = 0; value <= 6; value++)
+        // 数量取权威链，不写死 7：扩档时这里漏改，编辑器下拉就会少两档。
+        // 一行同时给三列：数值（基座下标）/ 品质名（显性）/ 色名 + 色值（基座），
+        // 别只给一个 label——消费方分不清那是"品名"还是"色名"就得回来问。
+        for (var value = ItemQualityChain.MinQuality; value <= ItemQualityChain.MaxQuality; value++)
             qualities.Add(new Dictionary<string, object?>
             {
-                ["value"] = value, ["label"] = ItemCore.QualityName(value),
-                ["color"] = ItemCore.QualityColorHex(value), ["multiplierBps"] = ItemCore.QualityMultiplierBps(value),
+                ["value"] = value,
+                ["label"] = ItemQualityChain.Label(value),
+                ["qualityName"] = ItemQualityChain.Display(value),
+                ["colorName"] = ItemQualityChain.ColorName(value),
+                ["color"] = ItemCore.QualityColorHex(value),
+                ["multiplierBps"] = ItemCore.QualityMultiplierBps(value),
             });
 
         var statTypes = new List<Dictionary<string, object?>>();
@@ -194,7 +202,7 @@ public static class Program
     private static int RunPreviewBudget(string[] args)
     {
         if (!TryGetOpt(args, "ilvl", out var itemLevel)) return Run("preview-budget", false, "缺 --ilvl", null);
-        var quality = TryGetOpt(args, "quality", out var q) ? q : (int)ItemQuality.Common;
+        var quality = TryGetOpt(args, "quality", out var q) ? q : (int)ItemQuality.White;
 
         var single = new Dictionary<string, object?>
         {
@@ -328,12 +336,36 @@ public static class Program
             var quality = TryGetOpt(args, "quality", out var q) ? q : (int?)null;
             ItemSegment? segment = TryGetOpt(args, "segment", out var seg) ? (ItemSegment)seg : null;
 
-            var rows = store!.List(itemClass, quality, segment);
-            return Run("list", true, $"共 {rows.Count} 件物品", new Dictionary<string, object?>
+            var limit = TryGetOpt(args, "limit", out var l) ? l : 0;
+            var offset = TryGetOpt(args, "offset", out var o) ? Math.Max(0, o) : 0;
+            var search = TryGetOptString(args, "search");
+            var rows = store!.List(itemClass, quality, segment, limit, search, offset, out var total);
+            var truncated = offset + rows.Count < total;
+            var page = limit > 0 ? offset / limit + 1 : 1;
+            var pageCount = limit > 0 ? Math.Max(1, (total + limit - 1) / limit) : 1;
+            var scope = string.IsNullOrWhiteSpace(search) ? $"共 {total} 件物品" : $"匹配「{search.Trim()}」共 {total} 件";
+            var message = offset >= total && total > 0
+                ? $"{scope}，偏移 {offset} 越界（共 {pageCount} 页）"
+                : truncated
+                    ? $"{scope}，第 {page}/{pageCount} 页 列出 {rows.Count} 件"
+                    : $"{scope}" + (limit > 0 ? $"，第 {page}/{pageCount} 页 列出 {rows.Count} 件" : string.Empty);
+
+            var data = new Dictionary<string, object?>
             {
                 ["rows"] = rows,
                 ["count"] = rows.Count,
-            });
+                ["total"] = total,
+                ["limit"] = limit,
+                ["offset"] = offset,
+                ["page"] = page,
+                ["pageCount"] = pageCount,
+                ["search"] = search ?? string.Empty,
+                ["truncated"] = truncated,
+            };
+            // 编号分配要看全库："新建"挑空号不能只在当前页里挑，否则会撞已有物品。
+            if (args.Any(a => string.Equals(a, "--with-ids", StringComparison.OrdinalIgnoreCase)))
+                data["allIds"] = store.AllIds();
+            return Run("list", true, message, data);
         }
     }
 

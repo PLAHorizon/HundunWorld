@@ -76,6 +76,66 @@ namespace HundunWorld.Game.Network
         /// <summary>是否有请求在途（防连点重复下单）。</summary>
         public bool Pending { get { lock (_gate) return _pending; } }
 
+        // ── 整架刷新计划（服务端权威） ──
+        private int _refreshPeriodSeconds;
+        private int _refreshRemainingAtReceive = -1;
+        private long _refreshReceivedTicks = -1;
+        private bool _hasRefreshPlan;
+
+        /// <summary>在途的「只问刷新点」探测请求：回包时不要把货架与提示冲掉。</summary>
+        private bool _planProbeInFlight;
+
+        /// <summary>是否已拿到服务端下发的刷新计划。</summary>
+        public bool HasRefreshPlan { get { lock (_gate) return _hasRefreshPlan; } }
+
+        /// <summary>整架刷新周期（秒，服务端下发）。未拿到时为 0。</summary>
+        public int RefreshPeriodSeconds { get { lock (_gate) return _refreshPeriodSeconds; } }
+
+        /// <summary>
+        /// 距下次整架刷新还剩多少秒。
+        /// <para>
+        /// 基准是回包那一刻服务端给的权威剩余量，之后用<b>单调时钟</b>递减 ——
+        /// 不读系统时间，所以玩家改本机时间也刷不出新货，也不受时区/时钟漂移影响。
+        /// </para>
+        /// </summary>
+        public int RefreshRemainingSeconds
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (!_hasRefreshPlan || _refreshRemainingAtReceive < 0)
+                        return 0;
+                    if (_refreshReceivedTicks < 0)
+                        return _refreshRemainingAtReceive;
+
+                    double elapsed = (System.Diagnostics.Stopwatch.GetTimestamp() - _refreshReceivedTicks)
+                                     / (double)System.Diagnostics.Stopwatch.Frequency;
+                    int remaining = _refreshRemainingAtReceive - (int)elapsed;
+                    return remaining > 0 ? remaining : 0;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 只问刷新点、不真的开箱：发一条 EntityId = 0 的开窗请求。
+        /// <para>
+        /// 服务端在解析商人之前就把刷新计划写进回包，因此这种请求会被拒（npc_not_found），
+        /// 但刷新点照样带回。菜单直接打开珍品阁时没有商人实体，用这条路拿计划。
+        /// </para>
+        /// </summary>
+        public bool RequestRefreshPlan()
+        {
+            EnsureAttached();
+            var game = HundunWorldGame.Instance;
+            var nm = game?.NetworkManager;
+            if (nm == null) return false;
+
+            lock (_gate) _planProbeInFlight = true;
+            _ = nm.SendAsync(new ShopOpenRequestMessage { CharacterId = game.PlayerId, EntityId = 0 });
+            return true;
+        }
+
         /// <summary>惰性挂接网络处理器（幂等；重连后可再调一次）。</summary>
         public void EnsureAttached()
         {
@@ -172,8 +232,34 @@ namespace HundunWorld.Game.Network
 
             lock (_gate)
             {
+                bool isProbe = _planProbeInFlight;
+                _planProbeInFlight = false;
+
+                if (isProbe)
+                {
+                    // 探测回包只用于刷新点：被拒是预期的，不动货架、不写失败提示
+                    if (message.RefreshPeriodSeconds > 0 && message.RefreshRemainingSeconds >= 0)
+                    {
+                        _refreshPeriodSeconds = message.RefreshPeriodSeconds;
+                        _refreshRemainingAtReceive = message.RefreshRemainingSeconds;
+                        _refreshReceivedTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+                        _hasRefreshPlan = true;
+                        _revision++;
+                    }
+                    return;
+                }
+
                 _pending = false;
                 _npcId = message.NpcId;
+
+                if (message.RefreshPeriodSeconds > 0 && message.RefreshRemainingSeconds >= 0)
+                {
+                    _refreshPeriodSeconds = message.RefreshPeriodSeconds;
+                    _refreshRemainingAtReceive = message.RefreshRemainingSeconds;
+                    _refreshReceivedTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+                    _hasRefreshPlan = true;
+                }
+
                 if (message.Ok)
                 {
                     _gold = message.Gold;

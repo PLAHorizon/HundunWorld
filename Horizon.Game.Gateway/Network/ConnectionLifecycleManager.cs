@@ -37,6 +37,7 @@ public sealed class ConnectionLifecycleManager
     private readonly PlayerDespawnScheduler _despawnScheduler;
     private readonly PresenceRefreshService _presenceRefreshService;
     private readonly HorizonMessageAdapter _adapter;
+    private readonly Horizon.Game.Core.Handlers.IPcgRegionSubscriptionStore? _regionSubscriptions;
     private readonly SemaphoreSlim _connectionRegistrationGate = new(1, 1);
     private Timer? _disconnectCheckTimer;
     private Timer? _leaseRenewalTimer;
@@ -63,7 +64,8 @@ public sealed class ConnectionLifecycleManager
         PlayerDespawnScheduler despawnScheduler,
         PresenceRefreshService presenceRefreshService,
         HorizonMessageAdapter adapter,
-        ICharacterFingerprintService? fingerprintService = null)
+        ICharacterFingerprintService? fingerprintService = null,
+        Horizon.Game.Core.Handlers.IPcgRegionSubscriptionStore? regionSubscriptions = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _networkOptions = networkOptions ?? throw new ArgumentNullException(nameof(networkOptions));
@@ -72,6 +74,7 @@ public sealed class ConnectionLifecycleManager
         _presenceRefreshService = presenceRefreshService ?? throw new ArgumentNullException(nameof(presenceRefreshService));
         _adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
         _fingerprintService = fingerprintService;
+        _regionSubscriptions = regionSubscriptions;
     }
 
     /// <summary>启动断线检测与租约续约定时器（由 <see cref="GameNetworkServer.StartAsync"/> 调用）。</summary>
@@ -486,6 +489,9 @@ public sealed class ConnectionLifecycleManager
             {
                 foreach (var characterId in characterIdsToDespawn)
                 {
+                    // 区域订阅跟随连接清理；重连/重新 Bind 后会由权威快照重建。
+                    _regionSubscriptions?.Remove((long)characterId);
+
                     // 清理 presence 兜底刷新时间记录，避免内存泄漏
                     _presenceRefreshService.RemoveCharacter(characterId);
 

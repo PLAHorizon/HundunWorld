@@ -4,6 +4,7 @@ using HundunWorld.Game.Character;
 using HundunWorld.Game.Navigation;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
+using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -236,6 +237,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private Label _targetLevelLabel;
         private Label _targetDistanceLabel;
         private readonly System.Collections.Generic.List<HudRoundCell> _targetMetaChips = new System.Collections.Generic.List<HudRoundCell>();
+
+        /// <summary>
+        /// 顶部目标框可见的最大水平距离（厘米）。口径与传统 HUD 的 <see cref="CombatHudTraditionalPage.TargetInfoMaxDistance"/>
+        /// 一致：默认 6000（60 米，与 <c>WorldSelectionService.MaxSelectDistance</c> 同一条线），
+        /// 0/负值 = 运行时跟随 <c>MaxSelectDistance</c>。
+        /// </summary>
+        public float TargetInfoMaxDistance = 6000f;
+
+        /// <summary>恢复显示的距离系数（滞回），隐藏用上限、恢复要回到 90% 以内。</summary>
+        private const float TargetInfoShowRatio = 0.9f;
+
+        /// <summary>目标框当前是否在可见距离内（滞回状态）。</summary>
+        private bool _targetInfoInRange = true;
+
+        /// <summary>滞回状态属于哪一个选中目标；换目标时重置。</summary>
+        private object _targetInfoRangeTarget;
 
         // 右上：队伍状态（真实名册来自 TeamClientService）
         private ContainerControl _partyPanel;
@@ -628,6 +645,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             if (selected == null || selected.Actor == null || !selected.Actor.IsActive)
             {
                 _targetPanel.Visible = false;
+                _targetInfoRangeTarget = null;
+                _targetInfoInRange = true;
+                return;
+            }
+
+            // 距离闸门：超过可见距离整框收掉（选中状态保留，走近自然重现），与传统 HUD 同一套判据。
+            if (!IsTargetInfoInRange(selected))
+            {
+                _targetPanel.Visible = false;
                 return;
             }
 
@@ -662,9 +688,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             if (_targetDistanceLabel != null)
             {
-                var local = HundunWorldGame.Instance?.LocalPlayerActor;
-                _targetDistanceLabel.Text = local != null
-                    ? $"{Mathf.RoundToInt(Vector3.Distance(local.Position, selected.Actor.Position))}m"
+                // 与显隐闸门同一把尺：世界单位是厘米，界面按米显示。
+                _targetDistanceLabel.Text = HundunWorld.Game.Selection.WorldSelectionService.TryGetSelectedPlayerDistance(out var distance)
+                    ? $"{Mathf.RoundToInt(distance / 100f)}m"
                     : string.Empty;
             }
 
@@ -674,6 +700,39 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 _targetHpBar.Value = maxHp > 0f ? Mathf.Clamp(curHp / maxHp, 0f, 1f) : 0f;
             if (_targetHpValueLabel != null)
                 _targetHpValueLabel.Text = maxHp > 0f ? $"{(int)curHp}/{(int)maxHp}" : string.Empty;
+        }
+
+        /// <summary>
+        /// 顶部目标框的可见距离闸门（带滞回）。取不到距离（本地玩家/目标位置未同步）时按"显示"处理。
+        /// </summary>
+        private bool IsTargetInfoInRange(HundunWorld.Game.Selection.SelectableEntityTag selected)
+        {
+            if (!ReferenceEquals(_targetInfoRangeTarget, selected))
+            {
+                _targetInfoRangeTarget = selected;
+                _targetInfoInRange = true;
+            }
+
+            float maxDistance = TargetInfoMaxDistance;
+            if (maxDistance <= 0f)
+                maxDistance = HundunWorld.Game.Selection.WorldSelectionService.Instance?.MaxSelectDistance ?? 0f;
+            if (maxDistance <= 0f
+                || !HundunWorld.Game.Selection.WorldSelectionService.TryGetSelectedPlayerDistance(out var distance))
+            {
+                return true;
+            }
+
+            if (_targetInfoInRange)
+            {
+                if (distance > maxDistance)
+                    _targetInfoInRange = false;
+            }
+            else if (distance <= maxDistance * TargetInfoShowRatio)
+            {
+                _targetInfoInRange = true;
+            }
+
+            return _targetInfoInRange;
         }
 
         /// <summary>添加一条目标 meta 标签（图标 + 文案），返回下一个标签的 X 坐标。</summary>
@@ -807,7 +866,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 row.AddChild(MakeLabel(name + levelText, 30f, 0f, PartyWidth - 30f, 15f,
                     nameColor, 11f, InkWashTheme.FontRole.Body));
                 string roleText = member.IsLeader ? "队长" : "队员";
-                if (!string.IsNullOrWhiteSpace(member.Profession)) roleText += " · " + member.Profession;
+                // 服务端未入门派时会带出枚举名 "None"，清洗掉再拼，别让中英混杂的占位词上屏
+                string profession = CcSectNames.Display(member.Profession);
+                if (profession != "—") roleText += " · " + profession;
                 roleText += member.IsOnline ? " · 在线" : " · 离线";
                 row.AddChild(MakeLabel(roleText, 30f, 16f, PartyWidth - 30f, 11f,
                     member.IsOnline ? InkWashTheme.TextSecondary : InkWashTheme.TextFaint,

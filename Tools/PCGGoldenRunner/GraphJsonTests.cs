@@ -184,6 +184,12 @@ namespace PCGGoldenRunner
                         NodeIndex = 1,
                         ValueIndex = 0,
                         DefaultValue = PCGParameterValue.FromFloat(0.25f),
+                        // 输入→槽位的两点映射也要存得住：丢了它就变成"把 m/s 原样当密度"。
+                        HasMap = true,
+                        MapFromParameter = 0.0f,
+                        MapFromValue = 0.25f,
+                        MapToParameter = 1.0f,
+                        MapToValue = 0.05f,
                     },
                     new PCGParameterDefinition
                     {
@@ -392,6 +398,17 @@ namespace PCGGoldenRunner
                 restored.ExposedParameters[1].Type == PCGParameterType.Vector &&
                 VectorNear(restored.ExposedParameters[1].DefaultValue.ToObject(PCGParameterType.Vector) as Vector3?,
                            new Vector3(0f, 1f, 0f)));
+
+            check("exposed parameters keep their input→slot map through the file（丢了它就会把 m/s 当密度）",
+                restored.ExposedParameters[0].HasMap &&
+                Math.Abs(restored.ExposedParameters[0].MapFromParameter - 0.0f) < 1e-6f &&
+                Math.Abs(restored.ExposedParameters[0].MapFromValue - 0.25f) < 1e-6f &&
+                Math.Abs(restored.ExposedParameters[0].MapToParameter - 1.0f) < 1e-6f &&
+                Math.Abs(restored.ExposedParameters[0].MapToValue - 0.05f) < 1e-6f &&
+                !restored.ExposedParameters[1].HasMap,
+                $"{restored.ExposedParameters[0].HasMap}: " +
+                $"{restored.ExposedParameters[0].MapFromParameter}→{restored.ExposedParameters[0].MapFromValue} / " +
+                $"{restored.ExposedParameters[0].MapToParameter}→{restored.ExposedParameters[0].MapToValue}");
 
             // The reason the codec exists at all: each slot must come back as the same boxed runtime type,
             // because a node casts where it could otherwise fall back to its default without saying so.

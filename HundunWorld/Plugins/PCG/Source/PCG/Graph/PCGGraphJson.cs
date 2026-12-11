@@ -379,6 +379,11 @@ namespace PCG.Graph
                     NodeIndex = parameter.NodeIndex,
                     ValueIndex = parameter.ValueIndex,
                     Default = ValueRecord.FromObject(parameter.DefaultValue.ToObject(parameter.Type)),
+                    HasMap = parameter.HasMap,
+                    MapFromParameter = parameter.MapFromParameter,
+                    MapFromValue = parameter.MapFromValue,
+                    MapToParameter = parameter.MapToParameter,
+                    MapToValue = parameter.MapToValue,
                 };
             }
 
@@ -411,6 +416,11 @@ namespace PCG.Graph
                     Type = kind,
                     NodeIndex = record.NodeIndex,
                     ValueIndex = record.ValueIndex,
+                    HasMap = record.HasMap,
+                    MapFromParameter = record.MapFromParameter,
+                    MapFromValue = record.MapFromValue,
+                    MapToParameter = record.MapToParameter,
+                    MapToValue = record.MapToValue,
                 };
 
                 definition.DefaultValue.TrySet(kind, value);
@@ -617,6 +627,16 @@ namespace PCG.Graph
             public int NodeIndex;
             public int ValueIndex;
             public ValueRecord Default;
+
+            /// <summary>
+            /// 覆盖值要不要先按两点线性映射换算（`expose … map a b c d`）。
+            /// 老文件里没有这一段 ⇒ 反序列化后 HasMap 为 false ⇒ 按"原样覆盖"处理。
+            /// </summary>
+            public bool HasMap;
+            public float MapFromParameter;
+            public float MapFromValue;
+            public float MapToParameter;
+            public float MapToValue;
         }
 
         internal sealed class SettingsRecord

@@ -54,6 +54,12 @@ public sealed class GmScriptGrantSnapshot
 
     /// <summary>是否已过期（读取时按当前 UTC 计算，避免各调用方自行比较口径不一）。</summary>
     [Id(6)] public bool IsExpired { get; set; }
+
+    /// <summary>
+    /// 授权主体是通行证时，这里回填通行证 ID（角色级授权为空串）。
+    /// <para>调用方据此在文案里区分"角色权限"与"通行证权限（其下所有角色共享）"。</para>
+    /// </summary>
+    [Id(7)] public string PassportId { get; set; } = string.Empty;
 }
 
 /// <summary>

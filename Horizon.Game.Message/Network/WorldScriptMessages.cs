@@ -95,6 +95,44 @@ namespace Horizon.Game.Message.Network
         /// 取回当前生效的 PCG 场景文档（晚加入/重连补发）。只回给调用者本人。
         /// </summary>
         WorldPcgSync = 9,
+
+        /// <summary>
+        /// 开始编辑一个区域（取租约 + 当前文档）。同一区域同时只允许一个编辑者。
+        /// </summary>
+        WorldPcgEdit = 10,
+
+        /// <summary>提交一个区域的编辑结果（乐观并发；受理后按区域定向下发）。</summary>
+        WorldPcgCommit = 11,
+
+        /// <summary>放弃编辑（释放租约）。</summary>
+        WorldPcgCancel = 12,
+
+        /// <summary>取区域清单（各区域当前修订与内容哈希），登录/换区时先比哈希。</summary>
+        WorldPcgManifest = 13,
+
+        /// <summary>取某个区域的当前文档（只回给调用者本人）。</summary>
+        WorldPcgRegionSync = 14,
+
+        /// <summary>订阅一组区域的更新（换区时更新；只影响之后的下发目标）。</summary>
+        WorldPcgSubscribe = 15,
+
+        /// <summary>
+        /// 回滚到某个历史修订（<see cref="GmScriptCommandMessage.ExpectedRevision"/> 是目标历史修订）。
+        /// 服务端以旧内容生成一个**新**修订，因此客户端看到的版本号仍然只增不减。
+        /// </summary>
+        WorldPcgRollback = 16,
+
+        /// <summary>查询目标区域的天气与日历；OwnerRegion 或已订阅邻区可查询。</summary>
+        WorldWeatherQuery = 17,
+
+        /// <summary>授权控制目标区域的时间、流速、暂停或天气。</summary>
+        WorldWeatherControl = 18,
+
+        /// <summary>
+        /// 查询某区域的历史提交审计（谁、何时、多大、影响几个图层/算子）。
+        /// <para>只读；不消费配额。需要 <c>WorldPcg</c> 位——审计里带的是别人的操作记录。</para>
+        /// </summary>
+        WorldPcgAudit = 19,
     }
 
     /// <summary>触发区域重复模式。</summary>
@@ -351,6 +389,17 @@ namespace Horizon.Game.Message.Network
         [Id(16)]
         public long TargetOperatorId { get; set; }
 
+        /// <summary>
+        /// 授权管理类操作的目标<b>通行证</b>；空 = 按角色授权（向后兼容）。
+        /// <para>
+        /// 非空时授予/回收落在通行证上，该通行证下所有角色共享权限位。
+        /// 特殊值 <c>@self</c> 由网关替换为调用者自己的通行证（客户端无需知道自己的通行证 ID）。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(25)]
+        [Id(25)]
+        public string TargetPassportId { get; set; } = "";
+
         /// <summary>Grant 时要授予的权限位；原样透传给 Grain，由 Grain 判断调用者能否授予。</summary>
         [MemoryPackOrder(17)]
         [Id(17)]
@@ -389,6 +438,20 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(22)]
         [Id(22)]
         public string SceneChecksum { get; set; } = "";
+
+        /// <summary>
+        /// 区域内容通道：目标区域键（<c>RegionKey.ToId()</c>）。
+        /// </summary>
+        [MemoryPackOrder(23)]
+        [Id(23)]
+        public long RegionId { get; set; }
+
+        /// <summary>
+        /// 区域内容通道：订阅的区域集合（<see cref="ScriptOp.WorldPcgSubscribe"/> 用）。
+        /// </summary>
+        [MemoryPackOrder(24)]
+        [Id(24)]
+        public long[] RegionIds { get; set; } = System.Array.Empty<long>();
 
         [MemoryPackOrder(14)]
         [Id(14)]
@@ -457,6 +520,121 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(10)]
         [Id(10)]
         public string SceneChecksum { get; set; } = "";
+
+        /// <summary>区域内容通道：目标区域。</summary>
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public long RegionId { get; set; }
+
+        /// <summary>区域内容通道：返回给编辑者的当前文档（BeginEdit / RegionSync）。</summary>
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public string RegionDocument { get; set; } = "";
+
+        /// <summary>区域内容通道：当前内容哈希。</summary>
+        [MemoryPackOrder(13)]
+        [Id(13)]
+        public string RegionContentHash { get; set; } = "";
+
+        /// <summary>区域内容通道：当前 BaseHash。</summary>
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public string RegionBaseHash { get; set; } = "";
+
+        /// <summary>区域内容通道：服务端签名（受理后）。</summary>
+        [MemoryPackOrder(15)]
+        [Id(15)]
+        public string RegionSignature { get; set; } = "";
+
+        /// <summary>区域内容通道：签发公钥指纹。</summary>
+        [MemoryPackOrder(16)]
+        [Id(16)]
+        public string RegionSignatureKeyId { get; set; } = "";
+
+        /// <summary>区域内容通道：清单（回答 WorldPcgManifest 时）。</summary>
+        [MemoryPackOrder(17)]
+        [Id(17)]
+        public PcgRegionManifestEntryMessage[] RegionManifest { get; set; } = System.Array.Empty<PcgRegionManifestEntryMessage>();
+
+        /// <summary>区域内容通道：历史审计（回答 WorldPcgAudit 时，新 → 旧）。</summary>
+        [MemoryPackOrder(18)]
+        [Id(18)]
+        public PcgRegionAuditEntryMessage[] RegionAudit { get; set; } = System.Array.Empty<PcgRegionAuditEntryMessage>();
+    }
+
+    /// <summary>
+    /// 一条区域提交审计（线路形态）。
+    /// <para>刻意只带摘要不带文档：审计是用来回答"谁在什么时候改了哪片地、多大"，
+    /// 要看正文走 <c>/pcg sync</c> 或回滚，别让审计查询顺手把 50 版文档全拖过线路。</para>
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class PcgRegionAuditEntryMessage
+    {
+        /// <summary>区域。</summary>
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public long RegionId { get; set; }
+
+        /// <summary>修订号。</summary>
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int Revision { get; set; }
+
+        /// <summary>受理时间（Unix 毫秒，UTC）。</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public long CreatedAtUnixMs { get; set; }
+
+        /// <summary>操作者角色 id。</summary>
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public long OperatorCharacterId { get; set; }
+
+        /// <summary>文档字节数。</summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public int DocumentBytes { get; set; }
+
+        /// <summary>内容哈希（前 16 位足够人工核对，全量留给日志）。</summary>
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public string ContentHash { get; set; } = "";
+
+        /// <summary>提交备注（GM 填的说明）。</summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public string Note { get; set; } = "";
+    }
+
+    /// <summary>
+    /// 区域清单的一项（线路形态）。
+    /// <para>与 Orleans 侧的 <c>PcgRegionIndexEntry</c> 分开定义：线路类型只认 MemoryPack，
+    /// 让一个 Grain DTO 同时跨两套序列化器，出错时的表现是"网关收不到、日志又不报"。</para>
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class PcgRegionManifestEntryMessage
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public long RegionId { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int Revision { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public string ContentHash { get; set; } = "";
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public int Bytes { get; set; }
+
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public long UpdatedAtUnixMs { get; set; }
     }
 
     /// <summary>
@@ -510,6 +688,36 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(5)]
         [Id(5)]
         public bool IsSnapshot { get; set; }
+
+        /// <summary>
+        /// 服务端对 <c>Revision + Checksum + Document</c> 的签名（Base64，ECDSA P-256 / SHA-256 DER）。
+        /// <para>
+        /// 客户端**必须先验签再落地**：没有签名或验不过的文档一律拒绝，并留一条拒绝审计。
+        /// 修订号只防乱序/重推，防不了伪造一份"修订更大"的文档——这一格由它补上。
+        /// </para>
+        /// </summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public string Signature { get; set; } = "";
+
+        /// <summary>签发所用公钥的指纹（SHA-256 前 8 字节十六进制），用于日志/审计对账与密钥轮换排查。</summary>
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public string SignatureKeyId { get; set; } = "";
+
+        /// <summary>
+        /// 区域内容更新时：该区域的键（<c>RegionKey.ToId()</c>）；整场景通道为 0。
+        /// </summary>
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public long RegionId { get; set; }
+
+        /// <summary>
+        /// 区域内容更新时：文档的 BaseHash（上一版内容哈希）；客户端据此判断自己是否在同一条链上。
+        /// </summary>
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public string BaseHash { get; set; } = "";
 
         [MemoryPackOrder(6)]
         [Id(6)]
@@ -602,17 +810,20 @@ namespace Horizon.Game.Message.Network
         /// </summary>
         WorldPcg = 1u << 13,
 
+        /// <summary>控制区域时间、流速与天气；与修改 PCG 场景文档的权限分离。</summary>
+        WorldWeather = 1u << 14,
+
         /// <summary>玩法编排档：世界编排 + 查询（不含 GmOps）。**不含** <see cref="WorldPcg"/>：换世界外观另给。</summary>
         WorldDirector = 0x7FF,
 
         /// <summary>运营档：GM 运维 + 查询。</summary>
         Operator = (uint)(GmOps | Query),
 
-        /// <summary>玩法编排 + GM 运维（含 PCG 场景更新：运维面本来就该能换场景）。</summary>
-        GameMaster = (uint)(WorldDirector | GmOps | WorldPcg),
+        /// <summary>玩法编排 + GM 运维（含 PCG 场景更新与区域天气控制）。</summary>
+        GameMaster = (uint)(WorldDirector | GmOps | WorldPcg | WorldWeather),
 
         /// <summary>管理员档：当前等于 <see cref="GameMaster"/>，更高位留给未来跨服运营。</summary>
-        Admin = (uint)(WorldDirector | GmOps | WorldPcg),
+        Admin = (uint)(WorldDirector | GmOps | WorldPcg | WorldWeather),
     }
 
     /// <summary>
@@ -625,6 +836,13 @@ namespace Horizon.Game.Message.Network
         /// <summary>操作者角色 ID（网关从 AuthToken 解出）。</summary>
         [Id(0)]
         public long OperatorCharacterId { get; set; }
+
+        /// <summary>
+        /// 操作者通行证 ID（网关从 AuthToken 解出）。非空时裁决会并入该通行证的授权位，
+        /// 使"通行证已授权、角色换号"也能通过。空串表示只有角色级授权（向后兼容）。
+        /// </summary>
+        [Id(16)]
+        public string PassportId { get; set; } = "";
 
         /// <summary>请求配对序号，原样回填到结果消息。</summary>
         [Id(1)]

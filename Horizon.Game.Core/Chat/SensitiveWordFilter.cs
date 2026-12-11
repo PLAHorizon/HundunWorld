@@ -1,55 +1,93 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace Horizon.Game.Core.Chat
 {
     /// <summary>
-    /// 简易敏感词过滤器（子串匹配，忽略大小写）。
+    /// 游戏内聊天合规过滤器（Gateway 服务端唯一入口）。
     /// <para>
-    /// 词库加载优先级：运行目录下 <c>sensitive-words.txt</c>（每行一个词，<c>#</c> 起头为注释）
-    /// → 内置最小词表。生产环境应提供词库文件；<see cref="SetWords"/> 可运行时注入（热更新/测试）。
+    /// 底层复用 <see cref="Horizon.Core.Security.SensitiveWordFilter"/> 的分类合规词库
+    /// （政治 / 宗教极端 / 民族歧视 / 色情 / 暴力 / 犯罪 / 通用滥用），该合规底座<strong>始终生效、不可关闭</strong>；
+    /// 运行目录下 <c>sensitive-words.txt</c> 或 <see cref="SetWords"/> 注入的词条只作为补充，不能覆盖合规底座。
     /// </para>
-    /// <para>线程安全：首次访问或 <see cref="Reload"/> 后按需加载。</para>
+    /// <para>
+    /// 抗绕过：匹配前剔除零宽字符与空白，使「傻 逼」「f\u200buck」等插空写法同样命中。
+    /// 线程安全：首次访问或 <see cref="Reload"/> 后按需重建。
+    /// </para>
     /// </summary>
     public static class SensitiveWordFilter
     {
         private static readonly object Gate = new object();
-        private static HashSet<string> _words;
+        private static Horizon.Core.Security.SensitiveWordFilter _filter;
         private static bool _loaded;
 
-        /// <summary>内置最小词表（仅占位/兜底；生产用 sensitive-words.txt 覆盖）。</summary>
-        private static readonly string[] DefaultWords =
+        /// <summary>零宽字符：常被用来把敏感词拆开绕过匹配。</summary>
+        private static readonly HashSet<char> ZeroWidthChars = new HashSet<char>
         {
-            "傻逼", "加微信", "代练", "私服", "fuck", "shit",
+            '\u200B', '\u200C', '\u200D', '\uFEFF'
         };
 
-        /// <summary>词库文件（运行目录）。</summary>
+        /// <summary>补充词库文件（运行目录，每行一个词，# 起头为注释）。</summary>
         private static string WordFile => Path.Combine(AppContext.BaseDirectory, "sensitive-words.txt");
 
-        /// <summary>运行时注入词库（覆盖文件/内置）。</summary>
+        /// <summary>
+        /// 注入补充词条（叠加到分类合规词库之上，不会移除任何法定合规词条）。
+        /// </summary>
         public static void SetWords(IEnumerable<string> words)
         {
-            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (words != null)
-            {
-                foreach (var w in words)
-                {
-                    var t = w?.Trim();
-                    if (!string.IsNullOrEmpty(t)) set.Add(t);
-                }
-            }
+            var extras = CollectWords(words);
             lock (Gate)
             {
-                _words = set;
+                _filter = BuildFilter(extras);
                 _loaded = true;
             }
         }
 
-        /// <summary>强制下次访问重新加载词库。</summary>
+        /// <summary>强制下次访问重新加载补充词库并重建过滤器。</summary>
         public static void Reload()
         {
             lock (Gate) _loaded = false;
+        }
+
+        private static Horizon.Core.Security.SensitiveWordFilter BuildFilter(IEnumerable<string> extras)
+        {
+            // 无参构造即加载全部分类合规词库，属于不可关闭的底线。
+            var filter = new Horizon.Core.Security.SensitiveWordFilter();
+            filter.LoadWords(Horizon.Core.Security.SensitiveWordCategory.General, extras);
+            return filter;
+        }
+
+        private static IEnumerable<string> CollectWords(IEnumerable<string> words)
+        {
+            if (words == null) yield break;
+            foreach (var w in words)
+            {
+                var t = w?.Trim();
+                if (!string.IsNullOrEmpty(t)) yield return t;
+            }
+        }
+
+        private static IEnumerable<string> LoadExtraWordsFromFile()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (File.Exists(WordFile))
+                {
+                    foreach (var line in File.ReadAllLines(WordFile))
+                    {
+                        var w = line.Trim();
+                        if (w.Length > 0 && !w.StartsWith("#")) set.Add(w);
+                    }
+                }
+            }
+            catch
+            {
+                // 补充词库读取失败不影响主流程：分类合规词库仍然生效。
+            }
+            return set;
         }
 
         private static void Ensure()
@@ -58,75 +96,45 @@ namespace Horizon.Game.Core.Chat
             lock (Gate)
             {
                 if (_loaded) return;
-
-                var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                try
-                {
-                    if (File.Exists(WordFile))
-                    {
-                        foreach (var line in File.ReadAllLines(WordFile))
-                        {
-                            var w = line.Trim();
-                            if (w.Length > 0 && !w.StartsWith("#")) set.Add(w);
-                        }
-                    }
-                }
-                catch
-                {
-                    // 词库读取失败则退回内置词表，避免影响聊天主流程
-                }
-
-                if (set.Count == 0)
-                    foreach (var w in DefaultWords) set.Add(w);
-
-                _words = set;
+                _filter = BuildFilter(LoadExtraWordsFromFile());
                 _loaded = true;
             }
         }
 
-        /// <summary>是否包含敏感词。</summary>
+        /// <summary>是否命中违规内容（分类合规词库 + 补充词库，抗插空绕过）。</summary>
         public static bool Contains(string text)
         {
             if (string.IsNullOrEmpty(text)) return false;
-            Ensure();
-            foreach (var w in _words)
+            lock (Gate)
             {
-                if (w.Length > 0 && text.Contains(w, StringComparison.OrdinalIgnoreCase))
-                    return true;
+                Ensure();
+                return _filter.ContainsSensitiveWord(Normalize(text));
             }
-            return false;
         }
 
-        /// <summary>把命中的敏感词替换为等长 <c>*</c>（用于留档的过滤后内容）。</summary>
+        /// <summary>
+        /// 把命中的敏感词替换为等长 <c>*</c>。
+        /// <para>注意：主流程对违规发言是直接拒绝，不打码放行；本方法仅保留给需要脱敏展示的非聊天场景。</para>
+        /// </summary>
         public static string Mask(string text)
         {
             if (string.IsNullOrEmpty(text)) return text;
-            Ensure();
-
-            var result = text;
-            foreach (var w in _words)
+            lock (Gate)
             {
-                if (w.Length == 0) continue;
-                result = ReplaceIgnoreCase(result, w, new string('*', w.Length));
+                Ensure();
+                return _filter.FilterText(text) ?? text;
             }
-            return result;
         }
 
-        private static string ReplaceIgnoreCase(string source, string word, string replacement)
+        /// <summary>剔除零宽字符与空白后再做子串匹配，堵住常见插空绕过。</summary>
+        private static string Normalize(string text)
         {
-            int idx = source.IndexOf(word, StringComparison.OrdinalIgnoreCase);
-            if (idx < 0) return source;
-
-            var sb = new System.Text.StringBuilder(source.Length);
-            int start = 0;
-            while (idx >= 0)
+            var sb = new StringBuilder(text.Length);
+            foreach (char c in text)
             {
-                sb.Append(source, start, idx - start);
-                sb.Append(replacement);
-                start = idx + word.Length;
-                idx = source.IndexOf(word, start, StringComparison.OrdinalIgnoreCase);
+                if (ZeroWidthChars.Contains(c) || char.IsWhiteSpace(c)) continue;
+                sb.Append(c);
             }
-            sb.Append(source, start, source.Length - start);
             return sb.ToString();
         }
     }

@@ -1,6 +1,7 @@
 ﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using System;
+using System.Collections.Generic;
 
 namespace HundunWorld.Game.UI.StyleSystem
 {
@@ -209,28 +210,40 @@ namespace HundunWorld.Game.UI.StyleSystem
 
         #endregion
 
-        #region 品质色 — 游戏语义（传世=朱红）
+        #region 品质色 — 九档，与材料品阶同一套色（白/绿/蓝/黄/紫/绯红/京红/橙/金）
 
-        /// <summary>普通品质 #8A8275</summary>
+        /*
+         * 色值唯一权威是 Horizon.Game.Sim.Contracts 的 ItemQualityChain.ColorHex。
+         * 这里逐字对应，改一处必须改两处——ItemEditorContractTests 会比对两边的数组，
+         * 漂了就会红。档位顺序也与 ItemQualityChain 一致（0 白 → 8 金）。
+         */
+
+        /// <summary>白品 #8A8275</summary>
         public static readonly Color QualityCommon = new Color(138f / 255f, 130f / 255f, 117f / 255f, 1f);
 
-        /// <summary>优秀品质 #6B8E5A</summary>
+        /// <summary>绿品 #6B8E5A</summary>
         public static readonly Color QualityUncommon = new Color(107f / 255f, 142f / 255f, 90f / 255f, 1f);
 
-        /// <summary>精良品质 #4A7EA8</summary>
+        /// <summary>蓝品 #4A7EA8</summary>
         public static readonly Color QualityRare = new Color(74f / 255f, 126f / 255f, 168f / 255f, 1f);
 
-        /// <summary>史诗品质 #8B5E9E</summary>
+        /// <summary>黄品 #D0B24A</summary>
+        public static readonly Color QualitySuperior = new Color(208f / 255f, 178f / 255f, 74f / 255f, 1f);
+
+        /// <summary>紫品 #8B5E9E</summary>
         public static readonly Color QualityEpic = new Color(139f / 255f, 94f / 255f, 158f / 255f, 1f);
 
-        /// <summary>传说品质（赤金）#C8A858 — 按 ui-design-guidelines.md §1.3 品质色阶，复用鎏金主色并叠加金色辉光</summary>
-        public static readonly Color QualityLegendary = new Color(200f / 255f, 168f / 255f, 88f / 255f, 1f);
+        /// <summary>绯红 #D0554E（偏亮，与京红拉开距离）</summary>
+        public static readonly Color QualityCrimson = new Color(208f / 255f, 85f / 255f, 78f / 255f, 1f);
 
-        /// <summary>神器品质 #E6CC80（编辑器 5 档，同 WoW artifact 色）</summary>
+        /// <summary>京红 #A81E28（正红偏深）</summary>
+        public static readonly Color QualityScarlet = new Color(168f / 255f, 30f / 255f, 40f / 255f, 1f);
+
+        /// <summary>橙品 #CC7C3A（原「传说」暗金改为真橙，避免与金档糊在一起）</summary>
+        public static readonly Color QualityLegendary = new Color(204f / 255f, 124f / 255f, 58f / 255f, 1f);
+
+        /// <summary>金品 #E6CC80（顶档）</summary>
         public static readonly Color QualityArtifact = new Color(230f / 255f, 204f / 255f, 128f / 255f, 1f);
-
-        /// <summary>神话品质 #C83C3C（编辑器 6 档，顶档朱红）</summary>
-        public static readonly Color QualityMythic = new Color(200f / 255f, 60f / 255f, 60f / 255f, 1f);
 
         #endregion
 
@@ -683,6 +696,29 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>FlaxEngine 内置默认字体资产路径（降级兜底用）</summary>
         private const string EngineDefaultFontPath = "Content/Fonts/Source_Han_Serif_SC_Light_Light.flax";
 
+        // ------------------------------------------------------------------
+        // 字体资产 GUID（取自已导入 .flax 头部 offset 28 起的 16 字节）。
+        // 打包（cooked）后 Content.GetAssetInfo(路径) 只会查 assets cache 的路径索引，
+        // 命中与否取决于 cook 阶段的登记方式；GUID 则一定在索引里，所以加载顺序是
+        // 「先 GUID，后路径变体」。资产被重新导入会换 GUID —— 那时 GUID 失效会自动
+        // 落到路径回退，不影响出字，只需顺手更新这里的常量。
+        // ------------------------------------------------------------------
+
+        /// <summary>NotoSerifSC-Bold.flax（展示/标题）</summary>
+        private static readonly System.Guid GuidDisplay = new System.Guid("bf2b5761-8299-46e8-8e96-7986c72bb49d");
+
+        /// <summary>NotoSansSC-Regular.flax（正文）</summary>
+        private static readonly System.Guid GuidBody = new System.Guid("d12bc478-5e32-4439-8ccb-51dee89180c6");
+
+        /// <summary>Inter-Bold.flax（数字，<b>只有拉丁字形，不含中文</b>）</summary>
+        private static readonly System.Guid GuidNumber = new System.Guid("e5f60459-5631-4850-a628-d5d318ce265f");
+
+        /// <summary>NotoSerifSC-Regular.flax（宋体正文）</summary>
+        private static readonly System.Guid GuidProse = new System.Guid("7fe651eb-b15c-4d62-a165-7c9f47e45742");
+
+        /// <summary>Source_Han_Serif_SC_Light_Light.flax（兜底中文字体）</summary>
+        private static readonly System.Guid GuidEngineDefault = new System.Guid("9c613534-a9d4-4289-82f8-1f268201e0b0");
+
         /// <summary>展示字体资产（运行时由 <see cref="InitializeFonts"/> 赋值，初始为 null）</summary>
         public static FontAsset FontDisplay;
 
@@ -711,9 +747,21 @@ namespace HundunWorld.Game.UI.StyleSystem
             return font != null && font.IsLoaded;
         }
 
+        /// <summary>字体是否已完成初始化（可能由 <see cref="GetFont"/> 惰性触发）。</summary>
+        public static bool FontsInitialized => _fontsInitialized;
+
+        private static bool _fontsInitialized;
+        private static bool _fontsLoading;
+
+        /// <summary>上一次全部字体加载失败后的重试时刻（秒），避免每帧阻塞重试。</summary>
+        private static float _fontRetryAt = -1f;
+
+        /// <summary>「文本 → 字体」解析结果缓存（key = 角色 + 文本），避免每帧都逐字查字形。</summary>
+        private static readonly Dictionary<string, FontAsset> _textFontCache = new Dictionary<string, FontAsset>();
+
         /// <summary>
         /// 获取（必要时加载并缓存）兜底字体资产，作为最终降级。
-        /// 使用 Source_Han_Serif_SC_Light_Light 作为兜底（已确认存在于 Content/Fonts/）。
+        /// 使用 Source_Han_Serif_SC_Light_Light 作为兜底（GUID 优先、路径回退）。
         /// 加载失败时返回 null，不抛异常。
         /// </summary>
         /// <returns>兜底字体资产，或 null</returns>
@@ -722,87 +770,205 @@ namespace HundunWorld.Game.UI.StyleSystem
             if (IsFontReady(_engineDefaultFont))
                 return _engineDefaultFont;
 
+            _engineDefaultFont = LoadFontAsset(EngineDefaultFontPath, GuidEngineDefault, "EngineDefault");
+            return _engineDefaultFont;
+        }
+
+        /// <summary>
+        /// 从 Content/Fonts/ 加载全部水墨字体资产（幂等）。
+        /// <see cref="GetFont"/> 在首次取字体时也会自动调用它 —— 这样任何在
+        /// MainUIManager 之前就开始绘制的 UI（登录页、加载页、提前创建的技能栏）
+        /// 都不会拿到 null 字体，不会出现"字没画出来"。
+        /// </summary>
+        public static void InitializeFonts()
+        {
+            if (_fontsInitialized || _fontsLoading)
+                return;
+
+            _fontsLoading = true;
             try
             {
-                var font = Content.LoadAsync<FontAsset>(EngineDefaultFontPath);
-                if (font != null)
+                FontDisplay = LoadFontAsset(FontAssetPathDisplay, GuidDisplay, nameof(FontDisplay));
+                FontHeading = LoadFontAsset(FontAssetPathHeading, GuidDisplay, nameof(FontHeading));
+                FontBody = LoadFontAsset(FontAssetPathBody, GuidBody, nameof(FontBody));
+                FontNumber = LoadFontAsset(FontAssetPathNumber, GuidNumber, nameof(FontNumber));
+                FontProse = LoadFontAsset(FontAssetPathProse, GuidProse, nameof(FontProse));
+
+                _textFontCache.Clear();
+
+                // 全部字体都没拿到时不要钉死"已初始化"，否则启动过早（内容系统未就绪）会导致
+                // 整个进程生命周期内一直是空字体；改为 5 秒后重试。
+                _fontsInitialized = IsFontReady(FontBody) || IsFontReady(FontHeading)
+                                    || IsFontReady(FontDisplay) || IsFontReady(FontProse)
+                                    || IsFontReady(FontNumber);
+                if (_fontsInitialized)
                 {
-                    font.WaitForLoaded(5000.0);
-                    if (font.IsLoaded)
-                    {
-                        _engineDefaultFont = font;
-                        return font;
-                    }
+                    _fontRetryAt = -1f;
+                    LogFontDiagnostics();
+                }
+                else
+                {
+                    _fontRetryAt = (float)Time.UnscaledGameTime + 5f;
+                    Debug.LogError("[InkWashTheme] 全部字体加载失败，5 秒后重试");
+                }
+            }
+            finally
+            {
+                _fontsLoading = false;
+            }
+        }
+
+        /// <summary>首次取字体时惰性初始化，避免调用顺序导致字体为空。</summary>
+        private static void EnsureFontsLoaded()
+        {
+            if (_fontsInitialized || _fontsLoading)
+                return;
+
+            if (_fontRetryAt > 0f && Time.UnscaledGameTime < _fontRetryAt)
+                return;
+
+            InitializeFonts();
+        }
+
+        /// <summary>
+        /// 加载单个字体资产：GUID 优先，路径变体其次；全部失败返回 null 并记日志（不抛异常）。
+        /// </summary>
+        /// <param name="path">资产路径（编辑器/未加密包下可用）</param>
+        /// <param name="id">资产 GUID（打包后最可靠的寻址方式）</param>
+        /// <param name="roleName">角色名（用于日志标识）</param>
+        private static FontAsset LoadFontAsset(string path, System.Guid id, string roleName)
+        {
+            var byId = TryLoadFont(id, roleName, "GUID");
+            if (byId != null)
+                return byId;
+
+            foreach (var candidate in EnumeratePathVariants(path))
+            {
+                var byPath = TryLoadFont(candidate, roleName, "路径");
+                if (byPath != null)
+                    return byPath;
+            }
+
+            Debug.LogError($"[InkWashTheme] 字体加载失败: {roleName}（GUID={id:N} / 路径={path}），将使用降级字体");
+            return null;
+        }
+
+        /// <summary>按 GUID 加载字体（打包构建推荐路径）。</summary>
+        private static FontAsset TryLoadFont(System.Guid id, string roleName, string via)
+        {
+            if (id == System.Guid.Empty)
+                return null;
+
+            try
+            {
+                var font = Content.Load<FontAsset>(id, 15000.0);
+                if (IsFontReady(font))
+                {
+                    Debug.Log($"[InkWashTheme] 字体加载成功（{via}）: {roleName} ← {id:N}");
+                    return font;
+                }
+
+                Debug.LogWarning($"[InkWashTheme] 字体按 {via} 未就绪: {roleName}（{id:N}）");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[InkWashTheme] 字体按 {via} 加载异常: {roleName}（{id:N}）— {ex.Message}");
+            }
+
+            return null;
+        }
+
+        /// <summary>按路径加载字体（GUID 失效时的回退）。</summary>
+        private static FontAsset TryLoadFont(string path, string roleName, string via)
+        {
+            try
+            {
+                var font = Content.Load<FontAsset>(path, 15000.0);
+                if (IsFontReady(font))
+                {
+                    Debug.Log($"[InkWashTheme] 字体加载成功（{via}）: {roleName} ← {path}");
+                    return font;
                 }
             }
             catch (Exception ex)
             {
-                Debug.LogWarning($"[InkWashTheme] 加载引擎默认字体失败: {ex.Message}");
+                Debug.LogWarning($"[InkWashTheme] 字体按 {via} 加载异常: {roleName}（{path}）— {ex.Message}");
             }
 
             return null;
         }
 
         /// <summary>
-        /// 从 Content/Fonts/ 路径加载全部水墨字体资产。
-        /// 任意字体加载失败时记录日志但不抛异常，缺失字体会通过 <see cref="GetFont"/> 降级处理。
+        /// 路径变体：原路径、去扩展名、去 <c>Content/</c> 前缀 —— cooked 包里的路径形态
+        /// 与编辑器不完全一致，多试几种写法比赌一种稳。
         /// </summary>
-        public static void InitializeFonts()
+        private static string[] EnumeratePathVariants(string path)
         {
-            FontDisplay = LoadFontAsset(FontAssetPathDisplay, nameof(FontDisplay));
-            FontHeading = LoadFontAsset(FontAssetPathHeading, nameof(FontHeading));
-            FontBody = LoadFontAsset(FontAssetPathBody, nameof(FontBody));
-            FontNumber = LoadFontAsset(FontAssetPathNumber, nameof(FontNumber));
-            FontProse = LoadFontAsset(FontAssetPathProse, nameof(FontProse));
+            if (string.IsNullOrEmpty(path))
+                return Array.Empty<string>();
+
+            string noExt = StripExtension(path);
+            string stripped = path.StartsWith("Content/", StringComparison.OrdinalIgnoreCase)
+                ? path.Substring("Content/".Length)
+                : path;
+            string strippedNoExt = StripExtension(stripped);
+
+            var variants = new List<string>(4) { path };
+            if (noExt != path) variants.Add(noExt);
+            if (stripped != path)
+            {
+                variants.Add(stripped);
+                if (strippedNoExt != stripped) variants.Add(strippedNoExt);
+            }
+
+            return variants.ToArray();
         }
 
-        /// <summary>
-        /// 加载单个字体资产，失败时记录日志并返回 null，不抛异常。
-        /// </summary>
-        /// <param name="path">字体资产路径</param>
-        /// <param name="roleName">角色名（用于日志标识）</param>
-        /// <returns>已加载的字体资产，或 null</returns>
-        private static FontAsset LoadFontAsset(string path, string roleName)
+        private static string StripExtension(string path)
         {
+            int dot = path.LastIndexOf('.');
+            int slash = path.LastIndexOf('/');
+            return dot > slash && dot > 0 ? path.Substring(0, dot) : path;
+        }
+
+        /// <summary>启动时打一行字体清单：出问题时一眼能看出哪个角色没加载到、走的哪条寻址。</summary>
+        private static void LogFontDiagnostics()
+        {
+            Debug.Log("[InkWashTheme] 字体就绪: "
+                + $"Display={Describe(FontDisplay)}, Heading={Describe(FontHeading)}, "
+                + $"Body={Describe(FontBody)}, Number={Describe(FontNumber)}, Prose={Describe(FontProse)}");
+        }
+
+        private static string Describe(FontAsset font)
+        {
+            if (!IsFontReady(font))
+                return "null";
+
             try
             {
-                var font = Content.LoadAsync<FontAsset>(path);
-                if (font == null)
-                {
-                    Debug.LogWarning($"[InkWashTheme] 字体资产为空: {roleName} ({path})，将使用降级字体");
-                    return null;
-                }
-
-                font.WaitForLoaded(10000.0);
-                if (font.IsLoaded)
-                {
-                    Debug.Log($"[InkWashTheme] 字体加载成功: {roleName} ({path})");
-                    return font;
-                }
-
-                Debug.LogWarning($"[InkWashTheme] 字体加载超时或未完成: {roleName} ({path})，将使用降级字体");
-                return null;
+                return string.IsNullOrEmpty(font.FamilyName) ? "ok" : font.FamilyName;
             }
-            catch (Exception ex)
+            catch
             {
-                Debug.LogError($"[InkWashTheme] 字体加载异常: {roleName} ({path}) — {ex.Message}");
-                return null;
+                return "ok";
             }
         }
 
         /// <summary>
-        /// 根据字体角色获取字体资产，永不抛异常。
+        /// 根据字体角色获取字体资产，永不抛异常，且首次调用会自动完成初始化。
         /// 降级策略：
         /// 1) 优先返回对应角色的字体资产（若已加载）；
-        /// 2) 若缺失，依次尝试其他已加载的水墨字体（正文→标题→展示→数字）；
-        /// 3) 最终降级到 FlaxEngine 内置默认字体（<c>/Game/Fonts/DefaultFont</c>）；
-        /// 4) 若内置字体也不可用，返回 null，调用方将其用于 <see cref="FontReference"/> 时
+        /// 2) 若缺失，依次尝试其他已加载的水墨字体（正文→标题→展示→宋体→数字）；
+        /// 3) 最终降级到内置中文兜底字体（Source_Han_Serif）；
+        /// 4) 若兜底也不可用，返回 null，调用方将其用于 <see cref="FontReference"/> 时
         ///    引擎会自动渲染为内置字体。
         /// </summary>
         /// <param name="role">字体角色</param>
         /// <returns>已就绪的字体资产，或 null（由引擎默认字体兜底）</returns>
         public static FontAsset GetFont(FontRole role)
         {
+            EnsureFontsLoaded();
+
             // 1. 优先返回对应角色字体
             FontAsset result = role switch
             {
@@ -820,10 +986,116 @@ namespace HundunWorld.Game.UI.StyleSystem
             if (IsFontReady(FontBody)) return FontBody;
             if (IsFontReady(FontHeading)) return FontHeading;
             if (IsFontReady(FontDisplay)) return FontDisplay;
+            if (IsFontReady(FontProse)) return FontProse;
             if (IsFontReady(FontNumber)) return FontNumber;
 
-            // 3. 最终降级：FlaxEngine 内置默认字体
+            // 3. 最终降级：内置中文兜底字体
             return GetEngineDefaultFont();
+        }
+
+        /// <summary>
+        /// 按「文本实际字形」挑字体：角色字体缺字时自动换成能覆盖整段文本的水墨字体。
+        ///
+        /// 为什么需要它：<see cref="FontRole.Number"/> 用的 Inter-Bold 只有拉丁字形，
+        /// 却被大量界面拿去画中文（技能槽中央字形"斩/疾/药"、属性值里的白板标注"白68.5"、
+        /// 宠物加成"无宠/未出战"等）。编辑器中一旦数字字体没加载成功会走跨角色降级，
+        /// 中文碰巧还能显示；打包后数字字体加载正常，这些中文就整片变成方块。
+        ///
+        /// 用法：<c>InkRenderHelper.GetFontRef(role, size, text)</c> 或直接调用本方法。
+        /// </summary>
+        /// <param name="role">期望的字体角色（决定默认观感）</param>
+        /// <param name="text">即将绘制的文本</param>
+        /// <returns>能覆盖 <paramref name="text"/> 的字体；都覆盖不了时返回期望角色的字体</returns>
+        public static FontAsset GetFontForText(FontRole role, string text)
+        {
+            var preferred = GetFont(role);
+
+            // 纯拉丁/数字/标点的文本一律保持角色原字体：数字观感（Inter-Bold）不变，
+            // 也避免把每次绘制都拖进逐字查字形的开销。
+            if (string.IsNullOrEmpty(text) || !ContainsCjk(text))
+                return preferred;
+
+            if (CoversAll(preferred, text))
+                return preferred;
+
+            string key = ((int)role).ToString() + "|" + text;
+            if (_textFontCache.TryGetValue(key, out var cached))
+                return cached;
+
+            FontAsset resolved = null;
+            foreach (var candidate in EnumerateTextFallbacks())
+            {
+                if (CoversAll(candidate, text))
+                {
+                    resolved = candidate;
+                    break;
+                }
+            }
+
+            resolved ??= preferred;
+            if (_textFontCache.Count > 512)
+                _textFontCache.Clear();
+            _textFontCache[key] = resolved;
+            return resolved;
+        }
+
+        /// <summary>文本里是否含中日韩文字/全角符号（决定要不要做"缺字换字体"判断）。</summary>
+        private static bool ContainsCjk(string text)
+        {
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if ((c >= 0x2E80 && c <= 0x9FFF)     // CJK 部首扩展 ~ 统一汉字
+                    || (c >= 0x3000 && c <= 0x303F)  // 中文标点
+                    || (c >= 0xF900 && c <= 0xFAFF)  // 兼容汉字
+                    || (c >= 0xFE30 && c <= 0xFE4F)  // 竖排标点
+                    || (c >= 0xFF00 && c <= 0xFFEF)) // 全角字符
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>按观感优先级排列的"能画中文"的候选字体。</summary>
+        private static IEnumerable<FontAsset> EnumerateTextFallbacks()
+        {
+            if (IsFontReady(FontBody)) yield return FontBody;
+            if (IsFontReady(FontHeading)) yield return FontHeading;
+            if (IsFontReady(FontDisplay)) yield return FontDisplay;
+            if (IsFontReady(FontProse)) yield return FontProse;
+
+            var fallback = GetEngineDefaultFont();
+            if (IsFontReady(fallback)) yield return fallback;
+        }
+
+        /// <summary>字体是否包含 <paramref name="text"/> 里每个字符的字形（空白/控制符跳过）。</summary>
+        private static bool CoversAll(FontAsset font, string text)
+        {
+            if (!IsFontReady(font))
+                return false;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (char.IsWhiteSpace(c) || char.IsControl(c))
+                    continue;
+
+                // 代理对（emoji 等）无法用单个 char 判定，交给替换字体处理
+                if (char.IsSurrogate(c))
+                    return false;
+
+                try
+                {
+                    if (!font.ContainsChar(c))
+                        return false;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         #endregion
@@ -831,30 +1103,42 @@ namespace HundunWorld.Game.UI.StyleSystem
         #region 品质辅助方法
 
         /// <summary>
-        /// 水墨主题品质等级枚举。
+        /// 水墨主题品质等级枚举：<b>序数 = 物品 <c>base_quality</c>（0..8）</b>。
+        /// <para>
+        /// 成员名描述的是<b>基座颜色</b>（白/绿/蓝/黄/紫/绯红/京红/橙/金），
+        /// 玩家看到的<b>品质名</b>（凡品/良品/上品/精品/极品/灵品/玄品/仙品/神品）由
+        /// <c>ItemQualityChain.Display</c> 给出——两列同一张表，不要在这里另存一份名字。
+        /// </para>
+        /// <para>改档位顺序 = 改游戏里所有物品的强弱，必须同时改 <c>ItemQualityChain</c> 与迁移脚本。</para>
         /// </summary>
         public enum InkQuality
         {
-            /// <summary>普通</summary>
-            Common,
+            /// <summary>0 · 白（凡品）</summary>
+            Common = 0,
 
-            /// <summary>优秀</summary>
-            Uncommon,
+            /// <summary>1 · 绿（良品）</summary>
+            Uncommon = 1,
 
-            /// <summary>精良</summary>
-            Rare,
+            /// <summary>2 · 蓝（上品）</summary>
+            Rare = 2,
 
-            /// <summary>史诗</summary>
-            Epic,
+            /// <summary>3 · 黄（精品）</summary>
+            Superior = 3,
 
-            /// <summary>传说（传世）</summary>
-            Legendary,
+            /// <summary>4 · 紫（极品）</summary>
+            Epic = 4,
 
-            /// <summary>神器（编辑器 5 档）</summary>
-            Artifact,
+            /// <summary>5 · 绯红（灵品）</summary>
+            Crimson = 5,
 
-            /// <summary>神话（编辑器 6 档）</summary>
-            Mythic
+            /// <summary>6 · 京红（玄品）</summary>
+            Scarlet = 6,
+
+            /// <summary>7 · 橙（仙品）</summary>
+            Legendary = 7,
+
+            /// <summary>8 · 金（神品，顶档）</summary>
+            Artifact = 8
         }
 
         /// <summary>
@@ -869,10 +1153,12 @@ namespace HundunWorld.Game.UI.StyleSystem
                 InkQuality.Common => QualityCommon,
                 InkQuality.Uncommon => QualityUncommon,
                 InkQuality.Rare => QualityRare,
+                InkQuality.Superior => QualitySuperior,
                 InkQuality.Epic => QualityEpic,
+                InkQuality.Crimson => QualityCrimson,
+                InkQuality.Scarlet => QualityScarlet,
                 InkQuality.Legendary => QualityLegendary,
                 InkQuality.Artifact => QualityArtifact,
-                InkQuality.Mythic => QualityMythic,
                 _ => QualityCommon
             };
         }

@@ -6,6 +6,10 @@ using Horizon.Game.Message.Network;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Horizon.Orleans.Grains.Payment
@@ -32,6 +36,11 @@ namespace Horizon.Orleans.Grains.Payment
         private readonly string _serverUrl;
         private readonly string _appId;
 
+        // 单次网关请求超时时间
+        private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
+        // 网络异常时的最大尝试次数（含首次）
+        private const int MaxAttempts = 3;
+
         public PaymentChannel ChannelType => PaymentChannel.Alipay;
 
         public AlipayChannel(ILogger<AlipayChannel> logger, string appId, string privateKey, string alipayPublicKey, string notifyUrl, string returnUrl, bool isSandbox = false)
@@ -56,6 +65,69 @@ namespace Horizon.Orleans.Grains.Payment
                 _client = new DefaultAopClient(_serverUrl, _appId, _privateKey, "json", "1.0", "RSA2", _alipayPublicKey, "UTF-8");
                 return _client;
             }
+        }
+
+        /// <summary>
+        /// 执行支付宝网关调用：限制单次请求耗时，并对网络类瞬时异常做指数退避重试。
+        /// 支付宝返回的业务错误（IsError）不重试，仍由调用方按业务语义处理。
+        /// </summary>
+        private async Task<T> ExecuteWithRetryAsync<T>(Func<T> action, string operation, string? transactionNo = null) where T : class
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                // SDK 的 Execute 是同步阻塞实现（内部 AsyncContext.Run），放到线程池执行以便施加超时
+                var task = Task.Run(action);
+                try
+                {
+                    return await task.WaitAsync(RequestTimeout);
+                }
+                catch (Exception ex)
+                {
+                    var transient = IsTransientNetworkError(ex);
+                    // 超时后底层请求仍会继续跑完，这里观察其后续异常，避免未被观察的任务异常
+                    ObserveFault(task);
+
+                    if (!transient || attempt >= MaxAttempts)
+                    {
+                        if (transient)
+                        {
+                            _logger.LogError(ex, "支付宝{Operation}网络异常，已尝试 {Attempts} 次仍失败: TransactionNo={TransactionNo}",
+                                operation, attempt, transactionNo);
+                        }
+                        throw;
+                    }
+
+                    var delay = TimeSpan.FromMilliseconds(300 * (1 << (attempt - 1)));
+                    _logger.LogWarning(ex, "支付宝{Operation}网络异常，{Delay}ms 后重试（{Attempt}/{MaxAttempts}）: TransactionNo={TransactionNo}",
+                        operation, delay.TotalMilliseconds, attempt, MaxAttempts, transactionNo);
+                    await Task.Delay(delay);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 判断异常链中是否包含网络类瞬时故障（DNS 解析失败、连接失败、超时等）
+        /// </summary>
+        private static bool IsTransientNetworkError(Exception ex)
+        {
+            for (Exception? e = ex; e != null; e = e.InnerException)
+            {
+                if (e is HttpRequestException || e is SocketException || e is WebException
+                    || e is TimeoutException || e is TaskCanceledException)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 观察已放弃等待的任务的异常，避免 TaskScheduler.UnobservedTaskException
+        /// </summary>
+        private static void ObserveFault(Task task)
+        {
+            _ = task.ContinueWith(t => _ = t.Exception, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
         public async Task<PrepayResult> CreatePrepayAsync(long orderId, string orderNo, decimal amount, string description, PaymentScene scene = PaymentScene.Native)
@@ -239,7 +311,7 @@ namespace Horizon.Orleans.Grains.Payment
                     OutTradeNo = transactionNo
                 });
 
-                var response = await Task.Run(() => client.Execute(request));
+                var response = await ExecuteWithRetryAsync(() => client.Execute(request), "查询", transactionNo);
                 if (response.IsError)
                 {
                     _logger.LogWarning("支付宝查询失败: {Code}-{SubCode}-{SubMsg}", response.Code, response.SubCode, response.SubMsg);
@@ -280,7 +352,7 @@ namespace Horizon.Orleans.Grains.Payment
                 {
                     OutTradeNo = transactionNo
                 });
-                var response = await Task.Run(() => client.Execute(request));
+                var response = await ExecuteWithRetryAsync(() => client.Execute(request), "关单", transactionNo);
                 if (response.IsError)
                 {
                     _logger.LogWarning("支付宝关单失败: {Code}-{SubCode}-{SubMsg}", response.Code, response.SubCode, response.SubMsg);
@@ -310,7 +382,7 @@ namespace Horizon.Orleans.Grains.Payment
                     OutRequestNo = outRequestNo
                 });
 
-                var response = await Task.Run(() => GetClient().Execute(request));
+                var response = await ExecuteWithRetryAsync(() => GetClient().Execute(request), "退款", transactionNo);
                 if (response.IsError)
                 {
                     _logger.LogWarning("支付宝退款失败: {Code}-{SubCode}-{SubMsg}", response.Code, response.SubCode, response.SubMsg);

@@ -53,6 +53,10 @@ namespace PCG.Runtime
             int count = PCGNodeRegistration.RegisterAll();
             Debug.Log($"[PCG] runtime plugin initialized with {count} node type(s).");
 
+            // 打包后图/场景文档都是裸文件，包体里是否有它们决定"区域内容能不能落地"。
+            // 开机把内容根与图目录打一行，客户端渲染不出 PCG 改动时第一眼看这里。
+            LogContentRoots();
+
 #if FLAX_EDITOR
             // Level.ScriptsReload / ScriptsReloaded 是编辑器专属事件（未导出到非编辑器目标），
             // 而脚本重载本身也只发生在编辑器，故整段订阅只在编辑器编译。
@@ -76,6 +80,39 @@ namespace PCG.Runtime
             _instance = null;
             Debug.Log("[PCG] runtime plugin unloaded.");
             base.Deinitialize();
+        }
+
+        /// <summary>
+        /// 打印内容根与图文件的可读情况。
+        /// </summary>
+        /// <remarks>
+        /// 发布版最容易坏的一环不在代码里：图和场景文档是 <c>Content/PCG</c> 下的裸 JSON，
+        /// 打包器只带烤过的资产。少了它们，区域文档会在预检阶段被整份拒掉，
+        /// 玩家看到的就是"别人的世界被 PCG 改过、我这台没改"。
+        /// 开机打一行"找到几张图"，比事后从一堆"图找不到"的警告里倒推要快得多。
+        /// </remarks>
+        private static void LogContentRoots()
+        {
+            try
+            {
+                var roots = PCGContentSearch.Roots();
+                int graphs = PCGGraphFile.ListGraphs().Length;
+
+                Debug.Log($"[PCG] 内容根 {roots.Count} 个：{string.Join(" | ", roots)}；" +
+                          $"图目录 {PCGGraphFile.DefaultFolder()}（{graphs} 张图）。");
+
+                if (graphs == 0 && !Engine.IsEditor)
+                {
+                    Debug.LogWarning(
+                        "[PCG] 发布版里一张图都没读到：区域图层/散布会在预检阶段被整份拒掉。" +
+                        "请把 Content/PCG/{Graphs,Scenes,Specs} 随包发布（可镜像到 <GameDir>/Data/PCG 下），" +
+                        "见 scripts/copy-pcg-content.ps1。");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[PCG] 内容根自检失败：{ex.GetType().Name}: {ex.Message}");
+            }
         }
 
 #if FLAX_EDITOR

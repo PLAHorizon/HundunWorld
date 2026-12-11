@@ -57,8 +57,9 @@ public class NetworkSyncHardeningTests
             x = nx; y = ny; z = nz; vz = nvz;
         }
 
-        // 客户端终点有 0.12m 偏差（超过 PositionEpsilon=0.1 但在 RTT 放宽后应通过）
-        var clientEnd = new WorldPosition(x + 0.12f, y, z);
+        // 客户端终点有 0.12m 水平偏差（超过 PositionEpsilon=0.1 但在 RTT 放宽后应通过）；
+        // 输入未填 PredictedEndZ，权威回放按"客户端信任地面"保持在 Z=0，故客户端 Z 也用 0。
+        var clientEnd = new WorldPosition(x + 0.12f, y, 0f);
 
         // 无 RTT 时应触发修正（drift=0.12 > epsilon=0.1）
         var resultNoRtt = validator.Validate(1, startPos, 0, inputs, clientEnd, serverTick: 1, rttMs: 0f);

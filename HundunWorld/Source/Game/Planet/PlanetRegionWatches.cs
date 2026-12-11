@@ -44,6 +44,10 @@ namespace HundunWorld.Game.Planet
         public static void NoteCrossed(long newOwnerRegionId)
         {
             OwnerRegionId = newOwnerRegionId;
+
+            // 换区 = 探索进度变化：把新区号（换层后）上报给服务端，回执顺带把最新探索集/地名带回来。
+            // 上报是幂等的，重复调只会被"同一格子不重复发"挡住，不会给服务端添压力。
+            HundunWorld.Game.Network.PlanetMapStateClientService.Instance.ObserveOwnerRegion(newOwnerRegionId);
         }
 
         /// <summary>
@@ -127,6 +131,10 @@ namespace HundunWorld.Game.Planet
                     OwnerRegionId = response.OwnerRegionId;
                     SubscribedRegionIds = response.SubscribedRegionIds ?? Array.Empty<long>();
                     SubscribedBoundaryCells = response.SubscribedBoundaryCells ?? Array.Empty<PlanetCellKey>();
+
+                    // 进世界/重连时归属是由这条快照回执校正的：这里也补一次上报，
+                    // 否则"一直待在同一块区域"的玩家要等跨区才有第一次探索记录。
+                    HundunWorld.Game.Network.PlanetMapStateClientService.Instance.ObserveOwnerRegion(OwnerRegionId);
                     if (!LastPlan.IsEmpty)
                         Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture,
                             "planet_watch_plan {0} owner={1}", LastPlan, OwnerRegionId));
@@ -172,6 +180,9 @@ namespace HundunWorld.Game.Planet
             LastPlan = default;
             LastAction = PlanetRegionWatchRules.WatchAction.Ignore;
             LastWhy = "已清账";
+
+            // 探索缓存与归属同源：不清的话下一次登录会拿上一局角色的迷雾画小地图。
+            HundunWorld.Game.Network.PlanetMapStateClientService.Instance.Reset();
         }
     }
 }

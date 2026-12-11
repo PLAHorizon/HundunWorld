@@ -124,6 +124,22 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public ServiceType Service { get; set; } = ServiceType.Trade;
+
+        /// <summary>
+        /// 整架刷新周期（秒）。由服务端下发，客户端不许自己写死；0 = 该商人不整架刷新。
+        /// </summary>
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public int RefreshPeriodSeconds { get; set; }
+
+        /// <summary>
+        /// 距下次整架刷新还剩多少秒 —— <b>回包那一刻服务端算好的权威值</b>。
+        /// 客户端只做本地倒数（用单调时钟），不拿本地系统时间去猜刷新点，
+        /// 因此改系统时间也刷不出新货。
+        /// </summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public int RefreshRemainingSeconds { get; set; }
     }
 
     /// <summary>购买请求（按格子）。</summary>

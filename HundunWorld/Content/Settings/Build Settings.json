@@ -13,7 +13,11 @@
 		"0cebec9141fd5d5b970201964b3577ef",
 		"9c6135344289a9d4261ff882b0e00182",
 		"63f6a04b4b7cdec7c8528786ca8b0471",
-		"0cc4409e4fe03cf2ae107787f2567203"
+		"0cc4409e4fe03cf2ae107787f2567203",
+		"bf2b576146e882998679968e9db42bc7",
+		"7fe651eb4d62b15c9f7c65a14257e447",
+		"d12bc47844395e32de51cb8cc68091e8",
+		"e5f6045948505631c3d528a65f26ce18"
 	],
 	"AdditionalScenes": [
 		"af4fac0d423de60ce7d573af309910b5",
@@ -24,6 +28,7 @@
 		"b3a1f0d24e5c6a8790d1e2f3a4b5c6d7"
 	],
 	"AdditionalAssetFolders": [
+		"Content",
 		"C:\\Works/GitHubProjects/HundunWorld/HundunWorld/Content"
 	],
 	"ShadersNoOptimize": false,

@@ -42,9 +42,10 @@ namespace PCG.Nodes
         private const int PScaleMultiplier = 2;
         private const int PRandomYaw = 3;
         private const int PMaxActors = 4;
+        private const int PScaleMax = 5;
 
         /// <summary>Number of parameters this node reads.</summary>
-        public const int ParameterCount = 5;
+        public const int ParameterCount = 6;
 
         /// <summary>
         /// Default ceiling on spawned actors in a single run.
@@ -67,8 +68,14 @@ namespace PCG.Nodes
         /// </summary>
         public float DensityThreshold;
 
-        /// <summary>Multiplier applied to each point's scale.</summary>
+        /// <summary>Multiplier applied to each point's scale (the low end of the range).</summary>
         public float ScaleMultiplier = 1.0f;
+
+        /// <summary>
+        /// High end of the per-point scale range. Equal to <see cref="ScaleMultiplier"/> means one fixed size;
+        /// a larger value draws one multiplier per point from [ScaleMultiplier, ScaleMax].
+        /// </summary>
+        public float ScaleMax = 1.0f;
 
         /// <summary>When set, each instance gets a random yaw about its own up axis.</summary>
         public bool RandomYaw = true;
@@ -91,6 +98,7 @@ namespace PCG.Nodes
             ModelId = _params.GetAssetId(PModelId);
             DensityThreshold = Mathf.Clamp(_params.Get(PDensityThreshold, 0.0f), 0.0f, 1.0f);
             ScaleMultiplier = Mathf.Max(0.0001f, _params.Get(PScaleMultiplier, 1.0f));
+            ScaleMax = Mathf.Max(ScaleMultiplier, _params.Get(PScaleMax, ScaleMultiplier));
             RandomYaw = _params.Get(PRandomYaw, true);
             MaxActors = Mathf.Max(0, _params.Get(PMaxActors, DefaultMaxActors));
         }
@@ -121,7 +129,8 @@ namespace PCG.Nodes
         /// <inheritdoc />
         public override string DescribeParameters() =>
             $"model={(ModelId == Guid.Empty ? "none" : ModelId.ToString())}, " +
-            $"densityThreshold={DensityThreshold:F2}, maxActors={MaxActors}, randomYaw={RandomYaw}";
+            $"densityThreshold={DensityThreshold:F2}, maxActors={MaxActors}, randomYaw={RandomYaw}, " +
+            $"scale=[{ScaleMultiplier:F2},{ScaleMax:F2}]";
 
         /// <inheritdoc />
         public override PCGData OnExecute(PCGExecutionContext context, PCGData[] inputs)
@@ -232,12 +241,21 @@ namespace PCG.Nodes
                           context.ClipCell.HasValue ? context.ClipCell.Value.IndexZ : 0),
                 };
 
+                // `model-scale a b`：逐点抽一个倍率，同一个种子重跑得到同一组尺寸。单值时这里等于常数倍率。
+                float multiplier = ScaleMultiplier;
+
+                if (ScaleMax > ScaleMultiplier)
+                {
+                    var scaleRng = context.GetRng(i + 104729);
+                    multiplier = scaleRng.NextRange(ScaleMultiplier, ScaleMax);
+                }
+
                 // Match the engine's own scale type rather than widening to Vector3, so the assignment is
                 // exact and no precision is introduced.
                 var scale = new Float3(
-                    point.Scale.X * ScaleMultiplier,
-                    point.Scale.Y * ScaleMultiplier,
-                    point.Scale.Z * ScaleMultiplier);
+                    point.Scale.X * multiplier,
+                    point.Scale.Y * multiplier,
+                    point.Scale.Z * multiplier);
 
                 if (RandomYaw)
                 {

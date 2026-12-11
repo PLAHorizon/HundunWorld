@@ -133,17 +133,48 @@ public static class ItemCore
 
     // ---------------- 显示表（插件侧有一份逐字副本，契约测试按数组元素对账） ----------------
 
-    /// <summary>品质名（下标 = 品质 0..6，0=普通；与客户端 InkQuality 同序）。</summary>
-    public static readonly string[] QualityNames = { "普通", "优秀", "精良", "史诗", "传说", "神器", "神话" };
+    /// <summary>
+    /// 品质名（下标 = 品质 0..8：凡品/良品/上品/精品/极品/灵品/玄品/仙品/神品）——<b>玩家可见</b>那一列。
+    /// 权威在 <see cref="ItemQualityChain"/>；基座色名见 <see cref="QualityColorNames"/>。
+    /// </summary>
+    public static readonly string[] QualityNames = BuildQualityNames();
 
-    /// <summary>品质色（RGBA hex，与客户端品质色同族：白/绿/蓝/紫/橙/金/红）。</summary>
-    public static readonly string[] QualityColorHexes =
+    /// <summary>基座色名（下标 = 品质 0..8：白/绿/蓝/黄/紫/绯红/京红/橙/金）——数据身份那一列。</summary>
+    public static readonly string[] QualityColorNames = BuildQualityColorNames();
+
+    /// <summary>品质色（RGBA hex，与客户端品质色同族）。</summary>
+    public static readonly string[] QualityColorHexes = BuildQualityColors();
+
+    /// <summary>属性预算的品质系数（万分比，下标 = 品质 0..8）。<b>只允许递增</b>。</summary>
+    public static readonly int[] QualityMultiplierBpsTable = BuildQualityBudget();
+
+    private static string[] BuildQualityNames()
     {
-        "#FFFFFF", "#1EFF00", "#0070DD", "#A335EE", "#FF8000", "#E6CC80", "#FF2020",
-    };
+        var names = new string[ItemQualityChain.Count];
+        for (var i = 0; i < names.Length; i++) names[i] = ItemQualityChain.Display(i);
+        return names;
+    }
 
-    /// <summary>属性预算的品质系数（万分比，下标 = 品质 0..6）。<b>只允许递增</b>。</summary>
-    public static readonly int[] QualityMultiplierBpsTable = { 7_000, 9_000, 11_000, 13_000, 16_000, 20_000, 24_000 };
+    private static string[] BuildQualityColorNames()
+    {
+        var names = new string[ItemQualityChain.Count];
+        for (var i = 0; i < names.Length; i++) names[i] = ItemQualityChain.ColorName(i);
+        return names;
+    }
+
+    private static string[] BuildQualityColors()
+    {
+        var hexes = new string[ItemQualityChain.Count];
+        for (var i = 0; i < hexes.Length; i++) hexes[i] = ItemQualityChain.ColorHex(i);
+        return hexes;
+    }
+
+    private static int[] BuildQualityBudget()
+    {
+        var bps = new int[ItemQualityChain.Count];
+        for (var i = 0; i < bps.Length; i++) bps[i] = ItemQualityChain.BudgetBpsOf(i);
+        return bps;
+    }
 
     /// <summary>装备部位名（下标 = inventory_type 0..17）。</summary>
     public static readonly string[] InventoryTypeNames =
@@ -717,7 +748,7 @@ public static class ItemCore
         _ => "无",
     };
 
-    public static int ClampQuality(int quality) => quality < 0 ? 0 : quality > 6 ? 6 : quality;
+    public static int ClampQuality(int quality) => ItemQualityChain.Clamp(quality);
 
     /// <summary>
     /// 这件物品能不能进客户端内容表。
@@ -832,8 +863,8 @@ public static class ItemCore
         if (spec.SubType < 0 || spec.SubType > 99)
             result.Error("subType", "子类型必须在 0..99");
 
-        if (spec.Quality < 0 || spec.Quality > 6)
-            result.Error("quality", "品质必须在 0..6");
+        if (spec.Quality < ItemQualityChain.MinQuality || spec.Quality > ItemQualityChain.MaxQuality)
+            result.Error("quality", $"品质必须在 {ItemQualityChain.MinQuality}..{ItemQualityChain.MaxQuality}（九档：白/绿/蓝/黄/紫/绯红/京红/橙/金）");
         if (spec.Rarity < 0 || spec.Rarity > 5)
             result.Error("rarity", "掉落稀有度必须在 0..5（注意它与品质不是同一个字段）");
 

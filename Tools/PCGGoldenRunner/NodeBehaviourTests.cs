@@ -1434,7 +1434,7 @@ namespace PCGGoldenRunner
             // A deliberate tripwire, named so its intent survives: registering a node is a two-file change - the
             // registration and this number - and the count is what makes the second half mandatory instead of
             // forgotten. It is also what caught the Point Ops addition.
-            const int BuiltInTypes = 61;
+            const int BuiltInTypes = 71;
 
             int count = PCG.Runtime.PCGNodeRegistration.RegisterAll();
             check($"the node table registers {BuiltInTypes} built-in types", count == BuiltInTypes, count.ToString());
@@ -1667,7 +1667,8 @@ namespace PCGGoldenRunner
             var materialized = PCGParameterText.MaterializeExposed(
                 new List<PCGParameterText.TrackedExposed>
                 {
-                    new PCGParameterText.TrackedExposed(10u, 0, "A", "Alpha", PCGParameterType.Float, 0.25f),
+                    new PCGParameterText.TrackedExposed(10u, 0, "A", "Alpha", PCGParameterType.Float, 0.25f,
+                        true, 0.0f, 0.75f, 1.0f, 0.30f),
                     new PCGParameterText.TrackedExposed(12u, 3, "B", "Bravo", PCGParameterType.Vector, new Vector3(1f, 2f, 3f)),
                     new PCGParameterText.TrackedExposed(99u, 1, "Gone", "Gone", PCGParameterType.Bool, true),
                 },
@@ -1679,6 +1680,20 @@ namespace PCGGoldenRunner
                 materialized[1].NodeIndex == 2 && materialized[1].ValueIndex == 3 &&
                 materialized[1].Type == PCGParameterType.Vector,
                 materialized.Length.ToString());
+
+            check("an exposed parameter's map survives the editor round trip",
+                materialized.Length == 2 &&
+                materialized[0].HasMap &&
+                Math.Abs(materialized[0].MapFromParameter - 0.0f) < 1e-6f &&
+                Math.Abs(materialized[0].MapFromValue - 0.75f) < 1e-6f &&
+                Math.Abs(materialized[0].MapToParameter - 1.0f) < 1e-6f &&
+                Math.Abs(materialized[0].MapToValue - 0.30f) < 1e-6f &&
+                !materialized[1].HasMap,
+                materialized.Length == 2
+                    ? $"{materialized[0].HasMap}: " +
+                      $"{materialized[0].MapFromParameter}→{materialized[0].MapFromValue} / " +
+                      $"{materialized[0].MapToParameter}→{materialized[0].MapToValue}"
+                    : materialized.Length.ToString());
 
             check("an exposed parameter on a deleted node is dropped rather than retargeted",
                 materialized.Length == 2 && Array.FindIndex(materialized, d => d.Name == "Gone") < 0);

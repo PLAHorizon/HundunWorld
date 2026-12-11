@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using Game.Database;
 using HundunWorld.Game.Core;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.Services;
@@ -25,9 +26,38 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private const float MainInnerWidth = MainPanelWidth - 64f;
         private const float AccountInnerWidth = AccountPanelWidth - 48f;
 
-        private static readonly string[] CategoryNames = { "画面显示", "声音音效", "操作控制", "游戏玩法", "隐私账户" };
-        private static readonly string[] CategoryIcons = { "画", "音", "控", "游", "隐" };
-        private static readonly string[] QualityOptions = { "流畅", "标准", "高清", "极高" };
+        /// <summary>设置项行高（设计稿 .setting-item 的紧凑间距）。</summary>
+        private const float SettingRowHeight = 72f;
+
+        /// <summary>画面页双列布局的列宽与列间距（设计稿 2 列网格）。</summary>
+        private const float ColumnWidth = (MainInnerWidth - 16f) * 0.5f;
+        private const float ColumnGap = 16f;
+
+        private static readonly string[] CategoryNames = { "系统设置", "画面显示", "声音音效", "操作控制", "游戏玩法", "隐私账户" };
+        private static readonly string[] CategoryIcons = { "系", "画", "音", "控", "玩", "隐" };
+        private static readonly string[] CategoryDescs =
+        {
+            "语言、窗口与启动方式",
+            "影响画面精度、光影与流畅度，改动将在下次进入场景后生效",
+            "乐声、语声与环境之响",
+            "手感、灵敏度与键位",
+            "难度、提示与战斗显示",
+            "可见范围、屏蔽与授权",
+        };
+        private static readonly string[] CategoryTips =
+        {
+            "设置随账号同步；若多端登录，以最后进入者为是。",
+            null, // 画面页用「当前配置预估」盒取代提示语
+            "音乐与环境音各留三分空，方听得清刀兵与风。",
+            "镜头上限因人而异；若觉迟滞，先降灵敏度，再调键位。",
+            "难度只改敌之强弱与掉落，不改剧情与结局。",
+            "隐私改动即时生效；屏蔽词过滤需重启聊天方可完全生效。",
+        };
+        private static readonly string[] LanguageOptions = { "简体中文", "繁體中文", "English", "日本語" };
+        private static readonly string[] LanguageCodes = { "zh-CN", "zh-TW", "en-US", "ja-JP" };
+        private static readonly string[] WindowModeOptions = { "全屏", "无边框窗口", "窗口化" };
+        private static readonly string[] CountText = { "零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二" };
+        private static readonly string[] QualityOptions = { "流畅", "均衡", "高清", "极高" };
         private static readonly string[] QualityKeys = { "Low", "Medium", "High", "Ultra" };
         private static readonly string[] ResolutionOptions = { "1280 × 720", "1600 × 900", "1920 × 1080", "2560 × 1440", "3840 × 2160" };
         private static readonly int[] ResolutionWidths = { 1280, 1600, 1920, 2560, 3840 };
@@ -38,6 +68,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private static readonly string[] TrackedQuestOptions = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" };
         private static readonly string[] ChatFontOptions = { "小", "标准", "大" };
         private static readonly string[] ChatFontValues = { "small", "normal", "large" };
+        private static readonly string[] ShadowQualityOptions = { "关闭", "低", "中", "高", "极高" };
 
         private ContainerControl _root;
         private InkPanel _leftPanel;
@@ -46,6 +77,8 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private Label _headerStatus;
         private Label _footerLabel;
         private Label _mainTitle;
+        private Label _mainSubtitle;
+        private Label _mainCount;
         private Label _accountName;
         private Label _accountId;
         private Label _accountServer;
@@ -54,11 +87,22 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private Label _phoneStatus;
         private Label _emailStatus;
         private Label _realNameStatus;
+        private Label _syncStatus;
+        private Label _cloudStatus;
         private Label _performanceTitle;
         private Label _performanceText;
 
         private readonly List<InkCategoryButton> _categoryButtons = new List<InkCategoryButton>();
         private readonly List<ContainerControl> _categoryPages = new List<ContainerControl>();
+
+        // 设置项检索：记录每个分类页的行控件及其原始位置/文案，便于过滤后重排。
+        private readonly Dictionary<ContainerControl, List<ContainerControl>> _pageRows = new Dictionary<ContainerControl, List<ContainerControl>>();
+        private readonly Dictionary<ContainerControl, float> _rowX = new Dictionary<ContainerControl, float>();
+        private readonly Dictionary<ContainerControl, float> _rowY = new Dictionary<ContainerControl, float>();
+        private readonly Dictionary<ContainerControl, string> _rowTitle = new Dictionary<ContainerControl, string>();
+        private readonly Dictionary<ContainerControl, string> _rowDescription = new Dictionary<ContainerControl, string>();
+        private TextBox _settingsSearch;
+        private Label _searchEmptyHint;
         private readonly Dictionary<string, InkToggle> _toggles = new Dictionary<string, InkToggle>();
         private readonly Dictionary<string, Slider> _sliders = new Dictionary<string, Slider>();
         private readonly Dictionary<string, Label> _sliderValues = new Dictionary<string, Label>();
@@ -99,32 +143,108 @@ namespace HundunWorld.Game.UI.Ink.Pages
             for (int i = 0; i < CategoryNames.Length; i++)
                 BuildCategoryPage(i);
 
-            SelectCategory(0);
+            // 设计稿默认停在「画面显示」，左侧「系统设置」仍在首位。
+            SelectCategory(1);
             RefreshFromLocal();
             RefreshAccount();
             PlayerSettingsClientService.Instance.EnsureAttached();
             if (!PlayerSettingsClientService.Instance.RequestSnapshot())
-                _headerStatus.Text = "版本 v1.2.0 · 离线";
+                _headerStatus.Text = "v1.2.0  ●  离线";
             RefreshLayout();
         }
 
         private void BuildHeader()
         {
-            var title = CreateLabel("设置 · 系统", InkWashTheme.FontRole.Display, 34f, InkWashTheme.PaperBright);
+            // 设计稿顶栏：返回「总览」 + 面包屑 + 关闭
+            AddLine(_root, 48f, 52f, 1824f, InkWashTheme.BorderNeutralL1);
+            var back = new InkBackButton
+            {
+                Parent = _root,
+                Location = new Float2(48f, 11f),
+                Size = new Float2(30f, 30f),
+            };
+            back.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.HubRoot);
+
+            var backText = CreateLabel("总览", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextSecondary);
+            backText.Parent = _root;
+            backText.Location = new Float2(84f, 13f);
+            backText.Size = new Float2(48f, 26f);
+
+            var crumb = CreateLabel("混沌世界 · 设置", InkWashTheme.FontRole.Body, 11.5f, InkWashTheme.TextTertiary);
+            crumb.Parent = _root;
+            crumb.Location = new Float2(146f, 13f);
+            crumb.Size = new Float2(320f, 26f);
+
+            var close = new InkButton
+            {
+                Parent = _root,
+                Location = new Float2(1842f, 11f),
+                Size = new Float2(30f, 30f),
+                Text = "×",
+                Variant = InkButtonVariant.Ghost,
+                ButtonSize = InkButtonSize.Sm,
+            };
+            close.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
+
+            // 页头标题 / 副标题 / 细线 / 朱印
+            var title = CreateLabel("设置 · 系统", InkWashTheme.FontRole.Display, 32f, InkWashTheme.PaperBright);
             title.Parent = _root;
-            title.Location = new Float2(48f, 28f);
-            title.Size = new Float2(420f, 48f);
+            title.Location = new Float2(48f, 64f);
+            title.Size = new Float2(420f, 44f);
 
-            var subtitle = CreateLabel("SETTINGS / 调息身心，以入江湖", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary);
+            var subtitle = CreateLabel("SETTINGS ／ 调整身心，以入江湖", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
             subtitle.Parent = _root;
-            subtitle.Location = new Float2(50f, 82f);
-            subtitle.Size = new Float2(520f, 22f);
+            subtitle.Location = new Float2(50f, 104f);
+            subtitle.Size = new Float2(560f, 20f);
 
-            _headerStatus = CreateLabel("版本 v1.2.0 · 同步中", InkWashTheme.FontRole.Body, 13f, InkWashTheme.JadeBright);
+            // 设置项检索（设计稿 .searchbox）
+            var searchPanel = new InkPanel
+            {
+                Parent = _root,
+                Location = new Float2(1270f, 74f),
+                Size = new Float2(300f, 34f),
+                BackgroundColor = InkWashTheme.BaseTertiary,
+                Radius = InkWashTheme.RadiusMd,
+            };
+            _settingsSearch = new TextBox
+            {
+                Parent = searchPanel,
+                Location = new Float2(10f, 0f),
+                Size = new Float2(280f, 34f),
+                WatermarkText = "搜索设置项…",
+                WatermarkTextColor = InkWashTheme.TextTertiary,
+                TextColor = InkWashTheme.TextDefault,
+                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
+                BackgroundColor = Color.Transparent,
+                BackgroundSelectedColor = Color.Transparent,
+                BorderColor = Color.Transparent,
+                BorderSelectedColor = Color.Transparent,
+                AutoFocus = false,
+            };
+            _settingsSearch.TextChanged += ApplySettingsFilter;
+
+            _headerStatus = CreateLabel("v1.2.0  ●  同步中", InkWashTheme.FontRole.Body, 12f, InkWashTheme.JadeBright);
             _headerStatus.Parent = _root;
-            _headerStatus.Location = new Float2(1590f, 46f);
-            _headerStatus.Size = new Float2(282f, 24f);
+            _headerStatus.Location = new Float2(1584f, 80f);
+            _headerStatus.Size = new Float2(210f, 22f);
             _headerStatus.HorizontalAlignment = TextAlignment.Far;
+
+            var seal = new InkPanel
+            {
+                Parent = _root,
+                Location = new Float2(1842f, 70f),
+                Size = new Float2(44f, 44f),
+                BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.1f),
+                BorderColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.45f),
+                BorderThickness = 1f,
+                Radius = InkWashTheme.RadiusSm,
+            };
+            var sealText = CreateLabel("设", InkWashTheme.FontRole.Display, 20f, InkWashTheme.GoldBright);
+            sealText.Parent = seal;
+            sealText.AnchorPreset = AnchorPresets.StretchAll;
+            sealText.Offsets = Margin.Zero;
+            sealText.HorizontalAlignment = TextAlignment.Center;
+            sealText.VerticalAlignment = TextAlignment.Center;
 
             AddLine(_root, 48f, 132f, 1824f, InkWashTheme.BorderNeutralL1);
         }
@@ -140,10 +260,11 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Radius = InkWashTheme.RadiusLg,
             };
 
-            var title = CreateLabel("系统设置", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
+            var title = CreateLabel("系 统 设 置", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
             title.Parent = _leftPanel;
             title.Location = new Float2(24f, 24f);
             title.Size = new Float2(192f, 28f);
+            title.HorizontalAlignment = TextAlignment.Center;
             AddLine(_leftPanel, 24f, 66f, 192f, InkWashTheme.BorderNeutralL1);
 
             for (int i = 0; i < CategoryNames.Length; i++)
@@ -159,10 +280,11 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 _categoryButtons.Add(button);
             }
 
-            var version = CreateLabel("SETTINGS / O", InkWashTheme.FontRole.Number, 10f, InkWashTheme.TextDisabled);
+            var version = CreateLabel("SETTINGS / 六", InkWashTheme.FontRole.Number, 10f, InkWashTheme.TextDisabled);
             version.Parent = _leftPanel;
             version.Location = new Float2(24f, 752f);
             version.Size = new Float2(192f, 18f);
+            version.HorizontalAlignment = TextAlignment.Center;
         }
 
         private void BuildMainPanel()
@@ -178,9 +300,29 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
             _mainTitle = CreateLabel("画面显示", InkWashTheme.FontRole.Display, 26f, InkWashTheme.PaperBright);
             _mainTitle.Parent = _mainPanel;
-            _mainTitle.Location = new Float2(32f, 22f);
-            _mainTitle.Size = new Float2(600f, 38f);
-            AddLine(_mainPanel, 32f, 74f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+            _mainTitle.Location = new Float2(32f, 14f);
+            _mainTitle.Size = new Float2(MainInnerWidth, 38f);
+            _mainTitle.HorizontalAlignment = TextAlignment.Center;
+
+            _mainSubtitle = CreateLabel(CategoryDescs[0], InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
+            _mainSubtitle.Parent = _mainPanel;
+            _mainSubtitle.Location = new Float2(32f, 50f);
+            _mainSubtitle.Size = new Float2(MainInnerWidth, 20f);
+            _mainSubtitle.HorizontalAlignment = TextAlignment.Center;
+
+            _mainCount = CreateLabel("十项", InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextDisabled);
+            _mainCount.Parent = _mainPanel;
+            _mainCount.Location = new Float2(MainInnerWidth - 88f, 22f);
+            _mainCount.Size = new Float2(88f, 20f);
+            _mainCount.HorizontalAlignment = TextAlignment.Far;
+
+            AddLine(_mainPanel, 32f, 80f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+
+            _searchEmptyHint = CreateLabel("没有匹配的设置项", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary);
+            _searchEmptyHint.Parent = _mainPanel;
+            _searchEmptyHint.Location = new Float2(32f, 140f);
+            _searchEmptyHint.Size = new Float2(MainInnerWidth, 24f);
+            _searchEmptyHint.Visible = false;
         }
 
         private void BuildAccountPanel()
@@ -198,6 +340,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             title.Parent = _accountPanel;
             title.Location = new Float2(24f, 24f);
             title.Size = new Float2(AccountInnerWidth, 28f);
+            title.HorizontalAlignment = TextAlignment.Center;
 
             var avatar = new InkPanel
             {
@@ -240,18 +383,27 @@ namespace HundunWorld.Game.UI.Ink.Pages
             AddBindingRow("邮箱", 368f, out _emailStatus);
             AddBindingRow("实名认证", 420f, out _realNameStatus);
 
-            var back = CreateAccountButton("返回游戏", InkButtonVariant.Primary, 504f);
+            var localTitle = CreateLabel("本机", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.PaperBright);
+            localTitle.Parent = _accountPanel;
+            localTitle.Location = new Float2(24f, 458f);
+            localTitle.Size = new Float2(AccountInnerWidth, 22f);
+
+            AddBindingRow("设置同步", 494f, out _syncStatus);
+            AddBindingRow("云端存档", 546f, out _cloudStatus);
+
+            var back = CreateAccountButton("返回游戏", InkButtonVariant.Primary, 586f);
             back.Clicked += () => { FlushPendingSave(); ReturnToGameRequested?.Invoke(); };
-            var swap = CreateAccountButton("切换角色", InkButtonVariant.Secondary, 566f);
+            var swap = CreateAccountButton("切换角色", InkButtonVariant.Secondary, 642f);
             swap.Clicked += () => { FlushPendingSave(); SwitchCharacterRequested?.Invoke(); };
-            var logout = CreateAccountButton("退出登录", InkButtonVariant.Ghost, 628f);
+            var logout = CreateAccountButton("退出登录", InkButtonVariant.Ghost, 698f);
             logout.TextColor = InkWashTheme.VermilionBright;
             logout.Clicked += () => { FlushPendingSave(); LogoutRequested?.Invoke(); };
 
             var hint = CreateLabel("设置将同步到当前账号", InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextDisabled);
             hint.Parent = _accountPanel;
-            hint.Location = new Float2(24f, 744f);
+            hint.Location = new Float2(24f, 754f);
             hint.Size = new Float2(AccountInnerWidth, 18f);
+            hint.HorizontalAlignment = TextAlignment.Center;
         }
 
         private void AddBindingRow(string label, float y, out Label status)
@@ -285,7 +437,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private void BuildFooter()
         {
             AddLine(_root, 48f, 992f, 1824f, InkWashTheme.BorderNeutralL1);
-            _footerLabel = CreateLabel("设置即时保存 · Esc 返回游戏 · 部分画质变更将在下次进入场景后生效",
+            _footerLabel = CreateLabel("设置已同步 · Esc 返回游戏 · 部分画质变更将在下次进入场景后生效",
                 InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
             _footerLabel.Parent = _root;
             _footerLabel.Location = new Float2(48f, 1014f);
@@ -307,48 +459,103 @@ namespace HundunWorld.Game.UI.Ink.Pages
             switch (category)
             {
                 case 0:
-                    BuildGraphicsPage(page);
+                    BuildSystemPage(page);
                     break;
                 case 1:
-                    BuildAudioPage(page);
+                    BuildGraphicsPage(page);
                     break;
                 case 2:
-                    BuildControlsPage(page);
+                    BuildAudioPage(page);
                     break;
                 case 3:
-                    BuildGameplayPage(page);
+                    BuildControlsPage(page);
                     break;
                 case 4:
+                    BuildGameplayPage(page);
+                    break;
+                case 5:
                     BuildPrivacyPage(page);
                     break;
             }
         }
 
+        /// <summary>设计稿分区提示语：底部留白处的墨色引文。</summary>
+        private void AddQuote(ContainerControl page, float y, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            var quote = new InkPanel
+            {
+                Parent = page,
+                Location = new Float2(0f, y),
+                Size = new Float2(MainInnerWidth, 92f),
+                BackgroundColor = InkWashTheme.BaseTertiary,
+                Radius = InkWashTheme.RadiusMd,
+            };
+            var mark = CreateLabel("「", InkWashTheme.FontRole.Display, 20f, InkWashTheme.GoldPrimary);
+            mark.Parent = quote;
+            mark.Location = new Float2(16f, 8f);
+            mark.Size = new Float2(28f, 26f);
+            var label = CreateLabel(text, InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextSecondary);
+            label.Parent = quote;
+            label.Location = new Float2(44f, 14f);
+            label.Size = new Float2(MainInnerWidth - 68f, 64f);
+        }
+
+        private void BuildSystemPage(ContainerControl page)
+        {
+            // 设计稿「系统设置」：语言 / 窗口模式 / 启动动画 / 自动登录 / 云端同步。
+            // 取值全部来自已实现接口：GameConfigurationService、GameStateManager、
+            // AuthenticationManager.Passport 与 PlayerSettingsClientService。
+            var s = GameStateManager.Instance.Settings;
+            _dropdowns["language"] = AddDropdownRow(page, 0f, "语言", "界面与字幕所用语言",
+                LanguageOptions, FindLanguageIndex(), "language");
+            _dropdowns["windowMode"] = AddDropdownRow(page, 72f, "窗口模式", "全屏或窗口化运行",
+                WindowModeOptions, s.Fullscreen ? 0 : 2, "windowMode");
+            _toggles["startupAnimation"] = AddToggleRow(page, 144f, "启动动画", "进入游戏时播放开场水墨动画",
+                s.UiAnimations, "startupAnimation");
+            _toggles["autoLogin"] = AddToggleRow(page, 216f, "自动登录", "启动客户端时自动登录上次账号",
+                AuthenticationManager.Instance?.Passport?.AutoLogin ?? false, "autoLogin");
+            _toggles["cloudSync"] = AddToggleRow(page, 288f, "云端同步", "设置与进度同步至账号",
+                PlayerSettingsClientService.Instance.HasSnapshot, "cloudSync");
+            AddQuote(page, 376f, CategoryTips[0]);
+        }
+
         private void BuildGraphicsPage(ContainerControl page)
         {
-            _dropdowns["quality"] = AddDropdownRow(page, 0f, "画质档位", "整体画面质量预设，影响阴影、特效与渲染 Scale",
-                QualityOptions, IndexOfClamped(GameStateManager.Instance.Settings.QualityPreset, QualityOptions.Length), "quality");
-            _dropdowns["resolution"] = AddDropdownRow(page, 72f, "分辨率", "渲染分辨率；更高分辨率会增加显卡负载",
-                ResolutionOptions, FindResolutionIndex(), "resolution");
-            _dropdowns["fps"] = AddDropdownRow(page, 144f, "帧率上限", "限制游戏最高帧率，低负载时可降低功耗",
-                FpsOptions, FindFpsIndex(), "fps");
-            AddLine(page, 0f, 222f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+            // 设计稿为两列设置网格：左列画质基础，右列效果与界面。
+            float rightX = ColumnWidth + ColumnGap;
 
-            _toggles["vsync"] = AddToggleRow(page, 238f, "垂直同步", "减少画面撕裂，可能略微增加输入延迟",
-                GameStateManager.Instance.Settings.VSync, "vsync");
-            _toggles["dof"] = AddToggleRow(page, 310f, "远景景深模糊", "镜头焦点外的远景虚化，营造水墨纵深",
-                GameStateManager.Instance.Settings.DepthOfField, "dof");
-            _toggles["dynamicLighting"] = AddToggleRow(page, 382f, "动态光影", "实时渲染日光与烛火，对显卡性能有要求",
-                GameStateManager.Instance.Settings.DynamicLighting, "dynamicLighting");
-            _toggles["uiAnimations"] = AddToggleRow(page, 454f, "界面动效", "开启菜单与翻页的过渡动画",
-                GameStateManager.Instance.Settings.UiAnimations, "uiAnimations");
+            _dropdowns["quality"] = AddDropdownRow(page, 0f, "画质档位", "画质预设，影响阴影、特效与渲染精度",
+                QualityOptions, IndexOfClamped(GameStateManager.Instance.Settings.QualityPreset, QualityOptions.Length), "quality",
+                0f, ColumnWidth);
+            _dropdowns["resolution"] = AddDropdownRow(page, 72f, "分辨率", "渲染分辨率；更高分辨率会增加显卡负载",
+                ResolutionOptions, FindResolutionIndex(), "resolution", 0f, ColumnWidth);
+            _dropdowns["fps"] = AddDropdownRow(page, 144f, "帧率上限", "限制游戏最高帧率，低帧率可降低功耗",
+                FpsOptions, FindFpsIndex(), "fps", 0f, ColumnWidth);
+            _dropdowns["shadowQuality"] = AddDropdownRow(page, 216f, "阴影质量", "阴影渲染质量，越高阴影越清晰",
+                ShadowQualityOptions, IndexOfClamped(GameStateManager.Instance.Settings.ShadowQuality, ShadowQualityOptions.Length), "shadowQuality",
+                0f, ColumnWidth);
+            _toggles["antiAliasing"] = AddToggleRow(page, 288f, "抗锯齿", "基于空间抗锯齿，使画面边缘更平滑，减少锯齿感",
+                GameStateManager.Instance.Settings.AntiAliasing, "antiAliasing", 0f, ColumnWidth);
+
+            _toggles["vsync"] = AddToggleRow(page, 0f, "垂直同步", "防止画面撕裂，可能略微增加输入延迟",
+                GameStateManager.Instance.Settings.VSync, "vsync", rightX, ColumnWidth);
+            _toggles["dof"] = AddToggleRow(page, 72f, "远景景深模糊", "镜头焦点外的远景虚化，营造水墨纵深",
+                GameStateManager.Instance.Settings.DepthOfField, "dof", rightX, ColumnWidth);
+            _toggles["dynamicLighting"] = AddToggleRow(page, 144f, "动态光影", "实时渲染全局与区域光照，对显卡性能有要求",
+                GameStateManager.Instance.Settings.DynamicLighting, "dynamicLighting", rightX, ColumnWidth);
+            _toggles["uiAnimations"] = AddToggleRow(page, 216f, "界面动效", "开启菜单与面板的过渡动画",
+                GameStateManager.Instance.Settings.UiAnimations, "uiAnimations", rightX, ColumnWidth);
+            _toggles["autoHideUi"] = AddToggleRow(page, 288f, "自动隐藏UI", "战斗中自动隐藏部分UI元素，沉浸式战斗体验",
+                GameConfigurationService.Instance.GetAutoHideUi(), "autoHideUi", rightX, ColumnWidth);
 
             var performance = new InkPanel
             {
                 Parent = page,
-                Location = new Float2(0f, 542f),
+                Location = new Float2(0f, 376f),
                 Size = new Float2(MainInnerWidth, 118f),
                 BackgroundColor = InkWashTheme.BaseTertiary,
+                BorderColor = InkWashTheme.BorderNeutralL2,
                 Radius = InkWashTheme.RadiusMd,
             };
             _performanceTitle = CreateLabel("当前配置预估 · 性能流畅", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.GoldBright);
@@ -389,6 +596,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 GameStateManager.Instance.Settings.UISfxEnabled, "uiSfx");
             _toggles["voiceChat"] = AddToggleRow(page, 454f, "语音聊天", "保留语音聊天偏好；当前版本未接入语音链路",
                 GameStateManager.Instance.Settings.VoiceChatEnabled, "voiceChat");
+            AddQuote(page, 540f, CategoryTips[2]);
         }
 
         private void BuildControlsPage(ContainerControl page)
@@ -407,6 +615,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             AddSliderRow(page, 382f, "技能指示器透明度", "调整技能范围与指示器的不透明度", 0f, 1f,
                 GameStateManager.Instance.Settings.SkillIndicatorOpacity, "skillIndicatorOpacity",
                 value => GameStateManager.Instance.Settings.SkillIndicatorOpacity = value);
+            AddQuote(page, 470f, CategoryTips[3]);
         }
 
         private void BuildGameplayPage(ContainerControl page)
@@ -425,6 +634,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 ChatFontOptions, FindChatFontIndex(), "chatFont");
             _toggles["combatLog"] = AddToggleRow(page, 432f, "战斗日志", "在聊天区显示战斗记录",
                 GameStateManager.Instance.Settings.ShowCombatLog, "combatLog");
+            AddQuote(page, 520f, CategoryTips[4]);
         }
 
         private void BuildPrivacyPage(ContainerControl page)
@@ -438,33 +648,17 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _toggles["onlineStatus"] = AddToggleRow(page, 216f, "显示在线状态", "向好友展示当前在线状态",
                 GameStateManager.Instance.Settings.ShowOnlineStatus, "onlineStatus");
 
-            var note = new InkPanel
-            {
-                Parent = page,
-                Location = new Float2(0f, 330f),
-                Size = new Float2(MainInnerWidth, 118f),
-                BackgroundColor = InkWashTheme.BaseTertiary,
-                Radius = InkWashTheme.RadiusMd,
-            };
-            var title = CreateLabel("隐私说明", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.GoldBright);
-            title.Parent = note;
-            title.Location = new Float2(20f, 16f);
-            title.Size = new Float2(MainInnerWidth - 40f, 22f);
-            var text = CreateLabel("这些选项只控制其他玩家能否向你发起对应互动；账号绑定信息由服务端返回，不在客户端保存手机号或邮箱正文。",
-                InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextSecondary);
-            text.Parent = note;
-            text.Location = new Float2(20f, 48f);
-            text.Size = new Float2(MainInnerWidth - 40f, 48f);
+            AddQuote(page, 330f, CategoryTips[5]);
         }
 
         private InkDropdown AddDropdownRow(ContainerControl page, float y, string title, string description,
-            string[] options, int selected, string key)
+            string[] options, int selected, string key, float x = 0f, float width = MainInnerWidth)
         {
-            var row = AddRowShell(page, y, title, description);
+            var row = AddRowShell(page, x, y, width, title, description);
             var dropdown = new InkDropdown(options, selected)
             {
                 Parent = row,
-                Location = new Float2(MainInnerWidth - 16f - 200f, 19f),
+                Location = new Float2(width - 16f - 200f, 19f),
                 Size = new Float2(200f, 34f),
             };
             dropdown.Changed += index => OnDropdownChanged(key, index);
@@ -473,13 +667,13 @@ namespace HundunWorld.Game.UI.Ink.Pages
         }
 
         private InkToggle AddToggleRow(ContainerControl page, float y, string title, string description,
-            bool value, string key)
+            bool value, string key, float x = 0f, float width = MainInnerWidth)
         {
-            var row = AddRowShell(page, y, title, description);
+            var row = AddRowShell(page, x, y, width, title, description);
             var toggle = new InkToggle
             {
                 Parent = row,
-                Location = new Float2(MainInnerWidth - 16f - 48f, 24f),
+                Location = new Float2(width - 16f - 48f, 24f),
                 Size = new Float2(48f, 24f),
                 Checked = value,
             };
@@ -489,14 +683,15 @@ namespace HundunWorld.Game.UI.Ink.Pages
         }
 
         private Slider AddSliderRow(ContainerControl page, float y, string title, string description,
-            float min, float max, float value, string key, Action<float> apply)
+            float min, float max, float value, string key, Action<float> apply, float x = 0f, float width = MainInnerWidth)
         {
-            var row = AddRowShell(page, y, title, description);
+            var row = AddRowShell(page, x, y, width, title, description);
+            float sliderWidth = width < 700f ? 140f : 220f;
             var slider = new Slider
             {
                 Parent = row,
-                Location = new Float2(MainInnerWidth - 16f - 58f - 12f - 220f, 27f),
-                Size = new Float2(220f, 18f),
+                Location = new Float2(width - 16f - 58f - 12f - sliderWidth, 27f),
+                Size = new Float2(sliderWidth, 18f),
                 Minimum = min,
                 Maximum = max,
                 Value = value,
@@ -504,8 +699,8 @@ namespace HundunWorld.Game.UI.Ink.Pages
             };
             var valueLabel = CreateLabel(FormatSliderValue(value), InkWashTheme.FontRole.Number, 12f, InkWashTheme.PaperBright);
             valueLabel.Parent = row;
-            valueLabel.Location = new Float2(MainInnerWidth - 16f - 58f, 0f);
-            valueLabel.Size = new Float2(58f, 72f);
+            valueLabel.Location = new Float2(width - 16f - 58f, 0f);
+            valueLabel.Size = new Float2(58f, SettingRowHeight);
             valueLabel.HorizontalAlignment = TextAlignment.Far;
 
             slider.ValueChanged += () => valueLabel.Text = FormatSliderValue(slider.Value);
@@ -519,25 +714,100 @@ namespace HundunWorld.Game.UI.Ink.Pages
             return slider;
         }
 
-        private ContainerControl AddRowShell(ContainerControl page, float y, string title, string description)
+        private ContainerControl AddRowShell(ContainerControl page, float x, float y, float width, string title, string description)
         {
             var row = new ContainerControl
             {
                 Parent = page,
-                Location = new Float2(0f, y),
-                Size = new Float2(MainInnerWidth, 72f),
+                Location = new Float2(x, y),
+                Size = new Float2(width, SettingRowHeight),
                 BackgroundColor = Color.Transparent,
             };
             var titleLabel = CreateLabel(title, InkWashTheme.FontRole.Heading, 15f, InkWashTheme.PaperBright);
             titleLabel.Parent = row;
             titleLabel.Location = new Float2(0f, 10f);
-            titleLabel.Size = new Float2(560f, 22f);
+            titleLabel.Size = new Float2(Mathf.Max(120f, width - 260f), 22f);
             var desc = CreateLabel(description, InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
             desc.Parent = row;
             desc.Location = new Float2(0f, 36f);
-            desc.Size = new Float2(580f, 20f);
-            AddLine(row, 0f, 70f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+            desc.Size = new Float2(Mathf.Max(120f, width - 256f), 20f);
+            AddLine(row, 0f, 70f, width, InkWashTheme.BorderNeutralL1);
+
+            if (!_pageRows.TryGetValue(page, out var rows))
+            {
+                rows = new List<ContainerControl>();
+                _pageRows[page] = rows;
+            }
+            rows.Add(row);
+            _rowX[row] = x;
+            _rowY[row] = y;
+            _rowTitle[row] = title;
+            _rowDescription[row] = description;
             return row;
+        }
+
+        /// <summary>
+        /// 设置项检索：按标题/说明过滤当前分类的行，并保持原行列结构重排；
+        /// 清空关键字时恢复全部行与非设置项面板。
+        /// </summary>
+        private void ApplySettingsFilter()
+        {
+            if (_settingsSearch == null || _selectedCategory < 0 || _selectedCategory >= _categoryPages.Count)
+                return;
+
+            var page = _categoryPages[_selectedCategory];
+            if (!_pageRows.TryGetValue(page, out var rows) || rows.Count == 0)
+                return;
+
+            string query = (_settingsSearch.Text ?? string.Empty).Trim();
+            bool filtering = query.Length > 0;
+
+            var visible = new List<ContainerControl>();
+            foreach (var row in rows)
+            {
+                bool match = !filtering
+                    || _rowTitle[row].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                    || _rowDescription[row].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                row.Visible = match;
+                if (match) visible.Add(row);
+            }
+
+            if (!filtering)
+            {
+                // 清空检索：行回到设计稿坐标（分类页中间有分隔线与非行面板，不能一律紧凑重排）。
+                foreach (var row in rows)
+                    row.Location = new Float2(_rowX[row], _rowY[row]);
+                foreach (var child in page.Children)
+                    child.Visible = true;
+                _searchEmptyHint.Visible = false;
+                return;
+            }
+
+            // 检索时收起性能预估/隐私说明等整块面板，避免与过滤后的行交错。
+            foreach (var child in page.Children)
+            {
+                if (child is ContainerControl control && _rowTitle.ContainsKey(control)) continue;
+                child.Visible = false;
+            }
+
+            var columns = new List<float>();
+            foreach (var row in rows)
+                if (!columns.Contains(_rowX[row])) columns.Add(_rowX[row]);
+            columns.Sort();
+
+            visible.Sort((a, b) => _rowY[a].CompareTo(_rowY[b]));
+            foreach (float column in columns)
+            {
+                float y = 0f;
+                foreach (var row in visible)
+                {
+                    if (Mathf.Abs(_rowX[row] - column) > 0.5f) continue;
+                    row.Location = new Float2(column, y);
+                    y += SettingRowHeight;
+                }
+            }
+
+            _searchEmptyHint.Visible = visible.Count == 0;
         }
 
         private void OnDropdownChanged(string key, int index)
@@ -546,6 +816,13 @@ namespace HundunWorld.Game.UI.Ink.Pages
             var s = GameStateManager.Instance.Settings;
             switch (key)
             {
+                case "language":
+                    if (index >= 0 && index < LanguageCodes.Length)
+                        _ = GameConfigurationService.Instance.SetLanguageAsync(LanguageCodes[index]);
+                    break;
+                case "windowMode":
+                    GameStateManager.Instance.SetFullscreen(index == 0);
+                    break;
                 case "quality":
                     s.QualityPreset = index;
                     break;
@@ -558,6 +835,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                     break;
                 case "fps":
                     if (index >= 0 && index < FpsValues.Length) s.TargetFPS = FpsValues[index];
+                    break;
+                case "shadowQuality":
+                    s.ShadowQuality = Mathf.Clamp(index, 0, ShadowQualityOptions.Length - 1);
                     break;
                 case "pickupFilter":
                     s.PickupQualityFilter = index;
@@ -578,7 +858,26 @@ namespace HundunWorld.Game.UI.Ink.Pages
             var s = GameStateManager.Instance.Settings;
             switch (key)
             {
+                case "startupAnimation":
+                    s.UiAnimations = value;
+                    SetToggle("uiAnimations", value); // 与「界面动效」共用同一真实开关
+                    break;
+                case "autoLogin":
+                    var passport = AuthenticationManager.Instance?.Passport;
+                    if (passport != null)
+                    {
+                        passport.AutoLogin = value;
+                        _ = DatabaseManager.SetPassport(passport);
+                    }
+                    break;
+                case "cloudSync":
+                    // 账号服务常驻开启，这里回显真实状态，避免出现假开关。
+                    SetToggle("cloudSync", PlayerSettingsClientService.Instance.HasSnapshot);
+                    HundunWorld.Game.UI.UIHelper.ShowToast("云端同步由账号服务自动开启", HundunWorld.Game.UI.ToastType.Info);
+                    return;
                 case "vsync": s.VSync = value; break;
+                case "antiAliasing": s.AntiAliasing = value; break;
+                case "autoHideUi": _ = GameConfigurationService.Instance.SetAutoHideUiAsync(value); break;
                 case "dof": s.DepthOfField = value; break;
                 case "dynamicLighting": s.DynamicLighting = value; break;
                 case "uiAnimations": s.UiAnimations = value; break;
@@ -653,10 +952,18 @@ namespace HundunWorld.Game.UI.Ink.Pages
             if (index < 0 || index >= _categoryPages.Count) return;
             _selectedCategory = index;
             _mainTitle.Text = CategoryNames[index];
+            if (_mainSubtitle != null) _mainSubtitle.Text = CategoryDescs[index];
+            if (_mainCount != null)
+            {
+                int rowCount = _pageRows.TryGetValue(_categoryPages[index], out var rows) ? rows.Count : 0;
+                _mainCount.Text = (rowCount < CountText.Length ? CountText[rowCount] : rowCount.ToString()) + "项";
+            }
             for (int i = 0; i < _categoryPages.Count; i++)
                 _categoryPages[i].Visible = i == index;
             for (int i = 0; i < _categoryButtons.Count; i++)
                 _categoryButtons[i].Active = i == index;
+
+            ApplySettingsFilter();
         }
 
         private void RefreshFromLocal()
@@ -665,14 +972,22 @@ namespace HundunWorld.Game.UI.Ink.Pages
             try
             {
                 var s = GameStateManager.Instance.Settings;
+                SetDropdown("language", FindLanguageIndex());
+                SetDropdown("windowMode", s.Fullscreen ? 0 : 2);
                 SetDropdown("quality", IndexOfClamped(s.QualityPreset, QualityOptions.Length));
                 SetDropdown("resolution", FindResolutionIndex());
                 SetDropdown("fps", FindFpsIndex());
+                SetDropdown("shadowQuality", IndexOfClamped(s.ShadowQuality, ShadowQualityOptions.Length));
                 SetDropdown("pickupFilter", IndexOfClamped(s.PickupQualityFilter, PickupFilterOptions.Length));
                 SetDropdown("maxTracked", IndexOfClamped(s.MaxTrackedQuests - 1, TrackedQuestOptions.Length));
                 SetDropdown("chatFont", FindChatFontIndex());
 
+                SetToggle("startupAnimation", s.UiAnimations);
+                SetToggle("autoLogin", AuthenticationManager.Instance?.Passport?.AutoLogin ?? false);
+                SetToggle("cloudSync", PlayerSettingsClientService.Instance.HasSnapshot);
                 SetToggle("vsync", s.VSync);
+                SetToggle("antiAliasing", s.AntiAliasing);
+                SetToggle("autoHideUi", GameConfigurationService.Instance.GetAutoHideUi());
                 SetToggle("dof", s.DepthOfField);
                 SetToggle("dynamicLighting", s.DynamicLighting);
                 SetToggle("uiAnimations", s.UiAnimations);
@@ -741,6 +1056,12 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _phoneStatus.TextColor = account.PhoneBound ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
             _emailStatus.TextColor = account.EmailBound ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
             _realNameStatus.TextColor = account.RealNameVerified ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
+            var service = PlayerSettingsClientService.Instance;
+            bool synced = service != null && service.HasSnapshot && !service.Pending;
+            _syncStatus.Text = synced ? "已开启" : "同步中";
+            _syncStatus.TextColor = synced ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
+            _cloudStatus.Text = synced ? "已同步" : "待同步";
+            _cloudStatus.TextColor = synced ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary;
             _passportValue.TextColor = hasPassport ? InkWashTheme.PaperBright : InkWashTheme.TextTertiary;
         }
 
@@ -752,7 +1073,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             int low = Math.Max(30, 112 - score);
             int high = low + 6;
             _performanceTitle.Text = $"当前配置预估 · {level}";
-            _performanceText.Text = $"以当前画质运行，预计帧率 {low}–{high} FPS。若出现卡顿，可适当降低「画质档位」或关闭「动态光影」。";
+            _performanceText.Text = $"画面质量尚可，预计帧率 {low}-{high} FPS。若出现卡顿，可适当降低「画质档位」或关闭「动态光影」。";
         }
 
         public override void Update(float deltaTime)
@@ -770,7 +1091,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 _lastRevision = revision;
                 RefreshAccount();
-                _headerStatus.Text = service.HasSnapshot ? "版本 v1.2.0 · 已连接" : "版本 v1.2.0 · 同步中";
+                _headerStatus.Text = service.HasSnapshot ? "v1.2.0  ●  已连接" : "v1.2.0  ●  同步中";
                 if (service.HasSnapshot && !service.Pending)
                 {
                     if (!_dirty && service.LastSuccess)
@@ -844,6 +1165,14 @@ namespace HundunWorld.Game.UI.Ink.Pages
             return value < 0 ? 0 : (value >= length ? length - 1 : value);
         }
 
+        private static int FindLanguageIndex()
+        {
+            string code = GameConfigurationService.Instance.GetLanguage();
+            for (int i = 0; i < LanguageCodes.Length; i++)
+                if (string.Equals(code, LanguageCodes[i], StringComparison.OrdinalIgnoreCase)) return i;
+            return 0;
+        }
+
         private static int FindResolutionIndex()
         {
             var s = GameStateManager.Instance.Settings;
@@ -874,224 +1203,5 @@ namespace HundunWorld.Game.UI.Ink.Pages
             return value.ToString("0.##");
         }
 
-        private sealed class InkCategoryButton : ContainerControl
-        {
-            private readonly Label _icon;
-            private readonly Label _text;
-            private bool _active;
-            private bool _hovered;
-
-            public event Action Clicked;
-
-            public bool Active
-            {
-                get => _active;
-                set
-                {
-                    _active = value;
-                    _text.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.PaperAged;
-                    _icon.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
-                }
-            }
-
-            public InkCategoryButton(string icon, string text)
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                _icon = new Label
-                {
-                    Text = icon,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                    TextColor = InkWashTheme.TextTertiary,
-                    HorizontalAlignment = TextAlignment.Center,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(12f, 10f),
-                    Size = new Float2(34f, 34f),
-                };
-                AddChild(_icon);
-
-                _text = new Label
-                {
-                    Text = text,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 15f),
-                    TextColor = InkWashTheme.PaperAged,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(58f, 0f),
-                };
-                AddChild(_text);
-            }
-
-            protected override void OnSizeChanged()
-            {
-                base.OnSizeChanged();
-                if (_text != null) _text.Size = new Float2(Mathf.Max(0f, Width - 70f), Height);
-            }
-
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                _hovered = true;
-            }
-
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                _hovered = false;
-            }
-
-            public override bool OnMouseDown(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left)
-                {
-                    Clicked?.Invoke();
-                    return true;
-                }
-                return base.OnMouseDown(location, button);
-            }
-
-            public override void Draw()
-            {
-                if (_active || _hovered)
-                {
-                    var rect = new Rectangle(0f, 0f, Width, Height);
-                    InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusMd,
-                        _active ? InkWashTheme.GoldTrace : InkWashTheme.BgHover);
-                    if (_active)
-                        InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 10f, 3f, Height - 20f), 1.5f, InkWashTheme.GoldPrimary);
-                }
-                base.Draw();
-            }
-        }
-
-        private sealed class InkDropdown : ContainerControl
-        {
-            private readonly string[] _options;
-            private readonly Label _valueLabel;
-            private int _selectedIndex;
-            private bool _hovered;
-
-            public event Action<int> Changed;
-
-            public int SelectedIndex
-            {
-                get => _selectedIndex;
-                set
-                {
-                    if (_options.Length == 0) return;
-                    _selectedIndex = value < 0 ? 0 : (value >= _options.Length ? _options.Length - 1 : value);
-                    _valueLabel.Text = _options[_selectedIndex];
-                }
-            }
-
-            public InkDropdown(string[] options, int selected)
-            {
-                _options = options ?? Array.Empty<string>();
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-                _valueLabel = new Label
-                {
-                    Text = string.Empty,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 13f),
-                    TextColor = InkWashTheme.PaperBright,
-                    VerticalAlignment = TextAlignment.Center,
-                    Location = new Float2(14f, 0f),
-                };
-                AddChild(_valueLabel);
-                SelectedIndex = selected;
-            }
-
-            protected override void OnSizeChanged()
-            {
-                base.OnSizeChanged();
-                if (_valueLabel != null) _valueLabel.Size = new Float2(Mathf.Max(0f, Width - 40f), Height);
-            }
-
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                _hovered = true;
-            }
-
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                _hovered = false;
-            }
-
-            public override bool OnMouseDown(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left)
-                {
-                    if (_options.Length > 0)
-                    {
-                        SelectedIndex = (_selectedIndex + 1) % _options.Length;
-                        Changed?.Invoke(_selectedIndex);
-                    }
-                    return true;
-                }
-                return base.OnMouseDown(location, button);
-            }
-
-            public override void Draw()
-            {
-                var rect = new Rectangle(0f, 0f, Width, Height);
-                InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                    _hovered ? InkWashTheme.BaseElevated : InkWashTheme.BaseTertiary);
-                InkRenderHelper.DrawRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                    _hovered ? InkWashTheme.BorderGold : InkWashTheme.BorderNeutralL2, 1f);
-                base.Draw();
-                float cx = Width - 17f;
-                float cy = Height * 0.5f - 2f;
-                Color color = _hovered ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
-                Render2D.DrawLine(new Float2(cx - 5f, cy), new Float2(cx, cy + 5f), color, 1.5f);
-                Render2D.DrawLine(new Float2(cx, cy + 5f), new Float2(cx + 5f, cy), color, 1.5f);
-            }
-        }
-
-        private sealed class InkToggle : ContainerControl
-        {
-            private bool _checked;
-
-            public event Action<bool> CheckedChanged;
-
-            public bool Checked
-            {
-                get => _checked;
-                set => _checked = value;
-            }
-
-            public InkToggle()
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-                AutoFocus = false;
-            }
-
-            public override bool OnMouseDown(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left)
-                {
-                    _checked = !_checked;
-                    CheckedChanged?.Invoke(_checked);
-                    return true;
-                }
-                return base.OnMouseDown(location, button);
-            }
-
-            public override void Draw()
-            {
-                var rect = new Rectangle(0f, 0f, Width, Height);
-                float radius = Height * 0.5f;
-                InkRenderHelper.FillRoundedRectangle(rect, radius,
-                    _checked ? InkWashTheme.GoldPrimary * 0.3f : InkWashTheme.BaseElevated);
-                InkRenderHelper.DrawRoundedRectangle(rect, radius,
-                    _checked ? InkWashTheme.GoldDeep : InkWashTheme.BorderNeutralL2, 1f);
-                float thumbRadius = (Height - 4f) * 0.5f;
-                var center = new Float2(_checked ? Width - 2f - thumbRadius : 2f + thumbRadius, Height * 0.5f);
-                InkRenderHelper.FillCircle(center, thumbRadius,
-                    _checked ? InkWashTheme.GoldBright : InkWashTheme.PaperDark);
-            }
-        }
     }
 }

@@ -108,7 +108,7 @@ namespace HundunWorld.Game.Network
             return SendListRequest(giverEntityId, activeOnly);
         }
 
-        /// <summary>发一次清单请求，<b>不改"当前发布者"槽位</b>（自动刷新用，不能抢走对话页正在读的那一份）。</summary>
+        /// <summary>发一次清单请求，<b>不改"当前发布者"槽位</b>（任务变更后的定向刷新用，不能抢走对话页正在读的那一份）。</summary>
         private bool SendListRequest(ulong giverEntityId, bool activeOnly)
         {
             var game = HundunWorldGame.Instance;
@@ -309,46 +309,63 @@ namespace HundunWorld.Game.Network
             if (message == null) return;
             lock (_gate)
             {
-                _quests = message.Quests != null ? new List<QuestSummary>(message.Quests) : new List<QuestSummary>();
-
-                var offers = message.Offers != null ? new List<QuestOfferInfo>(message.Offers) : new List<QuestOfferInfo>();
-                var giver = message.GiverEntityId;
-                if (giver != 0UL)
+                var incoming = message.Quests != null ? new List<QuestSummary>(message.Quests) : new List<QuestSummary>();
+                if (message.ActiveOnly)
                 {
-                    _offersByGiver[giver] = offers;
-                    _lockedByGiver[giver] = message.LockedOfferCount;
-
-                    var turnIn = new HashSet<int>();
-                    if (message.Quests != null)
-                    {
-                        for (var i = 0; i < message.Quests.Count; i++)
-                        {
-                            var q = message.Quests[i];
-                            if (q != null && q.TurnInHere && q.QuestId > 0) turnIn.Add(q.QuestId);
-                        }
-                    }
-
-                    _turnInByGiver[giver] = turnIn;
+                    // 活动任务对账不返回已完成/已放弃记录：保留旧的完成历史，只替换未完成部分，
+                    // 同时绝不能把 NPC 可接任务缓存当作"空列表"清掉。
+                    var merged = incoming;
+                    foreach (var old in _quests)
+                        if (old != null && old.Status is 2 or 3 && !merged.Exists(q => q.QuestId == old.QuestId))
+                            merged.Add(old);
+                    _quests = merged;
+                }
+                else
+                {
+                    _quests = incoming;
                 }
 
-                // "当前清单"只在这两种情况下被替换：
-                //   1) 回包就是当前对过的那个发布者；
-                //   2) 当前没有指定发布者、回包也是全目录。
-                // 其余（并发的别的 NPC）只进缓存，不许覆盖对话页正在读的那一份。
-                if (giver == _offersGiverEntityId)
-                    _offers = offers;
-                else if (giver == 0UL && _offersGiverEntityId == 0UL)
-                    _offers = offers;
+                if (!message.ActiveOnly)
+                {
+                    var offers = message.Offers != null ? new List<QuestOfferInfo>(message.Offers) : new List<QuestOfferInfo>();
+                    var giver = message.GiverEntityId;
+                    if (giver != 0UL)
+                    {
+                        _offersByGiver[giver] = offers;
+                        _lockedByGiver[giver] = message.LockedOfferCount;
 
-                _catalogVersion = message.CatalogVersion;
+                        var turnIn = new HashSet<int>();
+                        if (message.Quests != null)
+                        {
+                            for (var i = 0; i < message.Quests.Count; i++)
+                            {
+                                var q = message.Quests[i];
+                                if (q != null && q.TurnInHere && q.QuestId > 0) turnIn.Add(q.QuestId);
+                            }
+                        }
+
+                        _turnInByGiver[giver] = turnIn;
+                    }
+
+                    // "当前清单"只在这两种情况下被替换：
+                    //   1) 回包就是当前对过的那个发布者；
+                    //   2) 当前没有指定发布者、回包也是全目录。
+                    // 其余（并发的别的 NPC）只进缓存，不许覆盖对话页正在读的那一份。
+                    if (giver == _offersGiverEntityId)
+                        _offers = offers;
+                    else if (giver == 0UL && _offersGiverEntityId == 0UL)
+                        _offers = offers;
+
+                    _catalogVersion = message.CatalogVersion;
+                }
                 _revision++;
             }
         }
 
         private void OnProgress(QuestProgressNotifyMessage message)
         {
-            // 通知只带"某条任务的某个目标到几了"（QuestId/ObjectiveIndex/CurrentProgress），
-            // 不重算、只照抄：判定权在服务端，客户端这里连目标总数都不该自己猜。
+            // 通知携带的是"某一条目标"的计数；任务摘要的 CurrentProgress/TargetProgress
+            // 则是"各目标当前计数之和 / 所需计数之和"。两者不能直接互相赋值。
             if (message == null || message.QuestId <= 0) return;
             lock (_gate)
             {
@@ -357,24 +374,71 @@ namespace HundunWorld.Game.Network
                     var quest = _quests[index];
                     if (quest == null || quest.QuestId != message.QuestId) continue;
 
-                    if (message.CurrentProgress >= quest.TargetProgress && quest.TargetProgress > 0)
-                        quest.Status = 1;             // 可交付
-                    quest.CurrentProgress = Math.Max(quest.CurrentProgress, message.CurrentProgress);
+                    if (quest.Objectives != null
+                        && message.ObjectiveIndex >= 0
+                        && message.ObjectiveIndex < quest.Objectives.Count)
+                    {
+                        var objective = quest.Objectives[message.ObjectiveIndex];
+                        if (objective != null)
+                        {
+                            objective.Current = Math.Max(objective.Current, message.CurrentProgress);
+                            if (message.TargetProgress > 0)
+                                objective.Required = message.TargetProgress;
+                            objective.Completed = message.IsCompleted
+                                || (objective.Required > 0 && objective.Current >= objective.Required);
+                        }
+
+                        var currentTotal = 0;
+                        var requiredTotal = 0;
+                        var allCompleted = quest.Objectives.Count > 0;
+                        foreach (var item in quest.Objectives)
+                        {
+                            if (item == null) continue;
+                            currentTotal += Math.Max(0, item.Current);
+                            requiredTotal += Math.Max(0, item.Required);
+                            if (!item.Completed) allCompleted = false;
+                        }
+
+                        // 与 QuestHandler.ToSummary 保持同一口径：各目标计数之和，
+                        // 而不是已完成目标条数，否则单目标任务在中途仍显示 0/5。
+                        quest.CurrentProgress = currentTotal;
+                        quest.TargetProgress = requiredTotal;
+                        if (allCompleted)
+                            quest.Status = 1;         // 可交付
+                    }
+
                     _quests[index] = quest;
                     _revision++;
                     return;
                 }
 
-                // 身上还没有这条任务（刚接取但清单还没回来）：不猜它的内容，等下一次清单回包。
+                // 身上还没有这条任务：可能是清单尚未拉到，或通知先于接取回包。
+                // 不猜任务内容；节流触发一次全量对账，避免通知丢失后 HUD 一直为空。
                 _revision++;
+                RequestListIfStale();
             }
+        }
+
+        private long _lastMissingQuestRequestUnixMs;
+
+        /// <summary>通知找不到本地任务时，最多每 5 秒补拉一次，防止高频事件刷请求。</summary>
+        private void RequestListIfStale()
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            lock (_gate)
+            {
+                if (now - _lastMissingQuestRequestUnixMs < 5000) return;
+                _lastMissingQuestRequestUnixMs = now;
+            }
+            SendListRequest(0UL, activeOnly: false);
         }
 
         private void OnAccepted(AcceptQuestResponse response)
         {
             if (response == null) return;
             Note(response.Success ? "已接取：" + (response.AcceptedQuest?.QuestName ?? "") : "接取失败：" + response.Message);
-            // 接完立刻回源要一份权威清单：本地不猜进度，也不猜"这个 NPC 还剩什么能给"。
+            // 接取回包也是一次任务变更事件：立即拉活动任务，并刷新发布者头顶标记。
+            if (response.Success) SendListRequest(0UL, activeOnly: true);
             RefreshAllGivers();
         }
 
@@ -383,6 +447,26 @@ namespace HundunWorld.Game.Network
             if (response == null) return;
             var rewardCount = response.Rewards != null ? response.Rewards.Count : 0;
             Note(response.Success ? $"任务完成，发放 {rewardCount} 项产出" : "提交失败：" + response.Message);
+
+            if (response.Success)
+            {
+                // 回包本身就是任务完成事件：先立即更新本地状态，不必等下一次轮询或 NPC 列表回包。
+                lock (_gate)
+                {
+                    for (var i = 0; i < _quests.Count; i++)
+                    {
+                        var quest = _quests[i];
+                        if (quest == null || quest.QuestId != response.CompletedQuestId) continue;
+                        quest.Status = 2;
+                        quest.CurrentProgress = quest.TargetProgress;
+                        break;
+                    }
+                    _revision++;
+                }
+
+                // 再做一次事件后的活动任务对账，并刷新各发布者的可接/可交标记；都不是定时轮询。
+                SendListRequest(0UL, activeOnly: true);
+            }
             RefreshAllGivers();
         }
 

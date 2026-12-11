@@ -1,9 +1,11 @@
-using FlaxEngine;
+﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.UI.Ink.Components;
+using HundunWorld.Game.UI.Ink;
+using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -22,7 +24,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         }
 
         private const float HeaderH = 56f;
-        private const float SideW = 280f;
+        /// <summary>左右两栏宽度：与「同游知己」左栏 420 对齐，切页签时列边界不跳。</summary>
+        private const float SideW = 420f;
 
         private static Color Gold(float a) => new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, a);
         private static Color Blood(float a) => new Color(InkWashTheme.BloodPrimary.R, InkWashTheme.BloodPrimary.G, InkWashTheme.BloodPrimary.B, a);
@@ -31,6 +34,64 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         {
             public event System.Action Clicked;
             public event System.Action<bool> HoverChanged;
+
+            /// <summary>选中态：左侧金条 + 底色，由列表选中逻辑写入。</summary>
+            public bool SelectedMark { get; set; }
+
+            private float _hoverK;
+            private Float2 _pointer;
+
+            public override void Update(float deltaTime)
+            {
+                base.Update(deltaTime);
+                var root = Root;
+                Float2 pointer = _pointer;
+                bool inside = false;
+                if (root != null)
+                {
+                    pointer = PointFromWindow(root.MousePosition);
+                    inside = pointer.X >= 0f && pointer.Y >= 0f && pointer.X <= Width && pointer.Y <= Height;
+                }
+                if (!inside && IsMouseOver)
+                {
+                    inside = true;
+                    pointer = new Float2(Width * 0.5f, Height * 0.5f);
+                }
+
+                float target = inside ? 1f : 0f;
+                if (Mathf.Abs(target - _hoverK) > 0.001f)
+                    _hoverK += Mathf.Clamp(target - _hoverK, -deltaTime * 8f, deltaTime * 8f);
+                if (_hoverK > 0.01f)
+                {
+                    float k = Mathf.Clamp(deltaTime * 16f, 0f, 1f);
+                    _pointer = new Float2(Mathf.Lerp(_pointer.X, pointer.X, k), Mathf.Lerp(_pointer.Y, pointer.Y, k));
+                }
+                else
+                {
+                    _pointer = pointer;
+                }
+            }
+
+            public override void Draw()
+            {
+                if (!Visible || Width <= 0f || Height <= 0f) return;
+
+                if (_hoverK > 0.01f)
+                {
+                    Render2D.PushClip(new Rectangle(0f, 0f, Width, Height));
+                    InkGradientPainter.FillRadialSoft(_pointer, Mathf.Max(Width, Height) * 0.7f,
+                        new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.12f * _hoverK),
+                        sigmaRatio: 0.45f, rings: 16, segments: 56);
+                    Render2D.PopClip();
+                }
+
+                base.Draw();
+
+                if (SelectedMark)
+                    Render2D.FillRectangle(new Rectangle(0f, 6f, 2f, Height - 12f), InkWashTheme.GoldPrimary);
+                Render2D.FillRectangle(new Rectangle(10f, Height - 1f, Mathf.Max(0f, Width - 20f), 1f), new Color(1f, 1f, 1f, 0.05f));
+            }
+
             public override bool OnMouseUp(Float2 location, MouseButton button)
             {
                 if (button == MouseButton.Left) Clicked?.Invoke();
@@ -80,7 +141,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private InkButton _addBtn;
 
         // left column
-        private Panel _left;
+        private InkGlassPanel _left;
         private Panel _search;
         private InkButton[] _tabs;
         private ClickPanel[] _rows;
@@ -101,7 +162,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private const int MaxVisibleRows = 12;
 
         // center column
-        private Panel _ctr;
+        private InkGlassPanel _ctr;
         private Panel _idBox;
         private Panel _idAvt;
         private Label _idAvtChar;
@@ -122,11 +183,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private Panel _equipBox;
 
         // right column
-        private Panel _right;
+        private InkGlassPanel _right;
 
         // 添加好友面板（合并进「同游」后，原来的“入口待接入”占位必须补成真实功能）
         private Panel _addOverlay;
-        private Panel _addPanel;
+        private InkGlassPanel _addPanel;
         private TextBox _addIdInput;
         private TextBox _addMessageInput;
         private InkButton _addConfirm;
@@ -150,7 +211,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private Panel NewP(Color bg, ContainerControl p)
         {
-            var n = new Panel { BackgroundColor = bg, Parent = p };
+            var n = new InkSurface { BackgroundColor = bg, Parent = p };
             return n;
         }
 
@@ -206,20 +267,31 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _addBtn = NewBtn("添加好友", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.GoldPrimary, InkWashTheme.BorderGold, Gold(0.12f), OpenAddFriendDialog, _bar);
         }
 
-        /// <summary>作为「同游」页内子视图时隐藏重复返回键，保留全部好友功能。</summary>
+        /// <summary>作为「同游」页内子视图时收起返回键，只保留「好友名录」小节标题与添加好友入口。</summary>
         public void SetEmbedded(bool embedded)
         {
             _embedded = embedded;
             if (_back != null) _back.Visible = !embedded;
-            if (_titleLbl != null) _titleLbl.Text = embedded ? "好友" : "江湖交游";
+            if (_titleLbl != null)
+            {
+                _titleLbl.Text = embedded ? "好友名录" : "江湖交游";
+                _titleLbl.Visible = true;
+            }
+            // 嵌入时表头透明，与水墨背景连成一片；页面的朱印大标题在上面一行
+            if (_bar != null)
+            {
+                _bar.BackgroundColor = embedded
+                    ? Color.Transparent
+                    : new Color(InkWashTheme.BaseSecondary.R, InkWashTheme.BaseSecondary.G, InkWashTheme.BaseSecondary.B, 0.9f);
+            }
             RefreshLayout();
         }
 
         private void BuildAddFriendOverlay()
         {
-            _addOverlay = NewP(new Color(InkWashTheme.Abyss.R, InkWashTheme.Abyss.G, InkWashTheme.Abyss.B, 0.86f), this);
-            _addPanel = NewP(InkWashTheme.PanelSolid, _addOverlay);
-            NewL("添加好友", InkWashTheme.GoldPrimary, InkWashTheme.FontRole.Heading, 22f, TextAlignment.Near, _addPanel);
+            _addOverlay = NewP(new Color(4f / 255f, 5f / 255f, 7f / 255f, 0.86f), this);
+            _addPanel = new InkGlassPanel { Parent = _addOverlay, BorderAlpha = 0.24f };
+            NewL("添加好友", InkWashTheme.GoldBright, InkWashTheme.FontRole.Heading, 22f, TextAlignment.Near, _addPanel);
             NewL("输入对方角色 ID，服务端会向对方推送好友申请", InkWashTheme.TextTertiary,
                 InkWashTheme.FontRole.Body, 12f, TextAlignment.Near, _addPanel);
 
@@ -292,11 +364,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildLeft()
         {
-            _left = NewP(InkWashTheme.Panel, this);
+            _left = new InkGlassPanel { Parent = this, BorderAlpha = 0.14f };
             _left.ClipChildren = true;
 
-            _search = NewP(InkWashTheme.PanelSolid, _left);
-            NewL("搜索好友名号", InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body, 13f, TextAlignment.Near, _search);
+            _search = NewP(new Color(1f, 1f, 1f, 0.035f), _left);
+            NewL("寻  搜索好友名号", InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body, 13f, TextAlignment.Near, _search);
 
             _tabs = new InkButton[_tabLbls.Length];
             for (int i = 0; i < _tabLbls.Length; i++)
@@ -555,7 +627,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
                 _rowNames[i] = NewL(f.Name, f.Online ? InkWashTheme.TextDefault : InkWashTheme.TextSecondary, InkWashTheme.FontRole.Heading, 13f, TextAlignment.Near, row);
                 _rowLvs[i] = NewL(f.Lv, InkWashTheme.GoldPrimary, InkWashTheme.FontRole.Number, 11f, TextAlignment.Near, row);
-                _rowSects[i] = NewL(f.Sect, InkWashTheme.TextSecondary, InkWashTheme.FontRole.Body, 11f, TextAlignment.Near, row);
+                _rowSects[i] = NewL(CcSectNames.Display(f.Sect), InkWashTheme.TextSecondary, InkWashTheme.FontRole.Body, 11f, TextAlignment.Near, row);
                 _rowStars[i] = NewL(f.Stars, InkWashTheme.GoldPrimary, InkWashTheme.FontRole.Body, 10f, TextAlignment.Far, row);
             }
 
@@ -610,7 +682,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildCenter()
         {
-            _ctr = NewP(InkWashTheme.Void, this);
+            _ctr = new InkGlassPanel { Parent = this, BorderAlpha = 0.14f };
             _idBox = NewP(Color.Transparent, _ctr);
 
             _idAvt = NewP(Gold(0.12f), _idBox);
@@ -688,7 +760,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildRight()
         {
-            _right = NewP(InkWashTheme.Panel, this);
+            _right = new InkGlassPanel { Parent = this, BorderAlpha = 0.14f };
 
             NewL("近期互动", InkWashTheme.TextDefault, InkWashTheme.FontRole.Display, 14f, TextAlignment.Near, _right);
             // 互动记录没有服务端来源：只给一条空态，不摆虚构的五条互动
@@ -755,16 +827,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _countLbl.Location = new Float2(cx, 0);
             _countLbl.Size = new Float2(100f, HeaderH);
 
-            float aw = 90f;
-            _addBtn.Location = new Float2(w - pad - aw, (HeaderH - bs) * 0.5f);
+            float aw = 104f;
+            _addBtn.Location = new Float2(w - 56f - aw, (HeaderH - bs) * 0.5f);
             _addBtn.Size = new Float2(aw, bs);
 
             // body
+            // 页头 56px 保留为「好友名录 + 添加好友」小节条；四周留出与同游页一致的 56px 页边
+            const float pagePad = 56f;
             float ct = HeaderH;
-            float ch = h - ct;
+            float ch = h - ct - pagePad;
+
+            float cw = w - pagePad * 2f - SideW * 2f;
+            float bodyX = pagePad + SideW;
+            float rightX = bodyX + cw;
 
             // left column
-            _left.Location = new Float2(0, ct);
+            _left.Location = new Float2(pagePad, ct);
             _left.Size = new Float2(SideW, ch);
 
             float lp = pad;
@@ -852,8 +930,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             }
 
             // center column
-            float cw = w - SideW * 2f;
-            _ctr.Location = new Float2(SideW, ct);
+            _ctr.Location = new Float2(bodyX, ct);
             _ctr.Size = new Float2(cw, ch);
 
             float cy = 0;
@@ -993,7 +1070,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             }
 
             // right column
-            _right.Location = new Float2(w - SideW, ct);
+            _right.Location = new Float2(rightX, ct);
             _right.Size = new Float2(SideW, ch);
 
             float rp = pad;
@@ -1011,7 +1088,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                         ry += 26f;
                         continue;
                     }
-                    if (c.Parent is Panel itp && itp != _right)
+                    if (c.Parent is Panel itp && !ReferenceEquals(itp, _right))
                     {
                         continue;
                     }
@@ -1097,9 +1174,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             for (int i = 0; i < _tabs.Length; i++)
             {
                 bool a = i == active;
-                _tabs[i].BackgroundColor = a ? Gold(0.12f) : Color.Transparent;
-                _tabs[i].TextColor = a ? InkWashTheme.GoldPrimary : InkWashTheme.TextSecondary;
-                _tabs[i].BorderColor = a ? InkWashTheme.BorderGold : Color.Transparent;
+                _tabs[i].BackgroundColor = a ? Gold(0.92f) : new Color(1f, 1f, 1f, 0.02f);
+                _tabs[i].TextColor = a ? InkWashTheme.TextOnBrand : InkWashTheme.TextSecondary;
+                _tabs[i].BorderColor = a ? Gold(1f) : InkWashTheme.BorderGoldSubtle;
             }
         }
 
@@ -1108,12 +1185,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             if (_sel >= 0 && _sel < _rows.Length)
             {
                 _rows[_sel].BackgroundColor = Color.Transparent;
+                _rows[_sel].SelectedMark = false;
                 _rowBorders[_sel].BackgroundColor = Color.Transparent;
             }
             _sel = i;
             if (i >= 0 && i < _rows.Length)
             {
-                _rows[i].BackgroundColor = Gold(0.1f);
+                _rows[i].BackgroundColor = Gold(0.08f);
+                _rows[i].SelectedMark = true;
                 _rowBorders[i].BackgroundColor = InkWashTheme.GoldPrimary;
                 UpdateDetail();
             }
@@ -1147,7 +1226,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             if (_infoVals.Length >= 4)
             {
                 _infoVals[0].Text = f.Lv;
-                _infoVals[1].Text = f.Sect;
+                // 服务端未入门派时会把枚举名 "None" 原样带过来，展示层统一换成「—」
+                _infoVals[1].Text = CcSectNames.Display(f.Sect);
             }
 
             if (f.Intim < 0)
@@ -1300,7 +1380,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                         Name = name,
                         Char = name.Substring(0, 1),
                         Lv = f.Level > 0 ? f.Level.ToString() : "—",
-                        Sect = string.IsNullOrWhiteSpace(f.Profession) ? "—" : f.Profession,
+                        Sect = CcSectNames.Display(f.Profession),
                         // 服务端名单只带 id/名字/等级/职业/在线位：其余字段显示"—"，客户端不编
                         Loc = "—",
                         Title = "好友",

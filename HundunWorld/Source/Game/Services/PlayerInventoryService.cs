@@ -215,6 +215,31 @@ namespace HundunWorld.Game.Services
             return false;
         }
 
+        /// <summary>
+        /// 按模板 ID 穿戴到**指定槽位**（拖到装备槽的入口）。
+        /// <para>
+        /// 服务端会用模板部位校验目标槽位，不一致时回执失败；目标槽已有装备时由服务端把旧装备原样退回背包。
+        /// </para>
+        /// </summary>
+        public async Task<bool> RequestEquipByTemplateAsync(int templateId, ClientSlot targetSlot)
+        {
+            var definition = ItemCatalog.Resolve(templateId);
+            if (!definition.IsEquippable)
+            {
+                RaiseFailed(ItemOperationKind.Equip, $"{definition.Name} 不是可穿戴的装备");
+                return false;
+            }
+            var characterId = CurrentCharacterId;
+            if (characterId == 0UL || !CanSend("穿戴装备"))
+            {
+                RaiseFailed(ItemOperationKind.Equip, "网络未连接");
+                return false;
+            }
+            var equipSent = await RoleEquipmentSyncHandler.SendEquipAsync(characterId, templateId, targetSlot);
+            if (!equipSent) RaiseFailed(ItemOperationKind.Equip, "发送失败，请检查网络");
+            return equipSent;
+        }
+
         /// <summary>卸下指定槽位装备。</summary>
         public async Task<bool> RequestUnequipAsync(ClientSlot slot)
         {

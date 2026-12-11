@@ -13,9 +13,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Orleans;
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using TouchSocket.Sockets;
 using Xunit;
 
 namespace Horizon.Game.Gateway.Tests;
@@ -80,6 +82,30 @@ public class WorldScriptCommandHandlerTests
         public Task<bool> DisconnectCharacterAsync(ulong characterId, string reason) => Task.FromResult(false);
     }
 
+    /// <summary>PCG 投递器替身：记下"发出去了哪一版"，并回一个可数的投递结果。</summary>
+    private sealed class FakePcgPublisher : IPcgScenePublisher
+    {
+        public readonly List<PcgSceneBroadcastPayload> Published = new();
+
+        public int LocalCharacters { get; set; } = 3;
+
+        public int OtherGateways { get; set; } = 1;
+
+        public bool BroadcastAttempted { get; set; } = true;
+
+        public Task<PcgScenePublishOutcome> PublishAsync(PcgSceneBroadcastPayload payload)
+        {
+            Published.Add(payload);
+
+            return Task.FromResult(new PcgScenePublishOutcome
+            {
+                LocalCharacters = LocalCharacters,
+                OtherGateways = OtherGateways,
+                BroadcastAttempted = BroadcastAttempted,
+            });
+        }
+    }
+
     private sealed class Harness
     {
         public WorldScriptCommandHandler Handler = null!;
@@ -87,6 +113,7 @@ public class WorldScriptCommandHandlerTests
         public Mock<IPcgSceneGrain> Pcg = null!;
         public FakeDispatcher Dispatcher = new();
         public FakePushService Push = new();
+        public FakePcgPublisher Publisher = new();
         public string AuthToken = string.Empty;
         public GmScriptTicket? CapturedTicket;
         public PcgSceneSubmission? CapturedSubmission;
@@ -101,7 +128,8 @@ public class WorldScriptCommandHandlerTests
         bool pcgAllowed = true,
         int pcgCurrentRevision = 6,
         PcgSceneSnapshot? pcgSnapshot = null,
-        bool withPushService = true)
+        bool withPushService = true,
+        bool withPcgPublisher = true)
     {
         var provider = new UserAuthTokenProvider(secretKey, NullLogger<UserAuthTokenProvider>.Instance);
         var harness = new Harness
@@ -148,9 +176,11 @@ public class WorldScriptCommandHandlerTests
             });
 
         // 授权管理分支的三条出口：授予/回收/审计。断言它们被走到、且 DS 通道一次都没碰。
-        grain.Setup(g => g.GrantScriptAsync(
-                It.IsAny<long>(), It.IsAny<ScriptPermissionFlags>(), It.IsAny<TimeSpan>(), It.IsAny<long>(), It.IsAny<string>()))
-            .ReturnsAsync((long target, ScriptPermissionFlags flags, TimeSpan ttl, long caller, string reason) =>
+        grain.Setup(g => g.GrantScriptExAsync(
+                It.IsAny<long>(), It.IsAny<string>(), It.IsAny<ScriptPermissionFlags>(), It.IsAny<TimeSpan>(),
+                It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>()))
+            .ReturnsAsync((long target, string targetPassport, ScriptPermissionFlags flags, TimeSpan ttl,
+                long caller, string callerPassport, string reason) =>
                 new GmOperationResult
                 {
                     Success = adminGrantAllowed,
@@ -158,7 +188,8 @@ public class WorldScriptCommandHandlerTests
                     OperationId = adminGrantAllowed ? "op-grant-1" : string.Empty,
                 });
 
-        grain.Setup(g => g.RevokeScriptAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>()))
+        grain.Setup(g => g.RevokeScriptExAsync(
+                It.IsAny<long>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<string>(), It.IsAny<string>()))
             .ReturnsAsync(new GmOperationResult { Success = true, OperationId = "op-revoke-1" });
 
         grain.Setup(g => g.QueryScriptAuditAsync(It.IsAny<long?>(), It.IsAny<int>(), It.IsAny<long>()))
@@ -187,6 +218,8 @@ public class WorldScriptCommandHandlerTests
                     Message = pcgAllowed ? "已受理。" : $"服务器当前是 #{pcgCurrentRevision}。",
                     Revision = pcgAllowed ? pcgCurrentRevision + 1 : pcgCurrentRevision,
                     Checksum = pcgAllowed ? submission.Checksum : string.Empty,
+                    Signature = pcgAllowed ? "test-signature" : string.Empty,
+                    SignatureKeyId = pcgAllowed ? "test-key-id" : string.Empty,
                 };
             });
         pcg.Setup(g => g.GetCurrentAsync()).ReturnsAsync(pcgSnapshot ?? new PcgSceneSnapshot());
@@ -202,7 +235,8 @@ public class WorldScriptCommandHandlerTests
             new FakeShardRouter(),
             harness.Dispatcher,
             new ScriptedSpawnOptions { Enabled = true },
-            withPushService ? harness.Push : null);
+            withPushService ? harness.Push : null,
+            withPcgPublisher ? harness.Publisher : null);
         return harness;
     }
 
@@ -334,12 +368,13 @@ public class WorldScriptCommandHandlerTests
         Assert.Null(h.CapturedTicket);         // 也不该走生成类裁决（不占配额）
 
         var invocation = h.Grain.Invocations
-            .First(i => i.Method.Name == nameof(IGmCommandGrain.GrantScriptAsync));
+            .First(i => i.Method.Name == nameof(IGmCommandGrain.GrantScriptExAsync));
         var args = invocation.Arguments;
         Assert.Equal(5555L, args[0]);                                     // 目标角色
-        Assert.Equal((ScriptPermissionFlags)(uint)(ScriptPermissionFlags.SpawnMonster | ScriptPermissionFlags.SpawnNpc), args[1]);
-        Assert.Equal(TimeSpan.FromHours(24), args[2]);
-        Assert.Equal(TokenCharacterId, args[3]);                          // 调用者 = 令牌里的角色，而非客户端自报
+        Assert.Equal(string.Empty, args[1]);                              // 未指定通行证 = 角色级授权
+        Assert.Equal((ScriptPermissionFlags)(uint)(ScriptPermissionFlags.SpawnMonster | ScriptPermissionFlags.SpawnNpc), args[2]);
+        Assert.Equal(TimeSpan.FromHours(24), args[3]);
+        Assert.Equal(TokenCharacterId, args[4]);                          // 调用者 = 令牌里的角色，而非客户端自报
         Assert.True(Assert.IsType<GmScriptResultMessage>(response).Success);
     }
 
@@ -388,13 +423,14 @@ public class WorldScriptCommandHandlerTests
 
         Assert.True(ok);
         var invocation = h.Grain.Invocations
-            .First(i => i.Method.Name == nameof(IGmCommandGrain.RevokeScriptAsync));
+            .First(i => i.Method.Name == nameof(IGmCommandGrain.RevokeScriptExAsync));
         Assert.Equal(TokenCharacterId, invocation.Arguments[0]);   // 目标缺省 = 令牌角色
-        Assert.Equal(TokenCharacterId, invocation.Arguments[1]);   // 调用者同样来自令牌
+        Assert.Equal(string.Empty, invocation.Arguments[1]);       // 未指定通行证 = 角色级
+        Assert.Equal(TokenCharacterId, invocation.Arguments[2]);   // 调用者同样来自令牌
         Assert.Empty(h.Dispatcher.Calls);
     }
 
-    // ---- PCG 场景文档：修订权威在 Grain，分发在网关 ----
+    // ---- PCG 场景文档：修订权威在 Grain，投递经 IPcgScenePublisher（本地 + 跨网关） ----
 
     private static GmScriptCommandMessage PcgCommand(int expected = 6, string? document = null) => new()
     {
@@ -406,7 +442,7 @@ public class WorldScriptCommandHandlerTests
     };
 
     [Fact]
-    public async Task PCG提交受理后全服广播且不经DS()
+    public async Task PCG提交受理后交给投递器且不经DS()
     {
         var h = Build(pcgCurrentRevision: 6);
 
@@ -414,31 +450,34 @@ public class WorldScriptCommandHandlerTests
 
         Assert.True(ok);
         Assert.Empty(h.Dispatcher.Calls);                       // 场景内容不走 DS
+        Assert.Empty(h.Push.Pushed);                            // 本地+跨网关都由投递器负责
         Assert.NotNull(h.CapturedSubmission);
         Assert.Equal(TokenCharacterId, h.CapturedSubmission!.OperatorCharacterId);  // 身份仍来自令牌
         Assert.Equal(6, h.CapturedSubmission.ExpectedRevision);
         Assert.Equal("abc123", h.CapturedSubmission.Checksum);
 
-        var pushed = Assert.Single(h.Push.Pushed);
-        var message = Assert.IsType<PcgSceneUpdateMessage>(pushed.Message);
-        Assert.Equal(7, message.Revision);
-        Assert.False(message.IsSnapshot);                       // 广播，不是补发
-        Assert.Equal(h.Push.Online.ToArray(), pushed.Targets);   // "全服" = 本网关在线集合
+        var payload = Assert.Single(h.Publisher.Published);
+        Assert.Equal(7, payload.Revision);
+        Assert.False(payload.IsSnapshot);                       // 广播，不是补发
+        Assert.Equal("test-signature", payload.Signature);      // 签名必须随载荷一起出去
+        Assert.Equal("test-key-id", payload.SignatureKeyId);
 
         var result = Assert.IsType<GmScriptResultMessage>(response);
         Assert.True(result.Success);
         Assert.Equal(7, result.SceneRevision);
+        Assert.Contains("另外 1 台网关", result.Message);
     }
 
     [Fact]
-    public async Task PCG提交被拒时不广播且回传当前修订()
+    public async Task PCG提交被拒时不投递且回传当前修订()
     {
         var h = Build(pcgAllowed: false, pcgCurrentRevision: 9);
 
         var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, PcgCommand()));
 
         Assert.False(ok);
-        Assert.Empty(h.Push.Pushed);                            // 被拒绝不能把旧版本推出去
+        Assert.Empty(h.Publisher.Published);                    // 被拒绝不能把旧版本推出去
+        Assert.Empty(h.Push.Pushed);
         var result = Assert.IsType<GmScriptResultMessage>(response);
         Assert.Equal(ScriptRejectReason.StaleRevision, result.Reason);
         Assert.Equal(9, result.SceneRevision);                  // 操作者据此知道自己落后几版
@@ -455,13 +494,30 @@ public class WorldScriptCommandHandlerTests
 
         Assert.False(ok);
         Assert.Null(h.CapturedSubmission);                      // 连 Grain 都不该进
+        Assert.Empty(h.Publisher.Published);
         Assert.Empty(h.Push.Pushed);
         Assert.Equal(ScriptRejectReason.PayloadTooLarge,
             Assert.IsType<GmScriptResultMessage>(response).Reason);
     }
 
     [Fact]
-    public async Task PCG同步只推给调用者本人()
+    public async Task PCG没有投递器时退回本网关下发且如实说明()
+    {
+        var h = Build(withPcgPublisher: false);
+
+        var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, PcgCommand()));
+
+        Assert.True(ok);
+        var pushed = Assert.Single(h.Push.Pushed);
+        Assert.Equal(h.Push.Online.ToArray(), pushed.Targets);
+
+        var message = Assert.IsType<PcgSceneUpdateMessage>(pushed.Message);
+        Assert.Equal("test-signature", message.Signature);
+        Assert.Contains("跨网关扇出未启用", Assert.IsType<GmScriptResultMessage>(response).Message);
+    }
+
+    [Fact]
+    public async Task PCG同步只推给调用者本人且带回签名()
     {
         const string document = "{\"Format\":1,\"Revision\":4,\"Areas\":[]}";
         var snapshot = new PcgSceneSnapshot
@@ -472,6 +528,8 @@ public class WorldScriptCommandHandlerTests
             Document = document,
             OperatorCharacterId = 99,
             UpdatedAtUnixMs = 1,
+            Signature = "sig-snapshot",
+            SignatureKeyId = "kid-snapshot",
         };
 
         var h = Build(pcgSnapshot: snapshot);
@@ -488,6 +546,8 @@ public class WorldScriptCommandHandlerTests
         Assert.True(message.IsSnapshot);
         Assert.Equal(4, message.Revision);
         Assert.Equal(document, message.Document);
+        Assert.Equal("sig-snapshot", message.Signature);       // 补发与广播是同一份字节
+        Assert.Equal("kid-snapshot", message.SignatureKeyId);
         Assert.Equal(4, Assert.IsType<GmScriptResultMessage>(response).SceneRevision);
     }
 
@@ -506,14 +566,49 @@ public class WorldScriptCommandHandlerTests
     }
 
     [Fact]
-    public async Task PCG没有推送通道时不谎称已下发()
+    public async Task PCG既没有投递器也没有推送通道时不谎称已下发()
     {
-        var h = Build(withPushService: false);
+        var h = Build(withPushService: false, withPcgPublisher: false);
 
         var (ok, response) = await h.Handler.HandleAsync(null!, Packet(h.AuthToken, PcgCommand()));
 
-        // 受理本身成功（文档已进账本），但必须如实说"送达 0 个"。
+        // 受理本身成功（文档已进账本），但必须如实说"本网关 0 个在线角色"。
         Assert.True(ok);
-        Assert.Contains("送达 0", Assert.IsType<GmScriptResultMessage>(response).Message);
+        Assert.Contains("本网关 0 个在线角色", Assert.IsType<GmScriptResultMessage>(response).Message);
+    }
+
+    /// <summary>
+    /// 回归：脚本指令的回执必须真的发包给请求连接。
+    /// <para>
+    /// 曾经 WorldScriptCommandHandler 重写 HandleAsync 只返回 MessageUnion、从不 client.SendAsync，
+    /// 网关分发层也不会替 handler 发包——于是 GmScriptResultMessage 永远到不了客户端。
+    /// 最直接的受害链路是 PCG 编辑租约：请求发出去了、服务端也受理了，客户端却收不到文档，
+    /// 面板一直停在"未开始编辑"。本测试用真实 client mock 锁住"确实发出了一帧且能配对回请求"。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task 回执确实发回请求连接且保留请求关联()
+    {
+        var h = Build();
+        var sent = new List<byte[]>();
+        var client = new Mock<ITcpSessionClient>();
+        client.SetupGet(c => c.Online).Returns(true);
+        client.Setup(c => c.SendAsync(It.IsAny<ReadOnlyMemory<byte>>(), It.IsAny<CancellationToken>()))
+            .Callback<ReadOnlyMemory<byte>, CancellationToken>((buffer, _) => sent.Add(buffer.ToArray()))
+            .Returns(Task.CompletedTask);
+
+        var request = Packet(h.AuthToken, SpawnCommand());
+        request.Header.MessageId = "pcg-lease-001";
+
+        var (ok, _) = await h.Handler.HandleAsync(client.Object, request);
+
+        Assert.True(ok);
+        Assert.Single(sent);
+
+        var adapter = new HorizonMessageAdapter();
+        var sentPacket = adapter.UnpackMessage(sent[0]);
+        Assert.True(sentPacket.Header.IsResponse);
+        Assert.Equal("pcg-lease-001", sentPacket.Header.ResponseToMessageId);
+        Assert.IsType<GmScriptResultMessage>(sentPacket.Body);
     }
 }

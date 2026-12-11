@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
@@ -23,6 +23,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
 
         /// <summary>顶部栏高度（.gacha-topbar height: 60px）</summary>
         private const float TopbarHeight = 60f;
+
+        /// <summary>页头下缘 / 卡池与舞台顶部。</summary>
+        private const float PageHeaderBottom = 136f;
 
         /// <summary>左侧卡池选择器宽度（.pool-selector width: 200px）</summary>
         private const float PoolSelectorWidth = 200f;
@@ -116,8 +119,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
         private Panel _topbar;
         private InkDivider _topbarDivider;
         private InkBackButton _backButton;
-        private Label _titleLabel;
-        private Label _titleEnLabel;
+        private InkPageHeader _pageHeader;
         private InkDividerVertical _titleDivider;
         private Label _poolNameLabel;
 
@@ -346,6 +348,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             {
                 BuildAtmosphere();
                 BuildTopbar();
+                BuildPageHeader();
                 BuildPoolSelector();
                 BuildCenterStage();
                 BuildDrawArea();
@@ -402,7 +405,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
         /// </summary>
         private void BuildTopbar()
         {
-            _topbar = new Panel
+            _topbar = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = WithAlpha(InkWashTheme.BaseDefault, 0.92f),
@@ -423,13 +426,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                 Parent = _topbar
             };
             _backButton.Clicked += OnBackClicked;
-
-            _titleLabel = MakeLabel(_topbar, "祈愿", InkWashTheme.FontRole.Display, 28f,
-                InkWashTheme.GoldBright, 0f, 0f, 220f, 34f);
-            _titleLabel.TooltipText = "祈愿 - 混沌世界";
-
-            _titleEnLabel = MakeLabel(_topbar, "Wishing Ceremony", InkWashTheme.FontRole.Body, 11f,
-                InkWashTheme.TextTertiary, 0f, 0f, 260f, 14f);
 
             _titleDivider = new InkDividerVertical
             {
@@ -498,7 +494,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             };
 
             _mingxingIconChar = MakeLabel(_mingxingIcon, "星", InkWashTheme.FontRole.Display, 15f,
-                InkWashTheme.VermilionBright, 0f, 0f, 28f, 28f);
+                InkWashTheme.GoldPrimary, 0f, 0f, 28f, 28f);
             _mingxingIconChar.HorizontalAlignment = TextAlignment.Center;
             _mingxingIconChar.Enabled = false;
 
@@ -509,6 +505,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                 InkWashTheme.TextDefault, 0f, 0f, 70f, 20f);
         }
 
+        /// <summary>构建奇珍阁式页头；当前卡池名仍保留在顶栏并随选择联动。</summary>
+        private void BuildPageHeader()
+        {
+            _pageHeader = new InkPageHeader
+            {
+                Title = "祈愿",
+                Subtitle = "WISHING CEREMONY ／ 金笺祈侠 · 天命有时",
+                SealText = "愿",
+                Dense = true,
+                Padding = ContentPadding,
+                Height = 76f,
+                Location = new Float2(0f, TopbarHeight),
+                Parent = this,
+            };
+        }
+
         // ================= 3. 左侧卡池选择器 =================
 
         /// <summary>
@@ -516,7 +528,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
         /// </summary>
         private void BuildPoolSelector()
         {
-            _poolSelector = new Panel
+            _poolSelector = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = WithAlpha(InkWashTheme.BaseDefault, 0.88f),
@@ -544,7 +556,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                     Parent = _poolSelector
                 };
 
-                Panel indicator = new Panel
+                Panel indicator = new InkSurface
                 {
                     Size = new Float2(3f, 68f),
                     BackgroundColor = Color.Transparent,
@@ -644,9 +656,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                 InkWashTheme.PaperFaded, 0f, 0f, PityPanelWidth - 32f, 18f);
 
             _greatPityLabel = MakeLabel(_pityPanel, "大保底", InkWashTheme.FontRole.Body, 13f,
-                InkWashTheme.VermilionBright, 0f, 0f, 80f, 18f);
+                InkWashTheme.GoldBright, 0f, 0f, 80f, 18f);
             _greatPityCurrent = MakeLabel(_pityPanel, _greatPity.ToString(), InkWashTheme.FontRole.Number, 15f,
-                InkWashTheme.VermilionBright, 0f, 0f, 28f, 18f);
+                InkWashTheme.PaperAged, 0f, 0f, 28f, 18f);
             _greatPityCurrent.HorizontalAlignment = TextAlignment.Far;
             _greatPitySeparator = MakeLabel(_pityPanel, "/", InkWashTheme.FontRole.Number, 13f,
                 InkWashTheme.TextTertiary, 0f, 0f, 10f, 18f);
@@ -689,7 +701,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                 Parent = _centerStage
             };
 
-            _showcaseInner = new Panel
+            _showcaseInner = new InkSurface
             {
                 Size = new Float2(ShowcaseWidth, ShowcaseHeight),
                 BackgroundColor = WithAlpha(InkWashTheme.BaseDefault, 0.92f),
@@ -727,7 +739,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                 Parent = _showcaseInner
             };
 
-            _showcaseFooter = new Panel
+            _showcaseFooter = new InkSurface
             {
                 Size = new Float2(ShowcaseWidth, ShowcaseFooterHeight),
                 BackgroundColor = WithAlpha(InkWashTheme.BaseDefault, 0.85f),
@@ -802,7 +814,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             for (int i = 0; i < GuaranteeTexts.Length; i++)
             {
                 Label guarantee = MakeLabel(_overviewPanel, GuaranteeTexts[i], InkWashTheme.FontRole.Body, 12f,
-                    InkWashTheme.JadeBright, 0f, 0f, OverviewPanelWidth - 32f, 18f);
+                    InkWashTheme.TextTertiary, 0f, 0f, OverviewPanelWidth - 32f, 18f);
                 _guaranteeLabels.Add(guarantee);
             }
         }
@@ -815,7 +827,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
         /// </summary>
         private void BuildDrawArea()
         {
-            _drawArea = new Panel
+            _drawArea = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = WithAlpha(InkWashTheme.BaseDefault, 0.9f),
@@ -995,7 +1007,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             float sh = _screenSize.Y;
             float stageLeft = PoolSelectorWidth;
             float stageWidth = Mathf.Max(320f, sw - PoolSelectorWidth);
-            float stageHeight = Mathf.Max(320f, sh - TopbarHeight);
+            float stageHeight = Mathf.Max(320f, sh - PageHeaderBottom);
 
             // ---- 背景（墨底/暗角由外壳提供，这里只摆本页专属晕染） ----
             if (_splashGold != null) _splashGold.Location = new Float2(sw * 0.15f, sh * 0.10f);
@@ -1016,10 +1028,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             }
 
             if (_backButton != null) _backButton.Location = new Float2(ContentPadding, (TopbarHeight - 36f) * 0.5f);
-            if (_titleLabel != null) _titleLabel.Location = new Float2(ContentPadding + 52f, 4f);
-            if (_titleEnLabel != null) _titleEnLabel.Location = new Float2(ContentPadding + 54f, 38f);
-            if (_titleDivider != null) _titleDivider.Location = new Float2(ContentPadding + 296f, (TopbarHeight - 28f) * 0.5f);
-            if (_poolNameLabel != null) _poolNameLabel.Location = new Float2(ContentPadding + 312f, (TopbarHeight - 20f) * 0.5f);
+            if (_pageHeader != null)
+            {
+                _pageHeader.Location = new Float2(0f, TopbarHeight);
+                _pageHeader.ApplyLayout(sw);
+            }
+            if (_titleDivider != null) _titleDivider.Location = new Float2(ContentPadding + 52f, (TopbarHeight - 28f) * 0.5f);
+            if (_poolNameLabel != null) _poolNameLabel.Location = new Float2(ContentPadding + 68f, (TopbarHeight - 20f) * 0.5f);
 
             float yuanbaoWidth = 172f;
             float mingxingWidth = 150f;
@@ -1041,7 +1056,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
 
             if (_poolSelector != null)
             {
-                _poolSelector.Location = new Float2(0f, TopbarHeight);
+                _poolSelector.Location = new Float2(0f, PageHeaderBottom);
                 _poolSelector.Size = new Float2(PoolSelectorWidth, stageHeight);
             }
 
@@ -1051,9 +1066,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                 _poolSelectorDivider.Size = new Float2(1f, stageHeight);
             }
 
-            if (_poolSelectorTitle != null) _poolSelectorTitle.Location = new Float2(16f, 24f);
+            if (_poolSelectorTitle != null) _poolSelectorTitle.Location = new Float2(16f, 10f);
 
-            float tabTop = 58f;
+            float tabTop = 44f;
             for (int i = 0; i < _poolTabs.Count; i++)
             {
                 PoolTabView view = _poolTabs[i];
@@ -1087,14 +1102,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             // ---- 中央展示区 ----
             if (_centerStage != null)
             {
-                _centerStage.Location = new Float2(stageLeft, TopbarHeight);
+                _centerStage.Location = new Float2(stageLeft, PageHeaderBottom);
                 _centerStage.Size = new Float2(stageWidth, stageHeight);
             }
 
             float pityHeight = 148f;
             if (_pityPanel != null)
             {
-                _pityPanel.Location = new Float2(ContentPadding, ContentPadding);
+                _pityPanel.Location = new Float2(ContentPadding, 8f);
                 _pityPanel.Size = new Float2(PityPanelWidth, pityHeight);
             }
 
@@ -1135,7 +1150,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             float overviewHeight = 232f;
             if (_overviewPanel != null)
             {
-                _overviewPanel.Location = new Float2(Mathf.Max(ContentPadding, stageWidth - ContentPadding - OverviewPanelWidth), ContentPadding);
+                _overviewPanel.Location = new Float2(Mathf.Max(ContentPadding, stageWidth - ContentPadding - OverviewPanelWidth), 8f);
                 _overviewPanel.Size = new Float2(OverviewPanelWidth, overviewHeight);
             }
 

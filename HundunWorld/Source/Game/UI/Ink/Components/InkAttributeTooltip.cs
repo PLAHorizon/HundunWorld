@@ -32,8 +32,8 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>控件宽度下限（像素，内容更窄时保持此宽）</summary>
         private const float TooltipWidth = 240f;
 
-        /// <summary>内容自适应宽度的上限（像素，超过后长行走截断/换行由 Label 自身处理）</summary>
-        private const float MaxTooltipWidth = 420f;
+        /// <summary>内容自适应宽度的上限（像素）。放宽到 560 让五行/战斗属性的长描述尽量单行完整显示，避免折行后高度算漏。</summary>
+        private const float MaxTooltipWidth = 560f;
 
         /// <summary>控件最小高度（像素）</summary>
         private const float MinHeight = 120f;
@@ -50,26 +50,26 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>段落间距（像素）</summary>
         private const float SectionGap = 8f;
 
-        /// <summary>中部核心信息行高（字号 12，像素）</summary>
-        private const float CoreLineHeight = 18f;
+        /// <summary>中部核心信息行高兜底值（字体度量取不到时使用；12px CJK 实测约 25px）</summary>
+        private const float CoreLineHeight = 25f;
 
         /// <summary>中部核心信息字号</summary>
         private const float CoreFontSize = 12f;
 
-        /// <summary>下部附加信息行高（字号 11，像素）</summary>
-        private const float AdditionalLineHeight = 16f;
+        /// <summary>下部附加信息行高兜底值（11px CJK 实测约 23px）</summary>
+        private const float AdditionalLineHeight = 23f;
 
         /// <summary>下部附加信息字号</summary>
         private const float AdditionalFontSize = 11f;
 
-        /// <summary>追加项行高（像素）</summary>
-        private const float AppendLineHeight = 16f;
+        /// <summary>追加项行高兜底值（像素）</summary>
+        private const float AppendLineHeight = 23f;
 
         /// <summary>附加信息与追加项之间的间距（像素）</summary>
         private const float AppendGap = 4f;
 
         /// <summary>底部内边距（像素，含底部装饰带空间）</summary>
-        private const float BottomPadding = 18f;
+        private const float BottomPadding = 22f;
 
         /// <summary>显示位置默认偏移（鼠标右下方 10 像素，左上角基准）</summary>
         private const float ShowOffset = 10f;
@@ -106,6 +106,55 @@ namespace HundunWorld.Game.UI.Ink.Components
 
         /// <summary>纸色质感叠加层的透明度（模拟 noise 纹理）</summary>
         private const float PaperTextureOpacity = 0.04f;
+
+        // ===================================================================
+        // 水墨动画（深墨主题专属）：小墨竹 + 淡墨晕染，借鉴 InkLivingBackdrop
+        // ===================================================================
+
+        /// <summary>墨竹色（淡冷墨，压得比文字弱，只作背景层次）</summary>
+        private static readonly Color BambooInk = new Color(150f / 255f, 168f / 255f, 188f / 255f, 1f);
+
+        /// <summary>晕染墨色（比竹更冷更淡的一层雾）</summary>
+        private static readonly Color WashInk = new Color(172f / 255f, 193f / 255f, 218f / 255f, 1f);
+
+        /// <summary>竹林随风摆动的角速度（弧度/秒）</summary>
+        private const float BambooSwaySpeed = 0.42f;
+
+        /// <summary>墨雾漂移周期（秒）</summary>
+        private const float WashDriftPeriod = 24f;
+
+        /// <summary>单片竹叶的细分段数</summary>
+        private const int LeafSegments = 10;
+
+        /// <summary>竹叶三角缓冲（每段 2 三角形 = 6 顶点），复用避免每帧分配</summary>
+        private static readonly Float2[] LeafTris = new Float2[LeafSegments * 6];
+
+        /// <summary>墨点数量（固定种子，避免每帧随机闪烁）</summary>
+        private const int MoteCount = 5;
+
+        private struct MoteSeed
+        {
+            public float X, Y, Radius, Alpha, Phase;
+        }
+        private static readonly MoteSeed[] Motes = BuildMotes();
+
+        private static MoteSeed[] BuildMotes()
+        {
+            var rng = new Random(20261209);
+            var arr = new MoteSeed[MoteCount];
+            for (int i = 0; i < arr.Length; i++)
+            {
+                arr[i] = new MoteSeed
+                {
+                    X = 0.12f + (float)rng.NextDouble() * 0.76f,
+                    Y = (float)rng.NextDouble(),
+                    Radius = 0.9f + (float)rng.NextDouble() * 1.4f,
+                    Alpha = 0.10f + (float)rng.NextDouble() * 0.14f,
+                    Phase = (float)rng.NextDouble() * Mathf.TwoPi,
+                };
+            }
+            return arr;
+        }
 
         /// <summary>当前 Tooltip 的品质强调色（null 表示使用默认金色边框）</summary>
         private Color? _qualityBorderColor;
@@ -224,6 +273,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                 TextColor = NameTextColor,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
+                Wrapping = TextWrapping.WrapWords,
+                ClipText = false,
                 AnchorPreset = AnchorPresets.TopLeft,
             };
             AddChild(_nameLabel);
@@ -236,6 +287,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                 TextColor = CoreTextColor,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Near,
+                Wrapping = TextWrapping.WrapWords,
+                ClipText = false,
                 AnchorPreset = AnchorPresets.TopLeft,
             };
             AddChild(_coreLabel);
@@ -248,6 +301,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                 TextColor = AdditionalTextColor,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Near,
+                Wrapping = TextWrapping.WrapWords,
+                ClipText = false,
                 AnchorPreset = AnchorPresets.TopLeft,
             };
             AddChild(_additionalLabel);
@@ -284,6 +339,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                     TextColor = AdditionalTextColor,
                     HorizontalAlignment = TextAlignment.Near,
                     VerticalAlignment = TextAlignment.Near,
+                    Wrapping = TextWrapping.WrapWords,
+                    ClipText = false,
                     AnchorPreset = AnchorPresets.TopLeft,
                 };
                 AddChild(label);
@@ -443,10 +500,11 @@ namespace HundunWorld.Game.UI.Ink.Components
                 _nameLabel.Size = new Float2(_width - nameX - Padding, HeaderHeight);
             }
 
-            // 2. 中部：核心信息 Label
-            int coreLines = CountLines(_coreInfo);
+            // 2. 中部：核心信息 Label（按实际折行行数算高度，避免长行折行后末行被裁）
             float coreY = HeaderHeight + SectionGap;
-            float coreHeight = coreLines * CoreLineHeight;
+            int coreLines = MeasureWrappedLineCount(_coreInfo, _coreLabel?.Font, contentWidth);
+            float coreLineH = GetFontLineHeight(_coreLabel?.Font, CoreFontSize, CoreLineHeight);
+            float coreHeight = coreLines * coreLineH;
             if (_coreLabel != null)
             {
                 _coreLabel.Location = new Float2(Padding, coreY);
@@ -456,9 +514,11 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 3. 下部：附加信息 Label
             float additionalY = coreY + coreHeight + SectionGap;
             bool hasAdditional = !string.IsNullOrEmpty(_additionalInfo);
-            float additionalHeight = hasAdditional
-                ? CountLines(_additionalInfo) * AdditionalLineHeight
-                : 0f;
+            int additionalLines = hasAdditional
+                ? MeasureWrappedLineCount(_additionalInfo, _additionalLabel?.Font, contentWidth)
+                : 0;
+            float additionalLineH = GetFontLineHeight(_additionalLabel?.Font, AdditionalFontSize, AdditionalLineHeight);
+            float additionalHeight = additionalLines * additionalLineH;
             if (_additionalLabel != null)
             {
                 _additionalLabel.Location = new Float2(Padding, additionalY);
@@ -466,22 +526,48 @@ namespace HundunWorld.Game.UI.Ink.Components
                 _additionalLabel.Visible = hasAdditional;
             }
 
-            // 4. 下部：追加项 Label 列表
+            // 4. 下部：追加项 Label 列表（每项按自身折行数分配高度，逐项累加）
             float appendY = additionalY + additionalHeight + (hasAdditional ? AppendGap : 0f);
-            int appendCount = _appendLabels.Count;
             for (int i = 0; i < _appendLabels.Count; i++)
             {
                 var label = _appendLabels[i];
                 if (label == null)
                     continue;
-                label.Location = new Float2(Padding, appendY + i * AppendLineHeight);
-                label.Size = new Float2(contentWidth, AppendLineHeight);
+                int lines = MeasureWrappedLineCount(label.Text, label.Font, contentWidth);
+                float h = lines * GetFontLineHeight(label.Font, AdditionalFontSize, AppendLineHeight);
+                label.Location = new Float2(Padding, appendY);
+                label.Size = new Float2(contentWidth, h);
+                appendY += h;
             }
 
             // 5. 总高度（含底部内边距），不小于 MinHeight
-            float bottomY = appendY + appendCount * AppendLineHeight + BottomPadding;
+            float bottomY = appendY + BottomPadding;
             float totalHeight = Mathf.Max(bottomY, MinHeight);
             Size = new Float2(_width, totalHeight);
+        }
+
+        /// <summary>
+        /// 取字体实际行高（<see cref="Font.Height"/> + <see cref="Font.LineGap"/>）。
+        /// <para>
+        /// Flax 的 Label 会把超出自身 <c>Size.Height</c> 的文本裁掉。此前按字号 +2px 估算行高
+        /// （12px → 20px），而本项目中文字体实测行距约 25px，导致最后一行只露出上半截。
+        /// 这里优先用引擎真实度量，取不到时退回按字号 2.1 倍估算的兜底值。
+        /// </para>
+        /// </summary>
+        private static float GetFontLineHeight(FontReference fontRef, float fontSize, float fallback)
+        {
+            try
+            {
+                Font font = fontRef != null ? fontRef.GetFont() : null;
+                if (font != null)
+                {
+                    float h = font.Height + font.LineGap;
+                    if (h >= fontSize * 0.8f && h <= fontSize * 4f)
+                        return Mathf.Max(h, fontSize * 2.1f) + 2f;
+                }
+            }
+            catch { /* 字体尚未加载完成，走兜底 */ }
+            return Mathf.Max(fallback, fontSize * 2.1f) + 2f;
         }
 
         /// <summary>按 '\n' 拆行测量最长行的像素宽；字体不可用时按字符数粗估（CJK 约 1em/字）。</summary>
@@ -520,6 +606,71 @@ namespace HundunWorld.Game.UI.Ink.Components
                     count++;
             }
             return count;
+        }
+
+        /// <summary>
+        /// 统计文本在给定可用宽度下「实际折行后」的总行数（含显式 \n）。
+        /// <para>
+        /// 原实现只按 \n 计数，遇到超过 <see cref="MaxTooltipWidth"/> 的长行时，
+        /// Label 自动折行会多出行，而控件高度没跟上，末行被裁 → 内容显示不完整。
+        /// 这里按字体逐字符累加测量，给出真实行数。
+        /// </para>
+        /// </summary>
+        private static int MeasureWrappedLineCount(string text, FontReference fontRef, float availableWidth)
+        {
+            if (string.IsNullOrEmpty(text))
+                return 1;
+            if (availableWidth <= 0f)
+                return CountLines(text);
+
+            Font font = null;
+            try { font = fontRef.GetFont(); } catch { font = null; }
+
+            int total = 0;
+            string[] paragraphs = text.Split('\n');
+            for (int p = 0; p < paragraphs.Length; p++)
+            {
+                string line = paragraphs[p];
+                if (line.Length == 0)
+                {
+                    total += 1;
+                    continue;
+                }
+
+                if (font == null)
+                {
+                    // 字体不可用时的粗估：CJK 约 1em，ASCII 约 0.55em
+                    float w = 0f;
+                    int lines = 1;
+                    for (int i = 0; i < line.Length; i++)
+                    {
+                        float cw = line[i] > 127 ? CoreFontSize : CoreFontSize * 0.55f;
+                        if (w + cw > availableWidth && w > 0f)
+                        {
+                            lines++;
+                            w = 0f;
+                        }
+                        w += cw;
+                    }
+                    total += lines;
+                    continue;
+                }
+
+                int lineCount = 1;
+                float cur = 0f;
+                for (int i = 0; i < line.Length; i++)
+                {
+                    float cw = font.MeasureText(line.Substring(i, 1)).X;
+                    if (cur + cw > availableWidth && cur > 0f)
+                    {
+                        lineCount++;
+                        cur = 0f;
+                    }
+                    cur += cw;
+                }
+                total += lineCount;
+            }
+            return Mathf.Max(1, total);
         }
 
         // ===================================================================
@@ -573,6 +724,10 @@ namespace HundunWorld.Game.UI.Ink.Components
                     new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.18f));
                 Render2D.FillRectangle(new Rectangle(0, HeaderHeight, 2f, Height - HeaderHeight),
                     new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.28f));
+
+                // 3b. 水墨动画层（深墨主题专属）：淡墨晕染 + 小墨竹 + 飘墨点。
+                //     画在背景之上、文字/边框之下，全程裁剪在浮窗内，不干扰信息可读性。
+                DrawInkWashAnimation();
             }
 
             // 4. 内描边高亮（距外边框 1px，1px；深墨主题降亮度避免过闪）
@@ -615,6 +770,169 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             // 11. 底部装饰带（参考 modal-bottom-band：金线 + 圆点 + 金线）
             DrawBottomBand();
+        }
+
+        /// <summary>
+        /// 水墨动画层：一团缓慢漂移的淡墨晕染 + 右下角斜出的小墨竹 + 几粒飘墨点。
+        /// <para>
+        /// 与奇珍阁 InkLivingBackdrop 同一视觉语言，但缩到浮窗尺度、alpha 压得更低：
+        /// 时间源用 <see cref="Time.GameTime"/>（Tooltip 默认 Visible=false，不依赖 Update），
+        /// 所有绘制 PushClip 在浮窗内，且只画在背景之后、文字之前，保证信息始终清晰。
+        /// </para>
+        /// </summary>
+        private void DrawInkWashAnimation()
+        {
+            float w = Width;
+            float h = Height;
+            if (w <= 0f || h <= 0f)
+                return;
+
+            float t = Time.GameTime;
+
+            Render2D.PushClip(new Rectangle(0f, 0f, w, h));
+
+            // 1. 淡墨晕染：一团冷雾，随 24s 周期极慢横漂，呼吸式明暗。
+            float drift = Mathf.Sin(t * Mathf.TwoPi / WashDriftPeriod) * 0.5f + 0.5f;
+            float breath = Mathf.Sin(t * 0.55f) * 0.5f + 0.5f;
+            var washCenter = new Float2(w * (0.72f - 0.10f * drift), h * 0.30f);
+            InkGradientPainter.FillEllipseSoft(
+                washCenter, w * 0.42f, h * 0.55f,
+                new Color(WashInk.R, WashInk.G, WashInk.B, 0.030f + 0.014f * breath),
+                new Color(WashInk.R, WashInk.G, WashInk.B, 0f),
+                4, 48);
+
+            // 2. 小墨竹：从右下角斜出一竿，随风轻摆（越靠梢头摆幅越大）。
+            DrawMiniBamboo(w, h, t);
+
+            // 3. 飘墨点：极淡，缓慢下沉 + 轻微横摆，落到底回到顶部。
+            for (int i = 0; i < Motes.Length; i++)
+            {
+                var m = Motes[i];
+                float y = (m.Y + t * 0.012f) % 1f;
+                float x = m.X + Mathf.Sin(t * 0.4f + m.Phase) * 0.012f;
+                float fade = Mathf.Clamp(Mathf.Min(y * 6f, (1f - y) * 5f), 0f, 1f);
+                float a = m.Alpha * fade;
+                if (a <= 0.01f)
+                    continue;
+                InkRenderHelper.FillCircle(new Float2(x * w, y * h), m.Radius,
+                    new Color(WashInk.R, WashInk.G, WashInk.B, a));
+            }
+
+            Render2D.PopClip();
+        }
+
+        /// <summary>
+        /// 浮窗尺度的小墨竹：一主竿自右下斜出 + 两副竿，逐段收细、带竹节，
+        /// 每竿抽几簇细长竹叶；alpha 很低，只在深墨浮窗里留一层若隐若现的竹影。
+        /// </summary>
+        private void DrawMiniBamboo(float w, float h, float t)
+        {
+            // 主竿 + 副竿：base/top 的位置按浮窗尺寸归一化，保证不同宽度都不错位。
+            DrawMiniStalk(w, h, t,
+                baseXFrac: 1.02f, topXFrac: 0.86f, baseYFrac: 1.06f, topYFrac: 0.10f,
+                thickness: 5.5f, alpha: 0.20f, phase: 0f, leafCount: 3, leafSide: -1f);
+            DrawMiniStalk(w, h, t,
+                baseXFrac: 0.94f, topXFrac: 0.80f, baseYFrac: 1.04f, topYFrac: 0.38f,
+                thickness: 3.2f, alpha: 0.13f, phase: 1.7f, leafCount: 2, leafSide: 1f);
+        }
+
+        /// <summary>单根小竹竿 + 竹节 + 竹叶（二次曲线采点，梢头摆幅最大）。</summary>
+        private void DrawMiniStalk(float w, float h, float t,
+            float baseXFrac, float topXFrac, float baseYFrac, float topYFrac,
+            float thickness, float alpha, float phase, int leafCount, float leafSide)
+        {
+            const int segs = 12;
+            var color = new Color(BambooInk.R, BambooInk.G, BambooInk.B, alpha);
+            var leafColor = new Color(BambooInk.R, BambooInk.G, BambooInk.B, alpha * 0.9f);
+
+            var pts = new Float2[segs + 1];
+            for (int i = 0; i <= segs; i++)
+            {
+                float k = i / (float)segs;
+                float sway = Mathf.Sin(t * BambooSwaySpeed + phase) * 3.2f * k * k;
+                float x = Mathf.Lerp(baseXFrac * w, topXFrac * w, k * k) + sway;
+                float y = Mathf.Lerp(baseYFrac * h, topYFrac * h, k);
+                pts[i] = new Float2(x, y);
+            }
+
+            // 竿身：逐段收细
+            for (int i = 0; i < segs; i++)
+            {
+                float th = Mathf.Lerp(thickness, thickness * 0.18f, i / (float)segs);
+                Render2D.DrawLine(pts[i], pts[i + 1], color, th);
+            }
+
+            // 竹节：每 4 段一道短横
+            for (int i = 3; i < segs; i += 4)
+            {
+                Float2 dir = pts[i + 1] - pts[i];
+                if (dir.LengthSquared < 0.0001f)
+                    continue;
+                dir.Normalize();
+                var nrm = new Float2(-dir.Y, dir.X);
+                float th = Mathf.Lerp(thickness, thickness * 0.18f, i / (float)segs) * 0.5f;
+                Render2D.DrawLine(pts[i] - nrm * th, pts[i] + nrm * th,
+                    new Color(BambooInk.R, BambooInk.G, BambooInk.B, alpha * 0.8f), 1f);
+            }
+
+            // 竹叶：沿竿抽几簇，每簇 3 片细长披针形
+            for (int k = 0; k < leafCount; k++)
+            {
+                float kt = 0.50f + 0.14f * k;
+                if (kt > 0.96f) kt = 0.96f;
+                int idx = (int)(kt * segs);
+                Float2 at = pts[idx];
+                float side = (k % 2 == 0) ? leafSide : -leafSide;
+
+                Float2 stalkDir = pts[Mathf.Min(idx + 1, segs)] - pts[idx];
+                if (stalkDir.LengthSquared > 0.0001f) stalkDir.Normalize();
+                else stalkDir = new Float2(0f, -1f);
+
+                var twig = new Float2(stalkDir.X * 0.35f + side * 0.92f, stalkDir.Y * 0.35f - 0.30f);
+                twig.Normalize();
+                float twigAngle = Mathf.Atan2(twig.Y, twig.X);
+                float len = Mathf.Lerp(38f, 28f, k / (float)Mathf.Max(1, leafCount));
+                float sway = Mathf.Sin(t * 0.5f + phase + k) * 0.05f;
+
+                float[] lenFactor = { 0.88f, 1.00f, 0.76f };
+                float[] bendFactor = { -0.16f, -0.28f, -0.40f };
+                float[] spread = { -0.30f, 0f, 0.34f };
+                for (int j = 0; j < 3; j++)
+                {
+                    Float2 leafBase = at + twig * (len * 0.20f * j);
+                    float leafAngle = twigAngle + spread[j] * side + sway;
+                    DrawMiniLeaf(leafBase, leafAngle, len * lenFactor[j], bendFactor[j] * side, leafColor);
+                }
+            }
+        }
+
+        /// <summary>单片细长竹叶（二次弧垂 + 两端收尖的宽度轮廓，一次三角带绘制）。</summary>
+        private static void DrawMiniLeaf(Float2 origin, float angle, float length, float bend, Color color)
+        {
+            var dir = new Float2(Mathf.Cos(angle), Mathf.Sin(angle));
+            var nrm = new Float2(-dir.Y, dir.X);
+            float halfMax = length * 0.058f;
+
+            int n = 0;
+            Float2 prevLeft = default;
+            Float2 prevRight = default;
+            for (int i = 0; i <= LeafSegments; i++)
+            {
+                float t = i / (float)LeafSegments;
+                Float2 spine = origin + dir * (length * t) + nrm * (bend * length * t * t);
+                float profile = Mathf.Sin(Mathf.Pi * Mathf.Pow(t, 0.80f));
+                float halfW = halfMax * Mathf.Pow(Mathf.Max(profile, 0f), 0.70f);
+                Float2 left = spine + nrm * halfW;
+                Float2 right = spine - nrm * halfW;
+                if (i > 0)
+                {
+                    LeafTris[n++] = prevLeft; LeafTris[n++] = prevRight; LeafTris[n++] = right;
+                    LeafTris[n++] = prevLeft; LeafTris[n++] = right; LeafTris[n++] = left;
+                }
+                prevLeft = left;
+                prevRight = right;
+            }
+            Render2D.FillTriangles(LeafTris, color);
         }
 
         /// <summary>

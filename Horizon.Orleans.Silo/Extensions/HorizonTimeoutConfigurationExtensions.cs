@@ -200,6 +200,12 @@ public static class HorizonTimeoutConfigurationExtensions
             var zoneShardGrainName = typeof(Horizon.Orleans.Grains.World.ZoneShardGrain).FullName;
             if (zoneShardGrainName != null)
                 options.ClassSpecificCollectionAge[zoneShardGrainName] = TimeSpan.FromDays(365 * 50);
+            // ChatGrain 持有聊天正文的短期内存缓存（历史/撤回/举报依赖它）。
+            // 若缓存期内被 Grain Collection 停用，玩家会看到"刚发的消息历史查不到"；
+            // 回收年龄设为远大于缓存保留时长（2 小时），进程重启仍会清空，符合不持久化要求。
+            var chatGrainName = typeof(Horizon.Orleans.Grains.ChatGrain).FullName;
+            if (chatGrainName != null)
+                options.ClassSpecificCollectionAge[chatGrainName] = TimeSpan.FromHours(24);
         });
         
         // 配置线程池优化 - 基于当前系统核心数

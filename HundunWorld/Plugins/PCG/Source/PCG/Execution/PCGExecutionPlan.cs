@@ -40,8 +40,21 @@ namespace PCG.Execution
         /// </summary>
         /// <param name="compiled">编译好的图，其 <c>Source</c> 提供写死的值。</param>
         /// <param name="overrides">按名字给出的暴露参数覆盖，可以为 null 或空。</param>
+        /// <param name="mappedNames">
+        /// 那些**值处在参数自己量纲里**的覆盖名字；只有它们才先过定义的 map 再写槽位。
+        /// 为 null/空时一切覆盖都按槽位量纲原样写入。
+        /// </param>
+        /// <remarks>
+        /// <para>
+        /// 映射曾经对**所有**覆盖生效，于是天气桥下发的 25 m/s 被换算成 0.6 倍是对的，
+        /// 而场景文档或检查器里手填的"这里密度 0.2"也被当成 0.2 的积雪输入再换算一次——
+        /// 设计师写的数会静默变成另一个数。来源不能从定义上推断（同一个参数两种用法都有），
+        /// 所以由调用方按名字指明；不指明就按原样写，漏传只会少一次换算，不会多一次。
+        /// </para>
+        /// </remarks>
         public static PCGExecutionPlan Build(
-            PCGCompiledGraph compiled, IReadOnlyDictionary<string, PCGParameterValue> overrides)
+            PCGCompiledGraph compiled, IReadOnlyDictionary<string, PCGParameterValue> overrides,
+            ISet<string> mappedNames = null)
         {
             if (compiled == null)
                 throw new ArgumentNullException(nameof(compiled));
@@ -98,6 +111,18 @@ namespace PCG.Execution
 
                 if (overridden)
                 {
+                    // 处在参数自己量纲里的值要先换算：天气值是 m/s、积雪是 0..1，直接塞进密度槽位
+                    // 只会得到"风大密度 25"。手填的覆盖已经是槽位量纲，换算会把作者写的数改掉。
+                    if (definition.HasMap &&
+                        mappedNames != null && mappedNames.Contains(definition.Name) &&
+                        (definition.Type == PCGParameterType.Float || definition.Type == PCGParameterType.Int))
+                    {
+                        float mapped = definition.Map(provided.Number);
+                        provided = definition.Type == PCGParameterType.Int
+                            ? PCGParameterValue.FromInt((int)Math.Round(mapped))
+                            : PCGParameterValue.FromFloat(mapped);
+                    }
+
                     value = provided.ToObject(definition.Type);
                 }
                 else

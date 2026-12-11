@@ -156,7 +156,7 @@ namespace HundunWorld.Game.Combat.Skills
             if (info.MaxLevel <= 0 || info.Level >= info.MaxLevel) return null;
 
             var src = SkillDatabase.GetSkill(sourceId);
-            return $"演化源《{(src != null ? src.SkillName : sourceId.ToString())}》未圆满（{info.Level}/{info.MaxLevel}），需先精研";
+            return $"演化源《{(src != null ? DisplayNameOf(src) : DisplayNameOf(sourceId))}》未圆满（{info.Level}/{info.MaxLevel}），需先精研";
         }
 
         /// <summary>
@@ -240,7 +240,7 @@ namespace HundunWorld.Game.Combat.Skills
             if (cfg.PreSkillId > 0 && (learnedIds == null || !learnedIds.Contains(cfg.PreSkillId)))
             {
                 var pre = SkillDatabase.GetSkill(cfg.PreSkillId);
-                parts.Add($"前置《{(pre != null ? pre.SkillName : cfg.PreSkillId.ToString())}》");
+                parts.Add($"前置《{(pre != null ? DisplayNameOf(pre) : DisplayNameOf(cfg.PreSkillId))}》");
             }
 
             // 演化式的门槛是"两段弧的各阶三式圆满"，模板用 PreSkillId 串道阶内部三境，
@@ -255,7 +255,7 @@ namespace HundunWorld.Game.Combat.Skills
                     if (!learnedIds.Contains(sourceId))
                     {
                         var src = SkillDatabase.GetSkill(sourceId);
-                        parts.Add($"演化源《{(src != null ? src.SkillName : sourceId.ToString())}》");
+                        parts.Add($"演化源《{(src != null ? DisplayNameOf(src) : DisplayNameOf(sourceId))}》");
                         continue;
                     }
                     string notMaxed = EvolveSourceMaxingBlocker(sourceId);
@@ -387,6 +387,20 @@ namespace HundunWorld.Game.Combat.Skills
         {
             int row = RowOfBaseElement(cfg);
             return row >= 0 && row < ElementCn.Length ? ElementCn[row] : "混沌";
+        }
+
+        /// <summary>
+        /// UI 统一显示名：末段招名。全名只留在 skill_name 上供动画查表与服务端权威匹配使用。
+        /// </summary>
+        public static string DisplayNameOf(SkillConfig cfg) =>
+            cfg == null ? string.Empty : SkillDisplayNameRules.Pick(cfg.DisplayName, cfg.SkillName);
+
+        /// <summary>按模板 id 取显示名；没读到模板时退回 id，避免界面出现空白格。</summary>
+        public static string DisplayNameOf(int skillId)
+        {
+            var cfg = SkillDatabase.GetSkill(skillId);
+            string name = DisplayNameOf(cfg);
+            return string.IsNullOrEmpty(name) ? skillId.ToString() : name;
         }
 
         private static int RowOfBaseElement(SkillConfig cfg) => (int)cfg.GetWuxingElement() - 1;

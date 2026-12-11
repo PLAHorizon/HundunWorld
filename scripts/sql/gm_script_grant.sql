@@ -16,6 +16,7 @@ BEGIN
     CREATE TABLE gm_script_grant (
         id                   bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
         operator_character_id bigint              NOT NULL,
+        passport_id          nvarchar(128)       NOT NULL CONSTRAINT df_gm_script_grant_passport DEFAULT (''),
         flags                bigint              NOT NULL CONSTRAINT df_gm_script_grant_flags DEFAULT (0),
         granted_by           bigint              NOT NULL CONSTRAINT df_gm_script_grant_by DEFAULT (0),
         granted_at_utc       datetime2           NOT NULL CONSTRAINT df_gm_script_grant_at DEFAULT (SYSUTCDATETIME()),
@@ -27,10 +28,28 @@ BEGIN
 END
 GO
 
+/* Upgrade path: older deployments created the table without passport_id.
+   Passport grants are the primary subject since 2026-12; character grants keep passport_id = ''. */
+IF COL_LENGTH('gm_script_grant', 'passport_id') IS NULL
+BEGIN
+    ALTER TABLE gm_script_grant
+        ADD passport_id nvarchar(128) NOT NULL
+            CONSTRAINT df_gm_script_grant_passport DEFAULT ('');
+END
+GO
+
 /* One live row per operator: the grain looks up by operator_character_id. */
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_gm_script_grant_operator')
 BEGIN
     CREATE INDEX ix_gm_script_grant_operator
         ON gm_script_grant (operator_character_id, revoked_at_utc);
+END
+GO
+
+/* One live row per passport (passport grants). */
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'ix_gm_script_grant_passport')
+BEGIN
+    CREATE INDEX ix_gm_script_grant_passport
+        ON gm_script_grant (passport_id, revoked_at_utc);
 END
 GO

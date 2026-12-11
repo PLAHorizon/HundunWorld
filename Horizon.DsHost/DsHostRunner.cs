@@ -417,6 +417,50 @@ public sealed class DsHostRunner : IAsyncDisposable
     }
 
     /// <summary>
+    /// 待应用的区域生态刷怪计划（网关下发；读循环线程入队，tick 线程应用）。
+    /// <para>
+    /// 同一区域连续来两版时**只保留最后一版**：计划是整段对账，中间版本没有任何可观测价值，
+    /// 留着只会让 tick 白白重建两次刷怪点。
+    /// </para>
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, DsEcologySpawnPlan> _pendingEcologyPlans = new();
+
+    /// <summary>待应用的区域 POI 计划（网关下发；读循环线程入队，tick 线程应用）。同一区域只保留最后一版。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, DsPoiPlan> _pendingPoiPlans = new();
+
+    /// <summary>累计应用的 POI 计划数。</summary>
+    public long PoiPlansApplied { get; private set; }
+
+    /// <summary>累计因区域子段分配失败而丢弃的 POI 计划数。</summary>
+    public long PoiPlansRejected { get; private set; }
+
+    /// <summary>当前权威 POI 数（诊断）。</summary>
+    public int PoiAuthorityCount => _world.PoiAuthorityCount;
+
+    /// <summary>累计应用的生态计划数（含空计划——"清空该区生态点"也是一次应用）。</summary>
+    public long EcologyPlansApplied { get; private set; }
+
+    /// <summary>累计因区域子段分配失败而丢弃的生态计划数（区域数超过上限）。</summary>
+    public long EcologyPlansRejected { get; private set; }
+
+    /// <summary>当前生态段内的刷怪点数（诊断；0 而提交过区域 = 这条通道没接上）。</summary>
+    public int EcologySpawnPointCount => _world.EcologySpawnPointCount;
+
+    /// <summary>生态计划投递入口（由 <c>DsUplinkClient.EcologySpawnReceived</c> 订阅；只入队）。</summary>
+    public void NotifyEcologySpawn(DsEcologySpawnPlan plan)
+    {
+        if (plan is null) return;
+        _pendingEcologyPlans[plan.RegionId] = plan;
+    }
+
+    /// <summary>POI 计划投递入口（由 <c>DsUplinkClient.PoiPlanReceived</c> 订阅；只入队）。</summary>
+    public void NotifyPoi(DsPoiPlan plan)
+    {
+        if (plan is null) return;
+        _pendingPoiPlans[plan.RegionId] = plan;
+    }
+
+    /// <summary>
     /// 解析脚本令牌密钥。非法 Base64 只记日志并返回 null（等价于"拒绝一切脚本指令"），
     /// 不让 DS 因配置笔误起不来。
     /// </summary>
@@ -523,6 +567,8 @@ public sealed class DsHostRunner : IAsyncDisposable
                                 SpawnPointId = pt.SpawnPointId,
                                 ShardId = shardId,
                                 MonsterTemplateId = pt.TemplateId,
+                                // 1=怪物 2=NPC，与 ScriptedKind 取值一致；漏传会让 NPC 按怪物生成。
+                                ScriptedKind = pt.Kind,
                                 LevelOverride = pt.Level,
                                 MaxAlive = isNpc ? 1 : Math.Clamp(pt.MaxAlive, 1, 64),
                                 X = pt.X, Y = pt.Y, Z = pt.Z,
@@ -532,8 +578,8 @@ public sealed class DsHostRunner : IAsyncDisposable
                                 RespawnDelaySeconds = Horizon.Game.Sim.SpawnPointConfig.Default.RespawnDelaySeconds,
                                 SlotSpacing = Horizon.Game.Sim.SpawnPointConfig.Default.SlotSpacing,
                                 MaxHp = Horizon.Game.Sim.SpawnPointConfig.Default.MaxHp,
-                                AttackPower = Horizon.Game.Sim.SpawnPointConfig.Default.AttackPower,
-                                MoveSpeed = Horizon.Game.Sim.SpawnPointConfig.Default.MoveSpeed,
+                                AttackPower = isNpc ? 0 : Horizon.Game.Sim.SpawnPointConfig.Default.AttackPower,
+                                MoveSpeed = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.MoveSpeed,
                             });
                         }
                         int added = _world.UpsertSpawnPoints(configs);
@@ -545,6 +591,55 @@ public sealed class DsHostRunner : IAsyncDisposable
                 {
                     _log?.Invoke($"GM 常驻刷怪点刷新失败（不影响模拟）: {ex.GetType().Name}: {ex.Message}");
                 }
+            }
+        }
+
+        // 区域生态刷怪计划：tick 线程整段对账（世界非线程安全）。
+        // 放在模拟之前：本拍生成/刷新的怪就用上新锚点，而不是等下一拍。
+        if (!_pendingEcologyPlans.IsEmpty)
+        {
+            foreach (var pair in _pendingEcologyPlans)
+            {
+                if (!_pendingEcologyPlans.TryRemove(pair.Key, out var plan) || plan is null)
+                    continue;
+
+                int applied = _world.ReconcileEcologySpawnPoints(plan);
+
+                if (applied < 0)
+                {
+                    EcologyPlansRejected++;
+                    _log?.Invoke($"DsHostRunner：区域 {plan.RegionId} 生态子段分配失败（区域数超过 " +
+                                 $"{DsWorldSession.EcologyMaxRegions}），该区生态点未更新。");
+                    continue;
+                }
+
+                EcologyPlansApplied++;
+                _log?.Invoke($"DsHostRunner：区域 {plan.RegionId} 生态点已对账 → {applied} 个" +
+                             $"（修订 #{plan.Revision}；生态段合计 {_world.EcologySpawnPointCount} 个 / {_world.EcologyRegionCount} 个区域）。");
+            }
+        }
+
+        // 区域 POI 权威锚点计划：tick 线程对账。放在模拟之前，且紧跟生态之后——
+        // 权威传送目录在玩家下一次 FastTravel 请求到来前必须就绪。
+        if (!_pendingPoiPlans.IsEmpty)
+        {
+            foreach (var pair in _pendingPoiPlans)
+            {
+                if (!_pendingPoiPlans.TryRemove(pair.Key, out var plan) || plan is null)
+                    continue;
+
+                int applied = _world.ReconcilePoiAnchors(plan);
+                if (applied < 0)
+                {
+                    PoiPlansRejected++;
+                    _log?.Invoke($"DsHostRunner：区域 {plan.RegionId} POI 子段分配失败（区域数超过 " +
+                                 $"{DsWorldSession.PoiMaxRegions}），该区 POI 未更新。");
+                    continue;
+                }
+
+                PoiPlansApplied++;
+                _log?.Invoke($"DsHostRunner：区域 {plan.RegionId} POI 已对账 → {applied} 个 NPC，" +
+                             $"权威目录合计 {_world.PoiAuthorityCount} 个（修订 #{plan.Revision}）。");
             }
         }
 

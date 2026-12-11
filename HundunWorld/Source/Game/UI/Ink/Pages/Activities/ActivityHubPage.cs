@@ -18,13 +18,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
     {
         private const float ScreenEdge = 16f;
         private const float HeaderHeight = 64f;
-        private const float ContentTop = 88f;
+        private const float ContentTop = 116f;
         private const float StatHeight = 64f;
         private const float SectionGap = 16f;
 
         private InkBackButton _back;
-        private InkTextBlock _title;
-        private InkTextBlock _subtitle;
+        private InkPageHeader _pageHeader;
         private InkTextBlock _note;
 
         private InkStatCell[] _stats;
@@ -73,12 +72,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             _back.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
             AddChild(_back);
 
-            _title = MakeText("同游", InkTextStyle.Display, InkWashTheme.GoldPrimary, 26f);
-            _title.HorizontalAlignment = TextAlignment.Near;
-            AddChild(_title);
-
-            _subtitle = MakeText("侠境 · 试剑 · 止戈 · 闯荡 · 闲趣", InkTextStyle.Caption, InkWashTheme.TextTertiary, 12f);
-            AddChild(_subtitle);
+            _pageHeader = new InkPageHeader
+            {
+                Title = "同游",
+                Subtitle = "ACTIVITIES ／ 侠境 · 试剑 · 止戈 · 闯荡 · 闲趣",
+                SealText = "游",
+                Dense = true,
+                Padding = 64f,
+                Location = new Float2(0f, 46f),
+            };
+            AddChild(_pageHeader);
 
             _note = MakeText("活动服务尚未接入 · 卡片为目录结构", InkTextStyle.Caption, InkWashTheme.TextFaint, 11f);
             _note.HorizontalAlignment = TextAlignment.Far;
@@ -194,11 +197,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             float w = Width > 0f ? Width : 1920f;
 
             _back.Location = new Float2(ScreenEdge, ScreenEdge);
-            _title.Location = new Float2(64f, 8f);
-            _title.Size = new Float2(180f, 32f);
-            _subtitle.Location = new Float2(64f, 38f);
-            _subtitle.Size = new Float2(420f, 18f);
-            _note.Location = new Float2(w - 520f, 24f);
+            _pageHeader.Location = new Float2(0f, 42f);
+            _pageHeader.ApplyLayout(w);
+            _note.Location = new Float2(w - 520f, 20f);
             _note.Size = new Float2(500f, 18f);
 
             float contentX = ScreenEdge;

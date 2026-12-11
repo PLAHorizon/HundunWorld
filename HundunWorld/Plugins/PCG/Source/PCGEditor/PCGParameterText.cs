@@ -342,8 +342,32 @@ namespace PCGEditor
             public readonly PCGParameterType Kind;
             public readonly object DefaultValue;
 
+            /// <summary>
+            /// The authored two-point mapping, carried through the canvas so saving does not drop it.
+            /// </summary>
+            /// <remarks>
+            /// A spec can declare `expose SnowCover density map 0 0.75 1 0.30`, but the editor only writes a
+            /// definition from these tracked fields. Rebuilding without them turns every mapped knob into a raw
+            /// override the first time anyone opens the graph and presses save - silently, since nothing about
+            /// the panel shows the mapping. They are tracked next to the value for that reason.
+            /// </remarks>
+            public readonly bool HasMap;
+            public readonly float MapFromParameter;
+            public readonly float MapFromValue;
+            public readonly float MapToParameter;
+            public readonly float MapToValue;
+
             public TrackedExposed(uint nodeID, int valueIndex, string name, string displayName,
                 PCGParameterType kind, object defaultValue)
+                : this(nodeID, valueIndex, name, displayName, kind, defaultValue,
+                       false, 0.0f, 0.0f, 0.0f, 0.0f)
+            {
+            }
+
+            public TrackedExposed(uint nodeID, int valueIndex, string name, string displayName,
+                PCGParameterType kind, object defaultValue,
+                bool hasMap, float mapFromParameter, float mapFromValue,
+                float mapToParameter, float mapToValue)
             {
                 NodeID = nodeID;
                 ValueIndex = valueIndex;
@@ -351,7 +375,107 @@ namespace PCGEditor
                 DisplayName = displayName;
                 Kind = kind;
                 DefaultValue = defaultValue;
+                HasMap = hasMap;
+                MapFromParameter = mapFromParameter;
+                MapFromValue = mapFromValue;
+                MapToParameter = mapToParameter;
+                MapToValue = mapToValue;
             }
+
+            /// <summary>
+            /// 同一个槽位、换一个暴露名。
+            /// </summary>
+            /// <remarks>
+            /// 名字是体积覆盖与场景文档唯一的匹配键，而结构体是只读的，所以改名走"换一个新条目"而不是就地写。
+            /// 其余字段逐项抄过去——漏抄一个（映射、类型、默认值）都会让改名顺手改掉一条本来完好的定义。
+            /// </remarks>
+            public TrackedExposed WithName(string name) => new TrackedExposed(
+                NodeID, ValueIndex, name, DisplayName, Kind, DefaultValue,
+                HasMap, MapFromParameter, MapFromValue, MapToParameter, MapToValue);
+        }
+
+        /// <summary>
+        /// 给一个基础名挑一个在 <paramref name="taken"/> 里还不存在的暴露名。
+        /// </summary>
+        /// <remarks>
+        /// 自动命名（例如同一类型同一槽位被两个节点各暴露一次）以前会直接生成两个一模一样的名字，
+        /// 而体积按名字覆盖，于是一次覆盖同时改两个节点、并且没有任何提示。让自动命名自己避让之后，
+        /// 重名只剩"人手工改出来"这一条路，而那条路由编辑器当场拒绝。
+        /// </remarks>
+        public static string UniqueExposedName(IEnumerable<string> taken, string baseName)
+        {
+            string root = string.IsNullOrWhiteSpace(baseName) ? "Param" : baseName.Trim();
+            var used = new HashSet<string>(StringComparer.Ordinal);
+
+            if (taken != null)
+            {
+                foreach (var name in taken)
+                {
+                    if (!string.IsNullOrEmpty(name))
+                        used.Add(name);
+                }
+            }
+
+            if (!used.Contains(root))
+                return root;
+
+            for (int suffix = 2; suffix < 10000; suffix++)
+            {
+                string candidate = $"{root}#{suffix}";
+
+                if (!used.Contains(candidate))
+                    return candidate;
+            }
+
+            return root;
+        }
+
+        /// <summary>
+        /// 把一个输入框里的文字规整成可用的暴露名。
+        /// </summary>
+        /// <remarks>
+        /// 只做两件不改变意图的事：去掉首尾空白、把空白字符换成下划线。暴露名会进体积覆盖表、场景文档的 JSON
+        /// 与日志，夹着空格的名字在每一处都得被引号包起来，现场也难念。字符本身不做过滤——名字是作者的自由，
+        /// 编辑器只拒绝空名与重名。
+        /// </remarks>
+        public static string NormalizeExposedName(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return string.Empty;
+
+            var trimmed = text.Trim();
+            var builder = new StringBuilder(trimmed.Length);
+
+            for (int i = 0; i < trimmed.Length; i++)
+            {
+                char c = trimmed[i];
+                builder.Append(char.IsWhiteSpace(c) ? '_' : c);
+            }
+
+            return builder.ToString();
+        }
+
+        /// <summary>
+        /// 改名会不会撞上另一个暴露参数。返回被撞的名字（或 null）。
+        /// </summary>
+        /// <param name="tracked">当前的暴露参数。</param>
+        /// <param name="ignoreIndex">正在改名的那个条目下标。</param>
+        /// <param name="name">新名字。</param>
+        public static string FindNameCollision(IList<TrackedExposed> tracked, int ignoreIndex, string name)
+        {
+            if (tracked == null || string.IsNullOrEmpty(name))
+                return null;
+
+            for (int i = 0; i < tracked.Count; i++)
+            {
+                if (i == ignoreIndex)
+                    continue;
+
+                if (string.Equals(tracked[i].Name, name, StringComparison.Ordinal))
+                    return tracked[i].Name;
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -392,6 +516,11 @@ namespace PCGEditor
                     Type = entry.Kind,
                     NodeIndex = nodeIndex,
                     ValueIndex = entry.ValueIndex,
+                    HasMap = entry.HasMap,
+                    MapFromParameter = entry.MapFromParameter,
+                    MapFromValue = entry.MapFromValue,
+                    MapToParameter = entry.MapToParameter,
+                    MapToValue = entry.MapToValue,
                 };
 
                 definition.DefaultValue.TrySet(entry.Kind, entry.DefaultValue);

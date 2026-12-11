@@ -2,10 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using Horizon.Game.Core;
 using Horizon.Game.Core.Handlers;
 using Horizon.Game.Core.Sim.Server;
 using Horizon.Game.Message;
 using Horizon.Game.Message.Network;
+using Horizon.Orleans.Interface;
+using Moq;
+using Orleans;
 using Xunit;
 
 namespace Horizon.Game.Gateway.Tests;
@@ -56,11 +60,18 @@ public class OrleansGameplayWiringTests
     {
         public List<(ulong CharacterId, int TemplateId, int Count)> Calls { get; } = new();
         public int ReturnValue { get; set; } = 1;
+        public IReadOnlyList<QuestObjectiveProgressUpdate> Updates { get; set; } = Array.Empty<QuestObjectiveProgressUpdate>();
 
         public Task<int> AdvanceKillObjectiveAsync(ulong characterId, int monsterTemplateId, int count, CancellationToken cancellationToken = default)
         {
             Calls.Add((characterId, monsterTemplateId, count));
             return Task.FromResult(ReturnValue);
+        }
+
+        public Task<QuestKillAdvanceResult> AdvanceKillObjectivesAsync(ulong characterId, int monsterTemplateId, int count, CancellationToken cancellationToken = default)
+        {
+            Calls.Add((characterId, monsterTemplateId, count));
+            return Task.FromResult(new QuestKillAdvanceResult(ReturnValue, Updates));
         }
     }
 
@@ -84,6 +95,7 @@ public class OrleansGameplayWiringTests
     private sealed class FakePushService : IPlayerPushService
     {
         public List<(AchievementUnlockNotifyMessage Message, ulong Target)> Calls { get; } = new();
+        public List<(QuestProgressNotifyMessage Message, ulong Target)> QuestCalls { get; } = new();
 
         public Task<IReadOnlyCollection<ulong>> GetOnlineCharacterIdsAsync()
             => Task.FromResult<IReadOnlyCollection<ulong>>(Array.Empty<ulong>());
@@ -93,6 +105,8 @@ public class OrleansGameplayWiringTests
         {
             if (message is AchievementUnlockNotifyMessage achievement)
                 foreach (var target in targetCharacterIds) Calls.Add((achievement, target));
+            if (message is QuestProgressNotifyMessage quest)
+                foreach (var target in targetCharacterIds) QuestCalls.Add((quest, target));
             return Task.CompletedTask;
         }
 
@@ -292,6 +306,36 @@ public class OrleansGameplayWiringTests
         Assert.Equal(100, call.TemplateId);
         Assert.Equal(1, call.Count);
         Assert.Equal(1, sink.QuestObjectiveAdvances);
+    }
+
+    [Fact]
+    public async Task KillEvent_PushesAuthoritativeObjectiveProgressToKiller()
+    {
+        var quests = new FakeQuestWriter
+        {
+            Updates = new[]
+            {
+                new QuestObjectiveProgressUpdate(90003, "水行·入门", 0, 2, 5, false, false),
+            },
+        };
+        var push = new FakePushService();
+        await using var sink = new OrleansGameplayEventSink(null, quests, pushService: push);
+
+        sink.Publish(new DsGameplayEvent
+        {
+            Kind = DsGameplayEventKind.Kill,
+            ActorCharacterId = 2001,
+            MonsterTemplateId = 100,
+        });
+        await sink.DrainAsync(TimeSpan.FromSeconds(3));
+
+        var (message, target) = Assert.Single(push.QuestCalls);
+        Assert.Equal(2001UL, target);
+        Assert.Equal(90003, message.QuestId);
+        Assert.Equal(0, message.ObjectiveIndex);
+        Assert.Equal(2, message.CurrentProgress);
+        Assert.Equal(5, message.TargetProgress);
+        Assert.False(message.IsCompleted);
     }
 
     [Fact]
@@ -569,6 +613,64 @@ public class OrleansGameplayWiringTests
         var a = GrainKeyMapper.ToInventoryKey(1);
         var b = GrainKeyMapper.ToInventoryKey(2);
         Assert.NotEqual(a, b);
+    }
+
+    [Fact]
+    public void QuestKey_DoesNotSilentlyReuseInventoryByteOrder()
+    {
+        const ulong characterId = 2001UL;
+
+        // 这不是要求两套键永远不同，而是钉住本次故障：任务链路曾误用背包键，
+        // 与 QuestHandler 的 ForEntity 寻址分到两个 Grain。若有人再把 ForQuest
+        // 改成 ToInventoryKey，这条测试会先红，而不是等实机"杀怪不涨进度"。
+        Assert.Equal(GrainKeys.ForEntity(characterId), GrainKeys.ForQuest(characterId));
+        Assert.NotEqual(GrainKeyMapper.ToInventoryKey(characterId), GrainKeys.ForQuest(characterId));
+    }
+
+    [Fact]
+    public async Task OrleansQuestProgressWriter_UsesQuestKeyAndReturnsAuthoritativeCount()
+    {
+        const ulong characterId = 2001UL;
+        var triggered = new QuestTriggerResult
+        {
+            Updated =
+            {
+                new QuestTriggeredObjective
+                {
+                    QuestId = 90003,
+                    QuestName = "水行·入门",
+                    ObjectiveIndex = 0,
+                    CurrentCount = 1,
+                    RequiredCount = 5,
+                    IsCompleted = false,
+                },
+            },
+        };
+
+        var grain = new Mock<IQuestGrain>();
+        grain.Setup(g => g.ReportTriggerAsync(It.Is<QuestTriggerEvent>(
+                e => e.Kind == QuestTriggerKind.KillMonster
+                     && e.TargetId == 100
+                     && e.Count == 1
+                     && e.SuppressRelayPush)))
+            .ReturnsAsync(triggered);
+
+        var cluster = new Mock<IClusterClient>();
+        cluster.Setup(c => c.GetGrain<IQuestGrain>(GrainKeys.ForQuest(characterId), It.IsAny<string>()))
+            .Returns(grain.Object);
+
+        var writer = new OrleansQuestProgressWriter(cluster.Object);
+        var result = await writer.AdvanceKillObjectivesAsync(characterId, 100, 1);
+
+        Assert.Equal(1, result.AdvancedCount);
+        var progress = Assert.Single(result.Updates);
+        Assert.Equal(90003, progress.QuestId);
+        Assert.Equal(1, progress.CurrentProgress);
+        Assert.Equal(5, progress.RequiredProgress);
+        Assert.False(progress.IsCompleted);
+
+        cluster.Verify(c => c.GetGrain<IQuestGrain>(GrainKeys.ForQuest(characterId), It.IsAny<string>()), Times.Once);
+        cluster.Verify(c => c.GetGrain<IQuestGrain>(GrainKeyMapper.ToInventoryKey(characterId), It.IsAny<string>()), Times.Never);
     }
 
     // ---------------- 任务目标匹配器 ----------------

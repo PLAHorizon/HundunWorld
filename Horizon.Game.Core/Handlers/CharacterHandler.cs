@@ -122,7 +122,6 @@ namespace Horizon.Game.Core.Handlers
             MessageType.EquipmentInfo,
             MessageType.EquipmentEnhance,
             MessageType.EquipmentRefine,
-            MessageType.Crafting,
             MessageType.CraftingResult,
             MessageType.AttributeInheritance,
             MessageType.WuXingCrafting,
@@ -239,8 +238,6 @@ namespace Horizon.Game.Core.Handlers
                     return await HandleEquipmentEnhanceAsync(message);
                 case MessageType.EquipmentRefine:
                     return await HandleEquipmentRefineAsync(message);
-                case MessageType.Crafting:
-                    return await HandleCraftingAsync(message);
                 case MessageType.CraftingResult:
                     return await HandleCraftingResultAsync(message);
                 case MessageType.AttributeInheritance:
@@ -279,8 +276,19 @@ namespace Horizon.Game.Core.Handlers
                 Logger.LogInformation("处理角色列表请求: UserId: {UserId}, ServerId: {ServerId}",
                     listRequest.UserId, listRequest.ServerId);
 
+                // 身份以已验签令牌为准：客户端的 NetworkManager.UserId 可能残留上一次登录
+                // （本地缓存/重登未刷新时会带旧账号），若直接拿请求体里的 UserId 查列表，
+                // 会把别的账号的角色展示出来，随后选人进游戏必然被归属校验拒绝。
+                var identity = await ResolveExpectedUserIdAsync(message);
+                if (!identity.Ok)
+                {
+                    return (false, CreateCharacterListErrorResponse(identity.Error));
+                }
+
+                long userId = identity.UserId > 0 ? identity.UserId : (long)listRequest.UserId;
+
                 // 使用用户角色管理器获取角色列表
-                var userCharacterManager = _clusterClient.GetGrain<IUserCharacterManagerGrain>((long)listRequest.UserId);
+                var userCharacterManager = _clusterClient.GetGrain<IUserCharacterManagerGrain>(userId);
                 var characters = await userCharacterManager.GetAllCharactersAsync((int)message.Header.GameId);
 
                 // 构建响应
@@ -293,7 +301,7 @@ namespace Horizon.Game.Core.Handlers
                 };
 
                 Logger.LogInformation("成功获取角色列表: UserId: {UserId}, 角色数量: {Count}",
-                    listRequest.UserId, characters.Count);
+                    userId, characters.Count);
 
                 return (true, CreateHorizonMessage(response));
             }
@@ -693,7 +701,20 @@ namespace Horizon.Game.Core.Handlers
                 createCharacter.GameId = (int)message.Header.GameId;
                 createCharacter.ZoneId = (int)message.Header.ZoneId;
                 createCharacter.ServerId = (int)message.Header.ServerId;
-                createCharacter.UserId = message.Header.UserId;
+
+                // 归属以令牌身份为准（与角色列表/EnterGame 同一口径）。
+                // 包头 UserId 来自客户端本地会话，重登/多账号切换后可能是旧值，
+                // 用它落库会让新角色挂到别的账号名下，之后永远进不了游戏。
+                var identity = await ResolveExpectedUserIdAsync(message);
+                if (!identity.Ok)
+                {
+                    return (false, CreateHorizonMessage(new CreateCharacterResponse
+                    {
+                        IsSuccess = false,
+                        Message = identity.Error
+                    }));
+                }
+                createCharacter.UserId = identity.UserId > 0 ? (ulong)identity.UserId : message.Header.UserId;
                 // 协议级幂等键（请求头携带，客户端在途断线重试时保持不变）：
                 // 服务端角色管理器按键去重，重试不会重复创建角色。
                 createCharacter.IdempotencyKey = message.Header.IdempotencyKey ?? string.Empty;
@@ -1675,30 +1696,6 @@ namespace Horizon.Game.Core.Handlers
             {
                 Logger.LogError(ex, "处理装备精炼消息失败");
                 return (false, CreateHorizonMessage(new ErrorMessage { ErrorCode = 500, Message = "处理装备精炼消息失败" }));
-            }
-        }
-
-        private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleCraftingAsync(HorizonMessagePacket message)
-        {
-            try
-            {
-                CraftingRequest craftingRequest = message.Body as CraftingRequest;
-                // 处理合成逻辑
-                var response = new CraftingResponse
-                {
-                    Success = true,
-                    Message = "合成成功",
-                    CraftedItems = new List<ItemInfo>(),
-                    ConsumedMaterials = craftingRequest.MaterialIds,
-                    ConsumedGold = 1000
-                };
-                var tem = CreateHorizonMessage(response);
-                return (true, tem);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "处理合成消息失败");
-                return (false, CreateHorizonMessage(new ErrorMessage { ErrorCode = 500, Message = "处理合成消息失败" }));
             }
         }
 

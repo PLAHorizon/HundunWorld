@@ -89,6 +89,11 @@ namespace Horizon.Entities
         public DbSet<ItemLocalizationEntity> ItemLocalizations { get; set; }
         public DbSet<QuestTemplateEntity> QuestTemplates { get; set; }
 
+        // 五行铸器（F0 金系闭环）：材料族 / 配方 / 幂等操作流水。
+        public DbSet<ForgeMaterialFamilyEntity> ForgeMaterialFamilies { get; set; }
+        public DbSet<ForgeRecipeEntity> ForgeRecipes { get; set; }
+        public DbSet<ForgeOperationEntity> ForgeOperations { get; set; }
+
         // 怪物编辑器（设计文档 §3）。八张表必须在**两个上下文**里都登记：
         // GameEntityContextDes 只服务设计期建表，漏一处会让迁移生成不出表而运行期只在读的时候才炸。
         public DbSet<MonsterTemplateEntity> MonsterTemplates { get; set; }
@@ -249,6 +254,11 @@ namespace Horizon.Entities
         public DbSet<ItemSourceEntity> ItemSources { get; set; }
         public DbSet<ItemLocalizationEntity> ItemLocalizations { get; set; }
         public DbSet<QuestTemplateEntity> QuestTemplates { get; set; }
+
+        // 五行铸器（F0 金系闭环）：材料族 / 配方 / 幂等操作流水。
+        public DbSet<ForgeMaterialFamilyEntity> ForgeMaterialFamilies { get; set; }
+        public DbSet<ForgeRecipeEntity> ForgeRecipes { get; set; }
+        public DbSet<ForgeOperationEntity> ForgeOperations { get; set; }
 
         // 怪物编辑器（设计文档 §3）。八张表必须在**两个上下文**里都登记：
         // GameEntityContextDes 只服务设计期建表，漏一处会让迁移生成不出表而运行期只在读的时候才炸。

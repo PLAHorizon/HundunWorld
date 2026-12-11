@@ -434,7 +434,7 @@ namespace QuestEditor
                 var kind = _objectiveKindNames[Clamp(row.Kind.SelectedIndex, 0, _objectiveKindNames.Length - 1)];
                 var entityKind = KindOfObjectiveForEntity(kind);
                 var objectiveNote = string.Empty;
-                var objectiveId = ResolveTemplateId(entityKind, row.Target.Text, out objectiveNote);
+                var objectiveId = ResolveObjectiveTargetId(kind, entityKind, row.Target.Text, out objectiveNote);
                 row.Hint.Text = ObjectiveHint(kind) + " ｜ " + DescribeEntity(entityKind, objectiveId) +
                                 (string.IsNullOrEmpty(objectiveNote) ? string.Empty : " ｜ " + objectiveNote);
             }
@@ -457,6 +457,7 @@ namespace QuestEditor
             switch (objectiveKind)
             {
                 case "kill_monster": return "monster";
+                case "kill_domain": return "zone";
                 case "talk_npc": return "npc";
                 case "collect_item":
                 case "use_item": return "item";
@@ -969,7 +970,7 @@ namespace QuestEditor
                     strip.Bounds = new Rectangle(0f, 0f, 3f, cardHeight);
                     strip.BackgroundColor = ObjectiveTone(kindName);
                 }
-                bool missingTarget = ResolveTemplateId(KindOfObjectiveForEntity(kindName), row.Target.Text, out _) <= 0;
+                bool missingTarget = ResolveObjectiveTargetId(kindName, KindOfObjectiveForEntity(kindName), row.Target.Text, out _) <= 0;
                 // 未填目标只是"警告"（黄），不是错误（红）
                 row.Hint.TextColor = missingTarget ? new Color(0.95f, 0.75f, 0.30f) : new Color(0.75f, 0.75f, 0.7f);
                 if (missingTarget) row.Hint.Text = "⚠ 未填目标 id：运行时不会放行";
@@ -1081,7 +1082,7 @@ namespace QuestEditor
             {
                 if (row?.Kind == null || !row.Kind.Visible) continue;
                 string kindName = _objectiveKindNames[Clamp(row.Kind.SelectedIndex, 0, _objectiveKindNames.Length - 1)];
-                if (ResolveTemplateId(KindOfObjectiveForEntity(kindName), row.Target.Text, out _) <= 0) missingTargets++;
+                if (ResolveObjectiveTargetId(kindName, KindOfObjectiveForEntity(kindName), row.Target.Text, out _) <= 0) missingTargets++;
             }
 
             if (_highlightLabel != null)
@@ -1960,7 +1961,7 @@ namespace QuestEditor
                 var row = _objectiveRows[index];
                 if (!row.Kind.Visible) continue;
                 var objectiveKind = _objectiveKindNames[Clamp(row.Kind.SelectedIndex, 0, _objectiveKindNames.Length - 1)];
-                var objectiveTarget = ResolveTemplateId(KindOfObjectiveForEntity(objectiveKind), row.Target.Text, out _);
+                var objectiveTarget = ResolveObjectiveTargetId(objectiveKind, KindOfObjectiveForEntity(objectiveKind), row.Target.Text, out _);
                 draft.Objectives.Add(new ObjectiveModel
                 {
                     Kind = objectiveKind,
@@ -2384,14 +2385,29 @@ namespace QuestEditor
         // 程序集拖进脚本域是这插件刻意避开的（见 QuestEditorEditor.Build.cs 的注释）。
         // 权威判定仍在服务端——这里解出来的 id 照旧过 Q013/Q014/Q015；两份规则的顺序由
         // Horizon.QuestContractTests 的名称解析漂移闸门守着。
+        private long ResolveObjectiveTargetId(string objectiveKind, string entityKind, string text, out string note)
+        {
+            var needle = (text ?? string.Empty).Trim();
+            // 区域 id 由 face/level/x/y 打包，可能超过 int；其余目标继续走普通模板目录解析。
+            if (objectiveKind == "reach_zone")
+            {
+                note = string.Empty;
+                return long.TryParse(needle, out var zoneId) && zoneId > 0 ? zoneId : 0;
+            }
+
+            var targetId = ResolveTemplateId(entityKind, text, out note);
+            if (objectiveKind == "kill_domain" && targetId is < 1 or > 5)
+                note = "五行域号必须是 1..5";
+            return targetId;
+        }
+
         private int ResolveTemplateId(string kind, string text, out string note)
         {
             note = string.Empty;
             var needle = (text ?? string.Empty).Trim();
             if (needle.Length == 0) return 0;
 
-            int direct;
-            if (int.TryParse(needle, out direct) && direct > 0) return direct;
+            if (int.TryParse(needle, out var direct) && direct > 0) return direct;
 
             var candidates = LookupCatalogFor(kind);
             var exact = candidates.Where(entry => string.Equals(entry.Name, needle, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -2429,18 +2445,17 @@ namespace QuestEditor
                 int count = ParseInt(row.Count.Text, 0);
 
                 string name;
+                string entityKind = KindOfObjectiveForEntity(kind);
+                long targetId = ResolveObjectiveTargetId(kind, entityKind, row.Target.Text, out _);
+                if (targetId <= 0) continue; // 还没选目标就不猜
                 if (kind == "kill_domain")
                 {
-                    int domain = ResolveTemplateId("zone", row.Target.Text, out _);
-                    if (domain <= 0) continue;
-                    name = _domainNames[Clamp(domain - 1, 0, _domainNames.Length - 1)] + "行异兽";
+                    if (targetId is < 1 or > 5) continue;
+                    name = _domainNames[Clamp((int)targetId - 1, 0, _domainNames.Length - 1)] + "行异兽";
                 }
                 else
                 {
-                    string entityKind = KindOfObjectiveForEntity(kind);
-                    int id = ResolveTemplateId(entityKind, row.Target.Text, out _);
-                    if (id <= 0) continue; // 还没选目标就不猜
-                    name = DescribeEntity(entityKind, id);
+                    name = DescribeEntity(entityKind, targetId);
                 }
 
                 string generated = ObjectiveTextTemplate(kind, name, count);
@@ -2530,7 +2545,7 @@ namespace QuestEditor
         /// 目标条目的"必填"标记：界面没这个开关，所以**只能继承，不能改写**。
         /// 判据是"类型 + 模板 id 都没变"，即作者眼中还是同一条目标；真新增的条目才落到默认必填。
         /// </summary>
-        private bool InheritedMandatory(string kind, int templateId)
+        private bool InheritedMandatory(string kind, long templateId)
         {
             var loaded = _draft == null ? null : _draft.Objectives;
             if (loaded == null) return true;
@@ -2556,21 +2571,24 @@ namespace QuestEditor
             }
         }
 
-        private string DescribeEntity(string kind, int templateId)
+        private string DescribeEntity(string kind, long templateId)
         {
             if (templateId <= 0) return "未填模板 id";
+            if (templateId > int.MaxValue)
+                return kind + ":" + templateId;
+            var intTemplateId = (int)templateId;
             switch (kind)
             {
                 case "npc":
                     foreach (var npc in _npcs)
-                        if (npc.TemplateId == templateId) return npc.Name + (string.IsNullOrEmpty(npc.Title) ? "" : "·" + npc.Title);
+                        if (npc.TemplateId == intTemplateId) return npc.Name + (string.IsNullOrEmpty(npc.Title) ? "" : "·" + npc.Title);
                     return "NPC 目录里没有 " + templateId + "（保存会被拒）";
                 case "monster":
                     foreach (var monster in _monsters)
-                        if (monster.TemplateId == templateId) return monster.Name;
+                        if (monster.TemplateId == intTemplateId) return monster.Name;
                     return "怪物目录里没有 " + templateId + "（保存会被拒）";
                 case "item":
-                    return DescribeItem(templateId);
+                    return DescribeItem(intTemplateId);
                 default:
                     return kind + ":" + templateId;
             }
@@ -2593,9 +2611,9 @@ namespace QuestEditor
                 case "kill_monster": return "对象=怪物模板 id；有事件源";
                 case "kill_domain": return "对象=五行域号 1..5；有事件源";
                 case "talk_npc": return "对象=NPC 模板 id；玩家选中该 NPC 后按 G 触发，服务端按实体身份+距离裁决（校验会给 Q039 部署前提提示）";
-                case "collect_item": return "尚无事件源：保存会被拒（等采集系统接上）";
-                case "use_item": return "尚无事件源：保存会被拒（等使用物品的上报接上）";
-                case "reach_zone": return "尚无事件源：保存会被拒（等区域到达上报接上）";
+                case "collect_item": return "对象=物品模板 id；获得物品成功后按实际数量推进，接取时校准已有持有量";
+                case "use_item": return "对象=物品模板 id；使用并实际扣除后推进";
+                case "reach_zone": return "对象=完整 64 位区域 id；首次探索该区域后推进，重复上报不重复计数";
                 case "interact_prop": return "对象=场景物件模板 id；与对话同一条服务端裁决（选中后按 G 触发），未重启到新链路时现场推不动";
                 default: return "";
             }

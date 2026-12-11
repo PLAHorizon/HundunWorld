@@ -1,6 +1,8 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
+using HundunWorld.Game.UI.Ink.Components;
+using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -9,7 +11,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 {
     public class LeaderboardPage : ContainerControl, IInkPage, IInkNavigationSource
     {
-        private const float TopHeaderHeight = 52f;
+        private const float TopHeaderHeight = 112f;
         private const float ContentPadding = 12f;
         private const float ScreenEdge = 16f;
         private const float ColumnGap = 12f;
@@ -24,10 +26,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private const float TimeBtnGap = 6f;
 
         private InkPanel _topHeader;
-        private Label _titleLabel;
-        private Label _subtitleLabel;
+        private InkPageHeader _pageHeader;
         private Label _seasonLabel;
         private Label _remainDaysLabel;
+        private Label _calendarLabel;
+        private ContainerControl _headerDivider;
         private InkButton _closeButton;
 
         private InkPanel _leftPanel;
@@ -188,59 +191,34 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(800f, TopHeaderHeight),
+                BackgroundColor = Color.Transparent,
+                GlassGradient = false,
+                BorderThickness = 0f,
             };
 
-            var trophyLabel = new Label
+            _pageHeader = new InkPageHeader
             {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(24f, 15f),
-                Size = new Float2(20f, 22f),
-                Text = "冠",
-                TextColor = InkWashTheme.GoldPrimary,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 16f),
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
+                Title = "江湖风云榜",
+                Subtitle = "LEADERBOARD ／ 论剑问鼎 · 名扬江湖",
+                SealText = "榜",
+                Dense = true,
+                Padding = 64f,
+                Location = new Float2(0f, 10f),
             };
-            _topHeader.AddChild(trophyLabel);
+            _topHeader.AddChild(_pageHeader);
 
-            _titleLabel = new Label
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(52f, 14f),
-                Size = new Float2(160f, 24f),
-                Text = "江湖风云榜",
-                TextColor = InkWashTheme.GoldPrimary,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 18f),
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
-            };
-            _topHeader.AddChild(_titleLabel);
-
-            _subtitleLabel = new Label
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(220f, 18f),
-                Size = new Float2(120f, 16f),
-                Text = "LEADERBOARD",
-                TextColor = InkWashTheme.TextTertiary,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
-            };
-            _topHeader.AddChild(_subtitleLabel);
-
-            var calendarLabel = new Label
+            _calendarLabel = new Label
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(560f, 16f),
                 Size = new Float2(16f, 20f),
                 Text = "◆",
-                TextColor = InkWashTheme.TextTertiary,
+                TextColor = InkWashTheme.GoldPrimary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
             };
-            _topHeader.AddChild(calendarLabel);
+            _topHeader.AddChild(_calendarLabel);
 
             _seasonLabel = new Label
             {
@@ -268,14 +246,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             };
             _topHeader.AddChild(_remainDaysLabel);
 
-            var divider = new ContainerControl
+            _headerDivider = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(726f, 16f),
                 Size = new Float2(1f, 20f),
                 BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.5f),
             };
-            _topHeader.AddChild(divider);
+            _topHeader.AddChild(_headerDivider);
 
             _closeButton = new InkButton
             {
@@ -524,8 +502,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     padding = 18f;
                     break;
                 case "Silver":
-                    tierPrimary = InkWashTheme.JadePrimary;
-                    tierBright = InkWashTheme.JadeBright;
+                    tierPrimary = InkWashTheme.TextSecondary;
+                    tierBright = InkWashTheme.TextDefault;
                     marginTop = 12f;
                     avatarSize = 48f;
                     padding = 14f;
@@ -628,7 +606,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(0f, nameY + 20f),
                 Size = new Float2(cardWidth, 18f),
-                Text = info.Sect,
+                Text = CcSectNames.Display(info.Sect),
                 TextColor = InkWashTheme.TextTertiary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 HorizontalAlignment = TextAlignment.Center,
@@ -809,7 +787,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(sectX, 0f),
                 Size = new Float2(80f, TableRowHeight),
-                Text = info.Sect,
+                Text = CcSectNames.Display(info.Sect),
                 TextColor = InkWashTheme.TextSecondary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
                 HorizontalAlignment = TextAlignment.Near,
@@ -981,7 +959,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(70f, 60f),
                 Size = new Float2(cardWidth - 80f, 18f),
-                Text = _myInfo.Sect + "  Lv." + _myInfo.Level,
+                Text = CcSectNames.Display(_myInfo.Sect) + "  Lv." + _myInfo.Level,
                 TextColor = InkWashTheme.TextSecondary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 HorizontalAlignment = TextAlignment.Near,
@@ -1459,6 +1437,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 {
                     _topHeader.Location = Float2.Zero;
                     _topHeader.Size = new Float2(sw, TopHeaderHeight);
+                    _pageHeader?.ApplyLayout(sw);
+
+                    // 赛季与关闭组成右侧状态簇，避开页头朱印。
+                    float rightEdge = sw - 130f;
+                    if (_closeButton != null)
+                        _closeButton.Location = new Float2(rightEdge - 32f, 10f);
+                    if (_headerDivider != null)
+                        _headerDivider.Location = new Float2(rightEdge - 46f, 16f);
+                    if (_remainDaysLabel != null)
+                        _remainDaysLabel.Location = new Float2(rightEdge - 124f, 18f);
+                    if (_seasonLabel != null)
+                        _seasonLabel.Location = new Float2(rightEdge - 212f, 18f);
+                    if (_calendarLabel != null)
+                        _calendarLabel.Location = new Float2(rightEdge - 234f, 16f);
                 }
 
                 if (_leftPanel != null)

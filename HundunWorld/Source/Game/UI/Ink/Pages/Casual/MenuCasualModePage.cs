@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using FlaxEngine;
@@ -11,9 +11,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
 {
     public class MenuCasualModePage : ContainerControl, IInkPage, IInkNavigationSource
     {
+        private const float TopBarHeight = 60f;
+        private const float PageHeaderBottom = 136f;
+
         private Float2 _screenSize;
 
         private InkButton _backButton;
+        private InkPageHeader _pageHeader;
         private InkPanel _topBar;
         private InkPanel _contentArea;
 
@@ -210,9 +214,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
 
             try
             {
-                BuildBackButton();
                 BuildTopBar();
+                BuildBackButton();
                 BuildContentArea();
+                BuildPageHeader();
                 BuildDailySummary();
                 BuildTabBar();
                 BuildActivityCards();
@@ -246,7 +251,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
         {
             _topBar = new InkPanel
             {
-                Height = 60f,
+                Height = TopBarHeight,
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = InkWashTheme.BaseTertiary,
                 Parent = this
@@ -310,7 +315,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             {
                 Text = "—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.JadeBright,
+                TextColor = InkWashTheme.GoldBright,
                 Parent = _topBar
             };
 
@@ -342,6 +347,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = Color.Transparent,
                 Parent = this
+            };
+        }
+
+        /// <summary>构建奇珍阁式页头；活动目录与奖励预览位于其下的内容容器。</summary>
+        private void BuildPageHeader()
+        {
+            _pageHeader = new InkPageHeader
+            {
+                Title = "闲趣",
+                Subtitle = "CASUAL MODE ／ 琴棋书画 · 垂钓听风",
+                SealText = "闲",
+                Dense = true,
+                Padding = 24f,
+                Height = 76f,
+                Location = new Float2(0f, TopBarHeight),
+                Parent = this,
             };
         }
 
@@ -599,7 +620,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
                 ClipChildren = true;
 
                 // 插画块（设计稿 .card-illustration：64px、金线描边、深墨底）
-                _illustration = new Panel
+                _illustration = new InkSurface
                 {
                     Size = new Float2(IllustrationSize, IllustrationSize),
                     BackgroundColor = InkWashTheme.GoldPrimary * 0.08f,
@@ -970,14 +991,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
 
             if (_topBar != null)
             {
-                _topBar.Size = new Float2(sw, 60f);
+                _topBar.Size = new Float2(sw, TopBarHeight);
                 _topBar.Location = new Float2(0f, 0f);
+            }
+
+            if (_pageHeader != null)
+            {
+                _pageHeader.Location = new Float2(0f, TopBarHeight);
+                _pageHeader.ApplyLayout(sw);
             }
 
             if (_contentArea != null)
             {
-                _contentArea.Size = new Float2(sw, sh - 60f);
-                _contentArea.Location = new Float2(0f, 60f);
+                _contentArea.Size = new Float2(sw, sh - PageHeaderBottom);
+                _contentArea.Location = new Float2(0f, PageHeaderBottom);
             }
 
             // 顶栏一行：头像 → 姓名/等级/门派 → 体力条 → 时辰/货币（靠右）
@@ -998,7 +1025,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             if (_dailySummaryPanel != null)
             {
                 _dailySummaryPanel.Size = new Float2(sw - padding * 2f, 120f);
-                _dailySummaryPanel.Location = new Float2(padding, padding);
+                _dailySummaryPanel.Location = new Float2(padding, 8f);
             }
 
             float tabX = padding;
@@ -1006,7 +1033,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             {
                 if (_tabButtons[i] != null)
                 {
-                    _tabButtons[i].Location = new Float2(tabX, 160f);
+                    _tabButtons[i].Location = new Float2(tabX, 144f);
                     tabX += 100f;
                 }
             }
@@ -1015,18 +1042,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             float contentRight = padding + (sw - padding * 2f);
             if (_filterButton != null)
             {
-                _filterButton.Location = new Float2(contentRight - 60f, 166f);
+                _filterButton.Location = new Float2(contentRight - 60f, 150f);
             }
             if (_sampleNote != null)
             {
-                _sampleNote.Location = new Float2(contentRight - 60f - 16f - 320f, 160f);
+                _sampleNote.Location = new Float2(contentRight - 60f - 16f - 320f, 144f);
                 _sampleNote.Size = new Float2(320f, 40f);
             }
 
             float cardWidth = (sw - padding * 2f - 24f) / 3f;
             float cardHeight = 220f;
             float cardGridX = padding;
-            float cardGridY = 220f;
+            float cardGridY = 204f;
 
             for (int i = 0; i < _activityCards.Length; i++)
             {

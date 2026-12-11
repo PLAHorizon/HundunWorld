@@ -91,6 +91,35 @@ namespace NarrativePro.Navigation
     }
 
     /// <summary>
+    /// POI 的采集类别，供世界地图「采集标记」筛选使用。<see cref="None"/> = 普通 POI（不是采集物）。
+    /// <para>
+    /// <b>数值顺序是游戏侧契约</b>：世界地图左栏「采集标记」与底部快捷标签按
+    /// 草药 / 树木 / 走兽 / 飞禽 / 矿物 排列，用 <c>(int)类别 - 1</c> 取对应勾选框；
+    /// 因此这里的 1~5 不能重排（自检 <c>TestGatherCategoryContract</c> 会拦住改动）。
+    /// </para>
+    /// </summary>
+    public enum POIGatherCategory
+    {
+        /// <summary>非采集物（普通 POI）</summary>
+        None = 0,
+
+        /// <summary>草药</summary>
+        Herb = 1,
+
+        /// <summary>树木</summary>
+        Wood = 2,
+
+        /// <summary>走兽</summary>
+        Beast = 3,
+
+        /// <summary>飞禽</summary>
+        Bird = 4,
+
+        /// <summary>矿物</summary>
+        Mineral = 5,
+    }
+
+    /// <summary>
     /// 兴趣点（POI）数据。适配 UE5 FPOIData。
     /// </summary>
     [Serializable]
@@ -136,6 +165,42 @@ namespace NarrativePro.Navigation
         /// <summary>POI 副标题</summary>
         public string POISubtitle { get; set; } = "Location";
 
+        /// <summary>
+        /// 采集类别。<see cref="POIGatherCategory.None"/> = 普通 POI；
+        /// 非 None 时世界地图按「采集标记」勾选框过滤，并改用类别色的小圆点绘制。
+        /// 缺省值保证旧场景（未写该字段）行为完全不变。
+        /// </summary>
+        public POIGatherCategory GatherCategory { get; set; } = POIGatherCategory.None;
+
+        /// <summary>
+        /// 超出小地图视野时是否贴到圆盘边缘显示方向箭头（对应 UE5 <c>bPinToMapEdge</c>）。
+        /// <b>缺省 false</b>：超出视野即不显示，保持旧场景观感不变；
+        /// 界碑这类"已知且需要指路"的点应显式打开。
+        /// </summary>
+        public bool bPinToMapEdge { get; set; } = false;
+
+        /// <summary>
+        /// 球面区域键（<c>RegionKey.ToId</c>）。<b>0 = 未配置</b>：旧场景的 POI 全是 0，
+        /// 必须继续走原来的 MapWidth 平面投影（P6 验收："旧场景行为不变"）。
+        /// </summary>
+        public long RegionId { get; set; } = 0L;
+
+        /// <summary>
+        /// ECEF 位置（cm，double 三元组）。<b>三分量全 0 = 未配置</b>。
+        /// <para>不用 Flax 的 Vector3：星球半径 6.37e8 cm，float 在末端 ULP 达上千米，
+        /// 会把 POI 挪到错误的区域里（§13.21 实测）。</para>
+        /// </summary>
+        public double EcefXCm { get; set; } = 0.0;
+
+        public double EcefYCm { get; set; } = 0.0;
+
+        public double EcefZCm { get; set; } = 0.0;
+
+        /// <summary>球面身份是否完整（两个字段都有效才允许走 ECEF 路径）。</summary>
+        public bool HasGeoReference =>
+            RegionId != 0L &&
+            (EcefXCm != 0.0 || EcefYCm != 0.0 || EcefZCm != 0.0);
+
         /// <summary>复制一份（避免调用方拿到共享引用后误改资产数据）。</summary>
         public POIData Clone()
         {
@@ -152,6 +217,13 @@ namespace NarrativePro.Navigation
                 MapMarkerIconPath = MapMarkerIconPath,
                 POIDisplayName = POIDisplayName,
                 POISubtitle = POISubtitle,
+                GatherCategory = GatherCategory,
+                bPinToMapEdge = bPinToMapEdge,
+                // P6 新增字段必须一起复制，否则 Clone 出来的 POI 会静默退回旧平面口径
+                RegionId = RegionId,
+                EcefXCm = EcefXCm,
+                EcefYCm = EcefYCm,
+                EcefZCm = EcefZCm,
             };
         }
     }

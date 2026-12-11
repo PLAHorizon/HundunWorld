@@ -169,7 +169,7 @@ public class DsRoutingTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var (success, response) = await handler.RouteHandlerAsync(CreateSyncMessage(handshake));
 
@@ -201,7 +201,7 @@ public class DsRoutingTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var (success, _) = await handler.RouteHandlerAsync(CreateSyncMessage(handshake));
         Assert.True(success);
@@ -240,7 +240,7 @@ public class DsRoutingTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var (success, _) = await handler.RouteHandlerAsync(CreateSyncMessage(handshake));
 
@@ -280,21 +280,21 @@ public class DsRoutingTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var handshake43 = new HandshakePacket
         {
             LocalCharacterId = 43,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var handshake44 = new HandshakePacket
         {
             LocalCharacterId = 44,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
 
         // ① 关（构造时 UseDS=false）：完全走 Orleans，不触碰 DS。
@@ -343,7 +343,7 @@ public class DsRoutingTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var (success, response) = await handler.RouteHandlerAsync(CreateSyncMessage(handshake));
 
@@ -374,7 +374,7 @@ public class DsRoutingTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var (success, response) = await handler.RouteHandlerAsync(CreateSyncMessage(handshake));
 
@@ -482,7 +482,7 @@ public class DsRoutingTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var (success, response) = await handler.RouteHandlerAsync(CreateSyncMessage(handshake));
 
@@ -514,7 +514,7 @@ public class DsRoutingTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
         };
         var (success, response) = await handler.RouteHandlerAsync(CreateSyncMessage(handshake));
 

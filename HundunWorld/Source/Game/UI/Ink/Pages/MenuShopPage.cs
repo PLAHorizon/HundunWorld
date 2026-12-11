@@ -1,48 +1,46 @@
+﻿using System;
+using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
-using System;
-using System.Collections.Generic;
 
 namespace HundunWorld.Game.UI.Ink.Pages
 {
     /// <summary>
     /// 商店（市集）页面。
-    /// 唯一事实来源：设计稿 hundun-yy-ui/pages/menu-shop.html（燕云融合 · 深墨黑 + 鎏金 + 纸色卷轴）。
-    /// 结构：
-    ///   顶部 60px 角色信息栏（返回战场 / 头像 / 无名侠 Lv.42 逍遥派 / 铜钱 12,450 / 银两 328）
-    ///   ＋ 标题行（竖排「市集」+ 商店 + 推荐/装备/消耗品/材料/外观/礼包 分类标签）
-    ///   ＋ 商品网格 9 张商品卡（品质色块图标 + 名称 + 品质标签 + 价格 + 购买）
-    ///   ＋ 右侧 300px 纸色确认面板（礼包内容 / 单价 / 数量 / 总价 / 当前银两 / 确认购买 / 取消）
-    ///   ＋ 页脚（混沌世界 · v1.2.0 ｜ 商店系统 · 仅供参考）
-    /// 交互：导航跳转、分类筛选、选中商品、卡片购买、数量增减、确认购买、取消；
-    ///       返回战场由顶部信息栏按钮触发（back-hud 出口）。
+    /// <para>
+    /// 版式按「奇珍阁」（<c>ShopRareItemsPage</c>）重绘：活的水墨背景 + 顶栏 + 页头（标题 + 疏排副题 +
+    /// 三段金线 + 朱印）+ 六页签 + 货源信息条 + 三列商品卡阵 + 右侧购买抽屉 + 页脚说明。
+    /// 原先的常驻纸色确认面板收进抽屉，购买流程（选商品 → 调数量 → 确认）保持不变。
+    /// </para>
+    /// <para>
+    /// 数据仍全部走 <c>ShopClientService</c>：没有商人上下文时展示目录样例并明确标注；
+    /// 与商人交谈后由服务端货架替换，价格 / 余额 / 成交一律以回执为准。
+    /// 布局按外壳内容层的 1920×1080 设计空间书写，缩放由 <see cref="InkPageShell"/> 承担，
+    /// 因此这里不读 <c>Screen.Size</c>。
+    /// </para>
     /// </summary>
-    public class MenuShopPage : ContainerControl, IInkPage, IInkNavigationSource
+    public class MenuShopPage : ContainerControl, IInkPage, IInkNavigationSource, IInkOwnLivingBackdrop
     {
         // ───────────────────────── 数据模型 ─────────────────────────
 
-        /// <summary>确认面板「礼包内容」中的一行（名称 + 数量）。</summary>
-        private class ContentView
+        /// <summary>商品（对应卡阵里的一张卡 + 右侧购买抽屉）。</summary>
+        private sealed class ShopProduct
         {
-            public string Name;
-            public int Count;
-        }
-
-        /// <summary>商品数据（对应设计稿商品卡的名称 / 品质 / 价格 / 购买按钮 + 确认面板）。</summary>
-        private class ShopProduct
-        {
-            /// <summary>商品名（设计稿卡片标题）。</summary>
+            /// <summary>商品名。</summary>
             public string Name;
 
-            /// <summary>品质文字（设计稿品质标签：传世 / 史 / 珍 / 良 / 凡）。</summary>
-            public string QualityLabel;
+            /// <summary>所属页签（推荐页展示全部）。</summary>
+            public string Category;
 
-            /// <summary>品质等级（决定品质色）。</summary>
+            /// <summary>品质（决定卡片主色）。</summary>
             public InkWashTheme.InkQuality Quality;
+
+            /// <summary>品质文字（传世 / 史诗 / 珍品 / 良品 / 凡品）。</summary>
+            public string QualityLabel;
 
             /// <summary>单价。</summary>
             public int Price;
@@ -53,1354 +51,1011 @@ namespace HundunWorld.Game.UI.Ink.Pages
             /// <summary>图标字形（引擎无图标字体，沿用项目既有字形约定）。</summary>
             public string Icon;
 
-            /// <summary>所属分类（对应分类标签；推荐页展示全部）。</summary>
-            public string Category;
+            /// <summary>卡片第二行说明。</summary>
+            public string Desc;
 
-            /// <summary>确认面板「礼包内容」明细。</summary>
-            public ContentView[] Contents;
+            /// <summary>服务端货架格子；-1 = 目录样例（不可下单）。</summary>
+            public int Slot = -1;
+
+            /// <summary>礼包内容明细；空 = 单件商品。</summary>
+            public DetailRow[] Contents = Array.Empty<DetailRow>();
         }
 
-        // ───────────────────────── 布局常量 ─────────────────────────
+        /// <summary>抽屉里的一行明细（左名称 / 右取值）。</summary>
+        private sealed class DetailRow
+        {
+            public string Left;
+            public string Right;
 
-        /// <summary>顶部角色信息栏高度（设计稿 60px）。</summary>
-        private const float TopHeaderHeight = 60f;
+            public DetailRow(string left, string right)
+            {
+                Left = left;
+                Right = right;
+            }
+        }
 
-        /// <summary>页脚高度（设计稿 py-3 + 11px 字）。</summary>
-        private const float FooterHeight = 44f;
+        // ───────────────────────── 设计常量（1920×1080 设计空间） ─────────────────────────
 
-        /// <summary>内容区内边距（设计稿 p-6）。</summary>
-        private const float ContentPadding = 24f;
+        private const float Pad = 56f;
+        private const float TopBarH = 72f;
+        private const float HeaderTitleY = 90f;
+        private const float HeaderSubtitleY = 150f;
+        private const float HeaderRuleY = 184f;
+        private const float TabsY = 200f;
+        private const float TabH = 54f;
+        private const float FilterY = 262f;
+        private const float FilterH = 62f;
+        private const float GridTop = 340f;
+        private const float GridFooterReserve = 78f;
+        private const float CardH = 200f;
+        private const float ColGap = 20f;
+        private const float RowGap = 18f;
+        private const int Columns = 3;
+        private const float ScrollbarReserve = 18f;
+        private const float FooterY = 1046f;
+        private const float DrawerW = 620f;
 
-        /// <summary>标题行高度（竖排「市集」+ 商店 32px）。</summary>
-        private const float TitleRowHeight = 64f;
+        /// <summary>卡片描述色：比 TextTertiary 亮一档，深色卡面上才读得清。</summary>
+        private static readonly Color DescColor = new Color(168f / 255f, 163f / 255f, 152f / 255f);
 
-        /// <summary>右侧确认面板宽度（设计稿 300px）。</summary>
-        private const float AsideWidth = 300f;
-
-        /// <summary>商品网格与确认面板间距（设计稿 gap-5）。</summary>
-        private const float GridAsideGap = 20f;
-
-        /// <summary>商品卡间距（设计稿 gap-4）。</summary>
-        private const float CardGap = 16f;
-
-        /// <summary>商品卡高度（设计稿：16 内边距 + 80 图标块 + 名称行 + 价格行）。</summary>
-        private const float CardHeight = 180f;
-
-        /// <summary>分类标签栏高度。</summary>
-        private const float TabBarHeight = 40f;
-
-        /// <summary>分类标签宽度。</summary>
-        private const float TabWidth = 72f;
+        /// <summary>页签：推荐 / 装备 / 消耗品 / 材料 / 外观 / 礼包。</summary>
+        private static readonly string[] TabNames = { "推荐", "装备", "消耗品", "材料", "外观", "礼包" };
 
         /// <summary>数量上限。</summary>
         private const int MaxQty = 99;
 
-        /// <summary>设计稿分类标签：推荐 / 装备 / 消耗品 / 材料 / 外观 / 礼包。</summary>
-        private static readonly string[] TabNames = { "推荐", "装备", "消耗品", "材料", "外观", "礼包" };
-
-        // ───────────────────────── 字段 ─────────────────────────
-
-        private Float2 _screenSize;
-
-        // 氛围层（背景/暗角由外壳提供，页面不再持有）
-
-        // 顶部角色信息栏
-        private Panel _mainArea;
-        private Panel _topHeader;
-        private InkButton _backButton;
-        private CircleAvatar _playerAvatar;
-        private Label _playerNameLabel;
-        private InkTag _playerLevelTag;
-        private Label _playerSectLabel;
-        private Label _copperGlyphLabel;
-        private Label _copperTitleLabel;
-        private Label _copperValueLabel;
-        private Label _silverGlyphLabel;
-        private Label _silverTitleLabel;
-        private Label _silverValueLabel;
-
-        // 标题行 + 分类标签
-        private Panel _contentArea;
-        private InkVerticalTitle _verticalTitle;
-        private Label _pageTitleLabel;
-        private Panel _tabBar;
-        private List<TabButton> _tabs;
-
-        // 商品网格
-        private Panel _gridScroll;
-        private Panel _gridContent;
-        private List<ProductCard> _cards;
-        private Label _gridEmptyHint;
-
-        // 右侧纸色确认面板
-        private Panel _asidePanel;
-        private InkPaperPanel _paperPanel;
-        private InkCornerDeco _paperCorners;
-        private Panel _detailScroll;
-        private Panel _detailContent;
-        private Label _detailTitleLabel;
-        private QualityTag _detailQualityTag;
-        private Label _contentsTitleLabel;
-        private List<ContentViewRow> _contentRows;
-        private InkDivider _detailDivider;
-        private Label _unitPriceTitleLabel;
-        private Label _unitPriceValueLabel;
-        private Label _unitPriceCurrencyLabel;
-        private Label _qtyTitleLabel;
-        private PaperQtyButton _qtyMinusButton;
-        private PaperQtyButton _qtyPlusButton;
-        private Label _qtyValueLabel;
-        private Panel _totalBox;
-        private Label _totalTitleLabel;
-        private Label _totalValueLabel;
-        private Label _totalCurrencyLabel;
-        private Label _balanceTitleLabel;
-        private Label _balanceValueLabel;
-        private Label _balanceHintLabel;
-        private InkButton _confirmButton;
-        private PaperOutlineButton _cancelButton;
-        private Label _actionHintLabel;
-
-        /// <summary>标题行的"示例货架"小字（没有商人上下文时显示，绑上商人后清空）。</summary>
-        private Label _demoShelfLabel;
-
-        // 页脚
-        private Panel _footer;
-        private InkDivider _footerDivider;
-        private Label _footerLeftLabel;
-        private Label _footerRightLabel;
-
-        // 状态
-        private ShopProduct[] _products;
-        private int _selectedTab;
-        private int _selectedIndex;
-        private int _qty = 1;
-
-        /// <summary>当前商人对应的运行时实体 id；0 = 没有商人上下文（页面仍是演示数据）。</summary>
-        private ulong _vendorEntityId;
-
-        /// <summary>卡片下标 → 服务端货架格子。只有服务端模式下才有意义。</summary>
-        private readonly System.Collections.Generic.List<int> _serverSlotByCard = new System.Collections.Generic.List<int>();
-
-        /// <summary>已渲染的商店数据版本（与服务端回执对账，见 Update）。</summary>
-        private int _lastShopRevision = -1;
-
-        /// <summary>页面导航请求（由 MainUIManager 通过 HookNavigationRequested 订阅）。</summary>
+        /// <summary>标准导航事件（对齐 Ink 页面契约，由工厂挂钩后经路由器跳转）。</summary>
         public event Action<string> NavigationRequested;
 
-        // ───────────────────────── 私有控件 ─────────────────────────
+        // ───────────────────────── 控件引用 ─────────────────────────
+
+        private InkLivingBackdrop _backdrop;
+
+        // 顶栏
+        private InkPanel _topBar;
+        private ContainerControl _topBarLine;
+        private InkPanel _avatarPanel;
+        private Label _avatarLabel;
+        private Label _headerCharName;
+        private InkPanel _levelPill;
+        private Label _headerCharLevel;
+        private Label _headerSect;
+        private InkPanel _coinPill;
+        private Label _headerCoin;
+        private Label _headerCoinCaption;
+        private InkPanel _ingotPill;
+        private Label _headerIngot;
+        private Label _headerIngotCaption;
+        private InkButton _closeButton;
+
+        // 页头
+        private Label _titleLabel;
+        private Label _subtitleLabel;
+        private InkPanel _sealPanel;
+        private Label _sealLabel;
+        private ContainerControl[] _ruleSegments;
+
+        // 页签 / 货源信息条
+        private ShopTab[] _tabs;
+        private InkPanel _infoBar;
+        private Label _infoCaption;
+        private InkPanel _vendorPill;
+        private Label _vendorLabel;
+        private InkPanel _refreshPill;
+        private Label _refreshCaption;
+        private Label _refreshValue;
+        private Label _itemCountLabel;
+
+        // 卡阵
+        private Panel _gridScroll;
+        private Panel _gridContent;
+        private List<ShopProductCard> _cards;
+        private Label _emptyLabel;
+
+        // 页脚
+        private Label _footerLabel;
+        private ContainerControl _footerRuleLeft;
+        private ContainerControl _footerRuleRight;
+
+        // 购买抽屉
+        private ClickablePanel _drawerMask;
+        private DrawerPanel _drawer;
+        private InkButton _drawerCloseButton;
+        private InkPanel _drawerSeal;
+        private InkPanel _drawerSealInner;
+        private Label _drawerGlyph;
+        private Label _drawerName;
+        private InkPanel _drawerQualityBadge;
+        private Label _drawerQualityLabel;
+        private InkPanel _drawerCategoryBadge;
+        private Label _drawerCategoryLabel;
+        private Label _drawerDesc;
+        private InkDivider _drawerDivider;
+        private Label _drawerRowsTitle;
+        private List<DetailRowView> _drawerRows;
+        private Label _drawerGhost;
+        private InkDivider _drawerFootDivider;
+        private Label _unitPriceTitle;
+        private Label _unitPriceValue;
+        private Label _unitPriceCurrency;
+        private Label _qtyTitle;
+        private QtyButton _qtyMinus;
+        private QtyButton _qtyPlus;
+        private Label _qtyValue;
+        private InkPanel _totalBox;
+        private Label _totalTitle;
+        private Label _totalValue;
+        private Label _totalCurrency;
+        private Label _balanceTitle;
+        private Label _balanceValue;
+        private Label _balanceHint;
+        private InkButton _confirmButton;
+        private InkButton _cancelButton;
+        private Label _actionHint;
+
+        // ───────────────────────── 状态 ─────────────────────────
+
+        private readonly List<ShopProduct> _products = new List<ShopProduct>();
+        private ShopProduct _selected;
+        private int _selectedTab;
+        private int _qty = 1;
+
+        /// <summary>当前商人对应的运行时实体 id；0 = 没有商人上下文（页面仍是目录样例）。</summary>
+        private ulong _vendorEntityId;
+
+        /// <summary>已渲染的商店数据版本（与服务端回执对账）。</summary>
+        private int _lastShopRevision = -1;
+
+        /// <summary>刷新计划只问一次，避免每帧发探测请求。</summary>
+        private bool _planProbed;
 
-        /// <summary>
-        /// 分类标签按钮（设计稿 .shop-tab / .shop-tab-active）：
-        /// 激活态鎏金底 + 反色字 + 微金描边，未激活态透明底 + 次文字，悬停转品牌金。
-        /// </summary>
-        private class TabButton : ContainerControl
-        {
-            private readonly Label _label;
-            private bool _active;
-            private bool _hovered;
-            private bool _pressed;
+        /// <summary>倒计时文本的重算节流。</summary>
+        private float _refreshTextTimer;
 
-            public event Action Clicked;
+        private bool _drawerOpen;
+        private float _drawerK;
 
-            public bool Active
-            {
-                get => _active;
-                set
-                {
-                    _active = value;
-                    ApplyColors();
-                }
-            }
-
-            public string Text
-            {
-                get => _label.Text;
-                set => _label.Text = value;
-            }
-
-            public TabButton(string text)
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                _label = new Label
-                {
-                    Text = text,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 13f),
-                    TextColor = InkWashTheme.TextSecondary,
-                    HorizontalAlignment = TextAlignment.Center,
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-
-                ApplyColors();
-            }
-
-            private void ApplyColors()
-            {
-                if (_label == null)
-                    return;
-
-                _label.TextColor = _active
-                    ? InkWashTheme.TextOnBrand
-                    : _hovered ? InkWashTheme.TextBrand : InkWashTheme.TextSecondary;
-            }
-
-            protected override void OnSizeChanged()
-            {
-                base.OnSizeChanged();
-
-                if (_label != null)
-                {
-                    _label.Location = Float2.Zero;
-                    _label.Size = Size;
-                }
-            }
-
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                _hovered = true;
-                ApplyColors();
-            }
-
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                _hovered = false;
-                _pressed = false;
-                ApplyColors();
-            }
-
-            public override bool OnMouseDown(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left)
-                {
-                    _pressed = true;
-                    return true;
-                }
-                return base.OnMouseDown(location, button);
-            }
-
-            public override bool OnMouseUp(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left && _pressed)
-                {
-                    _pressed = false;
-                    if (ContainsPoint(ref location))
-                        Clicked?.Invoke();
-                    return true;
-                }
-                return base.OnMouseUp(location, button);
-            }
-
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                var bounds = new Rectangle(0f, 0f, Width, Height);
-
-                if (_active)
-                    InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, InkWashTheme.GoldPrimary);
-                else if (_hovered)
-                    InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, InkWashTheme.GoldTrace);
-
-                base.Draw();
-
-                if (_active)
-                    InkRenderHelper.DrawRoundedRectangle(bounds, InkWashTheme.RadiusMd, InkWashTheme.GoldDeep, 1f);
-            }
-        }
-
-        /// <summary>
-        /// 圆形玩家头像（设计稿顶部信息栏：朱红圆底 + 金环 + 字形）。
-        /// </summary>
-        private class CircleAvatar : ContainerControl
-        {
-            public CircleAvatar(string glyph)
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                new Label
-                {
-                    Text = glyph,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 16f),
-                    TextColor = InkWashTheme.PaperBright,
-                    HorizontalAlignment = TextAlignment.Center,
-                    VerticalAlignment = TextAlignment.Center,
-                    AnchorPreset = AnchorPresets.StretchAll,
-                    Parent = this
-                };
-            }
-
-
-            /// <summary>
-            /// 头像尺寸由调用方在构造后设置；子标签用 StretchAll 时不会跟着变（实测停在父尺寸+100），
-            /// 这里在尺寸变化时把唯一子标签钉回父尺寸。
-            /// </summary>
-            protected override void OnSizeChanged()
-            {
-                base.OnSizeChanged();
-                if (ChildrenCount > 0 && Children[0] is Control child)
-                {
-                    child.Location = Float2.Zero;
-                    child.Size = Size;
-                }
-            }
-
-            public override void Draw()
-            {
-                if (Visible && Width > 0f && Height > 0f)
-                {
-                    var center = new Float2(Width * 0.5f, Height * 0.5f);
-                    float radius = Mathf.Min(Width, Height) * 0.5f - 1f;
-                    InkRenderHelper.FillCircle(center, radius, InkWashTheme.VermilionPrimary);
-                    InkRenderHelper.DrawCircle(center, radius, InkWashTheme.GoldDeep, 1f);
-                }
-
-                base.Draw();
-            }
-        }
-
-        /// <summary>
-        /// 品质标签（设计稿 .q-tag-common / uncommon / rare / epic / legendary）：
-        /// 文字取品质色（传世取朱红亮色），底为品质色 12% 透明，描边为品质色 45% 透明。
-        /// </summary>
-        private class QualityTag : Label
-        {
-            private Color _borderColor = InkWashTheme.BorderNeutralL2;
-
-            public QualityTag(InkWashTheme.InkQuality quality, string text)
-            {
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f);
-                HorizontalAlignment = TextAlignment.Center;
-                VerticalAlignment = TextAlignment.Center;
-                Text = text;
-                ApplyQuality(quality);
-            }
-
-            /// <summary>按品质刷新标签配色。</summary>
-            public void ApplyQuality(InkWashTheme.InkQuality quality)
-            {
-                Color qualityColor = QualityAccent(quality);
-                float bgAlpha = quality == InkWashTheme.InkQuality.Legendary ? 0.14f : 0.12f;
-                float borderAlpha = quality == InkWashTheme.InkQuality.Legendary ? 0.5f : 0.45f;
-
-                BackgroundColor = WithAlpha(InkWashTheme.QualityColor(quality), bgAlpha);
-                _borderColor = WithAlpha(InkWashTheme.QualityColor(quality), borderAlpha);
-                TextColor = qualityColor;
-            }
-
-            public override void Draw()
-            {
-                base.Draw();
-
-                if (_borderColor.A > 0f && Width > 0f && Height > 0f)
-                    Render2D.DrawRectangle(new Rectangle(0f, 0f, Width, Height), _borderColor, 1f);
-            }
-        }
-
-        /// <summary>
-        /// 商品卡品质色块（设计稿 .q-tint-*）：品质色 14% 底 + 品质色 38% 描边 + 居中图标字形。
-        /// </summary>
-        private class QualityTint : ContainerControl
-        {
-            private readonly Color _tintColor;
-
-            public QualityTint(Color tintColor, string glyph, Color glyphColor)
-            {
-                _tintColor = tintColor;
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                new Label
-                {
-                    Text = glyph,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 30f),
-                    TextColor = glyphColor,
-                    HorizontalAlignment = TextAlignment.Center,
-                    VerticalAlignment = TextAlignment.Center,
-                    AnchorPreset = AnchorPresets.StretchAll,
-                    Parent = this
-                };
-            }
-
-
-            /// <summary>尺寸由调用方设置；子标签钉回父尺寸（StretchAll 不跟随，实测停父+100）。</summary>
-            protected override void OnSizeChanged()
-            {
-                base.OnSizeChanged();
-                if (ChildrenCount > 0 && Children[0] is Control child)
-                {
-                    child.Location = Float2.Zero;
-                    child.Size = Size;
-                }
-            }
-
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                var bounds = new Rectangle(0f, 0f, Width, Height);
-                InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, WithAlpha(_tintColor, 0.14f));
-                base.Draw();
-                InkRenderHelper.DrawRoundedRectangle(bounds, InkWashTheme.RadiusMd, WithAlpha(_tintColor, 0.38f), 1f);
-            }
-        }
-
-        /// <summary>
-        /// 商品卡（设计稿 .shop-card / .shop-card-selected）：
-        /// 品质色块 + 名称 + 品质标签 + 价格（货币字形 + 数值 + 货币名）+ 购买按钮。
-        /// 选中态为朱红描边（传世强调），悬停为强金线。
-        /// </summary>
-        private class ProductCard : ContainerControl
-        {
-            private readonly QualityTint _tint;
-            private readonly Label _nameLabel;
-            private readonly QualityTag _qualityTag;
-            private readonly Label _priceGlyphLabel;
-            private readonly Label _priceValueLabel;
-            private readonly Label _priceCurrencyLabel;
-            private readonly InkButton _buyButton;
-
-            private bool _selected;
-            private bool _hovered;
-
-            public event Action Clicked;
-            public event Action BuyClicked;
-
-            /// <summary>商品在页面数据表中的下标。</summary>
-            public int ProductIndex { get; private set; }
-
-            public ProductCard(int productIndex, ShopProduct product)
-            {
-                ProductIndex = productIndex;
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                bool copper = product.Currency == "铜钱";
-
-                _tint = new QualityTint(
-                    InkWashTheme.QualityColor(product.Quality),
-                    product.Icon,
-                    IconAccent(product.Quality))
-                {
-                    Parent = this
-                };
-
-                _nameLabel = new Label
-                {
-                    Text = product.Name,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 13f),
-                    TextColor = InkWashTheme.TextDefault,
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-
-                _qualityTag = new QualityTag(product.Quality, product.QualityLabel)
-                {
-                    Parent = this
-                };
-
-                _priceGlyphLabel = new Label
-                {
-                    Text = copper ? "◎" : "◆",
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                    TextColor = copper ? InkWashTheme.PaperAged : InkWashTheme.GoldPrimary,
-                    HorizontalAlignment = TextAlignment.Center,
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-
-                _priceValueLabel = new Label
-                {
-                    Text = FormatNumber(product.Price),
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                    TextColor = copper ? InkWashTheme.TextDefault : InkWashTheme.GoldBright,
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-
-                _priceCurrencyLabel = new Label
-                {
-                    Text = product.Currency,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                    TextColor = InkWashTheme.TextTertiary,
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-
-                _buyButton = new InkButton
-                {
-                    Text = "购买",
-                    Variant = InkButtonVariant.Vermilion,
-                    ButtonSize = InkButtonSize.Sm,
-                    Parent = this
-                };
-                _buyButton.Clicked += () => BuyClicked?.Invoke();
-            }
-
-            /// <summary>切换选中态（设计稿 .shop-card-selected）。</summary>
-            public void SetSelected(bool selected)
-            {
-                _selected = selected;
-                _nameLabel.TextColor = selected ? InkWashTheme.GoldBright : InkWashTheme.TextDefault;
-            }
-
-            /// <summary>布局卡片内部元素（由页面布局统一调用）。</summary>
-            public void LayoutContent()
-            {
-                const float padding = 16f;
-                float cardW = Width;
-
-                _tint.Location = new Float2(padding, padding);
-                _tint.Size = new Float2(Mathf.Max(0f, cardW - padding * 2f), 80f);
-
-                float nameY = padding + 80f + 10f;
-                const float tagWidth = 46f;
-                _nameLabel.Location = new Float2(padding, nameY);
-                _nameLabel.Size = new Float2(Mathf.Max(0f, cardW - padding * 2f - tagWidth - 8f), 20f);
-
-                _qualityTag.Location = new Float2(cardW - padding - tagWidth, nameY);
-                _qualityTag.Size = new Float2(tagWidth, 20f);
-
-                float priceY = nameY + 20f + 10f;
-                _priceGlyphLabel.Location = new Float2(padding, priceY);
-                _priceGlyphLabel.Size = new Float2(16f, 28f);
-                _priceValueLabel.Location = new Float2(padding + 18f, priceY);
-                _priceValueLabel.Size = new Float2(46f, 28f);
-                _priceCurrencyLabel.Location = new Float2(padding + 66f, priceY);
-                _priceCurrencyLabel.Size = new Float2(40f, 28f);
-
-                _buyButton.Location = new Float2(cardW - padding - 64f, priceY);
-                _buyButton.Size = new Float2(64f, 28f);
-            }
-
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                _hovered = true;
-            }
-
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                _hovered = false;
-            }
-
-            public override bool OnMouseUp(Float2 location, MouseButton button)
-            {
-                if (button == MouseButton.Left)
-                    Clicked?.Invoke();
-                return base.OnMouseUp(location, button);
-            }
-
-            public override void Draw()
-            {
-                if (!Visible || Width <= 0f || Height <= 0f)
-                    return;
-
-                var bounds = new Rectangle(0f, 0f, Width, Height);
-                InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusLg, InkWashTheme.Panel);
-                base.Draw();
-
-                Color border = _selected
-                    ? InkWashTheme.VermilionPrimary
-                    : _hovered ? InkWashTheme.BorderGoldStrong : InkWashTheme.BorderGold;
-                InkRenderHelper.DrawRoundedRectangle(bounds, InkWashTheme.RadiusLg, border, 1f);
-            }
-        }
-
-        /// <summary>确认面板「礼包内容」行：名称 + ×数量。</summary>
-        private class ContentViewRow : ContainerControl
-        {
-            private readonly Label _nameLabel;
-            private readonly Label _countLabel;
-
-            public ContentViewRow(ContentView item)
-            {
-                BackgroundColor = Color.Transparent;
-                ClipChildren = false;
-
-                _nameLabel = new Label
-                {
-                    Text = item.Name,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                    TextColor = WithAlpha(InkWashTheme.TextOnPaper, 0.82f),
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-
-                _countLabel = new Label
-                {
-                    Text = "×" + item.Count,
-                    Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                    TextColor = InkWashTheme.TextOnPaper,
-                    HorizontalAlignment = TextAlignment.Far,
-                    VerticalAlignment = TextAlignment.Center,
-                    Parent = this
-                };
-            }
-
-            /// <summary>布局行内两列（名称左 / 数量右）。</summary>
-            public void LayoutContent()
-            {
-                _nameLabel.Location = Float2.Zero;
-                _nameLabel.Size = new Float2(Mathf.Max(0f, Width - 64f), Height);
-                _countLabel.Location = new Float2(Mathf.Max(0f, Width - 56f), 0f);
-                _countLabel.Size = new Float2(56f, Height);
-            }
-        }
-
-        /// <summary>
-        /// 纸色面板上的数量增减按钮（设计稿 .qty-btn）：32x32 圆角 + 暗色描边 + 纸面文字。
-        /// </summary>
-        private class PaperQtyButton : Button
-        {
-            public PaperQtyButton(string text)
-            {
-                Text = text;
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 15f);
-                BorderThickness = 1f;
-                TextColor = InkWashTheme.TextOnPaper;
-                ApplyNormal();
-            }
-
-            private void ApplyNormal()
-            {
-                BackgroundColor = WithAlpha(InkWashTheme.TextOnPaper, 0.06f);
-                BorderColor = WithAlpha(InkWashTheme.TextOnPaper, 0.2f);
-                TextColor = InkWashTheme.TextOnPaper;
-            }
-
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                BackgroundColor = WithAlpha(InkWashTheme.TextOnPaper, 0.12f);
-                BorderColor = WithAlpha(InkWashTheme.TextOnPaper, 0.35f);
-            }
-
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                ApplyNormal();
-            }
-        }
-
-        /// <summary>
-        /// 纸色面板上的描边按钮（设计稿 .paper-btn-outline，用于「取消」）。
-        /// </summary>
-        private class PaperOutlineButton : Button
-        {
-            public PaperOutlineButton(string text)
-            {
-                Text = text;
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 13f);
-                BorderThickness = 1f;
-                ApplyNormal();
-            }
-
-            private void ApplyNormal()
-            {
-                BackgroundColor = Color.Transparent;
-                BorderColor = WithAlpha(InkWashTheme.TextOnPaper, 0.28f);
-                TextColor = InkWashTheme.TextOnPaper;
-            }
-
-            public override void OnMouseEnter(Float2 location)
-            {
-                base.OnMouseEnter(location);
-                BackgroundColor = WithAlpha(InkWashTheme.TextOnPaper, 0.06f);
-                BorderColor = WithAlpha(InkWashTheme.TextOnPaper, 0.45f);
-            }
-
-            public override void OnMouseLeave()
-            {
-                base.OnMouseLeave();
-                ApplyNormal();
-            }
-        }
+        /// <summary>上一次排版用的尺寸：外壳内容层尺寸变了要重排。</summary>
+        private float _laidOutW = -1f;
+        private float _laidOutH = -1f;
 
         // ───────────────────────── 构造 ─────────────────────────
 
         public MenuShopPage()
         {
-            _screenSize = new Float2(Width, Height);
-            if (_screenSize.X <= 0f || _screenSize.Y <= 0f)
-                _screenSize = new Float2(1920f, 1080f);
-
             AnchorPreset = AnchorPresets.StretchAll;
             BackgroundColor = Color.Transparent;
             ClipChildren = false;
             AutoFocus = false;
             Location = Float2.Zero;
-            Size = _screenSize;
+            Size = new Float2(UILayout.RefWidth, UILayout.RefHeight);
 
-            InitData();
+            InitSampleCatalog();
+
             try
             {
-                BuildAtmosphere();
-                BuildMainArea();
-                BuildTopHeader();
-                BuildContentArea();
+                BuildBackdrop();
+                BuildTopBar();
+                BuildPageHeader();
+                BuildTabBar();
+                BuildInfoBar();
+                BuildGrid();
                 BuildFooter();
-                RefreshBalances();
-                SelectTab(0);
-                SelectProduct(0);
+                BuildDrawer();
+
                 ApplyLayout();
+                SelectTab(0);
+                RefreshBalances();
 
-                // 顶栏身份接真实数据（铜钱在页内是示例文案，暂不覆盖）
-                InkPlayerHeaderBinder.Bind(_playerNameLabel, _playerLevelTag);
-                InkPlayerHeaderBinder.BindSect(_playerSectLabel);
+                // 顶栏身份接真实数据；铜钱有服务端快照时才覆盖
+                InkPlayerHeaderBinder.Bind(_headerCharName, _headerCharLevel, _headerCoin);
+                InkPlayerHeaderBinder.BindSect(_headerSect);
 
-                // 从功能总览直接进店时没有商人上下文：标题行标注这是示例货架
-                ApplyDemoShelfHint();
+                UpdateVendorHint();
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[MenuShopPage] init: {ex.Message}");
+                FlaxEngine.Debug.LogError($"[MenuShopPage] 初始化失败: {ex.Message}");
             }
         }
 
-        /// <summary>设计稿商品数据（8 个银两商品 + 3 个铜钱商品，共 9 件）。</summary>
-        private void InitData()
+        /// <summary>
+        /// 目录样例货架（未与商人交谈时的展示数据）。
+        /// <para>这些不是服务端货架：卡片照常可看，但不可下单，页面上明确标注"示例"。</para>
+        /// </summary>
+        private void InitSampleCatalog()
         {
-            _products = new ShopProduct[]
-            {
-                new ShopProduct
+            _products.Clear();
+
+            AddSample("新手大礼包", "礼包", InkWashTheme.InkQuality.Legendary, 328, "银两", "礼",
+                "经验丹、修复锤、回城符等 5 件",
+                new[]
                 {
-                    Name = "新手大礼包", QualityLabel = "传世", Quality = InkWashTheme.InkQuality.Legendary,
-                    Price = 328, Currency = "银两", Icon = "礼", Category = "礼包",
-                    Contents = new[]
-                    {
-                        new ContentView { Name = "经验丹", Count = 10 },
-                        new ContentView { Name = "修复锤", Count = 5 },
-                        new ContentView { Name = "回城符", Count = 3 },
-                        new ContentView { Name = "体力丹", Count = 5 },
-                        new ContentView { Name = "银两", Count = 500 },
-                    }
-                },
-                new ShopProduct
+                    new DetailRow("经验丹", "×10"),
+                    new DetailRow("修复锤", "×5"),
+                    new DetailRow("回城符", "×3"),
+                    new DetailRow("体力丹", "×5"),
+                    new DetailRow("银两", "×500"),
+                });
+
+            AddSample("神秘宝箱", "礼包", InkWashTheme.InkQuality.Epic, 200, "银两", "匣",
+                "随机装备 1 件、随机材料 3 份",
+                new[]
                 {
-                    Name = "神秘宝箱", QualityLabel = "史", Quality = InkWashTheme.InkQuality.Epic,
-                    Price = 200, Currency = "银两", Icon = "匣", Category = "礼包",
-                    Contents = new[]
-                    {
-                        new ContentView { Name = "随机装备", Count = 1 },
-                        new ContentView { Name = "随机材料", Count = 3 },
-                    }
-                },
-                new ShopProduct
-                {
-                    Name = "精良装备箱", QualityLabel = "珍", Quality = InkWashTheme.InkQuality.Rare,
-                    Price = 80, Currency = "银两", Icon = "箱", Category = "装备",
-                    Contents = new[] { new ContentView { Name = "精良装备", Count = 1 } }
-                },
-                new ShopProduct
-                {
-                    Name = "精良武器", QualityLabel = "良", Quality = InkWashTheme.InkQuality.Uncommon,
-                    Price = 50, Currency = "银两", Icon = "剑", Category = "装备",
-                    Contents = new[] { new ContentView { Name = "精良武器", Count = 1 } }
-                },
-                new ShopProduct
-                {
-                    Name = "经验丹×10", QualityLabel = "良", Quality = InkWashTheme.InkQuality.Uncommon,
-                    Price = 20, Currency = "银两", Icon = "丹", Category = "消耗品",
-                    Contents = new[] { new ContentView { Name = "经验丹", Count = 10 } }
-                },
-                new ShopProduct
-                {
-                    Name = "染色剂套装", QualityLabel = "珍", Quality = InkWashTheme.InkQuality.Rare,
-                    Price = 120, Currency = "银两", Icon = "染", Category = "外观",
-                    Contents = new[] { new ContentView { Name = "染色剂", Count = 10 } }
-                },
-                new ShopProduct
-                {
-                    Name = "修复锤×5", QualityLabel = "凡", Quality = InkWashTheme.InkQuality.Common,
-                    Price = 500, Currency = "铜钱", Icon = "锤", Category = "消耗品",
-                    Contents = new[] { new ContentView { Name = "修复锤", Count = 5 } }
-                },
-                new ShopProduct
-                {
-                    Name = "回城符×3", QualityLabel = "凡", Quality = InkWashTheme.InkQuality.Common,
-                    Price = 300, Currency = "铜钱", Icon = "符", Category = "消耗品",
-                    Contents = new[] { new ContentView { Name = "回城符", Count = 3 } }
-                },
-                new ShopProduct
-                {
-                    Name = "体力丹×5", QualityLabel = "凡", Quality = InkWashTheme.InkQuality.Common,
-                    Price = 200, Currency = "铜钱", Icon = "体", Category = "消耗品",
-                    Contents = new[] { new ContentView { Name = "体力丹", Count = 5 } }
-                },
-            };
+                    new DetailRow("随机装备", "×1"),
+                    new DetailRow("随机材料", "×3"),
+                });
+
+            AddSample("精良装备箱", "装备", InkWashTheme.InkQuality.Rare, 80, "银两", "箱",
+                "内含精良装备 1 件", new[] { new DetailRow("精良装备", "×1") });
+
+            AddSample("精良武器", "装备", InkWashTheme.InkQuality.Uncommon, 50, "银两", "剑",
+                "江湖常见兵器一件", new[] { new DetailRow("精良武器", "×1") });
+
+            AddSample("经验丹×10", "消耗品", InkWashTheme.InkQuality.Uncommon, 20, "银两", "丹",
+                "服用即得修为", new[] { new DetailRow("经验丹", "×10") });
+
+            AddSample("染色剂套装", "外观", InkWashTheme.InkQuality.Rare, 120, "银两", "染",
+                "十色染剂，随心换装", new[] { new DetailRow("染色剂", "×10") });
+
+            AddSample("铁矿石×20", "材料", InkWashTheme.InkQuality.Common, 60, "银两", "矿",
+                "锻造所需的基础矿料", new[] { new DetailRow("铁矿石", "×20") });
+
+            AddSample("修复锤×5", "消耗品", InkWashTheme.InkQuality.Common, 500, "铜钱", "锤",
+                "修补兵甲耐久", new[] { new DetailRow("修复锤", "×5") });
+
+            AddSample("回城符×3", "消耗品", InkWashTheme.InkQuality.Common, 300, "铜钱", "符",
+                "一纸归城", new[] { new DetailRow("回城符", "×3") });
+
+            AddSample("体力丹×5", "消耗品", InkWashTheme.InkQuality.Common, 200, "铜钱", "体",
+                "补充体力", new[] { new DetailRow("体力丹", "×5") });
         }
 
-        // ───────────────────────── 构建 ─────────────────────────
-
-        /// <summary>全局水墨背景层 + 暗角晕影（设计稿 ink-bg-layer / ink-vignette）。</summary>
-        private void BuildAtmosphere()
+        private void AddSample(string name, string category, InkWashTheme.InkQuality quality,
+            int price, string currency, string icon, string desc, DetailRow[] contents)
         {
-            // 背景层/暗角由外壳统一提供（本页为沉浸式全屏页），页面不再自绘。
+            _products.Add(new ShopProduct
+            {
+                Name = name,
+                Category = category,
+                Quality = quality,
+                QualityLabel = QualityNameOf(quality),
+                Price = price,
+                Currency = currency,
+                Icon = icon,
+                Desc = desc,
+                Slot = -1,
+                Contents = contents ?? Array.Empty<DetailRow>(),
+            });
         }
 
-        /// <summary>主区域容器（整屏：顶部信息栏 + 内容区 + 页脚）。</summary>
-        private void BuildMainArea()
+        // ───────────────────────── 构建：背景 ─────────────────────────
+
+        /// <summary>奇珍阁同款「活的水墨」背景（月轮 / 云气 / 远山 / 墨竹 / 飞鸟 / 墨屑）。</summary>
+        private void BuildBackdrop()
         {
-            _mainArea = new Panel
+            _backdrop = new InkLivingBackdrop
             {
-                BackgroundColor = Color.Transparent,
+                AnchorPreset = AnchorPresets.StretchAll,
                 Parent = this
             };
         }
 
-        /// <summary>顶部 60px 角色信息栏：返回战场 / 头像 / 无名侠 / Lv.42 / 逍遥派 / 铜钱 / 银两。</summary>
-        private void BuildTopHeader()
+        // ───────────────────────── 构建：顶栏 ─────────────────────────
+
+        private void BuildTopBar()
         {
-            _topHeader = new Panel
+            _topBar = new InkPanel
             {
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = _mainArea
+                Radius = 0f,
+                BorderThickness = 0f,
+                BackgroundColor = new Color(9f / 255f, 11f / 255f, 15f / 255f, 0.55f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = this
             };
 
-            _backButton = new InkButton
+            _topBarLine = new ContainerControl
             {
-                Text = "← 返回战场",
+                Height = 1f,
+                BackgroundColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.08f),
+                AnchorPreset = AnchorPresets.BottomLeft,
+                Parent = _topBar
+            };
+
+            // 身份印：金细框 + 中央「侠」字
+            _avatarPanel = new InkPanel
+            {
+                Radius = InkWashTheme.RadiusMd,
+                BorderThickness = 1f,
+                BorderColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.42f),
+                BackgroundColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _topBar
+            };
+
+            _avatarLabel = MakeLabel("侠", InkWashTheme.FontRole.Display, 19f, InkWashTheme.GoldBright,
+                TextAlignment.Center, TextAlignment.Center);
+            _avatarLabel.Parent = _avatarPanel;
+
+            _headerCharName = MakeLabel("—", InkWashTheme.FontRole.Heading, 19f, InkWashTheme.PaperBright,
+                TextAlignment.Near, TextAlignment.Center);
+            _headerCharName.Parent = _topBar;
+
+            _levelPill = new InkPanel
+            {
+                Radius = 12f,
+                BorderThickness = 1f,
+                BorderColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.30f),
+                BackgroundColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.07f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _topBar
+            };
+
+            _headerCharLevel = MakeLabel("Lv. —", InkWashTheme.FontRole.Body, 13f, InkWashTheme.GoldBright,
+                TextAlignment.Center, TextAlignment.Center);
+            _headerCharLevel.Parent = _levelPill;
+
+            _headerSect = MakeLabel("—", InkWashTheme.FontRole.Body, 13f, InkWashTheme.GoldPrimary,
+                TextAlignment.Near, TextAlignment.Center);
+            _headerSect.Parent = _topBar;
+
+            // 铜钱 / 银两：数值在前、货币名在后
+            _coinPill = MakeCurrencyPill(out _headerCoin, out _headerCoinCaption, "—", "铜钱");
+            _coinPill.Parent = _topBar;
+
+            _ingotPill = MakeCurrencyPill(out _headerIngot, out _headerIngotCaption, "—", "银两");
+            _ingotPill.Parent = _topBar;
+
+            // 页面自带返回入口（ImmersiveOwnBack）：右上角关闭即返回上一层
+            _closeButton = new InkButton
+            {
+                Width = 38f,
+                Height = 38f,
+                Text = "×",
                 Variant = InkButtonVariant.Ghost,
-                ButtonSize = InkButtonSize.Sm,
-                Parent = _topHeader
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _topBar
             };
-            _backButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
-
-            _playerAvatar = new CircleAvatar("侠")
-            {
-                Parent = _topHeader
-            };
-
-            _playerNameLabel = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 16f),
-                TextColor = InkWashTheme.TextDefault,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topHeader
-            };
-
-            _playerLevelTag = new InkTag
-            {
-                Text = "—",
-                TagVariant = InkTagVariant.Vermilion,
-                Parent = _topHeader
-            };
-
-            _playerSectLabel = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                TextColor = InkWashTheme.TextSecondary,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topHeader
-            };
-
-            _copperGlyphLabel = new Label
-            {
-                Text = "◎",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                TextColor = InkWashTheme.PaperAged,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topHeader
-            };
-
-            _copperTitleLabel = new Label
-            {
-                Text = "铜钱",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                TextColor = InkWashTheme.TextTertiary,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topHeader
-            };
-
-            _copperValueLabel = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.TextDefault,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topHeader
-            };
-
-            _silverGlyphLabel = new Label
-            {
-                Text = "◆",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                TextColor = InkWashTheme.GoldPrimary,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topHeader
-            };
-
-            _silverTitleLabel = new Label
-            {
-                Text = "银两",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                TextColor = InkWashTheme.TextBrand,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topHeader
-            };
-
-            _silverValueLabel = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.GoldBright,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _topHeader
-            };
+            _closeButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
         }
 
-        /// <summary>标题行（竖排「市集」+ 商店 + 分类标签）+ 商品网格 + 右侧纸色确认面板。</summary>
-        private void BuildContentArea()
+        /// <summary>货币药丸：左边数值、右边货币名，圆角胶囊 + 细边。</summary>
+        private InkPanel MakeCurrencyPill(out Label value, out Label caption, string valueText, string captionText)
         {
-            _contentArea = new Panel
+            var pill = new InkPanel
             {
-                BackgroundColor = Color.Transparent,
-                Parent = _mainArea
+                Radius = 15f,
+                BorderThickness = 1f,
+                BorderColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.14f),
+                BackgroundColor = new Color(1f, 1f, 1f, 0.025f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Height = 30f,
+                Parent = null
             };
 
-            _verticalTitle = new InkVerticalTitle
+            value = MakeLabel(valueText, InkWashTheme.FontRole.Number, 15f, InkWashTheme.PaperAged,
+                TextAlignment.Near, TextAlignment.Center);
+            value.Parent = pill;
+
+            caption = MakeLabel(captionText, InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary,
+                TextAlignment.Near, TextAlignment.Center);
+            caption.Parent = pill;
+
+            return pill;
+        }
+
+        // ───────────────────────── 构建：页头 ─────────────────────────
+
+        private void BuildPageHeader()
+        {
+            _titleLabel = MakeLabel("商店", InkWashTheme.FontRole.Display, 46f, InkWashTheme.GoldBright,
+                TextAlignment.Near, TextAlignment.Center);
+            _titleLabel.Parent = this;
+
+            // 疏排副标题：全角空格还原设计稿 letter-spacing
+            _subtitleLabel = MakeLabel("江 湖 市 集 · 童 叟 无 欺", InkWashTheme.FontRole.Body, 14f,
+                InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
+            _subtitleLabel.Parent = this;
+
+            // 标题右侧的分隔金线：三段递减透明度，模拟渐变淡出
+            _ruleSegments = new ContainerControl[3];
+            for (int i = 0; i < _ruleSegments.Length; i++)
             {
-                Text = "市集",
-                FontSize = 26f,
-                Parent = _contentArea
+                float alpha = 0.26f - i * 0.08f;
+                _ruleSegments[i] = new ContainerControl
+                {
+                    Height = 1f,
+                    BackgroundColor = new Color(
+                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, alpha),
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Parent = this
+                };
+            }
+
+            // 朱红「商」印
+            _sealPanel = new InkPanel
+            {
+                Radius = InkWashTheme.RadiusMd,
+                BorderThickness = 2f,
+                BorderColor = new Color(
+                    InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
+                    InkWashTheme.VermilionPrimary.B, 0.75f),
+                BackgroundColor = new Color(
+                    InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
+                    InkWashTheme.VermilionPrimary.B, 0.10f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = this
             };
 
-            _pageTitleLabel = new Label
-            {
-                Text = "商店",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 32f),
-                TextColor = InkWashTheme.TextBrand,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _contentArea
-            };
+            _sealLabel = MakeLabel("商", InkWashTheme.FontRole.Display, 26f,
+                new Color(InkWashTheme.VermilionBright.R, InkWashTheme.VermilionBright.G,
+                    InkWashTheme.VermilionBright.B, 0.92f),
+                TextAlignment.Center, TextAlignment.Center);
+            _sealLabel.Parent = _sealPanel;
+        }
 
-            _demoShelfLabel = new Label
-            {
-                Text = string.Empty,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                TextColor = InkWashTheme.TextTertiary,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _contentArea
-            };
+        // ───────────────────────── 构建：页签 ─────────────────────────
 
-            _tabBar = new Panel
-            {
-                BackgroundColor = InkWashTheme.BaseTertiary,
-                ClipChildren = false,
-                Parent = _contentArea
-            };
-
-            _tabs = new List<TabButton>();
+        private void BuildTabBar()
+        {
+            _tabs = new ShopTab[TabNames.Length];
             for (int i = 0; i < TabNames.Length; i++)
             {
-                int tabIndex = i;
-                var tab = new TabButton(TabNames[i])
-                {
-                    Parent = _tabBar
-                };
-                tab.Clicked += () => SelectTab(tabIndex);
-                _tabs.Add(tab);
-            }
-
-            // 商品网格
-            _gridScroll = new Panel
-            {
-                BackgroundColor = Color.Transparent,
-                ClipChildren = true,
-                ScrollBars = ScrollBars.Vertical,
-                Parent = _contentArea
-            };
-
-            _gridContent = new Panel
-            {
-                BackgroundColor = Color.Transparent,
-                Parent = _gridScroll
-            };
-
-            _cards = new List<ProductCard>();
-            for (int i = 0; i < _products.Length; i++)
-            {
                 int index = i;
-                var card = new ProductCard(i, _products[i])
+                bool active = i == 0;
+
+                var panel = new ClickablePanel
                 {
-                    Parent = _gridContent
+                    Radius = 0f,
+                    BorderThickness = 0f,
+                    BackgroundColor = Color.Transparent,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Parent = this
                 };
-                card.Clicked += () => SelectProduct(index);
-                card.BuyClicked += () => OnCardBuy(index);
-                _cards.Add(card);
+
+                var label = MakeLabel(TabNames[i], InkWashTheme.FontRole.Heading, 19f,
+                    active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary,
+                    TextAlignment.Center, TextAlignment.Center);
+                label.Parent = panel;
+
+                var underline = new ContainerControl
+                {
+                    Height = 2f,
+                    BackgroundColor = active ? InkWashTheme.GoldPrimary : Color.Transparent,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Parent = panel
+                };
+
+                _tabs[i] = new ShopTab
+                {
+                    Panel = panel,
+                    Label = label,
+                    Underline = underline
+                };
+
+                panel.Clicked += () => SelectTab(index);
             }
-
-            _gridEmptyHint = new Label
-            {
-                Text = "该分类暂无商品",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                TextColor = InkWashTheme.TextTertiary,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                Visible = false,
-                Parent = _gridScroll
-            };
-
-            BuildDetailPanel();
         }
 
-        /// <summary>右侧 300px 纸色确认面板（礼包内容 / 单价 / 数量 / 总价 / 当前银两 / 操作按钮）。</summary>
-        private void BuildDetailPanel()
+        // ───────────────────────── 构建：货源信息条 ─────────────────────────
+
+        private void BuildInfoBar()
         {
-            _asidePanel = new Panel
+            _infoBar = new InkPanel
             {
-                BackgroundColor = Color.Transparent,
-                Parent = _contentArea
+                Radius = InkWashTheme.RadiusLg,
+                BorderThickness = 1f,
+                BorderColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.14f),
+                BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.55f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = this
             };
 
-            _paperPanel = new InkPaperPanel
+            _infoCaption = MakeLabel("货源", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary,
+                TextAlignment.Near, TextAlignment.Center);
+            _infoCaption.Parent = _infoBar;
+
+            // 商人状态胶囊：未与商人交谈时说明这是示例货架
+            _vendorPill = new InkPanel
             {
-                Parent = _asidePanel
+                Radius = 15f,
+                BorderThickness = 1f,
+                BorderColor = InkWashTheme.BorderGoldSubtle,
+                BackgroundColor = new Color(1f, 1f, 1f, 0.02f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _infoBar
             };
 
-            _paperCorners = new InkCornerDeco
+            _vendorLabel = MakeLabel("未与商人交谈 · 示例货架", InkWashTheme.FontRole.Heading, 13f,
+                InkWashTheme.TextSecondary, TextAlignment.Center, TextAlignment.Center);
+            _vendorLabel.Parent = _vendorPill;
+
+            // 刷新时间：刷新计划未下发时保持「—」，不编倒计时
+            _refreshPill = new InkPanel
             {
-                Parent = _paperPanel
+                Radius = InkWashTheme.RadiusSm,
+                BorderThickness = 1f,
+                BorderColor = new Color(
+                    InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
+                    InkWashTheme.VermilionPrimary.B, 0.38f),
+                BackgroundColor = new Color(
+                    InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
+                    InkWashTheme.VermilionPrimary.B, 0.08f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _infoBar
             };
 
-            _detailScroll = new Panel
+            _refreshCaption = MakeLabel("刷新时间", InkWashTheme.FontRole.Body, 12f, InkWashTheme.VermilionBright,
+                TextAlignment.Near, TextAlignment.Center);
+            _refreshCaption.Parent = _refreshPill;
+
+            _refreshValue = MakeLabel("—", InkWashTheme.FontRole.Body, 13f, InkWashTheme.VermilionBright,
+                TextAlignment.Near, TextAlignment.Center);
+            _refreshValue.Parent = _refreshPill;
+
+            _itemCountLabel = MakeLabel("共 0 件", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextSecondary,
+                TextAlignment.Far, TextAlignment.Center);
+            _itemCountLabel.Parent = _infoBar;
+        }
+
+        // ───────────────────────── 构建：卡阵 ─────────────────────────
+
+        private void BuildGrid()
+        {
+            _gridScroll = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 ClipChildren = true,
                 ScrollBars = ScrollBars.Vertical,
-                Parent = _paperPanel
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = this
             };
 
-            _detailContent = new Panel
+            _gridContent = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
-                Parent = _detailScroll
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _gridScroll
             };
 
-            _detailTitleLabel = new Label
+            _cards = new List<ShopProductCard>();
+
+            _emptyLabel = MakeLabel("此处暂无可售之物", InkWashTheme.FontRole.Body, 14f, InkWashTheme.TextDisabled,
+                TextAlignment.Center, TextAlignment.Center);
+            _emptyLabel.Visible = false;
+            _emptyLabel.Parent = _gridContent;
+        }
+
+        // ───────────────────────── 构建：底部说明 ─────────────────────────
+
+        private void BuildFooter()
+        {
+            _footerRuleLeft = new ContainerControl
             {
-                Text = "新手大礼包",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 17f),
-                TextColor = InkWashTheme.TextOnPaper,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
+                Height = 1f,
+                BackgroundColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = this
             };
 
-            _detailQualityTag = new QualityTag(InkWashTheme.InkQuality.Legendary, "传世")
+            _footerRuleRight = new ContainerControl
             {
-                Parent = _detailContent
+                Height = 1f,
+                BackgroundColor = new Color(
+                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = this
             };
 
-            _contentsTitleLabel = new Label
+            _footerLabel = MakeLabel("货架与价格由商人服务端裁定 · 未与商人交谈时展示目录样例",
+                InkWashTheme.FontRole.Body, 13.5f, InkWashTheme.TextDisabled,
+                TextAlignment.Center, TextAlignment.Center);
+            _footerLabel.Parent = this;
+        }
+
+        // ───────────────────────── 构建：购买抽屉 ─────────────────────────
+
+        private void BuildDrawer()
+        {
+            _drawerMask = new ClickablePanel
             {
-                Text = "礼包内容",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.PaperDark,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
+                AnchorPreset = AnchorPresets.StretchAll,
+                BackgroundColor = new Color(0f, 0f, 0f, 0f),
+                Visible = false,
+                Parent = this
+            };
+            _drawerMask.Clicked += CloseDetail;
+
+            _drawer = new DrawerPanel
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Visible = false,
+                Parent = this
             };
 
-            _contentRows = new List<ContentViewRow>();
-
-            _detailDivider = new InkDivider
+            _drawerCloseButton = new InkButton
             {
-                Parent = _detailContent
+                Width = 34f,
+                Height = 34f,
+                Text = "×",
+                Variant = InkButtonVariant.Ghost,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _drawer
+            };
+            _drawerCloseButton.Clicked += CloseDetail;
+
+            _drawerSeal = new InkPanel
+            {
+                Radius = InkWashTheme.RadiusMd,
+                BorderThickness = 1f,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _drawer
             };
 
-            _unitPriceTitleLabel = new Label
+            _drawerSealInner = new InkPanel
             {
-                Text = "单价",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                TextColor = InkWashTheme.PaperDark,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
+                Radius = InkWashTheme.RadiusSm,
+                BorderThickness = 1f,
+                BackgroundColor = Color.Transparent,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _drawerSeal
             };
 
-            _unitPriceValueLabel = new Label
+            _drawerGlyph = MakeLabel("—", InkWashTheme.FontRole.Display, 40f, InkWashTheme.GoldBright,
+                TextAlignment.Center, TextAlignment.Center);
+            _drawerGlyph.Parent = _drawerSeal;
+
+            _drawerName = MakeLabel("—", InkWashTheme.FontRole.Display, 28f, InkWashTheme.PaperBright,
+                TextAlignment.Near, TextAlignment.Center);
+            _drawerName.Parent = _drawer;
+
+            _drawerQualityBadge = new InkPanel
             {
-                Text = "328",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.VermilionPrimary,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
+                Radius = InkWashTheme.RadiusSm,
+                BorderThickness = 1f,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _drawer
             };
 
-            _unitPriceCurrencyLabel = new Label
+            _drawerQualityLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 12f, InkWashTheme.GoldBright,
+                TextAlignment.Center, TextAlignment.Center);
+            _drawerQualityLabel.Parent = _drawerQualityBadge;
+
+            _drawerCategoryBadge = new InkPanel
             {
-                Text = "银两",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.PaperDark,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
+                Radius = InkWashTheme.RadiusSm,
+                BorderThickness = 1f,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _drawer
             };
 
-            _qtyTitleLabel = new Label
-            {
-                Text = "数量",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                TextColor = InkWashTheme.PaperDark,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
-            };
+            _drawerCategoryLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 12f, InkWashTheme.GoldBright,
+                TextAlignment.Center, TextAlignment.Center);
+            _drawerCategoryLabel.Parent = _drawerCategoryBadge;
 
-            _qtyMinusButton = new PaperQtyButton("−")
-            {
-                Parent = _detailContent
-            };
-            _qtyMinusButton.Clicked += () => OnQtyChanged(-1);
+            _drawerDesc = MakeLabel("—", InkWashTheme.FontRole.Body, 14f, InkWashTheme.TextSecondary,
+                TextAlignment.Near, TextAlignment.Near);
+            _drawerDesc.Wrapping = TextWrapping.WrapWords;
+            _drawerDesc.Parent = _drawer;
 
-            _qtyValueLabel = new Label
-            {
-                Text = "1",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 14f),
-                TextColor = InkWashTheme.TextOnPaper,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
-            };
+            _drawerDivider = new InkDivider { Parent = _drawer };
 
-            _qtyPlusButton = new PaperQtyButton("+")
-            {
-                Parent = _detailContent
-            };
-            _qtyPlusButton.Clicked += () => OnQtyChanged(1);
+            _drawerRowsTitle = MakeLabel("礼包内容", InkWashTheme.FontRole.Heading, 16f,
+                InkWashTheme.GoldPrimary, TextAlignment.Near, TextAlignment.Center);
+            _drawerRowsTitle.Parent = _drawer;
 
-            _totalBox = new Panel
+            _drawerRows = new List<DetailRowView>();
+
+            // 水印大印：抽屉下半部的空白靠它压住
+            _drawerGhost = MakeLabel("商", InkWashTheme.FontRole.Display, 210f,
+                new Color(1f, 1f, 1f, 0.035f), TextAlignment.Center, TextAlignment.Center);
+            _drawerGhost.Parent = _drawer;
+
+            // ── 底部结算区 ──
+            _drawerFootDivider = new InkDivider { Parent = _drawer };
+
+            _unitPriceTitle = MakeLabel("单价", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary,
+                TextAlignment.Near, TextAlignment.Center);
+            _unitPriceTitle.Parent = _drawer;
+
+            _unitPriceValue = MakeLabel("—", InkWashTheme.FontRole.Number, 15f, InkWashTheme.PaperAged,
+                TextAlignment.Far, TextAlignment.Center);
+            _unitPriceValue.Parent = _drawer;
+
+            _unitPriceCurrency = MakeLabel("银两", InkWashTheme.FontRole.Body, 11.5f, InkWashTheme.TextTertiary,
+                TextAlignment.Far, TextAlignment.Center);
+            _unitPriceCurrency.Parent = _drawer;
+
+            _qtyTitle = MakeLabel("数量", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary,
+                TextAlignment.Near, TextAlignment.Center);
+            _qtyTitle.Parent = _drawer;
+
+            _qtyMinus = new QtyButton("−") { Parent = _drawer };
+            _qtyMinus.Clicked += () => OnQtyChanged(-1);
+
+            _qtyValue = MakeLabel("1", InkWashTheme.FontRole.Number, 15f, InkWashTheme.PaperBright,
+                TextAlignment.Center, TextAlignment.Center);
+            _qtyValue.Parent = _drawer;
+
+            _qtyPlus = new QtyButton("+") { Parent = _drawer };
+            _qtyPlus.Clicked += () => OnQtyChanged(1);
+
+            // 总价高亮条
+            _totalBox = new InkPanel
             {
+                Radius = InkWashTheme.RadiusMd,
+                BorderThickness = 1f,
+                BorderColor = WithAlpha(InkWashTheme.VermilionPrimary, 0.32f),
                 BackgroundColor = WithAlpha(InkWashTheme.VermilionPrimary, 0.08f),
-                Parent = _detailContent
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _drawer
             };
 
-            _totalTitleLabel = new Label
-            {
-                Text = "总价",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                TextColor = InkWashTheme.PaperDark,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _totalBox
-            };
+            _totalTitle = MakeLabel("总价", InkWashTheme.FontRole.Body, 13f, InkWashTheme.VermilionBright,
+                TextAlignment.Near, TextAlignment.Center);
+            _totalTitle.Parent = _totalBox;
 
-            _totalValueLabel = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 18f),
-                TextColor = InkWashTheme.VermilionPrimary,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _totalBox
-            };
+            _totalValue = MakeLabel("—", InkWashTheme.FontRole.Number, 24f, InkWashTheme.VermilionBright,
+                TextAlignment.Far, TextAlignment.Center);
+            _totalValue.Parent = _totalBox;
 
-            _totalCurrencyLabel = new Label
-            {
-                Text = "银两",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.PaperDark,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _totalBox
-            };
+            _totalCurrency = MakeLabel("银两", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary,
+                TextAlignment.Far, TextAlignment.Center);
+            _totalCurrency.Parent = _totalBox;
 
-            _balanceTitleLabel = new Label
-            {
-                Text = "当前银两",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                TextColor = InkWashTheme.PaperDark,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
-            };
+            _balanceTitle = MakeLabel("当前铜钱", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary,
+                TextAlignment.Near, TextAlignment.Center);
+            _balanceTitle.Parent = _drawer;
 
-            _balanceValueLabel = new Label
-            {
-                Text = "—",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
-                TextColor = InkWashTheme.TextOnPaper,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
-            };
+            _balanceValue = MakeLabel("—", InkWashTheme.FontRole.Number, 13f, InkWashTheme.PaperAged,
+                TextAlignment.Far, TextAlignment.Center);
+            _balanceValue.Parent = _drawer;
 
-            _balanceHintLabel = new Label
-            {
-                Text = "（刚好够）",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                TextColor = InkWashTheme.QualityUncommon,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
-            };
+            _balanceHint = MakeLabel("", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary,
+                TextAlignment.Far, TextAlignment.Center);
+            _balanceHint.Parent = _drawer;
 
             _confirmButton = new InkButton
             {
-                Text = "确认购买",
-                Variant = InkButtonVariant.Vermilion,
-                ButtonSize = InkButtonSize.Md,
-                Parent = _detailContent
+                Height = 50f,
+                Text = "确 认 购 买",
+                Variant = InkButtonVariant.Primary,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _drawer
             };
             _confirmButton.Clicked += OnConfirmPurchase;
 
-            _cancelButton = new PaperOutlineButton("取消")
+            _cancelButton = new InkButton
             {
-                Parent = _detailContent
+                Height = 50f,
+                Text = "取 消",
+                Variant = InkButtonVariant.Ghost,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Parent = _drawer
             };
             _cancelButton.Clicked += OnCancelPurchase;
 
-            _actionHintLabel = new Label
-            {
-                Text = "选中商品后可调整数量再确认购买",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = WithAlpha(InkWashTheme.TextOnPaper, 0.7f),
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _detailContent
-            };
+            _actionHint = MakeLabel(string.Empty, InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary,
+                TextAlignment.Near, TextAlignment.Center);
+            _actionHint.Parent = _drawer;
         }
 
-        /// <summary>页脚：混沌世界 · v1.2.0 ／ 商店系统 · 仅供参考。</summary>
-        private void BuildFooter()
-        {
-            _footer = new Panel
-            {
-                BackgroundColor = InkWashTheme.BaseSecondary,
-                Parent = _mainArea
-            };
+        // ───────────────────────── 交互：页签 ─────────────────────────
 
-            _footerDivider = new InkDivider
-            {
-                Parent = _footer
-            };
-
-            _footerLeftLabel = new Label
-            {
-                Text = "混沌世界 · v1.2.0",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.TextTertiary,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _footer
-            };
-
-            _footerRightLabel = new Label
-            {
-                Text = "商店系统 · 仅供参考",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.TextTertiary,
-                HorizontalAlignment = TextAlignment.Far,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _footer
-            };
-        }
-
-        // ───────────────────────── 交互 ─────────────────────────
-
-        /// <summary>切换分类标签（推荐展示全部，其余按分类过滤）。</summary>
         private void SelectTab(int index)
         {
             _selectedTab = Mathf.Clamp(index, 0, TabNames.Length - 1);
 
-            for (int i = 0; i < _tabs.Count; i++)
-                _tabs[i].Active = i == _selectedTab;
-
-            for (int i = 0; i < _cards.Count; i++)
-                _cards[i].Visible = IsVisibleInTab(_products[i]);
-
-            int visibleCount = CountVisibleCards();
-            _gridEmptyHint.Visible = visibleCount == 0;
-
-            if (visibleCount == 0)
+            for (int i = 0; i < _tabs.Length; i++)
             {
-                // 该分类无商品：隐藏确认面板并展示空态提示
-                _asidePanel.Visible = false;
-                _paperPanel.Visible = false;
-                ApplyLayout();
-                return;
+                bool active = i == _selectedTab;
+                _tabs[i].Label.TextColor = active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary;
+                _tabs[i].Underline.BackgroundColor = active ? InkWashTheme.GoldPrimary : Color.Transparent;
+                _tabs[i].Underline.Visible = active;
             }
 
-            if (!IsVisibleInTab(_products[_selectedIndex]))
-            {
-                SelectProduct(FirstVisibleProductIndex());
+            RefreshGrid();
+        }
+
+        /// <summary>商品是否落在当前页签下（推荐页展示全部）。</summary>
+        private bool MatchesTab(ShopProduct product)
+        {
+            if (product == null)
+                return false;
+            return _selectedTab == 0 || product.Category == TabNames[_selectedTab];
+        }
+
+        /// <summary>按当前页签重建卡阵，并同步件数与空态。</summary>
+        private void RefreshGrid()
+        {
+            if (_gridContent == null)
                 return;
+
+            foreach (var card in _cards)
+                card.Dispose();
+            _cards.Clear();
+
+            float cardW = CardWidth();
+            int slot = 0;
+            foreach (var product in _products)
+            {
+                if (!MatchesTab(product))
+                    continue;
+
+                var card = new ShopProductCard(product)
+                {
+                    Parent = _gridContent
+                };
+                card.Clicked += () => OpenDetail(product);
+
+                int col = slot % Columns;
+                int row = slot / Columns;
+                card.Home = new Float2(col * (cardW + ColGap), row * (CardH + RowGap));
+                card.Location = card.Home;
+                card.Size = new Float2(cardW, CardH);
+                card.LayoutContent();
+                _cards.Add(card);
+                slot++;
             }
 
-            _asidePanel.Visible = true;
-            _paperPanel.Visible = true;
-            RefreshDetail();
+            _itemCountLabel.Text = "共 " + slot + " 件";
+            _emptyLabel.Visible = slot == 0;
+            if (slot == 0)
+            {
+                // 换页签 / 重建时先回到中性文案，具体的失败原因由调用方随后覆盖
+                _emptyLabel.Text = "此处暂无可售之物";
+                _emptyLabel.TextColor = InkWashTheme.TextDisabled;
+            }
+
+            LayoutGridContent();
+            UpdateSelectionVisuals();
+
+            // 选中的那件被切走了：抽屉跟着收起，免得让玩家对着看不见的货下单
+            if (_selected != null && !MatchesTab(_selected))
+            {
+                _selected = null;
+                CloseDetail();
+            }
         }
 
-        /// <summary>选中商品：刷新卡片选中态与右侧确认面板。</summary>
-        private void SelectProduct(int index)
+        /// <summary>刷新卡片的选中态（抽屉正在看的那张保持高亮）。</summary>
+        private void UpdateSelectionVisuals()
         {
-            if (index < 0 || index >= _products.Length)
+            foreach (var card in _cards)
+                card.SetSelected(card.Product == _selected);
+        }
+
+        // ───────────────────────── 交互：购买抽屉 ─────────────────────────
+
+        /// <summary>打开某件商品的购买抽屉。</summary>
+        private void OpenDetail(ShopProduct product)
+        {
+            if (product == null)
                 return;
 
-            _selectedIndex = index;
-            _qty = 1;
+            // 同一件商品重开（服务端回包刷新）时保留已调好的数量，换货才复位
+            bool sameProduct = ReferenceEquals(_selected, product);
+            _selected = product;
+            if (!sameProduct)
+                _qty = 1;
+            UpdateSelectionVisuals();
 
-            for (int i = 0; i < _cards.Count; i++)
-                _cards[i].SetSelected(i == _selectedIndex);
+            Color accent = InkWashTheme.QualityColor(product.Quality);
 
-            RefreshDetail();
+            _drawer.SealAccent = accent;
+            _drawerGlyph.Text = product.Icon;
+            _drawerGlyph.TextColor = accent;
+
+            _drawerSeal.BorderColor = WithAlpha(accent, 0.55f);
+            _drawerSeal.BackgroundColor = WithAlpha(accent, 0.12f);
+            _drawerSealInner.BorderColor = WithAlpha(accent, 0.22f);
+
+            _drawerName.Text = string.IsNullOrEmpty(product.Name) ? "—" : product.Name;
+
+            _drawerQualityLabel.Text = product.QualityLabel;
+            _drawerQualityLabel.TextColor = accent;
+            _drawerQualityBadge.BorderColor = WithAlpha(accent, 0.45f);
+            _drawerQualityBadge.BackgroundColor = WithAlpha(accent, 0.12f);
+
+            _drawerCategoryLabel.Text = string.IsNullOrEmpty(product.Category) ? "货物" : product.Category;
+            _drawerCategoryLabel.TextColor = InkWashTheme.GoldBright;
+            _drawerCategoryBadge.BorderColor = WithAlpha(InkWashTheme.GoldPrimary, 0.40f);
+            _drawerCategoryBadge.BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.10f);
+
+            _drawerDesc.Text = string.IsNullOrEmpty(product.Desc) ? "—" : product.Desc;
+
+            // 明细行：礼包列内容，单件列品类 / 品质 / 来源（不编造协议没有的字段）
+            foreach (var row in _drawerRows)
+                row.Dispose();
+            _drawerRows.Clear();
+
+            bool hasContents = product.Contents != null && product.Contents.Length > 0;
+            _drawerRowsTitle.Text = hasContents ? "礼包内容" : "商品详情";
+
+            if (hasContents)
+            {
+                foreach (var item in product.Contents)
+                    _drawerRows.Add(new DetailRowView(item, InkWashTheme.PaperBright) { Parent = _drawer });
+            }
+            else
+            {
+                _drawerRows.Add(new DetailRowView(
+                    new DetailRow("品质", product.QualityLabel), accent) { Parent = _drawer });
+                _drawerRows.Add(new DetailRowView(
+                    new DetailRow("来源", product.Slot >= 0 ? "商人货架" : "目录样例"),
+                    InkWashTheme.PaperBright) { Parent = _drawer });
+                _drawerRows.Add(new DetailRowView(
+                    new DetailRow("编号", product.Slot >= 0 ? "格子 " + product.Slot : "—"),
+                    InkWashTheme.TextSecondary) { Parent = _drawer });
+            }
+
+            if (_drawerGhost != null)
+            {
+                _drawerGhost.Text = string.IsNullOrEmpty(product.Icon) ? "商" : product.Icon;
+                _drawerGhost.TextColor = WithAlpha(accent, 0.055f);
+            }
+
+            _actionHint.Text = string.Empty;
+
+            RefreshDetailTotals();
+            ApplyLayout();
+
+            _drawerOpen = true;
+            _drawer.Visible = true;
+            _drawerMask.Visible = true;
         }
 
-        /// <summary>卡片内「购买」按钮：选中该商品并提示前往确认面板。</summary>
-        private void OnCardBuy(int index)
+        private void CloseDetail()
         {
-            SelectProduct(index);
-            _actionHintLabel.Text = $"已选中「{_products[index].Name}」，请在右侧确认购买";
+            _drawerOpen = false;
         }
 
         /// <summary>数量增减（1 ~ 99）。</summary>
         private void OnQtyChanged(int delta)
         {
+            if (_selected == null)
+                return;
+
             _qty = Mathf.Clamp(_qty + delta, 1, MaxQty);
             RefreshDetailTotals();
         }
 
-        /// <summary>确认购买：校验余额并按数量扣减，刷新顶部货币与面板数值。</summary>
+        /// <summary>
+        /// 确认购买：服务端货架发下单请求，目录样例只给明确提示。
+        /// <para>价格、库存与成败全由服务端裁决，本地不扣钱、不宣布"已购入"。</para>
+        /// </summary>
         private void OnConfirmPurchase()
         {
-            var product = CurrentProduct();
+            var product = _selected;
             if (product == null)
                 return;
 
-            // 服务端模式：价格、库存、余额全由服务端裁决，本地只发请求并显示回执。
-            if (_vendorEntityId != 0 && _selectedIndex >= 0 && _selectedIndex < _serverSlotByCard.Count)
+            if (_vendorEntityId != 0 && product.Slot >= 0)
             {
-                if (HundunWorld.Game.Network.ShopClientService.Instance.Buy(_vendorEntityId, _serverSlotByCard[_selectedIndex], _qty))
+                if (HundunWorld.Game.Network.ShopClientService.Instance.Buy(_vendorEntityId, product.Slot, _qty))
                 {
-                    _actionHintLabel.Text = "已发送购买请求…";
-                    _actionHintLabel.TextColor = InkWashTheme.JadeDeep;
+                    _actionHint.Text = "已发送购买请求…";
+                    _actionHint.TextColor = InkWashTheme.JadeBright;
                 }
                 else
                 {
-                    _actionHintLabel.Text = "未连接服务器，无法购买";
-                    _actionHintLabel.TextColor = InkWashTheme.VermilionPrimary;
+                    _actionHint.Text = "未连接服务器，无法购买";
+                    _actionHint.TextColor = InkWashTheme.VermilionBright;
                 }
 
                 return;
             }
 
-            // 没有商人上下文时货架是目录样例：既不扣本地余额也不报"已购入"，
-            // 否则等于用编出来的余额演一次购买成功。
-            if (_actionHintLabel != null)
-            {
-                _actionHintLabel.Text = "未与商人交谈，示例货架不可购买";
-                _actionHintLabel.TextColor = InkWashTheme.VermilionPrimary;
-            }
+            _actionHint.Text = "未与商人交谈，示例货架不可购买";
+            _actionHint.TextColor = InkWashTheme.VermilionBright;
         }
 
         /// <summary>取消本次购买：数量复位为 1。</summary>
@@ -1408,21 +1063,11 @@ namespace HundunWorld.Game.UI.Ink.Pages
         {
             _qty = 1;
             RefreshDetailTotals();
-            _actionHintLabel.Text = "已取消本次购买";
-            _actionHintLabel.TextColor = WithAlpha(InkWashTheme.TextOnPaper, 0.7f);
+            _actionHint.Text = "已取消本次购买";
+            _actionHint.TextColor = InkWashTheme.TextTertiary;
         }
 
-        // ───────────────────────── 数据刷新 ─────────────────────────
-
-        /// <summary>当前选中商品。</summary>
-        private ShopProduct CurrentProduct()
-        {
-            if (_products == null || _selectedIndex < 0 || _selectedIndex >= _products.Length)
-                return null;
-            return _products[_selectedIndex];
-        }
-
-        /// <summary>商品是否属于当前分类（推荐页展示全部）。</summary>
+        // ───────────────────────── 数据：服务端货架 ─────────────────────────
 
         /// <summary>
         /// 打开某个 NPC 的货架（由世界交互入口调用）。
@@ -1433,129 +1078,116 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _vendorEntityId = entityId;
             _lastShopRevision = -1;
             _selectedTab = 0;
-            _products = System.Array.Empty<ShopProduct>();
-            _serverSlotByCard.Clear();
-            RebuildCards();
-            _gridEmptyHint.Text = "正在读取商人货架…";
-            SelectTab(0);
+            _selected = null;
+            _products.Clear();
+
+            RefreshGrid();
+
+            // 空货架提示放在卡阵重建之后写，否则会被 RefreshGrid 的默认文案盖掉
+            _emptyLabel.Visible = true;
+            _emptyLabel.Text = "正在读取商人货架…";
+            _emptyLabel.TextColor = InkWashTheme.TextSecondary;
+
+            UpdateVendorHint();
 
             if (!HundunWorld.Game.Network.ShopClientService.Instance.Open(entityId))
             {
-                _gridEmptyHint.Text = "未连接服务器：暂时无法读取商人货架";
-                _gridEmptyHint.TextColor = InkWashTheme.VermilionPrimary;
+                _emptyLabel.Visible = true;
+                _emptyLabel.Text = "未连接服务器：暂时无法读取商人货架";
+                _emptyLabel.TextColor = InkWashTheme.VermilionBright;
             }
-            else
-            {
-                _gridEmptyHint.TextColor = InkWashTheme.TextSecondary;
-            }
-            ApplyDemoShelfHint();
+
             ApplyLayout();
         }
 
-        /// <summary>没有商人上下文时在标题行标注"示例货架"，绑上商人后清空。</summary>
-        private void ApplyDemoShelfHint()
+        /// <summary>信息条上的货源状态：商人 nexus / 目录样例。</summary>
+        private void UpdateVendorHint()
         {
-            if (_demoShelfLabel == null)
+            if (_vendorLabel == null)
                 return;
 
-            _demoShelfLabel.Text = _vendorEntityId == 0 ? "未与商人交谈 · 以下为货架示例" : string.Empty;
-        }
-
-        /// <summary>
-        /// 回包在连接线程写缓存，这里在主线程发现版本变了才重绘（与任务页同一条纪律）。
-        /// </summary>
-        public override void Update(float deltaTime)
-        {
-            base.Update(deltaTime);
-
-            // 交互入口可能已经把页面打开（路由会复用实例），这里取走"这次要绑定哪个商人"。
-            var requestedVendor = HundunWorld.Game.Network.ShopClientService.Instance.TakeRequestedVendor();
-            if (requestedVendor != 0) OpenVendor(requestedVendor);
+            if (_vendorEntityId == 0)
+            {
+                _vendorLabel.Text = "未与商人交谈 · 示例货架";
+                _vendorLabel.TextColor = InkWashTheme.TextSecondary;
+                _vendorPill.BorderColor = InkWashTheme.BorderGoldSubtle;
+                _vendorPill.BackgroundColor = new Color(1f, 1f, 1f, 0.02f);
+                return;
+            }
 
             var service = HundunWorld.Game.Network.ShopClientService.Instance;
-            var revision = service.Revision;
-            if (revision != _lastShopRevision)
-            {
-                _lastShopRevision = revision;
-                if (_vendorEntityId != 0)
-                {
-                    ApplyServerShelf(service.Items, service.LastNotice, service.LastReason);
-                }
-                else
-                {
-                    RefreshBalances();
-                    RefreshDetailTotals();
-                }
-            }
+            _vendorLabel.Text = service.NpcId > 0 ? "商人 #" + service.NpcId : "商人货架";
+            _vendorLabel.TextColor = InkWashTheme.GoldBright;
+            _vendorPill.BorderColor = WithAlpha(InkWashTheme.GoldBright, 0.5f);
+            _vendorPill.BackgroundColor = WithAlpha(InkWashTheme.GoldBright, 0.10f);
         }
 
         /// <summary>
-        /// 把服务端货架映射成卡片并重建。
-        /// <para><b>必须重建而不是改数据</b>：<see cref="ProductCard"/> 在构造时就把名称/价格读进子控件，
-        /// 只改 <see cref="_products"/> 里的对象不会刷新任何一个字。</para>
+        /// 把服务端货架映射成商品并重建卡阵。
+        /// <para><b>必须整表重建</b>：卡片在构造时就把名称/价格读进子控件，改数据不刷新任何一个字。</para>
         /// </summary>
         private void ApplyServerShelf(ShopItemDto[] items, string notice, string reason)
         {
-            _serverSlotByCard.Clear();
+            int keepSlot = _selected != null ? _selected.Slot : -1;
 
-            var list = new System.Collections.Generic.List<ShopProduct>(items?.Length ?? 0);
+            _products.Clear();
             if (items != null)
             {
-                for (int i = 0; i < items.Length; i++)
+                foreach (var item in items)
                 {
-                    var item = items[i];
-                    if (item == null) continue;
+                    if (item == null)
+                        continue;
 
                     var def = HundunWorld.Game.Inventory.ItemCatalog.Resolve(item.ItemId);
                     var quality = def != null && def.Quality >= 0 && def.Quality <= 4
                         ? (InkWashTheme.InkQuality)def.Quality
                         : InkWashTheme.InkQuality.Common;
 
-                    list.Add(new ShopProduct
+                    _products.Add(new ShopProduct
                     {
                         Name = def != null ? def.Name : ("物品 #" + item.ItemId),
-                        QualityLabel = def != null ? def.TypeName : string.Empty,
+                        // 商人货架不分类：放"推荐"（0 号页本来就展示全部）
+                        Category = TabNames[0],
                         Quality = quality,
+                        QualityLabel = QualityNameOf(quality),
                         Price = (int)Math.Min(int.MaxValue, Math.Max(0L, item.BuyPrice)),
                         Currency = "铜钱",
                         Icon = def != null ? def.Glyph : "货",
-                        // 商人货架不分类：放"推荐"（0 号页本来就展示全部），避免被误塞进某个分类后看不见。
-                        Category = TabNames[0],
-                        Contents = System.Array.Empty<ContentView>(),
+                        Desc = def != null && !string.IsNullOrEmpty(def.TypeName) ? def.TypeName : "商人现货",
+                        Slot = item.Slot,
+                        Contents = Array.Empty<DetailRow>(),
                     });
-                    _serverSlotByCard.Add(item.Slot);
                 }
             }
 
-            _products = list.ToArray();
-            RebuildCards();
-
-            RefreshBalances();
-
-            if (!string.IsNullOrEmpty(notice) && _actionHintLabel != null)
+            _selected = null;
+            foreach (var product in _products)
             {
-                _actionHintLabel.Text = notice;
-                _actionHintLabel.TextColor = string.IsNullOrEmpty(reason)
-                    ? InkWashTheme.JadeDeep
-                    : InkWashTheme.VermilionPrimary;
+                if (product.Slot == keepSlot)
+                {
+                    _selected = product;
+                    break;
+                }
             }
 
-            // SelectTab 会重算每张卡片的可见性（含空货架提示），ApplyLayout 再把它们排开。
             SelectTab(_selectedTab);
-            if (_products.Length == 0)
+
+            if (_products.Count == 0)
             {
-                _gridEmptyHint.Text = string.IsNullOrEmpty(reason)
+                _emptyLabel.Visible = true;
+                _emptyLabel.Text = string.IsNullOrEmpty(reason)
                     ? (string.IsNullOrEmpty(notice) ? "该分类暂无商品" : notice)
                     : "无法打开货架：" + DescribeShopFailure(reason);
-                _gridEmptyHint.TextColor = string.IsNullOrEmpty(reason)
+                _emptyLabel.TextColor = string.IsNullOrEmpty(reason)
                     ? InkWashTheme.TextSecondary
-                    : InkWashTheme.VermilionPrimary;
+                    : InkWashTheme.VermilionBright;
+
+                if (_drawerOpen)
+                    CloseDetail();
             }
-            else
-            {
-                _gridEmptyHint.Text = "该分类暂无商品";
-                _gridEmptyHint.TextColor = InkWashTheme.TextSecondary;
-            }
+
+            UpdateVendorHint();
+            RefreshBalances();
             ApplyLayout();
         }
 
@@ -1570,143 +1202,184 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _ => reason,
         };
 
-        /// <summary>按当前 <see cref="_products"/> 重建卡片；旧的必须解绑并释放，否则会叠在网格里。</summary>
-        private void RebuildCards()
+        // ───────────────────────── 数据刷新 ─────────────────────────
+
+        /// <inheritdoc />
+        public override void Update(float deltaTime)
         {
-            for (int i = 0; i < _cards.Count; i++)
-            {
-                if (_cards[i] == null) continue;
-                _cards[i].Parent = null;
-                _cards[i].Dispose();
-            }
+            base.Update(deltaTime);
 
-            _cards.Clear();
+            // 交互入口可能已经把页面打开（路由会复用实例），这里取走"这次要绑定哪个商人"
+            var requestedVendor = HundunWorld.Game.Network.ShopClientService.Instance.TakeRequestedVendor();
+            if (requestedVendor != 0)
+                OpenVendor(requestedVendor);
 
-            for (int i = 0; i < _products.Length; i++)
-            {
-                int index = i;
-                var card = new ProductCard(i, _products[i]) { Parent = _gridContent };
-                card.Clicked += () => SelectProduct(index);
-                card.BuyClicked += () => OnCardBuy(index);
-                _cards.Add(card);
-            }
-
-            _selectedIndex = _products.Length > 0 ? 0 : -1;
-        }
-
-        private bool IsVisibleInTab(ShopProduct product)
-        {
-            if (product == null)
-                return false;
-            return _selectedTab == 0 || product.Category == TabNames[_selectedTab];
-        }
-
-        private int CountVisibleCards()
-        {
-            int count = 0;
-            for (int i = 0; i < _cards.Count; i++)
-            {
-                if (_cards[i].Visible)
-                    count++;
-            }
-            return count;
-        }
-
-        private int FirstVisibleProductIndex()
-        {
-            for (int i = 0; i < _cards.Count; i++)
-            {
-                if (_cards[i].Visible)
-                    return i;
-            }
-            return 0;
-        }
-
-        /// <summary>刷新顶部信息栏货币数值。金币取服务端快照；银两尚无下行通道，保持占位。</summary>
-        private void RefreshBalances()
-        {
             var service = HundunWorld.Game.Network.ShopClientService.Instance;
-            if (_copperValueLabel != null)
-                _copperValueLabel.Text = service.HasGoldSnapshot ? FormatNumber(service.Gold) : "—";
-            if (_silverValueLabel != null)
-                _silverValueLabel.Text = "—";
+
+            // 刷新计划只问一次：从菜单直接进店时没有商人实体，走「只问刷新点」的探测
+            if (!_planProbed)
+            {
+                _planProbed = true;
+                try
+                {
+                    service.EnsureAttached();
+                    if (!service.HasRefreshPlan)
+                        service.RequestRefreshPlan();
+                }
+                catch (Exception ex)
+                {
+                    FlaxEngine.Debug.LogWarning($"[MenuShopPage] 刷新计划请求失败: {ex.Message}");
+                }
+            }
+
+            AnimateDrawer(deltaTime);
+            UpdateRefreshCountdown(deltaTime);
+
+            // 外壳内容层尺寸晚于构造期确定时补一次排版
+            if (Mathf.Abs(Width - _laidOutW) > 0.5f || Mathf.Abs(Height - _laidOutH) > 0.5f)
+                ApplyLayout();
+
+            int revision = service.Revision;
+            if (revision == _lastShopRevision)
+                return;
+
+            _lastShopRevision = revision;
+
+            if (_vendorEntityId != 0)
+            {
+                ApplyServerShelf(service.Items, service.LastNotice, service.LastReason);
+
+                if (_selected != null && _drawerOpen)
+                    OpenDetail(_selected);
+            }
+            else
+            {
+                RefreshBalances();
+                RefreshDetailTotals();
+            }
         }
 
-        /// <summary>按当前选中商品重建确认面板内容（礼包内容行 + 数值）。</summary>
-        private void RefreshDetail()
+        /// <summary>抽屉滑入 / 滑出：0 → 1 平滑逼近，遮罩同步淡入淡出。</summary>
+        private void AnimateDrawer(float deltaTime)
         {
-            var product = CurrentProduct();
-            if (product == null)
+            if (_drawer == null || _drawerMask == null)
+                return;
+
+            float target = _drawerOpen ? 1f : 0f;
+            if (Mathf.Abs(target - _drawerK) > 0.001f)
             {
-                _asidePanel.Visible = false;
+                _drawerK += Mathf.Clamp(target - _drawerK, -deltaTime * 5.5f, deltaTime * 5.5f);
+                _drawerK = Mathf.Clamp(_drawerK, 0f, 1f);
+
+                _drawer.Location = new Float2(Width - DrawerW * EaseOut(_drawerK), 0f);
+                _drawer.Visible = _drawerK > 0.01f;
+                _drawerMask.BackgroundColor = new Color(0f, 0f, 0f, 0.74f * _drawerK);
+                _drawerMask.Visible = _drawerK > 0.01f;
+            }
+
+            // 收合到底后把遮罩彻底撤掉，避免残留的透明命中区吞掉页面点击
+            if (!_drawerOpen && _drawerK <= 0.01f)
+            {
+                if (_drawerMask.Visible) _drawerMask.Visible = false;
+                if (_drawer.Visible) _drawer.Visible = false;
+            }
+        }
+
+        private static float EaseOut(float t)
+        {
+            float inv = 1f - t;
+            return 1f - inv * inv * inv;
+        }
+
+        /// <summary>刷新倒计时文本（服务端权威剩余量 + 本地单调时钟递减）。</summary>
+        private void UpdateRefreshCountdown(float deltaTime)
+        {
+            if (_refreshTextTimer > 0f)
+            {
+                _refreshTextTimer -= deltaTime;
                 return;
             }
 
-            _asidePanel.Visible = true;
-            _paperPanel.Visible = true;
+            _refreshTextTimer = 0.25f;
 
-            foreach (var row in _contentRows)
-                row.Dispose();
-            _contentRows.Clear();
+            if (_refreshValue == null)
+                return;
 
-            foreach (var item in product.Contents)
+            try
             {
-                _contentRows.Add(new ContentViewRow(item)
+                var service = HundunWorld.Game.Network.ShopClientService.Instance;
+                if (!service.HasRefreshPlan)
                 {
-                    Parent = _detailContent
-                });
+                    if (_refreshValue.Text != "—")
+                        _refreshValue.Text = "—";
+                    return;
+                }
+
+                int remain = service.RefreshRemainingSeconds;
+                string text = (remain / 3600).ToString("00") + ":"
+                              + (remain % 3600 / 60).ToString("00") + ":"
+                              + (remain % 60).ToString("00");
+                if (_refreshValue.Text != text)
+                    _refreshValue.Text = text;
             }
-
-            _detailTitleLabel.Text = product.Name;
-            _detailQualityTag.Text = product.QualityLabel;
-            _detailQualityTag.ApplyQuality(product.Quality);
-
-            RefreshDetailTotals();
-            ApplyLayout();
+            catch
+            {
+                // 服务未就绪时保持上一帧文本，不影响页面
+            }
         }
 
-        /// <summary>刷新确认面板的单价 / 数量 / 总价 / 当前余额与提示。</summary>
+        /// <summary>刷新顶栏货币。铜钱取服务端快照；银两尚无下行通道，保持占位。</summary>
+        private void RefreshBalances()
+        {
+            var service = HundunWorld.Game.Network.ShopClientService.Instance;
+            if (_headerCoin != null)
+                _headerCoin.Text = service.HasGoldSnapshot ? service.Gold.ToString("N0") : "—";
+            if (_headerIngot != null)
+                _headerIngot.Text = "—";
+        }
+
+        /// <summary>刷新抽屉底部的单价 / 数量 / 总价 / 余额。</summary>
         private void RefreshDetailTotals()
         {
-            var product = CurrentProduct();
+            var product = _selected;
             if (product == null)
                 return;
 
             long total = (long)product.Price * _qty;
             var service = HundunWorld.Game.Network.ShopClientService.Instance;
-            bool hasBalance = product.Currency != "银两" && service.HasGoldSnapshot;
+            bool hasBalance = product.Currency == "铜钱" && service.HasGoldSnapshot;
             long balance = hasBalance ? service.Gold : 0L;
 
-            _unitPriceValueLabel.Text = FormatNumber(product.Price);
-            _unitPriceCurrencyLabel.Text = product.Currency;
+            _unitPriceValue.Text = product.Price.ToString("N0");
+            _unitPriceCurrency.Text = product.Currency;
 
-            _qtyValueLabel.Text = _qty.ToString();
+            _qtyValue.Text = _qty.ToString();
 
-            _totalValueLabel.Text = FormatNumber(total);
-            _totalCurrencyLabel.Text = product.Currency;
+            _totalValue.Text = total.ToString("N0");
+            _totalCurrency.Text = product.Currency;
 
-            _balanceValueLabel.Text = hasBalance ? FormatNumber(balance) : "—";
-            _balanceTitleLabel.Text = product.Currency == "银两" ? "当前银两" : "当前铜钱";
+            _balanceTitle.Text = product.Currency == "银两" ? "当前银两" : "当前铜钱";
+            _balanceValue.Text = hasBalance ? balance.ToString("N0") : "—";
 
             if (!hasBalance)
             {
-                _balanceHintLabel.Text = "（暂无余额数据）";
-                _balanceHintLabel.TextColor = InkWashTheme.TextTertiary;
+                _balanceHint.Text = "（暂无余额数据）";
+                _balanceHint.TextColor = InkWashTheme.TextTertiary;
             }
             else if (balance == total)
             {
-                _balanceHintLabel.Text = "（刚好够）";
-                _balanceHintLabel.TextColor = InkWashTheme.QualityUncommon;
+                _balanceHint.Text = "（刚好够）";
+                _balanceHint.TextColor = InkWashTheme.QualityUncommon;
             }
             else if (balance > total)
             {
-                _balanceHintLabel.Text = "（余额充足）";
-                _balanceHintLabel.TextColor = InkWashTheme.JadeDeep;
+                _balanceHint.Text = "（余额充足）";
+                _balanceHint.TextColor = InkWashTheme.JadeBright;
             }
             else
             {
-                _balanceHintLabel.Text = "（余额不足）";
-                _balanceHintLabel.TextColor = InkWashTheme.VermilionPrimary;
+                _balanceHint.Text = "（余额不足）";
+                _balanceHint.TextColor = InkWashTheme.VermilionBright;
             }
         }
 
@@ -1714,341 +1387,1030 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         private void ApplyLayout()
         {
-            float sw = Width > 0f ? Width : _screenSize.X;
-            float sh = Height > 0f ? Height : _screenSize.Y;
-            if (sw <= 0f || sh <= 0f)
+            float w = Width;
+            float h = Height;
+            if (w <= 1f || h <= 1f)
                 return;
 
-            // ── 主区域（整屏：页面已无全局侧栏）──
-            float mainW = sw;
-            _mainArea.Location = Float2.Zero;
-            _mainArea.Size = new Float2(mainW, sh);
+            if (_backdrop != null)
+                _backdrop.Size = new Float2(w, h);
 
-            LayoutTopHeader(mainW);
+            // ---------- 顶栏 ----------
+            if (_topBar != null)
+            {
+                _topBar.Location = Float2.Zero;
+                _topBar.Size = new Float2(w, TopBarH);
 
-            _contentArea.Location = new Float2(0f, TopHeaderHeight);
-            _contentArea.Size = new Float2(mainW, Mathf.Max(0f, sh - TopHeaderHeight - FooterHeight));
+                if (_topBarLine != null)
+                    _topBarLine.Size = new Float2(w, 1f);
 
-            _footer.Location = new Float2(0f, sh - FooterHeight);
-            _footer.Size = new Float2(mainW, FooterHeight);
-            _footerDivider.Location = Float2.Zero;
-            _footerDivider.Size = new Float2(mainW, 1f);
-            _footerLeftLabel.Location = new Float2(ContentPadding, 12f);
-            _footerLeftLabel.Size = new Float2(220f, 20f);
-            _footerRightLabel.Location = new Float2(Mathf.Max(0f, mainW - ContentPadding - 220f), 12f);
-            _footerRightLabel.Size = new Float2(220f, 20f);
+                const float avatarSize = 44f;
+                if (_avatarPanel != null)
+                {
+                    _avatarPanel.Location = new Float2(26f, (TopBarH - avatarSize) * 0.5f);
+                    _avatarPanel.Size = new Float2(avatarSize, avatarSize);
+                    PlaceFill(_avatarLabel, _avatarPanel);
+                }
 
-            LayoutContentArea();
+                if (_headerCharName != null)
+                {
+                    _headerCharName.Location = new Float2(84f, 0f);
+                    _headerCharName.Size = new Float2(112f, TopBarH);
+                }
+
+                if (_levelPill != null)
+                {
+                    _levelPill.Location = new Float2(202f, (TopBarH - 26f) * 0.5f);
+                    _levelPill.Size = new Float2(84f, 26f);
+                    PlaceFill(_headerCharLevel, _levelPill);
+                }
+
+                if (_headerSect != null)
+                {
+                    _headerSect.Location = new Float2(296f, 0f);
+                    _headerSect.Size = new Float2(120f, TopBarH);
+                }
+
+                // 右侧从外往里：关闭 → 银两 → 铜钱
+                float right = w - 26f;
+                if (_closeButton != null)
+                {
+                    right -= _closeButton.Width;
+                    _closeButton.Location = new Float2(right, (TopBarH - _closeButton.Height) * 0.5f);
+                    right -= 18f;
+                }
+
+                if (_ingotPill != null)
+                {
+                    const float pillW = 126f;
+                    right -= pillW;
+                    _ingotPill.Location = new Float2(right, (TopBarH - 30f) * 0.5f);
+                    _ingotPill.Size = new Float2(pillW, 30f);
+                    LayoutCurrencyPill(_ingotPill, _headerIngot, _headerIngotCaption);
+                    right -= 10f;
+                }
+
+                if (_coinPill != null)
+                {
+                    const float pillW = 126f;
+                    right -= pillW;
+                    _coinPill.Location = new Float2(right, (TopBarH - 30f) * 0.5f);
+                    _coinPill.Size = new Float2(pillW, 30f);
+                    LayoutCurrencyPill(_coinPill, _headerCoin, _headerCoinCaption);
+                }
+            }
+
+            // ---------- 页头 ----------
+            if (_titleLabel != null)
+            {
+                _titleLabel.Location = new Float2(Pad, HeaderTitleY);
+                _titleLabel.Size = new Float2(320f, 58f);
+            }
+
+            if (_subtitleLabel != null)
+            {
+                _subtitleLabel.Location = new Float2(Pad, HeaderSubtitleY);
+                _subtitleLabel.Size = new Float2(460f, 22f);
+            }
+
+            const float sealSize = 56f;
+            if (_sealPanel != null)
+            {
+                _sealPanel.Size = new Float2(sealSize, sealSize);
+                _sealPanel.Location = new Float2(w - Pad - sealSize, 94f);
+                PlaceFill(_sealLabel, _sealPanel);
+            }
+
+            if (_ruleSegments != null)
+            {
+                float startX = Pad + 300f;
+                float endX = w - Pad - sealSize - 24f;
+                float total = Mathf.Max(0f, endX - startX);
+                float segW = total / _ruleSegments.Length;
+                for (int i = 0; i < _ruleSegments.Length; i++)
+                {
+                    _ruleSegments[i].Location = new Float2(startX + i * segW, HeaderRuleY);
+                    _ruleSegments[i].Size = new Float2(Mathf.Max(0f, segW - 2f), 1f);
+                }
+            }
+
+            // ---------- 页签 ----------
+            if (_tabs != null)
+            {
+                float x = Pad;
+                for (int i = 0; i < _tabs.Length; i++)
+                {
+                    const float tabW = 132f;
+                    var tab = _tabs[i];
+                    if (tab.Panel != null)
+                    {
+                        tab.Panel.Location = new Float2(x, TabsY);
+                        tab.Panel.Size = new Float2(tabW, TabH);
+                        if (tab.Label != null)
+                            tab.Label.Size = new Float2(tabW, TabH - 6f);
+                        if (tab.Underline != null)
+                        {
+                            tab.Underline.Location = new Float2(tabW * 0.07f, TabH - 2f);
+                            tab.Underline.Size = new Float2(tabW * 0.86f, 2f);
+                        }
+                    }
+
+                    x += tabW + 2f;
+                }
+            }
+
+            // ---------- 货源信息条 ----------
+            if (_infoBar != null)
+            {
+                _infoBar.Location = new Float2(Pad, FilterY);
+                _infoBar.Size = new Float2(w - Pad * 2f, FilterH);
+
+                if (_infoCaption != null)
+                {
+                    _infoCaption.Location = new Float2(18f, 0f);
+                    _infoCaption.Size = new Float2(42f, FilterH);
+                }
+
+                if (_vendorPill != null)
+                {
+                    const float pillW = 232f;
+                    _vendorPill.Location = new Float2(66f, (FilterH - 30f) * 0.5f);
+                    _vendorPill.Size = new Float2(pillW, 30f);
+                    PlaceFill(_vendorLabel, _vendorPill);
+                }
+
+                if (_itemCountLabel != null)
+                {
+                    _itemCountLabel.Location = new Float2(w - Pad * 2f - 190f, 0f);
+                    _itemCountLabel.Size = new Float2(172f, FilterH);
+                }
+
+                if (_refreshPill != null)
+                {
+                    _refreshPill.Location = new Float2(w - Pad * 2f - 190f - 12f - 186f, (FilterH - 34f) * 0.5f);
+                    _refreshPill.Size = new Float2(186f, 34f);
+                    if (_refreshCaption != null)
+                    {
+                        _refreshCaption.Location = new Float2(14f, 0f);
+                        _refreshCaption.Size = new Float2(88f, 34f);
+                    }
+
+                    if (_refreshValue != null)
+                    {
+                        _refreshValue.Location = new Float2(102f, 0f);
+                        _refreshValue.Size = new Float2(70f, 34f);
+                    }
+                }
+            }
+
+            // ---------- 卡阵 ----------
+            if (_gridScroll != null)
+            {
+                _gridScroll.Location = new Float2(Pad, GridTop);
+                _gridScroll.Size = new Float2(
+                    Mathf.Max(0f, w - Pad * 2f),
+                    Mathf.Max(120f, h - GridTop - GridFooterReserve));
+            }
+
+            LayoutGridContent();
+
+            // ---------- 底部说明 ----------
+            if (_footerLabel != null)
+            {
+                _footerLabel.Location = new Float2(Pad + 260f, FooterY);
+                _footerLabel.Size = new Float2(w - Pad * 2f - 520f, 22f);
+            }
+
+            if (_footerRuleLeft != null)
+            {
+                _footerRuleLeft.Location = new Float2(Pad, FooterY + 10f);
+                _footerRuleLeft.Size = new Float2(240f, 1f);
+            }
+
+            if (_footerRuleRight != null)
+            {
+                _footerRuleRight.Location = new Float2(w - Pad - 240f, FooterY + 10f);
+                _footerRuleRight.Size = new Float2(240f, 1f);
+            }
+
+            // ---------- 抽屉 ----------
+            LayoutDrawer(w, h);
+
+            _laidOutW = w;
+            _laidOutH = h;
         }
 
-        /// <summary>顶部信息栏内部布局（左：返回战场 + 角色信息；右：铜钱 / 银两）。</summary>
-        private void LayoutTopHeader(float mainW)
+        private static void LayoutCurrencyPill(InkPanel pill, Label value, Label caption)
         {
-            _topHeader.Location = Float2.Zero;
-            _topHeader.Size = new Float2(mainW, TopHeaderHeight);
-
-            float x = ContentPadding;
-            _backButton.Location = new Float2(x, (TopHeaderHeight - 28f) * 0.5f);
-            _backButton.Size = new Float2(104f, 28f);
-            x += 104f + 12f;
-
-            _playerAvatar.Location = new Float2(x, (TopHeaderHeight - 40f) * 0.5f);
-            _playerAvatar.Size = new Float2(40f, 40f);
-            x += 40f + 12f;
-
-            _playerNameLabel.Location = new Float2(x, 18f);
-            _playerNameLabel.Size = new Float2(80f, 24f);
-            x += 84f;
-
-            _playerLevelTag.Location = new Float2(x, 20f);
-            _playerLevelTag.Size = new Float2(52f, 20f);
-            x += 52f + 10f;
-
-            _playerSectLabel.Location = new Float2(x, 20f);
-            _playerSectLabel.Size = new Float2(80f, 20f);
-
-            // 右侧货币：银两 → 铜钱（由右向左排布）
-            const float valueW = 64f;
-            const float titleW = 38f;
-            const float glyphW = 18f;
-            const float innerGap = 6f;
-            const float groupGap = 24f;
-
-            float rightEdge = Mathf.Max(0f, mainW - ContentPadding);
-            float silverGroupW = glyphW + innerGap + titleW + innerGap + valueW;
-            float silverX = Mathf.Max(0f, rightEdge - silverGroupW);
-
-            _silverGlyphLabel.Location = new Float2(silverX, 20f);
-            _silverGlyphLabel.Size = new Float2(glyphW, 20f);
-            _silverTitleLabel.Location = new Float2(silverX + glyphW + innerGap, 20f);
-            _silverTitleLabel.Size = new Float2(titleW, 20f);
-            _silverValueLabel.Location = new Float2(silverX + glyphW + innerGap + titleW + innerGap, 20f);
-            _silverValueLabel.Size = new Float2(valueW, 20f);
-
-            float copperGroupW = glyphW + innerGap + titleW + innerGap + valueW;
-            float copperX = Mathf.Max(0f, silverX - groupGap - copperGroupW);
-
-            _copperGlyphLabel.Location = new Float2(copperX, 20f);
-            _copperGlyphLabel.Size = new Float2(glyphW, 20f);
-            _copperTitleLabel.Location = new Float2(copperX + glyphW + innerGap, 20f);
-            _copperTitleLabel.Size = new Float2(titleW, 20f);
-            _copperValueLabel.Location = new Float2(copperX + glyphW + innerGap + titleW + innerGap, 20f);
-            _copperValueLabel.Size = new Float2(valueW, 20f);
-        }
-
-        /// <summary>内容区布局：标题行 + 商品网格 + 右侧纸色确认面板。</summary>
-        private void LayoutContentArea()
-        {
-            float contentW = _contentArea.Width;
-            float contentH = _contentArea.Height;
-            if (contentW <= 0f || contentH <= 0f)
+            if (pill == null)
                 return;
 
-            // 标题行：竖排「市集」+ 商店 + 分类标签（右对齐）
-            _verticalTitle.Location = new Float2(ContentPadding, ContentPadding - 4f);
-            _verticalTitle.Size = new Float2(34f, TitleRowHeight);
-
-            _pageTitleLabel.Location = new Float2(ContentPadding + 46f, ContentPadding + 8f);
-            _pageTitleLabel.Size = new Float2(180f, 44f);
-
-            float tabBarW = TabNames.Length * (TabWidth + 4f) + 8f;
-            _tabBar.Location = new Float2(
-                Mathf.Max(0f, contentW - ContentPadding - tabBarW),
-                ContentPadding + (TitleRowHeight - TabBarHeight) * 0.5f);
-            _tabBar.Size = new Float2(tabBarW, TabBarHeight);
-
-            if (_demoShelfLabel != null)
+            if (value != null)
             {
-                float hintX = ContentPadding + 240f;
-                _demoShelfLabel.Location = new Float2(hintX, ContentPadding + 18f);
-                _demoShelfLabel.Size = new Float2(
-                    Mathf.Max(0f, _tabBar.Location.X - hintX - 12f), 20f);
+                value.Location = new Float2(15f, 0f);
+                value.Size = new Float2(44f, pill.Height);
             }
 
-            for (int i = 0; i < _tabs.Count; i++)
+            if (caption != null)
             {
-                _tabs[i].Location = new Float2(4f + i * (TabWidth + 4f), 3f);
-                _tabs[i].Size = new Float2(TabWidth, TabBarHeight - 6f);
+                caption.Location = new Float2(60f, 0f);
+                caption.Size = new Float2(58f, pill.Height);
             }
-
-            // 商品网格
-            float gridTop = ContentPadding + TitleRowHeight + 20f;
-            float availH = Mathf.Max(0f, contentH - gridTop - ContentPadding);
-            float asideW = Mathf.Min(AsideWidth, Mathf.Max(0f, contentW * 0.32f));
-            float gridW = Mathf.Max(0f, contentW - ContentPadding * 2f - asideW - GridAsideGap);
-
-            _gridScroll.Location = new Float2(ContentPadding, gridTop);
-            _gridScroll.Size = new Float2(gridW, availH);
-
-            LayoutGrid(gridW, availH);
-
-            _asidePanel.Location = new Float2(ContentPadding + gridW + GridAsideGap, gridTop);
-            _asidePanel.Size = new Float2(asideW, availH);
-
-            LayoutDetailPanel(asideW, availH);
         }
 
-        /// <summary>商品网格布局：按可用宽度自适应 1~3 列，仅排布当前分类可见的卡片。</summary>
-        private void LayoutGrid(float gridW, float availH)
+        /// <summary>卡阵内容区尺寸 + 卡片位置（滚动区尺寸变化时也要重排）。</summary>
+        private void LayoutGridContent()
         {
-            int columns = gridW >= 640f ? 3 : gridW >= 420f ? 2 : 1;
-            float cardW = Mathf.Max(120f, (gridW - CardGap * (columns - 1)) / columns);
+            if (_gridContent == null || _gridScroll == null)
+                return;
 
-            int slot = 0;
+            float contentW = Mathf.Max(0f, _gridScroll.Width - ScrollbarReserve);
+            float cardW = CardWidth();
+
+            int rows = (_cards.Count + Columns - 1) / Columns;
+            float contentH = rows > 0 ? rows * (CardH + RowGap) - RowGap + 8f : 0f;
+            if (_emptyLabel != null && _emptyLabel.Visible)
+                contentH = Mathf.Max(contentH, 240f);
+
+            _gridContent.Location = Float2.Zero;
+            _gridContent.Size = new Float2(contentW, Mathf.Max(contentH, _gridScroll.Height));
+
             for (int i = 0; i < _cards.Count; i++)
             {
+                int col = i % Columns;
+                int row = i / Columns;
                 var card = _cards[i];
-                if (!card.Visible)
-                    continue;
-
-                int row = slot / columns;
-                int col = slot % columns;
-                card.Location = new Float2(col * (cardW + CardGap), row * (CardHeight + CardGap));
-                card.Size = new Float2(cardW, CardHeight);
+                card.Home = new Float2(col * (cardW + ColGap), row * (CardH + RowGap));
+                card.Location = card.Home;
+                card.Size = new Float2(cardW, CardH);
                 card.LayoutContent();
-                slot++;
             }
 
-            int rows = slot > 0 ? (slot + columns - 1) / columns : 0;
-            float contentH = rows > 0 ? rows * CardHeight + (rows - 1) * CardGap : availH;
-            _gridContent.Location = Float2.Zero;
-            _gridContent.Size = new Float2(Mathf.Max(0f, gridW - 16f), Mathf.Max(availH, contentH));
-
-            _gridEmptyHint.Location = new Float2(0f, 24f);
-            _gridEmptyHint.Size = new Float2(gridW, 24f);
+            if (_emptyLabel != null)
+            {
+                _emptyLabel.Location = new Float2(0f, 120f);
+                _emptyLabel.Size = new Float2(contentW, 30f);
+            }
         }
 
-        /// <summary>纸色确认面板布局：内容自顶向下排布，面板高度按内容裁剪到可用高度。</summary>
-        private void LayoutDetailPanel(float asideW, float availH)
+        private float CardWidth()
         {
-            if (_paperPanel == null)
-                return;
+            float gridW = _gridScroll != null && _gridScroll.Width > 1f ? _gridScroll.Width : Width - Pad * 2f;
+            return Mathf.Max(120f, (gridW - ScrollbarReserve - ColGap * (Columns - 1)) / Columns);
+        }
 
-            _paperPanel.Location = Float2.Zero;
-            _paperPanel.Size = new Float2(asideW, availH);
-
-            _paperCorners.Location = new Float2(4f, 4f);
-            _paperCorners.Size = new Float2(Mathf.Max(0f, asideW - 8f), Mathf.Max(0f, availH - 8f));
-
-            _detailScroll.Location = new Float2(12f, 12f);
-            _detailScroll.Size = new Float2(Mathf.Max(0f, asideW - 24f), Mathf.Max(0f, availH - 24f));
-
-            float innerW = Mathf.Max(0f, _detailScroll.Width - 10f);
-            _detailContent.Location = Float2.Zero;
-            _detailContent.Size = new Float2(innerW, availH);
-
-            const float innerX = 4f;
-            const float rowH = 22f;
-            float dy = 2f;
-
-            // 标题 + 品质标签
-            const float tagW = 52f;
-            _detailTitleLabel.Location = new Float2(innerX, dy);
-            _detailTitleLabel.Size = new Float2(Mathf.Max(0f, innerW - tagW - 12f), 26f);
-
-            _detailQualityTag.Location = new Float2(innerX + Mathf.Max(0f, innerW - tagW), dy + 2f);
-            _detailQualityTag.Size = new Float2(tagW, rowH);
-            dy += 30f + 14f;
-
-            // 礼包内容
-            _contentsTitleLabel.Location = new Float2(innerX, dy);
-            _contentsTitleLabel.Size = new Float2(innerW, 18f);
-            dy += 18f + 8f;
-
-            for (int i = 0; i < _contentRows.Count; i++)
+        private void LayoutDrawer(float w, float h)
+        {
+            if (_drawerMask != null)
             {
-                var row = _contentRows[i];
-                row.Location = new Float2(innerX, dy);
-                row.Size = new Float2(innerW, rowH);
-                row.LayoutContent();
-                dy += rowH;
-                if (i < _contentRows.Count - 1)
-                    dy += 8f;
+                _drawerMask.Location = Float2.Zero;
+                _drawerMask.Size = new Float2(w, h);
             }
 
-            dy += 12f;
-            _detailDivider.Location = new Float2(innerX, dy);
-            _detailDivider.Size = new Float2(innerW, 1f);
-            dy += 1f + 12f;
+            if (_drawer == null)
+                return;
+
+            _drawer.Size = new Float2(DrawerW, h);
+            _drawer.Location = new Float2(w - DrawerW * _drawerK, 0f);
+
+            const float inset = 40f;
+            float innerW = DrawerW - inset * 2f;
+
+            if (_drawerCloseButton != null)
+            {
+                _drawerCloseButton.Location = new Float2(DrawerW - inset - 34f, 26f);
+                _drawerCloseButton.Size = new Float2(34f, 34f);
+            }
+
+            const float sealSize = 88f;
+            if (_drawerSeal != null)
+            {
+                _drawerSeal.Location = new Float2(inset, 66f);
+                _drawerSeal.Size = new Float2(sealSize, sealSize);
+                if (_drawerSealInner != null)
+                {
+                    _drawerSealInner.Location = new Float2(7f, 7f);
+                    _drawerSealInner.Size = new Float2(sealSize - 14f, sealSize - 14f);
+                }
+
+                PlaceFill(_drawerGlyph, _drawerSeal);
+            }
+
+            float textX = inset + sealSize + 24f;
+            if (_drawerName != null)
+            {
+                _drawerName.Location = new Float2(textX, 66f);
+                _drawerName.Size = new Float2(innerW - sealSize - 24f, 40f);
+            }
+
+            if (_drawerQualityBadge != null)
+            {
+                _drawerQualityBadge.Location = new Float2(textX, 112f);
+                _drawerQualityBadge.Size = new Float2(84f, 26f);
+                PlaceFill(_drawerQualityLabel, _drawerQualityBadge);
+            }
+
+            if (_drawerCategoryBadge != null)
+            {
+                _drawerCategoryBadge.Location = new Float2(textX + 92f, 112f);
+                _drawerCategoryBadge.Size = new Float2(84f, 26f);
+                PlaceFill(_drawerCategoryLabel, _drawerCategoryBadge);
+            }
+
+            if (_drawerDesc != null)
+            {
+                _drawerDesc.Location = new Float2(inset, 164f);
+                _drawerDesc.Size = new Float2(innerW, 44f);
+            }
+
+            if (_drawerDivider != null)
+            {
+                _drawerDivider.Location = new Float2(inset, 218f);
+                _drawerDivider.Size = new Float2(innerW, 1f);
+            }
+
+            if (_drawerRowsTitle != null)
+            {
+                _drawerRowsTitle.Location = new Float2(inset, 230f);
+                _drawerRowsTitle.Size = new Float2(200f, 24f);
+            }
+
+            float rowY = 264f;
+            const float rowH = 26f;
+            foreach (var row in _drawerRows)
+            {
+                row.Location = new Float2(inset, rowY);
+                row.Size = new Float2(innerW, rowH);
+                row.LayoutContent();
+                rowY += rowH + 6f;
+            }
+
+            if (_drawerGhost != null)
+            {
+                _drawerGhost.Location = new Float2(DrawerW - 340f, 520f);
+                _drawerGhost.Size = new Float2(300f, 300f);
+            }
+
+            // ---------- 底部结算区（自下而上固定，内容再多也不压按钮） ----------
+            float footTop = h - 336f;
+
+            if (_drawerFootDivider != null)
+            {
+                _drawerFootDivider.Location = new Float2(inset, footTop);
+                _drawerFootDivider.Size = new Float2(innerW, 1f);
+            }
+
+            float dy = footTop + 14f;
 
             // 单价
-            _unitPriceTitleLabel.Location = new Float2(innerX, dy);
-            _unitPriceTitleLabel.Size = new Float2(60f, rowH);
+            if (_unitPriceTitle != null)
+            {
+                _unitPriceTitle.Location = new Float2(inset, dy);
+                _unitPriceTitle.Size = new Float2(80f, 22f);
+            }
 
-            _unitPriceCurrencyLabel.Location = new Float2(innerX + Mathf.Max(0f, innerW - 40f), dy);
-            _unitPriceCurrencyLabel.Size = new Float2(40f, rowH);
+            if (_unitPriceCurrency != null)
+            {
+                _unitPriceCurrency.Location = new Float2(inset + innerW - 40f, dy);
+                _unitPriceCurrency.Size = new Float2(40f, 22f);
+            }
 
-            _unitPriceValueLabel.Location = new Float2(innerX + Mathf.Max(0f, innerW - 40f - 56f), dy);
-            _unitPriceValueLabel.Size = new Float2(56f, rowH);
-            dy += rowH + 8f;
+            if (_unitPriceValue != null)
+            {
+                _unitPriceValue.Location = new Float2(inset + innerW - 40f - 110f, dy);
+                _unitPriceValue.Size = new Float2(110f, 22f);
+            }
+
+            dy += 22f + 12f;
 
             // 数量
-            const float qtyBtn = 32f;
-            _qtyTitleLabel.Location = new Float2(innerX, dy);
-            _qtyTitleLabel.Size = new Float2(60f, qtyBtn + 2f);
+            const float qtyBtn = 34f;
+            if (_qtyTitle != null)
+            {
+                _qtyTitle.Location = new Float2(inset, dy);
+                _qtyTitle.Size = new Float2(80f, qtyBtn);
+            }
 
-            float qtyRight = innerX + Mathf.Max(0f, innerW - qtyBtn);
-            _qtyPlusButton.Location = new Float2(qtyRight, dy + 1f);
-            _qtyPlusButton.Size = new Float2(qtyBtn, qtyBtn);
+            float qtyRight = inset + innerW - qtyBtn;
+            if (_qtyPlus != null)
+            {
+                _qtyPlus.Location = new Float2(qtyRight, dy);
+                _qtyPlus.Size = new Float2(qtyBtn, qtyBtn);
+                _qtyPlus.LayoutContent();
+            }
 
-            _qtyValueLabel.Location = new Float2(Mathf.Max(0f, qtyRight - 40f), dy + 1f);
-            _qtyValueLabel.Size = new Float2(34f, qtyBtn);
+            if (_qtyValue != null)
+            {
+                _qtyValue.Location = new Float2(qtyRight - 44f, dy);
+                _qtyValue.Size = new Float2(38f, qtyBtn);
+            }
 
-            _qtyMinusButton.Location = new Float2(Mathf.Max(0f, qtyRight - 40f - 8f - qtyBtn), dy + 1f);
-            _qtyMinusButton.Size = new Float2(qtyBtn, qtyBtn);
-            dy += qtyBtn + 2f + 12f;
+            if (_qtyMinus != null)
+            {
+                _qtyMinus.Location = new Float2(qtyRight - 44f - 8f - qtyBtn, dy);
+                _qtyMinus.Size = new Float2(qtyBtn, qtyBtn);
+                _qtyMinus.LayoutContent();
+            }
+
+            dy += qtyBtn + 12f;
 
             // 总价
             const float totalH = 56f;
-            _totalBox.Location = new Float2(innerX, dy);
-            _totalBox.Size = new Float2(innerW, totalH);
+            if (_totalBox != null)
+            {
+                _totalBox.Location = new Float2(inset, dy);
+                _totalBox.Size = new Float2(innerW, totalH);
 
-            _totalTitleLabel.Location = new Float2(12f, (totalH - rowH) * 0.5f);
-            _totalTitleLabel.Size = new Float2(60f, rowH);
+                if (_totalTitle != null)
+                {
+                    _totalTitle.Location = new Float2(14f, 0f);
+                    _totalTitle.Size = new Float2(80f, totalH);
+                }
 
-            _totalCurrencyLabel.Location = new Float2(Mathf.Max(0f, innerW - 40f - 12f), (totalH - rowH) * 0.5f);
-            _totalCurrencyLabel.Size = new Float2(40f, rowH);
+                if (_totalCurrency != null)
+                {
+                    _totalCurrency.Location = new Float2(innerW - 40f - 14f, 0f);
+                    _totalCurrency.Size = new Float2(40f, totalH);
+                }
 
-            _totalValueLabel.Location = new Float2(Mathf.Max(0f, innerW - 40f - 12f - 64f), (totalH - 24f) * 0.5f);
-            _totalValueLabel.Size = new Float2(64f, 24f);
+                if (_totalValue != null)
+                {
+                    _totalValue.Location = new Float2(innerW - 40f - 14f - 150f, 0f);
+                    _totalValue.Size = new Float2(150f, totalH);
+                }
+            }
+
             dy += totalH + 12f;
 
             // 当前余额
-            _balanceTitleLabel.Location = new Float2(innerX, dy);
-            _balanceTitleLabel.Size = new Float2(80f, 20f);
+            if (_balanceTitle != null)
+            {
+                _balanceTitle.Location = new Float2(inset, dy);
+                _balanceTitle.Size = new Float2(110f, 20f);
+            }
 
-            _balanceHintLabel.Location = new Float2(innerX + Mathf.Max(0f, innerW - 96f), dy);
-            _balanceHintLabel.Size = new Float2(96f, 20f);
+            if (_balanceHint != null)
+            {
+                _balanceHint.Location = new Float2(inset + innerW - 100f, dy);
+                _balanceHint.Size = new Float2(100f, 20f);
+            }
 
-            _balanceValueLabel.Location = new Float2(innerX + Mathf.Max(0f, innerW - 96f - 60f), dy);
-            _balanceValueLabel.Size = new Float2(60f, 20f);
-            dy += 20f + 16f;
+            if (_balanceValue != null)
+            {
+                _balanceValue.Location = new Float2(inset + innerW - 100f - 84f, dy);
+                _balanceValue.Size = new Float2(84f, 20f);
+            }
+
+            dy += 20f + 12f;
 
             // 操作按钮
-            const float btnH = 36f;
-            const float cancelW = 72f;
-            _confirmButton.Location = new Float2(innerX, dy);
-            _confirmButton.Size = new Float2(Mathf.Max(80f, innerW - cancelW - 8f), btnH);
-
-            _cancelButton.Location = new Float2(innerX + Mathf.Max(0f, innerW - cancelW), dy);
-            _cancelButton.Size = new Float2(cancelW, btnH);
-            dy += btnH + 12f;
-
-            // 操作反馈
-            _actionHintLabel.Location = new Float2(innerX, dy);
-            _actionHintLabel.Size = new Float2(innerW, 20f);
-            dy += 20f + 8f;
-
-            _detailContent.Size = new Float2(innerW, Mathf.Max(availH, dy));
-
-            float panelH = Mathf.Min(Mathf.Max(240f, dy + 24f), availH);
-            _paperPanel.Size = new Float2(asideW, panelH);
-            _paperCorners.Size = new Float2(Mathf.Max(0f, asideW - 8f), Mathf.Max(0f, panelH - 8f));
-            _detailScroll.Size = new Float2(Mathf.Max(0f, asideW - 24f), Mathf.Max(0f, panelH - 24f));
-        }
-
-        // ───────────────────────── 工具 ─────────────────────────
-
-        /// <summary>品质强调色（设计稿 .q-tag-*：传世用朱红亮色，凡品用纸暗色）。</summary>
-        private static Color QualityAccent(InkWashTheme.InkQuality quality)
-        {
-            switch (quality)
+            const float btnH = 50f;
+            const float cancelW = 118f;
+            if (_confirmButton != null)
             {
-                case InkWashTheme.InkQuality.Legendary: return InkWashTheme.VermilionBright;
-                case InkWashTheme.InkQuality.Epic: return InkWashTheme.QualityEpic;
-                case InkWashTheme.InkQuality.Rare: return InkWashTheme.QualityRare;
-                case InkWashTheme.InkQuality.Uncommon: return InkWashTheme.QualityUncommon;
-                default: return InkWashTheme.QualityCommon;
+                _confirmButton.Location = new Float2(inset, dy);
+                _confirmButton.Size = new Float2(Mathf.Max(120f, innerW - cancelW - 12f), btnH);
+            }
+
+            if (_cancelButton != null)
+            {
+                _cancelButton.Location = new Float2(inset + innerW - cancelW, dy);
+                _cancelButton.Size = new Float2(cancelW, btnH);
+            }
+
+            dy += btnH + 10f;
+
+            if (_actionHint != null)
+            {
+                _actionHint.Location = new Float2(inset, dy);
+                _actionHint.Size = new Float2(innerW, 20f);
             }
         }
 
-        /// <summary>品质色块图标色（设计稿：传世朱红亮、凡品纸暗、其余品质色）。</summary>
-        private static Color IconAccent(InkWashTheme.InkQuality quality)
+        /// <summary>把唯一子标签铺满父容器：全部用绝对定位，避开 StretchAll 的二次撑开陷阱。</summary>
+        private static void PlaceFill(Label label, Control parent)
         {
-            switch (quality)
-            {
-                case InkWashTheme.InkQuality.Legendary: return InkWashTheme.VermilionBright;
-                case InkWashTheme.InkQuality.Common: return InkWashTheme.PaperDark;
-                default: return InkWashTheme.QualityColor(quality);
-            }
+            if (label == null || parent == null)
+                return;
+
+            label.AnchorPreset = AnchorPresets.TopLeft;
+            label.Location = Float2.Zero;
+            label.Size = parent.Size;
         }
 
-        /// <summary>千分位数字（设计稿 12,450 形式）。</summary>
-        private static string FormatNumber(long value)
-        {
-            return value.ToString("N0");
-        }
+        // ───────────────────────── 配色 / 工具 ─────────────────────────
 
-        /// <summary>基于设计 Token 的颜色派生（仅调整透明度，不引入硬编码色值）。</summary>
         private static Color WithAlpha(Color color, float alpha)
         {
             return new Color(color.R, color.G, color.B, alpha);
         }
 
+        /// <summary>品质文字（与奇珍阁同一套五档）。</summary>
+        private static string QualityNameOf(InkWashTheme.InkQuality quality) => quality switch
+        {
+            InkWashTheme.InkQuality.Legendary => "传世",
+            InkWashTheme.InkQuality.Epic => "史诗",
+            InkWashTheme.InkQuality.Rare => "珍品",
+            InkWashTheme.InkQuality.Uncommon => "良品",
+            _ => "凡品",
+        };
+
+        /// <summary>
+        /// 分割线实际绘制厚度：设计厚度下限 0.4，但在设计缩放后必须保证至少 1 个物理像素，
+        /// 否则会被光栅化随机丢弃。
+        /// </summary>
+        private static float DividerThickness(Control control)
+        {
+            float scale = 1f;
+            for (Control c = control; c != null; c = c.Parent)
+                scale *= Mathf.Max(c.Scale.X, 0.01f);
+
+            return Mathf.Max(0.4f, 1f / Mathf.Max(scale, 0.01f));
+        }
+
+        private static Label MakeLabel(string text, InkWashTheme.FontRole role, float size, Color color,
+            TextAlignment horizontal, TextAlignment vertical)
+        {
+            return new Label
+            {
+                Text = text,
+                // 带中文的文本必须走「按内容选字体」的重载：Number 角色只有拉丁字形
+                Font = InkRenderHelper.GetFontRef(role, size, text),
+                TextColor = color,
+                HorizontalAlignment = horizontal,
+                VerticalAlignment = vertical,
+                AnchorPreset = AnchorPresets.TopLeft,
+                AutoFocus = false
+            };
+        }
+
+        // ───────────────────────── 内嵌控件 ─────────────────────────
+
+        /// <summary>可点击面板（InkPanel 本身没有 Clicked）。页签、遮罩共用。</summary>
+        private class ClickablePanel : InkPanel
+        {
+            public event Action Clicked;
+
+            public ClickablePanel()
+            {
+                BackgroundColor = Color.Transparent;
+                AutoFocus = false;
+            }
+
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                if (button == MouseButton.Left)
+                {
+                    Clicked?.Invoke();
+                    return true;
+                }
+
+                return base.OnMouseDown(location, button);
+            }
+        }
+
+        /// <summary>页签：面板 + 文字 + 激活下划线。</summary>
+        private sealed class ShopTab
+        {
+            public ClickablePanel Panel;
+            public Label Label;
+            public ContainerControl Underline;
+        }
+
+        /// <summary>
+        /// 商品卡：自绘「上透下沉」的墨玻璃底 + 品质色斜向渐变 + 悬停品质色柔光 + 底部品质色条。
+        /// 子控件（品级印、品质徽标、名称、说明、价格）由页面统一摆放。
+        /// </summary>
+        private sealed class ShopProductCard : ClickablePanel
+        {
+            public readonly ShopProduct Product;
+            public Color Accent = Color.White;
+            public Float2 Home;
+            public bool Available = true;
+
+            public InkPanel Seal;
+            public InkPanel SealInner;
+            public Label Glyph;
+            public InkPanel Badge;
+            public Label BadgeLabel;
+            public string BadgeText;
+            public Label NameLabel;
+            public Label DescLabel;
+            public ContainerControl Divider;
+            public Label PriceLabel;
+            public Label CurrencyLabel;
+            public Label GoLabel;
+
+            private float _hoverK;
+            private float _selectedK;
+            private bool _selected;
+
+            /// <summary>指针在本卡片局部坐标里的位置（光晕跟随用，指数逼近以免抖动）。</summary>
+            private Float2 _pointer;
+
+            public ShopProductCard(ShopProduct product)
+            {
+                Product = product;
+                Radius = InkWashTheme.RadiusLg;
+                // InkPanel.Draw 会按这两个属性画描边；卡片改用渐变底 + 底部色条界定，这里彻底关掉。
+                BorderThickness = 0f;
+                BorderColor = Color.Transparent;
+
+                Accent = InkWashTheme.QualityColor(product.Quality);
+
+                Seal = new InkPanel
+                {
+                    Radius = InkWashTheme.RadiusMd,
+                    BorderThickness = 1f,
+                    BorderColor = WithAlpha(Accent, 0.45f),
+                    BackgroundColor = WithAlpha(Accent, 0.12f),
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Parent = this
+                };
+
+                SealInner = new InkPanel
+                {
+                    Radius = InkWashTheme.RadiusSm,
+                    BorderThickness = 1f,
+                    BorderColor = WithAlpha(Accent, 0.20f),
+                    BackgroundColor = Color.Transparent,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Parent = Seal
+                };
+
+                Glyph = MakeLabel(product.Icon, InkWashTheme.FontRole.Display, 26f, Accent,
+                    TextAlignment.Center, TextAlignment.Center);
+                Glyph.Parent = Seal;
+
+                Badge = new InkPanel
+                {
+                    Radius = InkWashTheme.RadiusSm,
+                    BorderThickness = 1f,
+                    BorderColor = WithAlpha(Accent, 0.45f),
+                    BackgroundColor = WithAlpha(Accent, 0.10f),
+                    AnchorPreset = AnchorPresets.TopRight,
+                    Parent = this
+                };
+
+                BadgeLabel = MakeLabel(product.QualityLabel, InkWashTheme.FontRole.Body, 12f, Accent,
+                    TextAlignment.Center, TextAlignment.Center);
+                BadgeLabel.Parent = Badge;
+                BadgeText = product.QualityLabel;
+
+                NameLabel = MakeLabel(product.Name, InkWashTheme.FontRole.Display, 19f, InkWashTheme.PaperBright,
+                    TextAlignment.Near, TextAlignment.Center);
+                NameLabel.Parent = this;
+
+                DescLabel = MakeLabel(product.Desc, InkWashTheme.FontRole.Body, 11.5f, DescColor,
+                    TextAlignment.Near, TextAlignment.Center);
+                DescLabel.Parent = this;
+
+                Divider = new ContainerControl
+                {
+                    Height = 0.4f,
+                    BackgroundColor = new Color(1f, 1f, 1f, 0.2f),
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Parent = this
+                };
+
+                PriceLabel = MakeLabel(product.Price.ToString("N0"), InkWashTheme.FontRole.Number, 23f,
+                    InkWashTheme.PaperAged, TextAlignment.Near, TextAlignment.Center);
+                PriceLabel.Parent = this;
+
+                CurrencyLabel = MakeLabel(product.Currency, InkWashTheme.FontRole.Body, 12.5f,
+                    InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
+                CurrencyLabel.Parent = this;
+
+                GoLabel = MakeLabel("购买 ›", InkWashTheme.FontRole.Body, 12.5f, WithAlpha(Accent, 0f),
+                    TextAlignment.Far, TextAlignment.Center);
+                GoLabel.Visible = false;
+                GoLabel.Parent = this;
+            }
+
+            /// <summary>切换选中态（抽屉正在看这件货）。</summary>
+            public void SetSelected(bool selected)
+            {
+                _selected = selected;
+                NameLabel.TextColor = selected ? InkWashTheme.GoldBright : InkWashTheme.PaperBright;
+            }
+
+            /// <summary>被筛掉时调用：清掉悬停缓动，避免重新出现时还停在抬升状态。</summary>
+            public void ResetHover()
+            {
+                _hoverK = 0f;
+                _pointer = new Float2(Width * 0.5f, Height * 0.5f);
+                Location = Home;
+            }
+
+            /// <summary>卡片内部排布：品级印 → 品质徽标 → 名称 → 说明 → 分隔线 → 价格。</summary>
+            public void LayoutContent()
+            {
+                float w = Width;
+                if (w <= 0f || Height <= 0f)
+                    return;
+
+                const float inner = 22f;
+                const float sealSize = 56f;
+
+                if (Seal != null)
+                {
+                    Seal.Location = new Float2(inner, 20f);
+                    Seal.Size = new Float2(sealSize, sealSize);
+                    if (SealInner != null)
+                    {
+                        SealInner.Location = new Float2(5f, 5f);
+                        SealInner.Size = new Float2(sealSize - 10f, sealSize - 10f);
+                    }
+
+                    PlaceFill(Glyph, Seal);
+                }
+
+                if (Badge != null && BadgeLabel != null)
+                {
+                    float badgeW = Mathf.Max(58f, (BadgeText ?? string.Empty).Length * 13.5f + 18f);
+                    Badge.Size = new Float2(badgeW, 26f);
+                    Badge.Location = new Float2(w - inner - badgeW, 18f);
+                    PlaceFill(BadgeLabel, Badge);
+                }
+
+                if (NameLabel != null)
+                {
+                    NameLabel.Location = new Float2(inner, 84f);
+                    NameLabel.Size = new Float2(w - inner * 2f, 26f);
+                }
+
+                if (DescLabel != null)
+                {
+                    DescLabel.Location = new Float2(inner, 112f);
+                    DescLabel.Size = new Float2(w - inner * 2f, 20f);
+                }
+
+                if (Divider != null)
+                {
+                    Divider.Location = new Float2(inner, 146f);
+                    Divider.Size = new Float2(w - inner * 2f, DividerThickness(this));
+                }
+
+                if (PriceLabel != null)
+                {
+                    PriceLabel.Location = new Float2(inner, 152f);
+                    PriceLabel.Size = new Float2(110f, 34f);
+                }
+
+                if (CurrencyLabel != null)
+                {
+                    CurrencyLabel.Location = new Float2(inner + 96f, 158f);
+                    CurrencyLabel.Size = new Float2(70f, 22f);
+                }
+
+                if (GoLabel != null)
+                {
+                    GoLabel.Location = new Float2(w - inner - 76f, 158f);
+                    GoLabel.Size = new Float2(76f, 22f);
+                }
+            }
+
+            public override void Update(float deltaTime)
+            {
+                base.Update(deltaTime);
+
+                // 设计层缩放可能晚于首次布局才生效，每帧校正分割线厚度
+                if (Divider != null)
+                {
+                    float thickness = DividerThickness(this);
+                    if (Mathf.Abs(Divider.Height - thickness) > 0.01f)
+                        Divider.Height = thickness;
+                }
+
+                var root = Root;
+                Float2 pointer = _pointer;
+                bool inside = false;
+                if (root != null)
+                {
+                    pointer = PointFromWindow(root.MousePosition);
+                    inside = Available
+                             && pointer.X >= 0f && pointer.Y >= 0f
+                             && pointer.X <= Width && pointer.Y <= Height;
+                }
+
+                // 兜底：指针换算失效但 IsMouseOver 为真时，光晕退回卡片中心
+                if (!inside && Available && IsMouseOver)
+                {
+                    inside = true;
+                    pointer = new Float2(Width * 0.5f, Height * 0.38f);
+                }
+
+                float target = inside ? 1f : 0f;
+                if (Mathf.Abs(target - _hoverK) > 0.001f)
+                {
+                    _hoverK += Mathf.Clamp(target - _hoverK, -deltaTime * 7f, deltaTime * 7f);
+                    Location = new Float2(Home.X, Home.Y - 4f * _hoverK);
+                }
+
+                _selectedK = Mathf.MoveTowards(_selectedK, _selected ? 1f : 0f, deltaTime * 6f);
+
+                if (GoLabel != null)
+                {
+                    bool showGo = _hoverK > 0.02f;
+                    if (GoLabel.Visible != showGo)
+                        GoLabel.Visible = showGo;
+                    if (showGo)
+                        GoLabel.TextColor = new Color(Accent.R, Accent.G, Accent.B, 0.92f * _hoverK);
+                }
+
+                if (_hoverK > 0.01f)
+                {
+                    float k = Mathf.Clamp(deltaTime * 16f, 0f, 1f);
+                    _pointer = new Float2(Mathf.Lerp(_pointer.X, pointer.X, k),
+                                          Mathf.Lerp(_pointer.Y, pointer.Y, k));
+                }
+                else
+                {
+                    _pointer = pointer;
+                }
+            }
+
+            public override void Draw()
+            {
+                float w = Width;
+                float h = Height;
+                if (w <= 0f || h <= 0f)
+                    return;
+
+                // 1. 纵向渐变底
+                var top = new Color(46f / 255f, 56f / 255f, 72f / 255f, 0.87f + 0.03f * _hoverK);
+                var bottom = new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.97f);
+                InkGradientPainter.FillVerticalCurved(new Rectangle(0f, 0f, w, h), top, bottom, 1.15f, 8);
+
+                // 2. 品质色斜向渐变（左上 → 右下）
+                InkGradientPainter.FillLinear(
+                    new Rectangle(0f, 0f, w, h),
+                    new Float2(-1f, -0.62f),
+                    WithAlpha(Accent, 0.09f + 0.02f * _hoverK + 0.05f * _selectedK),
+                    WithAlpha(Accent, 0f));
+
+                // 3. 子控件
+                var saved = BackgroundColor;
+                BackgroundColor = Color.Transparent;
+                base.Draw();
+                BackgroundColor = saved;
+
+                // 4. 跟随指针的柔光（高斯径向）
+                if (_hoverK > 0.01f)
+                {
+                    Render2D.PushClip(new Rectangle(0f, 0f, w, h));
+                    InkGradientPainter.FillRadialSoft(
+                        _pointer,
+                        Mathf.Max(w, h) * 0.68f,
+                        WithAlpha(Accent, 0.24f * _hoverK),
+                        sigmaRatio: 0.45f,
+                        rings: 20,
+                        segments: 72);
+                    Render2D.PopClip();
+                }
+
+                // 5. 底部品质色条（选中时更亮）
+                Render2D.FillRectangle(new Rectangle(0f, h - 2f, w, 2f),
+                    WithAlpha(Accent, 0.22f + 0.3f * _hoverK + 0.28f * _selectedK));
+            }
+        }
+
+        /// <summary>
+        /// 抽屉里的明细行：左名称 + 右取值（礼包数量 / 属性值）。
+        /// </summary>
+        private sealed class DetailRowView : ContainerControl
+        {
+            private readonly Label _left;
+            private readonly Label _right;
+
+            public DetailRowView(DetailRow data, Color rightColor)
+            {
+                BackgroundColor = Color.Transparent;
+                ClipChildren = false;
+
+                _left = MakeLabel(string.IsNullOrEmpty(data.Left) ? "—" : data.Left,
+                    InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextSecondary,
+                    TextAlignment.Near, TextAlignment.Center);
+                _left.Parent = this;
+
+                _right = MakeLabel(string.IsNullOrEmpty(data.Right) ? "—" : data.Right,
+                    InkWashTheme.FontRole.Body, 13f, rightColor,
+                    TextAlignment.Far, TextAlignment.Center);
+                _right.Parent = this;
+            }
+
+            public void LayoutContent()
+            {
+                _left.Location = Float2.Zero;
+                _left.Size = new Float2(Mathf.Max(0f, Width - 140f), Height);
+
+                _right.Location = new Float2(Mathf.Max(0f, Width - 136f), 0f);
+                _right.Size = new Float2(136f, Height);
+            }
+        }
+
+        /// <summary>抽屉里的数量增减按钮：圆角墨面 + 纸色符号。</summary>
+        private sealed class QtyButton : InkPanel
+        {
+            private readonly Label _label;
+
+            public event Action Clicked;
+
+            public QtyButton(string text)
+            {
+                Radius = InkWashTheme.RadiusSm;
+                BorderThickness = 1f;
+                BorderColor = new Color(1f, 1f, 1f, 0.18f);
+                BackgroundColor = new Color(1f, 1f, 1f, 0.05f);
+                AutoFocus = false;
+
+                _label = MakeLabel(text, InkWashTheme.FontRole.Heading, 17f, InkWashTheme.PaperBright,
+                    TextAlignment.Center, TextAlignment.Center);
+                _label.Parent = this;
+            }
+
+            public void LayoutContent()
+            {
+                PlaceFill(_label, this);
+            }
+
+            public override void OnMouseEnter(Float2 location)
+            {
+                base.OnMouseEnter(location);
+                BorderColor = WithAlpha(InkWashTheme.GoldBright, 0.55f);
+                BackgroundColor = new Color(1f, 1f, 1f, 0.10f);
+                if (_label != null)
+                    _label.TextColor = InkWashTheme.GoldBright;
+            }
+
+            public override void OnMouseLeave()
+            {
+                base.OnMouseLeave();
+                BorderColor = new Color(1f, 1f, 1f, 0.18f);
+                BackgroundColor = new Color(1f, 1f, 1f, 0.05f);
+                if (_label != null)
+                    _label.TextColor = InkWashTheme.PaperBright;
+            }
+
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                if (button == MouseButton.Left)
+                {
+                    Clicked?.Invoke();
+                    return true;
+                }
+
+                return base.OnMouseDown(location, button);
+            }
+        }
+
+        /// <summary>详情抽屉底板：竖向墨色渐变 + 左侧品质色细边 + 右上角柔光。</summary>
+        private sealed class DrawerPanel : ContainerControl
+        {
+            public Color SealAccent = Color.White;
+
+            public DrawerPanel()
+            {
+                BackgroundColor = Color.Transparent;
+                ClipChildren = true;
+                AutoFocus = false;
+            }
+
+            public override void Draw()
+            {
+                float w = Width;
+                float h = Height;
+                if (w <= 0f || h <= 0f)
+                    return;
+
+                var top = new Color(20f / 255f, 24f / 255f, 30f / 255f, 0.985f);
+                var bottom = new Color(8f / 255f, 10f / 255f, 13f / 255f, 0.995f);
+                InkGradientPainter.FillVertical(new Rectangle(0f, 0f, w, h), top, bottom);
+
+                Render2D.PushClip(new Rectangle(0f, 0f, w, h));
+                InkGradientPainter.FillRadialSoft(
+                    new Float2(w, 0f),
+                    w * 0.62f,
+                    WithAlpha(SealAccent, 0.20f),
+                    sigmaRatio: 0.40f,
+                    rings: 20,
+                    segments: 72);
+                Render2D.PopClip();
+
+                Render2D.FillRectangle(new Rectangle(0f, 0f, 2f, h), WithAlpha(SealAccent, 0.45f));
+
+                var saved = BackgroundColor;
+                BackgroundColor = Color.Transparent;
+                base.Draw();
+                BackgroundColor = saved;
+            }
+        }
+
+        // ───────────────────────── IInkPage ─────────────────────────
+
         /// <inheritdoc />
         public void RefreshLayout()
         {
-            _screenSize = new Float2(Width, Height);
             ApplyLayout();
         }
     }

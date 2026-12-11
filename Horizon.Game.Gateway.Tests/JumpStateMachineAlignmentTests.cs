@@ -127,21 +127,21 @@ public class JumpStateMachineAlignmentTests
     [Fact]
     public void Authority_Validator_And_Prediction_Stepper_ShareSameImpulseTable()
     {
-        // 冲量配置单一来源：validator 与 stepper 的默认冲量表必须逐位一致（5.5/4.5/3.5），
+        // 冲量配置单一来源：validator 与 stepper 的默认冲量表必须逐位一致（550/450/350），
         // 且首段/第二段按下产生的垂直速度增量一致——跨路径无配置漂移。
         var validatorOptions = new MovementValidator.Options();
         var stepper = new MovementFormulaStepper();
 
-        Assert.Equal(5.5f, validatorOptions.JumpImpulses[0], 5);
-        Assert.Equal(4.5f, validatorOptions.JumpImpulses[1], 5);
-        Assert.Equal(3.5f, validatorOptions.JumpImpulses[2], 5);
+        Assert.Equal(550f, validatorOptions.JumpImpulses[0], 5);
+        Assert.Equal(450f, validatorOptions.JumpImpulses[1], 5);
+        Assert.Equal(350f, validatorOptions.JumpImpulses[2], 5);
 
         var r1 = stepper.Step(new MovementStepInput
         {
             JumpPressed = true, IsQinggongJump = true, JumpCount = 0, MaxSpeed = 6f,
         }, Dt);
         var v1 = r1.Vz - 0f + MovementFormula.Gravity * Dt;
-        Assert.Equal(5.5f, v1, 5);
+        Assert.Equal(550f, v1, 5);
 
         var r2 = stepper.Step(new MovementStepInput
         {
@@ -149,6 +149,6 @@ public class JumpStateMachineAlignmentTests
             JumpPressed = true, IsQinggongJump = true, JumpCount = 1, MaxSpeed = 6f,
         }, Dt);
         var v2 = r2.Vz - r1.Vz + MovementFormula.Gravity * Dt;
-        Assert.Equal(4.5f, v2, 5);
+        Assert.Equal(450f, v2, 3); // 厘米量级反推冲量尾差 ~3e-5
     }
 }

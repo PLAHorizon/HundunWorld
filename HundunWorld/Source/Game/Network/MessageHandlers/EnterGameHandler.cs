@@ -175,6 +175,10 @@ namespace ManagedHundunWorld.Network.Handlers
                             // 显示错误提示
                             FlaxEngine.Debug.LogWarning($"进入游戏失败: {response.Message}");
                             HundunWorld.Game.UI.UIHelper.ShowError(response.Message ?? "进入游戏失败，请稍后重试");
+
+                            // 入口已作废：撤销本地兜底并退回角色选择，避免停在"空壳角色"的玩法世界里。
+                            HundunWorld.Game.HundunWorldGame.Instance?.NotifyEnterWorldRejected(
+                                response.Message ?? "进入游戏失败");
                         }
                     });
                 }

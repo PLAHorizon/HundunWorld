@@ -27,6 +27,7 @@ using HundunWorld.Game.UI.Ink.Pages.Map;
 using HundunWorld.Game.UI.Ink.Pages.MartialRecord;
 using HundunWorld.Game.UI.Ink.Pages.Multiplayer;
 using HundunWorld.Game.UI.Ink.Pages.MountPet;
+using HundunWorld.Game.UI.Ink.Pages.Weather;
 using HundunWorld.Game.UI.Ink.Pages.Personal;
 using HundunWorld.Game.UI.Ink.Pages.PhotoMode;
 using HundunWorld.Game.UI.Ink.Pages.Reward;
@@ -228,6 +229,10 @@ namespace HundunWorld.Game.UI
 
                 // 技能栏本地冷却按帧推进（技能栏在菜单页会被隐藏，不能依赖控件自己的 Update）。
                 ActionBarService.Instance.Tick(deltaTime);
+
+                // 当前 Ink 页若声明了周期刷新（时间页、诊断页等），由这里统一驱动。
+                if (_inkPageRouter?.CurrentPage is IInkPageTick tickPage)
+                    tickPage.Tick(deltaTime);
 
                 // 菜单层盖住世界时，把 CommonUI 输入栈标成 Menu，世界交互提示随之隐藏。
                 SyncWorldInputGate();
@@ -1471,12 +1476,14 @@ namespace HundunWorld.Game.UI
             _inkPageRouter.RegisterPage(InkPageDomIds.NavMartialRecord, () => CreateMenuMartialRecord(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavCasualMode, () => CreateMenuCasualMode(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavTime, () => CreateMenuTime(), InkPageFrame.ImmersiveOwnBack);
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavWeatherDiagnostics, () => CreateWeatherDiagnostics(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavShopRare, () => CreateShopRareItems(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavMultiplayer, () => CreateMultiplayer(), InkPageFrame.Immersive);
             // 取景器式相机页自带更强的暗角（EdgeOpacity 0.5）与专属晕染，故按自铺舞台处理。
             _inkPageRouter.RegisterPage(InkPageDomIds.NavPhotoMode, () => CreatePhotoMode(), InkPageFrame.ImmersiveTransparent);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavPhotoAlbum, () => CreatePhotoAlbum(), InkPageFrame.ImmersiveOwnBack);
-            _inkPageRouter.RegisterPage(InkPageDomIds.NavElementVision, () => CreateElementVision(), InkPageFrame.ImmersiveOwnBack);
+            // 元素视野是叠在 3D 场景上的实时高亮层：不能铺菜单墨底/暗角/活水墨。
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavElementVision, () => CreateElementVision(), InkPageFrame.ImmersiveTransparent);
             _inkPageRouter.RegisterPage(InkPageDomIds.CcRoleList, () => CreateCcRoleList(), InkPageFrame.SelfLitImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.CcGender, () => CreateCcGender(), InkPageFrame.SelfLitImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.CcFacePreset, () => CreateCcFacePreset(), InkPageFrame.SelfLitImmersiveOwnBack);
@@ -1488,7 +1495,8 @@ namespace HundunWorld.Game.UI
             _inkPageRouter.RegisterPage(InkPageDomIds.NavEquipment, () => CreateMenuEquipment(), InkPageFrame.Immersive);
             _inkPageRouter.RegisterPage(InkPageDomIds.UIGallery, () =>CreateUIGallery(), InkPageFrame.Immersive);
             // 引导模块（三页：引导 HUD / 动作引导 / 武学引导）——此前未注册导致整模块不可达，本次落地。
-            _inkPageRouter.RegisterPage(InkPageDomIds.GuideHud, () => CreateGuideHud(), InkPageFrame.ImmersiveOwnBack);
+            // 引导 HUD 的聚光/箭头必须直接压在游戏世界上，保持透明舞台。
+            _inkPageRouter.RegisterPage(InkPageDomIds.GuideHud, () => CreateGuideHud(), InkPageFrame.ImmersiveTransparent);
             _inkPageRouter.RegisterPage(InkPageDomIds.GuideAction, () => CreateGuideAction(), InkPageFrame.Modal);
             _inkPageRouter.RegisterPage(InkPageDomIds.GuideMartial, () => CreateGuideMartial(), InkPageFrame.Modal);
             // 统一导航串联：补全未注册页面（奖励全链、小游戏完成、角色属性 V1）。
@@ -1510,7 +1518,7 @@ namespace HundunWorld.Game.UI
             // === 任务与技能子系统（game-ui-system 设计方案要求的 4 个页面） ===
             // 任务入口合并：nav-quest-log 与 nav-quests 同页（以"任务"页 MenuQuestsPage 为基准），
             // 原 QuestLogPage 已随本次合并删除。
-            _inkPageRouter.RegisterPage(InkPageDomIds.NavQuestLog, () => CreateMenuQuests(), InkPageFrame.Immersive);
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavQuestLog, () => CreateMenuQuests(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavWorldMap, () => CreateWorldMapPage(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavCompass, () => CreateCompassPage(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavDungeonEntry, () => CreateDungeonEntryPage(), InkPageFrame.ImmersiveOwnBack);
@@ -1878,6 +1886,9 @@ namespace HundunWorld.Game.UI
                 FlaxEngine.Debug.LogError($"[MainUIManager] RebindActivePageData 失败: {ex.Message}");
             }
         }
+
+        /// <summary>打开天象与 PCG 运行时诊断页（开发/运维入口）。</summary>
+        public bool OpenWeatherDiagnostics() => NavigateToPage(InkPageDomIds.NavWeatherDiagnostics);
 
         /// <summary>
         /// 统一的页面导航辅助方法：调用路由器 NavigateTo 并在成功后更新 _lastKnownDomId。
@@ -2629,7 +2640,9 @@ namespace HundunWorld.Game.UI
         /// <returns>MenuQuestsPage 实例</returns>
         private MenuQuestsPage CreateMenuQuests()
         {
-            return new MenuQuestsPage();
+            var page = new MenuQuestsPage();
+            HookNavigationRequested(page);
+            return page;
         }
 
         /// <summary>
@@ -3382,6 +3395,14 @@ namespace HundunWorld.Game.UI
         private MenuTimePage CreateMenuTime()
         {
             var page = new MenuTimePage();
+            HookNavigationRequested(page);
+            return page;
+        }
+
+        /// <summary>创建天象与 PCG 运行时诊断页。</summary>
+        private WeatherDiagnosticsPage CreateWeatherDiagnostics()
+        {
+            var page = new WeatherDiagnosticsPage();
             HookNavigationRequested(page);
             return page;
         }

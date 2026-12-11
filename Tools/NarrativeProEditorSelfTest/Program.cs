@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using NarrativePro.Core;
 using NarrativePro.EditorTools;
+using NarrativePro.Navigation;
 using NarrativePro.Tales.Dialogue;
 using NarrativePro.Tales.Quest;
 
@@ -37,6 +38,9 @@ internal static class Program
             TestDialogueCutscenes();
             TestStoryEvents();
             TestDialogueConfig();
+            TestP6PoiCompatibility();
+            TestGatherCategoryContract();
+            TestPinToMapEdgeContract();
         }
         catch (Exception ex)
         {
@@ -46,6 +50,74 @@ internal static class Program
 
         Console.WriteLine($"checks={_checks} failures={_failures}");
         return _failures == 0 ? 0 : 1;
+    }
+
+    // -------------------------------------------------------------------
+    // P6：POI 球面字段的缺省与 Clone（旧场景 9 个 POI 全部走缺省）
+    // -------------------------------------------------------------------
+
+    private static void TestP6PoiCompatibility()
+    {
+        var legacy = new POIData { POIDisplayName = "开封城" };
+        Check(legacy.RegionId == 0L, "旧 POIData 的 RegionId 必须为 0");
+        Check(legacy.EcefXCm == 0.0 && legacy.EcefYCm == 0.0 && legacy.EcefZCm == 0.0,
+              "旧 POIData 的 ECEF 必须全为 0");
+        Check(!legacy.HasGeoReference, "缺省 POI 不能被判为有球面身份（否则会走错投影）");
+
+        var geo = new POIData
+        {
+            RegionId = 123456789L,
+            EcefXCm = 123.5,
+            EcefYCm = -456.25,
+            EcefZCm = 789.0,
+        };
+        Check(geo.HasGeoReference, "两个字段齐全时应走球面路径");
+
+        var clone = geo.Clone();
+        Check(clone.RegionId == geo.RegionId, "Clone 丢了 RegionId");
+        Check(clone.EcefXCm == geo.EcefXCm && clone.EcefYCm == geo.EcefYCm && clone.EcefZCm == geo.EcefZCm,
+              "Clone 丢了 ECEF——球面 POI 会静默退回旧平面口径");
+
+        var partial = new POIData { RegionId = 42L };
+        Check(!partial.HasGeoReference, "只有 RegionId 不算球面身份（缺一不可）");
+    }
+
+    // -------------------------------------------------------------------
+    // 采集类别：旧 POI 缺省、Clone 保留、数值顺序与游戏侧勾选框一一对应
+    // -------------------------------------------------------------------
+
+    private static void TestGatherCategoryContract()
+    {
+        var legacy = new POIData();
+        Check(legacy.GatherCategory == POIGatherCategory.None,
+              "旧 POI 的采集类别必须是 None（否则会被世界地图当采集物过滤掉）");
+
+        var herb = new POIData { GatherCategory = POIGatherCategory.Herb };
+        Check(herb.Clone().GatherCategory == POIGatherCategory.Herb,
+              "Clone 丢了采集类别——地图上的采集点会静默变成普通 POI");
+
+        // 游戏侧用 (int)类别 - 1 取「草药/树木/走兽/飞禽/矿物」五个勾选框的下标，
+        // 这里把契约钉死：一旦有人重排枚举，这条断言先红，而不是地图静默少一类点。
+        Check((int)POIGatherCategory.Herb == 1, "草药必须是 1");
+        Check((int)POIGatherCategory.Wood == 2, "树木必须是 2");
+        Check((int)POIGatherCategory.Beast == 3, "走兽必须是 3");
+        Check((int)POIGatherCategory.Bird == 4, "飞禽必须是 4");
+        Check((int)POIGatherCategory.Mineral == 5, "矿物必须是 5");
+    }
+
+    // -------------------------------------------------------------------
+    // 小地图贴边：旧 POI 缺省不贴边、Clone 保留
+    // -------------------------------------------------------------------
+
+    private static void TestPinToMapEdgeContract()
+    {
+        var legacy = new POIData();
+        Check(!legacy.bPinToMapEdge,
+              "旧 POI 缺省必须不贴边（否则小地图边缘会凭空多出一圈箭头）");
+
+        var pinned = new POIData { bPinToMapEdge = true };
+        Check(pinned.Clone().bPinToMapEdge,
+              "Clone 丢了 bPinToMapEdge——界碑在小地图上会静默失去方向箭头");
     }
 
     // -------------------------------------------------------------------

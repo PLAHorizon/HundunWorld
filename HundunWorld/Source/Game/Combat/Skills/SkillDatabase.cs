@@ -22,6 +22,14 @@ namespace HundunWorld.Game.Combat.Skills
         [JsonPropertyName("name")]
         public string SkillName { get; set; } = "";
 
+        /// <summary>
+        /// UI 显示名：末段招名（见 docs/命名简化对照表_2026-12-03.md §8）。
+        /// 服务端 skill_name / 动画查表仍用 <see cref="SkillName"/>，这里只给界面读。
+        /// 老内容表没有这个键时为空，由 SkillDisplayNameRules 从全名末段回退。
+        /// </summary>
+        [JsonPropertyName("displayName")]
+        public string DisplayName { get; set; } = "";
+
         [JsonPropertyName("description")]
         public string Description { get; set; } = "";
 
@@ -504,6 +512,10 @@ namespace HundunWorld.Game.Combat.Skills
 
                 if (_skills.TryGetValue(t.SkillId, out var existing))
                 {
+                    // 服务端只下发全名 skill_name；本地 displayName 是 UI 的简化名，
+                    // 不能被覆盖成全名，否则五行树/技能栏一联机就退回旧显示。
+                    if (string.IsNullOrWhiteSpace(existing.DisplayName))
+                        existing.DisplayName = SkillDisplayNameRules.FromFullName(t.SkillName);
                     existing.SkillName = t.SkillName;
                     existing.Description = t.Description;
                     existing.Element = ElementName(t.Element);
@@ -524,6 +536,7 @@ namespace HundunWorld.Game.Combat.Skills
                     {
                         SkillId = t.SkillId,
                         SkillName = t.SkillName,
+                        DisplayName = SkillDisplayNameRules.FromFullName(t.SkillName),
                         Description = t.Description,
                         Element = ElementName(t.Element),
                         EnergyCost = t.EnergyCost,

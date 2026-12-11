@@ -437,6 +437,9 @@ namespace Game.UI.Character
                 }
 
                 // 1. 发送进入游戏请求（通知服务器）
+                // 每次尝试都先清掉上一次"被拒绝"的标记，否则上一轮的失败会继续压住本轮兜底/回退逻辑。
+                HundunWorldGame.Instance?.BeginEnterWorld();
+
                 var enterGameRequest = new EnterGameRequest
                 {
                     CharacterId = _selectedCharacter.CharacterId,

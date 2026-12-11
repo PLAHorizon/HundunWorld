@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Horizon.Planet.Content;
+using Horizon.Planet.Dem;
 using Xunit;
 
 namespace Horizon.Planet.Tests;
@@ -101,6 +103,129 @@ public class PlanetPatchPumpTests
                 pump.Release(got[key]);
             }
         }
+    }
+
+    /// <summary>
+    /// 后台泵必须把覆盖层（GM 编辑的高度增量）带进每块 patch。
+    /// <para>
+    /// 这条回归的由来：泵为每个 worker 新建 <see cref="HeightSampler"/> 时只复制了 Grid/Hybrid，
+    /// 漏掉 Overlay。表现是"面板算子数在涨、地形完全不动"，而且 PlanetPatchFill 判不到
+    /// overlayActive，还会把未编辑的高度写进磁盘缓存。没有这条用例，编译器不会提醒。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void PumpResults_IncludeHeightOverlay()
+    {
+        const double step = 1.0;
+        var field = new short?[128, 256];
+        for (int r = 0; r < 128; r++)
+            for (int c = 0; c < 256; c++)
+                field[r, c] = 0;
+
+        using var dem = TempDem.Create(step, (0, field));
+        using var grid = new DemGrid(dem.Load());
+        var profile = new TerrainProfile(PlanetConstants.PlanetRadiusCm, step);
+        var hybrid = new HybridHeightSource(grid, profile, 0x1L, 1);
+        var terrain = new PlanetTerrain(PlanetConstants.PlanetRadiusCm, hybrid);
+        var frame = RegionFrame.Build(KeyA);
+
+        var overlay = new HeightOverlay(frame.Key);
+        overlay.Update(new TerrainOverlay
+        {
+            Ops = new[]
+            {
+                new HeightOp
+                {
+                    Kind = HeightOpKind.Raise,
+                    X = 250f,
+                    Z = 250f,
+                    Radius = 300f,
+                    Falloff = 0.6f,
+                    Strength = 20f,
+                },
+            },
+        });
+
+        var sampler = new HeightSampler(grid, hybrid, overlay);
+        var expected = new float[PlanetPatchSampler.HeightmapLength];
+        PlanetPatchSampler.FillPatchHeights(frame, terrain, 0, 0, expected, sampler, parallel: false);
+
+        using (var pump = new PlanetPatchPump(frame, terrain, cache: null, samplerTemplate: sampler, maxWorkers: 1))
+        {
+            Assert.True(pump.Request(new PatchKey(0, 0)));
+            WaitQuiesced(pump);
+            Assert.True(pump.TryDequeueCompleted(out var resolved));
+            Assert.Equal(PatchFillSource.Generated, resolved.Source);
+            AssertBitsEqual(expected, resolved.Heights, "泵生成必须带上覆盖层");
+            pump.Release(resolved.Heights);
+        }
+
+        // 同一块 patch 不带覆盖层时应明显更低：确认这条用例真的在测增量，而不是两次都没生效。
+        var plain = new float[PlanetPatchSampler.HeightmapLength];
+        PlanetPatchSampler.FillPatchHeights(frame, terrain, 0, 0, plain, null, parallel: false);
+
+        int raised = 0;
+        for (int i = 0; i < expected.Length; i++)
+            if (expected[i] - plain[i] > 100f)
+                raised++;
+
+        Assert.True(raised > 100, $"覆盖层没有抬高任何顶点（{raised} 个）；用例是空转");
+    }
+
+    /// <summary>
+    /// 无 DEM（没有 HeightSampler）的客户端也必须应用区域覆盖层。
+    /// <para>
+    /// 打包后 DEM 不在身边时会退化成 <c>EastSouthRamp</c>，旧实现里 sampler=null，
+    /// 覆盖层根本不进高度计算——服务端与有 DEM 的客户端改了地形，这台机器 patch 照着重算却纹丝不动，
+    /// 而且还会把"未编辑"的高度写进基础磁盘缓存。这条用例把那条岔路钉住。
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void PumpWithoutSampler_StillIncludesHeightOverlayAndBypassesCache()
+    {
+        var frame = RegionFrame.Build(KeyA);
+        var terrain = Ramp(frame);
+
+        var overlay = new HeightOverlay(frame.Key);
+        overlay.Update(new TerrainOverlay
+        {
+            Ops = new[]
+            {
+                new HeightOp
+                {
+                    Kind = HeightOpKind.Raise,
+                    X = 250f,
+                    Z = 250f,
+                    Radius = 300f,
+                    Falloff = 0.6f,
+                    Strength = 20f,
+                },
+            },
+        });
+
+        var expected = new float[PlanetPatchSampler.HeightmapLength];
+        PlanetPatchSampler.FillPatchHeights(frame, terrain, 0, 0, expected, null, parallel: false, overlay);
+
+        using (var pump = new PlanetPatchPump(frame, terrain, cache: null, samplerTemplate: null,
+                                              maxWorkers: 1, overlay: overlay))
+        {
+            Assert.True(pump.Request(new PatchKey(0, 0)));
+            WaitQuiesced(pump);
+            Assert.True(pump.TryDequeueCompleted(out var resolved));
+            Assert.Equal(PatchFillSource.Generated, resolved.Source);
+            AssertBitsEqual(expected, resolved.Heights, "无 sampler 的泵必须带上覆盖层");
+            pump.Release(resolved.Heights);
+        }
+
+        var plain = new float[PlanetPatchSampler.HeightmapLength];
+        PlanetPatchSampler.FillPatchHeights(frame, terrain, 0, 0, plain, null, parallel: false);
+
+        int raised = 0;
+        for (int i = 0; i < expected.Length; i++)
+            if (expected[i] - plain[i] > 100f)
+                raised++;
+
+        Assert.True(raised > 100, $"覆盖层没有抬高任何顶点（{raised} 个）；用例是空转");
     }
 
     [Fact]

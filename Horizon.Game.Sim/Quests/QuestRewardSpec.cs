@@ -94,21 +94,66 @@ public sealed class QuestRewardSpec
 
             foreach (var prop in doc.RootElement.EnumerateObject())
             {
+                var key = prop.Name.Trim();
+
+                // 兼容编辑器草稿的结构化形态："items":[{templateId,count}]。
+                // 数据库现行编码仍是扁平 item:<id>=数量；两种形态最终进入同一发奖字典。
+                if (key.Equals("items", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    if (prop.Value.ValueKind != JsonValueKind.Array)
+                    {
+                        rejectedKeys++;
+                        continue;
+                    }
+
+                    foreach (var entry in prop.Value.EnumerateArray())
+                    {
+                        if (entry.ValueKind != JsonValueKind.Object
+                            || !TryReadInt32(entry, "templateId", out var itemId)
+                            || !TryReadInt32(entry, "count", out var count)
+                            || itemId <= 0 || count <= 0)
+                        {
+                            rejectedKeys++;
+                            continue;
+                        }
+                        spec.Items.Add(new QuestRewardItem { TemplateId = itemId, Count = count });
+                    }
+                    continue;
+                }
+
+                if (key.Equals("favor", System.StringComparison.OrdinalIgnoreCase)
+                    && prop.Value.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var entry in prop.Value.EnumerateArray())
+                    {
+                        if (entry.ValueKind != JsonValueKind.Object
+                            || !TryReadInt32(entry, "domain", out var domain)
+                            || !TryReadInt32(entry, "points", out var points)
+                            || domain < 1 || domain > 5 || points <= 0)
+                        {
+                            rejectedKeys++;
+                            continue;
+                        }
+                        spec.Favor.Add(new QuestRewardFavor { Domain = domain, Points = points });
+                    }
+                    continue;
+                }
+
                 if (prop.Value.ValueKind != JsonValueKind.Number || !prop.Value.TryGetInt64(out var value) || value <= 0)
                 {
                     rejectedKeys++;
                     continue;
                 }
 
-                var key = prop.Name.Trim();
                 if (key == "exp") spec.Exp = value;
                 else if (key == "gold") spec.Gold = value;
                 else if (key.StartsWith("item:", System.StringComparison.OrdinalIgnoreCase)
-                         && int.TryParse(key.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemId) && itemId > 0)
+                         && int.TryParse(key.Substring(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemId)
+                         && itemId > 0 && value <= int.MaxValue)
                     spec.Items.Add(new QuestRewardItem { TemplateId = itemId, Count = (int)value });
                 else if (key.StartsWith("favor:", System.StringComparison.OrdinalIgnoreCase)
                          && int.TryParse(key.Substring(6), NumberStyles.Integer, CultureInfo.InvariantCulture, out var domain)
-                         && domain >= 1 && domain <= 5)
+                         && domain >= 1 && domain <= 5 && value <= int.MaxValue)
                     spec.Favor.Add(new QuestRewardFavor { Domain = domain, Points = (int)value });
                 else rejectedKeys++;
             }
@@ -177,6 +222,15 @@ public sealed class QuestRewardSpec
     {
         FromJson(json, out var rejected);
         return rejected;
+    }
+
+    private static bool TryReadInt32(JsonElement obj, string propertyName, out int value)
+    {
+        value = 0;
+        if (!obj.TryGetProperty(propertyName, out var element)
+            || element.ValueKind != JsonValueKind.Number
+            || !element.TryGetInt32(out value)) return false;
+        return true;
     }
 
     private static void AppendPair(StringBuilder builder, ref bool appended, string key, long value)

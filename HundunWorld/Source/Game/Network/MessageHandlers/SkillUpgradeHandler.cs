@@ -86,7 +86,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
                 // 等级以服务端为准：重拉目录，让树页、技能栏、演化门槛同时看到新的一重。
                 _ = SkillCatalogSyncHandler.RequestAsync(player.PlayerId);
                 var cfg = SkillDatabase.GetSkill(response.UpgradedSkill?.SkillId ?? 0);
-                Hud.ShowNotification($"《{(cfg != null ? cfg.SkillName : "此式")}》精研成功，正在同步新重数",
+                Hud.ShowNotification($"《{(cfg != null ? WuxingSkillTree.DisplayNameOf(cfg) : "此式")}》精研成功，正在同步新重数",
                     2.0f, InkWashTheme.JadeBright);
             }
             else

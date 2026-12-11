@@ -8,6 +8,7 @@ using System.Text;
 using FlaxEngine;
 using PCG.Execution;
 using PCG.Graph;
+using PCG.Live;
 
 namespace PCG.Runtime
 {
@@ -86,24 +87,30 @@ namespace PCG.Runtime
             json = null;
             error = null;
 
-            string fullPath = ResolvePath(path);
-            if (string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath))
+            // 与图文件同一套定位规则：打包后没有工程 Content，文档可能被镜像到 Data/PCG/Scenes
+            // 或落在可执行文件目录旁，只认 Content 会把"文件在包里"当成"文件不存在"。
+            var candidates = PCGContentSearch.Candidates(path, Extension, ScenesFolder);
+
+            for (int i = 0; i < candidates.Count; i++)
             {
-                error = $"找不到场景文档 '{path}'（解析成 '{fullPath}'）。新文档应放在 {DefaultFolder()}。";
-                return false;
+                if (!File.Exists(candidates[i]))
+                    continue;
+
+                try
+                {
+                    json = File.ReadAllText(candidates[i], Encoding.UTF8);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    error = $"读不了场景文档 '{candidates[i]}'：{ex.GetType().Name}: {ex.Message}";
+                    return false;
+                }
             }
 
-            try
-            {
-                json = File.ReadAllText(fullPath, Encoding.UTF8);
-            }
-            catch (Exception ex)
-            {
-                error = $"读不了场景文档 '{fullPath}'：{ex.GetType().Name}: {ex.Message}";
-                return false;
-            }
-
-            return true;
+            error = $"找不到场景文档 '{path}'（试过 {candidates.Count} 处：{string.Join(", ", candidates)}）。" +
+                    $"新文档应放在 {DefaultFolder()}。";
+            return false;
         }
 
         /// <summary>运行期热更目录：发布后的客户端没有工程 Content，这里走 Saved。</summary>
@@ -213,8 +220,19 @@ namespace PCG.Runtime
         [NoSerialize] private readonly List<PCGSceneDoc> _history = new List<PCGSceneDoc>(4);
         [NoSerialize] private readonly List<string> _pendingAreas = new List<string>(8);
         [NoSerialize] private readonly HashSet<Guid> _dying = new HashSet<Guid>();
+        // 场景文档自己上次写进每个体积的参数名：重放文档时只有这些名字允许被改或撤掉。
+        [NoSerialize] private readonly Dictionary<Guid, string[]> _authoredParameters = new Dictionary<Guid, string[]>();
         [NoSerialize] private bool _busy;
         [NoSerialize] private string _liveSignature;
+
+        /// <summary>
+        /// 别的参数写入者的归属查询：返回 true 的名字，导演重放文档时不覆盖现有值。
+        /// </summary>
+        /// <remarks>
+        /// 插件不能反向引用游戏层，所以天气桥在启动时把"哪些名字归它"挂上来
+        /// （见 <c>RegionWeatherPcgBridge.OnStart</c>）。为 null 时导演只按自己的历史归属判断。
+        /// </remarks>
+        public static Func<PCGVolume, string, bool> ExternalParameterOwner;
 
         /// <summary>当前已落地的那版文档，或 null。</summary>
         public PCGSceneDoc Current { get; private set; }
@@ -258,6 +276,201 @@ namespace PCG.Runtime
         public bool ApplyDocument(string json, PCGSceneOrigin origin, string authenticatedOperator, out string error)
         {
             return ApplyInternal(json, origin, authenticatedOperator, false, true, out error);
+        }
+
+        /// <summary>
+        /// 落地一个区域的图层文档（只动 <c>r{regionId}_</c> 前缀的体积）。
+        /// <para>
+        /// 与 <see cref="ApplyDocument"/> 的区别只有一处、但很关键：计划只比较<b>本区子集</b>。
+        /// 否则整份世界文档里没有的那些体积会被判成 Remove——一次区域提交就会把别的区的林子删掉。
+        /// </para>
+        /// </summary>
+        /// <param name="json">只含本区图层的场景文档（客户端按 <c>Layers[]</c> 适配出来）。</param>
+        /// <param name="regionId">区域键，用来生成 <c>r{regionId}_</c> 前缀。</param>
+        public bool ApplyRegionDocument(string json, long regionId, PCGSceneOrigin origin,
+                                        string authenticatedOperator, out string error)
+        {
+            error = null;
+
+            if (_busy)
+            {
+                error = "上一次落地还没结束（重入被拒）。";
+                return false;
+            }
+
+            if (origin != PCGSceneOrigin.Project && origin != PCGSceneOrigin.Rollback && !AllowLiveUpdates)
+            {
+                error = "这个导演关掉了运行期更新（AllowLiveUpdates = false）。";
+                Record(0, PCGSceneOutcome.Rejected, origin, authenticatedOperator, string.Empty, 0, null, error);
+                return false;
+            }
+
+            if (!PCGSceneDocJson.TryParse(json, out var doc, out error))
+            {
+                Record(0, PCGSceneOutcome.Rejected, origin, authenticatedOperator, string.Empty, 0, null, error);
+                return false;
+            }
+
+            if (!doc.VerifyChecksum(out string checksumNote) &&
+                origin != PCGSceneOrigin.Project && origin != PCGSceneOrigin.Rollback)
+            {
+                error = checksumNote;
+                Record(doc.Revision, PCGSceneOutcome.Rejected, origin, authenticatedOperator,
+                       doc.Checksum, doc.Areas?.Length ?? 0, null, error);
+                return false;
+            }
+
+            string prefix = AreaPrefix(regionId);
+
+            // 前缀外的区域直接拒：这是"区域文档"与"整场景文档"混淆时最该早点炸掉的地方。
+            if (doc.Areas != null)
+            {
+                for (int i = 0; i < doc.Areas.Length; i++)
+                {
+                    var area = doc.Areas[i];
+                    if (area == null || string.IsNullOrEmpty(area.Id))
+                        continue;
+
+                    if (!area.Id.StartsWith(prefix, StringComparison.Ordinal))
+                    {
+                        error = $"区域文档里出现不属于本区的图层 '{area.Id}'（前缀应为 {prefix}）。";
+                        Record(doc.Revision, PCGSceneOutcome.Rejected, origin, authenticatedOperator,
+                               doc.Checksum, doc.Areas.Length, null, error);
+                        return false;
+                    }
+                }
+            }
+
+            var currentScoped = new PCGSceneDoc
+            {
+                Revision = Current?.Revision ?? 0,
+                Graphs = Current?.Graphs ?? Array.Empty<PCGSceneGraph>(),
+                Areas = FilterAreas(Current?.Areas, prefix),
+            };
+
+            var plan = PCGScenePlan.Build(currentScoped, doc, out error);
+            if (plan == null)
+            {
+                Record(doc.Revision, PCGSceneOutcome.Rejected, origin, authenticatedOperator,
+                       doc.Checksum, doc.Areas?.Length ?? 0, null, error);
+                return false;
+            }
+
+            if (!PreflightGraphs(doc, out error))
+            {
+                Record(doc.Revision, PCGSceneOutcome.Rejected, origin, authenticatedOperator,
+                       doc.Checksum, doc.Areas?.Length ?? 0, null, error);
+                return false;
+            }
+
+            _busy = true;
+            var applyError = new StringBuilder();
+
+            try
+            {
+                PruneDying();
+
+                for (int i = 0; i < plan.Steps.Length; i++)
+                {
+                    var step = plan.Steps[i];
+
+                    if (step.Kind == PCGSceneStepKind.Remove)
+                    {
+                        RemoveArea(step.AreaId);
+                        continue;
+                    }
+
+                    var volume = EnsureVolume(step.AreaId);
+                    if (volume == null)
+                    {
+                        applyError.Append($"{step.AreaId}: 建不出体积；");
+                        continue;
+                    }
+
+                    if (!ConfigureVolume(volume, doc, step.Area, out string configureError))
+                    {
+                        applyError.Append($"{step.AreaId}: {configureError}；");
+                        continue;
+                    }
+
+                    _pendingAreas.Add(step.AreaId);
+                }
+
+                // 合并回整份世界文档：前缀内换成新的一版，前缀外原样保留。
+                var merged = new List<PCGSceneArea>(64);
+
+                if (Current?.Areas != null)
+                {
+                    for (int i = 0; i < Current.Areas.Length; i++)
+                    {
+                        var area = Current.Areas[i];
+                        if (area?.Id != null && area.Id.StartsWith(prefix, StringComparison.Ordinal))
+                            continue;
+
+                        merged.Add(area);
+                    }
+                }
+
+                if (doc.Areas != null)
+                    merged.AddRange(doc.Areas);
+
+                var next = Current ?? new PCGSceneDoc();
+                next.Areas = merged.ToArray();
+                next.Revision = Math.Max(Current?.Revision ?? 0, doc.Revision);
+                Current = next;
+            }
+            catch (Exception ex)
+            {
+                error = $"区域落地过程中抛异常：{ex.GetType().Name}: {ex.Message}";
+                Record(doc.Revision, PCGSceneOutcome.Failed, origin, authenticatedOperator,
+                       doc.Checksum, doc.Areas?.Length ?? 0, plan.Summary(), error);
+
+                Debug.LogError($"[PCG] {Name}: {error}\n{ex.StackTrace}");
+                return false;
+            }
+            finally
+            {
+                _busy = false;
+            }
+
+            if (MaxGenerationsPerApply > 0)
+                ProcessPending(MaxGenerationsPerApply);
+
+            bool partial = applyError.Length > 0;
+            if (partial)
+                error = applyError.ToString().TrimEnd('；');
+
+            var outcome = partial ? PCGSceneOutcome.Failed : PCGSceneOutcome.Applied;
+
+            Record(doc.Revision, outcome, origin, authenticatedOperator, doc.Checksum,
+                   doc.Areas?.Length ?? 0, partial ? string.Empty : plan.Summary(),
+                   partial ? error : plan.Detail());
+
+            Status = DescribeStatus();
+
+            Debug.Log($"[PCG] {Name}: 区域 {regionId} 落地 #{doc.Revision}（{origin}）——{plan.Summary()}" +
+                      (partial ? $"；有失败：{error}" : string.Empty));
+
+            return !partial;
+        }
+
+        private static string AreaPrefix(long regionId) => "r" + regionId + "_";
+
+        private static PCGSceneArea[] FilterAreas(PCGSceneArea[] areas, string prefix)
+        {
+            if (areas == null || areas.Length == 0)
+                return Array.Empty<PCGSceneArea>();
+
+            var kept = new List<PCGSceneArea>(areas.Length);
+
+            for (int i = 0; i < areas.Length; i++)
+            {
+                var area = areas[i];
+                if (area?.Id != null && area.Id.StartsWith(prefix, StringComparison.Ordinal))
+                    kept.Add(area);
+            }
+
+            return kept.ToArray();
         }
 
         /// <summary>回滚到上一版（重新落地它）。</summary>
@@ -679,7 +892,11 @@ namespace PCG.Runtime
 
                 if (!GraphAvailable(doc, area.Graph))
                 {
-                    error = $"区域 '{area.Id}' 的图 '{area.Graph}' 既不在文档里，也在 Content/PCG/Graphs 下找不到。";
+                    error = $"区域 '{area.Id}' 的图 '{area.Graph}' 既不在文档里，也在磁盘上找不到。" +
+                            $"试过：{PCGGraphFile.DescribeSearch(area.Graph)}";
+
+                    // 这条几乎只会在打包版上出现：区域文档按名字引用图，而裸 JSON 不随包体发布。
+                    Debug.LogError($"[PCG] {Name}: {error}");
                     return false;
                 }
 
@@ -692,7 +909,9 @@ namespace PCG.Runtime
 
                     if (!GraphAvailable(doc, layer.Graph))
                     {
-                        error = $"区域 '{area.Id}' 第 {k} 层的图 '{layer.Graph}' 既不在文档里，也找不到文件。";
+                        error = $"区域 '{area.Id}' 第 {k} 层的图 '{layer.Graph}' 既不在文档里，也在磁盘上找不到。" +
+                                $"试过：{PCGGraphFile.DescribeSearch(layer.Graph)}";
+                        Debug.LogError($"[PCG] {Name}: {error}");
                         return false;
                     }
                 }
@@ -748,6 +967,7 @@ namespace PCG.Runtime
 
             // 先收走它自己的产出，再销毁它：Destroy 是延迟到帧末的，
             // 光销毁父级在这几帧里会留下一批"名字还在、马上要没"的 Actor。
+            _authoredParameters.Remove(volume.ID);
             volume.Clear();
             _dying.Add(volume.ID);
             Actor.Destroy(volume);
@@ -850,13 +1070,16 @@ namespace PCG.Runtime
             volume.StreamFollowTarget = StreamFollowActor;
 
             volume.Layers = ConvertLayers(area.Layers);
-            volume.ParameterOverrides = ConvertParameters(area.Parameters, out string parameterError);
 
-            if (parameterError != null)
+            var authored = ConvertParameters(area.Parameters, out string parameterError);
+
+            if (authored == null)
             {
-                error = parameterError;
+                error = parameterError ?? "场景文档的参数无法转换。";
                 return false;
             }
+
+            ApplyAuthoredParameters(volume, authored);
 
             // 图可能换了内容却没换结构（比如只改了某个常量），而结构哈希看不出来。
             // 一次更新本来就该重编重算，所以这里直接丢掉编译产物与分区缓存：
@@ -864,6 +1087,38 @@ namespace PCG.Runtime
             volume.InvalidateCompilation();
 
             return true;
+        }
+
+        /// <summary>
+        /// 把场景文档的参数并进体积现有的覆盖，而不是整体替换。
+        /// </summary>
+        /// <remarks>
+        /// 同一个 <see cref="PCGVolume.ParameterOverrides"/> 上有三个写入者：场景文档、天气桥、
+        /// 线上内容包。整体赋值会把另外两家的值静默删掉——表现是"重放一次文档之后天气不生效了"，
+        /// 却没有任何报错。这里只改文档上一次自己写过的名字：外来名字（线上包的分块参数、
+        /// 天气连续值）原样留下，而文档自己改掉或撤掉的名字仍然生效，作者不会被旧值卡住。
+        /// </remarks>
+        private void ApplyAuthoredParameters(PCGVolume volume, PCGParameterOverride[] authored)
+        {
+            ICollection<string> previous = _authoredParameters.TryGetValue(volume.ID, out var names)
+                ? names
+                : Array.Empty<string>();
+
+            var merged = new List<PCGParameterOverride>(authored.Length + 4);
+            var written = new List<string>(authored.Length);
+
+            bool changed = PCGLiveParameterMerge.MergeAuthored(
+                volume.ParameterOverrides,
+                authored,
+                previous,
+                name => ExternalParameterOwner != null && ExternalParameterOwner(volume, name),
+                merged,
+                written);
+
+            _authoredParameters[volume.ID] = written.ToArray();
+
+            if (changed)
+                volume.ParameterOverrides = merged.ToArray();
         }
 
         private static PCGPartitionLayer[] ConvertLayers(PCGSceneLayer[] layers)
@@ -913,7 +1168,14 @@ namespace PCG.Runtime
                     return null;
                 }
 
-                converted.Add(new PCGParameterOverride { ParameterName = parameter.Name, Value = value });
+                // 场景文档里的值是槽位量纲（"这里密度 0.2"），不是天气量：不能过参数定义上的 map，
+                // 否则同一个 0.2 会被当成 0.2 的积雪再换算一次。
+                converted.Add(new PCGParameterOverride
+                {
+                    ParameterName = parameter.Name,
+                    Value = value,
+                    ApplyMap = false,
+                });
             }
 
             return converted.ToArray();

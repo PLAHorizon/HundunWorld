@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A 侧（自建骨表）求值导出：把「参数向量 → 每根骨的平移/旋转/缩放」落成 CSV，
+    供 Tools/RigLogicAbCompare.py 与 RigLogic 的输出逐骨对照。
+
+    只编译 Source/MetaHuman/Core/*.cs，和 Tools/MetaHumanVerify 同一套源码、同一个编译面；
+    不碰 Flax API，也不需要编辑器。
+
+    用法：
+      dotnet run -p Tools/MetaHumanAbDump/MetaHumanAbDump.csproj (参数见 Program.cs 的 Usage)
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>14.0</LangVersion>
+    <AssemblyName>MetaHumanAbDump</AssemblyName>
+    <RootNamespace>MetaHumanAbDump</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>1591;CS0618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\HundunWorld\Plugins\MetaHuman\Source\MetaHuman\Core\*.cs" />
+  </ItemGroup>
+
+</Project>

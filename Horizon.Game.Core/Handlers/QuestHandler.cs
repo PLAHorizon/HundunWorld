@@ -20,16 +20,22 @@ namespace Horizon.Game.Core.Handlers
 
         /// <summary>角色 → shard 路由。null 时按 0 号 shard 处理（单 shard 部署的既有口径）。</summary>
         private readonly Horizon.Game.Core.World.IShardRouter? _shardRouter;
+        private readonly IPlayerPushService? _pushService;
+        private readonly Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier? _playerProgress;
 
         public QuestHandler(
             ILogger<MessageHandlerBase> logger,
             IClusterClient clusterClient,
             HorizonMessageAdapter adapter,
             Horizon.Game.Core.Sim.Server.DsEntityRegistry? entityRegistry = null,
-            Horizon.Game.Core.World.IShardRouter? shardRouter = null) : base(logger, clusterClient, adapter)
+            Horizon.Game.Core.World.IShardRouter? shardRouter = null,
+            IPlayerPushService? pushService = null,
+            Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier? playerProgress = null) : base(logger, clusterClient, adapter)
         {
             _entityRegistry = entityRegistry;
             _shardRouter = shardRouter;
+            _pushService = pushService;
+            _playerProgress = playerProgress;
         }
 
 
@@ -89,8 +95,9 @@ namespace Horizon.Game.Core.Handlers
                 // 回带发布者：客户端要按 NPC 各自缓存清单（头顶 !/? 逐只 NPC 判），
                 // 并发问多个 NPC 时没这个字段就分不清"这份清单是谁的"。
                 response.GiverEntityId = request.GiverEntityId;
+                response.ActiveOnly = request.ActiveOnly;
 
-                var key = GrainKeys.ForEntity(request.CharacterId);
+                var key = GrainKeys.ForQuest(request.CharacterId);
                 var grain = _clusterClient.GetGrain<IQuestGrain>(key);
                 var manager = _clusterClient.GetGrain<global::Horizon.Orleans.Interface.World.IQuestManagerGrain>(
                     global::Horizon.Orleans.Interface.World.QuestManagerKeys.Singleton);
@@ -240,35 +247,28 @@ namespace Horizon.Game.Core.Handlers
                 response.Reason = verdict.Reason;
                 if (!verdict.Ok) return (true, CreateHorizonMessage(response));
 
-                var grain = _clusterClient.GetGrain<IQuestGrain>(GrainKeys.ForEntity(request.CharacterId));
-                var active = await grain.GetActiveQuestsAsync();
-                var advanced = 0;
-
-                foreach (var quest in active ?? new List<QuestData>())
+                var grain = _clusterClient.GetGrain<IQuestGrain>(GrainKeys.ForQuest(request.CharacterId));
+                var triggerKind = verdict.Kind switch
                 {
-                    // Status: 0=进行中。已达标的任务（1=可提交）不该被同一次对话再推一格。
-                    if (quest?.Objectives is null || quest.Status != 0) continue;
+                    Horizon.Game.Sim.Quests.QuestEntityKind.Npc => QuestTriggerKind.TalkNpc,
+                    // 历史裁决允许 Item（采集点/可交互物品）与 Prop 一样推进物件交互。
+                    Horizon.Game.Sim.Quests.QuestEntityKind.Prop or Horizon.Game.Sim.Quests.QuestEntityKind.Item
+                        => QuestTriggerKind.InteractProp,
+                    _ => (QuestTriggerKind?)null,
+                };
 
-                    for (var i = 0; i < quest.Objectives.Count; i++)
+                if (triggerKind is not null)
+                {
+                    // 交互权威已经校验实体、距离和角色；任务 Grain 只按类别+模板 ID 查触发索引，
+                    // 不再由网关扫描全部活动任务和目标。
+                    var progress = await grain.ReportTriggerAsync(new QuestTriggerEvent
                     {
-                        var objective = quest.Objectives[i];
-                        if (objective is null || objective.IsCompleted) continue;
-                        if (!Sim.Server.QuestInteractionAuthority.MatchesObjective(
-                                objective.ObjectiveType, verdict.Kind, verdict.TemplateId)) continue;
-
-                        try
-                        {
-                            if (await grain.UpdateQuestProgressAsync(quest.QuestId, i, 1)) advanced++;
-                        }
-                        catch (Exception ex)
-                        {
-                            Logger.LogWarning(ex, "任务交互：推进任务 {QuestId} 目标 {Index} 失败。",
-                                quest.QuestId, i);
-                        }
-                    }
+                        Kind = triggerKind.Value,
+                        TargetId = verdict.TemplateId,
+                        Count = 1,
+                    });
+                    response.AdvancedCount = progress?.Updated?.Count ?? 0;
                 }
-
-                response.AdvancedCount = advanced;
                 await CreditNpcTalkFavorAsync(request.CharacterId, verdict);
             }
             catch (Exception ex)
@@ -371,21 +371,29 @@ namespace Horizon.Game.Core.Handlers
         }
 
         /// <summary>
-        /// 进度按"已完成目标数 / 目标总数"给，客户端只需要一个可读的比值；
-        /// 目标本身的结构（多目标、每种类型）不在这里展开，展开会让摘要与详情两套口径分叉。
+        /// 摘要进度按"各目标当前计数之和 / 各目标所需计数之和"给。
+        /// <para>
+        /// 不能用"已完成目标数 / 目标数"：单条"击杀 5 只"在第 1～4 只时已完成目标数始终是 0，
+        /// HUD 会一直显示 0/1，玩家无法确认击杀是否被记账。逐条目标仍由
+        /// <see cref="Objectives"/> 展开，详情页显示精确的 1/5、2/5。
+        /// </para>
         /// </summary>
-        private static QuestSummary ToSummary(QuestData quest) => new()
+        private static QuestSummary ToSummary(QuestData quest)
         {
-            QuestId = quest.QuestId,
-            QuestName = quest.QuestName ?? string.Empty,
-            QuestType = quest.QuestType,
-            Status = quest.Status,
-            CurrentProgress = quest.Objectives?.Count(o => o.IsCompleted) ?? 0,
-            TargetProgress = quest.Objectives?.Count ?? 0,
-            Description = quest.Description ?? string.Empty,
-            Objectives = QuestWireMapper.ObjectivesFromState(quest),
-            Reward = QuestWireMapper.RewardFromState(quest.Rewards),
-        };
+            var objectives = quest.Objectives ?? new List<QuestObjectiveData>();
+            return new QuestSummary
+            {
+                QuestId = quest.QuestId,
+                QuestName = quest.QuestName ?? string.Empty,
+                QuestType = quest.QuestType,
+                Status = quest.Status,
+                CurrentProgress = objectives.Sum(o => o?.CurrentCount ?? 0),
+                TargetProgress = objectives.Sum(o => o?.RequiredCount ?? 0),
+                Description = quest.Description ?? string.Empty,
+                Objectives = QuestWireMapper.ObjectivesFromState(quest),
+                Reward = QuestWireMapper.RewardFromState(quest.Rewards),
+            };
+        }
 
         private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleQuestUpdateAsync(HorizonMessagePacket message)
         {
@@ -439,9 +447,11 @@ namespace Horizon.Game.Core.Handlers
                     }));
                 }
 
-                var questGrain = _clusterClient.GetGrain<IQuestGrain>(GrainKeys.ForEntity(request.CharacterId));
+                var questGrain = _clusterClient.GetGrain<IQuestGrain>(GrainKeys.ForQuest(request.CharacterId));
                 var characterLevel = await ResolveCharacterLevelAsync(request.CharacterId);
                 var accepted = await questGrain.AcceptFromTemplateAsync(request.QuestId, characterLevel);
+                if (accepted is not null)
+                    await SyncCollectedItemsAfterAcceptAsync(request.CharacterId, accepted, questGrain);
 
                 var response = new AcceptQuestResponse
                 {
@@ -460,27 +470,70 @@ namespace Horizon.Game.Core.Handlers
             }
         }
 
+        /// <summary>
+        /// 接任务前已经在背包里的任务物品也要算"已获得"。只查该任务实际配置的收集模板，
+        /// 不扫描全部物品；后续增减由 InventoryGrain 的成功变更点持续校准。
+        /// </summary>
+        private async Task SyncCollectedItemsAfterAcceptAsync(
+            ulong characterId, QuestData accepted, IQuestGrain questGrain)
+        {
+            try
+            {
+                var itemIds = new HashSet<int>();
+                foreach (var objective in accepted.Objectives ?? new List<QuestObjectiveData>())
+                {
+                    if (objective == null || objective.IsCompleted) continue;
+                    if (Horizon.Game.Sim.Quests.QuestObjectiveCodec.TryDecode(
+                            objective.ObjectiveType, out var spec)
+                        && spec.Kind == Horizon.Game.Sim.Quests.QuestObjectiveKind.CollectItem
+                        && spec.TemplateId > 0)
+                        itemIds.Add(spec.TemplateId);
+                }
+                if (itemIds.Count == 0) return;
+
+                var inventory = _clusterClient.GetGrain<IInventoryGrain>(
+                    Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(characterId));
+                foreach (var itemId in itemIds)
+                {
+                    var held = await inventory.CountByTemplateAsync(characterId, itemId);
+                    await questGrain.SyncItemHoldingsAsync(itemId, held);
+                }
+            }
+            catch (Exception ex)
+            {
+                // 接取已经成功，不能因为背包对账失败回滚任务；后续获得/使用物品时还会再次校准。
+                Logger.LogWarning(ex, "接取后同步任务物品持有量失败 CharacterId={CharacterId}, QuestId={QuestId}",
+                    characterId, accepted.QuestId);
+            }
+        }
+
         private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleCompleteQuestAsync(HorizonMessagePacket message)
         {
             try
             {
                 var request = message.Body as CompleteQuestRequest;
-                if (request is null || request.CharacterId == 0)
-                    return (true, CreateHorizonMessage(new CompleteQuestResponse
+                if (request is null)
+                    return (false, CreateHorizonMessage(new ErrorMessage
                     {
-                        Success = false,
+                        ErrorCode = 400,
+                        Message = "无效的任务完成请求",
+                    }));
+                if (request.CharacterId == 0)
+                    return (false, CreateHorizonMessage(new ErrorMessage
+                    {
+                        ErrorCode = 400,
                         Message = "角色ID无效",
                     }));
 
                 // 这里原来是一份恒回 Success=true、Rewards 为空的空桩：任务"完成"了，
                 // 进度没动、东西没给，玩家什么也拿不到。五行技能书的产出（§14.2 初级书靠任务）
                 // 全押在这条链上，所以先把它接到真 Grain 上。
-                var questGrain = _clusterClient.GetGrain<IQuestGrain>(GrainKeys.ForEntity(request.CharacterId));
+                var questGrain = _clusterClient.GetGrain<IQuestGrain>(GrainKeys.ForQuest(request.CharacterId));
 
                 // D11：任务指定了交付者（模板 turn_in_* / 0=沿用发布者）时，必须在那一处交付。
                 // 校验只认服务端解析出的身份（DS 注册表 + 分片 + 交互距离），客户端报的只是实体 id。
-                var turnInReject = await ValidateTurnInAsync(request);
-                if (turnInReject is { } gate)
+                var turnInCheck = await ValidateTurnInAsync(request);
+                if (turnInCheck.Reject is { } gate)
                 {
                     return (true, CreateHorizonMessage(new CompleteQuestResponse
                     {
@@ -494,7 +547,13 @@ namespace Horizon.Game.Core.Handlers
 
                 var granted = result.Rewards ?? new Dictionary<string, int>();
                 if (result.Success)
-                    await GrantQuestRewardsAsync(request.CharacterId, request.QuestId, granted);
+                {
+                    granted = MergeMissingRewards(granted, turnInCheck.Entry?.RewardsJson);
+                    var experienceChanged = false;
+                    await GrantQuestRewardsAsync(request.CharacterId, request.QuestId, granted,
+                        exp => experienceChanged = exp);
+                    await PushCompletionStateAsync(request.CharacterId, experienceChanged);
+                }
 
                 var response = new CompleteQuestResponse
                 {
@@ -573,7 +632,7 @@ namespace Horizon.Game.Core.Handlers
             }
         }
 
-        private async Task<string?> ValidateTurnInAsync(CompleteQuestRequest request)
+        private async Task<(string? Reject, global::Horizon.Orleans.Interface.World.QuestCatalogEntry? Entry)> ValidateTurnInAsync(CompleteQuestRequest request)
         {
             try
             {
@@ -591,7 +650,7 @@ namespace Horizon.Game.Core.Handlers
                 }
 
                 // 模板不在目录里：交给 Grain 去拒（那边有权威的"任务不存在/不可交付"）。
-                if (entry is null) return null;
+                if (entry is null) return (null, null);
 
                 var (requiredKind, requiredTemplateId) = Horizon.Game.Sim.Quests.QuestTurnInCore.ResolveRequired(
                     entry.GiverKind, entry.GiverTemplateId, entry.TurnInKind, entry.TurnInTemplateId);
@@ -613,23 +672,41 @@ namespace Horizon.Game.Core.Handlers
 
                 var verdict = Horizon.Game.Sim.Quests.QuestTurnInCore.Evaluate(
                     requiredKind, requiredTemplateId, request.EntityId, resolved, providedKind, providedTemplateId);
-                if (verdict.Ok) return null;
+                if (verdict.Ok) return (null, entry);
 
                 Logger.LogInformation("任务交付被拒。quest={QuestId} {Verdict}", request.QuestId, verdict.Describe());
-                return verdict.Reason switch
+                return (verdict.Reason switch
                 {
                     Horizon.Game.Sim.Quests.QuestTurnInReject.MissingEntity => "这个任务需要到指定的交付者处交付",
                     Horizon.Game.Sim.Quests.QuestTurnInReject.UnresolvedEntity => "附近没有可交付的对象",
                     Horizon.Game.Sim.Quests.QuestTurnInReject.WrongKind => "这个对象不是该任务的交付者",
                     Horizon.Game.Sim.Quests.QuestTurnInReject.WrongTemplate => "该任务不在这个对象处交付",
                     _ => "无法交付",
-                };
+                }, entry);
             }
             catch (Exception ex)
             {
                 Logger.LogError(ex, "任务交付对象校验失败（按拒绝处理）");
-                return "暂时无法核对交付对象，请稍后再试";
+                return ("暂时无法核对交付对象，请稍后再试", null);
             }
+        }
+
+        /// <summary>
+        /// 老活动任务可能只保存了部分奖励。用交付校验已经取得的目录 JSON 补齐缺失键，
+        /// 但不覆盖角色状态中的已有数量；目录没有该任务（模板已删除）时原样返回，保证删除安全。
+        /// </summary>
+        private static Dictionary<string, int> MergeMissingRewards(
+            Dictionary<string, int> stateRewards, string? templateRewardsJson)
+        {
+            if (string.IsNullOrWhiteSpace(templateRewardsJson)) return stateRewards;
+            var templateRewards = Horizon.Game.Sim.Quests.QuestRewardSpec
+                .FromJson(templateRewardsJson).ToLegacyDictionary();
+            if (templateRewards.Count == 0) return stateRewards;
+
+            var merged = new Dictionary<string, int>(stateRewards);
+            foreach (var (key, value) in templateRewards)
+                if (!merged.ContainsKey(key)) merged[key] = value;
+            return merged;
         }
 
         /// <summary>
@@ -638,16 +715,21 @@ namespace Horizon.Game.Core.Handlers
         /// <list type="bullet">
         ///   <item><c>item:&lt;模板id&gt;</c> = 数量 —— 发物品。五行初级书（800000+技能id）与灵材都走这一条。</item>
         ///   <item><c>favor:&lt;域&gt;</c> = 点数 —— 加该五行域好感（1金 2木 3水 4火 5土）。玄阶以上的习得条件由此打开。</item>
+        ///   <item><c>exp</c> = 经验、<c>gold</c> = 铜币 —— 分别进入角色成长与权威钱包。</item>
         /// </list>
-        /// 其余既有键（gold/exp 之类）保持原样不动：本方法不认领自己不认识的东西，只记一条日志，
-        /// 免得把还没接线的奖励悄悄吞掉。
+        /// 其余不认识的键不会被当成已发放，只记一条日志，便于发现尚未接线的奖励。
         /// <para>
         /// 发放失败绝不影响"任务已完成"这件事本身：任务状态是权威事实，奖励少了人去对账，
         /// 而不是把完成判成失败让玩家反复重交。
         /// </para>
         /// </summary>
-        private async Task GrantQuestRewardsAsync(ulong characterId, int questId, Dictionary<string, int> rewards)
+        private async Task GrantQuestRewardsAsync(
+            ulong characterId, int questId, Dictionary<string, int> rewards,
+            Action<bool>? experienceGranted = null)
         {
+            // 一次成功结算一个号。不能只用 questId：可重复任务每次交付都应得到金币，
+            // 固定操作号会被钱包当成重复请求；重复提交则在 QuestGrain 的状态检查处已被拦截。
+            var settlementOperationId = Guid.NewGuid().ToString("N");
             foreach (var (key, value) in rewards)
             {
                 if (string.IsNullOrWhiteSpace(key) || value <= 0) continue;
@@ -680,9 +762,28 @@ namespace Horizon.Game.Core.Handlers
                         // 经验必须走服务端唯一入口：它同时决定等级与升等节奏（§14 的等级门槛靠它才可达）
                         var character = _clusterClient.GetGrain<ICharacterGrain>((long)characterId);
                         var result = await character.AddExpAsync(value);
-                        if (!result.Success)
+                        if (result.Success)
+                        {
+                            experienceGranted?.Invoke(true);
+                            // AddExpResult 已带权威等级/经验，直接回推 DS，不必再依赖一次画像查询。
+                            _playerProgress?.Notify((long)characterId, result.Level, result.Experience);
+                        }
+                        else
                             Logger.LogWarning("任务经验发放被拒: CharacterId={CharacterId} quest={QuestId} amount={Amount} msg={Message}",
                                 characterId, questId, value, result.Message);
+                    }
+                    else if (parts.Length == 1 && parts[0].Equals("gold", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // 金币与商店/击杀掉落共用权威钱包；每次任务结算使用独立操作号。
+                        var wallet = _clusterClient.GetGrain<ICurrencyOperationGrain>((long)characterId);
+                        var operation = await wallet.AddWithOperationAsync(
+                            Horizon.Game.Sim.Economy.WalletCurrency.Gold,
+                            value,
+                            $"quest_reward:{questId}",
+                            $"quest-reward:{characterId}:{questId}:{settlementOperationId}:gold");
+                        if (operation == null || !operation.Ok)
+                            Logger.LogWarning("任务金币发放被拒: CharacterId={CharacterId} quest={QuestId} amount={Amount}",
+                                characterId, questId, value);
                     }
                     else
                     {
@@ -694,6 +795,48 @@ namespace Horizon.Game.Core.Handlers
                     Logger.LogError(ex, "发放任务奖励异常: CharacterId={CharacterId} quest={QuestId} key={Key}",
                         characterId, questId, key);
                 }
+            }
+        }
+
+        /// <summary>
+        /// 任务结算后主动同步背包、金币与角色成长。客户端这些界面是请求-响应式，
+        /// 仅返回 CompleteQuestResponse 不会让已经打开的行囊/HUD 自动出现新物品和新余额。
+        /// 推送失败不影响任务完成结果，重新打开面板仍可主动拉取。
+        /// </summary>
+        private async Task PushCompletionStateAsync(ulong characterId, bool experienceChanged)
+        {
+            if (_pushService == null || characterId == 0) return;
+
+            try
+            {
+                var inventory = _clusterClient.GetGrain<IInventoryGrain>(
+                    Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(characterId));
+                var info = await inventory.GetInventoryAsync();
+                var wallet = _clusterClient.GetGrain<ICurrencyGrain>((long)characterId);
+                var snapshot = new RoleInventorySyncMessage
+                {
+                    CharacterId = characterId,
+                    Success = true,
+                    Items = info.Items,
+                    Capacity = info.Capacity,
+                    Gold = await wallet.GetBalanceAsync(Horizon.Game.Sim.Economy.WalletCurrency.Gold),
+                };
+                await _pushService.PushAsync(snapshot, new[] { characterId });
+
+                if (experienceChanged)
+                {
+                    var profile = await _clusterClient.GetGrain<ICharacterGrain>((long)characterId)
+                        .GetCombatProfileSnapshotAsync();
+                    if (profile != null)
+                    {
+                        profile.CharacterId = characterId;
+                        await _pushService.PushAsync(profile, new[] { characterId });
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "任务完成后推送背包/成长快照失败 CharacterId={CharacterId}", characterId);
             }
         }
     }

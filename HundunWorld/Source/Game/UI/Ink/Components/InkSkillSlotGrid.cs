@@ -221,8 +221,9 @@ namespace HundunWorld.Game.UI.Ink.Components
                 spellSkillId > 0 ? InkWashTheme.JadeDim : InkWashTheme.BorderGold, BorderThickness);
 
             // 6. 快捷键标签（右下角对齐）。动作/武学槽用数字字体，特殊槽用正文字体显示中文。
+            //    走按文本挑字体的重载：数字字体 Inter-Bold 只有拉丁字形，画中文会变方块。
             var fontRef = InkRenderHelper.GetFontRef(
-                special ? InkWashTheme.FontRole.Body : InkWashTheme.FontRole.Number, 12f);
+                special ? InkWashTheme.FontRole.Body : InkWashTheme.FontRole.Number, 12f, hotkey);
             var font = fontRef.GetFont();
             if (font != null)
             {
@@ -282,7 +283,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                 for (int i = 0; i < spells.Count; i++)
                 {
                     var cfg = spells[i];
-                    string label = string.IsNullOrEmpty(cfg.SkillName) ? "术" : cfg.SkillName.Substring(0, 1);
+                    string displayName = WuxingSkillTree.DisplayNameOf(cfg);
+                    string label = string.IsNullOrEmpty(displayName) ? "术" : displayName.Substring(0, 1);
                     _layout.Add(new SlotSpec(SpellBase + i, label, true, cfg.SkillId));
                 }
             }
@@ -455,9 +457,9 @@ namespace HundunWorld.Game.UI.Ink.Components
             }
             if (firstSpellId == 0) return;
 
-            string spellName = SkillDatabase.GetSkill(firstSpellId)?.SkillName;
+            string spellName = WuxingSkillTree.DisplayNameOf(SkillDatabase.GetSkill(firstSpellId));
             var variants = ActionBarService.Instance.CollectMifaVariants(firstSpellId);
-            string mifaName = shownPreset < variants.Count ? variants[shownPreset].SkillName : null;
+            string mifaName = shownPreset < variants.Count ? WuxingSkillTree.DisplayNameOf(variants[shownPreset]) : null;
             string text = string.IsNullOrEmpty(mifaName)
                 ? $"秘法预设：第 {shownPreset + 1} 式"
                 : $"秘法预设：{spellName} · {mifaName}";

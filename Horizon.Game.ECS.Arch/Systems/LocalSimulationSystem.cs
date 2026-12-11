@@ -61,6 +61,13 @@ public sealed class LocalSimulationSystem : ArchSystemBase
     private readonly Dictionary<int, int> _jumpCounts = new();
 
     /// <summary>
+    /// 每个实体上一帧是否落地（key = Arch entity.Id）。下坡贴地只在落地状态下生效：
+    /// 空中（跳跃/自由落体）不能贴，否则跳跃会被下坡约束吃掉。
+    /// 与 <see cref="_jumpCounts"/> 同一生命周期清理。
+    /// </summary>
+    private readonly Dictionary<int, bool> _grounded = new();
+
+    /// <summary>
     /// 本地翻越预测状态（key = Arch entity.Id）。与 <see cref="_jumpCounts"/> 同一生命周期管理：
     /// 进入时由 <see cref="BeginLocalTraversal"/> 写入，曲线走完或被权威拒绝时移除。
     /// </summary>
@@ -151,6 +158,7 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             {
                 _jumpCountsLastSeenTick.Remove(id);
                 _jumpCounts.Remove(id);
+                _grounded.Remove(id);
             }
         }
 
@@ -190,6 +198,9 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             var jumpCount = _jumpCounts[entity.Id];
             _jumpCountsLastSeenTick[entity.Id] = CurrentClientTick;
 
+            // 上一帧是否落地：下坡贴地（GroundConstraint.TrySnapDown）只在落地状态下生效。
+            var wasGrounded = _grounded.TryGetValue(entity.Id, out var groundedPrev) && groundedPrev;
+
             // 阶段 1.3：跳跃状态机（轻功三段/普通单跳/未按清零）+ 公式调用收敛到 IMovementStepper，
             // 与 ReconciliationSystem 重放共用同一实现（预测与重放消除分叉）。
             var step = Stepper.Step(new MovementStepInput
@@ -219,6 +230,7 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             // GroundHeightSampler 由 HundunWorldGame 注入（使用 FlaxEngine.Physics.RayCast）。
             // 未注入时不约束；返回 NaN（此处地面高度未知）时悬停，见下方说明。
             var sampler = GroundHeightSampler;
+            bool isGroundedNow = false;
             if (sampler != null)
             {
                 var groundZ = sampler(nx, ny);
@@ -228,6 +240,19 @@ public sealed class LocalSimulationSystem : ArchSystemBase
                     {
                         nz = groundZ;
                         nvz = 0f;
+                        isGroundedNow = true;
+                    }
+                    else if (GroundConstraint.TrySnapDown(nz, nvz, groundZ, wasGrounded, out var snappedZ))
+                    {
+                        // 下坡贴地：坡面下落比重力积分更快，不贴就会沿水平直线"飘"下坡
+                        //（表现为无视重力、像 2D 游戏）。判据与服务端 MovementValidator 同源。
+                        nz = snappedZ;
+                        nvz = 0f;
+                        isGroundedNow = true;
+                    }
+
+                    if (isGroundedNow)
+                    {
                         // 落地后重置跳跃计数，允许下一轮三段跳
                         _jumpCounts[entity.Id] = 0;
                         jumpCount = 0;
@@ -245,6 +270,8 @@ public sealed class LocalSimulationSystem : ArchSystemBase
                     nvz = 0f;     // 清零垂直速度
                 }
             }
+
+            _grounded[entity.Id] = isGroundedNow;
 
             pred.X = nx;
             pred.Y = ny;

@@ -6,7 +6,7 @@ namespace Horizon.Game.Core.Chat
     /// <summary>聊天来源标识（跨来源聚合的判别键）。</summary>
     public enum ChatOrigin
     {
-        /// <summary>游戏内聊天（本实现，落 Game 库）。</summary>
+        /// <summary>游戏内聊天（本实现，服务端内存短期缓存，不落库）。</summary>
         Game = 0,
 
         /// <summary>专用 IM 聊天（耕地 PC/移动端，落 IM 体系；物理隔离，当前不实现）。</summary>

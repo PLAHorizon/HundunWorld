@@ -3,31 +3,39 @@ using System;
 namespace Horizon.Game.Sim.Items;
 
 /// <summary>
-/// 物品品质。
+/// 物品品质（<c>base_quality</c> 0..8，九档）。
 /// <para>
-/// <b>编号沿用本工程既有语义：0 = 普通（最低档）</b>。三处既有实现一致——客户端
-/// <c>InkWashTheme.InkQuality</c>（Common/Uncommon/Rare/Epic/Legendary）、库列注释
-/// （0 普通、1 精良、2 稀有、3 史诗、4 传说、5 神器）、种子数据的实际取值。
-/// <b>不要改成 WoW 的 0=粗糙</b>：那会让库里每一件物品的显示品质整体下移一档。
-/// 6=神话是编辑器新增的顶档（库里历史数据不会出现）。
+/// <b>与材料品阶一一对应</b>：白/绿/蓝/黄/紫/绯红/京红/橙/金，与 <c>material_grade</c> 1..9 同色同义，
+/// 偏移见 <see cref="ItemQualityChain.GradeOf"/>。
+/// 名字与色值的唯一权威是 <see cref="ItemQualityChain"/>，
+/// 这里只保留枚举常量方便读代码，<b>别在这里写第二份名字表</b>。
+/// </para>
+/// <para>
+/// 历史口径（2026-12-03 前）：0 普通、1 优秀、2 精良、3 史诗、4 传说、5 神器、6 神话，
+/// 红档在顶上。现在红系拆成绯红(5)/京红(6) 并降到橙(7)、金(8) 之下，
+/// 存量数据已按同色换号迁移。
 /// </para>
 /// </summary>
 public enum ItemQuality
 {
-    /// <summary>普通（白）</summary>
-    Common = 0,
-    /// <summary>优秀（绿）</summary>
-    Uncommon = 1,
-    /// <summary>精良（蓝）</summary>
-    Rare = 2,
-    /// <summary>史诗（紫）</summary>
-    Epic = 3,
-    /// <summary>传说（橙）</summary>
-    Legendary = 4,
-    /// <summary>神器（金）</summary>
-    Artifact = 5,
-    /// <summary>神话（红，编辑器新增顶档）</summary>
-    Mythic = 6,
+    /// <summary>白：普通</summary>
+    White = 0,
+    /// <summary>绿：优秀</summary>
+    Green = 1,
+    /// <summary>蓝：精良</summary>
+    Blue = 2,
+    /// <summary>黄：稀有</summary>
+    Yellow = 3,
+    /// <summary>紫：史诗</summary>
+    Purple = 4,
+    /// <summary>绯红</summary>
+    Crimson = 5,
+    /// <summary>京红</summary>
+    Scarlet = 6,
+    /// <summary>橙：传说</summary>
+    Orange = 7,
+    /// <summary>金：神器</summary>
+    Gold = 8,
 }
 
 /// <summary>

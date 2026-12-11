@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Horizon.Game.Core;
 using Horizon.Game.Core.Sim.Server;
 using Horizon.Game.Sim;
 using Horizon.Game.Message.Network;
@@ -70,7 +71,9 @@ public class QuestKillObjectiveLiveTests
         var (host, client) = await ConnectAsync();
         try
         {
-            var key = GrainKeyMapper.ToInventoryKey(TestCharacterId);
+            // 任务键必须与 QuestHandler/OrleansQuestProgressWriter 完全一致；
+            // ToInventoryKey 是背包键，用它会把任务接受到另一个 Grain，导致这条链路假失败。
+            var key = GrainKeys.ForQuest(TestCharacterId);
             var quests = client.GetGrain<IQuestGrain>(key);
             var progressWriter = new OrleansQuestProgressWriter(client);
 

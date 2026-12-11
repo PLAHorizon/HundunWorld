@@ -20,11 +20,11 @@ namespace Horizon.Game.Sim;
 /// </remarks>
 public sealed class MovementValidator
 {
-    /// <summary>默认位置偏差阈值（米）：超过此值下发 correction。取值源见 <see cref="SimulationDefaults"/>。</summary>
+    /// <summary>默认位置偏差阈值（厘米）：超过此值下发 correction。取值源见 <see cref="SimulationDefaults"/>。</summary>
     public const float DefaultPositionEpsilon = SimulationDefaults.PositionEpsilon;
 
     /// <summary>
-    /// 默认速度硬性上限（米/秒）：客户端 <see cref="InputPacket.MaxSpeed"/> 超此值立即判异常。
+    /// 默认速度硬性上限（厘米/秒）：客户端 <see cref="InputPacket.MaxSpeed"/> 超此值立即判异常。
     /// v6 协议后 MaxSpeed 是合法字段（携带客户端配置的目标速度），此上限用于反作弊，
     /// 取值需容纳合理游戏速度（坐骑/轻功/技能加速等），默认 200 m/s（720 km/h）。取值源见 <see cref="SimulationDefaults"/>。
     /// </summary>
@@ -38,7 +38,7 @@ public sealed class MovementValidator
 
         /// <summary>
         /// 轻功三段跳冲量（jumpCount=1 → [0]、2 → [1]、3 → [2]；越界或无此档 → 0）。
-        /// 规范来源 <see cref="SimulationOptions.DefaultJumpImpulses"/>；默认与历史硬编码 5.5/4.5/3.5 一致。
+        /// 规范来源 <see cref="SimulationOptions.DefaultJumpImpulses"/>；默认 550/450/350（厘米/秒，FormulaVersion=4）。
         /// </summary>
         public float[] JumpImpulses { get; set; } = (float[])SimulationOptions.DefaultJumpImpulses.Clone();
         /// <summary>
@@ -51,27 +51,26 @@ public sealed class MovementValidator
         public int MaxQinggongJumpCount { get; set; } = 3;
         
         /// <summary>
-        /// P2.6：最大允许加速度（m/s²）。
+        /// P2.6：最大允许加速度（厘米/秒²）。
         /// 相邻两次校验之间速度变化超过此值则判定为瞬移外挂。
-        /// 默认 50 m/s²（约 5G，容纳轻功/传送门/击飞等合法加速）。
+        /// 默认 5000 cm/s²（=50 m/s²，约 5G，容纳轻功/传送门/击飞等合法加速）。
         /// </summary>
-        public float MaxAcceleration { get; set; } = 50f;
+        public float MaxAcceleration { get; set; } = 5000f;
         
         /// <summary>
-        /// P2.6：瞬移距离阈值（米）。
+        /// P2.6：瞬移距离阈值（厘米）。
         /// 相邻两次校验之间位置跳变超过此值则判定为瞬移。
-        /// 默认 100m（合法传送门走独立协议，不经过移动校验）。
+        /// 默认 10000cm = 100m（合法传送门走独立协议，不经过移动校验）。
         /// </summary>
-        public float TeleportDistanceThreshold { get; set; } = 100f;
+        public float TeleportDistanceThreshold { get; set; } = 10000f;
     
         /// <summary>
-        /// 动态阈值上限（米）。无论 RTT/声明速度多高，epsilon 不超过此值。
+        /// 动态阈值上限（厘米）。无论 RTT/声明速度多高，epsilon 不超过此值。
         /// 防止极端网络条件下阈值过大导致反作弊失效。
-        /// 默认 12.0m：覆盖最快合法速度（冲刺 12 m/s）× 最大容忍 RTT（1s）≈ 12m；
-        /// 原 6.0m 只覆盖 6 m/s × 1s，冲刺玩家在高 RTT 仍被误报。
+        /// 默认 1200cm = 12m：覆盖最快合法速度（冲刺 1200 cm/s）× 最大容忍 RTT（1s）。
         /// 超速仍由 HardSpeedCap、瞬移由 TeleportDistanceThreshold 独立兜底。
         /// </summary>
-        public float MaxDynamicEpsilon { get; set; } = 12.0f;
+        public float MaxDynamicEpsilon { get; set; } = 1200f;
     
         /// <summary>
         /// 世界底限 Z（与实体 Z 同单位；本工程为 cm）。null = 不启用。
@@ -247,6 +246,17 @@ public sealed class MovementValidator
                 if (nz < groundZ)
                 {
                     nz = groundZ;
+                    nvz = 0f;
+                    isGrounded = true;
+                    jumpCount = 0;
+                    jumpCountExceeded = false;
+                }
+                else if (GroundConstraint.TrySnapDown(nz, nvz, groundZ, isGrounded, out var snappedZ))
+                {
+                    // 下坡贴地：与客户端 LocalSimulationSystem / ReconciliationSystem 同一判据。
+                    // 少了这一条，客户端沿坡下行、服务端按自由落体回放，Z 每帧分叉 → Correction 把
+                    // 角色往坡上拽回，或者反过来把客户端拽离地面。
+                    nz = snappedZ;
                     nvz = 0f;
                     isGrounded = true;
                     jumpCount = 0;

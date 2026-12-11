@@ -79,6 +79,23 @@ public class QuestObjectiveContractTests
         Assert.False(matcher.ShouldAdvance("kill_domain:3", "d", 77));
     }
 
+    [Fact]
+    public void ReachZone_UsesFull64BitRegionId()
+    {
+        const long regionId = 9223372036854775807L;
+        Assert.True(QuestObjectiveCodec.TryDecode($"reach_zone:{regionId}", out var spec));
+        Assert.Equal(QuestObjectiveKind.ReachZone, spec.Kind);
+        Assert.Equal(regionId, spec.EventTargetId);
+        Assert.True(spec.TemplateId == 0, "超出 int 的区域 id 不能被截断成怪物/物品模板 id");
+        Assert.Equal($"reach_zone:{regionId}", QuestObjectiveCodec.Encode(spec));
+
+        var objectives = QuestGrain.ParseObjectives(
+            $"[{{\"type\":\"reach_zone:{regionId}\",\"desc\":\"探索区域\",\"count\":1}}]", out var rejected);
+        var parsed = Assert.Single(objectives);
+        Assert.Equal(0, rejected);
+        Assert.Equal($"reach_zone:{regionId}", parsed.Type);
+    }
+
     // ---------------- Grain 侧解析 ----------------
 
     [Fact]

@@ -30,9 +30,9 @@ namespace MonsterEditor
         private const float TabBarHeight = 26f;
         private const float RowHeight = 26f;
         private const int MaxMonsterRows = 120;
-        private const int MaxSkillRows = 8;
-        private const int MaxBindingRows = 3;
-        private const int MaxDropRows = 10;
+        private const int MaxSkillRows = 16;
+        private const int MaxBindingRows = 8;
+        private const int MaxDropRows = 50;
         private const int MaxSpawnRows = 4;
 
         private static MonsterEditorWindow _instance;
@@ -51,6 +51,9 @@ namespace MonsterEditor
         private readonly string[] _conditionNames = { "无条件", "任务持有者", "组队", "稀有度门槛" };
 
         private readonly List<MonsterRow> _monsterRows = new List<MonsterRow>();
+        /// <summary>过滤后的列表（搜索编号/名称）；OnPickRow 必须用它，否则会点错行。</summary>
+        private readonly List<MonsterRow> _visibleMonsterRows = new List<MonsterRow>();
+        private TextBox _listSearchBox;
         private readonly Button[] _listButtons = new Button[MaxMonsterRows];
         private readonly SkillRow[] _skillRows = new SkillRow[MaxSkillRows];
         private readonly BindingRow[] _bindingRows = new BindingRow[MaxBindingRows];
@@ -217,6 +220,10 @@ namespace MonsterEditor
         private bool _busy;
         private List<int> _skillIds = new List<int>();
         private List<int> _itemIds = new List<int>();
+        /// <summary>物品下拉目录（id + 名称）；库不可达时退回只有 id 的 <see cref="_itemIds"/>。</summary>
+        private List<CatalogOption> _itemOptions = new List<CatalogOption>();
+        /// <summary>技能下拉目录（id + 名称）；与物品同一个口径。</summary>
+        private List<CatalogOption> _skillOptions = new List<CatalogOption>();
 
         private static readonly string[] TabTitles = { "基础·外观", "行为·AI", "技能", "巡逻·寻路", "掉落", "经验" };
 
@@ -315,9 +322,28 @@ namespace MonsterEditor
         private void BuildList()
         {
             _leftPanel = new Panel(ScrollBars.Vertical) { Parent = this };
+            // 编号/名称搜索：目录超过一屏后，只靠滚动找怪会点错行（搜索是列表的刚需，不是装饰）。
+            _listSearchBox = new TextBox(false, 4f, 4f, LeftWidth - 64f)
+            {
+                Parent = _leftPanel,
+                WatermarkText = "搜索编号/名称（回车）",
+                TooltipText = "按怪物编号或名称过滤左侧列表；留空显示全部。",
+            };
+            _listSearchBox.KeyDown += key =>
+            {
+                if (key == KeyboardKeys.Return) RebuildList();
+            };
+            var filter = new Button(LeftWidth - 56f, 4f, 48f, 22f) { Text = "筛选", Parent = _leftPanel };
+            filter.Clicked += RebuildList;
+            var clear = new Button(LeftWidth - 56f, 30f, 48f, 20f) { Text = "清除", Parent = _leftPanel };
+            clear.Clicked += () =>
+            {
+                _listSearchBox.Text = string.Empty;
+                RebuildList();
+            };
             for (var i = 0; i < MaxMonsterRows; i++)
             {
-                var row = new Button(4f, 4f + i * RowHeight, LeftWidth - 20f, RowHeight - 2f)
+                var row = new Button(4f, 56f + i * RowHeight, LeftWidth - 20f, RowHeight - 2f)
                 {
                     Text = string.Empty,
                     Parent = _leftPanel,
@@ -531,8 +557,15 @@ namespace MonsterEditor
             EnsureFormHost();
             _formSkills = new Panel(ScrollBars.Vertical) { Parent = _formHost };
             var y = 6f;
-            new Label(2f, y, 340f, 20f) { Text = "③ 技能挂载（复用玩家技能 id；上限 16 行）", Parent = _formSkills };
-            y += 22f;
+            new Label(2f, y, 340f, 22f) { Text = "③ 技能挂载（从下拉按名称选择技能；最多 16 行，与服务端上限一致）", Parent = _formSkills };
+            y += 24f;
+            new Label(2f, y, 340f, 64f)
+            {
+                Text = "字段：技能id=复用的玩家技能编号（一般由下拉写入）；概率bp=每次行动选中它的概率（10000=必选）；吟唱ms=0 为瞬发；冷却ms、射程m；时机/选敌/打断/移动控制行为；系别与 AOE 影响分色与范围；补充四格与状态三格见输入框悬停提示。不要的行点右上“删除本行”（技能id清空的行保存时也会被删除）。",
+                Wrapping = TextWrapping.WrapWords,
+                Parent = _formSkills,
+            };
+            y += 66f;
 
             var add = new Button(2f, y, 90f, 24f) { Text = "加一行", Parent = _formSkills };
             add.Clicked += () =>
@@ -540,7 +573,7 @@ namespace MonsterEditor
                 CommitAll();
                 if (_draft.Skills.Count >= MaxSkillRows)
                 {
-                    Log("窗口一次只摆 " + MaxSkillRows + " 行（服务端上限 16）。先删一行再加。");
+                    Log("技能挂载上限 " + MaxSkillRows + " 行。先删一行再加（把某行的技能id清空即可删除）。");
                     return;
                 }
                 _draft.Skills.Add(new MonsterSkillModel { SkillId = _skillIds.Count > 0 ? _skillIds[0] : 0, SlotSeq = _draft.Skills.Count });
@@ -557,7 +590,7 @@ namespace MonsterEditor
 
             for (var i = 0; i < MaxSkillRows; i++)
             {
-                var row = new SkillRow(_formSkills, y, i);
+                var row = new SkillRow(_formSkills, y, i, DeleteSkillRow);
                 _skillRows[i] = row;
                 y += SkillRow.Height;
             }
@@ -696,8 +729,13 @@ namespace MonsterEditor
             EnsureFormHost();
             _formLoot = new Panel(ScrollBars.Vertical) { Parent = _formHost };
             var y = 6f;
-            new Label(2f, y, 340f, 20f) { Text = "⑤ 掉落：一怪 N 表 + 逐件概率（组>0 同组互斥；表级件数区间=这张表的组重掷几轮）", Parent = _formLoot };
-            y += 22f;
+            new Label(2f, y, 340f, 34f)
+            {
+                Text = "⑤ 掉落设置：每只怪最多 8 张掉落表（与服务端一致），逐件物品最多 50 行（与一具尸体的 18 普通+32 任务件同源）。先建“掉落表”，再在下面“逐件物品”里从下拉选择物品并填概率与数量。",
+                Wrapping = TextWrapping.WrapWords,
+                Parent = _formLoot,
+            };
+            y += 38f;
 
             var addBinding = new Button(2f, y, 90f, 24f) { Text = "加一张表", Parent = _formLoot };
             addBinding.Clicked += () =>
@@ -705,7 +743,7 @@ namespace MonsterEditor
                 CommitAll();
                 if (_draft.LootBindings.Count >= MaxBindingRows)
                 {
-                    Log("窗口一次只摆 " + MaxBindingRows + " 张表（服务端上限 8）。");
+                    Log("掉落表上限 " + MaxBindingRows + " 张（与服务端一致）。");
                     return;
                 }
                 _draft.LootBindings.Add(new MonsterLootBindingModel
@@ -717,22 +755,30 @@ namespace MonsterEditor
             };
             y += 30f;
 
+            new Label(2f, y, 340f, 48f)
+            {
+                Text = "掉落表（表id=这批物品归属的掉落表编号；触发概率bp：10000=必掉、5000=50%、100=1%，留空按必掉；件数下/上=每次从这张表抽几轮；金下/金上=随表掉落的铜币区间）",
+                Wrapping = TextWrapping.WrapWords,
+                Parent = _formLoot,
+            };
+            y += 50f;
+
             for (var i = 0; i < MaxBindingRows; i++)
             {
                 _bindingRows[i] = new BindingRow(_formLoot, y, i);
                 y += BindingRow.Height;
             }
 
-            new Label(2f, y, 340f, 34f)
+            new Label(2f, y, 340f, 60f)
             {
-                Text = "逐件条目（“所属表”定归属；组=0 每件独立掷，组>0 同组最多出一件、组内填 0 是平分剩余预算；条件默认“继承表”，可逐件覆盖成“需持有任务”）",
+                Text = "逐件物品（所属表=这件跟随哪张表；物品从下拉按名称选择；概率bp：10000=必掉、5000=50%、100=1%，留空按 1000=10%；数量下/上=这件一次掉几个；互斥组=0 每件独立掷、相同正整数则同组最多出一件；条件默认继承表；不要的条目点行尾“删除本件”）",
                 Wrapping = TextWrapping.WrapWords,
                 Parent = _formLoot,
             };
-            y += 34f;
+            y += 62f;
             for (var i = 0; i < MaxDropRows; i++)
             {
-                _dropRows[i] = new DropRow(_formLoot, y, i);
+                _dropRows[i] = new DropRow(_formLoot, y, i, DeleteDropEntry);
                 y += DropRow.Height;
             }
         }
@@ -1090,8 +1136,18 @@ namespace MonsterEditor
             for (var i = 0; i < MaxSkillRows; i++)
             {
                 _skillRows[i].Model = i < _draft.Skills.Count ? _draft.Skills[i] : null;
-                _skillRows[i].Apply(_skillIds);
+                _skillRows[i].Apply(_skillOptions);
             }
+        }
+
+        /// <summary>删除一行技能挂载：从草稿摘掉这条，再按剩余技能重排窗口行。</summary>
+        private void DeleteSkillRow(SkillRow row)
+        {
+            if (row == null || row.Model == null) return;
+            CommitAll();
+            if (!_draft.Skills.Remove(row.Model)) return;
+            Log("已删除该技能挂载（未保存）。");
+            ApplySkillsToUi();
         }
 
         private void ApplyLootToUi()
@@ -1121,14 +1177,40 @@ namespace MonsterEditor
                     _dropRows[slot].Bind(flat, binding);
                     _dropRows[slot].Model = binding.Entries[ei];
                     _dropRows[slot].SetOwnerIndex(bi);
-                    _dropRows[slot].Apply(_itemIds);
+                    _dropRows[slot].Apply(_itemOptions);
                     slot++;
                 }
             }
             for (; slot < MaxDropRows; slot++)
             {
-                _dropRows[slot].Apply(_itemIds);
+                _dropRows[slot].Apply(_itemOptions);
             }
+
+            // 窗口行池是 50（= 一具尸体容量）。多出来的条目仍会随保存原样写回，
+            // 但看不见就改不了——把这件事当场说清楚，别让人以为它们被删了。
+            var totalEntries = 0;
+            foreach (var binding in _draft.LootBindings) totalEntries += binding.Entries == null ? 0 : binding.Entries.Count;
+            if (totalEntries > MaxDropRows)
+                Log("掉落条目共 " + totalEntries + " 条，窗口只能编辑前 " + MaxDropRows + " 条；其余条目会原样保留并随保存写回，请在 CLI 里处理。");
+        }
+
+        /// <summary>删除一行逐件掉落：从草稿里摘掉这条，再按剩余条目重排窗口行。</summary>
+        private void DeleteDropEntry(DropRow row)
+        {
+            if (row == null || row.Model == null) return;
+            CommitAll();
+            var model = row.Model;
+            var removed = false;
+            foreach (var binding in _draft.LootBindings)
+            {
+                if (binding.Entries == null) continue;
+                if (!binding.Entries.Remove(model)) continue;
+                removed = true;
+                break;
+            }
+            if (!removed) return;
+            Log("已删除该掉落条目（未保存）。");
+            ApplyLootToUi();
         }
 
         private void ApplyRouteToUi()
@@ -1267,6 +1349,26 @@ namespace MonsterEditor
                     }
                     _skillIds = ReadIdArray(result, "skills");
                     _itemIds = ReadIdArray(result, "items");
+                    _skillOptions = ReadCatalogOptions(result, "skillCatalog");
+                    if (_skillOptions.Count == 0 && _skillIds.Count > 0)
+                    {
+                        foreach (var id in _skillIds) _skillOptions.Add(new CatalogOption { Id = id, Name = string.Empty });
+                    }
+                    for (var i = 0; i < MaxSkillRows; i++)
+                    {
+                        if (_skillRows[i] != null) _skillRows[i].RefreshCatalogOptions(_skillOptions);
+                    }
+
+                    _itemOptions = ReadCatalogOptions(result, "itemCatalog");
+                    if (_itemOptions.Count == 0 && _itemIds.Count > 0)
+                    {
+                        // 老 CLI / 库不可达时只有 id：下拉仍可用，只是看不到名称。
+                        foreach (var id in _itemIds) _itemOptions.Add(new CatalogOption { Id = id, Name = string.Empty });
+                    }
+                    for (var i = 0; i < MaxDropRows; i++)
+                    {
+                        if (_dropRows[i] != null) _dropRows[i].RefreshCatalogOptions(_itemOptions);
+                    }
 
                     RebuildList();
                     var warnings = result.HasData && result.Data.TryGetProperty("dbReachable", out var reach) && reach.ValueKind == JsonValueKind.False;
@@ -1280,7 +1382,19 @@ namespace MonsterEditor
 
         private void RebuildList()
         {
-            var count = Math.Min(_monsterRows.Count, MaxMonsterRows);
+            var keyword = _listSearchBox == null ? string.Empty : (_listSearchBox.Text ?? string.Empty).Trim();
+            _visibleMonsterRows.Clear();
+            foreach (var row in _monsterRows)
+            {
+                if (keyword.Length == 0
+                    || row.Name.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0
+                    || row.Id.ToString(CultureInfo.InvariantCulture).IndexOf(keyword, StringComparison.Ordinal) >= 0)
+                {
+                    _visibleMonsterRows.Add(row);
+                }
+            }
+
+            var count = Math.Min(_visibleMonsterRows.Count, MaxMonsterRows);
             for (var i = 0; i < MaxMonsterRows; i++)
             {
                 var button = _listButtons[i];
@@ -1290,22 +1404,23 @@ namespace MonsterEditor
                     button.Visible = false;
                     continue;
                 }
-                var row = _monsterRows[i];
+                var row = _visibleMonsterRows[i];
                 button.Visible = true;
-                var difficulty = MonsterPreviewMath.Of(row.Level, row.Level, row.Rank);
                 button.Text = string.Format("{0} {1} Lv{2}{3}{4}",
                     row.Published ? " " : "△", row.Name, row.Level,
                     row.Rank > 0 ? "[" + _rankNames[Math.Min(row.Rank, _rankNames.Length - 1)] + "]" : string.Empty,
                     row.Domain > 0 ? "·" + _domainNames[row.Domain] : string.Empty);
             }
-            if (_monsterRows.Count > MaxMonsterRows)
-                Log("列表只显示前 " + MaxMonsterRows + " 行（共 " + _monsterRows.Count + " 行）——用编号载入可直接寻址。");
+            if (keyword.Length > 0 && _visibleMonsterRows.Count == 0)
+                Log("没有编号或名称匹配“" + keyword + "”的怪。");
+            if (_visibleMonsterRows.Count > MaxMonsterRows)
+                Log("列表只显示前 " + MaxMonsterRows + " 行（匹配 " + _visibleMonsterRows.Count + " 行）——用编号载入可直接寻址。");
         }
 
         private void OnPickRow(int index)
         {
-            if (index >= _monsterRows.Count) return;
-            LoadMonster(_monsterRows[index].Id);
+            if (index >= _visibleMonsterRows.Count) return;
+            LoadMonster(_visibleMonsterRows[index].Id);
         }
 
         private void CreateNewMonster()
@@ -2622,6 +2737,22 @@ namespace MonsterEditor
             return ids;
         }
 
+        /// <summary>读 catalog 里的下拉目录（skillCatalog / itemCatalog，id + 名称）。</summary>
+        private static List<CatalogOption> ReadCatalogOptions(MonsterCliResult result, string property)
+        {
+            var options = new List<CatalogOption>();
+            if (!result.HasData) return options;
+            JsonElement array;
+            if (!result.Data.TryGetProperty(property, out array) || array.ValueKind != JsonValueKind.Array) return options;
+            foreach (var item in array.EnumerateArray())
+            {
+                var id = ReadInt(item, "id");
+                if (id <= 0) continue;
+                options.Add(new CatalogOption { Id = id, Name = ReadString(item, "name") });
+            }
+            return options;
+        }
+
         private static double RankHpScale(int rank)
         {
             switch (rank)
@@ -2663,12 +2794,29 @@ namespace MonsterEditor
             public bool Published;
         }
 
+        /// <summary>下拉目录的一项（物品/技能共用）：<see cref="Id"/> 是落库值，<see cref="Name"/> 仅供显示。</summary>
+        private sealed class CatalogOption
+        {
+            public int Id;
+            public string Name = string.Empty;
+
+            public string Display
+            {
+                get
+                {
+                    var id = Id.ToString(CultureInfo.InvariantCulture);
+                    return string.IsNullOrWhiteSpace(Name) ? id : id + " " + Name;
+                }
+            }
+        }
+
         /// <summary>技能行：一行 = 一个挂载。控件横向排，避免窗口纵向爆炸。</summary>
         private sealed class SkillRow
         {
-            public const float Height = 90f;   // 四行：y / +22 / +44 / +66（第四行是控制状态三格）
+            public const float Height = 112f;   // 五行：技能下拉 / id·概率·吟唱·冷却·射程 / 时机等 / 补充四格 / 状态三格
             public MonsterSkillModel Model;
 
+            private readonly Dropdown _skillDrop;
             private readonly TextBox _skillBox;
             private readonly TextBox _chanceBox;
             private readonly TextBox _castBox;
@@ -2688,26 +2836,75 @@ namespace MonsterEditor
             private readonly TextBox _statusSecondsBox;
             private readonly TextBox _statusMagnitudeBox;
             private readonly Label _header;
+            private List<CatalogOption> _catalog = new List<CatalogOption>();
+            /// <summary>批量重建下拉项会触发 SelectedIndexChanged，用它避免空行被自动填成第一个技能。</summary>
+            private bool _suppressSkillEvent;
+            private readonly Action<SkillRow> _onDelete;
 
-            public SkillRow(Panel host, float y, int index)
+            public SkillRow(Panel host, float y, int index, Action<SkillRow> onDelete)
             {
-                _header = new Label(2f, y, 60f, 18f) { Text = "#" + (index + 1) + " 技能", Parent = host };
-                _skillBox = new TextBox(false, 60f, y, 70f) { Parent = host, WatermarkText = "技能id" };
-                _chanceBox = new TextBox(false, 134f, y, 60f) { Parent = host, WatermarkText = "概率bp" };
-                _castBox = new TextBox(false, 198f, y, 54f) { Parent = host, WatermarkText = "吟唱ms" };
-                _cdBox = new TextBox(false, 256f, y, 54f) { Parent = host, WatermarkText = "冷却ms" };
-                _rangeBox = new TextBox(false, 314f, y, 54f) { Parent = host, WatermarkText = "射程m" };
+                _onDelete = onDelete;
+                _header = new Label(2f, y, 32f, 18f) { Text = "#" + (index + 1), Parent = host };
+                // 技能改成下拉选择（显示“编号 名称”）：和掉落物品同一个理由——策划不该背技能编号。
+                _skillDrop = new Dropdown { Parent = host, Bounds = new Rectangle(34f, y, 260f, 20f) };
+                _skillDrop.TooltipText = "从技能库按名称选择要挂载的技能（显示“编号 名称”）；选中后编号写入下一行的“技能id”。";
+                _skillDrop.SelectedIndexChanged += _ =>
+                {
+                    if (_suppressSkillEvent) return;
+                    var idx = _skillDrop.SelectedIndex;
+                    if (idx >= 0 && idx < _catalog.Count)
+                        _skillBox.Text = _catalog[idx].Id.ToString(CultureInfo.InvariantCulture);
+                };
+                var delete = new Button(298f, y, 74f, 20f) { Text = "删除本行", Parent = host };
+                delete.TooltipText = "把这条技能挂载从当前怪物删除（只改草稿，点“保存到库”后才写回）。";
+                delete.Clicked += () => _onDelete?.Invoke(this);
+                y += 22f;
+
+                _skillBox = new TextBox(false, 60f, y, 70f)
+                {
+                    Parent = host, WatermarkText = "技能id",
+                    TooltipText = "技能模板编号。一般由上方下拉写入；技能不在库里时可手动填。",
+                };
+                _chanceBox = new TextBox(false, 134f, y, 60f)
+                {
+                    Parent = host, WatermarkText = "概率bp",
+                    TooltipText = "每次行动选中这个技能的概率（bp）：10000=必选，5000=50%，留空按 10000。",
+                };
+                _castBox = new TextBox(false, 198f, y, 54f)
+                {
+                    Parent = host, WatermarkText = "吟唱ms",
+                    TooltipText = "吟唱时长（毫秒）；0 = 瞬发，游戏里不显示施法条。",
+                };
+                _cdBox = new TextBox(false, 256f, y, 54f)
+                {
+                    Parent = host, WatermarkText = "冷却ms",
+                    TooltipText = "冷却时长（毫秒）；留空按 5000。",
+                };
+                _rangeBox = new TextBox(false, 314f, y, 54f)
+                {
+                    Parent = host, WatermarkText = "射程m",
+                    TooltipText = "最大射程（米）；必须 > 0，否则这只怪永远选不出它。",
+                };
 
                 var y2 = y + 22f;
                 _slotDrop = MakeDrop(host, 60f, y2, 100f, _slotNamesLocal());
+                _slotDrop.TooltipText = "使用时机：战斗中 / 非战斗 / 残血应急 / 受控时。";
                 _targetDrop = MakeDrop(host, 164f, y2, 120f, _targetNamesLocal());
+                _targetDrop.TooltipText = "选敌方式；“AOE 以目标为心”才允许多目标。";
                 _interruptDrop = MakeDrop(host, 288f, y2, 40f, new[] { "不打断", "可打断" });
+                _interruptDrop.TooltipText = "这个技能的吟唱能否被玩家打断。";
                 _moveDrop = MakeDrop(host, 332f, y2, 40f, new[] { "站桩", "移动" });
+                _moveDrop.TooltipText = "吟唱时是否允许边走边放。";
 
                 // 系别与 AOE 半径以前只能靠 CLI 写 JSON：库里两列都在、内核都读、客户端还拿它给施法条分色，
                 // 唯独编辑器里没有格子——那正是"看起来能配、实际改不动"的那种洞，所以补在同一个技能行上。
                 _schoolDrop = MakeDrop(host, 376f, y2, 56f, MonsterPreviewMath.SchoolNames);
-                _aoeBox = new TextBox(false, 436f, y2, 46f) { Parent = host, WatermarkText = "AOE m" };
+                _schoolDrop.TooltipText = "技能系别（给施法条分色，参与抗性/克制）。";
+                _aoeBox = new TextBox(false, 436f, y2, 46f)
+                {
+                    Parent = host, WatermarkText = "AOE m",
+                    TooltipText = "AOE 半径（米）；仅在选敌方式=“AOE 以目标为心”时生效。",
+                };
 
                 // 第三行：这四项目前**服务端真的在读**（射程下界、目标数、伤害倍率、残血应急阈值），
                 // 以前只能靠 CLI 写 JSON。
@@ -2715,10 +2912,26 @@ namespace MonsterEditor
                 // 切片 59/60/62 起 id/时长/强度都有了运行期消费者（施加到玩家/怪物 + 内核两条闸口 + 减速缩放），
                 // 于是按当初那句话把格子开出来。
                 var y3 = y + 44f;
-                _minRangeBox = new TextBox(false, 60f, y3, 54f) { Parent = host, WatermarkText = "射程下界" };
-                _targetCountBox = new TextBox(false, 118f, y3, 46f) { Parent = host, WatermarkText = "目标数" };
-                _damageScaleBox = new TextBox(false, 168f, y3, 60f) { Parent = host, WatermarkText = "伤害倍bp" };
-                _emergencyBox = new TextBox(false, 232f, y3, 52f) { Parent = host, WatermarkText = "残血%" };
+                _minRangeBox = new TextBox(false, 60f, y3, 54f)
+                {
+                    Parent = host, WatermarkText = "射程下界",
+                    TooltipText = "最小射程（米）：目标太近就放不出；留空或 0 表示无下界。",
+                };
+                _targetCountBox = new TextBox(false, 118f, y3, 46f)
+                {
+                    Parent = host, WatermarkText = "目标数",
+                    TooltipText = "一次命中的目标数；只有选敌方式=“AOE 以目标为心”时才会 > 1。",
+                };
+                _damageScaleBox = new TextBox(false, 168f, y3, 60f)
+                {
+                    Parent = host, WatermarkText = "伤害倍bp",
+                    TooltipText = "伤害倍率（bp）：10000=100%，15000=150%；留空按 10000。",
+                };
+                _emergencyBox = new TextBox(false, 232f, y3, 52f)
+                {
+                    Parent = host, WatermarkText = "残血%",
+                    TooltipText = "残血应急阈值（%）：自身血量低于它时，时机=“残血应急”的技能才可用。",
+                };
                 new Label(2f, y3, 56f, 18f) { Text = "补充", Parent = host };
 
                 // 第四行：控制状态（0=无 1=眩晕 2=沉默 3=定身 4=减速）。下拉下标直接就是 status_id，
@@ -2726,8 +2939,17 @@ namespace MonsterEditor
                 var y4 = y + 66f;
                 new Label(2f, y4, 56f, 18f) { Text = "状态", Parent = host };
                 _statusDrop = MakeDrop(host, 60f, y4, 76f, new[] { "无", "眩晕", "沉默", "定身", "减速" });
-                _statusSecondsBox = new TextBox(false, 140f, y4, 54f) { Parent = host, WatermarkText = "状态秒" };
-                _statusMagnitudeBox = new TextBox(false, 198f, y4, 62f) { Parent = host, WatermarkText = "强度bp" };
+                _statusDrop.TooltipText = "命中后给目标施加的控制状态；无=不控制。";
+                _statusSecondsBox = new TextBox(false, 140f, y4, 54f)
+                {
+                    Parent = host, WatermarkText = "状态秒",
+                    TooltipText = "控制状态持续时间（秒）；状态=无 时可留空。",
+                };
+                _statusMagnitudeBox = new TextBox(false, 198f, y4, 62f)
+                {
+                    Parent = host, WatermarkText = "强度bp",
+                    TooltipText = "控制强度（bp）：减速类按它缩放（如 3000=减速 30%）。",
+                };
             }
 
             /// <summary>系别下拉的取值表，与服务端 <c>MonsterSchoolBits</c> 由测试对账；下标与 <see cref="MonsterPreviewMath.SchoolNames"/> 一一对应。</summary>
@@ -2753,8 +2975,9 @@ namespace MonsterEditor
                 return _skillBox != null && !string.IsNullOrWhiteSpace(_skillBox.Text) && ParseIntLocal(_skillBox.Text) > 0;
             }
 
-            public void Apply(List<int> skillIds)
+            public void Apply(List<CatalogOption> skillOptions)
             {
+                RefreshCatalogOptions(skillOptions);
                 var used = Model;
                 _skillBox.Text = used != null ? used.SkillId.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _chanceBox.Text = used != null ? used.ChanceBps.ToString(CultureInfo.InvariantCulture) : string.Empty;
@@ -2775,6 +2998,58 @@ namespace MonsterEditor
                 _statusSecondsBox.Text = used != null ? used.StatusDurationSeconds.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
                 _statusMagnitudeBox.Text = used != null ? used.StatusMagnitudeBps.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _header.Text = "#" + (_slotDrop.SelectedIndex >= 0 ? used != null ? "已用" : "空行" : "?");
+                SyncSkillSelection();
+            }
+
+            /// <summary>目录刷新后重建技能下拉，同时保持当前手填/已选的技能不变。</summary>
+            public void RefreshCatalogOptions(List<CatalogOption> options)
+            {
+                var next = options ?? new List<CatalogOption>();
+                if (ReferenceEquals(_catalog, next) && _skillDrop.Items.Count == next.Count)
+                {
+                    SyncSkillSelection();
+                    return;
+                }
+
+                var labels = new List<string>(next.Count);
+                foreach (var option in next) labels.Add(option.Display);
+                _catalog = next;
+                _suppressSkillEvent = true;
+                try
+                {
+                    _skillDrop.SetItems(labels);
+                    _skillDrop.SelectedIndex = -1;
+                }
+                finally
+                {
+                    _suppressSkillEvent = false;
+                }
+                SyncSkillSelection();
+            }
+
+            /// <summary>按“技能id”输入框的值回选下拉；找不到就留空（仍然保留手填编号）。</summary>
+            private void SyncSkillSelection()
+            {
+                if (_catalog.Count == 0) return;
+                var id = ParseIntLocal(_skillBox.Text);
+                var found = -1;
+                for (var i = 0; i < _catalog.Count; i++)
+                {
+                    if (_catalog[i].Id == id)
+                    {
+                        found = i;
+                        break;
+                    }
+                }
+                _suppressSkillEvent = true;
+                try
+                {
+                    _skillDrop.SelectedIndex = found;
+                }
+                finally
+                {
+                    _suppressSkillEvent = false;
+                }
             }
 
             public void Commit(int slotSeq)
@@ -2858,16 +3133,45 @@ namespace MonsterEditor
 
             public BindingRow(Panel host, float y, int index)
             {
-                _header = new Label(2f, y, 74f, 18f) { Text = "表 #" + index, Parent = host };
-                _tableBox = new TextBox(false, 60f, y, 54f) { Parent = host, WatermarkText = "表id" };
-                _chanceBox = new TextBox(false, 118f, y, 54f) { Parent = host, WatermarkText = "触发bp" };
-                _minBox = new TextBox(false, 176f, y, 40f) { Parent = host, WatermarkText = "件下" };
-                _maxBox = new TextBox(false, 220f, y, 40f) { Parent = host, WatermarkText = "件上" };
-                _moneyMinBox = new TextBox(false, 264f, y, 40f) { Parent = host, WatermarkText = "金下" };
-                _moneyMaxBox = new TextBox(false, 308f, y, 40f) { Parent = host, WatermarkText = "金上" };
+                _header = new Label(2f, y, 54f, 18f) { Text = "表 #" + (index + 1), Parent = host };
+                _tableBox = new TextBox(false, 56f, y, 76f)
+                {
+                    Parent = host, WatermarkText = "掉落表id",
+                    TooltipText = "掉落表编号：同一个编号视为同一张表。掉落表本身决定整表触发概率、件数轮数与钱袋区间。",
+                };
+                _chanceBox = new TextBox(false, 136f, y, 76f)
+                {
+                    Parent = host, WatermarkText = "触发概率bp",
+                    TooltipText = "整张表被抽中的概率，单位 bp（万分之一）：10000=必掉，5000=50%，100=1%；留空按 10000。",
+                };
+                _minBox = new TextBox(false, 216f, y, 50f)
+                {
+                    Parent = host, WatermarkText = "件数下",
+                    TooltipText = "这张表每次掉落时最少重掷几轮；留空按 1。",
+                };
+                _maxBox = new TextBox(false, 270f, y, 50f)
+                {
+                    Parent = host, WatermarkText = "件数上",
+                    TooltipText = "这张表每次掉落时最多重掷几轮；留空按下限。每轮按各物品的逐件概率抽取。",
+                };
                 var y2 = y + 22f;
-                _conditionDrop = MakeDrop(host, 60f, y2, 110f, new[] { "无条件", "任务持有者", "组队", "稀有度门槛" });
-                _questBox = new TextBox(false, 176f, y2, 60f) { Parent = host, WatermarkText = "任务id" };
+                _moneyMinBox = new TextBox(false, 2f, y2, 70f)
+                {
+                    Parent = host, WatermarkText = "铜币下限",
+                    TooltipText = "随表额外掉落的铜币最少数量；与上限都为 0 表示不掉钱。",
+                };
+                _moneyMaxBox = new TextBox(false, 76f, y2, 70f)
+                {
+                    Parent = host, WatermarkText = "铜币上限",
+                    TooltipText = "随表额外掉落的铜币最多数量；留空按下限。",
+                };
+                _conditionDrop = MakeDrop(host, 150f, y2, 110f, new[] { "无条件", "任务持有者", "组队", "稀有度门槛" });
+                _conditionDrop.TooltipText = "整张表的掉落前提：无条件 / 需任务持有者 / 组队 / 稀有度门槛。";
+                _questBox = new TextBox(false, 264f, y2, 60f)
+                {
+                    Parent = host, WatermarkText = "任务id",
+                    TooltipText = "条件选“任务持有者”时要检查的任务编号；其他条件可留空。",
+                };
             }
 
             public bool IsUsed()
@@ -2886,7 +3190,7 @@ namespace MonsterEditor
                 _moneyMaxBox.Text = m != null ? m.MoneyMax.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _conditionDrop.SelectedIndex = m != null ? Math.Max(0, m.ConditionKind) : 0;
                 _questBox.Text = m != null ? m.QuestId.ToString(CultureInfo.InvariantCulture) : string.Empty;
-                _header.Text = m == null ? "表 #" + (_conditionDrop.SelectedIndex >= 0 ? "空" : "?") : "表 " + m.LootTableId + "（" + m.Entries.Count + " 件）";
+                _header.Text = m == null ? "表 #空行" : "表 " + m.LootTableId + "（" + m.Entries.Count + " 件）";
             }
 
             public void Commit()
@@ -2920,15 +3224,15 @@ namespace MonsterEditor
 
         private sealed class DropRow
         {
-            // 两行：第一行是"这件掉不掉、掉几件、属哪张表、进不进互斥组"，
-            // 第二行是"这件自己的条件与任务 id"。魔兽把 QuestRequired 挂在每一行上
-            // （AzerothCore LootMgr.h:127-149），所以"一张表里既有普通货又有一件任务物品"是常态配法；
-            // 没这两格就只能整表同进同退，或者去用 CLI 手写 JSON。
-            public const float Height = 44f;
+            // 三行：第一行选“哪张表 + 哪件物品”，第二行填概率/数量/互斥组，第三行填条件与任务 id。
+            // 物品改用下拉（catalog 的 itemCatalog 带名称），策划不用背编号；物品 id 仍保留手填，
+            // 库里没有的新物品也能先配。
+            public const float Height = 66f;
             public MonsterDropModel Model;
             public MonsterLootBindingModel OwnerBinding;
 
             private readonly Dropdown _ownerDrop;
+            private readonly Dropdown _itemDrop;
             private readonly TextBox _itemBox;
             private readonly TextBox _chanceBox;
             private readonly TextBox _minBox;
@@ -2936,39 +3240,81 @@ namespace MonsterEditor
             private readonly TextBox _groupBox;
             private readonly Dropdown _conditionDrop;
             private readonly TextBox _questBox;
-            private readonly Label _hint;
+            private readonly Label _header;
+            private readonly Action<DropRow> _onDelete;
+            private List<CatalogOption> _items = new List<CatalogOption>();
             private List<MonsterLootBindingModel> _bindings;
             private int _seq;
+            /// <summary>归属下拉当前建了几项；绑定表数量变了才重建。</summary>
+            private int _ownerItemCount = -1;
+            /// <summary>批量重建下拉项时会触发 SelectedIndexChanged，用这个开关避免把空行自动填成第一件物品。</summary>
+            private bool _suppressItemEvent;
 
-            public DropRow(Panel host, float y, int index)
+            public DropRow(Panel host, float y, int index, Action<DropRow> onDelete)
             {
-                _hint = new Label(2f, y, 30f, 20f) { Text = "件" + (index + 1), Parent = host };
-                // 归属下拉**固定建 3 项**（表 1/2/3）：Dropdown 的"清空/计数"成员在本工程没有既有用法可依据，
-                // 而绑定行上限也是 3，按位序建一次即可，不需要随目录刷新。
-                _ownerDrop = new Dropdown { Parent = host, Bounds = new Rectangle(34f, y, 84f, 20f) };
-                _ownerDrop.AddItem("表 1");
-                _ownerDrop.AddItem("表 2");
-                _ownerDrop.AddItem("表 3");
-                _ownerDrop.SelectedIndex = 0;
-                _itemBox = new TextBox(false, 122f, y, 70f) { Parent = host, WatermarkText = "物品id" };
-                _chanceBox = new TextBox(false, 196f, y, 56f) { Parent = host, WatermarkText = "概率bp" };
-                _minBox = new TextBox(false, 256f, y, 40f) { Parent = host, WatermarkText = "下" };
-                _maxBox = new TextBox(false, 300f, y, 40f) { Parent = host, WatermarkText = "上" };
-                // 组号格子必须有：group_id 是服务端真在读的数据（同组互斥抽一件），
-                // 没格子就等于这条语义对策划不可达——只能靠 CLI 手写 JSON，历史上踩过一次。
-                _groupBox = new TextBox(false, 344f, y, 36f) { Parent = host, WatermarkText = "组" };
-                // 第二行：条件与任务 id。首项是「继承表」——对应 -1，也是所有旧数据的取值，
-                // 新建一行不该悄悄把这件变成"无条件"（那会把表级的任务判定冲掉）。
+                _onDelete = onDelete;
+                _header = new Label(2f, y, 32f, 20f) { Text = "件" + (index + 1), Parent = host };
+                // 归属下拉的项数跟着实际绑定表数量走（最多 8 张），在 Bind 里重建。
+                _ownerDrop = new Dropdown { Parent = host, Bounds = new Rectangle(34f, y, 58f, 20f) };
+                _ownerDrop.TooltipText = "这件物品属于哪张掉落表（对应上方“表 #1…#8”）。";
+                // 物品下拉：显示“编号 名称”，选中即把编号写进右侧“物品id”。
+                _itemDrop = new Dropdown { Parent = host, Bounds = new Rectangle(94f, y, 172f, 20f) };
+                _itemDrop.TooltipText = "从物品库按名称选择要掉落的物品（显示“编号 名称”）；选中后编号会写入右侧输入框。";
+                _itemDrop.SelectedIndexChanged += _ =>
+                {
+                    if (_suppressItemEvent) return;
+                    var idx = _itemDrop.SelectedIndex;
+                    if (idx >= 0 && idx < _items.Count)
+                        _itemBox.Text = _items[idx].Id.ToString(CultureInfo.InvariantCulture);
+                };
+                _itemBox = new TextBox(false, 268f, y, 70f)
+                {
+                    Parent = host, WatermarkText = "物品id",
+                    TooltipText = "物品模板编号。一般由左侧下拉写入；物品不在库里时也可手动填。",
+                };
+
                 var y2 = y + 22f;
-                _conditionDrop = new Dropdown { Parent = host, Bounds = new Rectangle(34f, y2, 120f, 20f) };
+                _chanceBox = new TextBox(false, 2f, y2, 86f)
+                {
+                    Parent = host, WatermarkText = "掉落概率bp",
+                    TooltipText = "这件物品被抽中的概率，单位 bp（万分之一）：10000=100%，5000=50%，100=1%；留空按 1000（10%）。",
+                };
+                _minBox = new TextBox(false, 90f, y2, 66f)
+                {
+                    Parent = host, WatermarkText = "数量下限",
+                    TooltipText = "这件物品一次掉落的最少数量；留空按 1。",
+                };
+                _maxBox = new TextBox(false, 158f, y2, 66f)
+                {
+                    Parent = host, WatermarkText = "数量上限",
+                    TooltipText = "这件物品一次掉落的最多数量；留空按下限。",
+                };
+                // 组号是服务端真在读的数据（同组互斥抽一件），必须给出可见入口。
+                _groupBox = new TextBox(false, 226f, y2, 112f)
+                {
+                    Parent = host, WatermarkText = "互斥组(0=独立)",
+                    TooltipText = "互斥组：0=每件独立掷骰；填相同正整数=同组内最多掉一件（适合“几选一”的套装部件）。",
+                };
+
+                // 第三行：条件与任务 id。首项是「继承表」——对应 -1，也是所有旧数据的取值，
+                // 新建一行不该悄悄把这件变成"无条件"（那会把表级的任务判定冲掉）。
+                var y3 = y + 44f;
+                _conditionDrop = new Dropdown { Parent = host, Bounds = new Rectangle(2f, y3, 132f, 20f) };
                 _conditionDrop.AddItem("继承表条件");
                 _conditionDrop.AddItem("无条件");
                 _conditionDrop.AddItem("需持有任务");
                 _conditionDrop.AddItem("组队");
                 _conditionDrop.AddItem("稀有度门槛");
                 _conditionDrop.SelectedIndex = 0;
-                _questBox = new TextBox(false, 158f, y2, 60f) { Parent = host, WatermarkText = "任务id" };
-                new Label(2f, y2, 30f, 20f) { Text = "条件", Parent = host };
+                _conditionDrop.TooltipText = "这件物品自己的掉落条件：默认继承所属表；“需持有任务”时要在右侧填任务编号。";
+                _questBox = new TextBox(false, 136f, y3, 90f)
+                {
+                    Parent = host, WatermarkText = "任务id",
+                    TooltipText = "条件为“需持有任务”时要检查的任务编号；继承表条件时由表级任务判定决定。",
+                };
+                var delete = new Button(232f, y3, 74f, 20f) { Text = "删除本件", Parent = host };
+                delete.TooltipText = "把这一件从当前掉落表里删除（只改草稿，点“保存到库”后才写回）。清空物品id不会删除条目。";
+                delete.Clicked += () => _onDelete?.Invoke(this);
             }
 
             public bool IsUsed()
@@ -2976,22 +3322,62 @@ namespace MonsterEditor
                 return !string.IsNullOrWhiteSpace(_itemBox.Text);
             }
 
-            /// <summary>记住本次提交的绑定清单（按位序归属，不重建下拉项）。</summary>
+            /// <summary>记住本次提交的绑定清单；绑定数量变了就把归属下拉重建成“表 1..N”。</summary>
             public void Bind(List<MonsterLootBindingModel> bindings, MonsterLootBindingModel owner)
             {
                 _bindings = bindings;
                 OwnerBinding = owner;
+                var count = bindings == null ? 0 : bindings.Count;
+                if (count != _ownerItemCount)
+                {
+                    var labels = new List<string>();
+                    for (var i = 0; i < Math.Max(1, count); i++) labels.Add("表 " + (i + 1));
+                    _ownerDrop.SetItems(labels);
+                    _ownerItemCount = count;
+                }
                 var found = bindings == null || owner == null ? -1 : bindings.IndexOf(owner);
                 _ownerDrop.SelectedIndex = found < 0 ? 0 : found;
             }
 
             public void SetOwnerIndex(int index)
             {
-                _ownerDrop.SelectedIndex = index < 0 ? 0 : (index >= 3 ? 2 : index);
+                var max = _ownerItemCount > 0 ? _ownerItemCount - 1 : 0;
+                _ownerDrop.SelectedIndex = index < 0 ? 0 : (index > max ? max : index);
             }
 
-            public void Apply(List<int> itemIds)
+            /// <summary>目录刷新后重建物品下拉，同时保持当前手填/已选的物品不变。</summary>
+            public void RefreshCatalogOptions(List<CatalogOption> items)
             {
+                // 窗口有 50 行、目录 600 件：每次加载都重建会做 3 万次字符串分配。
+                // 目录只在“刷新目录”时换一份新 List，引用相同就只回选，不重灌下拉。
+                if (ReferenceEquals(_items, items) && _itemDrop.Items.Count == _items.Count)
+                {
+                    SyncItemSelection();
+                    return;
+                }
+
+                var labels = new List<string>(items == null ? 0 : items.Count);
+                if (items != null)
+                {
+                    foreach (var item in items) labels.Add(item.Display);
+                }
+                _items = items ?? new List<CatalogOption>();
+                _suppressItemEvent = true;
+                try
+                {
+                    _itemDrop.SetItems(labels);
+                    _itemDrop.SelectedIndex = -1;
+                }
+                finally
+                {
+                    _suppressItemEvent = false;
+                }
+                SyncItemSelection();
+            }
+
+            public void Apply(List<CatalogOption> itemOptions)
+            {
+                RefreshCatalogOptions(itemOptions);
                 var m = Model;
                 _itemBox.Text = m != null ? m.ItemId.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _chanceBox.Text = m != null ? m.ChanceBps.ToString(CultureInfo.InvariantCulture) : string.Empty;
@@ -3001,6 +3387,32 @@ namespace MonsterEditor
                 // 下拉首项 = 继承（-1），所以索引比条件值大 1。
                 _conditionDrop.SelectedIndex = m != null ? Math.Clamp(m.ConditionKind + 1, 0, 4) : 0;
                 _questBox.Text = m != null ? m.QuestId.ToString(CultureInfo.InvariantCulture) : string.Empty;
+                SyncItemSelection();
+            }
+
+            /// <summary>按“物品id”输入框的值回选下拉；找不到就留空（仍然保留手填编号）。</summary>
+            private void SyncItemSelection()
+            {
+                if (_items.Count == 0) return;
+                var id = ParseIntLocal(_itemBox.Text);
+                var found = -1;
+                for (var i = 0; i < _items.Count; i++)
+                {
+                    if (_items[i].Id == id)
+                    {
+                        found = i;
+                        break;
+                    }
+                }
+                _suppressItemEvent = true;
+                try
+                {
+                    _itemDrop.SelectedIndex = found;
+                }
+                finally
+                {
+                    _suppressItemEvent = false;
+                }
             }
 
             public void Commit(int bindingCount)

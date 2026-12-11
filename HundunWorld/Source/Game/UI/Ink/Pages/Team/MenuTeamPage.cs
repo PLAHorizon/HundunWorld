@@ -1,4 +1,4 @@
-using FlaxEngine;
+﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
@@ -25,7 +25,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
         private Label _goldLabel;
         private Label _jadeLabel;
 
-        private Label _pageTitle;
+        private InkPageHeader _pageHeader;
 
         private Panel _memberSection;
         private Panel _teamHeader;
@@ -58,6 +58,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
         private InkButton _leaveTeamButton;
 
         private const float TopHeaderHeight = 60f;
+        private const float ContentTop = 140f;
         private const float PanelGap = 20f;
         private const float PanelPadding = 20f;
         private const float MemberSectionRatio = 0.55f;
@@ -121,24 +122,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
 
         private void BuildAtmosphere()
         {
-            _backgroundLayer = new Panel
+            _backgroundLayer = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = InkWashTheme.BaseDefault,
                 Parent = this
             };
 
-            _vignette = new Panel
+            _vignette = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
-                BackgroundColor = new Color(0.05f, 0.05f, 0.08f, 0.4f),
+                BackgroundColor = new Color(InkWashTheme.BaseDefault.R, InkWashTheme.BaseDefault.G, InkWashTheme.BaseDefault.B, 0.28f),
                 Parent = this
             };
         }
 
         private void BuildMainArea()
         {
-            _mainArea = new Panel
+            _mainArea = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = this
@@ -147,7 +148,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
 
         private void BuildTopHeader()
         {
-            _topHeader = new Panel
+            _topHeader = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseSecondary,
                 Parent = _mainArea
@@ -182,7 +183,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Text = "—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.VermilionPrimary,
+                TextColor = InkWashTheme.GoldBright,
                 Parent = _topHeader
             };
 
@@ -213,24 +214,27 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
 
         private void BuildPageTitle()
         {
-            _pageTitle = new Label
+            _pageHeader = new InkPageHeader
             {
-                Text = "组队管理",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                TextColor = InkWashTheme.GoldBright,
+                Title = "组队管理",
+                Subtitle = "TEAM ／ 同道相合 · 并肩江湖",
+                SealText = "队",
+                Dense = true,
+                Padding = 32f,
+                Location = new Float2(0f, 64f),
                 Parent = _mainArea
             };
         }
 
         private void BuildMemberSection()
         {
-            _memberSection = new Panel
+            _memberSection = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _mainArea
             };
 
-            _teamHeader = new Panel
+            _teamHeader = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _memberSection
@@ -260,7 +264,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 Parent = _teamHeader
             };
 
-            _memberList = new Panel
+            _memberList = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _memberSection
@@ -269,7 +273,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _memberCards = new List<Panel>();
             for (int i = 0; i < _teamMemberNames.Length; i++)
             {
-                Panel card = new Panel
+                Panel card = new InkSurface
                 {
                     BackgroundColor = InkWashTheme.BaseSecondary,
                     Parent = _memberList
@@ -328,7 +332,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                     Parent = card
                 };
 
-                Panel statusDot = new Panel
+                Panel statusDot = new InkSurface
                 {
                     Size = new Float2(8, 8),
                     BackgroundColor = _teamMemberOnline[i] ? InkWashTheme.JadePrimary : InkWashTheme.TextTertiary,
@@ -378,7 +382,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
 
         private void BuildActionSection()
         {
-            _actionSection = new Panel
+            _actionSection = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _mainArea
@@ -420,7 +424,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 Parent = _invitePanel
             };
 
-            _friendList = new Panel
+            _friendList = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _invitePanel
@@ -439,7 +443,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             }
             for (int i = 0; i < _friendNames.Length; i++)
             {
-                Panel row = new Panel
+                Panel row = new InkSurface
                 {
                     BackgroundColor = InkWashTheme.BaseDefault,
                     Parent = _friendList
@@ -542,7 +546,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             };
             _autoAcceptToggle.Clicked += OnAutoAcceptToggleClicked;
 
-            _minLevelSlider = new Panel
+            _minLevelSlider = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseDefault,
                 Parent = _settingsPanel
@@ -648,12 +652,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 _jadeLabel.Location = new Float2(rightX, headerCenterY - 16f);
             }
 
-            float contentY = TopHeaderHeight + 32f;
-            if (_pageTitle != null)
-            {
-                _pageTitle.Location = new Float2(32f, contentY);
-            }
-            contentY += 50f;
+            float contentY = ContentTop;
+            if (_pageHeader != null)
+                _pageHeader.ApplyLayout(sw);
 
             float memberW = (sw - PanelGap * 2f) * MemberSectionRatio;
             float actionW = (sw - PanelGap * 2f) * ActionSectionRatio;

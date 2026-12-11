@@ -359,7 +359,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             };
 
             // 金色渐变横线（设计稿 20px 金线，右端渐隐）
-            _hintLine = new Panel
+            _hintLine = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(0f, 10f),
@@ -433,7 +433,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             _detailPanel.AddChild(_acupointTitle);
 
             // 2. 穴位名下方朱红竖线（设计稿 1px × 48px 渐变）
-            _titleAccentLine = new Panel
+            _titleAccentLine = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(PanelPadding + AcupointTitleColumnWidth * 0.5f,

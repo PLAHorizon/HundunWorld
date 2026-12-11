@@ -477,10 +477,24 @@ namespace HundunWorld.Game.UI
                 RefreshToken = _userSession.RefreshToken
             };
 
+            // 换号/重登后必须丢弃上一账号的选中角色与角色列表镜像：
+            // 这些是"本地缓存"，不清会让选角页先渲染旧账号的角色，
+            // 玩家点下去时又拿着新账号的令牌进场 → 服务端归属校验拒绝。
+            bool identityChanged = _userSession.UserId != userId ||
+                                   !string.Equals(_userSession.Username, username, StringComparison.Ordinal);
+
             _userSession.Username = username;
             _userSession.UserId = userId;
             _userSession.AccessToken = accessToken;
             _userSession.RefreshToken = refreshToken;
+
+            if (identityChanged)
+            {
+                _selectedCharacter = null;
+                _characterList.Clear();
+                SelectedCharacterChanged?.Invoke(null);
+                CharacterListUpdated?.Invoke(_characterList);
+            }
             
             FlaxEngine.Debug.Log($"用户会话已更新: {username} (ID: {userId})");
             UserSessionChanged?.Invoke(_userSession);

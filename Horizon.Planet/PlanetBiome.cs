@@ -1,4 +1,5 @@
 using System;
+using Horizon.Planet.Content;
 
 namespace Horizon.Planet;
 
@@ -161,5 +162,27 @@ public static class PlanetBiome
             biome = BiomeId.Hill;
 
         return new BiomeSample(biome, moisture, elevationAboveSeaCm, slope);
+    }
+
+    /// <summary>
+    /// 带区域编辑规则的判定：先按基础阈值判，再用"强制群系多边形"覆盖。
+    /// <para><paramref name="eastM"/> / <paramref name="southM"/> 是区域切平面坐标（米），
+    /// 也就是编辑工具里画多边形用的那套坐标——不在这里临时换算，避免"工具画在 A、判定读成 B"。</para>
+    /// </summary>
+    public static BiomeSample Classify(double elevationAboveSeaCm, double slope, double moisture,
+                                      BiomeRules? rules, double eastM, double southM)
+    {
+        if (rules is null || rules.IsEmpty)
+            return Classify(elevationAboveSeaCm, slope, moisture);
+
+        // 水位偏移只影响"什么算水"，不改报告出去的高程（那是地形的事实，不是判定的口径）。
+        double effective = elevationAboveSeaCm - rules.WaterLevelOffsetCm;
+        var sample = Classify(effective, slope, moisture);
+
+        int overridden = rules.ResolveBiome((int)sample.Biome, eastM, southM);
+        if (overridden < 0 || overridden >= (int)BiomeId.Snow + 1)
+            return new BiomeSample(sample.Biome, sample.Moisture, elevationAboveSeaCm, slope);
+
+        return new BiomeSample((BiomeId)overridden, sample.Moisture, elevationAboveSeaCm, slope);
     }
 }

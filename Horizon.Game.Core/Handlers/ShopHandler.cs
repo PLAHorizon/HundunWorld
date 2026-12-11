@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Horizon.Game.Message;
 using Horizon.Game.Message.Enums;
@@ -34,15 +35,20 @@ namespace Horizon.Game.Core.Handlers
         /// <summary>角色 → shard 路由。</summary>
         private readonly Horizon.Game.Core.World.IShardRouter? _shardRouter;
 
+        /// <summary>成交后的权威背包/钱包推送；null 时仅回交易回执（测试或未接推送的宿主）。</summary>
+        private readonly IPlayerPushService? _pushService;
+
         public ShopHandler(
             ILogger<MessageHandlerBase> logger,
             IClusterClient clusterClient,
             HorizonMessageAdapter adapter,
             Horizon.Game.Core.Sim.Server.DsEntityRegistry? entityRegistry = null,
-            Horizon.Game.Core.World.IShardRouter? shardRouter = null) : base(logger, clusterClient, adapter)
+            Horizon.Game.Core.World.IShardRouter? shardRouter = null,
+            IPlayerPushService? pushService = null) : base(logger, clusterClient, adapter)
         {
             _entityRegistry = entityRegistry;
             _shardRouter = shardRouter;
+            _pushService = pushService;
         }
 
         public override List<MessageType> MessageTypes { get; } = new List<MessageType> { MessageType.Shop };
@@ -62,6 +68,13 @@ namespace Horizon.Game.Core.Handlers
         private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleOpenAsync(HorizonMessagePacket message)
         {
             var response = new ShopOpenResultMessage();
+
+            // 整架刷新计划：先填，再走任何可能失败的分支 —— 这样即使这次开窗被拒
+            // （包括客户端只想问刷新点的 EntityId = 0 探测请求），回包里也带着权威刷新点。
+            response.RefreshPeriodSeconds = Horizon.Game.Core.Economy.ShopRefreshPlan.PeriodSeconds;
+            response.RefreshRemainingSeconds =
+                Horizon.Game.Core.Economy.ShopRefreshPlan.RemainingSeconds(DateTimeOffset.UtcNow);
+
             try
             {
                 if (message.Body is not ShopOpenRequestMessage request || request.CharacterId == 0)
@@ -93,14 +106,14 @@ namespace Horizon.Game.Core.Handlers
                 response.NpcId = npcId;
                 response.Gold = await wallet.GetBalanceAsync(WalletCurrency.Gold);
 
+                var prices = await LoadTemplatePricesAsync(rows.Select(r => r.ItemId));
                 var items = new List<ShopItemDto>(rows.Count);
                 for (var i = 0; i < rows.Count; i++)
                 {
                     var row = rows[i];
-                    // 物品模板价在网关侧没有目录可用；只认商人覆盖价（种子里的行都带覆盖价）。
-                    var emptyItem = new NpcItemPriceRow(0, 0);
-                    var buy = NpcCommerceCore.ResolveBuyPrice(in row, in emptyItem);
-                    var sell = NpcCommerceCore.ResolveSellPrice(in row, in emptyItem);
+                    var item = ToPriceRow(row.ItemId, prices);
+                    var buy = NpcCommerceCore.ResolveBuyPrice(in row, in item);
+                    var sell = NpcCommerceCore.ResolveSellPrice(in row, in item);
                     var view = await stock.GetStockAsync(row.ItemId, row.StockMax, row.RestockSeconds);
 
                     items.Add(new ShopItemDto
@@ -161,18 +174,29 @@ namespace Horizon.Game.Core.Handlers
                     return (true, CreateHorizonMessage(response));
                 }
 
-                var emptyItem = new NpcItemPriceRow(0, 0);
-                var price = NpcCommerceCore.ResolveBuyPrice(in row, in emptyItem);
+                var prices = await LoadTemplatePricesAsync(new[] { row.ItemId });
+                var item = ToPriceRow(row.ItemId, prices);
+                var price = NpcCommerceCore.ResolveBuyPrice(in row, in item);
                 if (!price.IsOk)
                 {
                     response.Reason = "price_unavailable";
                     return (true, CreateHorizonMessage(response));
                 }
 
+                // 数量是客户端输入：先做乘法溢出防护，否则 long 回绕后可能以负数/极小值扣款。
+                if (price.Amount > long.MaxValue / request.Count)
+                {
+                    response.Reason = "bad_count";
+                    return (true, CreateHorizonMessage(response));
+                }
+
                 var total = price.Amount * request.Count;
                 var wallet = _clusterClient.GetGrain<ICurrencyGrain>((long)request.CharacterId);
                 var stock = _clusterClient.GetGrain<INpcShopGrain>(resolve.NpcId);
-                var inventory = _clusterClient.GetGrain<IInventoryGrain>(GrainKeys.ForEntity(request.CharacterId));
+                // 背包 Grain 的键是大端角色 ID（与 ItemHandler/CraftHandler 一致）。
+                // GrainKeys.ForEntity 是小端布局，用它会读写另一个空背包：买的货玩家看不到、卖时永远不足。
+                var inventory = _clusterClient.GetGrain<IInventoryGrain>(
+                    Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(request.CharacterId));
 
                 // 先看库存（只读），能省掉一次扣款/退款往返。
                 var peek = await stock.GetStockAsync(row.ItemId, row.StockMax, row.RestockSeconds);
@@ -228,6 +252,7 @@ namespace Horizon.Game.Core.Handlers
                 Logger.LogInformation("[SHOP] buy char={Char} npc={Npc} item={Item} qty={Qty} unit={Unit} total={Total} gold={Before}->{After} remaining={Remaining}",
                     request.CharacterId, resolve.NpcId, row.ItemId, request.Count, price.Amount, total,
                     spend.BalanceBefore, spend.BalanceAfter, remainingAfter);
+                await PushInventoryAsync(request.CharacterId);
                 return (true, CreateHorizonMessage(response));
             }
             catch (Exception ex)
@@ -282,17 +307,25 @@ namespace Horizon.Game.Core.Handlers
                     return (true, CreateHorizonMessage(response));
                 }
 
-                var emptyItem = new NpcItemPriceRow(0, 0);
-                var price = NpcCommerceCore.ResolveSellPrice(in row, in emptyItem);
+                var prices = await LoadTemplatePricesAsync(new[] { row.ItemId });
+                var item = ToPriceRow(row.ItemId, prices);
+                var price = NpcCommerceCore.ResolveSellPrice(in row, in item);
                 if (!price.IsOk)
                 {
                     response.Reason = "vendor_does_not_buy";
                     return (true, CreateHorizonMessage(response));
                 }
 
+                if (price.Amount > long.MaxValue / request.Count)
+                {
+                    response.Reason = "bad_count";
+                    return (true, CreateHorizonMessage(response));
+                }
+
                 var total = price.Amount * request.Count;
                 var wallet = _clusterClient.GetGrain<ICurrencyGrain>((long)request.CharacterId);
-                var inventory = _clusterClient.GetGrain<IInventoryGrain>(GrainKeys.ForEntity(request.CharacterId));
+                var inventory = _clusterClient.GetGrain<IInventoryGrain>(
+                    Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(request.CharacterId));
 
                 // 先扣物、后给钱：物品不够时一票否决、不掉钱（反向先给钱再扣物会留下"白给"的窗口）。
                 var consumed = await inventory.ConsumeByTemplateAsync(request.CharacterId, request.ItemId, request.Count);
@@ -329,6 +362,7 @@ namespace Horizon.Game.Core.Handlers
                 Logger.LogInformation("[SHOP] sell char={Char} npc={Npc} item={Item} qty={Qty} unit={Unit} total={Total} gold={Before}->{After}",
                     request.CharacterId, resolve.NpcId, request.ItemId, request.Count, price.Amount, total,
                     credit.BalanceBefore, credit.BalanceAfter);
+                await PushInventoryAsync(request.CharacterId);
                 return (true, CreateHorizonMessage(response));
             }
             catch (Exception ex)
@@ -388,6 +422,67 @@ namespace Horizon.Game.Core.Handlers
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// 读物品模板基础价。Grain 不可用/查询失败时返回空表：
+        /// 有 NPC 覆盖价的商品仍可交易，只有依赖模板价的行会被明确拒绝。
+        /// </summary>
+        private async Task<Dictionary<int, ItemTemplatePriceInfo>> LoadTemplatePricesAsync(IEnumerable<int> itemIds)
+        {
+            try
+            {
+                var ids = itemIds?.Where(id => id > 0).Distinct().ToList() ?? new List<int>();
+                if (ids.Count == 0) return new Dictionary<int, ItemTemplatePriceInfo>();
+
+                var catalog = _clusterClient.GetGrain<IItemCatalogGrain>(0);
+                return await catalog.GetPricesAsync(ids) ?? new Dictionary<int, ItemTemplatePriceInfo>();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "读取物品模板价格失败，仅可使用商人覆盖价");
+                return new Dictionary<int, ItemTemplatePriceInfo>();
+            }
+        }
+
+        private static NpcItemPriceRow ToPriceRow(
+            int itemId,
+            IReadOnlyDictionary<int, ItemTemplatePriceInfo> prices)
+            => prices != null && prices.TryGetValue(itemId, out var price)
+                ? new NpcItemPriceRow(price.BuyPrice, price.SellPrice)
+                : new NpcItemPriceRow(0, 0);
+
+        /// <summary>
+        /// 成交后推送权威背包与金币。客户端行囊只在打开时拉取，不推快照会出现
+        /// “提示购买成功、背包却没有新物品”，出售后材料数量也停在旧值。
+        /// 推送失败不回滚已提交的交易：玩家重新打开行囊仍可恢复。
+        /// </summary>
+        private async Task PushInventoryAsync(ulong characterId)
+        {
+            if (_pushService == null || characterId == 0UL) return;
+
+            try
+            {
+                var inventory = _clusterClient.GetGrain<IInventoryGrain>(
+                    Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(characterId));
+                var info = await inventory.GetInventoryAsync();
+                var wallet = _clusterClient.GetGrain<ICurrencyGrain>((long)characterId);
+
+                var snapshot = new RoleInventorySyncMessage
+                {
+                    CharacterId = characterId,
+                    Success = true,
+                    Items = info.Items,
+                    Capacity = info.Capacity,
+                    Gold = await wallet.GetBalanceAsync(WalletCurrency.Gold),
+                };
+
+                await _pushService.PushAsync(snapshot, new[] { characterId });
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "商店成交后推送背包快照失败 CharacterId={CharacterId}", characterId);
+            }
         }
 
         /// <summary>退款（补偿用）：失败只记日志，因为此时调用方已经在返回失败回执。</summary>

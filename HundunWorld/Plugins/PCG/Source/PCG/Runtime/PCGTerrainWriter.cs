@@ -31,11 +31,19 @@ namespace PCG.Runtime
     /// <see cref="TryRestore"/> 用它们把地形还原回去。为什么不备份在内存里：备份要活过一次重启。
     /// </para>
     /// <para>
-    /// <b>为什么要落资产（<c>forceUseVirtualStorage: false</c>）。</b>引擎源码里那一行是
+    /// <b>为什么要落资产（编辑器里 <c>forceUseVirtualStorage: false</c>）。</b>引擎源码里那一行是
     /// <c>useVirtualStorage = Editor::IsPlayMode || forceUseVirtualStorage</c>：编辑器里传 true 就只写内存，
     /// **资产不动**——于是 PIE / 重开场景会回到原地形，而编辑器里烘焙出来的物件是按新地形摆的，
     /// 在游戏里就会浮空或埋进去。要"编辑器看到的就是游戏里跑的"，高度必须落进资产。
     /// 代价是这一步**会改你现有的地形**，所以备份与还原是它的一部分，不是可选项。
+    /// </para>
+    /// <para>
+    /// <b>打包后的构建反过来：必须走虚拟存储（内存）。</b>发布版里地形资产是随包发布的只读数据，
+    /// 引擎没有"把改动写回资产"的能力；仍传 false 会让每一次写入都指向一个写不进去的目标，
+    /// 于是客户端上的地形永远是包里那张原始地形，而服务端/别的客户端已经按 PCG 改过了。
+    /// 高度只存在于内存里没有代价：客户端的地形本来就是每次进世界按（图 + 种子）重新推导的。
+    /// 同理，发布版**不做**原始高度备份——那是编辑器里保护美术原件的保险，
+    /// 放在安装目录（通常只读）里只会让整个地形合成失败。
     /// </para>
     /// <para>
     /// <b>为什么不读回高度。</b>托管侧没有高度 getter，而且"写下去的 raw 值 → 世界 Y"这条换算
@@ -184,9 +192,11 @@ namespace PCG.Runtime
                     }
 
                     // 反直觉约定（本仓踩过三次的那一类）：**true 表示失败**。
-                    // forceUseVirtualStorage 传 **false**：高度要落进资产，否则编辑器里烘焙的内容
-                    // 在 PIE / 重开场景之后会悬在（或埋进）原地形里——见类型注释。
-                    if (terrain.SetupPatchHeightMap(ref coord, heights, holes, false))
+                    // forceUseVirtualStorage：编辑器里传 false（高度落进资产，PIE/重开场景后
+                    // 烘焙物件不会浮空或埋进旧地形）；打包后的构建里资产是只读/已烤好的，
+                    // 传 false 会让引擎去写地形资产而写不进去——所以那里必须传 true 走内存高度场。
+                    // 见类型注释"为什么要落资产"。
+                    if (terrain.SetupPatchHeightMap(ref coord, heights, holes, !Engine.IsEditor))
                     {
                         error = $"第 ({patchX},{patchZ}) 个 patch 的 SetupPatchHeightMap 报失败。";
                         return false;
@@ -207,6 +217,17 @@ namespace PCG.Runtime
         /// 名字前缀优先，是为了让"工程里有自己那块 PCG 地形"时不去动美术那张；没有时才落到场景现有的
         /// Terrain 上（用户 2026-10-10 的选择：写 Main 那张，写前备份、附带还原）。
         /// </remarks>
+        /// <summary>
+        /// 这个宿主所在的场景里有没有"会被写入"的地形（与 <see cref="TryApply"/> 同一判定）。
+        /// <para>给"地形编辑后要不要自动重跑带地形配方的图"用：没有可写地形时，地形合成会整段跳过，
+        /// 重跑只重建散布/体块——安全且正是想要的；有地形时必须跳过，否则会覆盖玩家刚编辑的地面。</para>
+        /// </summary>
+        public static bool TryFindTerrain(Actor owner, out Terrain terrain)
+        {
+            terrain = owner?.Scene == null ? null : FindTerrain(owner.Scene);
+            return terrain != null;
+        }
+
         private static Terrain FindTerrain(Scene scene)
         {
             var roots = scene.GetChildren<Actor>();
@@ -327,6 +348,14 @@ namespace PCG.Runtime
         private static unsafe bool TryBackup(Terrain terrain, Int2 coord, out string error)
         {
             error = null;
+
+            if (!Engine.IsEditor)
+            {
+                // 打包后的客户端不备份：这里的高度是"图 + 种子"的确定性产物，没有美术原件要回退，
+                // 而安装目录（Program Files / 只读部署）根本写不进去。备份一旦被当成前置条件，
+                // 结果是每台客户端都跳过地形合成——玩家看到的就是没被 PCG 改过的地形。
+                return true;
+            }
 
             try
             {

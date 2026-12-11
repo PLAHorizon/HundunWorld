@@ -7,6 +7,7 @@ using HundunWorld.Game.Inventory;
 using HundunWorld.Game.Services;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.StyleSystem;
+using Horizon.Game.Sim.Items;
 
 namespace HundunWorld.Game.UI.Ink.Pages
 {
@@ -502,7 +503,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 if (data != null)
                 {
                     name = data.Name ?? "未知物品";
-                    quality = (InkWashTheme.InkQuality)Mathf.Clamp(data.Quality, 0, 6);
+                    quality = (InkWashTheme.InkQuality)ItemQualityChain.Clamp(data.Quality);
                 }
             }
             catch (Exception ex)
@@ -2532,7 +2533,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             if (cfg == null)
                 return;
 
-            _moveName.Text = string.IsNullOrEmpty(cfg.SkillName) ? "—" : cfg.SkillName;
+            _moveName.Text = string.IsNullOrEmpty(cfg.SkillName) ? "—" : WuxingSkillTree.DisplayNameOf(cfg);
             _moveIconChar.Text = ElementGlyph(cfg.Element);
             _moveFlavor.Text = string.IsNullOrEmpty(cfg.Description) ? "—" : cfg.Description;
 
@@ -2570,7 +2571,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 _comboNodes[i].Visible = show;
                 if (!show)
                     continue;
-                _comboNodeNames[i].Text = string.IsNullOrEmpty(chain[i].SkillName) ? "—" : chain[i].SkillName;
+                _comboNodeNames[i].Text = string.IsNullOrEmpty(chain[i].SkillName) ? "—" : WuxingSkillTree.DisplayNameOf(chain[i]);
                 _comboNodeEffects[i].Text = Shorten(chain[i].Description, 22);
                 _comboNodeTags[i].Text = tags[Math.Min(i, tags.Length - 1)];
             }

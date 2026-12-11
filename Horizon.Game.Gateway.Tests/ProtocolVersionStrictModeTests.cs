@@ -82,7 +82,7 @@ public class ProtocolVersionStrictModeTests
             LocalCharacterId = characterId,
             InitialClientTick = 100,
             ProtocolVersion = protocolVersion,
-            FormulaVersion = 3, // 匹配当前 FormulaVersion，隔离协议版本变量
+            FormulaVersion = 4, // 匹配当前 FormulaVersion，隔离协议版本变量
         };
     }
 

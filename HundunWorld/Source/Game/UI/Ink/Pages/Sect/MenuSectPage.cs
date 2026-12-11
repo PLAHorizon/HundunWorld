@@ -1,4 +1,4 @@
-using FlaxEngine;
+﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
@@ -26,7 +26,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
         private Label _goldLabel;
         private Label _jadeLabel;
 
-        private Label _pageTitle;
+        private InkPageHeader _pageHeader;
 
         /// <summary>左栏竖排标识「门派志」（设计稿 .ink-vertical-title）</summary>
         private InkVerticalTitle _verticalPageTitle;
@@ -64,6 +64,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
         private List<Label> _historyRules;
 
         private const float TopHeaderHeight = 60f;
+        private const float ContentTop = 140f;
         private const float PanelPadding = 20f;
         private const float SectListRatio = 0.3f;
         private const float SectDetailRatio = 0.7f;
@@ -181,14 +182,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
 
         private void BuildAtmosphere()
         {
-            _backgroundLayer = new Panel
+            _backgroundLayer = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = InkWashTheme.BaseDefault,
                 Parent = this
             };
 
-            _vignette = new Panel
+            _vignette = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = new Color(InkWashTheme.BaseDefault.R, InkWashTheme.BaseDefault.G, InkWashTheme.BaseDefault.B, 0.4f),
@@ -198,7 +199,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
 
         private void BuildMainArea()
         {
-            _mainArea = new Panel
+            _mainArea = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = this
@@ -207,7 +208,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
 
         private void BuildTopHeader()
         {
-            _topHeader = new Panel
+            _topHeader = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseSecondary,
                 Parent = _mainArea
@@ -287,11 +288,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
 
         private void BuildPageTitle()
         {
-            _pageTitle = new Label
+            _pageHeader = new InkPageHeader
             {
-                Text = "门派",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                TextColor = InkWashTheme.GoldBright,
+                Title = "门派",
+                Subtitle = "SECTS ／ 武林宗派 · 道法自然",
+                SealText = "门",
+                Dense = true,
+                Padding = 64f,
+                Location = new Float2(0f, 64f),
                 Parent = _mainArea
             };
 
@@ -306,7 +310,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
 
         private void BuildSectList()
         {
-            _sectListSection = new Panel
+            _sectListSection = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _mainArea
@@ -371,7 +375,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
 
         private void BuildSectDetail()
         {
-            _sectDetailSection = new Panel
+            _sectDetailSection = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 Parent = _mainArea
@@ -480,7 +484,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             _skillBranches = new List<Panel>();
             for (int branchIdx = 0; branchIdx < _skillBranchNames.Length; branchIdx++)
             {
-                Panel branch = new Panel
+                Panel branch = new InkSurface
                 {
                     BackgroundColor = Color.Transparent,
                     Parent = _skillTreePanel
@@ -504,13 +508,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
 
                 for (int nodeIdx = 0; nodeIdx < _skillNodeNames[branchIdx].Length; nodeIdx++)
                 {
-                    Panel node = new Panel
+                    Panel node = new InkSurface
                     {
                         BackgroundColor = Color.Transparent,
                         Parent = branch
                     };
 
-                    Panel nodeCircle = new Panel
+                    Panel nodeCircle = new InkSurface
                     {
                         Size = new Float2(24, 24),
                         BackgroundColor = _skillNodeLearned[branchIdx][nodeIdx] ? InkWashTheme.GoldPrimary : InkWashTheme.BaseElevated,
@@ -561,13 +565,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             _dailyTaskItems = new List<DailyTaskRefs>();
             for (int i = 0; i < _dailyTaskNames.Length; i++)
             {
-                Panel item = new Panel
+                Panel item = new InkSurface
                 {
                     BackgroundColor = Color.Transparent,
                     Parent = _dailyTasksPanel
                 };
 
-                Panel iconWrap = new Panel
+                Panel iconWrap = new InkSurface
                 {
                     Size = new Float2(32, 32),
                     BackgroundColor = InkWashTheme.BaseTertiary,
@@ -586,7 +590,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 {
                     Text = _dailyTaskStatus[i],
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                    TextColor = _dailyTaskStatus[i] == "进行中" ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary,
+                    TextColor = _dailyTaskStatus[i] == "进行中" ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary,
                     Parent = item
                 };
 
@@ -728,18 +732,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 _jadeLabel.Location = new Float2(rightX, headerCenterY - 16f);
             }
 
-            float contentY = TopHeaderHeight + 32f;
-            if (_pageTitle != null)
-            {
-                _pageTitle.Location = new Float2(32f, contentY);
-            }
+            float contentY = ContentTop;
+            if (_pageHeader != null)
+                _pageHeader.ApplyLayout(sw);
 
             if (_verticalPageTitle != null)
             {
-                _verticalPageTitle.Location = new Float2(8f, contentY + 30f);
+                _verticalPageTitle.Location = new Float2(8f, contentY + 12f);
                 _verticalPageTitle.Size = new Float2(20f, 90f);
             }
-            contentY += 50f;
 
             float listW = (sw - 32f * 2f) * SectListRatio;
             float detailW = (sw - 32f * 2f) * SectDetailRatio;

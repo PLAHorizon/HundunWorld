@@ -1,4 +1,4 @@
-using FlaxEngine;
+﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
@@ -244,8 +244,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
         private readonly Label[] _currencyValues = new Label[3];
 
         // 页面标题行
-        private Label _pageTitle;
-        private Label _pageSubtitle;
+        private InkPageHeader _pageHeader;
         private SkinTag _skillCountTag;
         private SkinTag _masteredTag;
 
@@ -293,6 +292,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
 
         // 尺寸常量
         private const float TopBarH = 60f;
+        private const float PageHeaderTop = 64f;
+        private const float ContentTop = 140f;
         private const float FooterH = 28f;
         private const float ContentPad = 24f;
         private const float ColumnGap = 20f;
@@ -386,7 +387,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
                 new SkillData
                 {
                     Name = "钓鱼", Glyph = "渔",
-                    GlyphColor = InkWashTheme.Info, IconBorder = InkWashTheme.Info,
+                    GlyphColor = InkWashTheme.GoldPrimary, IconBorder = InkWashTheme.GoldDeep,
                     LevelSkin = TagSkin.Common, BarVariant = InkBarFillVariant.Gold,
                     Level = 5, ExpCur = 1800, ExpMax = 3000,
                     Description = "临水垂纶，静待鱼汛，所得可烹可售",
@@ -435,8 +436,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
                 new SkillData
                 {
                     Name = "烹饪", Glyph = "烹",
-                    GlyphColor = InkWashTheme.JadeBright, IconBorder = InkWashTheme.JadePrimary,
-                    LevelSkin = TagSkin.Jade, BarVariant = InkBarFillVariant.Jade,
+                    GlyphColor = InkWashTheme.GoldBright, IconBorder = InkWashTheme.GoldPrimary,
+                    LevelSkin = TagSkin.Brand, BarVariant = InkBarFillVariant.Gold,
                     Level = 4, ExpCur = 1000, ExpMax = 2000,
                     Description = "调和五味，烹制羹汤以补气血",
                     ToolName = "铜锅", ToolQuality = "普通",
@@ -451,7 +452,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
                 new SkillData
                 {
                     Name = "缝纫", Glyph = "缝",
-                    GlyphColor = InkWashTheme.Info, IconBorder = InkWashTheme.Info,
+                    GlyphColor = InkWashTheme.GoldPrimary, IconBorder = InkWashTheme.GoldDeep,
                     LevelSkin = TagSkin.Common, BarVariant = InkBarFillVariant.Gold,
                     Level = 2, ExpCur = 250, ExpMax = 1000,
                     Description = "裁布制衣，缝补破损的江湖行装",
@@ -526,7 +527,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
 
         private void BuildMainArea()
         {
-            _mainArea = new Panel
+            _mainArea = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 ClipChildren = true,
@@ -538,7 +539,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
 
         private void BuildTopBar()
         {
-            _topBar = new Panel
+            _topBar = new InkSurface
             {
                 BackgroundColor = InkWashTheme.PanelSolid,
                 Parent = _mainArea
@@ -553,13 +554,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             };
             _backBtn.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.CombatHud);
 
-            _topDivider = new Panel
+            _topDivider = new InkSurface
             {
                 BackgroundColor = InkWashTheme.Divider,
                 Parent = _topBar
             };
 
-            _avatar = new Panel
+            _avatar = new InkSurface
             {
                 BackgroundColor = InkWashTheme.GoldDeep,
                 Parent = _topBar
@@ -603,10 +604,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             };
 
             string[] currencyValues = { "—", "—", "—" };
-            Color[] currencyColors = { InkWashTheme.GoldPrimary, InkWashTheme.JadeBright, InkWashTheme.VermilionBright };
+            Color[] currencyColors = { InkWashTheme.GoldPrimary, InkWashTheme.PaperBright, InkWashTheme.VermilionBright };
             for (int i = 0; i < 3; i++)
             {
-                _currencyDots[i] = new Panel
+                _currencyDots[i] = new InkSurface
                 {
                     Size = new Float2(14f, 14f),
                     BackgroundColor = currencyColors[i],
@@ -627,21 +628,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
 
         private void BuildPageHeader()
         {
-            _pageTitle = new Label
+            _pageHeader = new InkPageHeader
             {
-                Text = "营生",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 28f),
-                TextColor = InkWashTheme.TextBrand,
-                VerticalAlignment = TextAlignment.Center,
-                Parent = _mainArea
-            };
-
-            _pageSubtitle = new Label
-            {
-                Text = "采集制造，谋生之道",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                TextColor = InkWashTheme.TextTertiary,
-                VerticalAlignment = TextAlignment.Center,
+                Title = "营生",
+                Subtitle = "LIVELIHOOD ／ 采集制造 · 谋生之道",
+                SealText = "生",
+                Dense = true,
+                Padding = 64f,
+                Location = new Float2(0f, PageHeaderTop),
                 Parent = _mainArea
             };
 
@@ -839,7 +833,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
                 Parent = _detailPanel
             };
 
-            _detailHeaderDivider = new Panel
+            _detailHeaderDivider = new InkSurface
             {
                 BackgroundColor = InkWashTheme.Divider,
                 Parent = _detailPanel
@@ -860,7 +854,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
                 Parent = _detailPanel
             };
 
-            _recipeList = new Panel
+            _recipeList = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 ClipChildren = true,
@@ -868,7 +862,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             };
 
             // 工具耐久底栏
-            _toolDivider = new Panel
+            _toolDivider = new InkSurface
             {
                 BackgroundColor = InkWashTheme.Divider,
                 Parent = _detailPanel
@@ -949,7 +943,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
 
         private void BuildFooter()
         {
-            _footer = new Panel
+            _footer = new InkSurface
             {
                 BackgroundColor = InkWashTheme.Void,
                 Parent = _mainArea
@@ -1192,12 +1186,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             LayoutMainArea(mainW, sh);
             LayoutTopBar(mainW);
 
-            float contentTop = TopBarH + ContentPad;
-            float titleH = 40f;
-            float columnsTop = contentTop + titleH + 20f;
+            float contentTop = ContentTop;
+            float columnsTop = contentTop;
             float columnsH = Mathf.Max(240f, sh - FooterH - columnsTop - ContentPad);
 
-            LayoutPageHeader(mainW, contentTop, titleH);
+            LayoutPageHeader(mainW);
 
             float colW = Mathf.Max(320f, mainW - ContentPad * 2f - ColumnGap);
             float leftW = colW * LeftRatio;
@@ -1292,32 +1285,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             }
         }
 
-        private void LayoutPageHeader(float mainW, float contentTop, float titleH)
+        private void LayoutPageHeader(float mainW)
         {
-            if (_pageTitle != null)
-            {
-                _pageTitle.Location = new Float2(ContentPad, contentTop - 4f);
-                _pageTitle.Size = new Float2(120f, titleH);
-            }
+            if (_pageHeader != null)
+                _pageHeader.ApplyLayout(mainW);
 
-            if (_pageSubtitle != null)
-            {
-                _pageSubtitle.Location = new Float2(ContentPad + 116f, contentTop + 2f);
-                _pageSubtitle.Size = new Float2(260f, titleH - 8f);
-            }
-
-            float tagY = contentTop + 8f;
+            float tagY = PageHeaderTop + 8f;
+            const float tagRight = 126f; // 让开页头右侧朱印。
             const float masteredW = 84f;
             const float countW = 96f;
 
             if (_masteredTag != null)
             {
-                _masteredTag.Location = new Float2(mainW - ContentPad - masteredW, tagY);
+                _masteredTag.Location = new Float2(mainW - tagRight - masteredW, tagY);
                 _masteredTag.Size = new Float2(masteredW, 22f);
             }
             if (_skillCountTag != null)
             {
-                _skillCountTag.Location = new Float2(mainW - ContentPad - masteredW - 10f - countW, tagY);
+                _skillCountTag.Location = new Float2(mainW - tagRight - masteredW - 10f - countW, tagY);
                 _skillCountTag.Size = new Float2(countW, 22f);
             }
         }

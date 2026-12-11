@@ -10,7 +10,7 @@ namespace Horizon.Game.Sim;
 /// <summary>
 /// 金轨迹确定性重放（2.0.6 C0 自证共享实现）。
 /// <para>
-/// 读取 v3 金轨迹 <c>deterministic_trace_600.txt</c>（与 <c>Horizon.Game.Gateway.Tests/Traces</c>、
+/// 读取当前版本的金轨迹 <c>deterministic_trace_600.txt</c>（与 <c>Horizon.Game.Gateway.Tests/Traces</c>、
 /// <c>Horizon.DsReplayHarness</c>、<c>.freebuff/Verify</c> 同源），经 <see cref="SimWorld"/> 直接重放，
 /// 输出跨语言可复算的 SHA-256 指纹。UE5 DS <c>SimDriver</c>、Orleans 生产宿主、UE 客户端
 /// <c>StartupModule()</c> C0 自证与 <c>Horizon.DsReplayHarness</c> 共用本实现——指纹字节布局
@@ -23,11 +23,11 @@ public static class GoldenTraceReplay
     public const ulong EntityId = 1;
 
     /// <summary>
-    /// v3 黄金指纹（与 DeterministicReplayParityTests.GoldenFingerprint 同源）。
-    /// 公式版本变更必须重新生成轨迹（.freebuff/Verify --trace）并同步本常量，否则 CI 自证失败。
+    /// 黄金指纹（与 DeterministicReplayParityTests.GoldenFingerprint 同源）。
+    /// 公式版本变更必须重新生成轨迹并同步本常量，否则 CI 自证失败。
     /// </summary>
-    public const string V3Fingerprint =
-        "1474bd2332c0fead92694db8df5020b585eab649b66ac13db657ca3784718836";
+    public const string GoldenFingerprint =
+        "e322ed2d90bca87da0ad822f76f2072300d52b75a56404b7dec1f41d7fc2ac18";
 
     /// <summary>自证结果。</summary>
     public sealed record Result(
@@ -48,16 +48,16 @@ public static class GoldenTraceReplay
     /// 解析并重放金轨迹文本，输出 SHA-256 指纹并与期望指纹比对。
     /// </summary>
     /// <param name="traceText">轨迹文件全文（UTF-8 文本，与 <c>deterministic_trace_600.txt</c> 同格式）。</param>
-    /// <param name="expectedFingerprint">期望指纹；缺省 v3 黄金指纹。</param>
+    /// <param name="expectedFingerprint">期望指纹；缺省黄金指纹。</param>
     /// <param name="onStep">可选：每 tick 回调（供 harness <c>--dump</c> 逐行收集，不影响指纹）。</param>
     public static Result Verify(
         string traceText,
-        string expectedFingerprint = V3Fingerprint,
+        string expectedFingerprint = GoldenFingerprint,
         Action<long, SimWorld.StepResult>? onStep = null)
     {
         ArgumentNullException.ThrowIfNull(traceText);
 
-        // 1) 头部 FormulaVersion 校验——v3 轨迹必须与当前公式版本一致（防误用旧版轨迹自证）。
+        // 1) 头部 FormulaVersion 校验——轨迹必须与当前公式版本一致（防误用旧版轨迹自证）。
         var version = ReadFormulaVersion(traceText);
         if (version != MovementFormula.FormulaVersion)
         {

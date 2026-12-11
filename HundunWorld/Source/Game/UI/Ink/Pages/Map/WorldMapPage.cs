@@ -2,6 +2,9 @@ using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
 using Horizon.Game.Message.Network;
+using Horizon.Planet;
+using Horizon.Planet.Map;
+using HundunWorld.Game.Map;
 using HundunWorld.Game.Navigation;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.Planet;
@@ -9,6 +12,7 @@ using HundunWorld.Game.Selection;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
+using NarrativePro.Navigation;
 using System;
 using System.Collections.Generic;
 
@@ -29,6 +33,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         private const float FltrW = 188f;
         private const float InfoW = 256f;
 
+        /// <summary>
+        /// 地图页面板底色：比 <see cref="InkPanel"/> 默认的 (20,23,30,0.85) 亮一档。
+        /// 左侧筛选与头部叠在深色底图上时，默认色会让文字看起来"糊在黑里"。
+        /// </summary>
+        private static readonly Color MapPanelBg = new Color(34f / 255f, 40f / 255f, 52f / 255f, 0.94f);
+
         private static readonly string[] Regions = { "清河", "开封", "凉州", "江南", "燕北" };
 
         public event Action<string> NavigationRequested;
@@ -40,7 +50,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         private InkPanel _hdr;
         private RegionTab[] _regionTabs;
         private int _regionIdx;
-        private ModeBtn _modeS, _modeM;
         private InkButton _close;
 
         // 左筛选
@@ -53,6 +62,28 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         // 中央地图
         private MapCanvas _canvas;
 
+        // 中央地图形态：首屏舆图 = 以玩家为中心、当前区域真实地形的平面图。
+        private enum MapForm { Ink, Globe, Region }
+
+        private static readonly (MapForm Form, string Label)[] MapForms =
+        {
+            (MapForm.Ink, "舆图"),
+            (MapForm.Globe, "球体"),
+            (MapForm.Region, "展开"),
+        };
+
+        private MapForm _mapForm = MapForm.Ink;
+        private ContainerControl _planetHost;
+        private PlanetMapWorldView _worldView;
+        private ContainerControl _formBar;
+        private ModeBtn[] _formTabs;
+        private bool _planetStarted;
+        private bool _globeCentered;
+        private bool _canvasCentered;
+        private float _playerPoseTimer;
+        private PlanetVector3 _lastPlayerDirection = PlanetVector3.AxisX;
+        private bool _hasPlayerDirection;
+
         // 右信息
         private InkPanel _info;
         private Label _infoRegName;
@@ -63,6 +94,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         private InkTextBlock _infoCategories2;
         private InkButton _infoExploreBtn;
         private float _coordRefreshTimer;
+        private float _terrainLogTimer;
+        private bool _terrainLogged;
         private readonly List<Control> _regionWidgets = new List<Control>();
 
         // 地点卡（点击地图标记后展示；数据只来自导航 POI）
@@ -98,6 +131,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         private int _lastMarkerRevision = -1;
         private float _partyMapRefreshTimer;
         private float _markerSnapshotRetryTimer;
+        private float _projectionRefreshTimer;
 
         // 右键菜单（点在"我的标记"上弹出）
         private ContainerControl _ctxOverlay;
@@ -129,6 +163,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
         public WorldMapPage()
         {
+            // 每次开页都按当前世界内容重算舆图范围，保证玩家与 POI 都装得下、随处可导航。
+            PluginNavigationBridge.InvalidateMapProjection();
+
+            // 上一次关闭的地图页可能还持有地形 GPU 纹理（Control.Dispose 不可覆写）：开页即回收。
+            ReleasePreviousPlanetSources();
+
             AnchorPreset = AnchorPresets.StretchAll;
             Offsets = Margin.Zero;
             // 全屏铺底由外壳的墨底背景层统一提供（本页为沉浸式全屏页），页面不再自绘。
@@ -142,8 +182,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             BuildInfo();
             BuildSrch();
 
+            // 头部与左栏是最早加入的子控件，绘制顺序在最底层。若被后加入的地图相关控件压住，
+            // 整块会暗到看不见（文字只剩约一成亮度）。把这两块提到普通层最上面；
+            // 右键菜单/编辑弹层随后加入，仍在它们之上。
+            RemoveChild(_hdr);
+            AddChild(_hdr);
+            RemoveChild(_fltr);
+            AddChild(_fltr);
+
             // 画布的默认筛选必须来自面板（而不是两边各写一份默认值）：初始也要走同一条同步
             OnMarkerFilterChanged();
+            SyncGatherTags();
             SyncLayers();
 
             BuildContextMenu();
@@ -154,6 +203,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             _markerService.RequestSnapshot();
             _lastMarkerRevision = _markerService.Revision;
             _canvas.SetPersonalMarkers(_markerService.GetMarkers());
+
+            // 区域名 + 探索记录同一条链路：拉一次快照（顺带解析当前区域的地名）。
+            var mapState = PlanetMapStateClientService.Instance;
+            mapState.EnsureAttached();
+            long currentRegion = mapState.CurrentFogRegionId;
+            mapState.RequestSnapshot(currentRegion != 0 ? new[] { currentRegion } : Array.Empty<long>());
         }
 
         // ===================================================================
@@ -162,7 +217,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
         private void BuildHdr()
         {
-            _hdr = new InkPanel { AnchorPreset = AnchorPresets.TopLeft };
+            _hdr = new InkPanel { AnchorPreset = AnchorPresets.TopLeft, BackgroundColor = MapPanelBg };
             AddChild(_hdr);
 
             _regionTabs = new RegionTab[Regions.Length];
@@ -180,31 +235,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Text = "天下舆图",
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkWashTheme.GoldBright,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 22f),
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 AutoFocus = false,
             };
             _hdr.AddChild(title);
-
-            // 单人/多人 切换组（金边容器 + 两个 ModeBtn）
-            var modeBox = new ContainerControl
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                BackgroundColor = Color.Transparent,
-                AutoFocus = false,
-            };
-            _hdr.AddChild(modeBox);
-
-            _modeS = new ModeBtn("单人", true) { AnchorPreset = AnchorPresets.TopLeft };
-            _modeS.Clicked += () => SetMode(true);
-            modeBox.AddChild(_modeS);
-            _modeM = new ModeBtn("多人", false) { AnchorPreset = AnchorPresets.TopLeft };
-            _modeM.Clicked += () => SetMode(false);
-            modeBox.AddChild(_modeM);
-            // 金边由 ModeToggleBorder 绘制
-            modeBox.AddChild(new ModeToggleBorder());
 
             _close = new InkButton
             {
@@ -217,24 +254,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             _hdr.AddChild(_close);
         }
 
-        /// <summary>
-        /// 单人/多人地图切换。多人层的数据来自本地可选中实体注册表（附近玩家）与队伍回执（队友高亮）；
-        /// 没有远端玩家时如实提示，不画假点。
-        /// </summary>
-        private void SetMode(bool single)
-        {
-            _modeS.IsActive = single;
-            _modeM.IsActive = !single;
-
-            int others = _canvas?.SetMultiplayerMode(!single) ?? 0;
-            Debug.Log($"[WorldMapPage] 地图模式 single={single} others={others}");
-            if (!single)
-            {
-                UIHelper.ShowToast(others > 0 ? $"多人地图：附近 {others} 名同游" : "多人地图：附近暂无其他玩家",
-                    ToastType.Info);
-            }
-        }
-
+        /// <summary>切换顶栏区域 Tab。当前只有本地世界一张图，其它区域如实提示"尚未接入"。</summary>
         private void OnRegion(int idx)
         {
             if (_regionIdx == idx) return;
@@ -250,8 +270,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             _regionIdx = idx;
             for (int i = 0; i < _regionTabs.Length; i++)
                 _regionTabs[i].IsActive = (i == idx);
-            if (_infoRegName != null)
-                _infoRegName.Text = Regions[idx];
+            // 区域名由 Update 的 0.5s 刷新按服务端名字写；这里不再写设计稿样例名，
+            // 免得切一下标签就闪出一个并不存在的地名。
         }
 
         // ===================================================================
@@ -260,7 +280,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
         private void BuildFltr()
         {
-            _fltr = new InkPanel { AnchorPreset = AnchorPresets.TopLeft };
+            _fltr = new InkPanel { AnchorPreset = AnchorPresets.TopLeft, BackgroundColor = MapPanelBg };
             AddChild(_fltr);
 
             var ftitle = new Label
@@ -299,7 +319,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Text = "采集标记",
-                TextColor = InkWashTheme.TextTertiary,
+                TextColor = InkWashTheme.TextSecondary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
@@ -331,7 +351,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Text = "图层",
-                TextColor = InkWashTheme.TextTertiary,
+                TextColor = InkWashTheme.TextSecondary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
@@ -382,6 +402,186 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             _canvas.PersonalTeleportRequested += OnTeleportToPersonalMarker;
             _canvas.PersonalContextRequested += OnPersonalMarkerContextMenu;
             AddChild(_canvas);
+
+            // 星球地形的三种呈现共用同一块宿主，默认隐藏。
+            _planetHost = new ContainerControl
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                BackgroundColor = Color.Transparent,
+                AutoFocus = false,
+                Visible = false,
+            };
+            AddChild(_planetHost);
+
+            _worldView = new PlanetMapWorldView { Visible = false };
+            _planetHost.AddChild(_worldView);
+
+            BuildFormBar();
+        }
+
+        /// <summary>地图形态条：墨绘舆图默认选中，其余四种是星球地形的不同呈现。</summary>
+        private void BuildFormBar()
+        {
+            // 形态条会压在地形上，必须有底色：浅色地形（雪原/沙漠）下无底色的深色字完全看不见。
+            _formBar = new FormBarPanel
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Radius = 4f,
+                Variant = InkPanelVariant.Default,
+                AutoFocus = false,
+            };
+            AddChild(_formBar);
+
+            _formTabs = new ModeBtn[MapForms.Length];
+            for (int i = 0; i < MapForms.Length; i++)
+            {
+                int index = i;
+                var tab = new ModeBtn(MapForms[i].Label, MapForms[i].Form == MapForm.Ink)
+                {
+                    AnchorPreset = AnchorPresets.TopLeft,
+                };
+                tab.Clicked += () => SetMapForm(MapForms[index].Form);
+                _formBar.AddChild(tab);
+                _formTabs[i] = tab;
+            }
+        }
+
+        /// <summary>
+        /// 切换中央地图形态。舆图是首屏的玩家居中平面图；球体/展开/局部共用一份球面数据源。
+        /// </summary>
+        private void SetMapForm(MapForm form)
+        {
+            _mapForm = form;
+
+            for (int i = 0; i < _formTabs.Length; i++)
+                _formTabs[i].IsActive = MapForms[i].Form == form;
+
+            bool ink = form == MapForm.Ink;
+            _canvas.Visible = ink;
+            _planetHost.Visible = !ink;
+            if (ink) return;
+
+            EnsurePlanetStarted();
+            RefreshPlanetPlayerPose(force: true);
+
+            _worldView.Visible = true;
+
+            if (form == MapForm.Globe)
+            {
+                if (_worldView.Mode == PlanetMapMode.Region) _worldView.SwitchToGlobe();
+                return;
+            }
+
+            // 玩家方向还没就绪就不硬画：退回球体，避免给一个空洞的展开/局部。
+            if (!_hasPlayerDirection)
+            {
+                _worldView.SwitchToGlobe();
+                SyncFormTabs(MapForm.Globe);
+                return;
+            }
+
+            if (form == MapForm.Region)
+                _worldView.ShowFullFace(_lastPlayerDirection);
+        }
+
+        /// <summary>只同步形态条的选中态（Globe 放大到上限会自动切 Region，标签要跟着走）。</summary>
+        private void SyncFormTabs(MapForm form)
+        {
+            _mapForm = form;
+            for (int i = 0; i < _formTabs.Length; i++)
+                _formTabs[i].IsActive = MapForms[i].Form == form;
+        }
+
+        /// <summary>首次进入球体/展开形态才装配数据源：DEM 生成/瓦片解码不便宜，只看舆图就不付这份成本。</summary>
+        private void EnsurePlanetStarted()
+        {
+            if (_planetStarted) return;
+            _planetStarted = true;
+
+            uint terrainVersion = PlanetRegionTransfers.Caliber.TerrainVersion;
+            if (terrainVersion == 0) terrainVersion = 1;
+
+            try
+            {
+                bool ok = _worldView.Start(terrainVersion);
+                _previousPlanetView = new WeakReference<PlanetMapWorldView>(_worldView);
+
+                Debug.Log($"[WorldMapPage] 星球地形视图启动 ok={ok} status={_worldView.Status}");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[WorldMapPage] 星球地形视图启动失败：" + e.GetType().Name);
+            }
+        }
+
+        /// <summary>玩家方向就绪后给球体定中心；舆图默认展示整幅区域（覆盖整个可活动世界）。</summary>
+        private void RefreshPlanetPlayerPose(bool force)
+        {
+            if (!force)
+            {
+                _playerPoseTimer += Time.DeltaTime;
+                if (_playerPoseTimer < 0.25f) return;
+                _playerPoseTimer = 0f;
+            }
+
+            // 舆图默认展示整幅区域：视图中心回到地图中心、缩放铺满画布，
+            // 玩家星按真实归一化坐标画在图上（不再把视图硬拉到玩家身上，否则看不到区域全貌，
+            // 也无法「随处导航」——用户要的是覆盖整个可活动世界）。
+            if (!_canvasCentered && _canvas != null)
+            {
+                _canvas.ShowWholeMap();
+                _canvasCentered = true;
+            }
+
+            if (!TryGetPlayerDirection(out var direction)) return;
+
+            _lastPlayerDirection = direction;
+            _hasPlayerDirection = true;
+
+            if (!_globeCentered)
+            {
+                _worldView.Globe.CenterDirection = direction;
+                _globeCentered = true;
+            }
+        }
+
+        /// <summary>
+        /// Flax 局部坐标（X=东/Y=上/Z=南，厘米）→ 球面单位方向。
+        /// 优先用服务端权威归属；未就绪时退回场景里的星球驱动（世界坐标基本来就是它的区域帧），
+        /// 两者都没有才放弃——不猜位置。
+        /// </summary>
+        private static bool TryGetPlayerDirection(out PlanetVector3 direction)
+        {
+            direction = default;
+
+            long regionId = PlanetRegionWatches.OwnerRegionId;
+            if (regionId <= 0) regionId = PlanetMapStateClientService.Instance.CurrentFogRegionId;
+            if (regionId > 0 && PluginNavigationBridge.TryGetPlayerPose(out var pose, out _))
+            {
+                try
+                {
+                    var frame = RegionFrame.Build(RegionKey.FromId(regionId));
+                    var global = frame.GlobalFromLocalCm(new PlanetVector3(pose.X, pose.Y, pose.Z));
+                    double len = global.Length;
+                    if (len > 0 && double.IsFinite(len))
+                    {
+                        direction = global / len;
+                        return true;
+                    }
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    // 拿到的不是合法区域号：继续走场景驱动兜底。
+                }
+            }
+
+            var shell = Level.FindScript<PlanetShellDriver>();
+            if (shell != null && shell.TryGetPlayerDirection(out direction)) return true;
+
+            var nearField = Level.FindScript<PlanetNearFieldDriver>();
+            if (nearField != null && nearField.TryGetPlayerDirection(out direction)) return true;
+
+            return false;
         }
 
         // ===================================================================
@@ -390,7 +590,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
         private void BuildInfo()
         {
-            _info = new InkPanel { AnchorPreset = AnchorPresets.TopLeft };
+            _info = new InkPanel { AnchorPreset = AnchorPresets.TopLeft, BackgroundColor = MapPanelBg };
             AddChild(_info);
 
             _info.AddChild(MakeInfoLabel("当前区域", InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body));
@@ -1015,7 +1215,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
         private void BuildSrch()
         {
-            _srch = new InkPanel { AnchorPreset = AnchorPresets.TopLeft };
+            _srch = new InkPanel { AnchorPreset = AnchorPresets.TopLeft, BackgroundColor = MapPanelBg };
             AddChild(_srch);
 
             // 搜索输入框（自绘底 + 图标；文字由叠在上面的 TextBox 负责）
@@ -1072,26 +1272,46 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             // 底部快捷标签与左栏「采集标记」是同一个设置的两种呈现，必须同步
             if (_gchecks != null && idx < _gchecks.Length)
                 _gchecks[idx].SetChecked(_qtagStates[idx]);
+
+            PushGatherFilter();
         }
 
         /// <summary>
-        /// 把左栏「采集标记」的勾选状态同步到下方快捷标签。
+        /// 左栏「采集标记」是权威状态：同步到底部快捷标签，并交给画布参与过滤。
         /// <para>
-        /// 目前导航 POI 视图没有采集类别字段，这两组控件只表达"想看哪类采集物"，不参与地图过滤；
-        /// 但两份控件各说各话（左边勾着、右边关着）本身就是可见的 UI 缺陷。
+        /// 采集类别已由插件 POI（<c>POIGatherCategory</c>）带出，因此这两组控件现在真的会
+        /// 增删地图上的采集点；两边各说各话（左边勾着、右边关着）的旧缺陷也一并消除。
         /// </para>
         /// </summary>
         private void SyncGatherTags()
         {
-            if (_gchecks == null || _qtags == null) return;
+            if (_gchecks == null) return;
 
-            int count = Math.Min(_gchecks.Length, _qtags.Length);
-            for (int i = 0; i < count; i++)
+            if (_qtags != null)
             {
-                bool on = _gchecks[i].IsChecked;
-                _qtagStates[i] = on;
-                _qtags[i].IsActive = on;
+                int count = Math.Min(_gchecks.Length, _qtags.Length);
+                for (int i = 0; i < count; i++)
+                {
+                    bool on = _gchecks[i].IsChecked;
+                    _qtagStates[i] = on;
+                    _qtags[i].IsActive = on;
+                }
             }
+
+            PushGatherFilter();
+        }
+
+        /// <summary>把五个采集勾选框的当前状态交给画布（初始与每次切换都走这里）。</summary>
+        private void PushGatherFilter()
+        {
+            if (_canvas == null || _gchecks == null || _gchecks.Length < 5) return;
+
+            _canvas.SetGatherFilter(
+                _gchecks[0].IsChecked,
+                _gchecks[1].IsChecked,
+                _gchecks[2].IsChecked,
+                _gchecks[3].IsChecked,
+                _gchecks[4].IsChecked);
         }
 
         /// <summary>
@@ -1165,14 +1385,101 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 _canvas?.RefreshPartyMarkers();
             }
 
+            // 舆图的真实地形底图与「球体/展开」共用同一份瓦片服务：页面首次 Update 就装配数据源，
+            // 不再等到切形态——否则舆图永远是「水墨底 + 标记」，看不到任何地形。
+            if (!_planetStarted) EnsurePlanetStarted();
+            if (_canvas != null) _canvas.SetTerrainSource(_worldView?.TileSource);
+            RefreshPlanetPlayerPose(force: false);
+
+            // 开图 3 秒后把地形层的状态打一行日志：贴图没出来时，先分清是「服务没装配 / 帧没拿到 / 瓦片还在排队」。
+            if (!_terrainLogged)
+            {
+                _terrainLogTimer += dt;
+                if (_terrainLogTimer >= 3f)
+                {
+                    _terrainLogged = true;
+                    if (_canvas != null) Debug.Log("[WorldMapPage] 舆图地形：" + _canvas.TerrainStatus);
+                }
+            }
+            // 玩家走到地图边缘附近就按当前内容重算一次范围（重锚定，让玩家和 POI 始终都在图内）。
+            // 平时缓存不变，地图不会随每一步移动而缩放抖动。
+            if (_mapForm == MapForm.Ink && _canvas != null)
+            {
+                _projectionRefreshTimer += dt;
+                if (_projectionRefreshTimer >= 1f)
+                {
+                    _projectionRefreshTimer = 0f;
+                    if (PluginNavigationBridge.TryGetPlayerNormalizedPosition(out var playerN)
+                        && (playerN.X < 0.12f || playerN.X > 0.88f || playerN.Y < 0.12f || playerN.Y > 0.88f))
+                    {
+                        PluginNavigationBridge.InvalidateMapProjection();
+                        _canvas.ShowWholeMap();
+                    }
+                }
+            }
+
+            // 球体缩放到上限会自行切展开、展开缩到整面会自行回球体：形态条跟着高亮。
+            if (_worldView != null && _planetHost != null && _planetHost.Visible)
+            {
+                var actual = _worldView.Mode == PlanetMapMode.Region ? MapForm.Region : MapForm.Globe;
+                if (_mapForm != actual) SyncFormTabs(actual);
+            }
+
             _coordRefreshTimer += dt;
             if (_coordRefreshTimer < CoordRefreshInterval) return;
             _coordRefreshTimer = 0f;
+
+            // 区域名与探索记录来自服务端（区域名目录 + 每角色迷雾集合）。
+            // 没拿到回执就显示「—」：既不用设计稿样例地名，也不拿区域号冒充地名。
+            var mapState = PlanetMapStateClientService.Instance;
+            if (_infoRegName != null)
+            {
+                _infoRegName.Text = mapState.TryGetCurrentRegionName(out var areaName) ? areaName : "—";
+            }
+
+            if (_infoProgress != null)
+            {
+                if (mapState.HasSnapshot)
+                {
+                    _infoProgress.SetValue($"{mapState.ExploredCount} 块",
+                        $"迷雾 L{mapState.FogLevel} · 服务端记录");
+                }
+                else
+                {
+                    _infoProgress.SetValue("—", "正在同步探索记录");
+                }
+            }
 
             if (_infoCoordLabel == null) return;
             _infoCoordLabel.Text = PluginNavigationBridge.TryGetPlayerPose(out var pos, out _)
                 ? $"◎ 坐标    X:{pos.X:0}  Z:{pos.Z:0}"
                 : "◎ 坐标    —";
+        }
+
+        /// <summary>
+        /// 页面卸载（<c>InkPageShell.UnloadPage</c> → <c>Dispose</c>）时释放 GPU 底图/瓦片。
+        /// <see cref="PlanetMapWorldView"/> 不是 FlaxEngine.Object，不 Dispose 会随每次开关地图页泄漏显存。
+        /// </summary>
+        private static WeakReference<PlanetMapWorldView> _previousPlanetView;
+
+        /// <summary>
+        /// <c>Control.Dispose</c> 不可覆写，无法在页面卸载回调里释放数据源；
+        /// 改为"下一次打开地图页时回收上一页的 GPU 纹理"，保证同时最多只有一份驻留。
+        /// </summary>
+        private static void ReleasePreviousPlanetSources()
+        {
+            var previous = _previousPlanetView;
+            _previousPlanetView = null;
+            if (previous == null || !previous.TryGetTarget(out var view)) return;
+
+            try
+            {
+                view.ShutdownSources();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[WorldMapPage] 释放上一次的星球地图数据源失败：" + e.Message);
+            }
         }
 
         private const string SelftestMarkerName = "map-card-selftest.on";
@@ -1261,22 +1568,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 title.Size = new Float2(200f, HdrH);
             }
 
-            // 模式切换组（右侧，关闭按钮左边）
+            // 关闭按钮（右侧）
             float closeX = pw - 16f - 32f;
             _close.Location = new Float2(closeX, (HdrH - 24f) * 0.5f);
             _close.Size = new Float2(32f, 24f);
-
-            var modeBox = _hdr.GetChild(6) as ContainerControl;
-            if (modeBox != null)
-            {
-                float mw = 120f, mh = 26f;
-                modeBox.Location = new Float2(closeX - 12f - mw, (HdrH - mh) * 0.5f);
-                modeBox.Size = new Float2(mw, mh);
-                _modeS.Location = Float2.Zero;
-                _modeS.Size = new Float2(mw * 0.5f, mh);
-                _modeM.Location = new Float2(mw * 0.5f, 0f);
-                _modeM.Size = new Float2(mw * 0.5f, mh);
-            }
         }
 
         private void LayoutFltr(float px, float contentTop, float contentH)
@@ -1348,6 +1643,32 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             float mapW = pw - FltrW - InfoW - Gp * 2f;
             _canvas.Location = new Float2(mapX, contentTop);
             _canvas.Size = new Float2(mapW, contentH);
+
+            if (_planetHost != null)
+            {
+                _planetHost.Location = new Float2(mapX, contentTop);
+                _planetHost.Size = new Float2(mapW, contentH);
+            }
+
+            if (_formBar != null)
+            {
+                const float tabW = 56f, tabH = 26f, pad = 3f;
+                _formBar.Location = new Float2(mapX + 8f, contentTop + 8f);
+                _formBar.Size = new Float2(tabW * MapForms.Length + pad * 2f, tabH + pad * 2f);
+
+                for (int i = 0; i < _formTabs.Length; i++)
+                {
+                    _formTabs[i].Location = new Float2(pad + i * tabW, pad);
+                    _formTabs[i].Size = new Float2(tabW, tabH);
+                }
+
+                // 告诉地图画布：这块矩形是上层 UI，落在这里的鼠标不要当点地图（防穿透）。
+                if (_canvas != null)
+                {
+                    var rel = _formBar.Location - _canvas.Location;
+                    _canvas.SetInputBlockRect(new Rectangle(rel.X, rel.Y, _formBar.Width, _formBar.Height));
+                }
+            }
         }
 
         private void LayoutInfo(float px, float pw, float contentTop, float contentH)
@@ -1539,6 +1860,31 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             }
         }
 
+        /// <summary>
+        /// 形态条容器：子按钮处理完后无条件吃掉鼠标事件。
+        /// 形态条压在地图上方，若不消费，事件会继续落到下面的 MapCanvas（表现为"点按钮却插了一面旗"）。
+        /// </summary>
+        private sealed class FormBarPanel : InkPanel
+        {
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                base.OnMouseDown(location, button);
+                return true;
+            }
+
+            public override bool OnMouseUp(Float2 location, MouseButton button)
+            {
+                base.OnMouseUp(location, button);
+                return true;
+            }
+
+            public override bool OnMouseWheel(Float2 location, float delta)
+            {
+                base.OnMouseWheel(location, delta);
+                return true;
+            }
+        }
+
         /// <summary>单人/多人切换按钮（激活=金底反色文）。</summary>
         private sealed class ModeBtn : Control
         {
@@ -1569,29 +1915,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                         TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             }
 
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                // 形态条压在地图上方：按下也要吃掉，否则事件会继续传给下面的 MapCanvas。
+                if (button == MouseButton.Left && ContainsPoint(ref location))
+                    return true;
+                return base.OnMouseDown(location, button);
+            }
+
             public override bool OnMouseUp(Float2 location, MouseButton button)
             {
                 if (button == MouseButton.Left && ContainsPoint(ref location))
+                {
                     Clicked?.Invoke();
+                    return true;
+                }
                 return base.OnMouseUp(location, button);
-            }
-        }
-
-        /// <summary>模式切换组金边框（radius sm）。</summary>
-        private sealed class ModeToggleBorder : Control
-        {
-            public ModeToggleBorder()
-            {
-                AutoFocus = false;
-                AnchorPreset = AnchorPresets.StretchAll;
-                Offsets = Margin.Zero;
-            }
-
-            public override void Draw()
-            {
-                base.Draw();
-                if (!Visible) return;
-                InkRenderHelper.DrawRoundedRectangle(new Rectangle(Float2.Zero, Size), 2f, InkWashTheme.BorderGold, 1f);
             }
         }
 
@@ -1658,7 +1997,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
                 // 标签
                 Color tc = _checked ? (_showDot ? InkWashTheme.TextSecondary : InkWashTheme.TextDefault)
-                                    : InkWashTheme.TextFaint;
+                                    : InkWashTheme.TextTertiary;
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, _showDot ? 12f : 13f).GetFont();
                 if (font != null)
                     Render2D.DrawText(font, _text, new Rectangle(lx, 0f, Width - lx - 60f, Height), tc,
@@ -1669,7 +2008,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 {
                     var sf = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f).GetFont();
                     if (sf != null)
-                        Render2D.DrawText(sf, _sub, new Rectangle(Width - 58f, 0f, 52f, Height), InkWashTheme.TextTertiary,
+                        Render2D.DrawText(sf, _sub, new Rectangle(Width - 58f, 0f, 52f, Height), InkWashTheme.TextSecondary,
                             TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
                 }
             }
@@ -1764,7 +2103,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         /// <summary>地图画布（水墨底 + 标记 + 导航路径 + 罗盘/缩放/图例，全部自绘）。</summary>
         private sealed class MapCanvas : Control
         {
-            private enum Mk { Teleport, Oddity, Chest, Npc, Monster, Player, Destination, Place, Personal }
+            private enum Mk { Teleport, Oddity, Chest, Npc, Monster, Player, Destination, Place, Personal, Gather }
 
             private struct MData
             {
@@ -1784,6 +2123,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 public CharacterMapMarker Source;
                 /// <summary>是否是队伍成员（真实同步位置，绘制翡翠金环）。</summary>
                 public bool IsParty;
+                /// <summary>采集类别在「采集标记」五个勾选框里的下标（-1 = 非采集物）。</summary>
+                public int Gather;
             }
 
             /// <summary>点击真实标记后触发；演示标记永远不会触发。</summary>
@@ -1884,6 +2225,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             private bool _showChest;
             private bool _showNpc = true;
 
+            /// <summary>采集类别色（顺序与左栏「采集标记」一致：草药/树木/走兽/飞禽/矿物）。</summary>
+            private static readonly Color[] GatherColors =
+            {
+                InkWashTheme.ElementWood,
+                InkWashTheme.JadeDeep,
+                InkWashTheme.ElementEarth,
+                InkWashTheme.ElementWater,
+                InkWashTheme.GoldPrimary,
+            };
+
+            /// <summary>采集类别可见性（缺省值与左栏 gdefs 相同，页面构造期会再同步一次）。</summary>
+            private readonly bool[] _showGather = { true, true, false, false, true };
+
             // 图层开关（只影响绘制，不改标记数据）
             private bool _showPlacesLayer = true;
             private bool _showNavPathLayer = true;
@@ -1942,8 +2296,91 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             private Float2 _pan;
             private bool _isPanning;
 
+            /// <summary>
+            /// 真实地形底图（瓦片：DEM/混合地形）。由页面装配瓦片服务后注入；
+            /// <c>Source == null</c> 时舆图退回纯水墨底，行为与旧版一致。
+            /// </summary>
+            private readonly InkMapTerrainLayer _terrain = new InkMapTerrainLayer();
+
+            /// <summary>注入/更换瓦片服务（页面每帧调用；只是换一个引用）。</summary>
+            public void SetTerrainSource(PlanetMapTileSource source) => _terrain.Source = source;
+
+            /// <summary>地形底图状态（取证/日志用）。</summary>
+            public string TerrainStatus => _terrain.Status;
+
+            /// <summary>视图中心（归一化地图坐标）。默认玩家位置：首屏就是以玩家为中心的地图。</summary>
+            private Float2 _viewCenterNormalized = new Float2(0.5f, 0.5f);
+
+            // ---- 舆图的地形底图走 InkMapTerrainLayer，不再直接按 uv 线性铺 ----
+            // 旧实现把 L14 瓦片按 uv 线性铺到「40 m 见方的场景平面」上：一块瓦片 305 m，
+            // 被放大到覆盖全屏，只剩一整片纯草绿；两套坐标系（球面区域帧 1e8 cm 量级 vs
+            // 场景平面 1e3 cm）也无法直接相减。现在改成逐瓦片把四个 uv 角点走
+            // 「球面方向 → 区域局部厘米 → 归一化」，与标记共用同一条归一化公式，
+            // 尺度随舆图窗口自适应（见 Game/Map/InkMapTerrainLayer.cs）。
+
+            /// <summary>压在地图上方的控件区域（画布局部坐标）：这里只做命中屏蔽，不处理任何地图交互。</summary>
+            private Rectangle _inputBlockRect;
+
+            /// <summary>上层 UI（形态条等）占用的矩形；落在这里的鼠标事件一律吃掉，不再当成点地图。</summary>
+            public void SetInputBlockRect(Rectangle rect) => _inputBlockRect = rect;
+
+            private bool IsInputBlocked(Float2 location) =>
+                _inputBlockRect.Width > 0f && _inputBlockRect.Height > 0f &&
+                _inputBlockRect.Contains(location);
+
+            /// <summary>
+            /// 把地图中心移到玩家所在位置（首屏"玩家居中"）。返回是否拿到了玩家位置。
+            /// <para><b>必须拒绝越界坐标：</b>场景 <c>MapTileBoundsActor</c> 的 MapWidth 是局部平面地图
+            /// （当前 World.scene 只有 4000 cm），而运行时角色可能被服务端锚定到地图边界之外
+            /// （实测 x≈11663 / z≈-2572 → 归一化 ≈(3.52, -0.14)）。直接拿它当视图中心，
+            /// <see cref="ToView"/> 会把全部 0~1 的标记平移到 -3 附近，<see cref="IsViewVisible"/>
+            /// 逐个剔除——表现就是"舆图一片空白，什么标记都没有"。越界时回退地图中心，
+            /// 并继续等玩家走进地图范围（返回 false 让宿主每帧重试）。</para>
+            /// </summary>
+            public bool CenterViewOnPlayer()
+            {
+                if (!PluginNavigationBridge.TryGetPlayerNormalizedPosition(out var player)) return false;
+                if (!float.IsFinite(player.X) || !float.IsFinite(player.Y)
+                    || player.X < 0f || player.X > 1f || player.Y < 0f || player.Y > 1f)
+                {
+                    _viewCenterNormalized = new Float2(0.5f, 0.5f);
+                    return false;
+                }
+
+                SetViewCenter(player);
+                return true;
+            }
+
+            /// <summary>
+            /// 展示整幅区域：视图中心回到地图中心、复位平移、缩放铺满画布。
+            /// 舆图覆盖的是当前星球区域整幅范围（默认 L14 约 610 m 见方），默认就该一眼看到全图，
+            /// 玩家星按真实归一化坐标画在图上——这样「整个可活动世界」都在画布内，随处可点击导航。
+            /// </summary>
+            public void ShowWholeMap()
+            {
+                _pan = Float2.Zero;
+                _isPanning = false;
+                _viewCenterNormalized = new Float2(0.5f, 0.5f);
+                SetZoom(1f);
+            }
+
+            /// <summary>设置视图中心的唯一入口：无论数据从哪来，都不允许把画布拖到地图之外。</summary>
+            private void SetViewCenter(Float2 normalized)
+            {
+                _viewCenterNormalized = new Float2(
+                    float.IsFinite(normalized.X) ? Mathf.Clamp(normalized.X, 0f, 1f) : 0.5f,
+                    float.IsFinite(normalized.Y) ? Mathf.Clamp(normalized.Y, 0f, 1f) : 0.5f);
+            }
+
             /// <summary>当前是否回退到内置演示标记（导航不可用时为 true）。</summary>
             private bool _usingDemoMarkers;
+
+            /// <summary>
+            /// 玩家世界坐标投影到 [0,1] 之外（例如场景 MapWidth 只有 4000 cm，角色却在 11663 cm）。
+            /// 此时不画玩家星——夹到地图角上只会误导；改为在画布上明说，并把视图留在地图中心。
+            /// </summary>
+            private bool _playerOutsideMap;
+
             private Float2 _panStartMouse;
             private Float2 _panStartValue;
 
@@ -1953,20 +2390,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 BuildMarkerData();
             }
 
-            /// <summary>归一化地图坐标 → 视图坐标（含缩放与平移）。</summary>
+            /// <summary>归一化地图坐标 → 视图坐标（含缩放、以玩家为中心的平移）。</summary>
             private Float2 ToView(Float2 normalized)
             {
                 return new Float2(
-                    0.5f + (normalized.X - 0.5f) * _zoom + _pan.X,
-                    0.5f + (normalized.Y - 0.5f) * _zoom + _pan.Y);
+                    0.5f + (normalized.X - _viewCenterNormalized.X) * _zoom + _pan.X,
+                    0.5f + (normalized.Y - _viewCenterNormalized.Y) * _zoom + _pan.Y);
             }
 
             /// <summary>视图坐标 → 归一化地图坐标（点击反投影）。</summary>
             private Float2 FromView(Float2 view)
             {
                 return new Float2(
-                    (view.X - 0.5f - _pan.X) / _zoom + 0.5f,
-                    (view.Y - 0.5f - _pan.Y) / _zoom + 0.5f);
+                    (view.X - 0.5f - _pan.X) / _zoom + _viewCenterNormalized.X,
+                    (view.Y - 0.5f - _pan.Y) / _zoom + _viewCenterNormalized.Y);
             }
 
             /// <summary>视图坐标是否落在地图可视区内（区外的点不画、不可点）。</summary>
@@ -1986,23 +2423,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             }
 
             /// <summary>
-            /// 设置缩放并把平移夹回合法范围：zoom &gt; 1 时平移不得超过露出的边缘，
-            /// zoom &lt;= 1 时内容比视口小，强制居中（否则会偏到一侧露出大片空白）。
+            /// 只夹缩放；平移不设边界——舆图要求可以无限拖动整张地图。
             /// </summary>
             private void SetZoom(float zoom)
             {
                 _zoom = Mathf.Clamp(zoom, ZoomMin, ZoomMax);
-
-                if (_zoom <= 1f)
-                {
-                    _pan = Float2.Zero;
-                    return;
-                }
-
-                float maxPan = (_zoom - 1f) * 0.5f;
-                _pan = new Float2(
-                    Mathf.Clamp(_pan.X, -maxPan, maxPan),
-                    Mathf.Clamp(_pan.Y, -maxPan, maxPan));
             }
 
             private bool IsInMapRect(Float2 location)
@@ -2031,6 +2456,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
             public override bool OnMouseDown(Float2 location, MouseButton button)
             {
+                // 形态条等上层 UI 覆盖的区域：不当地图处理（否则点按钮会顺手插旗）。
+                if (IsInputBlocked(location)) return true;
+
                 // 右键：拖动平移；原地松开且落在"我的标记"上则弹出编辑/删除菜单。
                 if (button == MouseButton.Right && IsInMapRect(location))
                 {
@@ -2054,17 +2482,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     _rightDragged = true;
                 }
 
-                if (_isPanning && _zoom > 1f)
+                if (_isPanning)
                 {
+                    // 不限边界：拖动多少地图就跟着走多少（与缩放无关），要求"无限拖动"。
                     float mw = Width - Pad * 2f;
                     float mh = Height - Pad * 2f;
                     if (mw > 0f && mh > 0f)
                     {
                         var delta = location - _panStartMouse;
-                        float maxPan = (_zoom - 1f) * 0.5f;
                         _pan = new Float2(
-                            Mathf.Clamp(_panStartValue.X + delta.X / mw, -maxPan, maxPan),
-                            Mathf.Clamp(_panStartValue.Y + delta.Y / mh, -maxPan, maxPan));
+                            _panStartValue.X + delta.X / mw,
+                            _panStartValue.Y + delta.Y / mh);
                     }
                 }
 
@@ -2084,6 +2512,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     _rawMarkers = DemoMarkers;
                     _rawPlaces = DemoPlaces;
                     _usingDemoMarkers = true;
+                    _playerOutsideMap = false;
                     ApplyMarkerFilter();
                     return;
                 }
@@ -2098,13 +2527,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     float x = Mathf.Clamp(v.Normalized.X, 0.02f, 0.98f);
                     float y = Mathf.Clamp(v.Normalized.Y, 0.02f, 0.98f);
 
-                    // 移动目的地独立样式（与小地图一致）；其余：支持快速旅行 → 界碑，已发现 → NPC，未发现 → 异闻
+                    // 采集类别优先：一个草药点即使勾了「支持快速旅行」也仍是采集点（否则会被画成界碑、
+                    // 并跟着「界碑」开关一起显示/隐藏，与「采集标记」那组开关完全脱节）。
+                    bool isGather = v.GatherCategory != POIGatherCategory.None;
+
+                    // 移动目的地独立样式（与小地图一致）；采集物 → 类别色小点；
+                    // 其余：支持快速旅行 → 界碑，已发现 → NPC，未发现 → 异闻
                     Mk kind = v.Tag == PluginNavigationBridge.MoveDestinationTag
                         ? Mk.Destination
-                        : (v.SupportsFastTravel ? Mk.Teleport : (v.Discovered ? Mk.Npc : Mk.Oddity));
+                        : (isGather
+                            ? Mk.Gather
+                            : (v.SupportsFastTravel ? Mk.Teleport : (v.Discovered ? Mk.Npc : Mk.Oddity)));
                     markers.Add(new MData
                     {
                         Kind = kind,
+                        // 枚举值 1~5 与五个勾选框一一对应（插件侧 POIGatherCategory 注释里的契约）
+                        Gather = isGather ? (int)v.GatherCategory - 1 : -1,
                         Tag = v.Tag,
                         Title = v.Title,
                         Subtitle = v.Subtitle,
@@ -2117,21 +2555,28 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                         IsReal = !string.IsNullOrEmpty(v.Tag) && v.Tag != PluginNavigationBridge.MoveDestinationTag,
                     });
 
-                    // 目的地不配地名标签，否则会盖住真实 POI 的名字
-                    if (!string.IsNullOrEmpty(v.Title) && kind != Mk.Destination)
+                    // 目的地不配地名标签，否则会盖住真实 POI 的名字；
+                    // 采集点同理（它们数量多、又小又密，占掉 6 个地名名额会让真正的城名消失）
+                    if (!string.IsNullOrEmpty(v.Title) && kind != Mk.Destination && kind != Mk.Gather)
                     {
                         places.Add((v.Title, x, y, kind));
                     }
                 }
 
+                _playerOutsideMap = false;
                 if (PluginNavigationBridge.TryGetPlayerNormalizedPosition(out var player))
                 {
-                    markers.Add(new MData
+                    _playerOutsideMap = !float.IsFinite(player.X) || !float.IsFinite(player.Y)
+                        || player.X < 0f || player.X > 1f || player.Y < 0f || player.Y > 1f;
+                    if (!_playerOutsideMap)
                     {
-                        Kind = Mk.Player,
-                        X = Mathf.Clamp(player.X, 0.02f, 0.98f),
-                        Y = Mathf.Clamp(player.Y, 0.02f, 0.98f),
-                    });
+                        markers.Add(new MData
+                        {
+                            Kind = Mk.Player,
+                            X = Mathf.Clamp(player.X, 0.02f, 0.98f),
+                            Y = Mathf.Clamp(player.Y, 0.02f, 0.98f),
+                        });
+                    }
                 }
 
                 // 队友标记：只用真实同步到的 Actor 位置；不在线/未同步的不猜位置。
@@ -2229,6 +2674,36 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 _showChest = chest;
                 _showNpc = npc;
                 ApplyMarkerFilter();
+            }
+
+            /// <summary>
+            /// 采集标记五类开关（草药/树木/走兽/飞禽/矿物），顺序与左栏「采集标记」一致。
+            /// 状态没变时不重算，避免底部快捷标签每次点击都重建一次可见标记数组。
+            /// </summary>
+            public void SetGatherFilter(bool herb, bool wood, bool beast, bool bird, bool mineral)
+            {
+                if (_showGather[0] == herb && _showGather[1] == wood && _showGather[2] == beast
+                    && _showGather[3] == bird && _showGather[4] == mineral)
+                {
+                    return;
+                }
+
+                _showGather[0] = herb;
+                _showGather[1] = wood;
+                _showGather[2] = beast;
+                _showGather[3] = bird;
+                _showGather[4] = mineral;
+                ApplyMarkerFilter();
+            }
+
+            /// <summary>
+            /// 某个采集类别是否勾选。越界（未来新增类别）按"可见"处理：
+            /// 宁可多显示一个点，也不要让新类别因为这里没登记而静默消失。
+            /// </summary>
+            private bool IsGatherVisible(int gather)
+            {
+                if (gather < 0 || gather >= _showGather.Length) return true;
+                return _showGather[gather];
             }
 
             /// <summary>图层开关：地名 / 导航路径 / 玩家位置。</summary>
@@ -2359,6 +2834,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 {
                     var m = _rawMarkers[i];
                     if (!IsKindVisible(m.Kind)) continue;
+                    // 采集标记按细分类别过滤（四类大头开关不覆盖它们）
+                    if (m.Kind == Mk.Gather && !IsGatherVisible(m.Gather)) continue;
 
                     // 搜索时玩家与目的地始终保留（否则"我在哪/导航终点"会凭空消失）；
                     // 其余标记按标题匹配，设计稿示例标记没有标题，搜索时自然被过滤掉。
@@ -2619,6 +3096,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             /// </summary>
             public override bool OnMouseUp(Float2 location, MouseButton button)
             {
+                if (IsInputBlocked(location)) return true;
+
                 if (button == MouseButton.Right)
                 {
                     if (_isPanning)
@@ -2697,11 +3176,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 base.Draw();
                 if (!Visible || Width <= 0f || Height <= 0f) return;
 
-                DrawBase();
+                DrawBackdrop();
 
                 float mx = Pad, my = Pad;
                 float mw = Width - Pad * 2f, mh = Height - Pad * 2f;
                 if (mw <= 0f || mh <= 0f) return;
+
+                // 先铺真实地形，再用晕影把它压回水墨调：标记必须比底图更抢眼。
+                DrawTerrain(mx, my, mw, mh);
+                DrawVeil();
 
                 if (_showPlacesLayer) DrawPlaces(mx, my, mw, mh);
                 if (_showNavPathLayer) DrawNavPath(mx, my, mw, mh);
@@ -2711,7 +3194,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     var view = ToView(new Float2(m.X, m.Y));
                     if (!IsViewVisible(view)) continue;
                     var pos = ViewToPixel(view, mx, my, mw, mh);
-                    DrawMarker(pos, m.Kind);
+                    DrawMarker(pos, m.Kind, m.Gather);
                     if (m.IsParty)
                         InkRenderHelper.DrawCircle(pos, 9f, InkWashTheme.JadeBright, 1.5f);
                     if (m.IsPersonal)
@@ -2730,9 +3213,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f).GetFont();
                     if (font != null)
                     {
+                        DrawHintBackdrop(new Rectangle(mx + 4f, my + mh - 26f, 268f, 22f));
                         Render2D.DrawText(font, "导航数据不可用 · 当前为示意图标",
                             new Rectangle(mx + 8f, my + mh - 22f, 260f, 18f),
-                            InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center,
+                            InkWashTheme.TextSecondary, TextAlignment.Near, TextAlignment.Center,
+                            TextWrapping.NoWrap);
+                    }
+                }
+
+                // 玩家世界坐标落在本地图边界之外：不画假的玩家星，明确告诉玩家地图按中心显示。
+                if (_playerOutsideMap)
+                {
+                    var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f).GetFont();
+                    if (font != null)
+                    {
+                        DrawHintBackdrop(new Rectangle(mx + 4f, my + mh - 52f, 320f, 22f));
+                        Render2D.DrawText(font, "玩家位置超出本地图范围 · 舆图按地图中心显示",
+                            new Rectangle(mx + 8f, my + mh - 48f, 312f, 18f),
+                            InkWashTheme.TextSecondary, TextAlignment.Near, TextAlignment.Center,
                             TextWrapping.NoWrap);
                     }
                 }
@@ -2747,8 +3245,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     InkWashTheme.RadiusLg, InkWashTheme.BorderGold, 1f);
             }
 
-            /// <summary>水墨底：深渊底 + 柔光 + 晕影。</summary>
-            private void DrawBase()
+            /// <summary>水墨底：深渊底 + 柔光（不画晕影，晕影在地形之后单独压一次）。</summary>
+            private void DrawBackdrop()
             {
                 Render2D.FillRectangle(new Rectangle(Float2.Zero, Size), InkWashTheme.Abyss);
 
@@ -2762,7 +3260,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 InkRenderHelper.FillRadialGradient(
                     new Float2(Width * 0.0f, Height * 1.0f), Height * 0.6f,
                     new Color(jade.R, jade.G, jade.B, 0.04f), new Color(jade.R, jade.G, jade.B, 0f), 20);
-                // 晕影（中心透明 → 边缘深）
+            }
+
+            /// <summary>
+            /// 晕影与水墨罩色：压在真实地形之上，让底图保持水墨调、边缘收进暗部。
+            /// 纯水墨底（无地形）时它同时也是原来那层唯一的"画面呼吸感"。
+            /// </summary>
+            private void DrawVeil()
+            {
                 var ab = InkWashTheme.Abyss;
                 InkRenderHelper.FillRadialGradient(
                     new Float2(Width * 0.5f, Height * 0.4f),
@@ -2770,19 +3275,72 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     new Color(ab.R, ab.G, ab.B, 0f), new Color(ab.R, ab.G, ab.B, 0.55f), 24);
             }
 
+            /// <summary>
+            /// 真实地形底图：把当前舆图窗口交给瓦片层去铺。窗口口径就是标记用的那一套
+            /// （同一 origin / 边长 / 缩放 / 平移），因此地形与标记必然对齐。
+            /// </summary>
+            private void DrawTerrain(float mx, float my, float mw, float mh)
+            {
+                if (!_terrain.IsAvailable) return;
+
+                if (!PluginNavigationBridge.TryGetMapProjection(out var origin, out var mapWidth)) return;
+                if (!PluginNavigationBridge.TryGetLocalRegionFrame(out var frame)) return;
+                // 区域帧原点在区域中心的海平面点，舆图标记用的是 Flax 场景坐标；
+                // 两者差一个「玩家在场景里的位置」。没有这个锚点，地形会被整体推到画布外。
+                if (!PluginNavigationBridge.TryGetPlayerPose(out var playerPose, out _)) return;
+
+                var projection = new InkMapProjection(origin, mapWidth, _viewCenterNormalized,
+                                                      _zoom, _pan, new Rectangle(mx, my, mw, mh));
+                _terrain.Draw(in projection, in frame, new Float2(playerPose.X, playerPose.Z));
+            }
+
+
+            /// <summary>地名标签已经占用的矩形（每帧重置，用于跳过重叠标签）。</summary>
+            private readonly List<Rectangle> _labelRects = new List<Rectangle>(MaxPlaceLabels);
+
+            /// <summary>
+            /// 地名标签。标记密集时（同一片村镇的 POI 彼此只差几十米）十几个名字会叠成一团黑字，
+            /// 谁也读不出来——所以按顺序只画<em>不重叠</em>的前若干个，其余略过。
+            /// 名字本身仍在标记的地点卡里，不会丢信息。
+            /// </summary>
             private void DrawPlaces(float mx, float my, float mw, float mh)
             {
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f).GetFont();
                 if (font == null) return;
                 var c = new Color(InkWashTheme.TextDefault.R, InkWashTheme.TextDefault.G, InkWashTheme.TextDefault.B, 0.55f);
+
+                _labelRects.Clear();
                 foreach (var p in _places)
                 {
+                    if (_labelRects.Count >= MaxPlaceLabels) break;
+
                     var view = ToView(new Float2(p.x, p.y));
                     if (!IsViewVisible(view)) continue;
 
                     var pos = ViewToPixel(view, mx, my, mw, mh);
                     // 地名画在标记图标下方：图标占半径 ~7px，居中的旧写法会让图标压住名字中间的字。
-                    Render2D.DrawText(font, p.text, new Rectangle(pos.X - 60f, pos.Y + 9f, 120f, 26f), c,
+                    // 地形底图可能很亮，先描一层暗影再写正文。
+                    var rect = new Rectangle(pos.X - 60f, pos.Y + 9f, 120f, 26f);
+
+                    // 与已画标签相交就跳过（标签高度按字号算，不用整块 rect——整块会过度保守）
+                    var occupy = new Rectangle(rect.X, rect.Y, rect.Width, 22f);
+                    bool overlap = false;
+                    for (int i = 0; i < _labelRects.Count; i++)
+                    {
+                        var other = _labelRects[i];
+                        if (occupy.X < other.X + other.Width && occupy.X + occupy.Width > other.X &&
+                            occupy.Y < other.Y + other.Height && occupy.Y + occupy.Height > other.Y)
+                        {
+                            overlap = true;
+                            break;
+                        }
+                    }
+                    if (overlap) continue;
+                    _labelRects.Add(occupy);
+
+                    Render2D.DrawText(font, p.text, new Rectangle(rect.X + 1f, rect.Y + 1f, rect.Width, rect.Height),
+                        new Color(0f, 0f, 0f, 0.62f), TextAlignment.Center, TextAlignment.Near, TextWrapping.NoWrap);
+                    Render2D.DrawText(font, p.text, rect, c,
                         TextAlignment.Center, TextAlignment.Near, TextWrapping.NoWrap);
                 }
             }
@@ -2827,13 +3385,23 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 InkRenderHelper.DrawCircle(pos, 17f, new Color(g.R, g.G, g.B, 0.35f), 1f);
             }
 
-            private void DrawMarker(Float2 pos, Mk kind)
+            private void DrawMarker(Float2 pos, Mk kind, int gather = -1)
             {
                 switch (kind)
                 {
                     case Mk.Teleport:
                         DrawTeleport(pos);
                         break;
+                    case Mk.Gather:
+                    {
+                        // 采集点：类别色小圆点 + 同色细环。
+                        // 与「蹊跷」的玉青点靠颜色区分（草药/走兽/飞禽等各有其色），
+                        // 半径更小，避免密集采集区糊成一片。
+                        var c = gather >= 0 && gather < GatherColors.Length ? GatherColors[gather] : InkWashTheme.TextSecondary;
+                        InkRenderHelper.FillCircle(pos, 3.5f, c);
+                        InkRenderHelper.DrawCircle(pos, 5.5f, new Color(c.R, c.G, c.B, 0.55f), 1f);
+                        break;
+                    }
                     case Mk.Oddity:
                         InkRenderHelper.FillCircle(pos, 5f, InkWashTheme.JadeBright);
                         InkRenderHelper.DrawCircle(pos, 5f, InkWashTheme.JadeGlow, 1f);
@@ -2899,7 +3467,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 if (font == null) return;
 
                 string text = title.Length <= 10 ? title : title.Substring(0, 10) + "…";
-                Render2D.DrawText(font, text, new Rectangle(pos.X - 50f, pos.Y + 8f, 100f, 14f),
+                var rect = new Rectangle(pos.X - 50f, pos.Y + 8f, 100f, 14f);
+                Render2D.DrawText(font, text, new Rectangle(rect.X + 1f, rect.Y + 1f, rect.Width, rect.Height),
+                    new Color(0f, 0f, 0f, 0.62f), TextAlignment.Center, TextAlignment.Near, TextWrapping.NoWrap);
+                Render2D.DrawText(font, text, rect,
                     InkWashTheme.GoldBright, TextAlignment.Center, TextAlignment.Near, TextWrapping.NoWrap);
             }
 
@@ -2913,7 +3484,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 var g = InkWashTheme.GoldPrimary;
                 InkRenderHelper.DrawCircle(pos, pr, new Color(g.R, g.G, g.B, pa), 1f);
 
-                // 菱形（外金内空）
+                // 菱形（外金内空）：先描一圈暗边，浅色地形上也有轮廓
+                DrawDiamond(pos, 10.5f, new Color(0f, 0f, 0f, 0.55f));
                 DrawDiamond(pos, 9f, InkWashTheme.GoldPrimary);
                 DrawDiamond(pos, 4.5f, InkWashTheme.Void);
             }
@@ -2933,7 +3505,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             /// <summary>玩家：青玉五角星 + 朝上箭头 + 辉光脉冲。</summary>
             private void DrawPlayer(Float2 pos)
             {
-                float glowR = 14f + 3f * Mathf.Sin(_pulse * 3.5f);
+                // 深色垫底：青玉星在浅色地形（沙漠/雪原）上也要看得出轮廓
+                InkRenderHelper.FillCircle(pos, 15f, new Color(0f, 0f, 0f, 0.34f));
+
+                var glowR = 14f + 3f * Mathf.Sin(_pulse * 3.5f);
                 var jade = InkWashTheme.JadeBright;
                 InkRenderHelper.FillCircle(pos, glowR, new Color(jade.R, jade.G, jade.B, 0.20f));
 
@@ -3012,6 +3587,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                         TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             }
 
+            /// <summary>
+            /// 压在地形上的提示条底色：浅色地形（雪原/沙漠）下，浅色字没有底会完全看不见。
+            /// </summary>
+            private static void DrawHintBackdrop(Rectangle rect)
+            {
+                InkRenderHelper.FillRoundedRectangle(rect, 4f, new Color(0.03f, 0.04f, 0.06f, 0.74f));
+                InkRenderHelper.DrawRoundedRectangle(rect, 4f, new Color(0.84f, 0.72f, 0.40f, 0.35f), 1f);
+            }
+
             /// <summary>搜索无结果时在画布中央给一句提示（玩家/目的地不算搜索结果）。</summary>
             private void DrawSearchEmptyHint(float mx, float my, float mw, float mh)
             {
@@ -3028,9 +3612,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f).GetFont();
                 if (font == null) return;
 
+                DrawHintBackdrop(new Rectangle(mx + mw * 0.5f - 164f, my + mh * 0.5f - 17f, 328f, 28f));
                 Render2D.DrawText(font, $"未找到匹配「{_searchQuery}」的标记",
                     new Rectangle(mx, my + mh * 0.5f - 12f, mw, 24f),
-                    InkWashTheme.TextTertiary,
+                    InkWashTheme.TextSecondary,
                     TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             }
 
@@ -3040,9 +3625,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f).GetFont();
                 if (font == null) return;
 
+                DrawHintBackdrop(new Rectangle(Width * 0.5f - 304f, Height - 12f - 23f, 608f, 24f));
                 Render2D.DrawText(font, "左键点标记传送 / 点空地插旗 · 双击空地寻路 · 右键点标记编辑或删除 · 右键拖动平移",
                     new Rectangle(Width * 0.5f - 300f, Height - 12f - 20f, 600f, 20f),
-                    InkWashTheme.TextTertiary,
+                    InkWashTheme.TextSecondary,
                     TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             }
 

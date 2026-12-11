@@ -1,6 +1,7 @@
 #if FLAX_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using FlaxEditor;
 using FlaxEngine;
 using NarrativePro.Navigation;
@@ -154,9 +155,33 @@ namespace NarrativePro.Editor.Navigation
                 "请保存场景以持久化瓦片集。");
         }
 
+        /// <summary>
+        /// P6：用反射安装游戏侧的采样栅格化实现。
+        /// <para>插件不引用 Horizon.Planet、Game 不引用 NarrativeProEditor，
+        /// 所以"This assembly 找不到那 assembly"在两边都不该成为烘焙失败的理由。
+        /// 安装失败时 MapTileBakeJob 会退回旧正交相机路径（旧场景兼容）。</para>
+        /// </summary>
+        private static void TryInstallRasterSampler()
+        {
+            const string hookName = "HundunWorld.Game.Map.PlanetMapRasterBakeHook";
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                var hook = asm.GetType(hookName, false);
+                if (hook == null) continue;
+
+                var install = hook.GetMethod("Install", BindingFlags.Public | BindingFlags.Static);
+                install?.Invoke(null, null);
+                return;
+            }
+
+            Debug.LogWarning("[NarrativePro] 未找到采样栅格化钩子，瓦片烘焙将使用旧正交相机路径");
+        }
+
         /// <summary>启动瓦片贴图烘焙。</summary>
         private void StartBake()
         {
+            TryInstallRasterSampler();
+
             var bounds = FindMapTileBounds();
             if (bounds == null)
             {

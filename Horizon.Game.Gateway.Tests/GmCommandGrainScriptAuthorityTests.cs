@@ -198,6 +198,80 @@ public class GmCommandGrainScriptAuthorityTests
     }
 
     [Fact]
+    public async Task 通行证授权对该通行证下所有角色生效()
+    {
+        var harness = Build();
+        SeedCaller(harness, AdminId, ScriptPermissionFlags.GameMaster);
+
+        var grant = await harness.Grain.GrantScriptExAsync(
+            0, "passport-abc", ScriptPermissionFlags.GameMaster, TimeSpan.Zero, AdminId, "", "通行证授权");
+
+        Assert.True(grant.Success);
+        Assert.Contains("passport-abc", harness.State.Passports.Keys);
+        Assert.DoesNotContain(0L, harness.State.Operators.Keys);
+
+        // 同一通行证下的另一个角色（没有角色级授权）也能读到权限位。
+        var snapshot = await harness.Grain.GetEffectiveScriptPermissionsAsync(123456, "passport-abc");
+        Assert.NotNull(snapshot);
+        Assert.False(snapshot!.IsExpired);
+        Assert.Equal((uint)ScriptPermissionFlags.GameMaster, snapshot.Flags);
+
+        // 裁决同样按通行证放行，并把预算记在通行证桶里——换角色不会重置冷却与配额。
+        var ticket = Ticket(op: ScriptOp.Query);
+        ticket.PassportId = "passport-abc";
+        var verdict = await harness.Grain.TryConsumeScriptAsync(ticket);
+
+        Assert.True(verdict.Allowed);
+        Assert.Equal((uint)ScriptPermissionFlags.GameMaster, verdict.EffectiveFlags);
+        Assert.Contains("passport-abc", harness.State.Passports.Keys);
+    }
+
+    [Fact]
+    public async Task 角色与通行证授权取并集()
+    {
+        var harness = Build();
+        harness.State.Operators[OperatorId] = new GmScriptGrantState
+        {
+            Flags = (uint)ScriptPermissionFlags.SpawnMonster,
+            GrantedAtUtc = DateTime.UtcNow.AddDays(-1),
+            ExpiresAtUtc = DateTime.MaxValue,
+        };
+        harness.State.Passports["passport-union"] = new GmScriptGrantState
+        {
+            Flags = (uint)ScriptPermissionFlags.WorldPcg,
+            GrantedAtUtc = DateTime.UtcNow.AddDays(-1),
+            ExpiresAtUtc = DateTime.MaxValue,
+        };
+
+        var snapshot = await harness.Grain.GetEffectiveScriptPermissionsAsync(OperatorId, "passport-union");
+
+        Assert.NotNull(snapshot);
+        Assert.False(snapshot!.IsExpired);
+        Assert.Equal(
+            (uint)(ScriptPermissionFlags.SpawnMonster | ScriptPermissionFlags.WorldPcg),
+            snapshot.Flags);
+    }
+
+    [Fact]
+    public async Task 回收通行证授权后同通行证角色一并失去权限()
+    {
+        var harness = Build();
+        SeedCaller(harness, AdminId, ScriptPermissionFlags.GameMaster);
+        harness.State.Passports["passport-revoke"] = new GmScriptGrantState
+        {
+            Flags = (uint)ScriptPermissionFlags.GameMaster,
+            GrantedAtUtc = DateTime.UtcNow.AddDays(-1),
+            ExpiresAtUtc = DateTime.MaxValue,
+        };
+
+        var result = await harness.Grain.RevokeScriptExAsync(0, "passport-revoke", AdminId, "", "测试回收");
+
+        Assert.True(result.Success);
+        Assert.DoesNotContain("passport-revoke", harness.State.Passports.Keys);
+        Assert.Null(await harness.Grain.GetEffectiveScriptPermissionsAsync(123456, "passport-revoke"));
+    }
+
+    [Fact]
     public async Task 审计活得过去Grain去激活()
     {
         // Orleans 会按需去激活空闲 Grain：进程内字段随之清零，/audit 会返回空表，

@@ -664,6 +664,33 @@ namespace Horizon.Game.Gateway
                     // 出站推送（ChatHandler / CharacterHandler 依赖）：经连接管理器把服务器主动发起的消息写到目标角色连接。
                     services.AddSingleton<Horizon.Game.Core.Handlers.IPlayerPushService, Horizon.Game.Gateway.Services.PlayerPushService>();
 
+                    // 区域内容定向下发：客户端换区时上报"关心哪些区"，PCG 更新只写这些连接。
+                    // 进程内状态：订阅跟着连接走，断开即失效。
+                    services.AddSingleton<Horizon.Game.Core.Handlers.IPcgRegionSubscriptionStore,
+                                          Horizon.Game.Core.Handlers.PcgRegionSubscriptionStore>();
+
+                    // PCG 场景文档跨网关扇出：本服务以 IGrainObserver 订阅广播 Grain，
+                    // 收到后只写**本网关**的在线连接；多网关部署时每台网关各订阅一次。
+                    // 显式注册具体类型再让 IHostedService 复用同一实例（AddHostedService 不会注册具体类型）。
+                    services.AddSingleton<Services.PcgSceneFanoutService>();
+                    services.AddHostedService(sp => sp.GetRequiredService<Services.PcgSceneFanoutService>());
+                    services.AddSingleton<Horizon.Game.Core.Handlers.IPcgScenePublisher>(
+                        sp => sp.GetRequiredService<Services.PcgSceneFanoutService>());
+
+                    // PCG 实时内容包推送：内容侧把签名好的包放进目录（PcgLive:PackDirectory），
+                    // 本服务按世界/修订增量推给在线角色；服务端不生成内容、也不持有签名私钥。
+                    services.AddSingleton<Services.PcgLivePackPump>();
+                    services.AddHostedService(sp => sp.GetRequiredService<Services.PcgLivePackPump>());
+
+                    // 任务进度实时推送：任务 Grain → 全服中继 → 本网关在线连接。
+                    services.AddHostedService<Services.QuestProgressFanoutService>();
+
+                    // 区域天气：按 OwnerRegion/订阅集定向广播，独立于 PCG 文档通道。
+                    services.AddSingleton<Services.WorldWeatherFanoutService>();
+                    services.AddHostedService(sp => sp.GetRequiredService<Services.WorldWeatherFanoutService>());
+                    services.AddSingleton<Horizon.Game.Core.Handlers.IWorldWeatherPublisher>(
+                        sp => sp.GetRequiredService<Services.WorldWeatherFanoutService>());
+
                     // 注册角色指纹服务（基于 Redis，防止同一角色同时在线）
                     services.AddSingleton<Horizon.Game.Core.Interfaces.ICharacterFingerprintService>(provider =>
                     {
@@ -718,6 +745,23 @@ namespace Horizon.Game.Gateway
                         var redisConnection = provider.GetRequiredService<RedisConnection>();
                         var logger = provider.GetService<ILogger<RedisMapMarkerStore>>();
                         return new RedisMapMarkerStore(redisConnection, logger);
+                    });
+
+                    // ===== 星球地图状态数据源（区域名目录 + 角色区域探索/迷雾） =====
+                    // 区域名：Key: planet:regionnames → Hash（全局内容，可覆盖）
+                    // 探索集：Key: character:explored:{characterId}:{level} → Set（角色维度、永久保存）
+                    // 两者都只服务地图界面，不参与权威模拟，所以与地图标记同一条纪律：网关直读存储，不进 Grain。
+                    services.AddSingleton<Horizon.Game.Core.Map.IRegionNameStore>(provider =>
+                    {
+                        var redisConnection = provider.GetRequiredService<RedisConnection>();
+                        var logger = provider.GetService<ILogger<RedisRegionNameStore>>();
+                        return new RedisRegionNameStore(redisConnection, logger);
+                    });
+                    services.AddSingleton<Horizon.Game.Core.Map.IRegionExplorationStore>(provider =>
+                    {
+                        var redisConnection = provider.GetRequiredService<RedisConnection>();
+                        var logger = provider.GetService<ILogger<RedisRegionExplorationStore>>();
+                        return new RedisRegionExplorationStore(redisConnection, logger);
                     });
 
                     // 注册网络服务
@@ -788,6 +832,11 @@ namespace Horizon.Game.Gateway
                         return new Horizon.Game.Core.Persistence.SqlServerSceneObjectPersistenceStore(connStr, logger);
                     });
 
+                    // NPC 内容热重载：轮询 Redis 内容总线，让网关的 NpcContent 与 DS 同步。
+                    // 否则运营在编辑器发布"给某 NPC 挂货架"后，DS 实时生效、网关却停在启动快照 →
+                    // 商店开窗空货架 / 制作报"找不到这个 NPC"。与 DS 的 ContentHotReloader 同源同节奏。
+                    services.AddHostedService<Services.NpcContentHotReloadService>();
+
                     // 注册后台服务
                     services.AddHostedService<GatewayHostedService>();
                     services.AddHostedService<GatewayRegistryHostedService>();
@@ -807,12 +856,33 @@ namespace Horizon.Game.Gateway
                     services.AddSingleton<Horizon.Game.Core.Sim.Server.IQuestStateReader>(sp =>
                         new Horizon.Game.Core.Sim.Server.OrleansQuestStateReader(sp.GetRequiredService<IClusterClient>()));
                     services.AddSingleton<Horizon.Game.Core.Sim.Server.CorpseLootUplinkHandler>();
-                    services.AddSingleton<Services.DsUplinkServer>();
+                    // 区域生态锚点读取源（DS 注册成功后补发用）。延迟解析 IClusterClient：与下面
+                    // IPlayerProgressNotifier 同一条纪律——DsUplinkServer 处在 DI 环上，构造期解析会死锁。
+                    services.AddSingleton<Services.PcgEcologyBackfillSource>();
+                    // 区域 POI 锚点读取源（DS 注册成功后补发用）。形态与生态一致。
+                    services.AddSingleton<Services.PcgPoiBackfillSource>();
+                    services.AddSingleton<Services.DsUplinkServer>(sp =>
+                        new Services.DsUplinkServer(
+                            sp.GetRequiredService<IOptionsMonitor<Configuration.GatewayOptions>>(),
+                            sp.GetRequiredService<Services.DsControlPlane>(),
+                            sp.GetRequiredService<Services.DSRegistry>(),
+                            sp.GetRequiredService<Horizon.Game.Core.Sim.Server.CorpseLootUplinkHandler>(),
+                            sp.GetRequiredService<ILogger<Services.DsUplinkServer>>(),
+                            sp.GetRequiredService<TouchSocket.Core.ILog>(),
+                            // 补发源在**调用时**才解析（注册帧到达时），不在构造期。
+                            () => sp.GetRequiredService<Services.PcgEcologyBackfillSource>().ReadAllAsync(),
+                            () => sp.GetRequiredService<Services.PcgPoiBackfillSource>().ReadAllAsync()));
                     services.AddHostedService(sp => sp.GetRequiredService<Services.DsUplinkServer>());
                     services.AddSingleton<Horizon.Game.Core.Sim.Server.IDsSessionNotifier>(
                         sp => sp.GetRequiredService<Services.DsUplinkServer>());
                     // 脚本化世界生成指令（怪物/NPC/特殊事件）复用同一条 DS 上行连接反向下发。
                     services.AddSingleton<Horizon.Game.Core.Sim.Server.IDsScriptDispatcher>(
+                        sp => sp.GetRequiredService<Services.DsUplinkServer>());
+                    // 区域生态刷怪计划（M4）：区域文档被 Grain 受理后经同一条连接扇出到全部 DS。
+                    services.AddSingleton<Horizon.Game.Core.Sim.Server.IDsEcologyDispatcher>(
+                        sp => sp.GetRequiredService<Services.DsUplinkServer>());
+                    // 区域 POI 权威锚点计划（M4）：同生态，经同一条连接扇出到全部 DS。
+                    services.AddSingleton<Horizon.Game.Core.Sim.Server.IDsPoiDispatcher>(
                         sp => sp.GetRequiredService<Services.DsUplinkServer>());
                     // 击杀经验落库后的权威进度回推（等级 + 累计经验）：客户端经验条读的是 DS 快照。
                     // DsUplinkServer 必须延迟解析：DsUplinkServer → DsControlPlane → IDsGameplayEventSink

@@ -94,6 +94,33 @@ namespace PCG
         /// <summary>内建：缓存的表面坡度（度，Float）。由地形/样条采样器写入。</summary>
         public const string SlopeName = "$Slope";
 
+        /// <summary>内建：切分点所在的折线段下标（Int）。由样条切分节点写入。</summary>
+        public const string SegmentIndexName = "$SegmentIndex";
+
+        /// <summary>内建：切分点在所在段内的参数（Float）。由样条切分节点写入。</summary>
+        public const string SegmentTName = "$SegmentT";
+
+        /// <summary>内建：切分点从样条起点算起的累计弧长（Float）。由样条切分节点写入。</summary>
+        public const string DistanceName = "$Distance";
+
+        /// <summary>内建：地表遮罩在某点的权重（Float）。由地表遮罩采样节点写入。</summary>
+        public const string LayerWeightName = "$LayerWeight";
+
+        /// <summary>内建：群系编号（Int）。由群系规则表节点写入。</summary>
+        public const string BiomeName = "$Biome";
+
+        /// <summary>内建：群系密度倍率（Float）。由群系规则表节点写入。</summary>
+        public const string DensityScaleName = "$DensityScale";
+
+        /// <summary>内建：手工印章 id（String）。由手工印章节点写入。</summary>
+        public const string StampIdName = "$StampId";
+
+        /// <summary>物种权重列的前缀；完整列名是它加上物种 id。</summary>
+        public const string SpeciesWeightPrefix = "$SpeciesWeight";
+
+        /// <summary>某个物种的权重列名（<c>$SpeciesWeight</c> + 物种 id）。</summary>
+        public static string SpeciesWeightName(int speciesId) => SpeciesWeightPrefix + speciesId;
+
         private static readonly PCGAttributeDescriptor[] BuiltInDescriptors =
         {
             new PCGAttributeDescriptor { Name = PositionName, Type = PCGAttributeType.Vector3, IsBuiltIn = true },
@@ -211,12 +238,28 @@ namespace PCG
 
         /// <summary>
         /// 对那些**在这里被存成真列**（而不是从点数组镜像过来）的内建通道返回 true。
-        /// 今天只有 <see cref="SlopeName"/> 符合，因为 <see cref="PCGPoint"/>
-        /// 没有坡度字段。
+        /// 今天有 <see cref="SlopeName"/>、<see cref="SegmentIndexName"/>、<see cref="SegmentTName"/>、
+        /// <see cref="DistanceName"/> 与 <see cref="LayerWeightName"/>：<see cref="PCGPoint"/> 没有这些字段。
         /// </summary>
         public static bool IsStoredBuiltInName(string name)
         {
-            return string.Equals(name, SlopeName, StringComparison.Ordinal);
+            if (string.IsNullOrEmpty(name))
+                return false;
+
+            if (string.Equals(name, SlopeName, StringComparison.Ordinal) ||
+                string.Equals(name, SegmentIndexName, StringComparison.Ordinal) ||
+                string.Equals(name, SegmentTName, StringComparison.Ordinal) ||
+                string.Equals(name, DistanceName, StringComparison.Ordinal) ||
+                string.Equals(name, LayerWeightName, StringComparison.Ordinal) ||
+                string.Equals(name, BiomeName, StringComparison.Ordinal) ||
+                string.Equals(name, DensityScaleName, StringComparison.Ordinal) ||
+                string.Equals(name, StampIdName, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            // 物种权重是**按 id 分列**的：$SpeciesWeight3、$SpeciesWeight12 都属于这一类。
+            return name.StartsWith(SpeciesWeightPrefix, StringComparison.Ordinal);
         }
 
         private static PCGAttributeDescriptor? GetBuiltInDescriptor(string name)

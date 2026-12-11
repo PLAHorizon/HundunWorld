@@ -6,6 +6,7 @@ using Horizon.Game.Message;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
 using Horizon.Orleans.Interface;
+using Horizon.Orleans.Interface.World;
 using Microsoft.Extensions.Logging;
 using Orleans;
 
@@ -29,15 +30,21 @@ public class PlanetRegionHandler : MessageHandlerBase
 
     private readonly IClusterClient _clusterClient;
     private readonly ISessionBindingValidator? _sessionBinding;
+    private readonly IPcgRegionSubscriptionStore? _regionSubscriptions;
+    private readonly IPlayerPushService? _pushService;
 
     public PlanetRegionHandler(
         ILogger<MessageHandlerBase> logger,
         IClusterClient clusterClient,
         HorizonMessageAdapter adapter,
-        ISessionBindingValidator? sessionBinding = null) : base(logger, clusterClient, adapter)
+        ISessionBindingValidator? sessionBinding = null,
+        IPcgRegionSubscriptionStore? regionSubscriptions = null,
+        IPlayerPushService? pushService = null) : base(logger, clusterClient, adapter)
     {
         _clusterClient = clusterClient;
         _sessionBinding = sessionBinding;
+        _regionSubscriptions = regionSubscriptions;
+        _pushService = pushService;
     }
 
     public override List<MessageType> MessageTypes { get; } = new List<MessageType>
@@ -49,14 +56,9 @@ public class PlanetRegionHandler : MessageHandlerBase
 
     public override ServiceType ServiceType => ServiceType.Game;
 
-    /// <summary>会话绑定开着时校验角色号；校验器缺失（未注册/灰度关闭）时如实放行，与输入热路径一致。</summary>
+    /// <summary>区域/天气统一绑定策略；启用后空连接号也拒绝，校验器缺失不再静默放行。</summary>
     internal bool IsSessionBound(ulong characterId)
-    {
-        if (_sessionBinding is not { IsEnabled: true }) return true;
-        var connectionId = GameClient?.Id;
-        if (string.IsNullOrEmpty(connectionId)) return true;         // 拿不到连接号就判不了，不假装通过也不假装失败
-        return _sessionBinding.IsCharacterBoundToConnection(connectionId, (long)characterId);
-    }
+        => SessionBindingGuard.IsBound(_sessionBinding, GameClient?.Id, (long)characterId);
 
     public override async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> RouteHandlerAsync(HorizonMessagePacket message)
     {
@@ -79,6 +81,25 @@ public class PlanetRegionHandler : MessageHandlerBase
         {
             var grain = _clusterClient.GetGrain<IPlanetRegionGrain>(DefaultPlanetId);
             var result = await grain.TransferAsync(request);
+            if (result.Accepted && result.Applied && result.NewRegionId > 0)
+            {
+                // Transfer 回执不含完整邻区；回读权威快照，绝不能用空数组清掉已确认的邻区。
+                // 回读/补发属于成功迁移后的附加动作，任何失败都不能把已接受的迁移改报成失败。
+                try
+                {
+                    var snapshot = await grain.SnapshotAsync(request.CharacterId, request.PlanetCaliber ?? Array.Empty<byte>());
+                    if (snapshot is { Accepted: true, OwnerRegionId: > 0 })
+                        await ApplySubscriptionsAndPushWeatherAsync((long)request.CharacterId, snapshot);
+                    else
+                        Logger.LogWarning("区域迁移已接受但回读订阅失败，保留现有天气订阅 character={CharacterId} region={RegionId}",
+                            request.CharacterId, result.NewRegionId);
+                }
+                catch (Exception weatherEx)
+                {
+                    Logger.LogWarning(weatherEx, "区域迁移后的订阅保存/天气补发失败，迁移结果仍为成功 character={CharacterId}",
+                        request.CharacterId);
+                }
+            }
             // 拒绝也要把结构化回执发回去（客户端据此决定是回滚还是重新落位），只是 IsSuccess 为 false
             if (!result.Accepted)
                 Logger.LogInformation(
@@ -138,6 +159,12 @@ public class PlanetRegionHandler : MessageHandlerBase
             };
             if (!ok)
                 Logger.LogWarning("星球落位被拒：角色号={CharacterId} tick={Tick}", request.CharacterId, request.Tick);
+            else
+            {
+                var snapshot = await grain.SnapshotAsync(request.CharacterId, request.PlanetCaliber ?? Array.Empty<byte>());
+                if (snapshot is { Accepted: true, OwnerRegionId: > 0 })
+                    await ApplySubscriptionsAndPushWeatherAsync((long)request.CharacterId, snapshot);
+            }
             return (ok, CreateHorizonMessage(result));
         }
         catch (Exception ex)
@@ -179,6 +206,8 @@ public class PlanetRegionHandler : MessageHandlerBase
             var grain = _clusterClient.GetGrain<IPlanetRegionGrain>(DefaultPlanetId);
             var snapshot = await grain.SnapshotAsync(request.CharacterId, request.PlanetCaliber);
             var response = PlanetRegionSnapshotResponse.FromSnapshot(snapshot);
+            if (response is { Accepted: true, OwnerRegionId: > 0 })
+                await ApplySubscriptionsAndPushWeatherAsync((long)request.CharacterId, snapshot);
             if (!response.Accepted)
                 Logger.LogInformation("区域快照被服务端拒绝：角色号={CharacterId} 码={Code} 理由={Reason}",
                     response.CharacterId, response.Code, response.Reason);
@@ -194,6 +223,38 @@ public class PlanetRegionHandler : MessageHandlerBase
                 Message = "区域快照处理失败",
                 RelatedMessageId = message.Header.MessageId,
             }));
+        }
+    }
+
+    private Task ApplySubscriptionsAndPushWeatherAsync(long characterId, PlanetRegionSnapshot snapshot)
+    {
+        long owner = snapshot.OwnerRegionId;
+        var regions = new List<long>(snapshot.SubscribedRegionIds?.Length + 1 ?? 1) { owner };
+        if (snapshot.SubscribedRegionIds != null)
+            regions.AddRange(snapshot.SubscribedRegionIds);
+
+        // Owner 单独保存；邻区数组原样保留（Store 会复制）。补发集合去重，Owner 必在其中。
+        _regionSubscriptions?.Set(characterId, owner, snapshot.SubscribedRegionIds ?? Array.Empty<long>());
+        return PushSubscribedWeatherAsync(characterId, regions);
+    }
+
+    private async Task PushSubscribedWeatherAsync(long characterId, IEnumerable<long> regionIds)
+    {
+        if (_pushService == null || characterId <= 0) return;
+        var pushed = new HashSet<long>();
+        foreach (long regionId in regionIds)
+        {
+            if (regionId <= 0 || !pushed.Add(regionId)) continue;
+            try
+            {
+                var snapshot = await _clusterClient.GetGrain<IWorldWeatherGrain>(regionId).GetAsync();
+                await _pushService.PushAsync(snapshot.ToNetworkMessage(), new ulong[] { (ulong)characterId });
+            }
+            catch (Exception ex)
+            {
+                // 单个区域失败只记日志，其余订阅区继续补发；不能回滚权威区域迁移。
+                Logger.LogWarning(ex, "[WorldWeather] 区域 {RegionId} 进入补发失败 character={CharacterId}", regionId, characterId);
+            }
         }
     }
 

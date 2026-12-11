@@ -8,6 +8,29 @@ using FlaxEngine;
 namespace PCG.Execution
 {
     /// <summary>
+    /// 一个世界位置上的群系结论：编号、密度倍率，以及该处的物种权重。
+    /// </summary>
+    /// <remarks>
+    /// 这是宿主（游戏侧）向图里注入的"这片地算什么"的答案。绑定的来源是
+    /// <see cref="PCGWorldContext.BiomeSource"/>；没有宿主时节点会退回参数里的默认群系。
+    /// 物种 id 与权重是两个平行数组，长度不一时按较短的那个读。
+    /// </remarks>
+    public struct PCGBiomeSample
+    {
+        /// <summary>群系编号（与宿主自己那套枚举对应，例如 0=水、4=森林、8=雪原）。</summary>
+        public int Biome;
+
+        /// <summary>该群系的密度倍率（0..4）。</summary>
+        public float DensityScale;
+
+        /// <summary>该处可出现的物种 id。</summary>
+        public int[] SpeciesIds;
+
+        /// <summary>与 <see cref="SpeciesIds"/> 对齐的出现权重。</summary>
+        public float[] SpeciesWeights;
+    }
+
+    /// <summary>
     /// 一次图运行需要的场景侧查找服务：采样哪片地形，以及如何抵达
     /// 节点引用的 actor（样条、生成的父节点）。
     /// </summary>
@@ -79,6 +102,30 @@ namespace PCG.Execution
 
         /// <summary>这次运行能回答高度查询时为真。</summary>
         public bool HasHeightSource => HeightSource != null;
+
+        /// <summary>
+        /// 某个世界位置属于哪个群系、有多密、长哪些物种。由游戏侧按区域文档注入。
+        /// </summary>
+        /// <remarks>
+        /// 没有来源时（离屏运行、场景里还没接线）节点退回参数里的默认群系并只报一次，
+        /// 而不是把点整层丢掉——"这一层没打上群系标签"和"这一层没有点"是两件不同的事。
+        /// </remarks>
+        public Func<Vector3, PCGBiomeSample> BiomeSource { get; set; }
+
+        /// <summary>这次运行能回答群系查询时为真。</summary>
+        public bool HasBiomeSource => BiomeSource != null;
+
+        /// <summary>
+        /// 手工印章来源（默认就是体积自己的 <c>Stamps</c>）。空或 null 都表示"没有手工内容"。
+        /// </summary>
+        /// <remarks>
+        /// 它是**输入**而不是生成物：重生成只清上一次的产物，印章照旧留在这里，
+        /// 于是"在程序化结果上手工改几笔"不会因为再跑一次图就消失。
+        /// </remarks>
+        public IReadOnlyList<PCGPointStamp> PointStampSource { get; set; }
+
+        /// <summary>这次运行拿到了手工印章来源时为真（来源可以是空列表）。</summary>
+        public bool HasPointStampSource => PointStampSource != null;
 
         /// <summary>
         /// 通过 <see cref="RayCaster"/> 发一条射线。

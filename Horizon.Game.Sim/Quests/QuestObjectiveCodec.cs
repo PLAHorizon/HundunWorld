@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using Horizon.Game.Message.Network;
 
 namespace Horizon.Game.Sim.Quests;
 
@@ -26,9 +28,15 @@ public enum QuestObjectiveKind : byte
 /// 一条已解码的完成条件（模板串的结构化视图）。
 /// </summary>
 /// <param name="Kind">类别。</param>
-/// <param name="TemplateId">对象模板 id；<see cref="QuestObjectiveKind.KillDomain"/> 时是五行域号，
-/// <see cref="QuestObjectiveKind.ReachZone"/> 时是区域 id。</param>
-public readonly record struct QuestObjectiveSpec(QuestObjectiveKind Kind, int TemplateId);
+/// <param name="TemplateId">对象模板 id；<see cref="QuestObjectiveKind.KillDomain"/> 时是五行域号。
+/// 区域 id 超过 int 范围时该字段为 0，请使用 <paramref name="TargetKey"/>。</param>
+/// <param name="TargetKey">64 位目标编号；目前只有 <see cref="QuestObjectiveKind.ReachZone"/> 需要它。
+/// 普通模板目标为 0，此时回退使用 <see cref="TemplateId"/>。</param>
+public readonly record struct QuestObjectiveSpec(QuestObjectiveKind Kind, int TemplateId, long TargetKey = 0)
+{
+    /// <summary>用于事件索引的完整目标编号。</summary>
+    public long EventTargetId => TargetKey > 0 ? TargetKey : TemplateId;
+}
 
 /// <summary>
 /// 目标类型串的编解码：库里/线上只存一个字符串（<c>objectives</c> JSON 的 <c>type</c> 字段），
@@ -53,9 +61,10 @@ public static class QuestObjectiveCodec
     {
         var verb = VerbOf(spec.Kind);
         if (verb == null) return null;
-        if (spec.TemplateId <= 0) return null;
-        if (spec.Kind == QuestObjectiveKind.KillDomain && (spec.TemplateId < 1 || spec.TemplateId > 5)) return null;
-        return verb + ":" + spec.TemplateId.ToString(CultureInfo.InvariantCulture);
+        var targetId = spec.EventTargetId;
+        if (targetId <= 0) return null;
+        if (spec.Kind == QuestObjectiveKind.KillDomain && (targetId < 1 || targetId > 5)) return null;
+        return verb + ":" + targetId.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>解析类型串；不认识时返回 false。历史裸 <c>kill</c> 归一为"任意击杀"。</summary>
@@ -90,6 +99,15 @@ public static class QuestObjectiveCodec
         };
         if (kind == null) return false;
 
+        if (kind.Value == QuestObjectiveKind.ReachZone)
+        {
+            // 区域键把 face/level/x/y 编进 long（见 Horizon.Planet.RegionKey.ToId），
+            // 不能像怪物/NPC/物品模板那样用 int 解析，否则大区域会被截断或直接判成 0。
+            var zoneId = colon < 0 ? 0 : ParseLong(Tail(text, colon));
+            spec = new QuestObjectiveSpec(kind.Value, zoneId is > 0 and <= int.MaxValue ? (int)zoneId : 0, zoneId);
+            return true;
+        }
+
         var id = colon < 0 ? 0 : ParseInt(Tail(text, colon));
         // 历史串 "kill"（无对象）按"任意击杀"入库：模板 id 留 0，matcher 仍按关键词放行。
         spec = new QuestObjectiveSpec(kind.Value, id);
@@ -123,23 +141,21 @@ public static class QuestObjectiveCodec
         // 客户端自报模板 id 的那条路始终不采信——事件源是服务端判定，不是客户端声明。
         QuestObjectiveKind.TalkNpc => true,
         QuestObjectiveKind.InteractProp => true,
-        QuestObjectiveKind.CollectItem => false,
-        QuestObjectiveKind.UseItem => false,
-        QuestObjectiveKind.ReachZone => false,
+        // 物品入账/使用由 InventoryGrain 的成功变更点上报；区域由探索存储确认新增后上报。
+        QuestObjectiveKind.CollectItem => true,
+        QuestObjectiveKind.UseItem => true,
+        QuestObjectiveKind.ReachZone => true,
         _ => false,
     };
 
-    /// <summary>无事件源的类别清单（给校验信息与编辑器提示复用，避免两处各写一遍）。</summary>
-    public static QuestObjectiveKind[] KindsWithoutProducer()
-        => new[]
-        {
-            QuestObjectiveKind.CollectItem,
-            QuestObjectiveKind.UseItem,
-            QuestObjectiveKind.ReachZone,
-        };
+    /// <summary>无事件源的类别清单；所有可编码类别现均已有生产者。</summary>
+    public static QuestObjectiveKind[] KindsWithoutProducer() => Array.Empty<QuestObjectiveKind>();
 
     private static string Tail(string text, int colon) => text.Substring(colon + 1).Trim();
 
     private static int ParseInt(string text)
         => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
+
+    private static long ParseLong(string text)
+        => long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
 }

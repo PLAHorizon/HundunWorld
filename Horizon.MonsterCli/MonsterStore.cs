@@ -37,6 +37,13 @@ public sealed class MonsterListRow
     public int PatrolRouteId { get; set; }
 }
 
+/// <summary>下拉目录选项（物品/技能共用）：<see cref="Id"/> 是落库值，<see cref="Name"/> 只用于界面显示。</summary>
+public sealed class MonsterCatalogOption
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// 怪物表的数据访问；同时是校验器的引用对账实现。
 /// <para>
@@ -85,6 +92,25 @@ public sealed class MonsterStore : IMonsterReferenceIndex, IDisposable
 
     public HashSet<int> SkillIds() => _db.SkillTemplates.AsNoTracking().Select(s => s.Id).ToHashSet();
     public HashSet<int> ItemIds() => _db.ItemTemplates.AsNoTracking().Select(s => s.Id).ToHashSet();
+
+    /// <summary>
+    /// 物品下拉的数据源：id + 名称。编辑器只拿到 id 时，策划必须背编号才能配掉落；
+    /// 带上名称后，下拉里显示「编号 名称」，选名字就等于选编号。
+    /// </summary>
+    public List<MonsterCatalogOption> ItemCatalog()
+        => _db.ItemTemplates.AsNoTracking()
+            .OrderBy(r => r.Id)
+            .Take(600)
+            .Select(r => new MonsterCatalogOption { Id = r.Id, Name = r.ItemName })
+            .ToList();
+
+    /// <summary>技能下拉的数据源：id + 名称（技能挂载与物品掉落同一个问题——背编号不如选名字）。</summary>
+    public List<MonsterCatalogOption> SkillCatalog()
+        => _db.SkillTemplates.AsNoTracking()
+            .OrderBy(r => r.Id)
+            .Take(400)
+            .Select(r => new MonsterCatalogOption { Id = r.Id, Name = r.SkillName })
+            .ToList();
     public HashSet<int> QuestIds() => _db.QuestTemplates.AsNoTracking().Select(s => s.Id).ToHashSet();
     public IReadOnlyDictionary<int, int> QuestPublishStates()
         => _db.QuestTemplates.AsNoTracking().ToDictionary(s => s.Id, s => s.PublishState);

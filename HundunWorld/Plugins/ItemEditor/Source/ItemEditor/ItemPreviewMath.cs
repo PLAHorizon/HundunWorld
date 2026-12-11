@@ -33,14 +33,43 @@ namespace ItemEditor
         public const int MaxSpellLines = 5;
         public const int MaxStackLimit = 9999;
 
-        public static readonly string[] QualityNames = { "普通", "优秀", "精良", "史诗", "传说", "神器", "神话" };
+        /// <summary>
+        /// 品质名（下标 = 品质 0..8）——<b>玩家可见那一列</b>：凡品/良品/上品/精品/极品/灵品/玄品/仙品/神品。
+        /// <para><b>故意逐字复制服务端那份</b>：契约测试按数组元素对账，谁改了另一处没跟上就会红。</para>
+        /// </summary>
+        public static readonly string[] QualityNames =
+        {
+            "凡品", "良品", "上品", "精品", "极品", "灵品", "玄品", "仙品", "神品",
+        };
+
+        /// <summary>
+        /// 基座色名（下标 = 品质 0..8）——<b>数据身份那一列</b>：白/绿/蓝/黄/紫/绯红/京红/橙/金。
+        /// <para>与 <see cref="QualityNames"/> 逐行同义：同一件物品不能"叫极品却显示紫色以外的东西"。</para>
+        /// </summary>
+        public static readonly string[] QualityColorNames = { "白", "绿", "蓝", "黄", "紫", "绯红", "京红", "橙", "金" };
+
+        /// <summary>下拉与列表用的两列合体标签（「极品（紫）」），下标 = 品质值。</summary>
+        public static readonly string[] QualityLabels = BuildQualityLabels();
+
+        private static string[] BuildQualityLabels()
+        {
+            var labels = new string[QualityNames.Length];
+            for (var i = 0; i < labels.Length; i++)
+                labels[i] = i.ToString(CultureInfo.InvariantCulture) + " " + QualityNames[i]
+                            + "（" + QualityColorNames[i] + "）";
+            return labels;
+        }
 
         public static readonly string[] QualityColorHexes =
         {
-            "#FFFFFF", "#1EFF00", "#0070DD", "#A335EE", "#FF8000", "#E6CC80", "#FF2020",
+            "#8A8275", "#6B8E5A", "#4A7EA8", "#D0B24A", "#8B5E9E",
+            "#D0554E", "#A81E28", "#CC7C3A", "#E6CC80",
         };
 
-        public static readonly int[] QualityMultiplierBpsTable = { 7_000, 9_000, 11_000, 13_000, 16_000, 20_000, 24_000 };
+        public static readonly int[] QualityMultiplierBpsTable =
+        {
+            7_000, 9_000, 11_000, 12_500, 14_000, 16_000, 18_000, 20_000, 24_000,
+        };
 
         public static readonly string[] InventoryTypeNames =
         {
@@ -69,6 +98,12 @@ namespace ItemEditor
         };
 
         public static string QualityName(int quality) => At(QualityNames, quality, "未知");
+
+        /// <summary>给玩家看的品质名（「极品」）；越界返回「未知」，不拼成「未知品」。</summary>
+        public static string QualityDisplayName(int quality) => At(QualityNames, quality, "未知");
+
+        /// <summary>两列合体（「极品（紫）」）；编辑器的下拉、Tooltip、汇总行用这个。</summary>
+        public static string QualityLabel(int quality) => At(QualityLabels, quality, "未知");
 
         public static string QualityColorHex(int quality) => At(QualityColorHexes, quality, "#FFFFFF");
 
@@ -144,7 +179,7 @@ namespace ItemEditor
             var lines = new List<ItemTooltipPreviewLine>();
             if (draft == null) return lines;
             Add(lines, "title", draft.Name);
-            Add(lines, "quality", QualityName(draft.Quality) + " · " + ClassName(draft.ItemClass)
+            Add(lines, "quality", QualityDisplayName(draft.Quality) + " · " + ClassName(draft.ItemClass)
                                          + (draft.ItemLevel > 0 ? "（物品等级 " + draft.ItemLevel + "）" : string.Empty));
             if (draft.BindType != 0) Add(lines, "bind", BindTypeName(draft.BindType));
             if (draft.InventoryType != 0) Add(lines, "slot", InventoryTypeName(draft.InventoryType));

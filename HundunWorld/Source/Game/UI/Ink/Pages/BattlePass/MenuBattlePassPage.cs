@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
@@ -24,6 +24,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
 
         /// <summary>顶部信息栏高度（设计 60px）</summary>
         private const float TopHeaderHeight = 60f;
+
+        /// <summary>奇珍阁式页头下缘，也是滚动内容视口的起点。</summary>
+        private const float PageHeaderBottom = 136f;
 
         /// <summary>右侧内容区内边距（设计 --ink-space-5 = 24px）</summary>
         private const float ContentPadding = 24f;
@@ -300,13 +303,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         // 右侧滚动内容列
         private Panel _rightContent;
         private Panel _contentColumn;
+        private InkPageHeader _pageHeader;
 
         // 通行证头部
         private InkPanel _passHeader;
         private InkCornerDeco _passHeaderCorners;
-        private Label _passTitle;
         private InkTag _passSeasonBadge;
-        private Label _passSubtitle;
         private Label _sampleNote;
         private Label _seasonTimeGlyph;
         private Label _seasonTimeLabel;
@@ -415,6 +417,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 BuildBackground();
                 BuildMainArea();
                 BuildTopHeader();
+                BuildPageHeader();
                 BuildRightContent();
                 BuildPassHeader();
                 BuildUnlockBanner();
@@ -523,14 +526,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         /// <summary>构建全局水墨背景层与暗角晕影。</summary>
         private void BuildBackground()
         {
-            _backgroundLayer = new Panel
+            _backgroundLayer = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = InkWashTheme.BaseDefault,
                 Parent = this,
             };
 
-            _vignette = new Panel
+            _vignette = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = new Color(0f, 0f, 0f, 0.55f),
@@ -545,7 +548,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         /// <summary>构建主内容区域容器。</summary>
         private void BuildMainArea()
         {
-            _mainArea = new Panel
+            _mainArea = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseSecondary,
                 ClipChildren = true,
@@ -556,7 +559,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         /// <summary>构建顶部信息栏：返回战斗、角色信息、赛季标题、货币与时辰。</summary>
         private void BuildTopHeader()
         {
-            _topHeader = new Panel
+            _topHeader = new InkSurface
             {
                 Height = TopHeaderHeight,
                 BackgroundColor = InkWashTheme.BaseSecondary,
@@ -589,21 +592,37 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
 
             _playerNameLabel = NewLabel(_topHeader, "—", InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperBright);
             _playerLevelLabel = NewLabel(_topHeader, _playerLevel >= 0 ? $"▲ Lv. {_playerLevel}" : "▲ Lv. —", InkWashTheme.FontRole.Number, 11f, InkWashTheme.GoldPrimary);
-            _topBarSeasonLabel = NewLabel(_topHeader, SeasonTitleText, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperDark, TextAlignment.Center);
+            _topBarSeasonLabel = NewLabel(_topHeader, SeasonTitleText, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperAged, TextAlignment.Center);
 
             _currencyCoinGlyph = NewLabel(_topHeader, "钱", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
             _currencyCoinLabel = NewLabel(_topHeader, _coin >= 0 ? $"铜钱 {_coin:N0}" : "铜钱 —", InkWashTheme.FontRole.Number, 13f, InkWashTheme.PaperBright);
             _currencyDividerA = NewVerticalDivider(_topHeader, 0f, 0f, 20f);
-            _currencyIngotGlyph = NewLabel(_topHeader, "宝", InkWashTheme.FontRole.Body, 11f, InkWashTheme.VermilionBright, TextAlignment.Center);
+            _currencyIngotGlyph = NewLabel(_topHeader, "宝", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldBright, TextAlignment.Center);
             _currencyIngotLabel = NewLabel(_topHeader, _ingot >= 0 ? $"元宝 {_ingot:N0}" : "元宝 —", InkWashTheme.FontRole.Number, 13f, InkWashTheme.PaperBright);
             _currencyDividerB = NewVerticalDivider(_topHeader, 0f, 0f, 20f);
-            _timeGlyph = NewLabel(_topHeader, "月", InkWashTheme.FontRole.Body, 11f, InkWashTheme.Info, TextAlignment.Center);
+            _timeGlyph = NewLabel(_topHeader, "月", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
             // 世界时间同步没有接入客户端（同 MenuTimePage）
-            _timeLabel = NewLabel(_topHeader, "—", InkWashTheme.FontRole.Heading, 13f, InkWashTheme.Info);
+            _timeLabel = NewLabel(_topHeader, "—", InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperAged);
 
             // 真实玩家信息可用时覆盖设计稿示例值（元宝/时辰暂无数据源）
             InkPlayerHeaderBinder.Bind(_playerNameLabel, _playerLevelLabel, _currencyCoinLabel,
                 levelPrefix: "▲ ", coinPrefix: "铜钱 ");
+        }
+
+        /// <summary>构建奇珍阁式页头；赛季信息仍保留在顶栏与通行证面板。</summary>
+        private void BuildPageHeader()
+        {
+            _pageHeader = new InkPageHeader
+            {
+                Title = "江湖令",
+                Subtitle = "BATTLE PASS ／ 江湖行 · 纵马天涯，行侠仗义",
+                SealText = "令",
+                Dense = true,
+                Padding = 24f,
+                Size = new Float2(UILayout.RefWidth, 76f),
+                Location = new Float2(0f, TopHeaderHeight),
+                Parent = _mainArea,
+            };
         }
 
         // ==================================================================
@@ -613,7 +632,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         /// <summary>构建右侧可滚动内容列容器。</summary>
         private void BuildRightContent()
         {
-            _rightContent = new Panel
+            _rightContent = new InkSurface
             {
                 BackgroundColor = InkWashTheme.BaseSecondary,
                 ClipChildren = true,
@@ -621,7 +640,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 Parent = _mainArea,
             };
 
-            _contentColumn = new Panel
+            _contentColumn = new InkSurface
             {
                 BackgroundColor = Color.Transparent,
                 ClipChildren = false,
@@ -639,23 +658,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             _passHeader = NewPanel(_contentColumn, InkWashTheme.Panel);
             _passHeaderCorners = new InkCornerDeco { Parent = _passHeader };
 
-            _passTitle = NewLabel(_passHeader, "江湖令 · 通行证", InkWashTheme.FontRole.Display, 28f, InkWashTheme.GoldBright);
             _passSeasonBadge = new InkTag
             {
                 Text = "赏 " + SeasonBadgeText,
                 TagVariant = InkTagVariant.Brand,
                 Parent = _passHeader,
             };
-            _passSubtitle = NewLabel(_passHeader, "江湖行 · 纵马天涯，行侠仗义", InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperAged);
-
             // 赛季等级/经验/奖励全部是设计稿示例初值，且没有可覆盖它们的服务端数据源
             _sampleNote = NewLabel(_passHeader, "赛季数据尚未接入 · 等级 / 经验 / 奖励均为示例",
                 InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextTertiary);
 
-            _seasonTimeGlyph = NewLabel(_passHeader, "时", InkWashTheme.FontRole.Body, 11f, InkWashTheme.VermilionBright, TextAlignment.Center);
+            _seasonTimeGlyph = NewLabel(_passHeader, "时", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
             _seasonTimeLabel = NewLabel(_passHeader, "剩余时间", InkWashTheme.FontRole.Body, 11f, InkWashTheme.PaperDark);
-            _seasonInfoTime = NewLabel(_passHeader, _seasonRemainText, InkWashTheme.FontRole.Number, 12f, InkWashTheme.VermilionBright);
-            _seasonPeopleGlyph = NewLabel(_passHeader, "人", InkWashTheme.FontRole.Body, 11f, InkWashTheme.Info, TextAlignment.Center);
+            _seasonInfoTime = NewLabel(_passHeader, _seasonRemainText, InkWashTheme.FontRole.Number, 12f, InkWashTheme.PaperAged);
+            _seasonPeopleGlyph = NewLabel(_passHeader, "人", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
             _seasonPeopleLabel = NewLabel(_passHeader, "参与人数", InkWashTheme.FontRole.Body, 11f, InkWashTheme.PaperDark);
             _seasonInfoPlayers = NewLabel(_passHeader, _seasonParticipants > 0 ? $"{_seasonParticipants:N0}" : "—", InkWashTheme.FontRole.Number, 12f, InkWashTheme.PaperBright);
 
@@ -681,7 +697,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             _unlockButton.Clicked += OnUnlockClicked;
             _unlockPriceLabel = NewLabel(_passHeader, $"{_unlockPrice} 元宝", InkWashTheme.FontRole.Number, 11f, InkWashTheme.PaperAged, TextAlignment.Center);
 
-            _upgradeButton = NewButton(_passHeader, "立即升级", InkButtonVariant.Vermilion);
+            _upgradeButton = NewButton(_passHeader, "立即升级", InkButtonVariant.Primary);
             _upgradeButton.Clicked += OnUpgradeClicked;
             _upgradePriceLabel = NewLabel(_passHeader, $"{_upgradePricePerLevel} 元宝 / 级", InkWashTheme.FontRole.Number, 11f, InkWashTheme.PaperAged, TextAlignment.Center);
         }
@@ -904,7 +920,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             }
 
             LayoutTopHeader(mainW);
-            LayoutContent(mainW, Mathf.Max(0f, h - TopHeaderHeight));
+            if (_pageHeader != null)
+            {
+                _pageHeader.Location = new Float2(0f, TopHeaderHeight);
+                _pageHeader.ApplyLayout(mainW);
+            }
+            LayoutContent(mainW, Mathf.Max(0f, h - PageHeaderBottom));
         }
 
         /// <summary>顶部信息栏布局。</summary>
@@ -950,7 +971,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
         private void LayoutContent(float mainW, float viewHeight)
         {
             float contentW = Mathf.Max(600f, mainW - ContentPadding * 2f - 14f);
-            float contentHeight = ContentPadding
+            float contentHeight = 8f
                 + PassHeaderHeight + SectionGap
                 + UnlockBannerHeight + SectionGap
                 + TrackSectionHeight + SectionGap
@@ -958,8 +979,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 + MilestoneHeight
                 + ContentPadding;
 
-            Place(_rightContent, 0f, TopHeaderHeight, mainW, viewHeight);
-            Place(_contentColumn, ContentPadding, ContentPadding, contentW, contentHeight);
+            Place(_rightContent, 0f, PageHeaderBottom, mainW, viewHeight);
+            Place(_contentColumn, ContentPadding, 8f, contentW, contentHeight);
 
             float y = 0f;
             Place(_passHeader, 0f, y, contentW, PassHeaderHeight);
@@ -988,17 +1009,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             float pad = ContentPadding;
             Place(_passHeaderCorners, 0f, 0f, w, PassHeaderHeight);
 
-            // 左列：标题 / 赛季徽章 / 副标题 / 赛季信息
-            Place(_passTitle, pad, 22f, 280f, 34f);
-            Place(_passSeasonBadge, pad + 288f, 28f, 96f, 24f);
-            Place(_passSubtitle, pad, 60f, 420f, 20f);
+            // 左列：赛季徽章 / 赛季信息（页面主标题由 InkPageHeader 承担）
+            Place(_passSeasonBadge, pad, 22f, 112f, 24f);
             Place(_sampleNote, pad, 146f, 420f, 16f);
-            Place(_seasonTimeGlyph, pad, 92f, 14f, 14f);
-            Place(_seasonTimeLabel, pad + 18f, 90f, 60f, 18f);
-            Place(_seasonInfoTime, pad + 82f, 90f, 140f, 18f);
-            Place(_seasonPeopleGlyph, pad, 114f, 14f, 14f);
-            Place(_seasonPeopleLabel, pad + 18f, 112f, 60f, 18f);
-            Place(_seasonInfoPlayers, pad + 82f, 112f, 140f, 18f);
+            Place(_seasonTimeGlyph, pad, 62f, 14f, 14f);
+            Place(_seasonTimeLabel, pad + 18f, 60f, 60f, 18f);
+            Place(_seasonInfoTime, pad + 82f, 60f, 140f, 18f);
+            Place(_seasonPeopleGlyph, pad, 88f, 14f, 14f);
+            Place(_seasonPeopleLabel, pad + 18f, 86f, 60f, 18f);
+            Place(_seasonInfoPlayers, pad + 82f, 86f, 140f, 18f);
 
             // 中列：当前等级 / 升级进度 / 进度条 / 提示
             float centerX = w * 0.36f;

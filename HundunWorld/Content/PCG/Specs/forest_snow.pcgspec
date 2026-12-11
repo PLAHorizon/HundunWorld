@@ -1,0 +1,15 @@
+# 四季森林 Demo · 雪压（积雪 / 暴风雪天气期）
+# 天气期图：只在 WeatherEcologyPhase 为 SnowCover / Blizzard 时接管季图。
+# 特征：树被雪压得又稀又矮，灌木几乎被埋，地被完全消失，雪线下露出更多裸岩。
+world 四季森林·雪压
+seed 20261204
+
+region 240 240 height 200
+
+scatter trees per-block 0.09 density 0.45 slope 0 24 except -800 -800 800 800 model "Cone" model-scale 0.85 yaw on
+scatter bushes points 18 density 0.25 slope 0 28 except -800 -800 800 800 model "Sphere" model-scale 0.7 yaw on
+scatter rocks points 44 density 0.38 slope 0 68 except -800 -800 800 800 model "Cube" model-scale 0.9 yaw on
+
+# 天气联动：这张图是"雪压"那一档，积雪仍继续往里驱动——雪越厚树越稀、风越大树越矮。
+expose SnowCover trees density map 0 0.45 1 0.18
+expose WindStrength trees model-scale map 0 0.85 28 0.55

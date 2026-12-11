@@ -92,6 +92,105 @@ namespace Horizon.Orleans.Interface
         /// <param name="requiredCount">需要完成数量</param>
         /// <returns>是否添加成功</returns>
         Task<bool> AddQuestObjectiveAsync(int questId, string objectiveType, string description, int requiredCount);
+
+        /// <summary>
+        /// 上报一条已经由服务端确认的任务触发事件（击杀、获得/使用物品、首次探索、对话、物件交互）。
+        /// <para>
+        /// Grain 只检查本角色活动任务中与 <see cref="QuestTriggerEvent.Kind"/>、目标编号匹配的条目，
+        /// 调用方不需要也不应该先扫描任务列表。同一事件可能重复投递，目标完成后再次上报为 no-op。
+        /// </para>
+        /// </summary>
+        Task<QuestTriggerResult> ReportTriggerAsync(QuestTriggerEvent trigger);
+
+        /// <summary>背包等后台链路使用的单向通知：调用方不等待任务 Grain 返回，避免跨 Grain 循环等待。</summary>
+        [global::Orleans.Concurrency.OneWay]
+        Task NotifyTriggerAsync(QuestTriggerEvent trigger);
+
+        /// <summary>背包持有量校准的单向通知版本。</summary>
+        [global::Orleans.Concurrency.OneWay]
+        Task NotifyItemHoldingsAsync(int templateId, int heldCount);
+
+        /// <summary>
+        /// 按权威持有量校准收集类目标。用于"收集/持有 N 个物品"：
+        /// 获得、交易、消耗、丢弃后都以背包实际数量为准，避免把任务奖励/交易重复累计成收集数量。
+        /// </summary>
+        Task<QuestTriggerResult> SyncItemHoldingsAsync(int templateId, int heldCount);
+    }
+
+    /// <summary>
+    /// 任务触发事件。TargetId 的含义由 Kind 决定：怪物/NPC/物品模板、五行域号或区域 long ID。
+    /// </summary>
+    [GenerateSerializer]
+    public sealed class QuestTriggerEvent
+    {
+        [Id(0)] public QuestTriggerKind Kind { get; set; }
+        [Id(1)] public long TargetId { get; set; }
+        [Id(2)] public int Count { get; set; } = 1;
+        /// <summary>击杀怪物的五行域；仅 Kind=KillMonster 且目标为任意击杀时使用。</summary>
+        [Id(3)] public int Domain { get; set; }
+        /// <summary>调用方幂等键；当前用于日志/排障，目标完成状态本身可吸收重复事件。</summary>
+        [Id(4)] public string EventId { get; set; } = string.Empty;
+        /// <summary>true 时不经中继重复推送；仅供已拿到返回快照的兼容调用方使用。</summary>
+        [Id(5)] public bool SuppressRelayPush { get; set; }
+    }
+
+    /// <summary>任务触发类别；数值与任务目标 codec 的类别一一对应。</summary>
+    public enum QuestTriggerKind : byte
+    {
+        KillMonster = 1,
+        KillDomain = 2,
+        TalkNpc = 3,
+        CollectItem = 4,
+        UseItem = 5,
+        ReachZone = 6,
+        InteractProp = 7,
+    }
+
+    /// <summary>一次触发产生的已确认进度；没有匹配目标时 Updated 为空。</summary>
+    [GenerateSerializer]
+    public sealed class QuestTriggerResult
+    {
+        [Id(0)] public List<QuestTriggeredObjective> Updated { get; set; } = new();
+    }
+
+    /// <summary>任务 Grain 返回的权威目标快照，供网关推送客户端。</summary>
+    [GenerateSerializer]
+    public sealed class QuestTriggeredObjective
+    {
+        [Id(0)] public int QuestId { get; set; }
+        [Id(1)] public string QuestName { get; set; } = string.Empty;
+        [Id(2)] public int ObjectiveIndex { get; set; }
+        [Id(3)] public int CurrentCount { get; set; }
+        [Id(4)] public int RequiredCount { get; set; }
+        [Id(5)] public bool IsCompleted { get; set; }
+        [Id(6)] public bool QuestReadyToSubmit { get; set; }
+        /// <summary>进度所属角色；网关据此只推给该角色的本网关连接。</summary>
+        [Id(7)] public ulong CharacterId { get; set; }
+    }
+
+    /// <summary>
+    /// 网关把任务进度推给在线角色的中继。实现必须是 IGrainObserver，
+    /// 由任务 Grain 在进度变更后调用；多网关各自只推自己的连接。
+    /// </summary>
+    public interface IQuestProgressGatewayObserver : IGrainObserver
+    {
+        Task OnQuestProgressAsync(QuestTriggeredObjective update);
+    }
+
+    /// <summary>
+    /// 全服任务进度中继：各网关注册自己的观察者，任务 Grain 只与这个单例通信。
+    /// 订阅保存在内存中，网关断线/重启后由宿主服务重新注册。
+    /// </summary>
+    public interface IQuestProgressRelayGrain : IGrainWithIntegerKey
+    {
+        Task SubscribeAsync(string gatewayId, IQuestProgressGatewayObserver observer);
+        Task UnsubscribeAsync(string gatewayId);
+        Task BroadcastAsync(QuestTriggeredObjective update);
+    }
+
+    public static class QuestProgressRelayKeys
+    {
+        public const long Singleton = 1;
     }
 
     /// <summary>

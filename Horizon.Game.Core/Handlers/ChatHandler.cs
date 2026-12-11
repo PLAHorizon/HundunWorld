@@ -19,12 +19,13 @@ namespace Horizon.Game.Core.Handlers
 {
     /// <summary>
     /// 游戏内聊天处理器（运行于 Gateway 进程）。
-    /// 链路：校验 → 经 <see cref="IChatGrain"/> 落 Game 库（与 IM 隔离）→ 解析收件人 →
+    /// 链路：身份校验 → 服务端合规过滤（违规直接拒绝，不缓存/不广播/不回显）→ 经 <see cref="IChatGrain"/>
+    /// 写入服务端内存短期缓存（不落库、正文不写日志）→ 解析收件人 →
     /// 经 <see cref="IPlayerPushService"/> 推送给目标连接；同时把本条消息回执给发送者。
     /// </summary>
     public class ChatHandler : MessageHandlerBase
     {
-        /// <summary>单条消息最大长度（与 ChatMessageEntity.content 的 nvarchar(500) 对齐）。</summary>
+        /// <summary>单条消息最大长度（服务端内存缓存同样按 500 字截断）。</summary>
         private const int MaxContentLength = 500;
         /// <summary>「附近」频道水平半径（米；与 <see cref="PlayerPositionSnapshot"/> 的 ECS 水平轴同单位）。</summary>
         private const float NearbyRadius = 30f;
@@ -121,11 +122,17 @@ namespace Horizon.Game.Core.Handlers
                 if (req.Channel == ChatChannel.Private && !await IsFriendAsync(senderId, req.TargetId))
                     return Fail("只能向好友发送密聊");
 
+                // 服务端合规过滤前置：命中即在任何缓存/推送之前拒绝。
+                // 违规正文既不进内存缓存，也不写日志，任何客户端（含发送方）都收不到。
+                if (SensitiveWordFilter.Contains(content))
+                {
+                    Logger.LogInformation("[ChatHandler] 违规发言已拦截: channel={Channel}, sender={Sender}",
+                        req.Channel, senderId);
+                    return Fail("发言包含违规内容，已被拦截。请遵守法律法规，文明聊天。");
+                }
+
                 long nowTicks = DateTime.UtcNow.Ticks;
                 ulong receiverId = req.Channel == ChatChannel.Private ? req.TargetId : 0;
-
-                // 服务端敏感词过滤：命中则仅留档（Status=2 已屏蔽），不推送、不回显——任何客户端（含发送方）都不显示。
-                bool hasSensitive = SensitiveWordFilter.Contains(content);
 
                 var grain = _clusterClient.GetGrain<IChatGrain>((int)req.Channel);
                 long messageId = await grain.AppendAsync(new ChatAppendRequest
@@ -138,16 +145,7 @@ namespace Horizon.Game.Core.Handlers
                     ClientMsgId = req.ClientMsgId ?? string.Empty,
                     ServerId = 0,
                     Timestamp = nowTicks,
-                    HasSensitive = hasSensitive,
-                    FilteredContent = hasSensitive ? SensitiveWordFilter.Mask(content) : content,
                 });
-
-                if (hasSensitive)
-                {
-                    Logger.LogInformation("[ChatHandler] 拦截敏感词发言: channel={Channel}, sender={Sender}",
-                        req.Channel, senderId);
-                    return Fail("发言包含敏感词，已被屏蔽");
-                }
 
                 var notify = new ChatNotifyMessage
                 {

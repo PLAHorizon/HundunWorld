@@ -1,7 +1,7 @@
 {
 	"ID": "006fd17d49d3d37e15ca689c2be555f2",
 	"TypeName": "FlaxEngine.SceneAsset",
-	"EngineBuild": 7012,
+	"EngineBuild": 7017,
 	"Data": [
 		{
 			"ID": "006fd17d49d3d37e15ca689c2be555f2",
@@ -128,213 +128,6 @@
 			"V": {}
 		},
 		{
-			"ID": "51c5c222407aedf48e6a92889b981942",
-			"TypeName": "FlaxEngine.StaticModel",
-			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
-			"Name": "Cube",
-			"Transform": {
-				"Translation": {
-					"X": 15250.0,
-					"Y": 1374.0,
-					"Z": 15000.0
-				}
-			},
-			"Model": "b43f0f8f4aaba3f3156896a5a22ba493",
-			"Buffer": {
-				"Entries": [
-					{
-						"Material": "00000000000000000000000000000000",
-						"ShadowsMode": 3,
-						"Visible": true,
-						"ReceiveDecals": true
-					}
-				]
-			}
-		},
-		{
-			"ID": "a5d58a36431a80209b5ea09df31f0846",
-			"TypeName": "NarrativePro.Navigation.NavigationMarkerComponent",
-			"ParentID": "51c5c222407aedf48e6a92889b981942",
-			"V": {
-	"MarkerObject": {
-		"DefaultMarkerSettings": {
-			"bOverride_LocationDisplayName": false,
-			"bOverride_LocationIcon": false,
-			"bOverride_IconTint": false,
-			"bOverride_IconSize": false,
-			"bOverride_IconOffset": false,
-			"bOverride_bShowActorRotation": false,
-			"MarkerTitleText": "目标AAA",
-			"MarkerSubtitleText": "七零",
-			"LocationIconPath": "",
-			"IconTint": {
-				"R": 1.0,
-				"G": 1.0,
-				"B": 1.0,
-				"A": 1.0
-			},
-			"IconSize": {
-				"X": 20.0,
-				"Y": 20.0
-			},
-			"IconOffset": {
-				"X": 0.0,
-				"Y": 0.0,
-				"Z": 0.0
-			},
-			"bShowActorRotation": false
-		},
-		"WorldMapOverrideSettings": {
-			"bOverride_LocationDisplayName": false,
-			"bOverride_LocationIcon": false,
-			"bOverride_IconTint": false,
-			"bOverride_IconSize": false,
-			"bOverride_IconOffset": false,
-			"bOverride_bShowActorRotation": false,
-			"MarkerTitleText": "Location Marker",
-			"MarkerSubtitleText": "",
-			"LocationIconPath": "",
-			"IconTint": {
-				"R": 1.0,
-				"G": 1.0,
-				"B": 1.0,
-				"A": 1.0
-			},
-			"IconSize": {
-				"X": 20.0,
-				"Y": 20.0
-			},
-			"IconOffset": {
-				"X": 0.0,
-				"Y": 0.0,
-				"Z": 0.0
-			},
-			"bShowActorRotation": false
-		},
-		"MinimapOverrideSettings": {
-			"bOverride_LocationDisplayName": true,
-			"bOverride_LocationIcon": true,
-			"bOverride_IconTint": true,
-			"bOverride_IconSize": false,
-			"bOverride_IconOffset": false,
-			"bOverride_bShowActorRotation": false,
-			"MarkerTitleText": "目标AAA",
-			"MarkerSubtitleText": "七零",
-			"LocationIconPath": "8dd8fced431c3036988c10bf81d38504",
-			"IconTint": {
-				"R": 1.0,
-				"G": 1.0,
-				"B": 1.0,
-				"A": 1.0
-			},
-			"IconSize": {
-				"X": 20.0,
-				"Y": 20.0
-			},
-			"IconOffset": {
-				"X": 0.0,
-				"Y": 0.0,
-				"Z": 0.0
-			},
-			"bShowActorRotation": true
-		},
-		"CompassOverrideSettings": {
-			"bOverride_LocationDisplayName": false,
-			"bOverride_LocationIcon": true,
-			"bOverride_IconTint": false,
-			"bOverride_IconSize": false,
-			"bOverride_IconOffset": false,
-			"bOverride_bShowActorRotation": false,
-			"MarkerTitleText": "目标AAA",
-			"MarkerSubtitleText": "七零",
-			"LocationIconPath": "",
-			"IconTint": {
-				"R": 1.0,
-				"G": 0.30731112,
-				"B": 0.20799601,
-				"A": 1.0
-			},
-			"IconSize": {
-				"X": 20.0,
-				"Y": 20.0
-			},
-			"IconOffset": {
-				"X": 0.0,
-				"Y": 0.0,
-				"Z": 0.0
-			},
-			"bShowActorRotation": false
-		},
-		"ScreenspaceOverrideSettings": {
-			"bOverride_LocationDisplayName": false,
-			"bOverride_LocationIcon": false,
-			"bOverride_IconTint": false,
-			"bOverride_IconSize": false,
-			"bOverride_IconOffset": false,
-			"bOverride_bShowActorRotation": false,
-			"MarkerTitleText": "目标AAA",
-			"MarkerSubtitleText": "七零",
-			"LocationIconPath": "",
-			"IconTint": {
-				"R": 1.0,
-				"G": 1.0,
-				"B": 1.0,
-				"A": 1.0
-			},
-			"IconSize": {
-				"X": 20.0,
-				"Y": 20.0
-			},
-			"IconOffset": {
-				"X": 0.0,
-				"Y": 0.0,
-				"Z": 0.0
-			},
-			"bShowActorRotation": false
-		},
-		"MarkerTransform": {
-			"Translation": {
-				"X": 0.0,
-				"Y": 0.0,
-				"Z": 0.0
-			},
-			"Orientation": {
-				"X": 0.0,
-				"Y": 0.0,
-				"Z": 0.0,
-				"W": 1.0
-			},
-			"Scale": {
-				"X": 1.0,
-				"Y": 1.0,
-				"Z": 1.0
-			}
-		},
-		"ActorOwner": "51c5c222407aedf48e6a92889b981942",
-		"bWantsOnPaint": false,
-		"DefaultMarkerActionText": "",
-		"ZOrder": 0,
-		"bPinToMapEdge": true,
-		"MarkerStartFadeOutDistance": 5000.0,
-		"MarkerStartFadeInDistance": 10000.0,
-		"MarkerDomain": {},
-		"OwnerNavComp": null,
-		"bDrawBreadcrumbs": true,
-		"UpdateNavDistanceThreshhold": 200.0,
-		"DistanceBetweenPoints": 300.0,
-		"UpdateNavPathRate": 4.0,
-		"BreadcrumbColor": {
-			"R": 0.5019608,
-			"G": 0.5019608,
-			"B": 0.5019608,
-			"A": 1.0
-		},
-		"BreadcrumbThickness": 5.0,
-		"BreadcrumbDashLength": 10.0
-	}
-}
-		},
-		{
 			"ID": "e5a4cf33436e3dcb44953fb274d90411",
 			"TypeName": "FlaxEngine.EmptyActor",
 			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
@@ -389,6 +182,7 @@
 	"DiscoveryRadius": 900.0,
 	"bIsDiscoverable": false,
 	"POIDisplayName": "开封城",
+	"bPinToMapEdge": true,
 	"LinkedPOIPaths": [
 		"Navigator.PointOfInterest.Qinghe",
 		"Navigator.PointOfInterest.YanbeiGuan",
@@ -426,6 +220,7 @@
 	"DiscoveryRadius": 1200.0,
 	"bIsDiscoverable": false,
 	"POIDisplayName": "青云山",
+	"bPinToMapEdge": true,
 	"LinkedPOIPaths": [
 		"Navigator.PointOfInterest.LuoyanFeng",
 		"Navigator.PointOfInterest.Kaifeng"
@@ -462,6 +257,7 @@
 	"DiscoveryRadius": 1200.0,
 	"bIsDiscoverable": false,
 	"POIDisplayName": "凉州",
+	"bPinToMapEdge": true,
 	"LinkedPOIPaths": [
 		"Navigator.PointOfInterest.YanbeiGuan",
 		"Navigator.PointOfInterest.Guchangchang"
@@ -498,6 +294,7 @@
 	"DiscoveryRadius": 1200.0,
 	"bIsDiscoverable": false,
 	"POIDisplayName": "江南渡口",
+	"bPinToMapEdge": true,
 	"LinkedPOIPaths": [
 		"Navigator.PointOfInterest.Qinghe",
 		"Navigator.PointOfInterest.YaowangGu"
@@ -815,46 +612,6 @@
 			"Name": "Foliage"
 		},
 		{
-			"ID": "744563cf4f9afe39e531748dfcf8ed09",
-			"TypeName": "PCG.Runtime.PCGVolume",
-			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
-			"V": {
-	"GraphPath": "hh"
-},
-			"Name": "pcgtest"
-		},
-		{
-			"ID": "fe6cb2e2421622190a8614b6d5d1cead",
-			"TypeName": "PCG.Runtime.PCGVolume",
-			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
-			"V": {
-	"GraphPath": "hh",
-	"Volume": {
-		"Minimum": {
-			"X": -500.0,
-			"Y": -500.0,
-			"Z": -500.0
-		},
-		"Maximum": {
-			"X": 2000.0,
-			"Y": 1200.0,
-			"Z": 1200.0
-		}
-	},
-	"Seed": 9,
-	"PartitionCellSize": 50.0
-},
-			"IsActive": false,
-			"Name": "pcgtest2",
-			"Transform": {
-				"Translation": {
-					"X": -11.6895751953125,
-					"Y": 0.0,
-					"Z": 551.8701171875
-				}
-			}
-		},
-		{
 			"ID": "568bed9efe5746e9979ee84acfb5dd62",
 			"TypeName": "FlaxEngine.EmptyActor",
 			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
@@ -865,7 +622,6 @@
 			"TypeName": "HundunWorld.Game.Planet.PlanetNearFieldDriver",
 			"ParentID": "568bed9efe5746e9979ee84acfb5dd62",
 			"V": {
-	"LonDeg": 104.11,
 	"DemDir": "C:/Works/GitHubProjects/HundunWorld/Data/GEBCO_2026/derived",
 	"RunWithoutMarker": true
 }
@@ -875,7 +631,6 @@
 			"TypeName": "HundunWorld.Game.Planet.PlanetShellDriver",
 			"ParentID": "568bed9efe5746e9979ee84acfb5dd62",
 			"V": {
-	"LonDeg": 104.11,
 	"MaxLevel": 15,
 	"RunInWorld": true,
 	"DemDir": "C:/Works/GitHubProjects/HundunWorld/Data/GEBCO_2026/derived"
@@ -891,20 +646,145 @@
 			"ID": "9c41f8b2e6d34a7d8b0e5c2176af3d92",
 			"TypeName": "HundunWorld.Game.Planet.PlanetAtmosphereDriver",
 			"ParentID": "7d3c1a90d4b84f1e9a5c6f0b2e8d4711",
+			"V": {}
+		},
+		{
+			"ID": "905b1d5140707a19706a9f91aa6d3393",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
+			"Name": "POI_Gather_LingCao",
+			"Transform": {
+				"Translation": {
+					"X": -1600.0,
+					"Y": 200.0,
+					"Z": -700.0
+				}
+			}
+		},
+		{
+			"ID": "2721b0a14cd40cf767fa0e81c24b5b4c",
+			"TypeName": "NarrativePro.Navigation.POIActor",
+			"ParentID": "905b1d5140707a19706a9f91aa6d3393",
 			"V": {
-	"NearDensityPerCm": 1.5e-06,
-	"FarDensityPerCm": 3.0e-07,
-	"HeightFalloffPerCm": 2.0e-06,
-	"MaxOpacity": 0.9, "EnableSkyDome": false,
-	"FogColor": {
-		"R": 0.6,
-		"G": 0.7,
-		"B": 0.82,
-		"A": 1.0
-	},
-	"NearAltitudeCm": 100000.0,
-	"FarAltitudeCm": 30000000.0
+	"POITagName": "Navigator.PointOfInterest.LingCao",
+	"bSupportsFastTravel": false,
+	"DiscoveryRadius": 600.0,
+	"bIsDiscoverable": false,
+	"POIDisplayName": "灵草坡",
+	"GatherCategory": 1
 }
+		},
+		{
+			"ID": "a9b335aa44d311fdcd4c5aa6d8b37fab",
+			"TypeName": "FlaxEngine.SphereCollider",
+			"ParentID": "905b1d5140707a19706a9f91aa6d3393",
+			"Name": "Discover",
+			"IsTrigger": true,
+			"Radius": 600.0
+		},
+		{
+			"ID": "117e23934c5e58cbb1c38d8ae5d4adf5",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
+			"Name": "POI_Gather_YeZhuLin",
+			"Transform": {
+				"Translation": {
+					"X": 1000.0,
+					"Y": 200.0,
+					"Z": 420.0
+				}
+			}
+		},
+		{
+			"ID": "66fd520a4d63b2109002cd937801cac6",
+			"TypeName": "NarrativePro.Navigation.POIActor",
+			"ParentID": "117e23934c5e58cbb1c38d8ae5d4adf5",
+			"V": {
+	"POITagName": "Navigator.PointOfInterest.YeZhuLin",
+	"bSupportsFastTravel": false,
+	"DiscoveryRadius": 600.0,
+	"bIsDiscoverable": false,
+	"POIDisplayName": "野猪林",
+	"GatherCategory": 3
+}
+		},
+		{
+			"ID": "d5a506774ba9a35f5c59498fd1e6ee2f",
+			"TypeName": "FlaxEngine.SphereCollider",
+			"ParentID": "117e23934c5e58cbb1c38d8ae5d4adf5",
+			"Name": "Discover",
+			"IsTrigger": true,
+			"Radius": 600.0
+		},
+		{
+			"ID": "acc1fb46f0524dfeb6e114eeff476bfb",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
+			"Name": "SeasonForestDemo"
+		},
+		{
+			"ID": "a63f8b91550b4e7f9265631f0593a225",
+			"TypeName": "HundunWorld.Game.PCG.SeasonForestDemo",
+			"ParentID": "acc1fb46f0524dfeb6e114eeff476bfb",
+			"V": {}
+		},
+		{
+			"ID": "8a018ba14024e4c76d42108aaa4df554",
+			"TypeName": "PCG.Runtime.PCGVolume",
+			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
+			"V": {
+	"GraphPath": "xinshoucun_yangping"
+},
+			"Name": "PCGVolume"
+		},
+		{
+			"ID": "f172f104477f697d969d60a24f83f6c6",
+			"TypeName": "FlaxEngine.Foliage",
+			"ParentID": "8a018ba14024e4c76d42108aaa4df554",
+			"Name": "PCG_Foliage_7_l0_whole",
+			"Foliage": [
+				{
+					"Model": "7f57035f4b1390b7976be89301e41025",
+					"CullDistance": 10000.0,
+					"CullDistanceRandomRange": 1000.0,
+					"ScaleInLightmap": 1.0,
+					"DrawModes": 7,
+					"ShadowsMode": 3,
+					"ReceiveDecals": true,
+					"UseDensityScaling": false,
+					"DensityScalingScale": 1.0,
+					"PaintDensity": 1.0,
+					"PaintRadius": 0.0,
+					"PaintGroundSlopeAngleMin": 0.0,
+					"PaintGroundSlopeAngleMax": 45.0,
+					"PaintScaling": 0,
+					"PaintScaleMin": {
+						"X": 1.0,
+						"Y": 1.0,
+						"Z": 1.0
+					},
+					"PaintScaleMax": {
+						"X": 1.0,
+						"Y": 1.0,
+						"Z": 1.0
+					},
+					"PlacementOffsetY": {
+						"X": 0.0,
+						"Y": 0.0
+					},
+					"PlacementRandomPitchAngle": 0.0,
+					"PlacementRandomRollAngle": 0.0,
+					"PlacementAlignToNormal": true,
+					"PlacementRandomYaw": true
+				}
+			],
+			"Instances": [
+				217,
+				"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"
+			]
 		}
 	]
 }

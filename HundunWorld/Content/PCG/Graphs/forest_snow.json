@@ -1,0 +1,619 @@
+{
+  "Format": 2,
+  "Name": "\u56DB\u5B63\u68EE\u6797\u00B7\u96EA\u538B",
+  "EditorData": null,
+  "Nodes": [
+    {
+      "TypeId": "VolumeSampler",
+      "X": 0,
+      "Y": 180,
+      "Comment": "\u6563\u5E03\u5C42 trees",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Int",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.45",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.09",
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "ProjectPoints",
+      "X": 300,
+      "Y": 180,
+      "Comment": "\u6563\u5E03\u5C42 trees\uFF1A\u843D\u5230\u5730\u5F62\u8868\u9762",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "AreaFilter",
+      "X": 600,
+      "Y": 180,
+      "Comment": "\u6563\u5E03\u5C42 trees\uFF1A\u4ECE\u4E0A\u9762\u9009\u4E2D\u7684\u8303\u56F4\u91CC\u6316\u6389 x[-800,800] z[-800,800] \u8FD9\u5757",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Float",
+          "Value": "-800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "-800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "800",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "SlopeFilter",
+      "X": 900,
+      "Y": 180,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "24",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "SpawnStaticModel",
+      "X": 1200,
+      "Y": 180,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Asset",
+          "Value": "1b4a643d67504470a45ee3b263361ee1",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.45",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.85",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "VolumeSampler",
+      "X": 0,
+      "Y": 360,
+      "Comment": "\u6563\u5E03\u5C42 bushes",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Int",
+          "Value": "18",
+          "Components": null
+        },
+        {
+          "Kind": "Int",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.25",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "ProjectPoints",
+      "X": 300,
+      "Y": 360,
+      "Comment": "\u6563\u5E03\u5C42 bushes\uFF1A\u843D\u5230\u5730\u5F62\u8868\u9762",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "AreaFilter",
+      "X": 600,
+      "Y": 360,
+      "Comment": "\u6563\u5E03\u5C42 bushes\uFF1A\u4ECE\u4E0A\u9762\u9009\u4E2D\u7684\u8303\u56F4\u91CC\u6316\u6389 x[-800,800] z[-800,800] \u8FD9\u5757",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Float",
+          "Value": "-800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "-800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "800",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "SlopeFilter",
+      "X": 900,
+      "Y": 360,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "28",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "SpawnStaticModel",
+      "X": 1200,
+      "Y": 360,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Asset",
+          "Value": "dd86c47234c44bf7b3239d9505aa4fc7",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.25",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.7",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "VolumeSampler",
+      "X": 0,
+      "Y": 540,
+      "Comment": "\u6563\u5E03\u5C42 rocks",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Int",
+          "Value": "44",
+          "Components": null
+        },
+        {
+          "Kind": "Int",
+          "Value": "2",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.38",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "ProjectPoints",
+      "X": 300,
+      "Y": 540,
+      "Comment": "\u6563\u5E03\u5C42 rocks\uFF1A\u843D\u5230\u5730\u5F62\u8868\u9762",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "AreaFilter",
+      "X": 600,
+      "Y": 540,
+      "Comment": "\u6563\u5E03\u5C42 rocks\uFF1A\u4ECE\u4E0A\u9762\u9009\u4E2D\u7684\u8303\u56F4\u91CC\u6316\u6389 x[-800,800] z[-800,800] \u8FD9\u5757",
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Float",
+          "Value": "-800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "-800",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "800",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "SlopeFilter",
+      "X": 900,
+      "Y": 540,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "68",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "SpawnStaticModel",
+      "X": 1200,
+      "Y": 540,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Asset",
+          "Value": "b43f0f8fa3f34aaba596681593a42ba2",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.38",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.9",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Empty",
+          "Value": null,
+          "Components": null
+        }
+      ]
+    }
+  ],
+  "Edges": [
+    {
+      "FromNode": 0,
+      "FromPin": 0,
+      "ToNode": 1,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 1,
+      "FromPin": 0,
+      "ToNode": 2,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 2,
+      "FromPin": 0,
+      "ToNode": 3,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 3,
+      "FromPin": 0,
+      "ToNode": 4,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 5,
+      "FromPin": 0,
+      "ToNode": 6,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 6,
+      "FromPin": 0,
+      "ToNode": 7,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 7,
+      "FromPin": 0,
+      "ToNode": 8,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 8,
+      "FromPin": 0,
+      "ToNode": 9,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 10,
+      "FromPin": 0,
+      "ToNode": 11,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 11,
+      "FromPin": 0,
+      "ToNode": 12,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 12,
+      "FromPin": 0,
+      "ToNode": 13,
+      "ToPin": 0
+    },
+    {
+      "FromNode": 13,
+      "FromPin": 0,
+      "ToNode": 14,
+      "ToPin": 0
+    }
+  ],
+  "Exposed": [
+    {
+      "Name": "SnowCover",
+      "DisplayName": "SnowCover",
+      "Kind": "Float",
+      "NodeIndex": 0,
+      "ValueIndex": 4,
+      "Default": {
+        "Kind": "Float",
+        "Value": "0.45",
+        "Components": null
+      },
+      "HasMap": true,
+      "MapFromParameter": 0,
+      "MapFromValue": 0.45,
+      "MapToParameter": 1,
+      "MapToValue": 0.18
+    },
+    {
+      "Name": "WindStrength",
+      "DisplayName": "WindStrength",
+      "Kind": "Float",
+      "NodeIndex": 4,
+      "ValueIndex": 2,
+      "Default": {
+        "Kind": "Float",
+        "Value": "0.85",
+        "Components": null
+      },
+      "HasMap": true,
+      "MapFromParameter": 0,
+      "MapFromValue": 0.85,
+      "MapToParameter": 28,
+      "MapToValue": 0.55
+    }
+  ],
+  "Settings": {
+    "DefaultSeed": 20261204,
+    "EnableDebugDraw": true,
+    "MaxPointBudget": 2000000,
+    "MaxExpandedNodeCount": 4096,
+    "Terrain": null
+  }
+}

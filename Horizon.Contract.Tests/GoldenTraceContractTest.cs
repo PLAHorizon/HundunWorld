@@ -14,13 +14,15 @@ namespace Horizon.Game.Gateway.Tests.Contract;
 /// <see cref="MovementFormula.FormulaVersion"/>。
 /// </para>
 /// <para>
-/// 生成方式：<c>dotnet run --project .freebuff/Verify -- --golden</c>，复制 AssertCheckpoint 行到下方。
+/// v4（2026-12-06）起场景为厘米口径：步行 500 cm/s、冲刺 1000 cm/s、跳跃冲量 550/450/350 cm/s、
+/// 地面高度 0（校验器注入 <c>GroundHeightSampler = 0</c>，客户端同一条贴地规则），
+/// 跳跃顶点约 154 cm。
 /// </para>
 /// </summary>
 public class GoldenTraceContractTest
 {
     /// <summary>当前金轨迹对应的 FormulaVersion（修改公式时必须同步 bump）。</summary>
-    private const int ExpectedFormulaVersion = 3;
+    private const int ExpectedFormulaVersion = 4;
 
     private static InputPacket Input(long tick, float mx, float my, float ms, uint bits, float pz)
         => new() { ClientTick = tick, InputBits = bits, MoveX = mx, MoveY = my, MaxSpeed = ms, PredictedEndZ = pz };
@@ -56,123 +58,106 @@ public class GoldenTraceContractTest
     {
         Assert.Equal(ExpectedFormulaVersion, MovementFormula.FormulaVersion);
 
-        var validator = new MovementValidator();
+        // 校验器与客户端预测使用同一条地面约束（地面高度 0），否则测试场景会在空中无限下坠。
+        var validator = new MovementValidator { GroundHeightSampler = (_, _) => 0f };
         long tick = 1;
         float x = 0f, y = 0f, z = 0f, vz = 0f;
         int frame = 0;
 
-        // 相位 1: 直行 100 帧
-        for (int i = 0; i < 100; i++, frame++)
+        void Phase(int checkpoint, int frames, Func<int, (float MoveX, float MoveY, float Impulse, uint Bits, float Speed)> script)
         {
-            var (nx, ny, nz, nvz) = MovementFormula.Step(x, y, z, vz, 1f, 0f, 0f, 1f/60f, 6f);
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, 1f, 0f, 6f, 0, nz) }, new WorldPosition(nx, ny, nz), frame);
-            if (i == 99) AssertCheckpoint(99, 10.0000019073f, 0.0000000000f, -0.2725002468f, 0.0000000000f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
+            for (int i = 0; i < frames; i++, frame++)
+            {
+                var s = script(i);
+                var (nx, ny, nz, nvz) = MovementFormula.Step(
+                    x, y, z, vz, s.MoveX, s.MoveY, s.Impulse, 1f / 60f, s.Speed);
+
+                // 客户端贴地（与 MovementValidator 的 GroundHeightSampler 同一条规则）。
+                if (nz < 0f)
+                {
+                    nz = 0f;
+                    nvz = 0f;
+                }
+
+                var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
+                    new[] { Input(tick++, s.MoveX, s.MoveY, s.Speed, s.Bits, nz) },
+                    new WorldPosition(nx, ny, nz), frame);
+
+                if (i == frames - 1)
+                {
+                    AssertCheckpointValues(checkpoint, result);
+                }
+
+                x = result.AuthoritativeEnd.X;
+                y = result.AuthoritativeEnd.Y;
+                z = result.AuthoritativeEnd.Z;
+                vz = result.AuthoritativeVz;
+            }
         }
 
-        // 相位 2: 斜向 100 帧
-        for (int i = 0; i < 100; i++, frame++)
+        void AssertCheckpointValues(int checkpoint, MovementValidator.ValidationResult result)
         {
-            var (nx, ny, nz, nvz) = MovementFormula.Step(x, y, z, vz, 1f, 1f, 0f, 1f/60f, 6f);
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, 1f, 1f, 6f, 0, nz) }, new WorldPosition(nx, ny, nz), frame);
-            if (i == 99) AssertCheckpoint(199, 17.0711154938f, 7.0710663795f, -0.5450007319f, 0.0000000000f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
+            switch (checkpoint)
+            {
+                case 99:
+                    AssertCheckpoint(99, 833.3328f, 0f, 0f, 0f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                case 199:
+                    AssertCheckpoint(199, 1422.5906f, 589.2557f, 0f, 0f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                case 299:
+                    AssertCheckpoint(299, 3089.2607f, 589.2557f, 0f, 0f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                case 399:
+                    AssertCheckpoint(399, 2255.9355f, 589.2557f, 0f, 0f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                case 499:
+                    AssertCheckpoint(499, 2255.9355f, 589.2557f, 0f, 0f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                case 599:
+                    AssertCheckpoint(599, 2255.9355f, 589.2557f, 0f, 0f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                case 699:
+                    AssertCheckpoint(699, 2255.9355f, 589.2557f, 1346.377f, 15.001545f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                case 799:
+                    AssertCheckpoint(799, 2255.9355f, 589.2557f, 3606.922f, 580.0032f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                case 899:
+                    AssertCheckpoint(899, 2255.9355f, 589.2557f, 3197.4692f, -1054.9962f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+                default:
+                    AssertCheckpoint(999, 2672.5981f, 589.2557f, 2354.685f, 60.004738f, false, null, 0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
+                    break;
+            }
         }
 
-        // 相位 3: 冲刺 100 帧
-        for (int i = 0; i < 100; i++, frame++)
-        {
-            var (nx, ny, nz, nvz) = MovementFormula.Step(x, y, z, vz, 1f, 0f, 0f, 1f/60f, 12f);
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, 1f, 0f, 12f, 0, nz) }, new WorldPosition(nx, ny, nz), frame);
-            if (i == 99) AssertCheckpoint(299, 37.0711898804f, 7.0710663795f, -0.8175012469f, 0.0000000000f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
-        }
+        // 相位 1..5：直行 / 斜向 / 冲刺 / 转向 / 闲置（全部贴地）
+        Phase(99, 100, _ => (1f, 0f, 0f, 0u, 500f));
+        Phase(199, 100, _ => (1f, 1f, 0f, 0u, 500f));
+        Phase(299, 100, _ => (1f, 0f, 0f, 0u, 1000f));
+        Phase(399, 100, _ => (-1f, 0f, 0f, 0u, 500f));
+        Phase(499, 100, _ => (0f, 0f, 0f, 0u, 500f));
 
-        // 相位 4: 转向 100 帧
-        for (int i = 0; i < 100; i++, frame++)
-        {
-            var (nx, ny, nz, nvz) = MovementFormula.Step(x, y, z, vz, -1f, 0f, 0f, 1f/60f, 6f);
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, -1f, 0f, 6f, 0, nz) }, new WorldPosition(nx, ny, nz), frame);
-            if (i == 99) AssertCheckpoint(399, 27.0712471008f, 7.0710663795f, -1.0900017023f, 0.0000000000f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
-        }
+        // 相位 6：单次跳跃（只在起跳帧按一次；顶点 ≈154 cm，100 帧内落地）
+        Phase(599, 100, i => i == 0 ? (0f, 0f, 550f, 0x1u, 500f) : (0f, 0f, 0f, 0u, 500f));
 
-        // 相位 5: 闲置 100 帧
-        for (int i = 0; i < 100; i++, frame++)
-        {
-            var (nx, ny, nz, nvz) = MovementFormula.Step(x, y, z, vz, 0f, 0f, 0f, 1f/60f, 6f);
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, 0f, 0f, 6f, 0, nz) }, new WorldPosition(nx, ny, nz), frame);
-            if (i == 99) AssertCheckpoint(499, 27.0712471008f, 7.0710663795f, -1.3625022173f, 0.0000000000f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
-        }
+        // 相位 7：轻功 3 按（合法上限）
+        Phase(699, 100, i => i < 3
+            ? (0f, 0f, new[] { 550f, 450f, 350f }[i], 0x1u | (1u << 3), 1000f)
+            : (0f, 0f, 0f, 0u, 1000f));
 
-        // 相位 6: 单次跳跃 100 帧
-        for (int i = 0; i < 100; i++, frame++)
-        {
-            float impulse = i < 10 ? 5.5f : 0f;
-            uint bits = i < 10 ? 0x1u : 0u;
-            var (pnx, pny, pnz, pnvz) = MovementFormula.Step(x, y, z, vz, 0f, 0f, impulse, 1f/60f, 6f);
-            float pz2 = pnz <= 0f ? 0f : pnz;
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, 0f, 0f, 6f, bits, pz2) }, new WorldPosition(x, y, pz2), frame);
-            if (i == 99) AssertCheckpoint(599, 27.0712471008f, 7.0710663795f, 67.7873001099f, 35.2848434448f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
-        }
+        // 相位 8：轻功第 4 按（超限，冲量 0）
+        Phase(799, 100, i => i < 4
+            ? (0f, 0f, new[] { 550f, 450f, 350f, 0f }[i], 0x1u | (1u << 3), 1000f)
+            : (0f, 0f, 0f, 0u, 1000f));
 
-        // 相位 7: 轻功 3 按（合法上限）
-        for (int i = 0; i < 100; i++, frame++)
-        {
-            float impulse = 0f; uint bits = 0;
-            if (i < 3) { bits = 0x1 | (1u << 3); impulse = new[] { 5.5f, 4.5f, 3.5f }[i]; }
-            var (pnx, pny, pnz, pnvz) = MovementFormula.Step(x, y, z, vz, 0f, 0f, impulse, 1f/60f, 6f);
-            float pz2 = pnz <= 0f ? 0f : pnz;
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, 0f, 0f, 12f, bits, pz2) }, new WorldPosition(x, y, pz2), frame);
-            if (i == 99) AssertCheckpoint(699, 27.0712471008f, 7.0710663795f, 137.9164581299f, 34.1403312683f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
-        }
+        // 相位 9：自由落体（从相位 8 的空中继续下落）
+        Phase(899, 100, _ => (0f, 0f, 0f, 0u, 500f));
 
-        // 相位 8: 轻功第 4 按（超限）
-        for (int i = 0; i < 100; i++, frame++)
-        {
-            float impulse = 0f; uint bits = 0;
-            if (i < 4) { bits = 0x1 | (1u << 3); impulse = new[] { 5.5f, 4.5f, 3.5f, 0f }[i]; }
-            var (pnx, pny, pnz, pnvz) = MovementFormula.Step(x, y, z, vz, 0f, 0f, impulse, 1f/60f, 6f);
-            float pz2 = pnz <= 0f ? 0f : pnz;
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, 0f, 0f, 12f, bits, pz2) }, new WorldPosition(x, y, pz2), frame);
-            if (i == 99) AssertCheckpoint(799, 27.0712471008f, 7.0710663795f, 208.2500152588f, 34.3038330078f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
-        }
-
-        // 相位 9: 自由落体 100 帧
-        for (int i = 0; i < 100; i++, frame++)
-        {
-            var (pnx, pny, pnz, pnvz) = MovementFormula.Step(x, y, z, vz, 0f, 0f, 0f, 1f/60f, 6f);
-            float pz2 = pnz <= 0f ? 0f : pnz;
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, 0f, 0f, 6f, 0, pz2) }, new WorldPosition(x, y, pz2), frame);
-            if (i == 99) AssertCheckpoint(899, 27.0712471008f, 7.0710663795f, 251.6617889404f, 17.9538230896f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
-        }
-
-        // 相位 10: 混合 100 帧
-        for (int i = 0; i < 100; i++, frame++)
-        {
-            float moveX = (i % 20 < 10) ? 1f : 0f;
-            float impulse = 0f; uint bits = 0;
-            if (i % 20 >= 10 && i % 20 < 15) { impulse = 5.5f; bits = 0x1; }
-            var (pnx, pny, pnz, pnvz) = MovementFormula.Step(x, y, z, vz, moveX, 0f, impulse, 1f/60f, 6f);
-            float pz2 = pnz <= 0f ? 0f : pnz;
-            var result = validator.Validate(1, new WorldPosition(x, y, z), vz,
-                new[] { Input(tick++, moveX, 0f, 6f, bits, pz2) }, new WorldPosition(pnx, pny, pz2), frame);
-            if (i == 99) AssertCheckpoint(999, 32.0712661743f, 7.0710663795f, 324.8645324707f, 49.1824913025f, false, null, 0.0f, result.AuthoritativeEnd.X, result.AuthoritativeEnd.Y, result.AuthoritativeEnd.Z, result.AuthoritativeVz, result.NeedsCorrection, result.Correction?.Reason, result.DriftMeters);
-            x = result.AuthoritativeEnd.X; y = result.AuthoritativeEnd.Y; z = result.AuthoritativeEnd.Z; vz = result.AuthoritativeVz;
-        }
+        // 相位 10：混合（走 10 帧、起跳一次、再走）
+        Phase(999, 100, i => (i % 20 < 10)
+            ? (1f, 0f, 0f, 0u, 500f)
+            : (0f, 0f, i % 20 == 10 ? 550f : 0f, i % 20 == 10 ? 0x1u : 0u, 500f));
     }
 }

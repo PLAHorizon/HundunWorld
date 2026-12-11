@@ -151,8 +151,10 @@ public static class Program
             ["codeMonsters"] = MonsterTemplateCatalog.RegisteredTemplates(),
             ["skills"] = store.SkillIds().OrderBy(id => id).Take(400).ToList(),
             ["skillCount"] = store.SkillIds().Count,
+            ["skillCatalog"] = store.SkillCatalog(),
             ["items"] = store.ItemIds().OrderBy(id => id).Take(600).ToList(),
             ["itemCount"] = store.ItemIds().Count,
+            ["itemCatalog"] = store.ItemCatalog(),
             ["lootTables"] = Enumerable.Range(1, 5).Concat(Enumerable.Range(100, 6)).ToList(),
             ["segments"] = new Dictionary<string, object?>
             {

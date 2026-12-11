@@ -408,11 +408,13 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
         /// <summary>行首尾的上下箭头：点击切换行，与滚轮等价。</summary>
         private void DrawChevron(float y, bool up)
         {
-            var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 10f).GetFont();
+            // ▲▼ 不在 Inter-Bold 的拉丁字形集里，按文本挑字体（否则打包后箭头会整块消失）
+            string glyph = up ? "▲" : "▼";
+            var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 10f, glyph).GetFont();
             if (font == null) return;
 
             bool hovered = _hoverLabel == (up ? 1 : 2);
-            Render2D.DrawText(font, up ? "▲" : "▼", new Rectangle(Pad, y, LabelW, ChevronH),
+            Render2D.DrawText(font, glyph, new Rectangle(Pad, y, LabelW, ChevronH),
                 hovered ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary,
                 TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
         }
@@ -541,7 +543,8 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
 
                 if (ActionBarDrag.IsActive)
                 {
-                    var local = PointFromScreen(Input.MousePosition);
+                    // 与 ActionBarDrag 的落点判定同一口径：PointFromScreen 吃的是屏幕坐标。
+                    var local = PointFromScreen(Input.MouseScreenPosition);
                     _bar.SetDropHoverSlot(TryHitSlot(local, out int index) ? index : -1);
                 }
             }
@@ -696,7 +699,9 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
 
             private static void DrawCenteredGlyph(string text, Rectangle rect, Color color, float size)
             {
-                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, size).GetFont();
+                // 技能槽中央字形是中文（"斩/疾/药"…），数字字体 Inter-Bold 没有中文字形，
+                // 必须按文本挑字体，否则打包后会显示成方块。
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, size, text).GetFont();
                 if (font == null) return;
                 Render2D.DrawText(font, text, rect, color,
                     TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
@@ -704,7 +709,8 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
 
             private static void DrawCornerText(string text, Rectangle slot, Rectangle box, float alpha)
             {
-                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 10f).GetFont();
+                // 角标可能是数量（拉丁数字）也可能是"满"之类中文，同样按文本挑字体。
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 10f, text).GetFont();
                 if (font == null) return;
                 Render2D.DrawText(font, text, box, Fade(InkWashTheme.TextDefault, alpha),
                     TextAlignment.Near, TextAlignment.Far, TextWrapping.NoWrap);

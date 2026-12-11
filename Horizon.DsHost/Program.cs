@@ -235,6 +235,8 @@ public static class Program
                             SpawnPointId = pt.SpawnPointId,
                             ShardId = shardId,
                             MonsterTemplateId = pt.TemplateId,
+                            // 1=怪物 2=NPC，与 ScriptedKind 取值一致；漏传会让 NPC 按怪物生成。
+                            ScriptedKind = pt.Kind,
                             LevelOverride = pt.Level,
                             MaxAlive = isNpc ? 1 : Math.Clamp(pt.MaxAlive, 1, 64),
                             X = pt.X, Y = pt.Y, Z = pt.Z,
@@ -244,8 +246,8 @@ public static class Program
                             RespawnDelaySeconds = Horizon.Game.Sim.SpawnPointConfig.Default.RespawnDelaySeconds,
                             SlotSpacing = Horizon.Game.Sim.SpawnPointConfig.Default.SlotSpacing,
                             MaxHp = Horizon.Game.Sim.SpawnPointConfig.Default.MaxHp,
-                            AttackPower = Horizon.Game.Sim.SpawnPointConfig.Default.AttackPower,
-                            MoveSpeed = Horizon.Game.Sim.SpawnPointConfig.Default.MoveSpeed,
+                            AttackPower = isNpc ? 0 : Horizon.Game.Sim.SpawnPointConfig.Default.AttackPower,
+                            MoveSpeed = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.MoveSpeed,
                         });
                     }
                 }
@@ -292,6 +294,12 @@ public static class Program
         // 队伍名册（入队/离队/踢人/解散）：DS 的击杀经验分池与队友包裹拾取权都只认这一份。
         // 不接这条的表现：组队刷怪时队友拿不到经验、也点不开队友打出的包裹。
         uplink.TeamRosterReceived += runner.NotifyTeamRoster;
+        // 区域生态刷怪计划（GM 改地形/群系 → 服务端算锚点 → 网关下发 → 本 DS 整段对账）。
+        // 不接这条的表现：地形与植被都变了，怪还是老的；且没有任何错误可看。
+        uplink.EcologySpawnReceived += runner.NotifyEcologySpawn;
+        // 区域 POI 权威锚点（GM 挪城市 → 传送点/NPC 跟着走 → 网关下发 → 本 DS 对账 + FastTravel 校正）。
+        // 不接这条的表现：城市位置变了，传送还落在旧坐标（客户端预测与权威不一致，被纠偏拽回）。
+        uplink.PoiPlanReceived += runner.NotifyPoi;
         // 链路断开（网关崩溃/强杀/重启）：不会再有任何"会话结束"通知到达，
         // DS 必须全量回收玩家会话，否则离线角色作为幽灵永久驻留并被广播（服务端残留根因）。
         uplink.LinkLost += runner.NotifyLinkLost;

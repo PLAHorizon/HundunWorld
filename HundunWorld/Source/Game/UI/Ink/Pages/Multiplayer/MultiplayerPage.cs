@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using HundunWorld.Game.UI.Ink;
@@ -9,15 +9,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
 {
     public class MultiplayerPage : Panel, IInkPage
     {
+        private const float ContentTop = 140f;
+        private const float ContentBottom = 32f;
+
         private Float2 _screenSize;
 
         private Panel _bgLayer;
 
         private Panel _topBar;
         private InkButton _backButton;
-        private Label _topTitle;
-        private InkPanel _topSeal;
-        private Label _topSealText;
+        private InkPageHeader _pageHeader;
 
         private Panel _netStatus;
         private Panel _netDot;
@@ -116,14 +117,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
 
         private void BuildLayout()
         {
-            _bgLayer = new Panel
+            _bgLayer = new InkSurface
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 BackgroundColor = InkWashTheme.BaseSecondary,
                 Parent = this
             };
 
-            _topBar = new Panel
+            _topBar = new InkSurface
             {
                 Width = _screenSize.X,
                 Height = 60f,
@@ -132,7 +133,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
                 Parent = this
             };
 
-            Panel topBarBorder = new Panel
+            Panel topBarBorder = new InkSurface
             {
                 Width = _screenSize.X,
                 Height = 1f,
@@ -153,43 +154,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
             };
             _backButton.Clicked += () => BackRequested?.Invoke();
 
-            _topTitle = new Label
+            // 顶栏只保留返回、网络与货币；标准页头置于其下，避免新旧标题重叠。
+            _pageHeader = new InkPageHeader
             {
-                Text = "多人模式",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 20f),
-                TextColor = InkWashTheme.GoldBright,
-                Width = 120f,
-                Height = 24f,
-                HorizontalAlignment = TextAlignment.Near,
-                VerticalAlignment = TextAlignment.Center,
-                Location = new Float2(64f, 18f),
-                Parent = _topBar
+                Title = "多人模式",
+                Subtitle = "MULTIPLAYER ／ 江湖路远 · 与子同游",
+                SealText = "聚",
+                Dense = true,
+                Padding = 64f,
+                Location = new Float2(0f, 64f),
+                Parent = this
             };
+            _pageHeader.ApplyLayout(_screenSize.X);
 
-            _topSeal = new InkPanel
-            {
-                Width = 32f,
-                Height = 20f,
-                Location = new Float2(180f, 20f),
-                BackgroundColor = new Color(InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G, InkWashTheme.VermilionPrimary.B, 0.1f),
-                Parent = _topBar
-            };
-
-            _topSealText = new Label
-            {
-                Text = "江湖",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 11f),
-                TextColor = InkWashTheme.VermilionPrimary,
-                HorizontalAlignment = TextAlignment.Center,
-                VerticalAlignment = TextAlignment.Center,
-                // 印章 32×20：StretchAll 会被撑成 132×40，字被裁
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = Float2.Zero,
-                Size = new Vector2(32f, 20f),
-                Parent = _topSeal
-            };
-
-            _netStatus = new Panel
+            _netStatus = new InkSurface
             {
                 Width = 240f,
                 Height = 28f,
@@ -198,7 +176,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
                 Parent = _topBar
             };
 
-            _netDot = new Panel
+            _netDot = new InkSurface
             {
                 Width = 8f,
                 Height = 8f,
@@ -246,7 +224,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
                 Parent = _netStatus
             };
 
-            _currencyDisplay = new Panel
+            _currencyDisplay = new InkSurface
             {
                 Width = 140f,
                 Height = 24f,
@@ -306,7 +284,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
                 Parent = _currencyDisplay
             };
 
-            _playerInfo = new Panel
+            _playerInfo = new InkSurface
             {
                 Width = 140f,
                 Height = 40f,
@@ -373,8 +351,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
             _modePanel = new InkPanel
             {
                 Width = modePanelWidth,
-                Height = _screenSize.Y - 100f,
-                Location = new Float2(32f, 72f),
+                Height = _screenSize.Y - ContentTop - ContentBottom,
+                Location = new Float2(32f, ContentTop),
                 Parent = this
             };
 
@@ -433,7 +411,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
             {
                 Text = "—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
-                TextColor = InkWashTheme.JadeBright,
+                TextColor = InkWashTheme.GoldBright,
                 Width = 60f,
                 Height = 16f,
                 HorizontalAlignment = TextAlignment.Near,
@@ -472,8 +450,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
             _contentArea = new InkPanel
             {
                 Width = contentWidth,
-                Height = _screenSize.Y - 100f,
-                Location = new Float2(32f + modePanelWidth + 24f, 72f),
+                Height = _screenSize.Y - ContentTop - ContentBottom,
+                Location = new Float2(32f + modePanelWidth + 24f, ContentTop),
                 BackgroundColor = Color.Transparent,
                 Parent = this
             };
@@ -561,7 +539,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
             };
 
             // 匹配横幅 meta 行：预计等待 / 匹配范围 / 当前匹配（设计稿 .match-banner-meta）
-            _matchMeta = new Panel
+            _matchMeta = new InkSurface
             {
                 Width = 480f,
                 Height = 16f,
@@ -694,10 +672,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
 
             LayoutFilterBarRight(contentWidth);
 
-            _roomList = new Panel
+            _roomList = new InkSurface
             {
                 Width = contentWidth,
-                Height = _screenSize.Y - 260f,
+                Height = _screenSize.Y - ContentTop - 200f - ContentBottom,
                 Location = new Float2(0, 200f),
                 Parent = _contentArea
             };
@@ -840,7 +818,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
                     Parent = _roomRows[i]
                 };
 
-                Panel countBar = new Panel
+                Panel countBar = new InkSurface
                 {
                     Width = 80f,
                     Height = 4f,
@@ -849,7 +827,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
                     Parent = _roomRows[i]
                 };
 
-                Panel countBarFill = new Panel
+                Panel countBarFill = new InkSurface
                 {
                     Width = (float)_roomCurrent[i] / _roomMax[i] * 80f,
                     Height = 4f,
@@ -862,7 +840,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
                 {
                     Text = _roomPlaying[i] ? "进行中" : "等待中",
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
-                    TextColor = _roomPlaying[i] ? InkWashTheme.VermilionBright : InkWashTheme.JadeBright,
+                    TextColor = _roomPlaying[i] ? InkWashTheme.GoldBright : InkWashTheme.PaperAged,
                     Width = 60f,
                     Height = 16f,
                     HorizontalAlignment = TextAlignment.Center,
@@ -902,7 +880,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
             }
 
             // 房间列表页脚（设计稿 .room-list-footer）：左侧统计信息 + 右侧“加载更多”按钮
-            _roomListFooter = new Panel
+            _roomListFooter = new InkSurface
             {
                 Width = contentWidth,
                 Height = 32f,
@@ -991,7 +969,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
             {
                 Text = icon,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.Info,
+                TextColor = InkWashTheme.GoldPrimary,
                 Width = 14f,
                 Height = 16f,
                 HorizontalAlignment = TextAlignment.Center,
@@ -1034,7 +1012,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
         /// <param name="x">分隔线 X 坐标</param>
         private void CreateMatchMetaDivider(Panel parent, float x)
         {
-            Panel metaDivider = new Panel
+            Panel metaDivider = new InkSurface
             {
                 Width = 1f,
                 Height = 12f,
@@ -1092,19 +1070,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
             if (_netStatus != null)
                 _netStatus.Location = new Float2((_screenSize.X - _netStatus.Width) * 0.5f, 16f);
 
+            if (_pageHeader != null)
+                _pageHeader.ApplyLayout(_screenSize.X);
+
             float panelWidth = Math.Min(_screenSize.X - 64f, 1400f);
             float modePanelWidth = 200f;
             float contentWidth = panelWidth - modePanelWidth - 24f;
 
             if (_modePanel != null)
             {
-                _modePanel.Size = new Float2(modePanelWidth, _screenSize.Y - 100f);
+                _modePanel.Size = new Float2(modePanelWidth, _screenSize.Y - ContentTop - ContentBottom);
             }
 
             if (_contentArea != null)
             {
-                _contentArea.Location = new Float2(32f + modePanelWidth + 24f, 72f);
-                _contentArea.Size = new Float2(contentWidth, _screenSize.Y - 100f);
+                _contentArea.Location = new Float2(32f + modePanelWidth + 24f, ContentTop);
+                _contentArea.Size = new Float2(contentWidth, _screenSize.Y - ContentTop - ContentBottom);
             }
 
             if (_matchBanner != null)
@@ -1131,7 +1112,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Multiplayer
 
             if (_roomList != null)
             {
-                _roomList.Size = new Float2(contentWidth, _screenSize.Y - 260f);
+                _roomList.Size = new Float2(contentWidth, _screenSize.Y - ContentTop - 200f - ContentBottom);
             }
 
             if (_roomListFooter != null)

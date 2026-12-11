@@ -202,8 +202,13 @@ public static class QuestTemplateValidator
                     "该目标类型目前没有事件源（服务端不会推进它），接了会永久卡在\"进行中\"。", path + ".kind"));
             }
 
+            var targetTemplateId = objective.TemplateId is > 0 and <= int.MaxValue
+                ? (int)objective.TemplateId
+                : 0;
+
             if (kind == QuestObjectiveKind.TalkNpc
-                && refs.Npc(objective.TemplateId) == QuestReferenceState.Missing)
+                && targetTemplateId > 0
+                && refs.Npc(targetTemplateId) == QuestReferenceState.Missing)
             {
                 result.Issues.Add(new QuestIssue("Q027", QuestIssueLevel.Error,
                     "引用的 NPC 模板未在目录登记（未登记即拒绝，运行时不会有这个对象）。", path + ".templateId"));
@@ -219,9 +224,9 @@ public static class QuestTemplateValidator
                     path + ".kind"));
             }
 
-            if (kind == QuestObjectiveKind.KillMonster && objective.TemplateId > 0)
+            if (kind == QuestObjectiveKind.KillMonster && targetTemplateId > 0)
             {
-                var monster = refs.Monster(objective.TemplateId);
+                var monster = refs.Monster(targetTemplateId);
                 if (monster == QuestReferenceState.Missing)
                     result.Issues.Add(new QuestIssue("Q028", QuestIssueLevel.Error,
                         "引用的怪物模板未在目录登记。", path + ".templateId"));

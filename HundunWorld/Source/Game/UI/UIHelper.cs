@@ -69,11 +69,20 @@ namespace HundunWorld.Game.UI
                     return font;
                 }
 
-                FlaxEngine.Debug.LogWarning($"[UIHelper] 中文字体加载失败或未完成: {fontPath}，将使用默认字体（可能导致中文显示为方块）");
+                FlaxEngine.Debug.LogWarning($"[UIHelper] 中文字体加载失败或未完成: {fontPath}，改用主题正文字体兜底");
             }
             catch (Exception ex)
             {
                 FlaxEngine.Debug.LogError($"[UIHelper] 加载中文字体异常: {ex.Message}");
+            }
+
+            // 兜底：主题正文字体（NotoSansSC）。旧 UI 一旦拿不到字体，
+            // 所有 Label 都会静默不画字 —— 这里必须给出一个能画中文的字体，不能返回 null。
+            var fallback = InkWashTheme.GetFont(InkWashTheme.FontRole.Body);
+            if (fallback != null && fallback.IsLoaded)
+            {
+                FlaxEngine.Debug.Log("[UIHelper] 中文字体已回退到主题正文字体");
+                return fallback;
             }
 
             return null;

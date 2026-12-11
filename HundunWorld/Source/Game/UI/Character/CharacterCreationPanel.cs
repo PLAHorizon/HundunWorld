@@ -133,7 +133,7 @@ namespace HundunWorld.Game.UI.Character
                 Bounds = new Rectangle(0, 20, Width, 40),
                 TextColor = UIStyleTokens.TextPrimary,
                 HorizontalAlignment = TextAlignment.Center,
-                Font = new FontReference(FlaxEngine.Content.LoadAsyncInternal<FontAsset>(@"Fonts\Arial"), 24)
+                Font = UIHelper.SetFont(size: 24)
             };
             AddChild(_titleLabel);
             

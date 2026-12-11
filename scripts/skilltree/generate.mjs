@@ -159,6 +159,12 @@ if (rows.length !== 91) fail(`总数应为 91，实得 ${rows.length}`);
 
 const ids = rows.map(r => r.id);
 if (new Set(ids).size !== ids.length) fail('存在重复技能 id');
+const shortNames = rows.map(r => r.name);
+if (new Set(shortNames).size !== shortNames.length) fail('存在重复简化招名（displayName）');
+for (const r of rows) {
+  if (displayName(r) !== r.name && !displayName(r).endsWith(`·${r.name}`))
+    fail(`简化名不是全名末段：${r.id} ${r.name} / ${displayName(r)}`);
+}
 
 for (const el of data.elements) {
   for (let g = 1; g <= 5; g++) {
@@ -177,9 +183,13 @@ if (process.exitCode) throw new Error('校验未通过');
 // ---------------------------------------------------------------------------
 // 3. 客户端 skills.json
 // ---------------------------------------------------------------------------
+// 客户端 skills.json 保留服务端同名全名（name），另出 displayName 末段招名给 UI：
+// docs/命名简化对照表_2026-12-03.md §8 要求「五行 / 阶 / 境由 UI 标签承载，名字只留招名」。
+// 全名仍是 skill_name 的权威投影，改名/查表不许拿 displayName 当身份。
 const clientEntries = rows.map(r => ({
   id: r.id,
   name: displayName(r),
+  displayName: r.name,
   description: r.effect,
   icon: `Content/Icons/Skills/${r.element.key.toLowerCase()}_${r.grade}${r.stage}.flax`,
   element: r.element.key,
@@ -206,6 +216,12 @@ const clientEntries = rows.map(r => ({
   // 阶梯语义：SkillDatabase/技能树页按这几键画格子与判门槛
   grade: r.grade,
   gradeStage: r.stage,
+  // 这几个键原先靠手工补进内容表，生成器重跑会抹掉；补回生成器，避免热更新后阶位语义漂移。
+  era: r.grade >= 6 ? 4 : 3,
+  variantOf: 0,
+  tier: 1,
+  keySlot: -1,
+  costRatio: 0,
   seriesId: `${r.element.key}_${r.grade}`,
   preSkillId: r.preSkillId,
   comprehensionRequire: r.lad.comprehension,
@@ -281,7 +297,7 @@ function buildInsert(table, cols, values) {
 function itemValues(r) {
   const lad = r.lad;
   const itemId = 800000 + r.id;
-  const itemName = `${r.series}·${r.name}${lad.bookType === 1 ? '残卷' : lad.bookType === 3 ? '玉简' : '秘籍'}`;
+  const itemName = bookItemName(r);
   const useEffect = JSON.stringify({ kind: 'learn_skill', skillId: r.id, successRate: lad.learnSuccessRate, durationMin: lad.learnDuration });
   // §14.2 的获取渠道也写成数据：白黄=任务+该域杂兵掉落，玄地=该域精英，天=世界 BOSS，
   // 道阶不是拾取物（演化的产物），混沌只在世界 BOSS 那一条路上。
@@ -465,6 +481,12 @@ function displayName(r) {
   return r.element.key === 'None' ? r.name : `${r.element.cn}·${r.series}·${r.name}`;
 }
 
+/** 秘籍物品名：五行式是「系名·招名册型」，混沌终式没有系名前缀（否则混沌·混沌一炁玉简）。 */
+function bookItemName(r) {
+  const kind = r.lad.bookType === 1 ? '残卷' : r.lad.bookType === 3 ? '玉简' : '秘籍';
+  return r.element.key === 'None' ? `${r.name}${kind}` : `${r.series}·${r.name}${kind}`;
+}
+
 function skillValues(r) {
   const lad = r.lad;
   const effects = q(JSON.stringify({ ...(r.extra || {}), rangeType: r.rangeType, aoeRadius: r.aoeRadius, maxTargets: r.maxTargets, grade: r.grade, gradeStage: r.stage }));
@@ -563,7 +585,7 @@ SET IDENTITY_INSERT dbo.Game_HunduShijie_ItemTemplate ON;
 for (const r of rows) {
   const lad = r.lad;
   const v = itemValues(r);
-  const itemName = `${r.series}·${r.name}${lad.bookType === 1 ? '残卷' : lad.bookType === 3 ? '玉简' : '秘籍'}`;
+  const itemName = bookItemName(r);
   const itemId = 800000 + r.id;
   out.push(`-- 物品 ${itemId} → ${itemName}（教技能 ${r.id}；element 走装备侧编号 ${r.element.itemElement}=${r.element.cn}）
 IF EXISTS (SELECT 1 FROM Game_HunduShijie_ItemTemplate WHERE item_id = ${itemId})

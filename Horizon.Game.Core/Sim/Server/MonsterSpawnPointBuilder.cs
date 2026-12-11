@@ -104,4 +104,55 @@ public static class MonsterSpawnPointBuilder
         }
         return receipt;
     }
+
+    /// <summary>
+    /// 由模板直接造一个刷怪点（生态锚点用：没有内容快照里的刷怪点记录，只有模板 + 坐标）。
+    /// </summary>
+    /// <returns>模板没装配内容时返回 false，并把原因写进 <paramref name="problem"/>。</returns>
+    public static bool TryBuildPoint(int spawnPointId, int templateId, float x, float y, float z,
+                                     int maxAlive, long shardId, out SpawnPointConfig cfg, out string problem)
+    {
+        cfg = SpawnPointConfig.Default;
+        problem = string.Empty;
+
+        if (spawnPointId == 0 || templateId <= 0 || maxAlive <= 0)
+        {
+            problem = "刷怪点 id / 模板 / 存活上限无效";
+            return false;
+        }
+
+        if (!MonsterContent.TryGetConfig(templateId, out var config) || config == null)
+        {
+            problem = $"模板 {templateId} 没有装配内容";
+            return false;
+        }
+
+        cfg.SpawnPointId = spawnPointId;
+        cfg.ShardId = shardId;
+        cfg.X = x;
+        cfg.Y = y;
+        cfg.Z = z;
+        cfg.Yaw = 0f;
+        cfg.MonsterTemplateId = templateId;
+        cfg.MaxAlive = maxAlive;
+        cfg.SlotSpacing = 2.0f;
+        cfg.ScriptedKind = 1;   // 怪物
+
+        int level = config.LevelBase > 0 ? config.LevelBase : 1;
+        var stats = MonsterStatsCore.Compute(config.Stats, level, config.Rank,
+                                             config.Stats.HpOverrideBps, config.Stats.AtkOverrideBps);
+
+        cfg.MaxHp = stats.MaxHp;
+        cfg.AttackPower = stats.AttackPower;
+        cfg.RespawnDelaySeconds = MonsterStatsCore.RespawnSeconds(
+            config.RespawnBaseSeconds, config.RespawnPerLevelSeconds, level, config.Rank, 0f);
+
+        var behavior = config.Behavior;
+        cfg.WanderRadius = behavior.WanderRadius;
+        cfg.AggroRadius = behavior.AggroRadius;
+        cfg.LeashRadius = behavior.LeashRadius;
+        if (behavior.MoveSpeed > 0f) cfg.MoveSpeed = behavior.MoveSpeed;
+
+        return true;
+    }
 }

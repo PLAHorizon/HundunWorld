@@ -8,7 +8,7 @@
 			"TypeName": "FlaxEngine.AnimatedModel",
 			"ParentID": "00000000000000000000000000000000",
 			"Name": "MH_TemplateSrc",
-			"SkinnedModel": "510c7bce30f84821b19538396cf21276",
+			"SkinnedModel": "510c7bce482130f8393895b17612f26c",
 			"ForcedLOD": 0,
 			"Buffer": {
 				"Entries": [

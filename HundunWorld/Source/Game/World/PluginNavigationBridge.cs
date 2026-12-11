@@ -1,5 +1,10 @@
+using System;
 using System.Collections.Generic;
 using FlaxEngine;
+using Horizon.Planet;
+using Horizon.Planet.Map;
+using HundunWorld.Game.Network;
+using HundunWorld.Game.Planet;
 using NarrativePro.Items;
 using NarrativePro.Navigation;
 
@@ -33,6 +38,18 @@ namespace HundunWorld.Game.Navigation
 
         /// <summary>玩家是否已发现。非可发现 POI 恒为 true（始终可见）。</summary>
         public bool Discovered;
+
+        /// <summary>
+        /// 采集类别（草药/树木/走兽/飞禽/矿物）。<see cref="POIGatherCategory.None"/> = 普通 POI。
+        /// 世界地图据此套用「采集标记」勾选框，并用类别色绘制。
+        /// </summary>
+        public POIGatherCategory GatherCategory;
+
+        /// <summary>
+        /// 超出小地图视野时是否贴边显示方向箭头（插件 <c>bPinToMapEdge</c>）。
+        /// 世界地图是整幅方图，坐标已被钳进画布，不需要这个位；它只服务小地图。
+        /// </summary>
+        public bool PinToMapEdge;
     }
 
     /// <summary>
@@ -71,11 +88,37 @@ namespace HundunWorld.Game.Navigation
             return Level.FindScript<NarrativeNavigationComponent>();
         }
 
-        /// <summary>取地图投影参数（中心 + 世界宽度）。地图未配置时返回 false。</summary>
+        // ---- 舆图自适应世界范围缓存 ----
+        // 舆图要覆盖「整个可活动世界」：按实际会画在舆图上的点位（POI / 本地玩家 / 移动目的地）
+        // 求包围盒作为投影范围，而不是场景里写死的 MapTileBoundsActor.MapWidth（旧值仅 4000 cm = 40 m，
+        // 只盖住 POI 那一小片，玩家在几十米外就落到图外）。
+        // 包围盒在玩家移动到接近图边时才由页面失效重算，平时保持不变，避免地图缩放抖动。
+        private static Float2 _mapOrigin;
+        private static float _mapWidth;
+        private static bool _mapValid;
+
+        /// <summary>范围最短边长（cm）：点位过于集中时也不把地图放到贴脸，保证标记可读。</summary>
+        private const float MinWorldMapSpanCm = 20000f;
+
+        /// <summary>让下一次投影按当前内容重新计算范围（舆图开页、玩家接近图边时调用）。</summary>
+        public static void InvalidateMapProjection() => _mapValid = false;
+
+        /// <summary>
+        /// 取地图投影参数（中心 + 世界宽度）。优先用「自适应世界范围」缓存，
+        /// 未就绪时回退到 <c>MapTileBoundsActor</c> 的平面投影（旧场景行为不变）。
+        /// </summary>
         public static bool TryGetMapProjection(out Float2 origin, out float mapWidth)
         {
             origin = Float2.Zero;
             mapWidth = 0f;
+
+            EnsureMapProjection();
+            if (_mapValid)
+            {
+                origin = _mapOrigin;
+                mapWidth = _mapWidth;
+                return true;
+            }
 
             var bounds = FindMapTileBounds();
             if (bounds == null || bounds.MapWidth <= 0f) return false;
@@ -83,6 +126,74 @@ namespace HundunWorld.Game.Navigation
             origin = bounds.MapOrigin2D;
             mapWidth = bounds.MapWidth;
             return true;
+        }
+
+        private static void EnsureMapProjection()
+        {
+            if (_mapValid) return;
+            if (!TryComputeContentProjection(out var origin, out var width)) return;
+            _mapOrigin = origin;
+            _mapWidth = width;
+            _mapValid = true;
+        }
+
+        /// <summary>
+        /// 按舆图实际绘制的点位（POI / 本地玩家 / 移动目的地）求包围盒作为投影范围：
+        /// 中心取包围盒中心，边长取最大跨度并留 15% 边距、且不小于 <see cref="MinWorldMapSpanCm"/>。
+        /// 这样无论玩家和 POI 相距多远，舆图都能同时装下，且「整个可活动世界」铺满画布、随处可点击导航。
+        /// </summary>
+        private static bool TryComputeContentProjection(out Float2 origin, out float width)
+        {
+            origin = Float2.Zero;
+            width = 0f;
+
+            double minX = double.MaxValue, maxX = double.MinValue;
+            double minZ = double.MaxValue, maxZ = double.MinValue;
+            bool any = false;
+
+            void AddPoint(double x, double z)
+            {
+                if (!double.IsFinite(x) || !double.IsFinite(z)) return;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (z < minZ) minZ = z;
+                if (z > maxZ) maxZ = z;
+                any = true;
+            }
+
+            var seen = new HashSet<string>();
+            void AddPois(List<POIData> pois)
+            {
+                if (pois == null) return;
+                foreach (var poi in pois)
+                {
+                    if (poi == null || !poi.POITag.IsValid() || !poi.bNeedsMapMarker) continue;
+                    if (!seen.Add(poi.POITag.TagName)) continue;
+                    AddPoint(poi.POILocation.X, poi.POILocation.Z);
+                }
+            }
+
+            var bounds = FindMapTileBounds();
+            AddPois(bounds?.POIs);
+            AddPois(NavigationSubsystem.Instance?.GetAllPOIs());
+
+            if (TryGetPlayerPose(out var player, out _))
+                AddPoint(player.X, player.Z);
+
+            if (TryGetMoveDestination(out var destination))
+                AddPoint(destination.X, destination.Z);
+
+            if (!any) return false;
+
+            double spanX = maxX - minX;
+            double spanZ = maxZ - minZ;
+            double span = System.Math.Max(spanX, spanZ);
+            if (span < MinWorldMapSpanCm) span = MinWorldMapSpanCm;
+            span *= 1.15;
+
+            origin = new Float2((float)((minX + maxX) * 0.5), (float)((minZ + maxZ) * 0.5));
+            width = (float)span;
+            return width > 0f && float.IsFinite(width);
         }
 
         /// <summary>
@@ -119,6 +230,8 @@ namespace HundunWorld.Game.Navigation
                     SupportsFastTravel = false,
                     IsDiscoverable = false,
                     Discovered = true,
+                    // 目的地天然"需要指路"：超出小地图视野时要贴边画出方向，否则玩家看不到自己在往哪走
+                    PinToMapEdge = true,
                 });
             }
 
@@ -138,15 +251,32 @@ namespace HundunWorld.Game.Navigation
                 if (poi == null || !poi.POITag.IsValid() || !poi.bNeedsMapMarker) continue;
                 if (!seen.Add(poi.POITag.TagName)) continue;
 
+                // P6：新字段完整才走球面路径；缺省时一行不改地调用旧公式，
+                // 保证旧场景 9 个 POI 的归一化位置逐位不变（见 PlanetMapP6CompatibilityTests）。
+                Float2 normalized;
+                var geo = new PlanetMapGeoReference(poi.RegionId, poi.EcefXCm, poi.EcefYCm, poi.EcefZCm);
+                if (geo.IsConfigured &&
+                    PlanetMapP6Compatibility.TryProjectEcef(geo.EcefCm, geo.RegionId,
+                        out double ecefX, out double ecefY))
+                {
+                    normalized = new Float2((float)ecefX, (float)ecefY);
+                }
+                else
+                {
+                    normalized = NavigatorStatics.WorldToNormalizedMapPosition(poi.POILocation, origin, mapWidth);
+                }
+
                 results.Add(new MapMarkerView
                 {
                     Tag = poi.POITag.TagName,
                     Title = poi.POIDisplayName,
                     Subtitle = poi.POISubtitle,
                     WorldPosition = poi.POILocation,
-                    Normalized = NavigatorStatics.WorldToNormalizedMapPosition(poi.POILocation, origin, mapWidth),
+                    Normalized = normalized,
                     SupportsFastTravel = poi.bSupportsFastTravel,
                     IsDiscoverable = poi.bIsDiscoverable,
+                    GatherCategory = poi.GatherCategory,
+                    PinToMapEdge = poi.bPinToMapEdge,
                     // 语义：非可发现 POI 恒为「已知」（始终可见）；
                     // 可发现 POI 必须由导航组件记录过才算已发现——无导航组件时不假定已发现，
                     // 否则所有可发现 POI 会一直显示为已探索，"可发现"就失去意义。
@@ -201,6 +331,83 @@ namespace HundunWorld.Game.Navigation
         public static float NormalizeYaw(float degrees)
         {
             return ((degrees % 360f) + 360f) % 360f;
+        }
+
+        // ===================================================================
+        // 舆图地形底图用的区域帧
+        // ===================================================================
+
+        /// <summary>
+        /// 取本机世界坐标所处的 <see cref="RegionFrame"/>（局部 X=东、Z=南，单位厘米）。
+        /// <para><b>为什么舆图地形非要这一帧：</b>地形瓦片是按球面 cube face 的 uv 生成的，
+        /// 而舆图上的标记是世界局部厘米。两者之间只有经过「局部 → 球面方向」这一步才能对上；
+        /// 用错帧的表现是地形整体偏移几十公里或直接落到另一面（画面全空），
+        /// 而标记一切正常——看起来像"地形没加载"，其实坐标口径已经换了一个原点。</para>
+        /// <para>归属区域优先（服务端权威，换区后与角色实际落位一致），
+        /// 未就绪时退回场景里的星球驱动/近场驱动给出的方向，仍拿不到才放弃——不猜。</para>
+        /// </summary>
+        public static bool TryGetLocalRegionFrame(out RegionFrame frame)
+        {
+            frame = default;
+
+            long regionId = PlanetRegionWatches.OwnerRegionId;
+            if (regionId <= 0) regionId = PlanetMapStateClientService.Instance.CurrentFogRegionId;
+
+            if (regionId > 0)
+            {
+                try
+                {
+                    frame = RegionFrame.Build(RegionKey.FromId(regionId), PlanetConstants.PlanetRadiusCm);
+                    return true;
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    // 不是合法区域号：继续走场景驱动兜底
+                }
+                catch (InvalidOperationException)
+                {
+                    // 区域号层级越界：同样退回场景驱动
+                }
+            }
+
+            if (TryGetReferenceDirection(out var direction))
+            {
+                var key = RegionKey.FromDirection(direction, PlanetConstants.DefaultRegionLevel);
+                frame = RegionFrame.Build(key, PlanetConstants.PlanetRadiusCm);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>场景里能提供"当前区域中心方向"的驱动（与 <c>WorldMapPage.TryGetPlayerDirection</c> 同一优先级）。</summary>
+        private static bool TryGetReferenceDirection(out PlanetVector3 direction)
+        {
+            direction = default;
+
+            var shell = Level.FindScript<PlanetShellDriver>();
+            if (shell != null && shell.TryGetPlayerDirection(out direction))
+            {
+                double len = direction.Length;
+                if (len > 0 && double.IsFinite(len))
+                {
+                    direction = direction / len;
+                    return true;
+                }
+            }
+
+            var nearField = Level.FindScript<PlanetNearFieldDriver>();
+            if (nearField != null && nearField.TryGetPlayerDirection(out direction))
+            {
+                double len = direction.Length;
+                if (len > 0 && double.IsFinite(len))
+                {
+                    direction = direction / len;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

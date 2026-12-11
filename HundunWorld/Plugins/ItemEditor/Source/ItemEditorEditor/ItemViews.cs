@@ -137,7 +137,7 @@ namespace ItemEditor
             Render2D.DrawRectangle(bounds, ItemColors.Border);
 
             Render2D.DrawText(Style.Current.FontMedium,
-                string.Format("属性预算曲线（品质 {0}）", ItemPreviewMath.QualityName(_quality)),
+                string.Format("属性预算曲线（{0}）", ItemPreviewMath.QualityDisplayName(_quality)),
                 new Rectangle(8f, 4f, Math.Max(0f, Width - 16f), 18f), ItemColors.TextDim);
 
             var area = new Rectangle(34f, 26f, Math.Max(10f, Width - 46f), Math.Max(20f, Height - 52f));

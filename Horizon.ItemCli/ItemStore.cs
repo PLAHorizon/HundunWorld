@@ -124,7 +124,29 @@ public sealed class ItemStore : IDisposable
 
     // ---------------- 读 ----------------
 
-    public List<ItemListRow> List(int? itemClass = null, int? quality = null, ItemSegment? segment = null, int limit = 500)
+    /// <summary>列表查询。<paramref name="limit"/> &lt;= 0 表示不截断（编辑器默认取全量）。</summary>
+    public List<ItemListRow> List(int? itemClass = null, int? quality = null, ItemSegment? segment = null,
+        int limit = 0, string? search = null, int offset = 0)
+        => List(itemClass, quality, segment, limit, search, offset, out _);
+
+    /// <summary>带过滤后总数的列表查询：总数与返回行数分开报，截断必须可见而不是悄悄发生。</summary>
+    public List<ItemListRow> List(int? itemClass, int? quality, ItemSegment? segment, int limit, out int total)
+        => List(itemClass, quality, segment, limit, null, 0, out total);
+
+    /// <summary>
+    /// 分页 + 搜索的列表查询。
+    /// <para>
+    /// <b>total 永远是"过滤后、未分页"的行数</b>——分页器的页码和"共 N 件"都要靠它，
+    /// 用返回行数当总数会让最后一页的页码算错。
+    /// </para>
+    /// <para>
+    /// 搜索口径（三选一，按优先级）：
+    /// <c>720001-720128</c> / <c>720001..720128</c> 视为号段闭区间；
+    /// 纯数字视为编号片段（含名称兜底）；其余视为名称片段。
+    /// </para>
+    /// </summary>
+    public List<ItemListRow> List(int? itemClass, int? quality, ItemSegment? segment, int limit,
+        string? search, int offset, out int total)
     {
         var query = _db.ItemTemplates.AsNoTracking().AsQueryable();
         if (itemClass.HasValue) query = query.Where(t => t.ItemType == itemClass.Value);
@@ -135,7 +157,28 @@ public sealed class ItemStore : IDisposable
             query = query.Where(t => t.Id >= min && t.Id <= max);
         }
 
-        var templates = query.OrderBy(t => t.Id).Take(limit).ToList();
+        var text = search?.Trim();
+        if (!string.IsNullOrEmpty(text))
+        {
+            if (TryParseIdRange(text, out var rangeMin, out var rangeMax))
+            {
+                query = query.Where(t => t.Id >= rangeMin && t.Id <= rangeMax);
+            }
+            else if (IsAllDigits(text))
+            {
+                // 编号片段：780001 里的 "800" 也要能搜到；名称兜底是为了 "1" 这种能同时命中"1 号药水"。
+                query = query.Where(t => t.Id.ToString().Contains(text) || t.ItemName.Contains(text));
+            }
+            else
+            {
+                query = query.Where(t => t.ItemName.Contains(text));
+            }
+        }
+
+        total = query.Count();
+        IQueryable<ItemTemplateEntity> ordered = query.OrderBy(t => t.Id);
+        if (offset > 0) ordered = ordered.Skip(offset);
+        var templates = limit > 0 ? ordered.Take(limit).ToList() : ordered.ToList();
         var ids = templates.Select(t => t.Id).ToList();
         var statCounts = _db.ItemStats.AsNoTracking().Where(s => ids.Contains(s.ItemId))
             .Select(s => s.ItemId).AsEnumerable().GroupBy(v => v).ToDictionary(g => g.Key, g => g.Count());
@@ -157,6 +200,52 @@ public sealed class ItemStore : IDisposable
             SourceCount = sourceCounts.GetValueOrDefault(t.Id),
             Segment = ItemCore.SegmentName(ItemCore.SegmentOf(t.Id)),
         }).ToList();
+    }
+
+    /// <summary>库里所有物品编号（只取 Id 一列；编辑器用它给「新建」挑空号，不受分页影响）。</summary>
+    public List<int> AllIds()
+        => _db.ItemTemplates.AsNoTracking().Select(t => t.Id).ToList();
+
+    private static bool IsAllDigits(string text)
+    {
+        foreach (var c in text)
+        {
+            if (c < '0' || c > '9') return false;
+        }
+        return text.Length > 0;
+    }
+
+    /// <summary>号段写法：<c>720001-720128</c>、<c>720001..720128</c>、<c>720001~720128</c>；两端可留空。</summary>
+    private static bool TryParseIdRange(string text, out int min, out int max)
+    {
+        min = 0;
+        max = 0;
+        var separator = text.IndexOfAny(new[] { '-', '~' });
+        if (separator < 0)
+        {
+            var dots = text.IndexOf("..", StringComparison.Ordinal);
+            if (dots < 0) return false;
+            return ParseRangeParts(text.Substring(0, dots), text.Substring(dots + 2), out min, out max);
+        }
+        // 前导负号不算分隔符：号码不会是负数，这里只关心两侧各自的数字。
+        return ParseRangeParts(text.Substring(0, separator), text.Substring(separator + 1), out min, out max);
+    }
+
+    private static bool ParseRangeParts(string left, string right, out int min, out int max)
+    {
+        min = 0;
+        max = int.MaxValue;
+        left = left.Trim();
+        right = right.Trim();
+        var hasLeft = left.Length > 0;
+        var hasRight = right.Length > 0;
+        if (!hasLeft && !hasRight) return false;
+        if (hasLeft && !int.TryParse(left, NumberStyles.Integer, CultureInfo.InvariantCulture, out min)) return false;
+        if (hasRight && !int.TryParse(right, NumberStyles.Integer, CultureInfo.InvariantCulture, out max)) return false;
+        if (!hasLeft) min = 0;
+        if (!hasRight) max = int.MaxValue;
+        if (min > max) (min, max) = (max, min);
+        return true;
     }
 
     /// <summary>把一件物品读成草稿（主表 + 从表 + 套装/词缀）。</summary>

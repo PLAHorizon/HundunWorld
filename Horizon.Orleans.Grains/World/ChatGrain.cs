@@ -1,7 +1,4 @@
-using Horizon.Core.Abstract;
-using Horizon.Entities;
 using Horizon.Game.Message.Network;
-using Horizon.Model.GameModel;
 using Horizon.Orleans.Interface.Chat;
 using Microsoft.Extensions.Logging;
 using Orleans;
@@ -13,188 +10,198 @@ using System.Threading.Tasks;
 namespace Horizon.Orleans.Grains
 {
     /// <summary>
-    /// 游戏内聊天持久化 / 历史 Grain（仅读写 Game 库，与 IM 聊天物理隔离）。
-    /// 主键 = <see cref="ChatChannel"/> 整型值（按频道分片）。落库走 <c>IDataContext</c>，
-    /// 对应表 <c>Game_HunduShijie_ChatMessage</c> / <c>Game_HunduShijie_ChatPrivateMessage</c>。
+    /// 游戏内聊天<strong>短期内存缓存</strong> Grain（与 IM 聊天物理隔离）。
+    /// <para>
+    /// 合规约束：游戏聊天正文<strong>不落数据库、不写服务端日志</strong>，仅在本 Grain 进程内存中短期保留，
+    /// 用于「聊天历史 / 撤回 / 举报」三个即时交互；消息超过 <see cref="MessageRetention"/> 或进程重启即消失。
+    /// 违规内容在 Gateway 侧已被拦截，根本不会进入本缓存。
+    /// </para>
+    /// <para>
+    /// 主键 = <see cref="ChatChannel"/> 整型值（按频道分片）。密聊共用 <see cref="ChatChannel.Private"/>
+    /// 对应的主键，历史按收发双方过滤。
+    /// </para>
     /// </summary>
     public class ChatGrain : Grain, IChatGrain
     {
-        private readonly ILogger<ChatGrain> _logger;
-        private readonly IDataContext<GameEntityContext, ChatMessageEntity, long> _messages;
-        private readonly IDataContext<GameEntityContext, ChatPrivateMessageEntity, long> _privateMessages;
-        private readonly IDataContext<GameEntityContext, ChatReportEntity, long> _reports;
+        /// <summary>正文在服务端内存中的保留时长；到期即丢弃，不做任何持久化。</summary>
+        private static readonly TimeSpan MessageRetention = TimeSpan.FromHours(2);
+        /// <summary>单频道缓存条数上限，防止长期高频发言撑爆进程内存。</summary>
+        private const int MaxMessagesPerChannel = 2000;
+        /// <summary>单频道举报记录上限（举报只存元数据与理由，不复制聊天正文）。</summary>
+        private const int MaxReports = 500;
 
-        public ChatGrain(
-            ILogger<ChatGrain> logger,
-            IDataContext<GameEntityContext, ChatMessageEntity, long> messages,
-            IDataContext<GameEntityContext, ChatPrivateMessageEntity, long> privateMessages,
-            IDataContext<GameEntityContext, ChatReportEntity, long> reports)
+        private readonly ILogger<ChatGrain> _logger;
+        private readonly object _gate = new();
+        private readonly List<CachedMessage> _messages = new();
+        private readonly List<CachedReport> _reports = new();
+        private long _nextMessageId = 1;
+        private long _nextReportId = 1;
+
+        public ChatGrain(ILogger<ChatGrain> logger)
         {
             _logger = logger;
-            _messages = messages;
-            _privateMessages = privateMessages;
-            _reports = reports;
         }
 
         private ChatChannel Channel => (ChatChannel)this.GetPrimaryKeyLong();
 
         /// <inheritdoc />
-        public async Task<long> AppendAsync(ChatAppendRequest request)
+        public Task<long> AppendAsync(ChatAppendRequest request)
         {
-            try
-            {
-                var timestamp = request.Timestamp > 0
-                    ? new DateTime(request.Timestamp, DateTimeKind.Utc)
-                    : DateTime.UtcNow;
+            if (request == null) return Task.FromResult(0L);
 
-                var entity = new ChatMessageEntity
+            lock (_gate)
+            {
+                PruneExpired();
+
+                long id = _nextMessageId++;
+                long displayTimestamp = request.Timestamp > 0
+                    ? request.Timestamp
+                    : DateTime.UtcNow.Ticks;
+
+                _messages.Add(new CachedMessage
                 {
-                    SenderId = (long)request.SenderId,
+                    Id = id,
+                    SenderId = request.SenderId,
                     SenderName = Truncate(request.SenderName, 20),
                     SenderLevel = request.SenderLevel,
+                    ReceiverId = request.ReceiverId,
                     Channel = (int)Channel,
-                    ReceiverId = request.ReceiverId != 0 ? (long)request.ReceiverId : null,
-                    ReceiverName = Truncate(request.ReceiverName, 20),
                     Content = Truncate(request.Content, 500),
-                    ContentType = 0,
-                    SendTime = timestamp,
-                    // 0-正常；2-已屏蔽（命中敏感词）：仅留档，绝不推送/回显
-                    Status = request.HasSensitive ? 2 : 0,
-                    HasSensitive = request.HasSensitive,
-                    FilteredContent = Truncate(request.FilteredContent, 500),
-                    ServerId = request.ServerId,
-                };
+                    Timestamp = displayTimestamp,
+                    Status = 0,
+                    // 过期以服务端接收时刻为准，客户端自报 Timestamp 不能延长正文留存时间。
+                    CachedAtUtc = DateTime.UtcNow,
+                });
 
-                var saved = await _messages.AddAsync(entity);
-                long messageId = saved?.Id ?? 0;
+                while (_messages.Count > MaxMessagesPerChannel)
+                    _messages.RemoveAt(0);
 
-                if (Channel == ChatChannel.Private && request.ReceiverId != 0 && !request.HasSensitive)
-                {
-                    await _privateMessages.AddAsync(new ChatPrivateMessageEntity
-                    {
-                        MessageId = messageId,
-                        SenderId = (long)request.SenderId,
-                        ReceiverId = (long)request.ReceiverId,
-                        SessionId = SessionId(request.SenderId, request.ReceiverId),
-                        IsRead = false,
-                        CreateTime = DateTime.UtcNow,
-                    });
-                }
-
-                return messageId;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "[ChatGrain] 聊天落库失败: channel={Channel}, sender={Sender}", Channel, request.SenderId);
-                return 0;
+                return Task.FromResult(id);
             }
         }
 
         /// <inheritdoc />
-        public async Task<List<ChatNotifyMessage>> GetHistoryAsync(
+        public Task<List<ChatNotifyMessage>> GetHistoryAsync(
             ulong characterId, ulong peerId, long beforeMessageId, int count)
         {
             if (count <= 0) count = 50;
             if (count > 200) count = 200;
 
-            try
+            lock (_gate)
             {
+                PruneExpired();
+
+                IEnumerable<CachedMessage> query = _messages.Where(m => m.Status == 0);
                 if (Channel == ChatChannel.Private)
                 {
-                    long me = (long)characterId;
-                    long peer = (long)peerId;
-                    var query = await _messages.QueryAsync(m =>
-                        m.Status == 0 &&
-                        m.Channel == (int)ChatChannel.Private &&
-                        ((m.SenderId == me && m.ReceiverId == peer) ||
-                         (m.SenderId == peer && m.ReceiverId == me)) &&
-                        (beforeMessageId <= 0 || m.Id < beforeMessageId));
-
-                    return query.OrderByDescending(m => m.Id).Take(count).ToList()
-                        .Select(ToNotify).OrderBy(m => m.Timestamp).ToList();
+                    query = query.Where(m =>
+                        (m.SenderId == characterId && m.ReceiverId == peerId) ||
+                        (m.SenderId == peerId && m.ReceiverId == characterId));
                 }
-                else
-                {
-                    var query = await _messages.QueryAsync(m =>
-                        m.Status == 0 &&
-                        m.Channel == (int)Channel &&
-                        (beforeMessageId <= 0 || m.Id < beforeMessageId));
+                if (beforeMessageId > 0)
+                    query = query.Where(m => m.Id < beforeMessageId);
 
-                    return query.OrderByDescending(m => m.Id).Take(count).ToList()
-                        .Select(ToNotify).OrderBy(m => m.Timestamp).ToList();
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "[ChatGrain] 聊天历史查询失败: channel={Channel}, character={CharacterId}", Channel, characterId);
-                return new List<ChatNotifyMessage>();
+                var result = query.OrderByDescending(m => m.Id).Take(count)
+                    .Select(ToNotify).OrderBy(m => m.Timestamp).ToList();
+                return Task.FromResult(result);
             }
         }
 
         /// <inheritdoc />
-        public async Task<bool> RecallAsync(long messageId, ulong operatorId)
+        public Task<bool> RecallAsync(long messageId, ulong operatorId)
         {
-            try
+            lock (_gate)
             {
-                var entity = await _messages.QueryFirstOrDefaultAsync(m => m.Id == messageId);
-                if (entity == null) return false;
-                if (entity.Status != 0) return false;                     // 仅正常消息可撤回
-                if (entity.SenderId != (long)operatorId) return false;    // 仅发送者本人
+                PruneExpired();
 
-                entity.Status = 1;   // 已撤回（历史查询只返回 Status==0，故撤回后即不可见）
-                return await _messages.UpdateAsync(entity, entity.Id);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "[ChatGrain] 撤回消息失败: messageId={MessageId}", messageId);
-                return false;
+                var message = _messages.FirstOrDefault(m => m.Id == messageId);
+                if (message == null || message.Status != 0 || message.SenderId != operatorId)
+                    return Task.FromResult(false);
+
+                message.Status = 1;
+                return Task.FromResult(true);
             }
         }
 
         /// <inheritdoc />
-        public async Task<long> ReportAsync(long messageId, ulong reporterId, string reason)
+        public Task<long> ReportAsync(long messageId, ulong reporterId, string reason)
         {
-            try
+            lock (_gate)
             {
-                var msg = await _messages.QueryFirstOrDefaultAsync(m => m.Id == messageId);
-                if (msg == null) return 0;
+                PruneExpired();
 
-                var saved = await _reports.AddAsync(new ChatReportEntity
+                var message = _messages.FirstOrDefault(m => m.Id == messageId);
+                if (message == null) return Task.FromResult(0L);
+
+                long reportId = _nextReportId++;
+                _reports.Add(new CachedReport
                 {
+                    Id = reportId,
                     MessageId = messageId,
-                    Channel = (int)Channel,
-                    ReporterId = (long)reporterId,
-                    TargetId = msg.SenderId,
+                    ReporterId = reporterId,
+                    TargetId = message.SenderId,
                     Reason = Truncate(reason, 200),
-                    Status = 0,
-                    CreateTime = DateTime.UtcNow,
+                    CreatedAtUtc = DateTime.UtcNow,
                 });
-                return saved?.Id ?? 0;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "[ChatGrain] 记录举报失败: messageId={MessageId}", messageId);
-                return 0;
+
+                while (_reports.Count > MaxReports)
+                    _reports.RemoveAt(0);
+
+                return Task.FromResult(reportId);
             }
         }
 
-        private static ChatNotifyMessage ToNotify(ChatMessageEntity e) => new ChatNotifyMessage
+        /// <summary>清理超过保留期的正文与举报元数据；仅内存操作，不触碰任何持久化层。</summary>
+        private void PruneExpired()
         {
-            SenderId = (ulong)e.SenderId,
-            SenderName = e.SenderName ?? "",
-            SenderLevel = e.SenderLevel,
-            ReceiverId = e.ReceiverId.HasValue ? (ulong)e.ReceiverId.Value : 0ul,
-            Channel = (ChatChannel)e.Channel,
-            Content = e.Content ?? "",
-            Timestamp = e.SendTime.Ticks,
-            ChatMessageId = e.Id.ToString(),
-            IsSystemMessage = e.Channel == (int)ChatChannel.System,
-        };
+            var cutoff = DateTime.UtcNow - MessageRetention;
+            int messagesBefore = _messages.Count;
+            _messages.RemoveAll(m => m.CachedAtUtc <= cutoff);
+            _reports.RemoveAll(r => r.CreatedAtUtc <= cutoff);
 
-        private static string SessionId(ulong a, ulong b)
-            => a < b ? $"{a}_{b}" : $"{b}_{a}";
+            int removed = messagesBefore - _messages.Count;
+            if (removed > 0)
+                _logger.LogDebug("[ChatGrain] 内存聊天正文到期清理: channel={Channel}, count={Count}", Channel, removed);
+        }
+
+        private static ChatNotifyMessage ToNotify(CachedMessage m) => new ChatNotifyMessage
+        {
+            SenderId = m.SenderId,
+            SenderName = m.SenderName ?? "",
+            SenderLevel = m.SenderLevel,
+            ReceiverId = m.ReceiverId,
+            Channel = (ChatChannel)m.Channel,
+            Content = m.Content ?? "",
+            Timestamp = m.Timestamp,
+            ChatMessageId = m.Id.ToString(),
+            IsSystemMessage = m.Channel == (int)ChatChannel.System,
+        };
 
         private static string Truncate(string value, int max)
             => string.IsNullOrEmpty(value) || value.Length <= max ? value : value.Substring(0, max);
+
+        private sealed class CachedMessage
+        {
+            public long Id { get; set; }
+            public ulong SenderId { get; set; }
+            public string SenderName { get; set; } = "";
+            public int SenderLevel { get; set; }
+            public ulong ReceiverId { get; set; }
+            public int Channel { get; set; }
+            public string Content { get; set; } = "";
+            public long Timestamp { get; set; }
+            public int Status { get; set; }
+            public DateTime CachedAtUtc { get; set; }
+        }
+
+        private sealed class CachedReport
+        {
+            public long Id { get; set; }
+            public long MessageId { get; set; }
+            public ulong ReporterId { get; set; }
+            public ulong TargetId { get; set; }
+            public string Reason { get; set; } = "";
+            public DateTime CreatedAtUtc { get; set; }
+        }
     }
 }

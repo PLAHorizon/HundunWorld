@@ -1660,11 +1660,40 @@ namespace HundunWorld.Game
             }
             _groundHeightUnderCamera = _hasGroundUnderCamera ? cameraHit.Point.Y : 0f;
 
+            // 地形碰撞缺失或滞后时（PCG 笔刷抬高的地面要先按新高度场重新烘焙才可走）
+            // 两条探针都拿不到真实地表，相机就会钻进抬起来的新山体。这里用与近景地形
+            // 逐顶点同源的星球高度场（含覆盖层）把地面补到可见地表。
+            // 只替换"没命中"或"命中的就是地形"的情况：屋顶/平台等非地形碰撞面仍然优先，
+            // 否则室内相机会被顶到楼顶上去。
+            bool cameraGroundIsTerrain = _hasGroundUnderCamera
+                && (cameraHit.Collider is Terrain
+                    || (cameraHit.Collider != null && cameraHit.Collider.Parent is Terrain));
+            if ((!_hasGroundUnderCamera || cameraGroundIsTerrain)
+                && TrySamplePlanetGroundY(cameraPosition.X, cameraPosition.Z, out float cameraPlanetY)
+                && (!_hasGroundUnderCamera || cameraPlanetY > _groundHeightUnderCamera))
+            {
+                _hasGroundUnderCamera = true;
+                _groundHeightUnderCamera = cameraPlanetY;
+            }
+
             if (Target != null)
             {
                 // 角色探针仍从角色位置向下：从高处打会先命中角色自己的胶囊/头顶。
                 _hasGroundUnderCharacter = Physics.RayCast(Target.Position, Vector3.Down, out RayCastHit characterHit, CliffCheckDistance, GroundLayers);
                 _groundHeightUnderCharacter = _hasGroundUnderCharacter ? characterHit.Point.Y : 0f;
+
+                // 同相机侧：角色脚下的物理地面可能是旧地表（笔刷抬高后碰撞还没重新烘焙），
+                // 也可能什么都没有——两种情况下托底都要按星球高度场（含覆盖层）抬到位。
+                bool characterGroundIsTerrain = _hasGroundUnderCharacter
+                    && (characterHit.Collider is Terrain
+                        || (characterHit.Collider != null && characterHit.Collider.Parent is Terrain));
+                if ((!_hasGroundUnderCharacter || characterGroundIsTerrain)
+                    && TrySamplePlanetGroundY(Target.Position.X, Target.Position.Z, out float characterPlanetY)
+                    && (!_hasGroundUnderCharacter || characterPlanetY > _groundHeightUnderCharacter))
+                {
+                    _hasGroundUnderCharacter = true;
+                    _groundHeightUnderCharacter = characterPlanetY;
+                }
             }
             else
             {
@@ -1721,6 +1750,59 @@ namespace HundunWorld.Game
             }
 
             return bestDistance < float.MaxValue;
+        }
+
+        /// <summary>最近一次找 <see cref="HundunWorld.Game.Planet.PlanetNearFieldDriver"/> 的时间（找不到时节流重找）。</summary>
+        private float _planetGroundDriverNextSearch = -100f;
+
+        /// <summary>星球高度场来源（可能为空：场景里没有近景地形驱动）。</summary>
+        private HundunWorld.Game.Planet.PlanetNearFieldDriver _planetGroundDriver;
+
+        /// <summary>
+        /// 星球高度场（DEM + GM 编辑覆盖层）给出的地面世界 Y，与近景地形逐顶点同源。
+        /// <para>这条与物理完全无关：地形碰撞要 patch 重新烘焙后才有，而 PCG 笔刷抬高的地面
+        /// 在那之前射线拿到的还是旧地表——相机于是钻进新山体（2026-12-06 用户反馈）。</para>
+        /// </summary>
+        private bool TrySamplePlanetGroundY(float worldX, float worldZ, out float groundY)
+        {
+            groundY = 0f;
+
+            var driver = _planetGroundDriver;
+
+            if (driver == null)
+            {
+                if (_gameTime < _planetGroundDriverNextSearch)
+                    return false;
+
+                // 驱动由场景装配，进世界后才能找到；找不到时每秒重试一次，不缓存"没有"。
+                _planetGroundDriverNextSearch = _gameTime + 1f;
+
+                try
+                {
+                    driver = Level.FindScript<HundunWorld.Game.Planet.PlanetNearFieldDriver>();
+                }
+                catch (Exception)
+                {
+                    driver = null;
+                }
+
+                _planetGroundDriver = driver;
+
+                if (driver == null)
+                    return false;
+            }
+
+            try
+            {
+                return driver.TryGetSurfaceWorldY(worldX, worldZ, out groundY);
+            }
+            catch (Exception)
+            {
+                // 退出世界时驱动可能已失效：丢掉引用，下次重找。
+                _planetGroundDriver = null;
+                groundY = 0f;
+                return false;
+            }
         }
 
         /// <summary>
@@ -1966,23 +2048,31 @@ namespace HundunWorld.Game
             }
             
             CameraStateConfig currentConfig = GetCurrentStateConfig();
-            
+
+            // GM 编辑工具占用的按键让给工具：地形笔刷左键涂抹、多边形工具左键加点/右键闭合。
+            // 其余按键照常转镜头（面板打开时鼠标在面板外也归相机，见 UIMouseCapture.CameraCaptured）。
+            bool toolTakesLeft = HundunWorld.Game.PCG.RegionBrush.Active
+                                 || HundunWorld.Game.PCG.RegionPolygonTool.Active;
+            bool toolTakesRight = HundunWorld.Game.PCG.RegionPolygonTool.Active;
+
             // 只有世界里按下的那一次手势才能转镜头；从 UI 按住再移入场景不会中途抢占。
             if (!Input.GetMouseButton(MouseButton.Left))
                 _leftMouseRotationArmed = false;
             else if (Input.GetMouseButtonDown(MouseButton.Left))
-                _leftMouseRotationArmed = currentConfig.AllowRotation && !UIMouseCapture.Captured;
+                _leftMouseRotationArmed = currentConfig.AllowRotation
+                                         && !UIMouseCapture.CameraCaptured && !toolTakesLeft;
 
             if (!Input.GetMouseButton(MouseButton.Right))
                 _rightMouseRotationArmed = false;
             else if (Input.GetMouseButtonDown(MouseButton.Right))
-                _rightMouseRotationArmed = currentConfig.AllowRotation && !UIMouseCapture.Captured;
+                _rightMouseRotationArmed = currentConfig.AllowRotation
+                                          && !UIMouseCapture.CameraCaptured && !toolTakesRight;
 
             bool wasRotating = _bLeftMouseRotating || _bRightMouseRotating;
-            _bLeftMouseRotating = currentConfig.AllowRotation
+            _bLeftMouseRotating = currentConfig.AllowRotation && !toolTakesLeft
                                   && Input.GetMouseButton(MouseButton.Left)
                                   && _leftMouseRotationArmed;
-            _bRightMouseRotating = currentConfig.AllowRotation
+            _bRightMouseRotating = currentConfig.AllowRotation && !toolTakesRight
                                    && Input.GetMouseButton(MouseButton.Right)
                                    && _rightMouseRotationArmed;
             bool bRotating = _bLeftMouseRotating || _bRightMouseRotating;
@@ -2007,8 +2097,13 @@ namespace HundunWorld.Game
                 while (Yaw >= 360) Yaw -= 360;
             }
 
-            // 鼠标滚轮缩放(检查状态是否允许)：光标在 UI 上时滚轮让给界面（技能栏/列表自己吃滚轮）
-            if (currentConfig.AllowZoom && !UIMouseCapture.Captured)
+            // 鼠标滚轮缩放(检查状态是否允许)：光标在 UI 上时滚轮让给界面（技能栏/列表自己吃滚轮）。
+            // GM 编辑时滚轮照常缩放相机（要看远看近）；只有"笔刷开着 + 按住 Ctrl"那一组
+            // 是改笔刷半径（RegionBrush），此时相机不再重复吃同一个滚轮。
+            bool brushTakesWheel = HundunWorld.Game.PCG.RegionBrush.Active
+                                   && Input.GetKey(KeyboardKeys.Control);
+
+            if (currentConfig.AllowZoom && !UIMouseCapture.CameraCaptured && !brushTakesWheel)
             {
                 float scrollDelta = Input.MouseScrollDelta;
                 if (Mathf.Abs(scrollDelta) > 0.01f)

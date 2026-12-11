@@ -181,7 +181,7 @@ public class BoundaryDualSubscriptionTests
         {
             LocalCharacterId = 3,
             InitialClientTick = 100,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
             ProtocolVersion = SyncProtocolVersion.Current,
             InitialX = 1440f, InitialY = 0f, InitialZ = 0f, // 边界位置 → shard [0,1]；主 shard = 3%3 = 0
         };

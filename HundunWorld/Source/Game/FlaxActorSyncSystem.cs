@@ -552,17 +552,11 @@ namespace HundunWorld.Game
 
             if (!needProbe && grounded)
             {
-                var now = Time.GameTime;
-                bool intervalElapsed = !_entityIdToGroundProbeTime.TryGetValue(entityId, out var lastProbe)
-                                       || now - lastProbe >= GroundOffsetRefreshSeconds;
-                if (intervalElapsed)
-                {
-                    // 位置几乎没变就不再打射线：站桩 NPC 每 3 秒采样一次已是上限。
-                    needProbe = !_entityIdToGroundProbeXZ.TryGetValue(entityId, out var lastXZ)
-                                || Math.Abs(lastXZ.X - flaxX) > GroundOffsetMoveRefreshCm
-                                || Math.Abs(lastXZ.Y - flaxZ) > GroundOffsetMoveRefreshCm;
-                    if (!needProbe) _entityIdToGroundProbeTime[entityId] = now;
-                }
+                // 每 GroundOffsetRefreshSeconds 重采一次，**不管脚下位置有没有动**：
+                // PCG 笔刷抬高地面后，站桩 NPC/怪物的基准差同样会变。旧实现"位置没变就不重采"
+                // 让整只怪一直悬在新地面之上（2026-12-06 用户反馈）。一个实体 3 秒一次射线，便宜。
+                needProbe = !_entityIdToGroundProbeTime.TryGetValue(entityId, out var lastProbe)
+                            || Time.GameTime - lastProbe >= GroundOffsetRefreshSeconds;
             }
 
             if (!needProbe) return offset;

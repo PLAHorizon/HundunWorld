@@ -35,6 +35,7 @@ namespace PCGGoldenRunner
             AreaTests(check);
             PolygonRegionTests(check);
             GeometryLayerTests(check);
+            LookAndFeelTests(check);
             OutputFormTests(check);
             CutWordTests(check);
             ModelPathHygieneTests(check);
@@ -48,6 +49,7 @@ namespace PCGGoldenRunner
             SinkCoverageTests(check);
             DemoPolygonEffectTests(check);
             PlacementTests(check);
+            ExposeTests(check);
             FeatureRunTests(check);
             TerrainSpecTests(check);
             ShippedSampleRunTests(check);
@@ -206,7 +208,10 @@ namespace PCGGoldenRunner
         {
             foreach (string directive in PCGSpecParser.Directives)
             {
-                if (directive == "world" || directive == "seed")
+                // world / seed 没有选项表；expose 的三样都是**位置参数**（参数名 / 层名 / 选项），
+                // 而这里的夹具只会拼 "键 值"，硬套进来测的不是它。它由 ExposeTests 逐层钉住：
+                // 解析 → 节点/槽位下标 → 覆盖值 → 生成结果。
+                if (directive == "world" || directive == "seed" || directive == "expose")
                     continue;
 
                 var schema = PCGSpecParser.OptionsFor(directive);
@@ -257,6 +262,9 @@ namespace PCGGoldenRunner
                     // 裁切也是"词 + 数字"：形状词（box/cylinder）打头，然后三个数。"1" 会被当场拒掉。
                     bool clipShape = directive == "scatter" && pair.Key == "clip";
 
+                    // 朝向只认两个词；"1" 会被当场拒掉，所以覆盖断言要喂一个真实的值。
+                    bool alignWord = pair.Key == "align";
+
                     for (int i = 0; i < pair.Value.Arity; i++)
                         line.Append(area ? " " + (10 + i * 10).ToString()
                                          : shapeTable ? " \"basin 0 0 10 1 0.2\""
@@ -264,6 +272,7 @@ namespace PCGGoldenRunner
                                          : outputForm ? " instanced"
                                          : cutPlane ? (i == 3 ? " 0" : " 1")
                                          : clipShape ? (i == 0 ? " box" : " 2")
+                                         : alignWord ? " upright"
                                          : " 1");
 
                     if (cutPlane || clipShape)
@@ -2348,6 +2357,184 @@ namespace PCGGoldenRunner
         }
 
         /// <summary>解析失败时给 null，好让调用处把"没解析过"和"编译报错"分开说。</summary>
+        /// <summary>
+        /// `expose`：把散布层的一个选项声明成图的暴露参数，天气值才能真的驱动一次生成。
+        /// </summary>
+        /// <remarks>
+        /// 钉住三件事，缺一件这个特性就是"写了但没生效"：解析时三个位置参数与 map 落位；编译时
+        /// 定义指到**这一层**的那个槽位（不是图里第一个同类节点）；覆盖时 map 真把 m/s 换算成密度/倍率，
+        /// 而且范围外夹在端点上。
+        /// </remarks>
+        private static void ExposeTests(CheckDelegate check)
+        {
+            bool parsed = PCGSpecParser.TryParse(
+                "world 暴露\nscatter trees per-block 0.2 density 0.75 model \"Cube\"\n" +
+                "expose SnowCover trees density map 0 0.75 1 0.30", out var spec, out string error);
+
+            check("expose 的三个位置参数（参数名 / 层名 / 选项）落到规格上",
+                parsed && spec.Exposes.Count == 1 && spec.Exposes[0].Name == "SnowCover" &&
+                spec.Exposes[0].Layer == "trees" && spec.Exposes[0].Option == "density",
+                error ?? (parsed ? $"{spec.Exposes.Count} 条" : "解析失败"));
+
+            check("expose 的 map 四个数按「输入 → 槽位」两边落位",
+                parsed && spec.Exposes[0].HasMap &&
+                Near(spec.Exposes[0].MapFromParameter, 0.0f) && Near(spec.Exposes[0].MapFromValue, 0.75f) &&
+                Near(spec.Exposes[0].MapToParameter, 1.0f) && Near(spec.Exposes[0].MapToValue, 0.30f),
+                parsed ? $"{spec.Exposes[0].MapFromParameter}→{spec.Exposes[0].MapFromValue} / " +
+                         $"{spec.Exposes[0].MapToParameter}→{spec.Exposes[0].MapToValue}" : error);
+
+            Error(check, "第 3 行", "world x\nscatter a density 1\nexpose", "expose 少了参数名/层名/选项");
+            Error(check, "第 3 行", "world x\nscatter a density 1\nexpose SnowCover a", "expose 少了选项");
+            Error(check, "第 3 行", "world x\nscatter a density 1\nexpose X a colour", "expose 不认识的选项");
+            Error(check, "第 3 行", "world x\nscatter a density 1\nexpose X a density map 0 1", "expose 的 map 少了值");
+            Error(check, "第 3 行", "world x\nscatter a density 1\nexpose X a density map 0 1 0 2",
+                "expose 的 map 两个输入点相同");
+            Error(check, "第 4 行", "world x\nscatter a density 1\nexpose X a density\nexpose X a scale",
+                "同名暴露参数写了两次");
+            Error(check, "第 4 行", "world x\nscatter a density 1\nexpose X a density\nexpose Y a density",
+                "同一槽位挂了两个名字");
+
+            // ---- 编译：定义指到的是**这一层**的那个槽位 ----
+            var compiled = PCGSpecCompiler.Compile(ParseSpecOrNull(
+                "world 暴露\nscatter trees per-block 0.2 density 0.75 slope 0 30 model \"Cube\" model-scale 1.0\n" +
+                "expose SnowCover trees density map 0 0.75 1 0.30\n" +
+                "expose WindStrength trees model-scale map 0 1.0 28 0.6"), Resolver);
+
+            int sampler = compiled.Ok ? IndexOf(compiled.Graph, PCGVolumeSamplerNode.Id, 0) : -1;
+            int spawner = compiled.Ok ? IndexOf(compiled.Graph, PCGSpawnStaticModelNode.Id, 0) : -1;
+            var snow = ExposedDefinition(compiled, "SnowCover");
+            var wind = ExposedDefinition(compiled, "WindStrength");
+
+            check("expose density：定义指到这一层点源的 Density 槽位，默认值取写下的那个数",
+                compiled.Ok && snow != null && snow.NodeIndex == sampler &&
+                snow.ValueIndex == SlotIndex(compiled.Graph, sampler, "Density") &&
+                snow.Type == PCGParameterType.Float && Near(snow.DefaultValue.Number, 0.75f) && snow.HasMap,
+                compiled.Ok ? (snow == null ? "没有 SnowCover 定义" : snow.ToString()) : compiled.Error);
+
+            check("expose model-scale：定义指到生成器的 Scale Multiplier 槽位（不是点源）",
+                compiled.Ok && wind != null && wind.NodeIndex == spawner &&
+                wind.ValueIndex == SlotIndex(compiled.Graph, spawner, "Scale Multiplier") &&
+                Near(wind.DefaultValue.Number, 1.0f) && wind.HasMap,
+                compiled.Ok ? (wind == null ? "没有 WindStrength 定义" : wind.ToString()) : compiled.Error);
+
+            // 指错了层 / 没写数值：编译期带行号报，不许默默挂到别的层上。
+            var wrongLayer = PCGSpecCompiler.Compile(ParseSpecOrNull(
+                "world 暴露\nscatter trees density 0.5 model \"Cube\"\nexpose X bushes density"), Resolver);
+
+            check("expose 指向不存在的层时编译报错（不挂到别的层上）",
+                !wrongLayer.Ok && wrongLayer.Error != null && wrongLayer.Error.Contains("bushes"),
+                wrongLayer.Error ?? "没报错");
+
+            var missingValue = PCGSpecCompiler.Compile(ParseSpecOrNull(
+                "world 暴露\nscatter trees model \"Cube\"\nexpose X trees density"), Resolver);
+
+            check("expose 指向没写数值的选项时编译报错（没有默认值可填）",
+                !missingValue.Ok && missingValue.Error != null && missingValue.Error.Contains("density"),
+                missingValue.Error ?? "没报错");
+
+            // ---- 覆盖：map 真的把 m/s 换算成密度/倍率 ----
+            PCGCompiledGraph program = null;
+            bool built = compiled.Ok && PCGGraphCompiler.TryCompile(compiled.Graph, out program);
+            var none = built ? PCGExecutionPlan.Build(program, null) : null;
+            var authored = none?.Nodes[sampler] as PCGVolumeSamplerNode;
+
+            check("没人覆盖时槽位仍是作者写的值（映射不参与默认值）",
+                built && none != null && none.ReusedCompiledNodes && authored != null &&
+                Near(authored.Density, 0.75f),
+                built ? $"Density={authored?.Density}" : "编译失败");
+
+            // 天气桥下发的值处在参数自己的量纲里，所以按名字声明它们该过映射。
+            var weatherInputs = new HashSet<string>(StringComparer.Ordinal) { "SnowCover", "WindStrength" };
+
+            var buried = built
+                ? PCGExecutionPlan.Build(program, new Dictionary<string, PCGParameterValue>(StringComparer.Ordinal)
+                {
+                    ["SnowCover"] = PCGParameterValue.FromFloat(1.0f),
+                    ["WindStrength"] = PCGParameterValue.FromFloat(28.0f),
+                }, weatherInputs)
+                : null;
+
+            var buriedSampler = buried?.Nodes[sampler] as PCGVolumeSamplerNode;
+            var buriedSpawner = buried?.Nodes[spawner] as PCGSpawnStaticModelNode;
+
+            check("覆盖值按 map 换算后真的写进槽位（SnowCover=1 → 密度 0.30）",
+                buriedSampler != null && Near(buriedSampler.Density, 0.30f),
+                $"Density={buriedSampler?.Density}");
+
+            check("WindStrength=28 换算成 0.60 倍尺寸（不是把 28 原样当倍率）",
+                buriedSpawner != null && Near(buriedSpawner.ScaleMultiplier, 0.60f),
+                $"ScaleMultiplier={buriedSpawner?.ScaleMultiplier}");
+
+            var overRange = built
+                ? PCGExecutionPlan.Build(program, new Dictionary<string, PCGParameterValue>(StringComparer.Ordinal)
+                {
+                    ["WindStrength"] = PCGParameterValue.FromFloat(60.0f),
+                }, weatherInputs)
+                : null;
+            var overSpawner = overRange?.Nodes[spawner] as PCGSpawnStaticModelNode;
+
+            check("超出映射区间的输入夹在端点上（60 m/s 仍是 0.60 倍，不外推出负值）",
+                overSpawner != null && Near(overSpawner.ScaleMultiplier, 0.60f),
+                $"ScaleMultiplier={overSpawner?.ScaleMultiplier}");
+
+            // 手填的覆盖（场景文档、检查器）是槽位量纲的直接决定：它不该再过一次映射。
+            // 没被声明为天气输入的名字走的就是这条路——原样写进槽位。
+            var handFilled = built
+                ? PCGExecutionPlan.Build(program, new Dictionary<string, PCGParameterValue>(StringComparer.Ordinal)
+                {
+                    ["SnowCover"] = PCGParameterValue.FromFloat(1.0f),
+                }, null)
+                : null;
+            var handSampler = handFilled?.Nodes[sampler] as PCGVolumeSamplerNode;
+
+            check("手填的覆盖原样写进槽位，不被 map 二次换算（SnowCover=1 → 密度 1.0，不是 0.30）",
+                handSampler != null && Near(handSampler.Density, 1.0f),
+                $"Density={handSampler?.Density}");
+
+            // 两种来源可以同时存在于一次运行里：天气值过映射，手填值不过。
+            var mixed = built
+                ? PCGExecutionPlan.Build(program, new Dictionary<string, PCGParameterValue>(StringComparer.Ordinal)
+                {
+                    ["SnowCover"] = PCGParameterValue.FromFloat(1.0f),
+                    ["WindStrength"] = PCGParameterValue.FromFloat(28.0f),
+                }, new HashSet<string>(StringComparer.Ordinal) { "WindStrength" })
+                : null;
+            var mixedSampler = mixed?.Nodes[sampler] as PCGVolumeSamplerNode;
+            var mixedSpawner = mixed?.Nodes[spawner] as PCGSpawnStaticModelNode;
+
+            check("同一次运行里只有声明为天气输入的参数过映射，其余保持原值",
+                mixedSampler != null && Near(mixedSampler.Density, 1.0f) &&
+                mixedSpawner != null && Near(mixedSpawner.ScaleMultiplier, 0.60f),
+                $"Density={mixedSampler?.Density} Scale={mixedSpawner?.ScaleMultiplier}");
+        }
+
+        private static PCGParameterDefinition ExposedDefinition(PCGSpecCompileResult compiled, string name)
+        {
+            var exposed = compiled?.Graph?.ExposedParameters;
+
+            for (int i = 0; exposed != null && i < exposed.Length; i++)
+                if (exposed[i] != null && exposed[i].Name == name)
+                    return exposed[i];
+
+            return null;
+        }
+
+        /// <summary>某个节点的具名槽位下标；找不到给 -1。</summary>
+        private static int SlotIndex(PCGGraph graph, int node, string name)
+        {
+            if (graph == null || node < 0 || node >= graph.NodeCount)
+                return -1;
+
+            if (!PCGNodeRegistry.TryGet(graph.Nodes[node].TypeId, out var info) || info.Parameters == null)
+                return -1;
+
+            for (int i = 0; i < info.Parameters.Length; i++)
+                if (info.Parameters[i].Name == name)
+                    return i;
+
+            return -1;
+        }
+
         private static PCGWorldSpec ParseSpecOrNull(string text) =>
             PCGSpecParser.TryParse(text, out var spec, out _) ? spec : null;
 
@@ -5314,6 +5501,100 @@ namespace PCGGoldenRunner
         /// 编辑器里那条路（「生成」按钮）只做三件事：读文件、编译、装进画布。前两件都在这里，第三件只能目视。
         /// 所以这一组是"按钮按下去之前"的全部证据。
         /// </remarks>
+        /// <summary>
+        /// 观感三件（调色板 / 缩放区间 / 直立朝向）：描述里的词真的落到生成器与落地节点的槽位上。
+        /// </summary>
+        /// <remarks>
+        /// 这三件是“林子从一排锥子变成高低不一、种类不一、站得直”的全部改动。它们共享同一条链，
+        /// 所以断言也按那条链写：调色板 → 加权生成器、区间 → 两个槽位、朝向 → 落地节点的开关。
+        /// </remarks>
+        private static void LookAndFeelTests(CheckDelegate check)
+        {
+            // 1. 调色板：`model "a|3, b|1"` → 加权生成器，两个模型与权重都在槽位里。
+            var palette = PCGSpecCompiler.Compile(
+                ParseSpecOrNull("world 林\nscatter wood points 8 model \"Pine_A|3, Pine_B|1\""), Resolver);
+
+            check("model 调色板编成加权生成器（一层多种模型）",
+                palette.Ok && IndexOf(palette.Graph, PCGWeightedMeshSpawnerNode.Id, 0) >= 0,
+                palette.Ok ? string.Join(" | ", palette.Warnings) : palette.Error);
+
+            if (palette.Ok)
+            {
+                int node = IndexOf(palette.Graph, PCGWeightedMeshSpawnerNode.Id, 0);
+                string models = Slot(palette.Graph, node, "Weighted Models") as string ?? string.Empty;
+
+                check("调色板的两条 模型|权重 都写进了加权生成器",
+                    models.Contains("|3") && models.Contains("|1"),
+                    models.Replace("\n", " / "));
+
+                check("调色板那条链仍然按密度抽签（Density Threshold 槽位接上了）",
+                    (Slot(palette.Graph, node, "Density Threshold") as float?).HasValue,
+                    "没有 Density Threshold 槽位");
+            }
+
+            // 2. 缩放区间：单模型那一路也认两个数，下界进 Scale Multiplier、上界进 Scale Max。
+            var ranged = PCGSpecCompiler.Compile(
+                ParseSpecOrNull("world 林\nscatter wood points 8 model \"Pine\" model-scale 0.7 1.6"), Resolver);
+
+            if (ranged.Ok)
+            {
+                int node = IndexOf(ranged.Graph, PCGSpawnStaticModelNode.Id, 0);
+                float low = (Slot(ranged.Graph, node, "Scale Multiplier") as float?) ?? 0.0f;
+                float high = (Slot(ranged.Graph, node, "Scale Max") as float?) ?? 0.0f;
+
+                check("model-scale 0.7 1.6 落成 Scale Multiplier / Scale Max 两个槽位",
+                    node >= 0 && Near(low, 0.7f) && Near(high, 1.6f),
+                    node < 0 ? "没有静态模型生成器" : $"{low} / {high}");
+            }
+            else
+            {
+                check("model-scale 0.7 1.6 能编译", false, ranged.Error);
+            }
+
+            // 3. 朝向：默认 upright（不跟坡倒），写 align normal 才贴法线。
+            var upright = PCGSpecCompiler.Compile(
+                ParseSpecOrNull("world 林\nscatter wood points 8 model \"Pine\""), Resolver);
+            var normal = PCGSpecCompiler.Compile(
+                ParseSpecOrNull("world 林\nscatter wood points 8 model \"Pine\" align normal"), Resolver);
+
+            int uprightGround = upright.Ok ? IndexOf(upright.Graph, PCGProjectPointsNode.Id, 0) : -1;
+            int normalGround = normal.Ok ? IndexOf(normal.Graph, PCGProjectPointsNode.Id, 0) : -1;
+
+            check("默认 upright：落地节点不写法线朝向（树干不跟着坡倒）",
+                uprightGround >= 0 &&
+                (Slot(upright.Graph, uprightGround, "Align To Normal") as bool?) == false,
+                upright.Ok ? "Align To Normal 不是 false" : upright.Error);
+
+            check("align normal：落地节点把法线写进点的旋转（石头、倒木用这个）",
+                normalGround >= 0 &&
+                (Slot(normal.Graph, normalGround, "Align To Normal") as bool?) == true,
+                normal.Ok ? "Align To Normal 不是 true" : normal.Error);
+
+            // 单值写法继续兼容：一个数只写下界，上界留空（生成器自己当成“没有区间”）。
+            var single = PCGSpecCompiler.Compile(
+                ParseSpecOrNull("world 林\nscatter wood points 8 model \"Pine\" model-scale 1.2"), Resolver);
+            int singleNode = single.Ok ? IndexOf(single.Graph, PCGSpawnStaticModelNode.Id, 0) : -1;
+
+            check("单值 model-scale 仍然只写一个倍率、上界留空",
+                singleNode >= 0 &&
+                Near((Slot(single.Graph, singleNode, "Scale Multiplier") as float?) ?? 0.0f, 1.2f) &&
+                !(Slot(single.Graph, singleNode, "Scale Max") as float?).HasValue,
+                single.Ok ? "倍率没落位" : single.Error);
+
+            // 区间写反、align 写错词：解析期带行号拒掉，不留静默回退。
+            PCGSpecParser.TryParse("world 林\nscatter wood points 8 model \"Pine\" model-scale 1.6 0.7",
+                out _, out string reversed);
+
+            check("model-scale 区间写反会被拒",
+                reversed != null && reversed.Contains("写反"), reversed);
+
+            PCGSpecParser.TryParse("world 林\nscatter wood points 8 model \"Pine\" align sideways",
+                out _, out string badAlign);
+
+            check("align 写别的词会被拒（只有 upright / normal）",
+                badAlign != null && badAlign.Contains("align"), badAlign);
+        }
+
         private static void FileTests(CheckDelegate check)
         {
             string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pcg_spec_tests");

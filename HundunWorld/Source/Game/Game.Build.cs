@@ -27,6 +27,9 @@ public class Game : GameModule
         // MetaHuman 插件——创角捏脸页（CcFaceSculptPage/MetaHumanSculptPanel）需直接驱动 MetaHumanCharacter 数值会话
         options.PublicDependencies.Add("MetaHuman");
 
+        // 区域天气导演与 PCG 季节桥。
+        options.PublicDependencies.Add("Weather");
+
         string outputPath = AppDomain.CurrentDomain.BaseDirectory;
 
         // Common DLLs shared between editor and runtime builds

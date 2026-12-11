@@ -180,7 +180,7 @@ public sealed class SimWorld
                 Z = reportedEndZ,
                 Vz = 0f,
                 Yaw = input?.LookYaw ?? 0f,
-                MaxSpeed = input is { MaxSpeed: > 0 } ? input.MaxSpeed : 6f,
+                MaxSpeed = input is { MaxSpeed: > 0 } ? input.MaxSpeed : MovementFormula.DefaultMaxSpeed,
                 IsGrounded = true,
                 PrevX = reportedEndX,
                 PrevY = reportedEndY,

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Horizon.Game.Message.Sync;
+using Horizon.Game.Sim.Items;
 using HundunWorld.Game.Inventory;
 using HundunWorld.Game.UI;
 using HundunWorld.Game.UI.Ink;
@@ -43,6 +44,8 @@ namespace HundunWorld.Game.Combat
         }
 
         private static readonly Dictionary<ulong, BagVisual> _bags = new Dictionary<ulong, BagVisual>();
+        // 已经报过"高度被地面校正"的包裹：同一个包裹只记一次，免得每次位置更新刷日志。
+        private static readonly HashSet<ulong> _groundCorrectedLogged = new HashSet<ulong>();
         // 本帧已放置的标签屏幕中心：同一处可能堆着多个包裹，用它做简单的屏幕聚类避让，避免叠字成重影。
         private static readonly List<Float2> _placedLabelCenters = new List<Float2>();
         private static readonly ConcurrentQueue<WorldObjectStatePacket> _stateQueue = new ConcurrentQueue<WorldObjectStatePacket>();
@@ -327,7 +330,7 @@ namespace HundunWorld.Game.Combat
                 return;
             }
 
-            var position = ToFlaxPosition(state);
+            var position = ResolveGroundPosition(state.ObjectId, ToFlaxPosition(state));
             var actor = new StaticModel
             {
                 Name = $"LootBag_{state.ObjectId}",
@@ -387,7 +390,7 @@ namespace HundunWorld.Game.Combat
 
         private static void ApplyPosition(BagVisual bag, WorldObjectStatePacket state)
         {
-            bag.BasePosition = ToFlaxPosition(state);
+            bag.BasePosition = ResolveGroundPosition(bag.BagId, ToFlaxPosition(state));
             bag.Yaw = state.Yaw;
             if (bag.Actor != null && bag.Actor.IsActive) bag.Actor.Position = bag.BasePosition;
         }
@@ -399,6 +402,86 @@ namespace HundunWorld.Game.Combat
             // **不能再乘 100**：多乘一次会把包裹摆到 100 倍远的地方——玩家看到的"战利品"文字
             // 在错误位置，追着走过去永远到不了，服务端距离判定只会一直回"离包裹太远"。
             return new Vector3(state.X, state.Y, state.Z);
+        }
+
+        /// <summary>包裹渲染高度允许被服务端与客户端地面差拉开的距离：探针从服务端 Y 往上下各扫这么多。</summary>
+        private const float GroundProbeAboveCm = 30000f;    // 300 米：服务端地面可能比客户端 PCG 地形低几十米
+
+        /// <summary>探针总长（往下扫），要能穿过被 PCG 抬起来的那座山。</summary>
+        private const float GroundProbeSpanCm = 120000f;    // 1200 米
+
+        /// <summary>校正超过这个距离才记日志（2 米以内属于采样误差，不值得刷日志）。</summary>
+        private const float GroundCorrectLogThresholdCm = 200f;
+
+        /// <summary>
+        /// 把服务端给的位置换成**客户端自己地面上的位置**（只改渲染用的 Y，X/Z 与服务端一致）。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// <b>为什么必须校正。</b>服务端算包裹落点时用的是它那一侧的地面高度；而近景地形在客户端被
+        /// PCG 抬过/挖过（<c>HeightOverlay</c>），两边能差几十米。直接按服务端 Y 摆，包裹就埋进
+        /// 抬起来的那座山里（3D 箱子看不见，屏幕上只剩"战利品"文字），或悬在半空。
+        /// 这就是"PCG 画过的区域，掉落包裹看不到"的成因。
+        /// </para>
+        /// <para>
+        /// <b>只改表现，不改权威。</b>拾取距离、归属、到期都由服务端按它自己的坐标裁决，这里动的是
+        /// 玩家看到的位置。探不到地面（射线没命中）时原样返回服务端坐标，行为与改动前一致。
+        /// </para>
+        /// </remarks>
+        private static Vector3 ResolveGroundPosition(ulong bagId, Vector3 serverPosition)
+        {
+            if (!TryProbeGroundY(serverPosition.X, serverPosition.Z, serverPosition.Y, out float groundY))
+                return serverPosition;
+
+            float delta = groundY - serverPosition.Y;
+
+            if (Math.Abs(delta) > GroundCorrectLogThresholdCm && _groundCorrectedLogged.Add(bagId))
+            {
+                Debug.Log($"[LootBagClient] 包裹 {bagId} 按客户端地面校正 {delta / 100f:0.0} 米" +
+                          $"（服务端 Y={serverPosition.Y:F0}cm，客户端地面 Y={groundY:F0}cm）。");
+            }
+
+            return new Vector3(serverPosition.X, groundY, serverPosition.Z);
+        }
+
+        /// <summary>从 (x,z) 处自上而下找最近的一层能被站立的表面（地形/静态网格），返回它的世界 Y。</summary>
+        /// <remarks>
+        /// 跳过带刚体的碰撞体：角色、怪物、掉落物自身都在这一层，打到它们会把包裹顶到半空。
+        /// 只接受朝上的面（法线 Y 过半数），否则会被山体侧面或洞顶接住。
+        /// </remarks>
+        private static bool TryProbeGroundY(float x, float z, float referenceY, out float groundY)
+        {
+            groundY = 0.0f;
+
+            float top = referenceY + GroundProbeAboveCm;
+            var start = new Vector3(x, top, z);
+
+            if (!Physics.RayCastAll(start, Vector3.Down, out RayCastHit[] hits, GroundProbeSpanCm,
+                    LayersMask.Default, false))
+            {
+                return false;
+            }
+
+            float best = float.MaxValue;
+
+            for (var i = 0; i < hits.Length; i++)
+            {
+                var hit = hits[i];
+
+                if (hit.Collider == null || hit.Normal.Y < 0.5f)
+                    continue;
+
+                if (hit.Collider.AttachedRigidBody != null)
+                    continue;
+
+                if (hit.Distance >= best)
+                    continue;
+
+                best = hit.Distance;
+                groundY = hit.Point.Y;
+            }
+
+            return best < float.MaxValue;
         }
 
         private static void UpdateBagVisuals(float deltaTime)
@@ -845,20 +928,29 @@ namespace HundunWorld.Game.Combat
             }
         }
 
-        /// <summary>按品质映射前景/背景/描述/图标（神话金、灵品橙、上品蓝、凡品灰、金币=神话双环）。</summary>
+        /// <summary>
+        /// 按品质映射前景/背景/描述/图标。
+        /// <para>
+        /// <b>名字与前景色走九档权威</b>（白品…金品，与背包/Tooltip 同一套）；
+        /// 背景与图标形状仍是 4 段（灰/蓝/橙/金），只为控制这套自绘包裹的视觉噪音——
+        /// 显示"紫品"却配蓝色背景会被当成 bug。
+        /// </para>
+        /// </summary>
         private static SlotStyle ResolveSlotStyle(LootBagSlotInfo slot)
         {
             if (slot.IsMoney)
                 return new SlotStyle(InkWashTheme.LootBagQualityMyth, InkWashTheme.LootBagQualityMythBg, "通货", SlotGlyph.DoubleRing);
 
-            int quality = ResolveQuality(slot.ItemId);
+            int quality = ItemQualityChain.Clamp(ResolveQuality(slot.ItemId));
+            var foreground = InkWashTheme.QualityColor((InkWashTheme.InkQuality)quality);
+            var desc = ItemQualityChain.Display(quality);
             if (quality <= 1)
-                return new SlotStyle(InkWashTheme.LootBagQualityCommon, InkWashTheme.LootBagQualityCommonBg, "凡品", SlotGlyph.Ring);
+                return new SlotStyle(foreground, InkWashTheme.LootBagQualityCommonBg, desc, SlotGlyph.Ring);
             if (quality <= 3)
-                return new SlotStyle(InkWashTheme.LootBagQualityBlue, InkWashTheme.LootBagQualitySuperiorBg, "上品", SlotGlyph.Diamond);
-            if (quality <= 5)
-                return new SlotStyle(InkWashTheme.LootBagQualitySpirit, InkWashTheme.LootBagQualitySpiritBg, "灵品", SlotGlyph.Hexagon);
-            return new SlotStyle(InkWashTheme.LootBagQualityMyth, InkWashTheme.LootBagQualityMythBg, "神话", SlotGlyph.Star);
+                return new SlotStyle(foreground, InkWashTheme.LootBagQualitySuperiorBg, desc, SlotGlyph.Diamond);
+            if (quality <= 6)
+                return new SlotStyle(foreground, InkWashTheme.LootBagQualitySpiritBg, desc, SlotGlyph.Hexagon);
+            return new SlotStyle(foreground, InkWashTheme.LootBagQualityMythBg, desc, SlotGlyph.Star);
         }
 
         // ===================================================================
@@ -1375,6 +1467,7 @@ namespace HundunWorld.Game.Combat
                 if (kv.Value.Icon != null) { kv.Value.Icon.Parent = null; kv.Value.Icon.Dispose(); }
             }
             _bags.Clear();
+            _groundCorrectedLogged.Clear();
             while (_stateQueue.TryDequeue(out _)) { }
             while (_contentsQueue.TryDequeue(out _)) { }
             while (_takeResultQueue.TryDequeue(out _)) { }

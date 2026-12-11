@@ -288,7 +288,7 @@ namespace Horizon.Orleans.Grains
             return new SkillInfo
             {
                 SkillId = template.Id,
-                SkillName = template.SkillName ?? "",
+                SkillName = DisplaySkillName(template.SkillName ?? ""),
                 Description = template.Description ?? "",
                 Icon = template.IconPath ?? "",
                 SkillType = template.SkillType,
@@ -345,7 +345,7 @@ namespace Horizon.Orleans.Grains
             if (template.PreSkillId is int preId && preId > 0 && !state.LearnedSkills.ContainsKey(preId))
             {
                 string preName = _templates != null && _templates.TryGetValue(preId, out var pre)
-                    ? pre.SkillName : preId.ToString();
+                    ? DisplaySkillName(pre.SkillName) : preId.ToString();
                 return $"前置招式未习得：{preName}";
             }
 
@@ -356,12 +356,14 @@ namespace Horizon.Orleans.Grains
             {
                 if (!state.LearnedSkills.TryGetValue(sourceId, out var learned))
                 {
-                    string name = _templates != null && _templates.TryGetValue(sourceId, out var t) ? t.SkillName : sourceId.ToString();
+                    string name = _templates != null && _templates.TryGetValue(sourceId, out var t)
+                        ? DisplaySkillName(t.SkillName) : sourceId.ToString();
                     return $"演化源未习得：{name}";
                 }
                 if (requireEvolveSourcesMaxed && learned.MaxLevel > 0 && learned.Level < learned.MaxLevel)
                 {
-                    string name = _templates != null && _templates.TryGetValue(sourceId, out var t) ? t.SkillName : sourceId.ToString();
+                    string name = _templates != null && _templates.TryGetValue(sourceId, out var t)
+                        ? DisplaySkillName(t.SkillName) : sourceId.ToString();
                     return $"演化源未圆满：{name}（{learned.Level}/{learned.MaxLevel}）";
                 }
             }
@@ -503,10 +505,23 @@ namespace Horizon.Orleans.Grains
             return new LearnSkillResponse
             {
                 Success = true,
-                Message = $"习得《{template.SkillName}》",
+                Message = $"习得《{DisplaySkillName(template.SkillName)}》",
                 LearnedSkill = BuildSkillInfo(template),
                 BookConsumed = true,
             };
+        }
+
+        /// <summary>
+        /// 全名 → 末段招名。回执、门槛文案、下行目录只展示简化名；
+        /// <c>skill_name</c> 全名仍是身份，动画映射与配置查表继续按它走。
+        /// </summary>
+        private static string DisplaySkillName(string fullName)
+        {
+            if (string.IsNullOrEmpty(fullName)) return string.Empty;
+            int split = fullName.LastIndexOf('·');
+            return split < 0 || split == fullName.Length - 1
+                ? fullName
+                : fullName.Substring(split + 1);
         }
 
         private static LearnSkillResponse FailedLearn(string message) => new() { Success = false, Message = message };

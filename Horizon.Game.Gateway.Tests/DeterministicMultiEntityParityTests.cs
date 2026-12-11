@@ -57,13 +57,13 @@ namespace Horizon.Game.Gateway.Tests;
 public class DeterministicMultiEntityParityTests
 {
     /// <summary>黄金指纹：全轨迹逐 tick（移动 + AOI）权威输出的 SHA-256（生成：.freebuff/Verify --multi-trace）。</summary>
-    private const string GoldenFingerprint = "ec7831cc2127c04e815af162a7326a1a3ef2898aa215bf8f0f9fae1f74c8b455";
+    private const string GoldenFingerprint = "25693e727b01ed4eabfe7c1ea1811e0a8a69fb215676f262d4902ba81ee382ac";
 
     /// <summary>移动部分指纹（grain 对拍用，AOI 不参与）。</summary>
-    private const string MovementFingerprint = "44e38293411f6c177dd8f5660552eb8c20a17edfc80cc1ae2c79a9b770dfaf13";
+    private const string MovementFingerprint = "7fdc0abfb57b2cb047b68b3d0a1cd6af8db0ff9ce75cbe6dddd063cc92560d35";
 
     /// <summary>扇出目标集合指纹（AOI FanOut 广播负载，独立 SHA-256；轨迹文件不变，随生成器/重放逻辑再生成）。</summary>
-    private const string FanoutFingerprint = "84ce93e7ad645b5d98a98441e8f94a86f36f7c459c3b4ba8b18c2d3d322a6e09";
+    private const string FanoutFingerprint = "1a95201a85c01bfc7096a69c2bb12b6749fb63f0594798951a28d07cd3007324";
 
     /// <summary>轨迹覆盖的服务器 tick 总数（0..590；含无输入 tick）。</summary>
     private const int ServerTicks = 591;
@@ -237,7 +237,7 @@ public class DeterministicMultiEntityParityTests
     [Fact]
     public void DirectReplay_MatchesGoldenFingerprint_AndCheckpoints()
     {
-        Assert.Equal(3, MovementFormula.FormulaVersion);
+        Assert.Equal(4, MovementFormula.FormulaVersion);
 
         var inputs = ParseEmbeddedTrace();
         var (fingerprint, movementFingerprint, fanoutFingerprint, snapshots) =
@@ -254,7 +254,7 @@ public class DeterministicMultiEntityParityTests
         AssertBitEqual(36.000916f, StepOf(last, 2).AuthoritativeEnd.X, "末尾 E2 X");
         AssertBitEqual(24f, StepOf(last, 3).AuthoritativeEnd.X, "末尾 E3 X（回到出生点）");
         AssertBitEqual(80f, StepOf(last, 4).AuthoritativeEnd.X, "末尾 E4 X（水平静止）");
-        AssertBitEqual(158.9777f, StepOf(last, 4).AuthoritativeEnd.Z, "末尾 E4 Z");
+        AssertBitEqual(15897.796f, StepOf(last, 4).AuthoritativeEnd.Z, "末尾 E4 Z");
         Assert.Null(StepOf(last, 1).Correction);
 
         // E4 轻功超限修正（clientTick 421..424 单批 4 按 → 第 4 按越界）确实发生。

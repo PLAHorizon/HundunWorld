@@ -10,6 +10,7 @@ using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
 using ClientSlot = HundunWorld.Game.Equipment.EquipmentSlot;
+using Horizon.Game.Sim.Items;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Character
 {
@@ -18,10 +19,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
     /// 顶部标题栏 + 左侧 3D 模型展示区（13 个浮动装备槽）+ 右侧可滚动属性面板（8 个卡片）。
     /// 严格遵循水墨主题 Token，禁止硬编码色值。
     /// </summary>
-    public class CharacterPanelPage : ContainerControl, IInkPage, IInkNavigationSource, IInkEscapeInterceptor
+    public class CharacterPanelPage : ContainerControl, IInkPage, IInkNavigationSource, IInkEscapeInterceptor, IInkOwnLivingBackdrop
     {
         // ===== 布局常量（对应设计方案像素值，1920x1080 参考） =====
-        private const float TopBarHeight = 52f;
+        private const float TopBarHeight = 92f;
         private const float ContentPad = 12f;      // p-3
         private const float ColumnGap = 12f;       // gap-3
         private const float LeftRatio = 0.48f;
@@ -48,12 +49,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private CharacterAttributesComponent _boundCharacter;
 
+        // 背景层（借鉴奇珍阁：活的水墨——天光/月轮/云气/远山/墨竹/飞鸟/墨屑，程序化绘制不依赖贴图）
+        private InkLivingBackdrop _backdrop;
+
         // 顶栏
         private ContainerControl _topBar;
         private Label _nameLabel;
         private Label _levelLabel;
         private InkButton _closeButton;
         private ContainerControl _topDivider;
+        private ContainerControl _sealPanel;      // 朱印「侠」
+        private ContainerControl _topRight;       // 玩家名+等级胶囊
 
         // 左列
         private ContainerControl _leftPanel;
@@ -171,6 +177,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private readonly List<Control> _allocMinusButtons = new List<Control>();
         private readonly List<Control> _allocPlusButtons = new List<Control>();
         private Label _allocSummaryLabel;
+        private Label _allocSpentHintLabel;       // "（已加点 N）"，必须与数字分开：数字字体画不出中文
         private Label[] _allocSpentLabels;
         private Label[] _allocPendingLabels;
         private readonly int[] _allocPending = new int[9];
@@ -199,6 +206,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             ClipChildren = false;
             AutoFocus = false;
 
+            BuildBackdrop();      // z-index 最底：水墨竹子背景层（不拦截鼠标，3D 预览舞台画在其上）
             BuildTopBar();
             BuildLeftColumn();
             BuildRightColumn();
@@ -216,6 +224,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
             // 属性加点同样走服务端权威：回执只订阅一次，页面销毁时退订。
             Services.AttributeAllocationService.Instance.OperationFinished += OnAllocationOperationFinished;
+            ActionBarDrag.Finished += OnActionBarDragFinished;
         }
 
         public override void OnDestroy()
@@ -224,6 +233,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             PlayerInventoryService.Instance.OperationFinished -= OnItemOperationFinished;
             CharacterEquipmentManager.AppearanceChanged -= OnAppearanceChanged;
             Services.AttributeAllocationService.Instance.OperationFinished -= OnAllocationOperationFinished;
+            ActionBarDrag.Finished -= OnActionBarDragFinished;
             if (_boundCharacter != null) _boundCharacter.AttributesChanged -= OnAttributesChanged;
             base.OnDestroy();
         }
@@ -356,7 +366,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             if (_baseStatValueLabels == null) return;
             int i = (int)key;
             if (i >= 0 && i < _baseStatValueLabels.Length)
-                _baseStatValueLabels[i].Text = text;
+            {
+                var label = _baseStatValueLabels[i];
+                label.Text = text;
+
+                // 数值用数字字体（Inter-Bold，只有拉丁字形）；值里一旦带中文
+                //（白板标注"白68.5"、宠物加成"无宠/未出战"、"0/秒"）打包后会显示成方块，
+                // 这里按文本重新挑字体，保证中文用能画的字库。
+                float size = label.Font.Size > 0f ? label.Font.Size : 10f;
+                label.Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, size, text);
+            }
         }
 
         private static string FormatStat(float v)
@@ -630,8 +649,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             var c = _boundCharacter;
             int pending = PendingTotal();
             if (_allocSummaryLabel != null)
+            {
                 _allocSummaryLabel.Text = c == null ? "-"
-                    : $"{c.AllocationPointsAvailable - pending} / {c.AllocationPointsTotal}（已加点 {c.Allocation.Spent}）";
+                    : $"{c.AllocationPointsAvailable - pending} / {c.AllocationPointsTotal}";
+                if (_allocSpentHintLabel != null)
+                {
+                    _allocSpentHintLabel.Text = c == null ? "" : $"（已加点 {c.Allocation.Spent}）";
+                    _allocSpentHintLabel.Visible = c != null;
+                    // 紧跟数值右缘（值是纯数字/斜杠，用等宽估算足够），避免点数位数变化时出现空档。
+                    _allocSpentHintLabel.Location = new Float2(
+                        _allocSummaryLabel.Left + EstimateTextWidth(_allocSummaryLabel.Text, 13f) + 6f,
+                        _allocSummaryLabel.Top);
+                }
+            }
             if (_allocSpentLabels == null || c == null) return;
 
             var alloc = c.Allocation;
@@ -672,15 +702,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 if (_topBar != null)
                     _topBar.Size = new Float2(w, TopBarHeight);
 
-                // 顶栏右侧元素：关闭按钮 / 等级 / 名称 / 分隔线
+                // 水墨题头右侧：玩家胶囊 + 关闭钮（胶囊内元素用固定坐标，不随宽度重排）
+                if (_topRight != null)
+                    _topRight.Location = new Float2(w - 24f - CloseBtnSize - 14f - 236f, (TopBarHeight - 44f) * 0.5f);
                 if (_closeButton != null)
-                    _closeButton.Location = new Float2(w - ContentPad - CloseBtnSize, (TopBarHeight - CloseBtnSize) * 0.5f);
-                if (_levelLabel != null && _closeButton != null)
-                    _levelLabel.Location = new Float2(_closeButton.Left - 8f - 70f, 0f);
-                if (_topDivider != null && _levelLabel != null)
-                    _topDivider.Location = new Float2(_levelLabel.Left - 8f - 1f, (TopBarHeight - 20f) * 0.5f);
-                if (_nameLabel != null && _topDivider != null)
-                    _nameLabel.Location = new Float2(_topDivider.Left - 8f - 90f, 0f);
+                    _closeButton.Location = new Float2(w - 24f - CloseBtnSize, (TopBarHeight - CloseBtnSize) * 0.5f);
 
                 // 两列内容区
                 float contentTop = TopBarHeight + ContentPad;
@@ -859,6 +885,25 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         }
 
         // ===================================================================
+        // 背景层（水墨竹子）
+        // ===================================================================
+
+        /// <summary>
+        /// 铺一层「活的水墨」背景：月轮呼吸、漂移云气、远山剪影、随风轻摆的墨竹、
+        /// 飞鸟与墨屑。与奇珍阁同一实现，保证全站视觉语言一致。
+        /// 该层 ContainsPoint 恒为 false，鼠标穿透到卡片；铺在页面最底，左侧 3D 舞台
+        /// 与右侧卡片会画在其上，因此不会遮挡角色预览。
+        /// </summary>
+        private void BuildBackdrop()
+        {
+            _backdrop = new InkLivingBackdrop
+            {
+                AnchorPreset = AnchorPresets.StretchAll,
+                Parent = this,
+            };
+        }
+
+        // ===================================================================
         // 顶栏
         // ===================================================================
 
@@ -869,64 +914,86 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = Float2.Zero,
                 Size = new Float2(Width, TopBarHeight),
-                BackgroundColor = new Color(InkWashTheme.BaseSecondary.R, InkWashTheme.BaseSecondary.G, InkWashTheme.BaseSecondary.B, 0.9f),
+                BackgroundColor = WithAlpha(InkWashTheme.BaseDefault, 0.92f),
             };
             AddChild(_topBar);
 
-            _topBar.AddChild(new ContainerControl
+            // 底部渐隐金线：左段实、右段淡，模拟毛笔收锋
+            for (int i = 0; i < 10; i++)
+            {
+                _topBar.AddChild(new ContainerControl
+                {
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Location = new Float2(24f + i * 148f, TopBarHeight - 1f),
+                    Size = new Float2(148f, 1f),
+                    BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.30f * (1f - i / 10f)),
+                });
+            }
+
+            // 朱红「侠」印
+            _sealPanel = new InkPanel
+            {
+                Radius = InkWashTheme.RadiusMd,
+                BorderThickness = 1f,
+                BorderColor = WithAlpha(InkWashTheme.VermilionPrimary, 0.85f),
+                BackgroundColor = WithAlpha(InkWashTheme.VermilionPrimary, 0.16f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(24f, (TopBarHeight - 46f) * 0.5f),
+                Size = new Float2(46f, 46f),
+            };
+            _sealPanel.AddChild(MakeLabel("侠", 0f, 0f, 46f, 46f,
+                InkWashTheme.VermilionBright, 25f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+            _topBar.AddChild(_sealPanel);
+
+            // 大标题「角色信息」（宋体 30px）
+            _topBar.AddChild(MakeLabel("角色信息", 86f, 12f, 380f, 42f,
+                InkWashTheme.GoldBright, 30f, InkWashTheme.FontRole.Display, TextAlignment.Near));
+
+            // 副题：英文 + 一句江湖话
+            _topBar.AddChild(MakeLabel("CHARACTER  ／  一身胆气 · 半世江湖", 88f, 56f, 620f, 22f,
+                InkWashTheme.TextTertiary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+
+            // 玩家胶囊：名 + 等级，金框淡底
+            _topRight = new InkPanel
+            {
+                Radius = InkWashTheme.RadiusMd,
+                BorderThickness = 1f,
+                BorderColor = InkWashTheme.BorderGoldSubtle,
+                BackgroundColor = WithAlpha(InkWashTheme.BaseTertiary, 0.85f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Size = new Float2(236f, 44f),
+            };
+            _nameLabel = MakeLabel("逍遥客", 14f, 0f, 120f, 44f,
+                InkWashTheme.PaperBright, 15f, InkWashTheme.FontRole.Display, TextAlignment.Near);
+            _topRight.AddChild(_nameLabel);
+            _topDivider = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(0f, TopBarHeight - 1f),
-                Size = new Float2(4000f, 1f),
+                Location = new Float2(140f, 12f),
+                Size = new Float2(1f, 20f),
                 BackgroundColor = InkWashTheme.BorderGoldSubtle,
-            });
+            };
+            _topRight.AddChild(_topDivider);
+            _levelLabel = MakeLabel("Lv.60", 150f, 0f, 76f, 44f,
+                InkWashTheme.GoldBright, 15f, InkWashTheme.FontRole.Number, TextAlignment.Far);
+            _topRight.AddChild(_levelLabel);
+            _topBar.AddChild(_topRight);
 
-            // user 图标（以"人"字符替代 lucide user）
-            _topBar.AddChild(MakeLabel("人", ContentPad, 0f, 18f, TopBarHeight,
-                InkWashTheme.GoldPrimary, 14f, InkWashTheme.FontRole.Body, TextAlignment.Center));
-
-            // 标题：角色信息（楷书 18px 金色）
-            _topBar.AddChild(MakeLabel("角色信息", ContentPad + 30f, 0f, 110f, TopBarHeight,
-                InkWashTheme.GoldPrimary, 18f, InkWashTheme.FontRole.Display, TextAlignment.Near));
-
-            // 副标题：CHARACTER
-            _topBar.AddChild(MakeLabel("CHARACTER", ContentPad + 30f + 118f, 0f, 100f, TopBarHeight,
-                InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Near));
-
-            // 关闭按钮 32x32
+            // 关闭按钮
             _closeButton = new InkButton
             {
                 Variant = InkButtonVariant.Ghost,
                 ButtonSize = InkButtonSize.Sm,
                 Text = "X",
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(Width > 0f ? Width - ContentPad - CloseBtnSize : 900f, (TopBarHeight - CloseBtnSize) * 0.5f),
+                Location = new Float2(Width > 0f ? Width - 24f - CloseBtnSize : 900f, (TopBarHeight - CloseBtnSize) * 0.5f),
                 Size = new Float2(CloseBtnSize, CloseBtnSize),
                 BorderColor = InkWashTheme.BorderGoldSubtle,
                 BorderThickness = 1f,
             };
             _closeButton.Clicked += OnCloseClicked;
             _topBar.AddChild(_closeButton);
-
-            // 等级（DIN 14px 金色）
-            _levelLabel = MakeLabel("Lv.60", 0f, 0f, 70f, TopBarHeight,
-                InkWashTheme.GoldPrimary, 14f, InkWashTheme.FontRole.Number, TextAlignment.Far);
-            _topBar.AddChild(_levelLabel);
-
-            // 名称与等级之间的分隔线 1x20
-            _topDivider = new ContainerControl
-            {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(0f, (TopBarHeight - 20f) * 0.5f),
-                Size = new Float2(1f, 20f),
-                BackgroundColor = InkWashTheme.BorderGoldSubtle,
-            };
-            _topBar.AddChild(_topDivider);
-
-            // 名称（楷书 14px 亮色）
-            _nameLabel = MakeLabel("逍遥客", 0f, 0f, 90f, TopBarHeight,
-                InkWashTheme.TextDefault, 14f, InkWashTheme.FontRole.Display, TextAlignment.Far);
-            _topBar.AddChild(_nameLabel);
         }
 
         // ===================================================================
@@ -1138,18 +1205,62 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             return new InkCard { Height = height };
         }
 
-        /// <summary>创建卡片标题行：中文标题（金色楷书 14px）+ 英文副标题（弱色 10px 右对齐）。</summary>
+        /// <summary>
+        /// 创建卡片标题行：朱印序号 + 中文大字（金色宋体）+ 英文副题（弱色右对齐）+ 细金线。
+        /// 序号按调用顺序自增，仅视觉用途，不影响任何数据绑定。
+        /// </summary>
+        private int _cardHeaderSeq;
+        private static readonly string[] CardSealNums = { "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖" };
         private void AddCardHeader(ContainerControl card, string title, string subtitle, float pad)
         {
-            card.AddChild(MakeLabel(title, pad, pad, 140f, 18f,
-                InkWashTheme.GoldPrimary, 14f, InkWashTheme.FontRole.Display, TextAlignment.Near));
-            var sub = MakeLabel(subtitle, pad, pad + 4f, 140f, 14f,
+            int idx = _cardHeaderSeq++;
+            // 朱印序号小块
+            var seal = new InkPanel
+            {
+                Radius = InkWashTheme.RadiusMd,
+                BorderThickness = 1f,
+                BorderColor = WithAlpha(InkWashTheme.GoldPrimary, 0.45f),
+                BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.12f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(pad, pad - 1f),
+                Size = new Float2(22f, 22f),
+            };
+            string sealNum = idx < CardSealNums.Length ? CardSealNums[idx] : (idx + 1).ToString();
+            seal.AddChild(MakeLabel(sealNum, 0f, 0f, 22f, 22f,
+                InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+            card.AddChild(seal);
+
+            card.AddChild(MakeLabel(title, pad + 30f, pad - 2f, 200f, 26f,
+                InkWashTheme.GoldBright, 17f, InkWashTheme.FontRole.Display, TextAlignment.Near));
+
+            var sub = MakeLabel(subtitle, pad, pad + 2f, 140f, 16f,
                 InkWashTheme.TextTertiary, 10f, InkWashTheme.FontRole.Body, TextAlignment.Far);
             _headerSubtitles.Add(sub);
             card.AddChild(sub);
+
+            // 标题下细金线（渐隐），纳入全宽发丝线列表由 LayoutCards 统一拉伸
+            var line = new ContainerControl
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(pad, pad + 30f),
+                Size = new Float2(200f, 1f),
+                BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.16f),
+            };
+            _fullWidthHairlines.Add(line);
+            card.AddChild(line);
         }
 
         /// <summary>创建标签控件。</summary>
+        /// <summary>按字号估算单行文本宽度（拉丁/数字约 0.6 倍字号，CJK 约 1 倍），用于行内紧邻排布。</summary>
+        private static float EstimateTextWidth(string text, float size)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            float w = 0f;
+            for (int i = 0; i < text.Length; i++)
+                w += text[i] > 0x2E80 ? size : size * 0.6f;
+            return w;
+        }
+
         private static Label MakeLabel(string text, float x, float y, float w, float h,
             Color color, float fontSize, InkWashTheme.FontRole role, TextAlignment hAlign)
         {
@@ -1160,7 +1271,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 Size = new Float2(w, h),
                 Text = text,
                 TextColor = color,
-                Font = InkRenderHelper.GetFontRef(role, fontSize),
+                // 按文本挑字体：角色字体缺字（数字字体画中文）时自动换成能覆盖的字库，
+                // 否则静态中文标签在打包版会变方块。
+                Font = InkRenderHelper.GetFontRef(role, fontSize, text),
                 HorizontalAlignment = hAlign,
                 VerticalAlignment = TextAlignment.Center,
                 AutoFocus = false,
@@ -1242,9 +1355,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             _slotTooltip.Location = new Float2(x, y);
         }
 
-        /// <summary>把 0..6 品质值映射到 InkQuality 序数（越界夹取；5=神器、6=神话）。</summary>
+        /// <summary>把 0..8 品质值映射到 InkQuality 序数（越界夹取；与 ItemQualityChain 同序）。</summary>
         private static InkWashTheme.InkQuality ToInkQuality(int quality)
-            => (InkWashTheme.InkQuality)Mathf.Clamp(quality, 0, 6);
+            => (InkWashTheme.InkQuality)ItemQualityChain.Clamp(quality);
 
         /// <summary>
         /// 依据服务端装备快照构建第 <paramref name="index"/> 个浮动槽的 Tooltip 数据。
@@ -1361,7 +1474,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             {
                 if (item.TemplateId <= 0 || item.Count <= 0) continue;
                 if (!PassesFilter(item.TemplateId)) continue;
-                var def = ItemCatalog.Resolve(item.TemplateId);
+                // 目录没收录的新物品（内容表还没导出）用服务端背包行兜底：名称/品质/类型/字形不再落成"神秘物品"。
+                var def = MergeServerItemFacts(ItemCatalog.Resolve(item.TemplateId), item);
                 string name = !string.IsNullOrEmpty(item.Name) ? item.Name : def.Name;
                 if (!PassesSearch(name)) continue;
                 filtered.Add((item, def));
@@ -1849,12 +1963,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             detail.AddChild(_invDetailName);
             dy += 30f + 8f;
 
-            // 标签行：传说 / 武器 / 数量
+            // 标签行：品质（仙品=橙，与品质色同源） / 武器 / 数量
             float tagW = 56f;
             float qtyW = 72f;
             float tagsTotal = tagW * 2f + qtyW + 6f * 2f;
             float tagX = cx + (innerW - tagsTotal) * 0.5f;
-            _invTagQuality = new InvTagBox("传说",
+            _invTagQuality = new InvTagBox("仙品",
                 WithAlpha(InkWashTheme.GoldPrimary, 0.12f), InkWashTheme.QualityLegendary,
                 WithAlpha(InkWashTheme.GoldPrimary, 0.25f))
             {
@@ -2269,6 +2383,56 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             ActionBarDrag.Begin(ActionBarSlotContent.OfItem(data.TemplateId), -1, screenPos);
         }
 
+        /// <summary>
+        /// 拖拽落点：把背包/技能栏里的装备拖到左侧装备槽上即穿戴。
+        /// <para>
+        /// 槽位已有同类装备时不用先卸下——服务端换装会把旧件原样退回背包；
+        /// 部位不符（例如头盔拖到戒指槽）在本地就拦下并提示，避免白跑一次网络请求。
+        /// </para>
+        /// </summary>
+        private void OnActionBarDragFinished(ActionBarSlotContent content, int sourceSlot, Float2 screenPos, bool moved)
+        {
+            if (!moved || content.Kind != ActionBarSlotKind.Item) return;
+            int index = HitEquipSlot(screenPos);
+            if (index < 0) return;
+
+            var target = SlotClientIds[index];
+            var def = ItemCatalog.Resolve(content.RefId);
+            if (!def.IsEquippable)
+            {
+                HundunWorld.Game.UI.UIHelper.ShowToast($"{def.Name} 不是可穿戴的装备", HundunWorld.Game.UI.ToastType.Warning);
+                return;
+            }
+            if (def.EquipSlot != target)
+            {
+                string want = def.EquipSlot.HasValue ? ItemCatalog.SlotDisplayName(def.EquipSlot.Value) : "对应部位";
+                HundunWorld.Game.UI.UIHelper.ShowToast(
+                    $"「{def.Name}」只能装备在{want}槽", HundunWorld.Game.UI.ToastType.Warning);
+                return;
+            }
+
+            HundunWorld.Game.UI.UIHelper.ShowToast($"正在穿戴「{def.Name}」…", HundunWorld.Game.UI.ToastType.Info);
+            _ = PlayerInventoryService.Instance.RequestEquipByTemplateAsync(content.RefId, target);
+        }
+
+        /// <summary>返回屏幕坐标命中的浮动装备槽下标；未命中为 -1。</summary>
+        private int HitEquipSlot(Float2 screenPos)
+        {
+            if (_slots == null) return -1;
+            for (int i = 0; i < _slots.Length; i++)
+            {
+                var slot = _slots[i];
+                if (slot == null || !slot.Visible) continue;
+                // 控件可能带缩放（设计稿缩放挂在内容层上），用两端点换算避免手算缩放。
+                var topLeft = slot.PointToScreen(Float2.Zero);
+                var bottomRight = slot.PointToScreen(slot.Size);
+                if (screenPos.X >= topLeft.X && screenPos.X <= bottomRight.X &&
+                    screenPos.Y >= topLeft.Y && screenPos.Y <= bottomRight.Y)
+                    return i;
+            }
+            return -1;
+        }
+
         private void SelectInvCell(int index)
         {
             ApplyInvSelection(index);
@@ -2296,25 +2460,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 return;
             }
             var data = _invCellData[index];
-            var def = ItemCatalog.Resolve(data.TemplateId);
             PlayerInventoryService.Instance.TryGetItemByServerId(data.ServerItemId, out var info);
+            // 目录没收录的新物品用服务端背包行兜底：名称/描述/类型/品质都取权威值，
+            // 否则详情整块会落成「神秘物品 / 未知 / 暂无说明」（目录默认值都是非空，下面的 IsNullOrEmpty 判断永远不成立）。
+            var def = MergeServerItemFacts(ItemCatalog.Resolve(data.TemplateId), info);
 
             bool isQuest = data.Kind == ItemKind.Quest;
-            // 详情一律以**目录定义**为准（编辑器导出的覆盖层是最新的）；只有当目录回退成
-            // "神秘物品"时才用背包行里缓存的名称，避免"服务器早先下发的名字盖掉编辑器改动"。
-            string qualityName = isQuest ? "任务" : def.Quality switch
-            {
-                6 => "神话",
-                5 => "神器",
-                4 => "传说",
-                3 => "史诗",
-                2 => "精良",
-                1 => "优秀",
-                _ => "普通",
-            };
+            // 详情一律以**目录定义**为准（编辑器导出的覆盖层是最新的）；目录未命中时
+            // MergeServerItemFacts 已把背包行里的权威名称/说明/类型/品质并进来。
+            string qualityName = isQuest ? "任务" : ItemQualityChain.Display(def.Quality);
             Color qColor = isQuest
                 ? InkWashTheme.Warning
-                : InkWashTheme.QualityColor((InkWashTheme.InkQuality)(def.Quality < 0 ? 0 : (def.Quality > 6 ? 6 : def.Quality)));
+                : InkWashTheme.QualityColor((InkWashTheme.InkQuality)ItemQualityChain.Clamp(def.Quality));
             if (_invDetailName != null)
             {
                 _invDetailName.Text = string.IsNullOrEmpty(def.Name) ? data.Name : def.Name;
@@ -2354,6 +2511,63 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             UpdateDetailButtons(def);
             SetInvStatus("", false);
         }
+
+        /// <summary>
+        /// 目录未收录的物品（新上线、客户端内容表还没导出）用服务端背包行兜底。
+        /// <para>
+        /// 只对 <see cref="ItemKind.Unknown"/> 生效：已收录的物品仍以目录为准，避免服务端早先
+        /// 下发的旧名字盖掉编辑器改动。返回新实例，不污染 <see cref="ItemCatalog"/> 的共享缓存。
+        /// </para>
+        /// </summary>
+        private static ItemDefinition MergeServerItemFacts(
+            ItemDefinition def, Horizon.Game.Message.Network.ItemInfo info)
+        {
+            if (def == null || info == null || def.Kind != ItemKind.Unknown) return def;
+            // 服务端也没查到模板时字段都是缺省值：保持占位，别把未知物品误标成"武器"。
+            if (string.IsNullOrEmpty(info.Name) && string.IsNullOrEmpty(info.Description)
+                && info.ItemType <= 0 && info.Quality <= 0)
+                return def;
+
+            var kind = KindFromItemType(info.ItemType);
+            var name = string.IsNullOrEmpty(info.Name) ? def.Name : info.Name;
+            return new ItemDefinition
+            {
+                TemplateId = def.TemplateId,
+                Name = name,
+                Glyph = string.IsNullOrEmpty(name) || name == "神秘物品" ? def.Glyph : name.Substring(0, 1),
+                Description = string.IsNullOrEmpty(info.Description) ? def.Description : info.Description,
+                Kind = kind,
+                TypeName = kind == ItemKind.Unknown ? def.TypeName : TypeNameFromItemType(info.ItemType),
+                Quality = ItemQualityChain.Clamp(info.Quality),
+            };
+        }
+
+        /// <summary>服务端 <c>item_type</c>（与 <c>Horizon.Game.Sim.Items.ItemClass</c> 同序）→ 客户端大类。</summary>
+        private static ItemKind KindFromItemType(int itemType) => itemType switch
+        {
+            0 or 1 or 2 => ItemKind.Equipment,
+            3 => ItemKind.Consumable,
+            4 => ItemKind.Material,
+            5 => ItemKind.Quest,
+            6 => ItemKind.Book,
+            _ => ItemKind.Unknown,
+        };
+
+        /// <summary>服务端 <c>item_type</c> → 详情/格子的类型显示名。</summary>
+        private static string TypeNameFromItemType(int itemType) => itemType switch
+        {
+            0 => "武器",
+            1 => "防具",
+            2 => "饰品",
+            3 => "丹药",
+            4 => "材料",
+            5 => "任务物品",
+            6 => "秘籍",
+            7 => "配方",
+            8 => "背包",
+            9 => "外观",
+            _ => "未知",
+        };
 
         /// <summary>详情"基础属性"区：按物品定义重建属性行。</summary>
         private void PopulateInvAttrRows(ItemDefinition def)
@@ -2449,6 +2663,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             FlaxEngine.Debug.Log($"[CharacterPanelPage] {text}");
             if (_detailOverlay != null && _detailOverlay.Visible)
                 SetInvStatus(text, !result.Success);
+            else if (result.Operation == ItemOperationKind.Equip || result.Operation == ItemOperationKind.Unequip)
+                // 拖到装备槽时详情弹窗通常是关的，成败都要有可见反馈。
+                HundunWorld.Game.UI.UIHelper.ShowToast(text,
+                    result.Success ? HundunWorld.Game.UI.ToastType.Success : HundunWorld.Game.UI.ToastType.Warning);
         }
 
         private void SetInvStatus(string text, bool failed)
@@ -2924,9 +3142,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
             _attrRightCol.AddChild(MakeLabel("可加点数", 0f, 26f, 72f, 22f,
                 InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
-            _allocSummaryLabel = MakeLabel("-", 76f, 26f, 340f, 22f,
+            _allocSummaryLabel = MakeLabel("-", 76f, 26f, 160f, 22f,
                 InkWashTheme.GoldPrimary, 13f, InkWashTheme.FontRole.Number, TextAlignment.Near);
             _attrRightCol.AddChild(_allocSummaryLabel);
+            // "（已加点 N）" 拆成独立标签：数字字体的 Inter-Bold 只有拉丁字形，
+            // 混在一行里时中文会整片变成方块（打包后必现），这里用正文字体单独画。
+            _allocSpentHintLabel = MakeLabel("", 190f, 26f, 220f, 22f,
+                InkWashTheme.TextSecondary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Near);
+            _attrRightCol.AddChild(_allocSpentHintLabel);
             _attrRightCol.AddChild(MakeFaintHairline(0f, 50f, 480f));
 
             const float rowsY = 56f;
@@ -3271,25 +3494,122 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         // 嵌套控件：圆角卡片
         // ===================================================================
 
-        /// <summary>ds-card 风格圆角卡片容器（自绘圆角背景 + 边框）。</summary>
+        /// <summary>
+        /// ds-card 风格圆角卡片容器（径向渐变底 + 指针光晕 + 圆角金边）。
+        /// <para>
+        /// 借鉴奇珍阁 ShopItemCard 的绘制语言：
+        /// ① 纵向曲线渐变打底（替代原来的 14 条横向带，无台阶）；
+        /// ② 左上暖金径向渐变，给玻璃面一点「中心润、四角沉」的体积；
+        /// ③ 高斯柔光跟随鼠标（指数逼近，跟手不跳），悬停时整卡轻微提亮；
+        /// ④ 顶部内高光 + 圆角金边收口。
+        /// </para>
+        /// </summary>
         internal class InkCard : ContainerControl
         {
+            /// <summary>指针在本卡片局部坐标里的位置（光晕跟随用）。</summary>
+            private Float2 _pointer;
+
+            /// <summary>悬停缓动 0..1，用于光晕淡入与整卡提亮。</summary>
+            private float _hoverK;
+
             public InkCard()
             {
                 AnchorPreset = AnchorPresets.TopLeft;
                 BackgroundColor = Color.Transparent;
                 ClipChildren = false;
                 AutoFocus = false;
+                _pointer = new Float2(-9999f, -9999f);
+            }
+
+            public override void Update(float deltaTime)
+            {
+                base.Update(deltaTime);
+
+                // 悬停判定直接用指针坐标：子控件（标签/按钮）会吃掉鼠标，
+                // IsMouseOver 在父卡上不一定成立。与奇珍阁同法，换算到卡片局部空间。
+                var root = Root;
+                Float2 pointer = _pointer;
+                bool inside = false;
+                if (root != null)
+                {
+                    pointer = PointFromWindow(root.MousePosition);
+                    inside = pointer.X >= 0f && pointer.Y >= 0f
+                             && pointer.X <= Width && pointer.Y <= Height;
+                }
+
+                // 兜底：坐标换算失效但确实悬停时，光晕退回卡片上部中心。
+                if (!inside && IsMouseOver)
+                {
+                    inside = true;
+                    pointer = new Float2(Width * 0.5f, Height * 0.32f);
+                }
+
+                float target = inside ? 1f : 0f;
+                if (Mathf.Abs(target - _hoverK) > 0.001f)
+                    _hoverK += Mathf.Clamp(target - _hoverK, -deltaTime * 7f, deltaTime * 7f);
+
+                // 光晕跟随：指数逼近，跟手但不抖。
+                if (_hoverK > 0.01f)
+                {
+                    float k = Mathf.Clamp(deltaTime * 16f, 0f, 1f);
+                    _pointer = new Float2(Mathf.Lerp(_pointer.X, pointer.X, k),
+                                          Mathf.Lerp(_pointer.Y, pointer.Y, k));
+                }
+                else
+                {
+                    _pointer = pointer;
+                }
             }
 
             public override void Draw()
             {
+                float w = Width;
+                float h = Height;
+                if (w <= 0f || h <= 0f)
+                    return;
                 var rect = new Rectangle(Float2.Zero, Size);
-                InkRenderHelper.FillRoundedRectangle(rect, 8f,
-                    new Color(InkWashTheme.BaseSecondary.R, InkWashTheme.BaseSecondary.G, InkWashTheme.BaseSecondary.B, 0.85f));
-                InkRenderHelper.DrawRoundedRectangle(rect, 8f, InkWashTheme.BorderNeutralL1, 1f);
+
+                // 1. 纵向曲线渐变打底：四角着色一次画完，不再有 14 条横向台阶。
+                //    悬停时整体微微提亮（top.a 随 _hoverK 增加）。
+                var top = new Color(InkWashTheme.BaseElevated.R, InkWashTheme.BaseElevated.G,
+                    InkWashTheme.BaseElevated.B, 0.92f + 0.03f * _hoverK);
+                var bottom = new Color(InkWashTheme.BaseDefault.R, InkWashTheme.BaseDefault.G,
+                    InkWashTheme.BaseDefault.B, 0.86f);
+                InkGradientPainter.FillVerticalCurved(new Rectangle(0f, 0f, w, h), top, bottom, 1.15f, 8);
+
+                // 2. 暖金径向渐变：中心润、四角沉，给玻璃面一点体积感。
+                //    光心内移到 (0.36w, 0.30h)，避开圆角；高斯柔光化开亮核，
+                //    PushClip 保证渐变不溢出卡片、不污染相邻卡与顶栏。
+                Render2D.PushClip(rect);
+                InkGradientPainter.FillRadialSoft(
+                    new Float2(w * 0.36f, h * 0.30f),
+                    Mathf.Max(w, h) * 0.78f,
+                    WithAlphaStatic(InkWashTheme.GoldPrimary, 0.09f + 0.03f * _hoverK),
+                    sigmaRatio: 0.60f, rings: 16, segments: 64);
+                Render2D.PopClip();
+
+                // 3. 子控件（背景色在构造期已是 Transparent，无需再临时改写）。
                 base.Draw();
+
+                // 4. 跟随指针的柔光：高斯径向，只留一团薄光、无亮核无硬边。
+                if (_hoverK > 0.01f)
+                {
+                    Render2D.PushClip(rect);
+                    InkGradientPainter.FillRadialSoft(
+                        _pointer,
+                        Mathf.Max(w, h) * 0.62f,
+                        WithAlphaStatic(InkWashTheme.GoldBright, 0.20f * _hoverK),
+                        sigmaRatio: 0.45f, rings: 20, segments: 72);
+                    Render2D.PopClip();
+                }
+
+                // 5. 顶部内高光 + 圆角金边收口（画在光晕之上，轮廓始终清晰）。
+                Render2D.FillRectangle(new Rectangle(10f, 1f, Mathf.Max(0f, w - 20f), 1f),
+                    WithAlphaStatic(InkWashTheme.GoldBright, 0.10f));
+                InkRenderHelper.DrawRoundedRectangle(rect, 8f, InkWashTheme.BorderGoldSubtle, 1f);
             }
+
+            private static Color WithAlphaStatic(Color c, float a) => new Color(c.R, c.G, c.B, a);
         }
 
         // ===================================================================
@@ -3567,9 +3887,55 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             public override void Draw()
             {
                 DrawGradientBg();
+                DrawInkScenery();   // 水墨远景（月轮/远山/云气），位于 3D 角色下层
                 base.Draw();
                 DrawGoldCorners();
                 InkRenderHelper.DrawRoundedRectangle(new Rectangle(Float2.Zero, Size), 4f, InkWashTheme.BorderGold, 1f);
+            }
+
+            /// <summary>水墨远景：右上淡月轮 + 两层远山剪影 + 云气横带。全部低透明度，不遮挡 3D 角色。</summary>
+            private void DrawInkScenery()
+            {
+                float w = Width, h = Height;
+                if (w <= 0f || h <= 0f) return;
+
+                // 右上淡月轮（两层同心，screen 感由叠色近似）
+                var moon = new Color(InkWashTheme.PaperBright.R, InkWashTheme.PaperBright.G, InkWashTheme.PaperBright.B, 0.055f);
+                InkRenderHelper.FillCircle(new Float2(w * 0.76f, h * 0.17f), Mathf.Min(w, h) * 0.075f, moon);
+                var moonHalo = new Color(InkWashTheme.GoldBright.R, InkWashTheme.GoldBright.G, InkWashTheme.GoldBright.B, 0.03f);
+                InkRenderHelper.FillCircle(new Float2(w * 0.76f, h * 0.17f), Mathf.Min(w, h) * 0.115f, moonHalo);
+
+                // 远山：两组三角山脊，后山淡、前山深
+                DrawMountainRidge(h * 0.72f, h * 0.15f, new Color(0.32f, 0.38f, 0.44f, 0.055f), 0.00f);
+                DrawMountainRidge(h * 0.84f, h * 0.12f, new Color(0.20f, 0.25f, 0.30f, 0.075f), 0.35f);
+
+                // 云气：三条渐隐横带
+                for (int i = 0; i < 3; i++)
+                {
+                    float cy = h * (0.60f + i * 0.07f);
+                    var cc = new Color(InkWashTheme.PaperBright.R, InkWashTheme.PaperBright.G, InkWashTheme.PaperBright.B, 0.022f);
+                    Render2D.FillRectangle(new Rectangle(w * (0.05f + i * 0.12f), cy, w * 0.62f, 1.5f), cc);
+                }
+            }
+
+            private void DrawMountainRidge(float baseY, float peakH, Color color, float phase)
+            {
+                float w = Width;
+                int seg = 8;
+                for (int i = 0; i < seg; i++)
+                {
+                    float x0 = w * i / seg;
+                    float x1 = w * (i + 1) / seg;
+                    float xm = (x0 + x1) * 0.5f;
+                    float wave = 0.55f + 0.45f * Mathf.Abs(Mathf.Sin(i * 1.7f + phase * 6f));
+                    var v = new[]
+                    {
+                        new Float2(x0, baseY),
+                        new Float2(xm, baseY - peakH * wave),
+                        new Float2(x1, baseY),
+                    };
+                    Render2D.FillTriangles(v, color);
+                }
             }
 
             private void DrawGradientBg()
@@ -4747,16 +5113,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 return y + 20f + 6f;
             }
 
-            private static string QualityName(InkWashTheme.InkQuality q) => q switch
-            {
-                InkWashTheme.InkQuality.Mythic => "神话",
-                InkWashTheme.InkQuality.Artifact => "神器",
-                InkWashTheme.InkQuality.Legendary => "传说",
-                InkWashTheme.InkQuality.Epic => "史诗",
-                InkWashTheme.InkQuality.Rare => "精良",
-                InkWashTheme.InkQuality.Uncommon => "优秀",
-                _ => "普通",
-            };
+            /// <summary>品质标签：与物品/材料同一套九色名（白品…金品）。</summary>
+            private static string QualityName(InkWashTheme.InkQuality q) => ItemQualityChain.Display((int)q);
         }
     }
 }

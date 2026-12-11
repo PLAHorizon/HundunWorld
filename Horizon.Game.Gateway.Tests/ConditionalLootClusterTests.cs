@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Horizon.Game.Core;
 using Horizon.Game.Core.Sim.Server;
 using Orleans.TestingHost;
 using Xunit;
@@ -48,7 +49,7 @@ public class ConditionalLootClusterTests : IAsyncLifetime
         const int missingQuestId = 90008;   // 没接过的那条
 
         var client = _cluster!.Client;
-        var quests = client.GetGrain<Horizon.Orleans.Interface.IQuestGrain>(GrainKeyMapper.ToInventoryKey(holderId));
+        var quests = client.GetGrain<Horizon.Orleans.Interface.IQuestGrain>(GrainKeys.ForQuest(holderId));
         Assert.True(await quests.AcceptQuestAsync(heldQuestId, "木狼成灾", "杀死狼", questType: 1, level: 1,
                                                   rewards: new Dictionary<string, int>()), "接任务应成功");
         Assert.True(await quests.AddQuestObjectiveAsync(heldQuestId, "kill_monster:2", "杀死15只狼", 15),

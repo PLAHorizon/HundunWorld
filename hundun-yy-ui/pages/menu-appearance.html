@@ -5,169 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>外观 · 混沌世界</title>
     <style id="theme-vars">
-/* ============================================================
-   混沌世界 HundunWorld · 燕云融合 UI 品牌样式
-   模式: free-explore | 主题: dark | 设备: desktop
-   融合策略：ink- 深墨黑沉浸底 + yy- 纸色面板 + 朱红战斗强调
-   仿《燕云十六声》：深墨黑 + 鎏金/古铜/朱红 + 纸色卷轴 + 毛笔书法
-   ============================================================ */
+/* 页面专属样式：全局设计 Token 与基础组件见 ../assets/ink-ui.css */
 
-@import url('https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600;700;900&family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap');
-
-/* ---------- 设计 Token ---------- */
-:root {
-  /* 背景层 — 深墨黑 */
-  --bg-base-default: #0E1016;
-  --bg-base-secondary: #14171E;
-  --bg-base-tertiary: #1C1F28;
-  --bg-base-elevated: #232733;
-  --ink-bg-panel: rgba(20, 23, 30, 0.85);
-  --ink-bg-panel-solid: #14171E;
-  --ink-bg-void: #0E1016;
-  --ink-bg-abyss: #0A0B10;
-  --ink-bg-scrim: rgba(8, 9, 14, 0.72);
-
-  /* 品牌主色 — 鎏金 */
-  --bg-brand: #C8A858;
-  --bg-brand-hover: #E0C880;
-  --bg-brand-active: #8A7438;
-  --bg-brand-disabled: rgba(200, 168, 88, 0.28);
-  --ink-gold-primary: #C8A858;
-  --ink-gold-bright: #E0C880;
-  --ink-gold-deep: #8A7438;
-  --ink-gold-glow: rgba(200, 168, 88, 0.4);
-
-  /* 铜色体系 — 辅助主色 */
-  --ink-bronze-primary: #B87333;
-  --ink-bronze-bright: #D4944E;
-  --ink-bronze-deep: #7A4A20;
-  --ink-bronze-glow: rgba(184, 115, 51, 0.4);
-
-  /* 朱红系 — yy- 引入，战斗/危险/传世品质强调 */
-  --ink-vermilion-primary: #c0392b;
-  --ink-vermilion-bright: #d9504a;
-  --ink-vermilion-deep: #a93226;
-  --ink-vermilion-faded: #8b2a20;
-  --ink-vermilion-glow: rgba(192, 57, 43, 0.4);
-
-  /* 纸色系 — yy- 引入，用于浅色卷轴/对话框/信笺面板 */
-  --ink-paper-bright: #f5f0e8;
-  --ink-paper: #ebe5d8;
-  --ink-paper-aged: #d4c9b8;
-  --ink-paper-faded: #c8bba8;
-  --ink-paper-dark: #a89e8a;
-
-  /* 辅助语义色 */
-  --ink-jade-primary: #5E8B7E;
-  --ink-jade-bright: #7EAE9E;
-  --ink-blood-primary: #B85450;
-  --ink-blood-bright: #D46862;
-
-  /* 品质色 — 游戏语义（传世=朱红） */
-  --ink-quality-common: #8A8275;
-  --ink-quality-uncommon: #6B8E5A;
-  --ink-quality-rare: #4A7EA8;
-  --ink-quality-epic: #8B5E9E;
-  --ink-quality-legendary: #c0392b;
-
-  /* 状态色（错误=朱红） */
-  --state-success: #6B8E5A;
-  --state-warning: #C8A858;
-  --state-error: #c0392b;
-  --state-info: #4A7EA8;
-
-  /* 文字 */
-  --text-default: #F0EDE4;
-  --text-secondary: #B8B0A0;
-  --text-tertiary: #7A7468;
-  --text-disabled: #4A4640;
-  --text-brand: #E0C880;
-  --text-on-brand: #1A1408;
-  --text-on-paper: #2a2520;
-  --text-vermilion: #d9504a;
-
-  /* 边框 */
-  --border-neutral-l1: rgba(240, 237, 228, 0.06);
-  --border-neutral-l2: rgba(200, 168, 88, 0.15);
-  --border-neutral-l3: rgba(200, 168, 88, 0.25);
-  --ink-border-gold: rgba(200, 168, 88, 0.35);
-  --ink-border-gold-strong: rgba(200, 168, 88, 0.6);
-  --ink-border-bronze: rgba(184, 115, 51, 0.3);
-  --ink-border-vermilion: rgba(192, 57, 43, 0.35);
-  --ink-divider: rgba(200, 168, 88, 0.12);
-
-  /* 纸色面板专用 */
-  --ink-paper-panel-bg: rgba(245, 240, 232, 0.92);
-  --ink-paper-panel-border: rgba(168, 158, 138, 0.4);
-  --ink-paper-panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-
-  /* 字体 */
-  --ink-font-display: "Ma Shan Zheng", "STKaiti", "KaiTi", serif;
-  --ink-font-heading: "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
-  --ink-font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --ink-font-number: "DIN Alternate", "DIN", "Bebas Neue", monospace;
-  --font-family-heading: var(--ink-font-heading);
-  --font-family-default: var(--ink-font-body);
-
-  /* 圆角 — 古风克制 */
-  --radius-0: 0px;
-  --radius-2: 2px;
-  --radius-4: 4px;
-  --radius-8: 8px;
-  --radius-full: 999px;
-  --ink-radius-none: 0px;
-  --ink-radius-sm: 2px;
-  --ink-radius-md: 4px;
-  --ink-radius-lg: 8px;
-
-  /* 阴影 / 深度 */
-  --ink-shadow-panel: 0 8px 32px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
-  --ink-shadow-soft: 0 1px 0 rgba(0, 0, 0, 0.05);
-  --ink-shadow-gold: 0 0 24px rgba(200, 168, 88, 0.2);
-  --ink-shadow-vermilion: 0 0 24px rgba(192, 57, 43, 0.2);
-  --ink-shadow-inset: inset 0 1px 0 rgba(200, 168, 88, 0.08);
-  --ink-shadow-inset-deep: inset 0 2px 8px rgba(0, 0, 0, 0.4);
-  --ink-blur-panel: blur(8px);
-
-  /* 间距 */
-  --ink-space-1: 4px;
-  --ink-space-2: 8px;
-  --ink-space-3: 12px;
-  --ink-space-4: 16px;
-  --ink-space-5: 24px;
-  --ink-space-6: 32px;
-  --ink-space-8: 48px;
-
-  /* 控件尺寸 */
-  --ink-control-h-sm: 28px;
-  --ink-control-h-md: 36px;
-  --ink-control-h-lg: 44px;
-
-  /* Tailwind v4 语义别名 — 供 fill-html-head 生成 @theme inline 桥接（ink 前缀版） */
-  --ink-background: var(--bg-base-default);
-  --ink-foreground: var(--text-default);
-  --ink-card: var(--bg-base-secondary);
-  --ink-card-foreground: var(--text-default);
-  --ink-popover: var(--ink-bg-panel-solid);
-  --ink-popover-foreground: var(--text-default);
-  --ink-primary: var(--bg-brand);
-  --ink-primary-foreground: var(--text-on-brand);
-  --ink-secondary: var(--bg-base-tertiary);
-  --ink-secondary-foreground: var(--text-secondary);
-  --ink-muted: var(--bg-base-tertiary);
-  --ink-muted-foreground: var(--text-tertiary);
-  --ink-accent: var(--ink-bronze-primary);
-  --ink-accent-foreground: var(--text-default);
-  --ink-destructive: var(--ink-vermilion-primary);
-  --ink-destructive-foreground: var(--text-default);
-  --ink-border: var(--ink-border-gold);
-  --ink-input: var(--ink-border-gold);
-  --ink-ring: var(--ink-gold-primary);
-  --ink-radius-small: var(--ink-radius-sm);
-  --ink-radius-medium: var(--ink-radius-md);
-  --ink-radius-large: var(--ink-radius-lg);
-  --ink-radius-xlarge: var(--ink-radius-lg);
-}
+/* 设计 Token 统一由 ../assets/ink-ui.css 提供 */
 
 /* ---------- 基础重置 ---------- */
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -701,6 +541,9 @@ html, body {
         background-color: currentColor;
       }
     </style>
+<!-- 水墨珍阁设计系统 v2（统一注入，勿删） -->
+<link rel="stylesheet" href="../assets/ink-ui.css">
+<script src="../assets/ink-ambient.js" defer></script>
 </head>
 <body>
   <main class="h-screen flex overflow-hidden">

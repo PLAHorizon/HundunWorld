@@ -16,6 +16,7 @@ namespace MetaHuman.Core
         private static readonly Dictionary<string, MetaHumanTemplate> Cache = new Dictionary<string, MetaHumanTemplate>();
         private static MetaHumanFaceControlTable _faceControls;
         private static MetaHumanExpressionRig _expressionRig;
+        private static MetaHumanRawJointDrive _rawJointDrive;
         private static MetaHumanGuiToRawMap _guiToRaw;
         private static MetaHumanMorphGuiMap _morphGui;
         private static MetaHumanArkitMap _arkitMap;
@@ -363,6 +364,41 @@ namespace MetaHuman.Core
         }
 
         /// <summary>
+        /// raw 表情控制 → 关节驱动表（OpenRigLogic 实测）。有它，167 条没有手工骨映射的控制
+        /// 才有 UE 同源落点；缺失时只影响这些控制的表现力，不影响已解的手工通道，
+        /// 所以这里是记诊断而不是 Fail。
+        /// </summary>
+        public static MetaHumanRawJointDrive RawJointDrive
+        {
+            get
+            {
+                if (_rawJointDrive != null)
+                {
+                    return _rawJointDrive;
+                }
+
+                string root = RootDirectory;
+                string path = string.IsNullOrEmpty(root) ? null : Path.Combine(root, "Raw_Joint_Drive.json");
+                if (path != null && File.Exists(path))
+                {
+                    _rawJointDrive = MetaHumanRawJointDrive.FromJson(File.ReadAllText(path));
+                    return _rawJointDrive;
+                }
+
+                if (!string.IsNullOrEmpty(MetaHumanBakedTables.RawJointDriveJson))
+                {
+                    _rawJointDrive = MetaHumanRawJointDrive.FromJson(MetaHumanBakedTables.RawJointDriveJson);
+                    NoteBakedFallback("raw 关节驱动表文件不存在（" + (path ?? "<无根目录>") + "），改用内嵌那份");
+                    return _rawJointDrive;
+                }
+
+                Fail("raw 关节驱动表不存在：" + (path ?? "<无根目录>")
+                     + "（跑 Tools/MetaHumanRawJointDrive.py 生成，再用 Tools/MetaHumanBakeTables.py 烘焙）");
+                return null;
+            }
+        }
+
+        /// <summary>
         /// UE 的 GUI→raw 全量换算表（174→251）。控制表里已经带上了每个控制的换算段，
         /// 这份全量表供「一次收到整套 GUI 控制」的外部驱动（LiveLink/追踪）与编辑器核对用。
         /// </summary>
@@ -645,6 +681,7 @@ namespace MetaHuman.Core
             _guiToRaw = null;
             _morphGui = null;
             _arkitMap = null;
+            _rawJointDrive = null;
             _bakedFallbackCount = 0;
             _resolvedRoot = null;
         }

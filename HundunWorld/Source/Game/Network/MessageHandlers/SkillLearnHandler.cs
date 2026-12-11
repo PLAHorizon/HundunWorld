@@ -125,7 +125,7 @@ namespace HundunWorld.Game.Network.MessageHandlers
                         _ = CharacterAttributeRefreshHandler.RequestAsync(player.PlayerId);
 
                     var cfg = skillId > 0 ? SkillDatabase.GetSkill(skillId) : null;
-                    Hud.ShowNotification($"习得《{(cfg != null ? cfg.SkillName : skillId.ToString())}》",
+                    Hud.ShowNotification($"习得《{(cfg != null ? WuxingSkillTree.DisplayNameOf(cfg) : skillId.ToString())}》",
                         2.2f, InkWashTheme.JadeBright);
                 }
                 else

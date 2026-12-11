@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using FlaxEngine;
 using Horizon.Planet;
+using Horizon.Planet.Content;
 
 namespace HundunWorld.Game.Planet
 {
@@ -205,6 +206,13 @@ namespace HundunWorld.Game.Planet
                 PlanetConstants.DefaultRegionLevel), PlanetConstants.PlanetRadiusCm);
 
             IHeightSource source = new FlatHeight();
+            // 场景里序列化的 DemDir 是编辑器绝对路径，打包后不再存在；按大地图同一套规则重新定位，
+            // 否则整壳会静默退化成平面球（大地图那边有同样的兜底）。
+            if (string.IsNullOrEmpty(DemDir) || !Directory.Exists(DemDir))
+            {
+                if (HundunWorld.Game.Map.PlanetMapAtlasSource.TryResolveDemDirectory(out string resolvedDem, out _))
+                    DemDir = resolvedDem;
+            }
             if (!string.IsNullOrEmpty(DemDir) && Directory.Exists(DemDir))
             {
                 if (PlanetHeightField.TryCreateFromDirectory(DemDir, out var field, out string why))
@@ -264,6 +272,54 @@ namespace HundunWorld.Game.Planet
                 why, centerX, centerZ, plan.Tiles.Count, plan.TotalVertices, plan.SkirtCount, deepest,
                 Bit(plan.Truncated), _rebuilds));
             Say("world_streamer " + _streamer.Describe());
+        }
+
+        /// <summary>
+        /// 把 GM 的地形覆盖层接到壳的高度源上。
+        /// <para><b>为什么必须显式接</b>：壳在 <see cref="StartWorld"/> 里自己建了一份
+        /// <see cref="PlanetHeightField"/>，与近景驱动不是同一个采样器实例；
+        /// 只给近景装覆盖层，结果是"脚下抬起来了，抬头看山还是旧形状"。</para>
+        /// </summary>
+        public void SetHeightOverlay(HeightOverlay overlay)
+        {
+            _field?.Sampler.SetOverlay(overlay);
+        }
+
+        /// <summary>
+        /// 作废编辑点附近的壳块，让它们用当前高度源重建。
+        /// <para>按"该方向在各层级上的区域键 ±1"圈范围：块是四叉树格子，编辑点所在格的 3×3 邻域
+        /// 已经覆盖羽化半径（默认 ≤ 500 m）在该层级上的跨度，而不必把整壳（几百块）全推倒。</para>
+        /// </summary>
+        /// <returns>作废的块数。</returns>
+        public int InvalidateAround(double eastM, double southM, float radiusM)
+        {
+            if (!_started || _streamer == null)
+                return 0;
+
+            var global = _regionFrame.GlobalFromLocalCm(new PlanetVector3(eastM * 100.0, 0.0, southM * 100.0));
+            double length = global.Length;
+
+            if (!double.IsFinite(length) || length <= 1e-300)
+                return 0;
+
+            var direction = global / length;
+            int total = 0;
+
+            for (int level = 2; level <= MaxLevel; level++)
+            {
+                var center = RegionKey.FromDirection(direction, level);
+
+                total += _streamer.Invalidate(key =>
+                    key.Level == level &&
+                    Math.Abs(key.X - center.X) <= 1 &&
+                    Math.Abs(key.Y - center.Y) <= 1);
+            }
+
+            if (total > 0)
+                Say(string.Format(Inv, "shell_invalidate east={0:0},{1:0} r={2:0} tiles={3}",
+                                  eastM, southM, radiusM, total));
+
+            return total;
         }
 
         /// <summary>
@@ -330,6 +386,30 @@ namespace HundunWorld.Game.Planet
                 return _followActorRef;
             }
             return HundunWorldGame.Instance?.LocalPlayerActor;
+        }
+
+        /// <summary>
+        /// 当前玩家所在的球面单位方向（只读，给大地图定球心与地形瓦片范围用）。
+        /// <para>不依赖服务端区域号：世界场景的坐标基就是本驱动的 <see cref="_regionFrame"/>，
+        /// "shell 局部轴 = 世界轴（锚点在原点）"（见 <see cref="FollowWorld"/>）。</para>
+        /// </summary>
+        public bool TryGetPlayerDirection(out PlanetVector3 direction)
+        {
+            direction = default;
+            if (_regionFrame.RadiusCm <= 0) return false;
+
+            var actor = ResolveFollowActor();
+            if (actor == null) return false;
+
+            var pose = actor.Position;
+            var local = PlanetActorPoseRules.ToLocalCm(pose.X, pose.Y, pose.Z,
+                                                       PlanetActorPoseRules.AxisConvention.FlaxYUp);
+            var global = _regionFrame.GlobalFromLocalCm(local);
+            double len = global.Length;
+            if (!(len > 0) || !double.IsFinite(len)) return false;
+
+            direction = global / len;
+            return true;
         }
 
         /// <summary>相机与灯由脚本自己搭：关卡里只留一台脚本宿主，免得两处相机抢主相机。</summary>

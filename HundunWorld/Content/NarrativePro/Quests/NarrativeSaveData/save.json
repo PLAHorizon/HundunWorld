@@ -1,10 +1,10 @@
 {
   "SavedQuests": [],
   "MasterTaskList": {
-    "playdialoguenode_n_greet": 4,
-    "playdialoguenode_p_accept": 4,
-    "playdialoguenode_n_accept": 4,
-    "playdialoguenode_n_bless": 4
+    "playdialoguenode_n_greet": 7,
+    "playdialoguenode_p_accept": 7,
+    "playdialoguenode_n_accept": 7,
+    "playdialoguenode_n_bless": 7
   },
   "CurrentDialogueId": "",
   "CurrentDialogueNodeId": ""

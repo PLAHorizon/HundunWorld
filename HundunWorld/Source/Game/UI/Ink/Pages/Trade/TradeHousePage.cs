@@ -6,7 +6,9 @@ using FlaxEngine.GUI;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.UI.Ink.ActionBar;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
+using Horizon.Game.Sim.Items;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Trade
 {
@@ -87,19 +89,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
             };
             _canvas.AddChild(_art);
 
-            // ── 顶栏 ────────────────────────────────────────────────────────────
-            _canvas.AddChild(MakeLabel("九州商会 · 自由交易", 60f, 46f, 600f, 24f, 13f,
-                InkWashTheme.JadePrimary, InkWashTheme.FontRole.Body));
-            _canvas.AddChild(MakeLabel("万物有价 · 一掷千金", 60f, 72f, 600f, 42f, 28f,
-                InkWashTheme.GoldBright, InkWashTheme.FontRole.Display));
-            _canvas.AddChild(MakeLabel("持有铜币 · 今日涨幅 3%", 1440f, 46f, 420f, 24f, 12f,
-                InkWashTheme.JadeDim, InkWashTheme.FontRole.Body, TextAlignment.Far));
-            _goldLabel = MakeLabel("— 两", 1440f, 70f, 420f, 38f, 25f,
+            // ── 顶栏：奇珍阁式页头 + 实时铜币 ─────────────────────────────────
+            var pageHeader = new InkPageHeader
+            {
+                Title = "九州商会",
+                Subtitle = "TRADE HOUSE ／ 万物有价 · 一掷千金",
+                SealText = "商",
+                Padding = 60f,
+                Location = new Float2(0f, 30f),
+                Size = new Float2(DesignW, 140f),
+            };
+            _canvas.AddChild(pageHeader);
+            _canvas.AddChild(MakeLabel("持有铜币 · 以服务端余额为准", 1330f, 46f, 470f, 24f, 12f,
+                InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body, TextAlignment.Far));
+            _goldLabel = MakeLabel("— 两", 1330f, 70f, 470f, 38f, 25f,
                 InkWashTheme.GoldBright, InkWashTheme.FontRole.Number, TextAlignment.Far);
-            _canvas.AddChild(_goldLabel);
-            var back = MakeButton("← 返回", 1800f, 46f, 70f, 30f, InkButtonVariant.Ghost, InkButtonSize.Sm);
-            back.ButtonClicked += _ => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
-            _canvas.AddChild(back);
 
             // ── 左：分类与挂单列表 ──────────────────────────────────────────────
             _canvas.AddChild(MakeLabel("物 品 分 类", 60f, 206f, 300f, 30f, 17f,
@@ -281,10 +285,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
                 WatermarkTextColor = InkWashTheme.TextTertiary,
                 TextColor = InkWashTheme.TextDefault,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                BackgroundColor = new Color(8f / 255f, 18f / 255f, 20f / 255f, 0.9f),
-                BackgroundSelectedColor = new Color(12f / 255f, 28f / 255f, 32f / 255f, 0.95f),
-                BorderColor = new Color(InkWashTheme.JadeDim.R, InkWashTheme.JadeDim.G, InkWashTheme.JadeDim.B, 0.6f),
-                BorderSelectedColor = InkWashTheme.JadePrimary,
+                BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.9f),
+                BackgroundSelectedColor = new Color(20f / 255f, 22f / 255f, 24f / 255f, 0.95f),
+                BorderColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.32f),
+                BorderSelectedColor = InkWashTheme.GoldPrimary,
                 AutoFocus = false,
             };
         }
@@ -511,10 +515,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
             1 => "神兵", 2 => "心法", 3 => "丹药", 4 => "材料", _ => "杂货",
         };
 
-        private static string QualityName(int quality) => quality switch
-        {
-            1 => "精良", 2 => "稀有", 3 => "史诗", 4 => "传说", _ => "寻常",
-        };
+        private static string QualityName(int quality) => ItemQualityChain.Display(quality);
 
         /// <summary>列表行：自绘选中/悬浮底色，点击交给页面换详情。</summary>
         private sealed class TradeListingRow : ContainerControl
@@ -542,8 +543,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
                 base.DrawSelf();
                 var rect = new Rectangle(0f, 0f, Width, Height);
                 var fill = _selected
-                    ? new Color(InkWashTheme.JadePrimary.R, InkWashTheme.JadePrimary.G, InkWashTheme.JadePrimary.B, _hover ? 0.38f : 0.28f)
-                    : new Color(8f / 255f, 20f / 255f, 22f / 255f, _hover ? 0.78f : 0.5f);
+                    ? new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, _hover ? 0.20f : 0.13f)
+                    : new Color(12f / 255f, 15f / 255f, 20f / 255f, _hover ? 0.82f : 0.52f);
                 InkRenderHelper.FillRoundedRectangle(rect, 4f, fill);
                 if (_selected)
                     InkRenderHelper.DrawRoundedRectangle(rect, 4f, InkWashTheme.GoldPrimary, 1.5f);
@@ -581,19 +582,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
                 const float x = 0f;
                 const float y = 0f;
 
-                // 三块主面板（青黄版：#171D1D 0.6）。
-                InkRenderHelper.FillRoundedRectangle(new Rectangle(40f, 190f, 460f, 660f), 6f,
-                    new Color(23f / 255f, 29f / 255f, 29f / 255f, 0.82f));
-                InkRenderHelper.FillRoundedRectangle(new Rectangle(600f, 190f, 720f, 660f), 6f,
-                    new Color(20f / 255f, 27f / 255f, 27f / 255f, 0.92f));
-                InkRenderHelper.FillRoundedRectangle(new Rectangle(1420f, 190f, 460f, 660f), 6f,
-                    new Color(23f / 255f, 29f / 255f, 29f / 255f, 0.82f));
-                InkRenderHelper.DrawRoundedRectangle(new Rectangle(40f, 190f, 460f, 660f), 6f,
-                    new Color(InkWashTheme.JadeDim.R, InkWashTheme.JadeDim.G, InkWashTheme.JadeDim.B, 0.35f), 1f);
-                InkRenderHelper.DrawRoundedRectangle(new Rectangle(600f, 190f, 720f, 660f), 6f,
-                    new Color(InkWashTheme.JadeDim.R, InkWashTheme.JadeDim.G, InkWashTheme.JadeDim.B, 0.28f), 1f);
-                InkRenderHelper.DrawRoundedRectangle(new Rectangle(1420f, 190f, 460f, 660f), 6f,
-                    new Color(InkWashTheme.JadeDim.R, InkWashTheme.JadeDim.G, InkWashTheme.JadeDim.B, 0.35f), 1f);
+                // 三块主面板：奇珍阁墨色玻璃渐变 + 细金描边。
+                var left = new Rectangle(40f, 190f, 460f, 660f);
+                var center = new Rectangle(600f, 190f, 720f, 660f);
+                var right = new Rectangle(1420f, 190f, 460f, 660f);
+                DrawGlassPanel(left, 0.86f);
+                DrawGlassPanel(center, 0.92f);
+                DrawGlassPanel(right, 0.86f);
 
                 // 搜索框底、竞价框底、我的挂单框底与发布按钮外的行情底板。
                 InkRenderHelper.FillRoundedRectangle(new Rectangle(60f, 244f, 420f, 44f), 3f,
@@ -611,6 +606,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
 
                 DrawSword();
                 DrawChart();
+            }
+
+            /// <summary>与奇珍阁一致的纵向墨色玻璃面 + 顶部高光 + 1px 淡金描边。</summary>
+            private static void DrawGlassPanel(Rectangle rect, float alpha)
+            {
+                InkGradientPainter.FillRoundedVertical(rect, 6f,
+                    new Color(30f / 255f, 36f / 255f, 45f / 255f, 0.88f * alpha),
+                    new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.96f * alpha));
+                Render2D.FillRectangle(new Rectangle(rect.X + 8f, rect.Y + 1f, rect.Width - 16f, 1f),
+                    new Color(1f, 1f, 1f, 0.04f));
+                InkRenderHelper.DrawRoundedRectangle(rect, 6f,
+                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.20f), 1f);
             }
 
             private void DrawSword()

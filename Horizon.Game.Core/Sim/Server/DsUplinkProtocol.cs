@@ -150,6 +150,91 @@ public enum DsUplinkMessageKind : byte
     /// </para>
     /// </summary>
     TeamRoster = 16,
+
+    /// <summary>
+    /// **网关 → DS**：区域生态刷怪计划（kind=17，尾部追加，旧 DS 遇到未知 kind 只跳过）。
+    /// <para>
+    /// 锚点来自服务端提交时算出的 <c>EcologyTile</c>（基场 + 区域覆盖层 + 群系规则）。
+    /// DS 只把它们当成"生态点"这一保留 ID 段里的刷怪点：整段对账、不动静态点与 GM 点。
+    /// </para>
+    /// </summary>
+    EcologySpawn = 17,
+
+    /// <summary>
+    /// **网关 → DS**：区域 POI 权威锚点计划（kind=18，尾部追加，旧 DS 遇到未知 kind 只跳过）。
+    /// <para>
+    /// 锚点来自 GM 提交文档里的 <c>PoiAnchor</c>（服务端验签后提取并映射到 DS 世界坐标）。
+    /// DS 把它们分成两张表：<c>teleport/gate</c> 进 "PoiTag → 权威坐标" 目录用于校正 FastTravel，
+    /// <c>npc/quest/shop</c> 进独立 ID 段的 NPC 刷点。与生态段互不影响。
+    /// </para>
+    /// </summary>
+    PoiPlan = 18,
+}
+
+/// <summary>区域生态刷怪计划（网关 → DS）。</summary>
+[MemoryPackable]
+public partial class DsEcologySpawnPlan
+{
+    /// <summary>区域键。</summary>
+    public long RegionId { get; set; }
+
+    /// <summary>区域内容修订（诊断/幂等用）。</summary>
+    public int Revision { get; set; }
+
+    /// <summary>锚点（已映射到 DS 世界坐标；未映射的不会出现在这里）。</summary>
+    public DsEcologySpawnAnchor[] Anchors { get; set; } = Array.Empty<DsEcologySpawnAnchor>();
+}
+
+/// <summary>一个生态刷怪锚点。</summary>
+[MemoryPackable]
+public partial class DsEcologySpawnAnchor
+{
+    /// <summary>DS 世界坐标（Z-up，米）。</summary>
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Z { get; set; }
+
+    /// <summary>怪物模板 id。</summary>
+    public int TemplateId { get; set; }
+
+    /// <summary>群系（诊断用）。</summary>
+    public int Biome { get; set; }
+
+    /// <summary>权重（决定 MaxAlive：高权重 3，中 2，低 1）。</summary>
+    public float Weight { get; set; }
+}
+
+/// <summary>区域 POI 权威锚点计划（网关 → DS）。</summary>
+[MemoryPackable]
+public partial class DsPoiPlan
+{
+    /// <summary>区域键。</summary>
+    public long RegionId { get; set; }
+
+    /// <summary>区域内容修订（诊断/幂等用）。</summary>
+    public int Revision { get; set; }
+
+    /// <summary>已映射到 DS 世界坐标的锚点（未映射的不会出现）。</summary>
+    public DsPoiAnchor[] Anchors { get; set; } = Array.Empty<DsPoiAnchor>();
+}
+
+/// <summary>一个 POI 权威锚点。</summary>
+[MemoryPackable]
+public partial class DsPoiAnchor
+{
+    /// <summary>稳定 Id，同时是 FastTravel 用的 PoiTag。</summary>
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>类别（npc/teleport/quest/shop/gate）。</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>NPC 模板 id；0 = 坐标类（teleport/gate）或未配模板。</summary>
+    public int TemplateId { get; set; }
+
+    /// <summary>DS 世界坐标（Z-up，米）。</summary>
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Z { get; set; }
 }
 
 /// <summary>

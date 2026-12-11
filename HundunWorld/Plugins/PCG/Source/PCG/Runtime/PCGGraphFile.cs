@@ -133,29 +133,50 @@ namespace PCG.Runtime
         /// <summary>解析出的路径上确实有图文件时为真。</summary>
         public static bool Exists(string path)
         {
-            return !string.IsNullOrWhiteSpace(path) && File.Exists(ResolvePath(path));
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+
+            // 不能只看 ResolvePath：打包后的客户端没有工程 Content，图可能落在构建产物旁的
+            // Data/PCG/Graphs 或可执行文件目录；不看这些位置会把"图在包里"误判成"图不存在"。
+            return TryResolveExisting(path, out _, out _);
         }
 
-        /// <summary>列出项目图目录里的图名，不带扩展名。</summary>
+        /// <summary>图文件搜索过的全部位置（排障用；打包后图找不到时直接看这一行）。</summary>
+        public static string DescribeSearch(string path)
+        {
+            var candidates = PCGContentSearch.Candidates(path, Extension, GraphsFolder);
+            return candidates.Count == 0 ? "<路径为空>" : string.Join(", ", candidates);
+        }
+
+        /// <summary>列出图目录里的图名，不带扩展名（多内容根合并去重；打包后图在 Data 镜像里也数得到）。</summary>
         public static string[] ListGraphs()
         {
-            try
-            {
-                string folder = DefaultFolder();
-                if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
-                    return Array.Empty<string>();
+            var names = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-                var names = new List<string>();
-                foreach (var file in Directory.GetFiles(folder, "*" + Extension, SearchOption.TopDirectoryOnly))
-                    names.Add(Path.GetFileNameWithoutExtension(file));
-
-                names.Sort(StringComparer.OrdinalIgnoreCase);
-                return names.ToArray();
-            }
-            catch (Exception)
+            foreach (string folder in PCGContentSearch.Folders(GraphsFolder))
             {
-                return Array.Empty<string>();
+                try
+                {
+                    if (!Directory.Exists(folder))
+                        continue;
+
+                    foreach (string file in Directory.GetFiles(folder, "*" + Extension, SearchOption.TopDirectoryOnly))
+                    {
+                        string name = Path.GetFileNameWithoutExtension(file);
+
+                        if (seen.Add(name))
+                            names.Add(name);
+                    }
+                }
+                catch (Exception)
+                {
+                    // 单个目录不可读不影响其余根。
+                }
             }
+
+            names.Sort(StringComparer.OrdinalIgnoreCase);
+            return names.ToArray();
         }
 
         /// <summary>新图写进的那个目录。</summary>
@@ -211,23 +232,10 @@ namespace PCG.Runtime
 
         private static bool TryResolveExisting(string path, out string fullPath, out string error)
         {
-            var candidates = new List<string>(4);
-            string direct = ResolvePath(path);
-
-            if (!string.IsNullOrEmpty(direct))
-                candidates.Add(direct);
-
-            string project = ProjectFolder();
-            if (!string.IsNullOrEmpty(project))
-            {
-                candidates.Add(EnsureExtension(Path.Combine(project, GraphsFolder, path)));
-                candidates.Add(EnsureExtension(Path.Combine(project, path)));
-            }
+            var candidates = PCGContentSearch.Candidates(path, Extension, GraphsFolder);
 
             for (int i = 0; i < candidates.Count; i++)
             {
-                // 同一个候选可能被解析两次（裸名字本来就等于图目录里的路径）；
-                // 多一次存在性探测很便宜，所以在这里去重不值得那份复杂度。
                 if (File.Exists(candidates[i]))
                 {
                     fullPath = candidates[i];
@@ -277,6 +285,178 @@ namespace PCG.Runtime
             }
             catch (Exception)
             {
+                return string.Empty;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 运行期内容文件（图 / 场景文档 / 描述文件）的定位。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>为什么不能只认工程 Content。</b>编辑器里这些是 <c>Content/PCG/…</c> 下的普通 JSON/文本文件，
+    /// 而 Flax 打包只带烤过的资产：裸文本文件不会被写进包体。于是"开发机上好好的、
+    /// 打包后其它客户端一律读不到图"——表现就是区域图层/散布整份文档被预检拒掉，
+    /// 玩家看到的是**没被 PCG 改过的世界**，而日志里只有一句"图找不到"。
+    /// </para>
+    /// <para>
+    /// 所以定位器按固定优先级铺开候选：先是引擎给的内容根（编辑器 Content / 包体 Content），
+    /// 再是工程（或游戏）根，最后是可执行文件目录与当前工作目录；每一层都同时尝试
+    /// <c>&lt;root&gt;/PCG/Graphs</c> 与 <c>&lt;root&gt;/Data/PCG/Graphs</c>。
+    /// 后者是本仓打包时把裸文件镜像出来的约定（与 <c>Data/UI/Seasons</c> 同一套做法），
+    /// 于是打包脚本只要把 <c>Content/PCG</c> 拷到 <c>Data/PCG</c> 就能被认出来。
+    /// </para>
+    /// </remarks>
+    public static class PCGContentSearch
+    {
+        /// <summary>候选内容根的优先级顺序（去重后的绝对路径）。</summary>
+        public static IReadOnlyList<string> Roots()
+        {
+            var roots = new List<string>(4);
+
+            AddRoot(roots, SafeGet(() => Globals.ProjectContentFolder));
+            AddRoot(roots, SafeGet(() => Globals.ProjectFolder));
+            AddRoot(roots, SafeGet(() => AppDomain.CurrentDomain.BaseDirectory));
+            AddRoot(roots, SafeGet(() => Environment.CurrentDirectory));
+
+            return roots;
+        }
+
+        /// <summary>
+        /// 把（裸名或相对路径）展开成一组候选绝对路径；顺序即优先级，重复项已去掉。
+        /// </summary>
+        /// <param name="path">裸名（<c>forest_spring</c>）或相对路径（<c>PCG/Graphs/forest_spring</c>）。</param>
+        /// <param name="extension">期望的扩展名；缺了就补。</param>
+        /// <param name="folder">裸名默认所在的子目录，例如 <c>PCG/Graphs</c>。</param>
+        public static List<string> Candidates(string path, string extension, string folder)
+        {
+            var candidates = new List<string>(16);
+
+            string trimmed = (path ?? string.Empty).Trim();
+
+            if (trimmed.Length == 0)
+                return candidates;
+
+            if (Path.IsPathRooted(trimmed))
+            {
+                // 绝对路径只有一个候选：调用方明确指定了要去哪儿。
+                AddCandidate(candidates, trimmed, extension);
+                return candidates;
+            }
+
+            bool hasDirectory = trimmed.IndexOf('/') >= 0 || trimmed.IndexOf('\\') >= 0;
+            var roots = Roots();
+
+            for (int i = 0; i < roots.Count; i++)
+            {
+                string root = roots[i];
+
+                if (hasDirectory)
+                {
+                    AddCandidate(candidates, Path.Combine(root, trimmed), extension);
+                    continue;
+                }
+
+                AddCandidate(candidates, Path.Combine(root, folder, trimmed), extension);
+                AddCandidate(candidates, Path.Combine(root, "Data", folder, trimmed), extension);
+                AddCandidate(candidates, Path.Combine(root, trimmed), extension);
+            }
+
+            return candidates;
+        }
+
+        /// <summary>
+        /// 某个内容子目录在所有内容根下的候选位置（用于"列出有哪些图/文档"这类枚举）。
+        /// </summary>
+        /// <param name="folder">相对子目录，例如 <c>PCG/Graphs</c>。</param>
+        public static List<string> Folders(string folder)
+        {
+            var folders = new List<string>(8);
+            var roots = Roots();
+
+            for (int i = 0; i < roots.Count; i++)
+            {
+                AddFolder(folders, Path.Combine(roots[i], folder));
+                AddFolder(folders, Path.Combine(roots[i], "Data", folder));
+            }
+
+            return folders;
+        }
+
+        private static void AddFolder(List<string> folders, string folder)
+        {
+            if (string.IsNullOrEmpty(folder))
+                return;
+
+            for (int i = 0; i < folders.Count; i++)
+            {
+                if (string.Equals(folders[i], folder, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+
+            folders.Add(folder);
+        }
+
+        private static void AddCandidate(List<string> candidates, string candidate, string extension)
+        {
+            if (string.IsNullOrEmpty(candidate))
+                return;
+
+            string full = candidate.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+                ? candidate
+                : candidate + extension;
+
+            try
+            {
+                full = Path.GetFullPath(full);
+            }
+            catch (Exception)
+            {
+                // 非法路径留在候选里，让调用方在"找不到"的报错中把它一起打出来。
+            }
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (string.Equals(candidates[i], full, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+
+            candidates.Add(full);
+        }
+
+        private static void AddRoot(List<string> roots, string root)
+        {
+            if (string.IsNullOrWhiteSpace(root))
+                return;
+
+            try
+            {
+                root = Path.GetFullPath(root);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+
+            for (int i = 0; i < roots.Count; i++)
+            {
+                if (string.Equals(roots[i], root, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+
+            roots.Add(root);
+        }
+
+        private static string SafeGet(Func<string> getter)
+        {
+            try
+            {
+                return getter();
+            }
+            catch (Exception)
+            {
+                // 打包/无引擎上下文的场合（工具、单元测试）取不到就是空，不影响其余候选。
                 return string.Empty;
             }
         }

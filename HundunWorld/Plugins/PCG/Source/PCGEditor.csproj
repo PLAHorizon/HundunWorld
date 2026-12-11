@@ -162,7 +162,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="PCG.csproj">
-      <Project>{A1F15F8B-820A-487E-A4C5-A1740138C0F3}</Project>
+      <Project>{14037DFA-4D23-4FB7-B693-EF650B014357}</Project>
       <Name>PCG</Name>
     </ProjectReference>
   </ItemGroup>
@@ -177,6 +177,7 @@
     <Compile Include="PCGEditor\PCGParameterLabels.cs" />
     <Compile Include="PCGEditor\PCGParameterLayout.cs" />
     <Compile Include="PCGEditor\PCGParameterText.cs" />
+    <Compile Include="PCGEditor\PCGSurface.cs" />
     <Compile Include="PCGEditor\PCGVolumeEditor.cs" />
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' " >

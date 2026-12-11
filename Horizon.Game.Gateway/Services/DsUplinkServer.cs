@@ -31,7 +31,7 @@ namespace Horizon.Game.Gateway.Services;
 /// 避免网络抖动导致路由表频繁抖动（抖动会让玩家在两个权威之间反复横跳）。
 /// </para>
 /// </summary>
-public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Server.IDsSessionNotifier, Horizon.Game.Core.Sim.Server.IDsScriptDispatcher, IAsyncDisposable
+public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Server.IDsSessionNotifier, Horizon.Game.Core.Sim.Server.IDsScriptDispatcher, Horizon.Game.Core.Sim.Server.IDsEcologyDispatcher, Horizon.Game.Core.Sim.Server.IDsPoiDispatcher, IAsyncDisposable
 {
     private readonly IOptionsMonitor<Configuration.GatewayOptions> _options;
     private readonly DsControlPlane _controlPlane;
@@ -46,13 +46,20 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
     /// <param name="logger">网关日志器。</param>
     /// <param name="touchSocketLogger">TouchSocket 内部日志器（与既有 GameNetworkServer 同源注入）。</param>
     /// <param name="registry">DS 路由表（按 shard 解析目标 DS，用于反向下发会话结束通知）。</param>
+    /// <param name="ecologyBackfill">
+    /// 区域生态锚点来源（可空）。DS 注册成功后调用一次，把当前全部区域的锚点补发给它；
+    /// 为 null 时不补发（单测与"没有 Orleans 装配"的宿主里就是这种形态）。
+    /// </param>
+    /// <param name="poiBackfill">区域 POI 锚点来源（可空），语义同 <paramref name="ecologyBackfill"/>。</param>
     public DsUplinkServer(
         IOptionsMonitor<Configuration.GatewayOptions> options,
         DsControlPlane controlPlane,
         DSRegistry registry,
         CorpseLootUplinkHandler corpseLoot,
         ILogger<DsUplinkServer> logger,
-        TouchSocket.Core.ILog touchSocketLogger)
+        TouchSocket.Core.ILog touchSocketLogger,
+        Func<System.Threading.Tasks.Task<Horizon.Game.Core.Sim.Server.DsEcologySpawnPlan[]>>? ecologyBackfill = null,
+        Func<System.Threading.Tasks.Task<Horizon.Game.Core.Sim.Server.DsPoiPlan[]>>? poiBackfill = null)
     {
         _corpseLoot = corpseLoot ?? throw new ArgumentNullException(nameof(corpseLoot));
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -60,6 +67,8 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _touchSocketLogger = touchSocketLogger ?? throw new ArgumentNullException(nameof(touchSocketLogger));
+        _ecologyBackfill = ecologyBackfill;
+        _poiBackfill = poiBackfill;
     }
 
     /// <summary>DS 路由表。</summary>
@@ -278,9 +287,215 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
         }
     }
 
+    /// <summary>累计下发的生态计划帧数（诊断；0 而改群系后没刷怪 = 这条通道没接上）。</summary>
+    public long EcologyDispatchCount { get; private set; }
+
+    /// <summary>累计向新注册 DS 补发的生态计划帧数（诊断）。</summary>
+    public long EcologyBackfillCount { get; private set; }
+
+    /// <summary>
+    /// 生态计划的区域锚点来源（可空）：DS 注册成功后要把当前全部区域的锚点补发给它，
+    /// 否则"网关重启 / DS 晚加入"之后世界里一个生态点都没有，而且没有任何错误可看。
+    /// <para>延迟解析（同 <see cref="IPlayerProgressNotifier"/> 的理由：DsUplinkServer 处在 DI 环上）。</para>
+    /// </summary>
+    private readonly Func<System.Threading.Tasks.Task<Horizon.Game.Core.Sim.Server.DsEcologySpawnPlan[]>>? _ecologyBackfill;
+
+    /// <summary>累计下发的 POI 计划帧数（诊断）。</summary>
+    public long PoiDispatchCount { get; private set; }
+
+    /// <summary>累计向新注册 DS 补发的 POI 计划帧数（诊断）。</summary>
+    public long PoiBackfillCount { get; private set; }
+
+    /// <summary>区域 POI 锚点来源（可空），语义同生态补发。</summary>
+    private readonly Func<System.Threading.Tasks.Task<Horizon.Game.Core.Sim.Server.DsPoiPlan[]>>? _poiBackfill;
+
+    /// <summary>
+    /// 把一份区域生态计划下发给**全部已注册 DS**。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 为什么扇出全部 DS 而不是按 shard 解析一台：锚点已经映射成 DS 平面世界坐标，
+    /// 一块区域可能横跨多台 DS 承载的 shard；按 shard 解析只会让"另一台 DS 上的玩家看不到怪"。
+    /// </para>
+    /// <para>
+    /// 与脚本指令一样**必须 await 写入**：区域提交是操作者主动发起的，
+    /// "已受理"必须建立在真实投递之上，否则会出现"回包成功但世界没变化"。
+    /// 单台失败只记日志、不影响其余——一台 DS 掉线不该让整片世界的生态编辑失败。
+    /// </para>
+    /// </remarks>
+    public async System.Threading.Tasks.Task<int> DispatchAsync(Horizon.Game.Core.Sim.Server.DsEcologySpawnPlan plan)
+    {
+        if (plan is null) return 0;
+
+        var opts = _options.CurrentValue;
+        if (!opts.UseDS) return 0;
+
+        if (_clientsByDsId.IsEmpty) return 0;
+
+        var frame = Horizon.Game.Core.Sim.Server.DsUplinkCodec.EncodeFrame(
+            Horizon.Game.Core.Sim.Server.DsUplinkMessageKind.EcologySpawn, plan);
+
+        int delivered = 0;
+
+        foreach (var kv in _clientsByDsId)
+        {
+            try
+            {
+                await kv.Value.SendAsync(frame).ConfigureAwait(false);
+                delivered++;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "DsUplinkServer：下发生态计划失败。DsId={DsId} Region={Region}",
+                    kv.Key, plan.RegionId);
+            }
+        }
+
+        if (delivered > 0)
+        {
+            EcologyDispatchCount += delivered;
+            _logger.LogInformation(
+                "DsUplinkServer：已下发区域生态计划。Region={Region} Revision={Revision} 锚点={Anchors} DS={Delivered}",
+                plan.RegionId, plan.Revision, plan.Anchors?.Length ?? 0, delivered);
+        }
+        else
+        {
+            _logger.LogWarning(
+                "DsUplinkServer：区域生态计划没有送达任何 DS。Region={Region} Revision={Revision} 锚点={Anchors}",
+                plan.RegionId, plan.Revision, plan.Anchors?.Length ?? 0);
+        }
+
+        return delivered;
+    }
+
+    /// <summary>向一台刚注册的 DS 补发当前全部区域的生态计划。</summary>
+    private async System.Threading.Tasks.Task BackfillEcologyAsync(ITcpSessionClient client, string dsId)
+    {
+        if (_ecologyBackfill is null) return;
+
+        Horizon.Game.Core.Sim.Server.DsEcologySpawnPlan[] plans;
+
+        try
+        {
+            plans = await _ecologyBackfill().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "DsUplinkServer：读取区域生态锚点失败，DS 生态点未补发。DsId={DsId}", dsId);
+            return;
+        }
+
+        if (plans is null || plans.Length == 0) return;
+
+        for (int i = 0; i < plans.Length; i++)
+        {
+            var plan = plans[i];
+            if (plan is null) continue;
+
+            try
+            {
+                var frame = Horizon.Game.Core.Sim.Server.DsUplinkCodec.EncodeFrame(
+                    Horizon.Game.Core.Sim.Server.DsUplinkMessageKind.EcologySpawn, plan);
+                await client.SendAsync(frame).ConfigureAwait(false);
+                EcologyBackfillCount++;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "DsUplinkServer：补发区域生态计划失败。DsId={DsId} Region={Region}",
+                    dsId, plan.RegionId);
+            }
+        }
+
+        _logger.LogInformation("DsUplinkServer：已向 DS 补发 {Count} 个区域的生态计划。DsId={DsId}",
+            plans.Length, dsId);
+    }
+
+    /// <summary>把一份区域 POI 计划下发给**全部已注册 DS**（形态与生态下发一致）。</summary>
+    public async System.Threading.Tasks.Task<int> DispatchAsync(Horizon.Game.Core.Sim.Server.DsPoiPlan plan)
+    {
+        if (plan is null) return 0;
+
+        var opts = _options.CurrentValue;
+        if (!opts.UseDS) return 0;
+        if (_clientsByDsId.IsEmpty) return 0;
+
+        var frame = Horizon.Game.Core.Sim.Server.DsUplinkCodec.EncodeFrame(
+            Horizon.Game.Core.Sim.Server.DsUplinkMessageKind.PoiPlan, plan);
+
+        int delivered = 0;
+        foreach (var kv in _clientsByDsId)
+        {
+            try
+            {
+                await kv.Value.SendAsync(frame).ConfigureAwait(false);
+                delivered++;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "DsUplinkServer：下发 POI 计划失败。DsId={DsId} Region={Region}",
+                    kv.Key, plan.RegionId);
+            }
+        }
+
+        if (delivered > 0)
+        {
+            PoiDispatchCount += delivered;
+            _logger.LogInformation(
+                "DsUplinkServer：已下发区域 POI 计划。Region={Region} Revision={Revision} 锚点={Anchors} DS={Delivered}",
+                plan.RegionId, plan.Revision, plan.Anchors?.Length ?? 0, delivered);
+        }
+        else
+        {
+            _logger.LogWarning(
+                "DsUplinkServer：区域 POI 计划没有送达任何 DS。Region={Region} Revision={Revision} 锚点={Anchors}",
+                plan.RegionId, plan.Revision, plan.Anchors?.Length ?? 0);
+        }
+
+        return delivered;
+    }
+
+    /// <summary>向一台刚注册的 DS 补发当前全部区域的 POI 计划。</summary>
+    private async System.Threading.Tasks.Task BackfillPoiAsync(ITcpSessionClient client, string dsId)
+    {
+        if (_poiBackfill is null) return;
+
+        Horizon.Game.Core.Sim.Server.DsPoiPlan[] plans;
+        try
+        {
+            plans = await _poiBackfill().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "DsUplinkServer：读取区域 POI 锚点失败，DS POI 未补发。DsId={DsId}", dsId);
+            return;
+        }
+
+        if (plans is null || plans.Length == 0) return;
+
+        for (int i = 0; i < plans.Length; i++)
+        {
+            var plan = plans[i];
+            if (plan is null) continue;
+            try
+            {
+                var frame = Horizon.Game.Core.Sim.Server.DsUplinkCodec.EncodeFrame(
+                    Horizon.Game.Core.Sim.Server.DsUplinkMessageKind.PoiPlan, plan);
+                await client.SendAsync(frame).ConfigureAwait(false);
+                PoiBackfillCount++;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "DsUplinkServer：补发区域 POI 计划失败。DsId={DsId} Region={Region}",
+                    dsId, plan.RegionId);
+            }
+        }
+
+        _logger.LogInformation("DsUplinkServer：已向 DS 补发 {Count} 个区域的 POI 计划。DsId={DsId}",
+            plans.Length, dsId);
+    }
+
     /// <summary>累计处理的帧数（诊断）。</summary>
     public long ReceivedFrameCount { get; private set; }
-
     /// <summary>累计因帧非法/超长被丢弃的次数。</summary>
     public long DroppedFrameCount { get; private set; }
 
@@ -404,6 +619,13 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
                 if (result.Ok && req.DsId is { Length: > 0 })
                 {
                     _clientsByDsId[req.DsId] = client;
+
+                    // 注册成功 = 这台 DS 对我们来说是空的（刚启动 / 网关刚重启 / 之前掉线）。
+                    // 生态点只在下发那一刻进入世界，不补发的话这台 DS 上一个生态点都没有，
+                    // 且不会有任何错误——表现与"生态没配"一模一样。
+                    // 不 await：注册应答不该等 Orleans 往返；失败只记日志（下一版提交会自愈）。
+                    _ = BackfillEcologyAsync(client, req.DsId);
+                    _ = BackfillPoiAsync(client, req.DsId);
                 }
 
                 await SendAckAsync(client, result).ConfigureAwait(false);

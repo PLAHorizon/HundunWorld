@@ -1,0 +1,19 @@
+﻿# 四季森林 Demo · 春
+# 出生点（Flax 世界原点）周围的一片林子：由体积在运行时生成，切季节就整片重掷。
+# 模型写引擎内建图元名（Cone/Sphere/Capsule/Cube），不依赖任何美术资产。
+world 四季森林·春
+seed 20261204
+
+region 240 240 height 200
+
+# 春：树偏小、灌木与地被多，坡上石头少。
+# 每条都挖掉出生点 ±8 m：角色不该出生在树干里（体积中心就在世界原点）。
+scatter trees per-block 0.18 density 0.75 slope 0 30 except -800 -800 800 800 model "Cone" model-scale 1.0 yaw on
+scatter bushes per-block 0.35 density 0.65 slope 0 35 except -800 -800 800 800 model "Sphere" model-scale 0.9 yaw on
+scatter grass per-block 8.0 density 0.85 slope 0 40 except -800 -800 800 800 output instanced model "Capsule" model-scale 0.35 yaw off
+scatter rocks points 24 density 0.30 slope 0 60 except -800 -800 800 800 model "Cube" model-scale 0.6 yaw on
+
+# 天气联动：积雪把树压稀（0.75 → 0.30），风把树压矮（0 → 28 m/s 时 1.0 → 0.62 倍）。
+# 桥每秒下发的这两个名字走的是 PCG 的暴露参数，不需要换图就能逐秒变。
+expose SnowCover trees density map 0 0.75 1 0.30
+expose WindStrength trees model-scale map 0 1.0 28 0.62

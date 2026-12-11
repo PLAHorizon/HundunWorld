@@ -47,8 +47,13 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
+    <Reference Include="Horizon.Game.Weather.Contracts">
+      <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Horizon.Game.Message">
-      <HintPath>..\..\Horizon.Game.Message\bin\Release\net10.0\Horizon.Game.Message.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
@@ -63,12 +68,12 @@
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Horizon.Planet">
-      <HintPath>..\..\Horizon.Planet\bin\Release\net10.0\Horizon.Planet.dll</HintPath>
+      <HintPath>..\..\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Horizon.Game.Sim.Contracts">
-      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Release\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
@@ -78,7 +83,7 @@
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Horizon.Share.Client">
-      <HintPath>..\..\Horizon.Share.Client\bin\Release\net10.0\Horizon.Share.Client.dll</HintPath>
+      <HintPath>..\..\Horizon.Share.Client\bin\Debug\net10.0\Horizon.Share.Client.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
@@ -149,8 +154,13 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
+    <Reference Include="Horizon.Game.Weather.Contracts">
+      <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Horizon.Game.Message">
-      <HintPath>..\..\Horizon.Game.Message\bin\Release\net10.0\Horizon.Game.Message.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
@@ -165,12 +175,12 @@
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Horizon.Planet">
-      <HintPath>..\..\Horizon.Planet\bin\Release\net10.0\Horizon.Planet.dll</HintPath>
+      <HintPath>..\..\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Horizon.Game.Sim.Contracts">
-      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Release\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
@@ -251,8 +261,13 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
+    <Reference Include="Horizon.Game.Weather.Contracts">
+      <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="Horizon.Game.Message">
-      <HintPath>..\..\Horizon.Game.Message\bin\Release\net10.0\Horizon.Game.Message.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
@@ -267,7 +282,7 @@
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="Horizon.Planet">
-      <HintPath>..\..\Horizon.Planet\bin\Release\net10.0\Horizon.Planet.dll</HintPath>
+      <HintPath>..\..\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
@@ -353,8 +368,13 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
+    <Reference Include="Horizon.Game.Weather.Contracts">
+      <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Horizon.Game.Message">
-      <HintPath>..\..\Horizon.Game.Message\bin\Release\net10.0\Horizon.Game.Message.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
@@ -369,7 +389,7 @@
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Horizon.Planet">
-      <HintPath>..\..\Horizon.Planet\bin\Release\net10.0\Horizon.Planet.dll</HintPath>
+      <HintPath>..\..\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
@@ -455,8 +475,13 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
+    <Reference Include="Horizon.Game.Weather.Contracts">
+      <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="Horizon.Game.Message">
-      <HintPath>..\..\Horizon.Game.Message\bin\Release\net10.0\Horizon.Game.Message.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
@@ -471,7 +496,7 @@
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="Horizon.Planet">
-      <HintPath>..\..\Horizon.Planet\bin\Release\net10.0\Horizon.Planet.dll</HintPath>
+      <HintPath>..\..\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
@@ -557,8 +582,13 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
+    <Reference Include="Horizon.Game.Weather.Contracts">
+      <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Horizon.Game.Message">
-      <HintPath>..\..\Horizon.Game.Message\bin\Release\net10.0\Horizon.Game.Message.dll</HintPath>
+      <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
@@ -573,7 +603,7 @@
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Horizon.Planet">
-      <HintPath>..\..\Horizon.Planet\bin\Release\net10.0\Horizon.Planet.dll</HintPath>
+      <HintPath>..\..\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
@@ -705,13 +735,13 @@
 
   <ItemGroup>
     <Reference Include="Horizon.DsHost">
-      <HintPath>..\..\Horizon.DsHost\bin\Debug\net10.0\Horizon.DsHost.dll</HintPath>
+      <HintPath>..\Output\Windows\Horizon.DsHost.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.Sim">
       <HintPath>..\Output\Windows\Horizon.Game.Sim.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.World">
-      <HintPath>..\..\Horizon.DsHost\bin\Debug\net10.0\Horizon.Game.World.dll</HintPath>
+      <HintPath>..\Output\Windows\Horizon.Game.World.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.Sim.Contracts">
       <HintPath>..\Output\Windows\Horizon.Game.Sim.Contracts.dll</HintPath>
@@ -720,13 +750,13 @@
       <HintPath>..\Output\Windows\Horizon.Game.World.Contracts.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.Core">
-      <HintPath>..\..\Horizon.DsHost\bin\Debug\net10.0\Horizon.Game.Core.dll</HintPath>
+      <HintPath>..\Output\Windows\Horizon.Game.Core.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Game.Message">
       <HintPath>..\Output\Windows\Horizon.Game.Message.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Core.Abstract">
-      <HintPath>..\..\Horizon.DsHost\bin\Debug\net10.0\Horizon.Core.Abstract.dll</HintPath>
+      <HintPath>..\Output\Windows\Horizon.Core.Abstract.dll</HintPath>
     </Reference>
     <Reference Include="Horizon.Share.Client">
       <HintPath>..\Output\Windows\Horizon.Share.Client.dll</HintPath>

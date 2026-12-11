@@ -43,7 +43,7 @@ public static class Program
         }
 
         var tracePath = ResolveTracePath(args);
-        var expectHex = ReadOption(args, "--expect") ?? GoldenTraceReplay.V3Fingerprint;
+        var expectHex = ReadOption(args, "--expect") ?? GoldenTraceReplay.GoldenFingerprint;
         var dumpPath = ReadOption(args, "--dump");
 
         if (!File.Exists(tracePath))

@@ -19,7 +19,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceColor_MAIN",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceColor_MAIN.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "material-graph",
+    "detail": "MH_Head 材质图（该材质资产目前不在盘上，属手工步骤，见 how_to_verify）直接采样；BaseColor 的基色。运行时改它等于换贴图，没有浮点通道。"
+   }
   },
   {
    "flax_parameter": "Color_CM3",
@@ -28,7 +32,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceColor_CM3",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceColor_CM3.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "declined",
+    "reason": "同上：CM3 是层间混合的一层，缺混合链"
+   }
   },
   {
    "flax_parameter": "Color_CM2",
@@ -37,7 +45,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceColor_CM2",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceColor_CM2.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "declined",
+    "reason": "同上：CM2 是层间混合的一层，缺混合链（不是缺数据，贴图在盘上）"
+   }
   },
   {
    "flax_parameter": "Color_CM1",
@@ -46,7 +58,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceColor_CM1",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceColor_CM1.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "declined",
+    "reason": "层间混合链未支持：CM1 需要按掩码混进 BaseColor，只把整张底换成它视觉不对（declared_but_unsupported 第 2 条）"
+   }
   },
   {
    "flax_parameter": "Cavity_MAIN",
@@ -55,7 +71,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceCavity_MAIN",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceCavity_MAIN.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "material-graph",
+    "detail": "MH_Head 材质图（该材质资产目前不在盘上，属手工步骤，见 how_to_verify）静态采样（AO/凹槽压暗）；无运行时参数通道。"
+   }
   },
   {
    "flax_parameter": "Roughness_MAIN",
@@ -64,7 +84,13 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceRoughness_MAIN",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceRoughness_MAIN.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "parameter",
+    "parameter": "Skin_Roughness",
+    "detail": "材质图走 采样R × SkinRoughness → 根 Roughness；skin.roughness 经 applier 映射为 0.4..1.6 倍率。",
+    "flax_parameter": "SkinRoughness"
+   }
   },
   {
    "flax_parameter": "Normal_MAIN",
@@ -73,7 +99,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceNormal_MAIN",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceNormal_MAIN.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "material-graph",
+    "detail": "MH_Head 材质图（该材质资产目前不在盘上，属手工步骤，见 how_to_verify）直接采样；WM1..3 的加权混合未支持，所以它是唯一的法线来源。"
+   }
   },
   {
    "flax_parameter": "Normal_WM1",
@@ -82,7 +112,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceNormal_WM1",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceNormal_WM1.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "declined",
+    "reason": "WM→Normal 的加权混合链未支持（skin.wrinkles 已记 declined，出处见 MetaHumanMaterialMap）"
+   }
   },
   {
    "flax_parameter": "Normal_WM2",
@@ -91,7 +125,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceNormal_WM2",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceNormal_WM2.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "declined",
+    "reason": "同上：WM2 属未支持的 Normal 混合链"
+   }
   },
   {
    "flax_parameter": "Normal_WM3",
@@ -100,7 +138,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceNormal_WM3",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceNormal_WM3.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "declined",
+    "reason": "同上：WM3 属未支持的 Normal 混合链"
+   }
   },
   {
    "flax_parameter": "Normal_MICRO",
@@ -109,7 +151,11 @@
    "ue_source_asset": "/Game/MetaHumans/Common/Materials/Textures/T_SkinMicroNormal",
    "png_exported": false,
    "flax_texture": null,
-   "note": "在 Common/ 共享库里，未导出"
+   "note": "在 Common/ 共享库里，未导出",
+   "channel": {
+    "kind": "declined",
+    "reason": "共享库未导出（Common/），且微法线需与 Normal_MAIN 做 detail 叠加，属未支持的混合链"
+   }
   },
   {
    "flax_parameter": "EyeLipstickMask",
@@ -118,7 +164,12 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceEyeLipstickMask",
    "png_exported": true,
    "flax_texture": null,
-   "note": "PNG 在盘、未导入"
+   "note": "PNG 在盘、未导入",
+   "channel": {
+    "kind": "parameter",
+    "parameter": "Lipstick",
+    "detail": "妆容链消费：makeup.lipstick → Lipstick 强度，唇部掩码运行时用 LipMask_Ada.flax（本行导出的 PNG 未导入，已被它取代）"
+   }
   },
   {
    "flax_parameter": "FoundationBlusherMask",
@@ -127,7 +178,13 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceFoundationBlusherMask",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceFoundationBlusherMask.flax",
-   "note": "已导入为 Flax 资产"
+   "note": "已导入为 Flax 资产",
+   "channel": {
+    "kind": "parameter",
+    "parameter": "Skin_Redness",
+    "detail": "材质图按 掩码R × SkinRedness 作 alpha，把 Color 向 SkinRedColor 插值；skin.redness 为入口。",
+    "flax_parameter": "SkinRedness"
+   }
   },
   {
    "flax_parameter": "BakedGroomRootTipGradientRegionMasks",
@@ -136,7 +193,12 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceBakedGroomRootTipGradientRegionMasks",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceBakedGroomRootTipGradientRegionMasks.flax",
-   "note": "已导入为 Flax 资产（Importer=Texture, Type=GrayScale, sRGB=false；用户 2026-10-15 判定 stubble 先导入这张）"
+   "note": "已导入为 Flax 资产（Importer=Texture, Type=GrayScale, sRGB=false；用户 2026-10-15 判定 stubble 先导入这张）",
+   "channel": {
+    "kind": "parameter",
+    "parameter": "Skin_Stubble",
+    "detail": "改指派生掩码 Mask_Stubble，由 skin.stubble → Skin_Stubble 消费（胡茬）。"
+   }
   },
   {
    "flax_parameter": "BakedGroomAttributeMap",
@@ -145,7 +207,11 @@
    "ue_source_asset": "/Game/MetaHumans/Ada/Face/FaceBakedGroomAttributeMap",
    "png_exported": true,
    "flax_texture": "Content/Character/Skin/FaceBakedGroomAttributeMap.flax",
-   "note": "已导入为 Flax 资产（同上设置），备用"
+   "note": "已导入为 Flax 资产（同上设置），备用",
+   "channel": {
+    "kind": "declined",
+    "reason": "备用贴图：目前没有任何通道消费它，接上要么等 groom 属性链，要么先定它替代哪一路掩码"
+   }
   },
   {
    "flax_parameter": "HighlightsMask",
@@ -154,7 +220,11 @@
    "ue_source_asset": "/Game/MetaHumans/Common/Materials/HighlightsTextures/HighlightMask_contrasty",
    "png_exported": false,
    "flax_texture": null,
-   "note": "在 Common/ 共享库里，未导出"
+   "note": "在 Common/ 共享库里，未导出",
+   "channel": {
+    "kind": "declined",
+    "reason": "毛发高光掩码：Flax 无发丝渲染（groom 这条已判死），没有消费方"
+   }
   },
   {
    "flax_parameter": "SecondaryColorsTexture",
@@ -163,7 +233,11 @@
    "ue_source_asset": "/Game/MetaHumans/Common/Face/Textures/Default_SecColors",
    "png_exported": false,
    "flax_texture": null,
-   "note": "在 Common/ 共享库里，未导出"
+   "note": "在 Common/ 共享库里，未导出",
+   "channel": {
+    "kind": "declined",
+    "reason": "UE 着色器工具贴图（次级颜色查表），Flax 材质图没有对应链，硬接等于自造语义"
+   }
   },
   {
    "flax_parameter": "Normal_BAKED",
@@ -172,7 +246,18 @@
    "ue_source_asset": "/Game/MetaHumans/Common/Textures/T_FlatNormal",
    "png_exported": false,
    "flax_texture": null,
-   "note": "在 Common/ 共享库里，未导出"
+   "note": "在 Common/ 共享库里，未导出",
+   "channel": {
+    "kind": "declined",
+    "reason": "平法线占位图：只在 UE 的烘焙法线链里用，我们没有那条链"
+   }
   }
- ]
+ ],
+ "decisions": {
+  "note": "parameter 档点名的是**模板里的材质目标名**（UE 语义，applier 再映射到 Flax 参数名，写在 channel.flax_parameter）。",
+  "material_graph": 3,
+  "parameter": 4,
+  "declined": 11,
+  "unresolved": -1
+ }
 }

@@ -536,6 +536,57 @@ namespace HundunWorld.Game
         /// <summary>退出世界回退流程是否已排队（避免 Failed 与 DisconnectTimedOut 双路径重复清理）。</summary>
         private bool _worldExitQueued;
 
+        /// <summary>
+        /// 本次"进入游戏"是否已被服务端明确拒绝（归属不符/已删除/封禁等）。
+        /// <para>进入世界与 EnterGameResponse 是并发的：客户端发完 EnterGame 就切场景，
+        /// 失败回执可能晚于 World.scene 加载。此时若仍按"5 秒没角色就兜底"造一个本地玩家，
+        /// 会得到没有服务端实体的空壳（默认名"无名侠"、0/300 血、悬空、无同步），
+        /// 从画面看就是"新建角色进入游戏显示不正常"。所以拒绝后必须撤销兜底并退回选角。</para>
+        /// </summary>
+        private volatile bool _enterWorldRejected;
+
+        /// <summary>本次进入游戏是否已被服务端拒绝（供 WorldSceneInitializer 等兜底路径判断）。</summary>
+        public bool EnterWorldRejected => _enterWorldRejected;
+
+        /// <summary>发起一次新的"进入游戏"尝试：清掉上一次的拒绝标记。</summary>
+        public void BeginEnterWorld()
+        {
+            _enterWorldRejected = false;
+        }
+
+        /// <summary>
+        /// 服务端拒绝进入游戏：禁止本地兜底生成角色，并退回角色选择界面。
+        /// <para>失败回执到达时世界可能正在加载、也可能已经加载完，两种时序都要收口，
+        /// 因此这里既直接尝试回退，也在 <see cref="OnSceneTransitionCompleted"/> 里再判一次。</para>
+        /// </summary>
+        public void NotifyEnterWorldRejected(string reason)
+        {
+            _enterWorldRejected = true;
+
+            // 撤销所有"等场景就绪后补建本地角色"的兜底，避免造出无服务端实体的空壳角色。
+            _hasPendingLocalPlayerActorRequest = false;
+            _pendingRequestTime = 0;
+
+            Debug.LogWarning($"[HundunWorldGame] 服务端拒绝进入游戏：{reason}，撤销本地兜底并退回角色选择");
+
+            Scripting.InvokeOnUpdate(() =>
+            {
+                var sceneManager = HundunWorld.Game.UI.GameSceneManager.Instance;
+                if (sceneManager == null) return;
+
+                if (sceneManager.CurrentSceneType == SceneType.GameWorld)
+                {
+                    ExitGameWorldToCharacterSelect("进入游戏被拒绝：" + reason);
+                }
+                else if (sceneManager.CurrentSceneType != SceneType.CharacterSelection &&
+                         sceneManager.CurrentSceneType != SceneType.Login)
+                {
+                    // 还停在 Start/过渡中：直接回选角（切场景失败也无妨，下一次点击会重新走登录后续流程）。
+                    sceneManager.TransitionTo(SceneType.CharacterSelection);
+                }
+            });
+        }
+
         /// <summary>世界是否已进入退出挂起态（挂起期间停止 ECS tick 与世界特效更新）。</summary>
         private volatile bool _worldSuspended;
 
@@ -847,6 +898,29 @@ namespace HundunWorld.Game
             catch (Exception ex)
             {
                 Debug.LogWarning($"[HundunWorldGame] 退出世界清理技能效果失败（忽略）: {ex.Message}");
+            }
+
+            // 线上内容包（PCG 分块）随会话结束一起作废：账本若留着旧世界的已应用修订，
+            // 下一局的 rev=1 会被当成回放整版拒掉；体积不销毁则会留在常驻场景里继续生成。
+            // 此刻场景仍完整、体积 Actor 还有效，销毁是安全的（与上面技能特效同一条时序）。
+            try
+            {
+                HundunWorld.Game.PCG.PcgLiveClientBridge.LeaveWorld();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] 退出世界清理线上内容包失败（忽略）: {ex.Message}");
+            }
+
+            // 区域内容（PCG 画过的地形/群落）同理：文档缓存与"首次对齐"标记都是静态的，
+            // 留着会把下一局的权威文档挡在门外（回滚、换服、重新登录三种情况都会中招）。
+            try
+            {
+                HundunWorld.Game.PCG.RegionContentRuntime.LeaveWorld();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HundunWorldGame] 退出世界清理区域内容缓存失败（忽略）: {ex.Message}");
             }
 
             // 纯托管状态：网络缓冲、快照基线、AOI 等（不触碰 ECS 实体与 Actor）
@@ -1797,6 +1871,11 @@ namespace HundunWorld.Game
             bool bLog = Time.UnscaledGameTime - _groundProbeLogTime >= 2f;
             if (bLog) _groundProbeLogTime = Time.UnscaledGameTime;
 
+            // 与可见地形同源的地面（DEM + GM 覆盖层），不依赖碰撞是否已烘焙。
+            // 笔刷抬高的地面要等 patch 高度场重新烘焙后物理射线才踩得到；在此之前射线
+            // 拿到的是旧地表，角色就站在旧高度上，表现就是"穿透 PCG 绘制过的地形"（2026-12-06）。
+            bool hasPlanetGround = TrySamplePlanetSurfaceY(ecsX, ecsY, out float planetGroundY);
+
             // 射线起点必须相对**角色当前高度**取，不能写死绝对高度。
             // 世界单位是 cm（引擎 DefaultGravity=-981、角色 MoveSpeed=500cm/s、场景里 Cube 中心 Y=50
             // 即 0.5m 坐在 Y=0 地面上）；原实现起点 Y=1000 是"1km 高空"的米制假设，在 cm 世界只有 10m。
@@ -1848,6 +1927,10 @@ namespace HundunWorld.Game
                     // （GroundProbe HIT owner=NPC_… groundY=4181 standY=4000，Y 直冲 7986）。
                     // 规则：高于脚下"一步"的面不是地面；Terrain 与运行期地面作为救援接受。
                     const float MaxStepUp = 80f;
+                    // Terrain 的 Collider 就是 Terrain 本身（Terrain : PhysicsColliderActor），它的 Parent
+                    // 才是场景父 Actor——只判 owner 永远认不出地形。声明提到这里：下面“地形高度场
+                    // 不能低于星球高度场”那一条也要用。
+                    bool hitIsTerrain = hit.Collider is Terrain || owner is Terrain;
                     if (hit.Point.Y > standY + MaxStepUp)
                     {
                         // Terrain 的 Collider 就是 Terrain 本身（Terrain : PhysicsColliderActor），
@@ -1856,13 +1939,12 @@ namespace HundunWorld.Game
                         // 当成"头顶障碍"跳过，角色只能落在 Y=0 的兜底平面上，而地表在它上方 2.58 m
                         //（2026-11-06 实测 SKIP-OVERHEAD groundY=258 standY=0）——登录后整个人埋进球形地形。
                         // 高度场没有"头顶"面：命中点在地表上方，只可能是角色已经陷到地里，一律当救援。
-                        bool isTerrain = hit.Collider is Terrain || owner is Terrain;
                         // 运行期地面的 Collider 是挂在场景根下的独立 Actor，Parent 读出来是 Scene，
                         // 所以还要看 Collider 自己的名字（实测日志 owner=Scene type=Scene groundY=0）。
                         string colliderName = hit.Collider != null ? hit.Collider.Name : null;
                         bool isRuntimeGround = colliderName == RuntimeGroundName
                                                || (owner != null && owner.Name == RuntimeGroundName);
-                        bool rescue = isTerrain || (isRuntimeGround && standY < hit.Point.Y - 200f);
+                        bool rescue = hitIsTerrain || (isRuntimeGround && standY < hit.Point.Y - 200f);
                         if (!rescue)
                         {
                             if (bLog)
@@ -1892,13 +1974,23 @@ namespace HundunWorld.Game
 
                     // 命中点的 Flax.Y 即对应 ECS.Z（地面高度）
                     _hasSinkRail = false;
+
+                    float groundY = hit.Point.Y;
+
+                    // 地形碰撞的高度场可能是旧的一版（笔刷抬高后还没重新烘焙，或运行时碰撞烘焙不可用）：
+                    // 以物理命中为准，但"地形"这一项绝不能比同源的星球高度场更低，否则角色会站进
+                    // 抬起来的新山体里。非地形碰撞面（台阶/屋顶/道具）不参与这条比较。
+                    if (hasPlanetGround && hitIsTerrain && planetGroundY > groundY)
+                        groundY = planetGroundY;
+
                     if (bLog)
                     {
                         Debug.Log($"[GroundProbe] HIT x={ecsX:F0} z={ecsY:F0} hits={hits.Length} " +
-                                  $"groundY={hit.Point.Y:F0} standY={standY:F0} top={rayStart.Y:F0} " +
+                                  $"groundY={groundY:F0} hitY={hit.Point.Y:F0} planetY={planetGroundY:F0} " +
+                                  $"standY={standY:F0} top={rayStart.Y:F0} " +
                                   $"owner={owner?.Name} type={owner?.GetType().Name} nY={hit.Normal.Y:F2}");
                     }
-                    return hit.Point.Y;
+                    return groundY;
                 }
             }
 
@@ -1907,6 +1999,22 @@ namespace HundunWorld.Game
             // 现在做两件事：补铺运行期地面，并把下坠深度限制在"开始漏采时高度 -5m"以内。
             // 参照高度取"角色当前高度"与 0 的较高者：让从服务端持久化的深坑高度出生时
             // （实测曾为 -176m）也能被抬回，而不是在坑底继续数深度。
+            // 射线什么都没打到，但星球高度场知道地面：它（含覆盖层）就是这里的地面。
+            // 这比走"限深下坠"正确得多——碰撞还没烘焙出来的那一小段时间里，角色应当站在
+            // 画面上看到的地形上，而不是先沉 5 m 再被拉回。
+            if (hasPlanetGround)
+            {
+                _hasSinkRail = false;
+
+                if (bLog)
+                {
+                    Debug.Log($"[GroundProbe] PLANET x={ecsX:F0} z={ecsY:F0} groundY={planetGroundY:F0} " +
+                              $"standY={standY:F0} hits={(hits != null ? hits.Length : 0)}");
+                }
+
+                return planetGroundY;
+            }
+
             if (!_hasSinkRail)
             {
                 _sinkRailY = System.Math.Max(standY, 0f);
@@ -1932,6 +2040,58 @@ namespace HundunWorld.Game
                           $"standY={standY:F0} top={rayStart.Y:F0} len={rayLength:F0}");
             }
             return float.NaN;
+        }
+
+        /// <summary>最近一次找近景地形驱动的时间（找不到时节流重找）。</summary>
+        private float _planetGroundDriverNextSearch = -100f;
+
+        /// <summary>星球高度场来源（可能为空：没进世界 / 场景里没有近景地形驱动）。</summary>
+        private HundunWorld.Game.Planet.PlanetNearFieldDriver _planetGroundDriver;
+
+        /// <summary>
+        /// ECS 水平坐标处由星球高度场（DEM + GM 编辑覆盖层）给出的地面 ECS.Z（= Flax 世界 Y，厘米）。
+        /// <para>这条与物理无关：地形碰撞要 patch 高度场重新烘焙后才存在，而 PCG 笔刷抬高的地面
+        /// 在那之前射线拿到的还是旧地表——不兜这一条，角色就站在旧高度（穿透画出来的地形）。</para>
+        /// </summary>
+        private bool TrySamplePlanetSurfaceY(float ecsX, float ecsY, out float groundY)
+        {
+            groundY = 0f;
+
+            var driver = _planetGroundDriver;
+
+            if (driver == null)
+            {
+                if (Time.UnscaledGameTime < _planetGroundDriverNextSearch)
+                    return false;
+
+                _planetGroundDriverNextSearch = Time.UnscaledGameTime + 1f;
+
+                try
+                {
+                    driver = Level.FindScript<HundunWorld.Game.Planet.PlanetNearFieldDriver>();
+                }
+                catch (Exception)
+                {
+                    driver = null;
+                }
+
+                _planetGroundDriver = driver;
+
+                if (driver == null)
+                    return false;
+            }
+
+            // 轴序与本文件地面探针一致：ECS.X↔Flax.X，ECS.Y↔Flax.Z；返回的已是 ECS.Z。
+            try
+            {
+                return driver.TryGetSurfaceWorldY(ecsX, ecsY, out groundY);
+            }
+            catch (Exception)
+            {
+                _planetGroundDriver = null;
+                groundY = 0f;
+                return false;
+            }
         }
 
         /// <summary>运行期补铺的地面碰撞体名称（用于去重，勿改动）。</summary>
@@ -2003,10 +2163,15 @@ namespace HundunWorld.Game
             var rayStart = new Vector3(flaxX, Mathf.Max(standY + 500f, probeTopY), flaxZ);
             float rayLength = rayStart.Y - probeBottomY;
 
+            // 星球高度场（DEM + GM 编辑覆盖层）是画面上看到的那张地面。地形碰撞要等 patch 高度场
+            // 重新烘焙才跟上笔刷抬高，射线在之前拿到的是旧地表：只按射线算基准差，NPC/怪物就会
+            // 悬在抬起来的新地面之上（2026-12-06 用户反馈“之前生成或放置的怪物浮空”）。
+            bool hasPlanetGround = TrySamplePlanetSurfaceY(flaxX, flaxZ, out float planetGroundY);
+
             // hitTriggers=false：POI 的 Discover 触发器半径很大，从球体内部返回的退化命中外会
             // 把一个不存在的地面当成地面（与 SampleGroundHeightEcs 同一条纪律）。
             if (!Physics.RayCastAll(rayStart, Vector3.Down, out RayCastHit[] hits, rayLength, LayersMask.Default, false))
-                return float.NaN;
+                return hasPlanetGround ? planetGroundY : float.NaN;
 
             System.Array.Sort(hits, (a, b) => a.Distance.CompareTo(b.Distance));
 
@@ -2027,10 +2192,17 @@ namespace HundunWorld.Game
                 if (hit.Point.Y > standY + 80f)
                     continue;
 
-                return hit.Point.Y;
+                // 地形这一项取物理命中与高度场的较高者：碰撞还停在旧地表时，不能让 NPC 落进新山体。
+                bool hitIsTerrain = hit.Collider is Terrain || owner is Terrain;
+                var groundY = hit.Point.Y;
+                if (hasPlanetGround && hitIsTerrain && planetGroundY > groundY)
+                    groundY = planetGroundY;
+
+                return groundY;
             }
 
-            return float.NaN;
+            // 没有任何可用碰撞面，但高度场知道地面：就以它为准（流送/烘焙滞后时也不把 NPC 留在空中）。
+            return hasPlanetGround ? planetGroundY : float.NaN;
         }
 
         /// <summary>
@@ -2863,10 +3035,19 @@ namespace HundunWorld.Game
             if (targetScene != SceneType.GameWorld)
             {
                 _worldExitQueued = false;
+                _enterWorldRejected = false;
 
                 // 第二阶段清理：此刻玩法场景已卸载，Actor 已被引擎销毁，
                 // 再销毁 ECS 实体/清映射不会与场景卸载或渲染提交竞争。
                 ClearEntitiesAfterSceneUnload();
+                return;
+            }
+
+            // 服务端已拒绝进入游戏（回执早于场景加载完成）：不要在玩法世界里停留，
+            // 更不要走下方"补建本地角色"的兜底（那会造出无服务端实体的空壳角色）。
+            if (_enterWorldRejected)
+            {
+                ExitGameWorldToCharacterSelect("进入游戏被服务端拒绝");
                 return;
             }
 
@@ -2913,7 +3094,8 @@ namespace HundunWorld.Game
             }
 
             // 超时兜底：如果等待场景切换超过 10 秒仍未生成角色，主动触发
-            if (_hasPendingLocalPlayerActorRequest && _pendingRequestTime > 0)
+            // 服务端已拒绝进入游戏时不再兜底：那不是"场景没切完"，而是本次入场已作废。
+            if (_hasPendingLocalPlayerActorRequest && !_enterWorldRejected && _pendingRequestTime > 0)
             {
                 float elapsed = Time.GameTime - _pendingRequestTime;
                 if (elapsed >= 10.0f)
@@ -2975,6 +3157,8 @@ namespace HundunWorld.Game
             HundunWorld.Game.UI.Ink.TeamInvitePromptOverlay.Tick();
             HundunWorld.Game.UI.Ink.FriendRequestPromptOverlay.Tick();
             HundunWorld.Game.UI.Ink.TeamApplyPromptOverlay.Tick();
+            HundunWorld.Game.UI.Ink.PcgGmPanel.Tick();
+            HundunWorld.Game.PCG.RegionContentRuntime.Tick();
         }
 
         /// <summary>

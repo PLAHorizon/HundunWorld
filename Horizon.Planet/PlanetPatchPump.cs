@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Horizon.Planet.Content;
 
 namespace Horizon.Planet;
 
@@ -42,6 +43,8 @@ public sealed class PlanetPatchPump : IDisposable
     private readonly PlanetTerrain _terrain;
     private readonly PlanetPatchCache? _cache;
     private readonly HeightSampler? _samplerTemplate;
+    /// <summary>无 DEM（没有 HeightSampler）时的区域覆盖层；有 sampler 时以它内部的为准。</summary>
+    private readonly HeightOverlay? _overlay;
     private readonly SemaphoreSlim _slots;
     private readonly ConcurrentQueue<PatchKey> _queue = new();
     private readonly ConcurrentDictionary<PatchKey, byte> _scheduled = new();
@@ -69,7 +72,8 @@ public sealed class PlanetPatchPump : IDisposable
     private long _readyDiscarded;
 
     public PlanetPatchPump(RegionFrame frame, PlanetTerrain terrain, PlanetPatchCache? cache = null,
-                           HeightSampler? samplerTemplate = null, int maxWorkers = 2)
+                           HeightSampler? samplerTemplate = null, int maxWorkers = 2,
+                           HeightOverlay? overlay = null)
     {
         if (maxWorkers < 1) throw new ArgumentOutOfRangeException(nameof(maxWorkers), maxWorkers, "至少 1 个工作线程");
         _terrain = terrain ?? throw new ArgumentNullException(nameof(terrain));
@@ -80,6 +84,7 @@ public sealed class PlanetPatchPump : IDisposable
         _frame = frame;
         _cache = cache;
         _samplerTemplate = samplerTemplate;
+        _overlay = overlay;
         _maxWorkers = maxWorkers;
         _slots = new SemaphoreSlim(maxWorkers, maxWorkers);
     }
@@ -173,14 +178,17 @@ public sealed class PlanetPatchPump : IDisposable
         bool ok = true;
         try
         {
-            // 每次生成都用自己的一份窗口缓存：HeightSampler 内部有 5×5 可变模板，多个 worker 共用会互相踩
+            // 每次生成都用自己的一份窗口缓存：HeightSampler 内部有 5×5 可变模板，多个 worker 共用会互相踩。
+            // 覆盖层必须一起带过来：它是"GM 编辑后的高度增量"的唯一来源，
+            // 漏传会让所有重生成的 patch 退化成基础地形（表现：算子数在涨，地形纹丝不动），
+            // 而且 PlanetPatchFill 判不到 overlayActive 时还会把未编辑的高度写进磁盘缓存。
             HeightSampler? sampler = _samplerTemplate is null
                 ? null
-                : new HeightSampler(_samplerTemplate.Grid, _samplerTemplate.Hybrid);
+                : new HeightSampler(_samplerTemplate.Grid, _samplerTemplate.Hybrid, _samplerTemplate.Overlay);
             // 泵本身就是并发源：多 worker 时每块只用自己的那一个线程算，
             // 否则每块再按行分片就变成 workers × ProcessorCount 的嵌套超额订阅（实测 179 ms/块 涨到 570 ms/块）
             source = PlanetPatchFill.Fill(frame, _terrain, _cache, sampler, key, buffer,
-                                          parallel: _maxWorkers <= 1, out bool writeFailed);
+                                          parallel: _maxWorkers <= 1, out bool writeFailed, _overlay);
             if (writeFailed) Interlocked.Increment(ref _writeFailures);
         }
         catch (Exception)

@@ -1,9 +1,11 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
+using Horizon.Game.Sim.Items;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Inventory
 {
@@ -15,7 +17,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Inventory
     /// </summary>
     public class EquipmentEnhancePage : ContainerControl, IInkPage, IInkNavigationSource
     {
-        private const float TopBarHeight = 56f;
+        private const float TopBarHeight = 112f;
         private const float TabBarHeight = 44f;
         private const float Edge = 16f;
         private const float ColGap = 16f;
@@ -30,6 +32,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Inventory
         // 顶栏
         private ContainerControl _topBar;
         private InkButton _backBtn;
+        private InkPageHeader _pageHeader;
 
         // Tab 栏
         private ContainerControl _tabBar;
@@ -104,17 +107,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Inventory
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
                 Location = Float2.Zero,
                 Size = new Float2(Width, TopBarHeight),
-                BackgroundColor = InkWashTheme.BaseSecondary,
+                BackgroundColor = Color.Transparent,
             };
             AddChild(_topBar);
-
-            _topBar.AddChild(new ContainerControl
-            {
-                AnchorPreset = AnchorPresets.HorizontalStretchTop,
-                Location = new Float2(0f, TopBarHeight - 1f),
-                Size = new Float2(Width, 1f),
-                BackgroundColor = InkWashTheme.BorderGold,
-            });
 
             _backBtn = new InkButton
             {
@@ -122,29 +117,28 @@ namespace HundunWorld.Game.UI.Ink.Pages.Inventory
                 ButtonSize = InkButtonSize.Sm,
                 Text = "←",
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(Edge, (TopBarHeight - 36f) * 0.5f),
+                Location = new Float2(24f, 22f),
                 Size = new Float2(36f, 36f),
                 BorderColor = InkWashTheme.BorderGold,
                 BorderThickness = 1f,
             };
-            _backBtn.ButtonClicked += (b) => NavigationRequested?.Invoke(InkPageDomIds.CombatHud);
+            _backBtn.ButtonClicked += (b) => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
             _topBar.AddChild(_backBtn);
 
-            _topBar.AddChild(MakeLabel("装备强化", Edge + 36f + 16f, 0f, 140f, TopBarHeight,
-                InkWashTheme.GoldPrimary, 22f, InkWashTheme.FontRole.Display, TextAlignment.Near));
-
-            // 物品清单与强化数值都还是设计样例：顶栏右侧明示
-            _topBar.AddChild(MakeLabel("强化数值与功能尚未接入；物品清单无服务端快照时显示示例", 340f, 0f, 620f, TopBarHeight,
-                InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Near));
-
-            // “锻造工坊”徽章
-            var badge = new TagPill("锻造工坊", InkWashTheme.TextTertiary, InkWashTheme.BorderFaint, Color.Transparent)
+            _pageHeader = new InkPageHeader
             {
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(Edge + 36f + 16f + 140f + 8f, (TopBarHeight - 22f) * 0.5f),
-                Size = new Float2(72f, 22f),
+                Title = "装备强化",
+                Subtitle = "FORGE ／ 千锤百炼 · 利刃初生",
+                SealText = "炼",
+                Dense = true,
+                Padding = 80f,
+                Location = new Float2(0f, 20f),
             };
-            _topBar.AddChild(badge);
+            _topBar.AddChild(_pageHeader);
+
+            // 物品清单与强化数值都还是设计样例：页头右下方明示
+            _topBar.AddChild(MakeLabel("强化数值与功能尚未接入；无服务端快照时显示示例", 360f, 70f, 680f, 20f,
+                InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Near));
         }
 
         // ===================================================================
@@ -214,15 +208,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Inventory
                 InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
             cy += 18f + 8f;
 
-            // 筛选药丸：全部/普通/优良/稀有/史诗/传说
+            // 筛选药丸：档名与颜色同源（白=凡品 … 橙=仙品），别只改字不改色
             var pillDefs = new (string name, Color color, bool active)[]
             {
                 ("全部", InkWashTheme.GoldBright, true),
-                ("普通", InkWashTheme.QualityCommon, false),
-                ("优良", InkWashTheme.QualityUncommon, false),
-                ("稀有", InkWashTheme.QualityRare, false),
-                ("史诗", InkWashTheme.QualityEpic, false),
-                ("传说", InkWashTheme.QualityLegendary, false),
+                ("凡品", InkWashTheme.QualityCommon, false),
+                ("良品", InkWashTheme.QualityUncommon, false),
+                ("上品", InkWashTheme.QualityRare, false),
+                ("极品", InkWashTheme.QualityEpic, false),
+                ("仙品", InkWashTheme.QualityLegendary, false),
             };
             _pills = new FilterPill[pillDefs.Length];
             float px = pad;
@@ -341,17 +335,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Inventory
                 _centerLevelTag.Text = parts.Length > 1 ? parts[1].Trim() : "—";
         }
 
-        /// <summary>品质 → 中文标签。</summary>
-        private static string QualityLabel(InkWashTheme.InkQuality q) => q switch
-        {
-            InkWashTheme.InkQuality.Mythic => "神话",
-            InkWashTheme.InkQuality.Artifact => "神器",
-            InkWashTheme.InkQuality.Legendary => "传说",
-            InkWashTheme.InkQuality.Epic => "史诗",
-            InkWashTheme.InkQuality.Rare => "精良",
-            InkWashTheme.InkQuality.Uncommon => "优秀",
-            _ => "普通",
-        };
+        /// <summary>品质 → 中文标签（白品…金品，与物品/材料同一套九色名）。</summary>
+        private static string QualityLabel(InkWashTheme.InkQuality q) => ItemQualityChain.Display((int)q);
 
         // ===================================================================
         // 中栏：预览 + 名称标签 + 属性对比 + 成功率 + 执行
@@ -761,7 +746,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Inventory
                 if (contentH < 200f) contentH = 200f;
 
                 if (_topBar != null) _topBar.Size = new Float2(w, TopBarHeight);
-                if (_tabBar != null) _tabBar.Size = new Float2(w, TabBarHeight);
+                if (_pageHeader != null) _pageHeader.ApplyLayout(w);
+                if (_tabBar != null)
+                {
+                    _tabBar.Location = new Float2(0f, TopBarHeight);
+                    _tabBar.Size = new Float2(w, TabBarHeight);
+                }
 
                 if (_leftCol != null)
                 {

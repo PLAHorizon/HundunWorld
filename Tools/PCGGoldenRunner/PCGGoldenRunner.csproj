@@ -30,7 +30,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>1591</NoWarn>
-    <EngineRoot>C:\Program Files (x86)\Flax\Flax_1.12</EngineRoot>
+    <EngineRoot>C:\Program Files (x86)\Flax\Flax_1.13</EngineRoot>
     <PluginRoot>$(MSBuildThisFileDirectory)..\..\HundunWorld\Plugins\PCG\Source\PCG</PluginRoot>
   </PropertyGroup>
 
@@ -75,10 +75,24 @@
     <Compile Include="TerrainTests.cs" />
     <Compile Include="PointListTests.cs" />
     <Compile Include="PolygonTests.cs" />
+    <Compile Include="Ue58CoreTests.cs" />
+    <Compile Include="Ue58NodeTestsA.cs" />
+    <Compile Include="Ue58NodeTestsB.cs" />
     <Compile Include="MeshCutTests.cs" />
     <Compile Include="CavePipelineTests.cs" />
     <Compile Include="ClipToConvexTests.cs" />
     <Compile Include="SceneDocTests.cs" />
+    <Compile Include="HealthTests.cs" />
+    <Compile Include="LiveContentTests.cs" />
+    <Compile Include="LivePackTests.cs" />
+    <Compile Include="LiveM4Tests.cs" />
+    <Compile Include="LiveM5Tests.cs" />
+    <Compile Include="LiveProducerTests.cs" />
+    <Compile Include="LivePackBuildTests.cs" />
+    <Compile Include="LiveClimateTests.cs" />
+    <Compile Include="LiveTrustTests.cs" />
+    <Compile Include="LiveClimateSnapshotTests.cs" />
+    <Compile Include="PcgLivePackBuild.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGSeededNoise.cs" Link="PCGSeededNoise.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGMeshSurfaceSampling.cs" Link="PCGMeshSurfaceSampling.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGDeterministicRng.cs" Link="PCGDeterministicRng.cs" />
@@ -90,6 +104,7 @@
       Spawn, Spline Sampler) stays in the editor-side PCGSelfTest.
     -->
     <Compile Include="$(PluginRoot)\Data\PCGPoint.cs" Link="PCGPoint.cs" />
+    <Compile Include="$(PluginRoot)\Data\PCGPointStamp.cs" Link="PCGPointStamp.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGData.cs" Link="PCGData.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGGeometry.cs" Link="PCGGeometry.cs" />
     <Compile Include="$(PluginRoot)\Data\PCGAttributeSet.cs" Link="PCGAttributeSet.cs" />
@@ -116,6 +131,23 @@
     <Compile Include="$(PluginRoot)\Execution\PCGPointIndex.cs" Link="PCGPointIndex.cs" />
     <Compile Include="$(PluginRoot)\Execution\PCGPointProbe.cs" Link="PCGPointProbe.cs" />
     <Compile Include="$(PluginRoot)\Execution\PCGNodeInspection.cs" Link="PCGNodeInspection.cs" />
+    <Compile Include="$(PluginRoot)\Execution\PCGGraphHealth.cs" Link="PCGGraphHealth.cs" />
+    <!--
+      Live content: a signed climate/chunk delta applied atomically. Pure data and pure planning -
+      no scene, no network - so the delivery rules are asserted here rather than only in PIE.
+    -->
+    <Compile Include="$(PluginRoot)\Live\PCGClimateState.cs" Link="PCGClimateState.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGChunkContent.cs" Link="PCGChunkContent.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGChunkDeltaPlan.cs" Link="PCGChunkDeltaPlan.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveApplyLedger.cs" Link="PCGLiveApplyLedger.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveChunkExpansion.cs" Link="PCGLiveChunkExpansion.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveClimatePlanner.cs" Link="PCGLiveClimatePlanner.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveClimateSnapshot.cs" Link="PCGLiveClimateSnapshot.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveChunkProducer.cs" Link="PCGLiveChunkProducer.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveContentCache.cs" Link="PCGLiveContentCache.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveGenerationCache.cs" Link="PCGLiveGenerationCache.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveGenerationCacheKey.cs" Link="PCGLiveGenerationCacheKey.cs" />
+    <Compile Include="$(PluginRoot)\Live\PCGLiveParameterMerge.cs" Link="PCGLiveParameterMerge.cs" />
     <Compile Include="$(PluginRoot)\Execution\PCGStreamViewers.cs" Link="PCGStreamViewers.cs" />
     <Compile Include="$(PluginRoot)\Execution\PCGStreamChunks.cs" Link="PCGStreamChunks.cs" />
     <Compile Include="$(PluginRoot)\Execution\PCGCellSplit.cs" Link="PCGCellSplit.cs" />
@@ -150,6 +182,10 @@
     <Compile Include="$(PluginRoot)\Nodes\PCGNodeParameters.cs" Link="PCGNodeParameters.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGPointTransform.cs" Link="PCGPointTransform.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGDensityFilterNode.cs" Link="PCGDensityFilterNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGDataTagsNode.cs" Link="PCGDataTagsNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGFilterDataByTagNode.cs" Link="PCGFilterDataByTagNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGPointStampNode.cs" Link="PCGPointStampNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGWeightedMeshSpawnerNode.cs" Link="PCGWeightedMeshSpawnerNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGHeightFilterNode.cs" Link="PCGHeightFilterNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGSlopeFilterNode.cs" Link="PCGSlopeFilterNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGTransformPointsNode.cs" Link="PCGTransformPointsNode.cs" />
@@ -158,6 +194,8 @@
     <Compile Include="$(PluginRoot)\Nodes\PCGDistanceFilterNode.cs" Link="PCGDistanceFilterNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGAreaFilterNode.cs" Link="PCGAreaFilterNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGPolygonFilterNode.cs" Link="PCGPolygonFilterNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGPolygonBooleanNode.cs" Link="PCGPolygonBooleanNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGPolygonOffsetNode.cs" Link="PCGPolygonOffsetNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGSampleGeometryNode.cs" Link="PCGSampleGeometryNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGCutNode.cs" Link="PCGCutNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGClipToConvexNode.cs" Link="PCGClipToConvexNode.cs" />
@@ -195,6 +233,7 @@
     <Compile Include="$(PluginRoot)\Nodes\PCGSmoothAttributeNode.cs" Link="PCGSmoothAttributeNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGCreateSplineNode.cs" Link="PCGCreateSplineNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGSampleSplineNode.cs" Link="PCGSampleSplineNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGSplineSplitNode.cs" Link="PCGSplineSplitNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGNormalToDensityNode.cs" Link="PCGNormalToDensityNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGSpawnSplineMeshNode.cs" Link="PCGSpawnSplineMeshNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGAttributeTransferNode.cs" Link="PCGAttributeTransferNode.cs" />
@@ -203,6 +242,7 @@
     <Compile Include="$(PluginRoot)\Nodes\PCGChannelToAttributeNode.cs" Link="PCGChannelToAttributeNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGBranchNode.cs" Link="PCGBranchNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGTextureSamplerNode.cs" Link="PCGTextureSamplerNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGTerrainLayerSamplerNode.cs" Link="PCGTerrainLayerSamplerNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGProjectPointsNode.cs" Link="PCGProjectPointsNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGScaleByAttributeNode.cs" Link="PCGScaleByAttributeNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGOffsetByAttributeNode.cs" Link="PCGOffsetByAttributeNode.cs" />
@@ -216,8 +256,10 @@
     <Compile Include="$(PluginRoot)\Nodes\PCGPathNode.cs" Link="PCGPathNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGHydrologyNode.cs" Link="PCGHydrologyNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGBiomeNode.cs" Link="PCGBiomeNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGBiomeRuleTableNode.cs" Link="PCGBiomeRuleTableNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGCaveNode.cs" Link="PCGCaveNode.cs" />
     <Compile Include="$(PluginRoot)\Nodes\PCGPointListNode.cs" Link="PCGPointListNode.cs" />
+    <Compile Include="$(PluginRoot)\Nodes\PCGTextPointsNode.cs" Link="PCGTextPointsNode.cs" />
     <Compile Include="$(PluginRoot)\Terrain\*.cs" Link="terrain\%(Filename).cs" />
     <Compile Include="$(PluginRoot)\Runtime\PCGNodeRegistration.cs" Link="PCGNodeRegistration.cs" />
     <Compile Include="$(PluginRoot)\Runtime\PCGGraphFile.cs" Link="PCGGraphFile.cs" />
@@ -230,6 +272,23 @@
     <Compile Include="$(PluginRoot)\..\PCGEditor\PCGNodePinSlots.cs" Link="PCGNodePinSlots.cs" />
     <!-- The canvas ids a saved payload carries: pure arithmetic, so its properties are asserted here. -->
     <Compile Include="$(PluginRoot)\..\PCGEditor\PCGNodeStableIds.cs" Link="PCGNodeStableIds.cs" />
+
+    <!--
+      The live content pack protocol lives in Horizon.Game.Message, whose bin is routinely locked by a
+      running gateway/Silo. Linking the three shipped sources keeps the wire rules executable offline.
+    -->
+    <Compile Include="..\..\Horizon.Game.Message\Security\PcgSceneSignature.cs" Link="PcgSceneSignature.cs" />
+    <Compile Include="..\..\Horizon.Game.Message\Security\PcgLivePackSignature.cs" Link="PcgLivePackSignature.cs" />
+    <Compile Include="..\..\Horizon.Game.Message\Security\PcgLiveKeyRing.cs" Link="PcgLiveKeyRing.cs" />
+    <Compile Include="..\..\Horizon.Game.Message\Network\PcgLiveMessages.cs" Link="PcgLiveMessages.cs" />
+    <Compile Include="..\..\Horizon.Game.Message\Network\PcgLiveRequests.cs" Link="PcgLiveRequests.cs" />
+    <Compile Include="..\..\Horizon.Game.Message\Network\PcgLiveFanout.cs" Link="PcgLiveFanout.cs" />
+    <!--
+      客户端信任锚（纯常量）：出包工具要能回答"我签的这一版，客户端那把钥匙认不认"。
+      这两个文件不引用引擎，所以能直接链接过来比对指纹，而不是让 CLI 与客户端各记一份 KeyId。
+    -->
+    <Compile Include="..\..\HundunWorld\Source\Game\PCG\PcgSceneTrust.cs" Link="PcgSceneTrust.cs" />
+    <Compile Include="..\..\HundunWorld\Source\Game\PCG\PcgLiveTrust.cs" Link="PcgLiveTrust.cs" />
   </ItemGroup>
 
 </Project>

@@ -117,26 +117,42 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
         await _authority.ReadStateAsync();
         EnsureStateCollections();
 
-        if (_authority.State.Operators.Count == 0 && _grantContext != null)
+        if (_authority.State.Operators.Count == 0 && _authority.State.Passports.Count == 0 && _grantContext != null)
         {
-            var now = DateTime.UtcNow;
-            var query = await _grantContext.QueryAsync(e => e.RevokedAtUtc == null && e.ExpiresAtUtc > now);
-            foreach (var entity in query)
+            try
             {
-                _authority.State.Operators[entity.OperatorCharacterId] = new GmScriptGrantState
+                var now = DateTime.UtcNow;
+                var query = await _grantContext.QueryAsync(e => e.RevokedAtUtc == null && e.ExpiresAtUtc > now);
+                foreach (var entity in query)
                 {
-                    Flags = (uint)entity.Flags,
-                    GrantedAtUtc = entity.GrantedAtUtc,
-                    ExpiresAtUtc = entity.ExpiresAtUtc,
-                    GrantedBy = entity.GrantedBy,
-                    Reason = entity.Reason,
-                };
+                    var grant = new GmScriptGrantState
+                    {
+                        Flags = (uint)entity.Flags,
+                        GrantedAtUtc = entity.GrantedAtUtc,
+                        ExpiresAtUtc = entity.ExpiresAtUtc,
+                        GrantedBy = entity.GrantedBy,
+                        Reason = entity.Reason,
+                    };
+
+                    // 通行证主体（passport_id 非空）与角色主体分表存放，键类型不同、互不覆盖。
+                    if (!string.IsNullOrWhiteSpace(entity.PassportId))
+                        _authority.State.Passports[entity.PassportId] = grant;
+                    else
+                        _authority.State.Operators[entity.OperatorCharacterId] = grant;
+                }
+
+                if (_authority.State.Operators.Count > 0 || _authority.State.Passports.Count > 0)
+                    await _authority.WriteStateAsync();
+
+                _logger.LogInformation(
+                    "脚本授权热层已从权威层重建，角色数={Characters} 通行证数={Passports}",
+                    _authority.State.Operators.Count, _authority.State.Passports.Count);
             }
-
-            if (_authority.State.Operators.Count > 0)
-                await _authority.WriteStateAsync();
-
-            _logger.LogInformation("脚本授权热层已从权威层重建，操作者数={Count}", _authority.State.Operators.Count);
+            catch (Exception ex)
+            {
+                // 权威层列缺失/库不可达时不能挡住 Grain 激活：热层仍然可用，只是重建失败。
+                _logger.LogWarning(ex, "脚本授权热层从权威层重建失败；本次继续使用热层现有数据。");
+            }
         }
 
         base.OnActivateAsync(cancellationToken);
@@ -526,60 +542,103 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
     // ==================== 脚本化世界生成授权 ====================
 
     /// <inheritdoc />
-    public async Task<GmScriptGrantSnapshot?> GetScriptPermissionsAsync(long operatorId)
+    public Task<GmScriptGrantSnapshot?> GetScriptPermissionsAsync(long operatorId)
+        => GetEffectiveScriptPermissionsAsync(operatorId, string.Empty);
+
+    /// <inheritdoc />
+    public async Task<GmScriptGrantSnapshot?> GetEffectiveScriptPermissionsAsync(long operatorId, string passportId)
     {
         await EnsureLoadedAsync();
 
-        if (!_authority.State.Operators.TryGetValue(operatorId, out var state))
+        GmScriptGrantState? character =
+            operatorId > 0 && _authority.State.Operators.TryGetValue(operatorId, out var c) ? c : null;
+
+        GmScriptGrantState? passport =
+            !string.IsNullOrWhiteSpace(passportId) && _authority.State.Passports.TryGetValue(passportId, out var p) ? p : null;
+
+        if (character == null && passport == null)
             return null;
 
         var now = DateTime.UtcNow;
+        bool characterActive = character != null && IsGrantActive(character, now);
+        bool passportActive = passport != null && IsGrantActive(passport, now);
+
+        uint flags = 0;
+        if (characterActive) flags |= character!.Flags;
+        if (passportActive) flags |= passport!.Flags;
+
         return new GmScriptGrantSnapshot
         {
             OperatorCharacterId = operatorId,
-            Flags = state.Flags,
-            GrantedAtUtc = state.GrantedAtUtc,
-            ExpiresAtUtc = state.ExpiresAtUtc,
-            GrantedBy = state.GrantedBy,
-            Reason = state.Reason,
-            IsExpired = now > state.ExpiresAtUtc,
+            PassportId = passportId ?? string.Empty,
+            Flags = flags,
+            GrantedAtUtc = PickGrantedAt(characterActive ? character : null, passportActive ? passport : null),
+            ExpiresAtUtc = PickExpiry(characterActive ? character : null, passportActive ? passport : null),
+            GrantedBy = (passportActive ? passport : character)?.GrantedBy ?? 0,
+            Reason = (passportActive ? passport : character)?.Reason ?? string.Empty,
+            // 两处都过期 / 都没有位时按"已过期"回给调用方，文案与旧实现保持一致。
+            IsExpired = flags == 0,
         };
     }
 
     /// <inheritdoc />
-    public async Task<GmOperationResult> GrantScriptAsync(
+    public Task<GmOperationResult> GrantScriptAsync(
         long operatorId, ScriptPermissionFlags flags, TimeSpan ttl, long callerId, string reason)
+        => GrantScriptExAsync(operatorId, string.Empty, flags, ttl, callerId, string.Empty, reason);
+
+    /// <inheritdoc />
+    public async Task<GmOperationResult> GrantScriptExAsync(
+        long targetCharacterId, string targetPassportId,
+        ScriptPermissionFlags flags, TimeSpan ttl,
+        long callerId, string callerPassportId, string reason)
     {
         var operationId = Guid.NewGuid().ToString("N");
+        string passportTarget = (targetPassportId ?? string.Empty).Trim();
+        bool toPassport = passportTarget.Length > 0;
 
-        // 调用者自身必须持 GmOps，且其权限位必须覆盖要授予的位（不能凭空造权）。
+        if (!toPassport && targetCharacterId <= 0)
+            return await DenyAsync(operationId, callerId, "GrantScript", targetCharacterId, "目标角色或通行证无效。");
+
+        // 调用者鉴权三选一：角色级 GmOps 位 / 引导管理员 / 通行证 GM（Basic_Sys_User.IsGm）。
+        // 通行证通道正是"向通行证授权"的关键：同一个通行证下的角色换号后仍然可授予。
         var caller = await LoadOperatorAsync(callerId);
-        var isGmHolder = (caller.Flags & GmOpsFlag) != 0;
+        bool isGmHolder = (caller.Flags & GmOpsFlag) != 0;
+        bool isBootstrapAdmin = callerId > 0 && Array.IndexOf(_scriptOptions.BootstrapAdminIds, callerId) >= 0;
+        bool isPassportGm = !isGmHolder && !isBootstrapAdmin && await IsPassportGmAsync(callerPassportId);
 
-        // 引导通道：解决"第一个 GM 由谁授予"。仅当 callerId 被显式列在配置
-        // ScriptedSpawn:BootstrapAdminIds 中才生效（引导路径不检查调用者已有位，但仍强制落审计）。
-        var isBootstrapAdmin = Array.IndexOf(_scriptOptions.BootstrapAdminIds, callerId) >= 0;
+        if (!isGmHolder && !isBootstrapAdmin && !isPassportGm)
+            return await DenyAsync(operationId, callerId, "GrantScript", targetCharacterId,
+                "调用者无 GmOps 权限（角色与通行证均未授权）。");
 
-        if (!isGmHolder && !isBootstrapAdmin)
-            return await DenyAsync(operationId, callerId, "GrantScript", operatorId, "调用者无 GmOps 权限。");
+        // 可授予范围：引导管理员与通行证 GM 按运营档 GameMaster 处理（他们本就不是角色脚本位体系内的账号）。
+        uint grantable = isGmHolder ? caller.Flags : (uint)ScriptPermissionFlags.GameMaster;
+        if ((grantable & (uint)flags) != (uint)flags)
+            return await DenyAsync(operationId, callerId, "GrantScript", targetCharacterId, "调用者权限不足以授予该组合。");
 
-        if ((caller.Flags & (uint)flags) != (uint)flags && !isBootstrapAdmin)
-            return await DenyAsync(operationId, callerId, "GrantScript", operatorId, "调用者权限不足以授予该组合。");
-
-        if (isBootstrapAdmin)
+        if (isBootstrapAdmin && !isGmHolder)
         {
             _logger.LogWarning(
-                "经由引导管理员授予脚本权限。Caller={Caller}, Operator={Operator}, Flags={Flags}——" +
+                "经由引导管理员授予脚本权限。Caller={Caller}, Target={Target}, Passport={Passport}, Flags={Flags}——" +
                 "正式授权应迁入数据库后清空 ScriptedSpawn:BootstrapAdminIds。",
-                callerId, operatorId, flags);
+                callerId, targetCharacterId, passportTarget, flags);
+        }
+
+        if (isPassportGm)
+        {
+            _logger.LogInformation(
+                "经由通行证 GM 授予脚本权限。Caller={Caller}, CallerPassport={CallerPassport}, Target={Target}, Passport={Passport}, Flags={Flags}",
+                callerId, MaskPassport(callerPassportId), targetCharacterId, MaskPassport(passportTarget), flags);
         }
 
         var nowUtc = DateTime.UtcNow;
         var expires = ttl <= TimeSpan.Zero ? DateTime.MaxValue : nowUtc.Add(ttl);
 
-        await PersistGrantAsync(operatorId, (uint)flags, callerId, nowUtc, expires, reason, revokedAtUtc: null);
+        await PersistGrantAsync(
+            toPassport ? 0 : targetCharacterId,
+            toPassport ? passportTarget : string.Empty,
+            (uint)flags, callerId, nowUtc, expires, reason, revokedAtUtc: null);
 
-        _authority.State.Operators[operatorId] = new GmScriptGrantState
+        var grant = new GmScriptGrantState
         {
             Flags = (uint)flags,
             GrantedAtUtc = nowUtc,
@@ -587,6 +646,12 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
             GrantedBy = callerId,
             Reason = reason ?? string.Empty,
         };
+
+        if (toPassport)
+            _authority.State.Passports[passportTarget] = grant;
+        else
+            _authority.State.Operators[targetCharacterId] = grant;
+
         await _authority.WriteStateAsync();
 
         await RecordAuditLogAsync(new GmAuditEntry
@@ -594,28 +659,53 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
             OperationId = operationId,
             GmId = callerId,
             OperationType = "GrantScript",
-            TargetCharacterId = operatorId,
-            Details = $"Flags: {flags}, ExpiresUtc: {expires:yyyy-MM-dd HH:mm:ss}, Reason: {reason}",
+            TargetCharacterId = toPassport ? 0 : targetCharacterId,
+            Details = $"Flags: {flags}, ExpiresUtc: {expires:yyyy-MM-dd HH:mm:ss}, " +
+                      $"Passport: {passportTarget}, Reason: {reason}",
         });
 
         _logger.LogWarning(
-            "脚本授权授予。Operator={Operator}, Flags={Flags}, Caller={Caller}, Expires={Expires}",
-            operatorId, flags, callerId, expires);
+            "脚本授权授予。Target={Target}, Passport={Passport}, Flags={Flags}, Caller={Caller}, Expires={Expires}",
+            targetCharacterId, passportTarget, flags, callerId, expires);
 
         return new GmOperationResult { Success = true, OperationId = operationId };
     }
 
     /// <inheritdoc />
-    public async Task<GmOperationResult> RevokeScriptAsync(long operatorId, long callerId, string reason)
+    public Task<GmOperationResult> RevokeScriptAsync(long operatorId, long callerId, string reason)
+        => RevokeScriptExAsync(operatorId, string.Empty, callerId, string.Empty, reason);
+
+    /// <inheritdoc />
+    public async Task<GmOperationResult> RevokeScriptExAsync(
+        long targetCharacterId, string targetPassportId,
+        long callerId, string callerPassportId, string reason)
     {
         var operationId = Guid.NewGuid().ToString("N");
+        string passportTarget = (targetPassportId ?? string.Empty).Trim();
+        bool toPassport = passportTarget.Length > 0;
+
+        if (!toPassport && targetCharacterId <= 0)
+            return await DenyAsync(operationId, callerId, "RevokeScript", targetCharacterId, "目标角色或通行证无效。");
 
         var caller = await LoadOperatorAsync(callerId);
-        if ((caller.Flags & GmOpsFlag) == 0 && Array.IndexOf(_scriptOptions.BootstrapAdminIds, callerId) < 0)
-            return await DenyAsync(operationId, callerId, "RevokeScript", operatorId, "调用者无 GmOps 权限。");
+        bool isGmHolder = (caller.Flags & GmOpsFlag) != 0;
+        bool isBootstrapAdmin = callerId > 0 && Array.IndexOf(_scriptOptions.BootstrapAdminIds, callerId) >= 0;
+        bool isPassportGm = !isGmHolder && !isBootstrapAdmin && await IsPassportGmAsync(callerPassportId);
 
-        await PersistGrantAsync(operatorId, 0, callerId, DateTime.UtcNow, DateTime.UtcNow, reason, DateTime.UtcNow);
-        _authority.State.Operators.Remove(operatorId);
+        if (!isGmHolder && !isBootstrapAdmin && !isPassportGm)
+            return await DenyAsync(operationId, callerId, "RevokeScript", targetCharacterId,
+                "调用者无 GmOps 权限（角色与通行证均未授权）。");
+
+        await PersistGrantAsync(
+            toPassport ? 0 : targetCharacterId,
+            toPassport ? passportTarget : string.Empty,
+            0, callerId, DateTime.UtcNow, DateTime.UtcNow, reason, DateTime.UtcNow);
+
+        if (toPassport)
+            _authority.State.Passports.Remove(passportTarget);
+        else
+            _authority.State.Operators.Remove(targetCharacterId);
+
         await _authority.WriteStateAsync();
 
         await RecordAuditLogAsync(new GmAuditEntry
@@ -623,12 +713,51 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
             OperationId = operationId,
             GmId = callerId,
             OperationType = "RevokeScript",
-            TargetCharacterId = operatorId,
-            Details = $"Reason: {reason}",
+            TargetCharacterId = toPassport ? 0 : targetCharacterId,
+            Details = $"Passport: {passportTarget}, Reason: {reason}",
         });
 
         return new GmOperationResult { Success = true, OperationId = operationId };
     }
+
+    /// <summary>该通行证当前是否具备 GM 权限（Basic_Sys_User.IsGm 且未熔断）；查询失败按无权限处理。</summary>
+    private async Task<bool> IsPassportGmAsync(string passportId)
+    {
+        if (string.IsNullOrWhiteSpace(passportId))
+            return false;
+
+        try
+        {
+            var gm = await LoadPassportGmAsync(passportId);
+            return gm != null && gm.IsGm && gm.RevokedAt == null;
+        }
+        catch (Exception ex)
+        {
+            // fail-closed：查不到就不当作 GM，避免一次库故障把授权口子开大。
+            _logger.LogWarning(ex, "通行证 GM 状态查询失败，按无权限处理。Passport={Passport}", MaskPassport(passportId));
+            return false;
+        }
+    }
+
+    private static DateTime NormalizeExpiry(DateTime value) => value == default ? DateTime.MaxValue : value;
+
+    private static bool IsGrantActive(GmScriptGrantState state, DateTime nowUtc)
+        => state.Flags != 0 && nowUtc <= NormalizeExpiry(state.ExpiresAtUtc);
+
+    private static DateTime PickExpiry(GmScriptGrantState? a, GmScriptGrantState? b)
+    {
+        if (a == null && b == null) return DateTime.MinValue;
+        if (a == null) return NormalizeExpiry(b!.ExpiresAtUtc);
+        if (b == null) return NormalizeExpiry(a.ExpiresAtUtc);
+        return NormalizeExpiry(a.ExpiresAtUtc) >= NormalizeExpiry(b.ExpiresAtUtc)
+            ? NormalizeExpiry(a.ExpiresAtUtc)
+            : NormalizeExpiry(b.ExpiresAtUtc);
+    }
+
+    private static DateTime PickGrantedAt(GmScriptGrantState? a, GmScriptGrantState? b)
+        => (a?.GrantedAtUtc ?? DateTime.MinValue) >= (b?.GrantedAtUtc ?? DateTime.MinValue)
+            ? (a?.GrantedAtUtc ?? DateTime.MinValue)
+            : (b?.GrantedAtUtc ?? DateTime.MinValue);
 
     /// <inheritdoc />
     public async Task<GmScriptVerdict> TryConsumeScriptAsync(GmScriptTicket ticket)
@@ -638,11 +767,36 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
 
         await EnsureLoadedAsync();
 
-        var stored = _authority.State.Operators.TryGetValue(ticket.OperatorCharacterId, out var s)
-            ? s
-            : new GmScriptGrantState();
+        var nowUtc = DateTime.UtcNow;
 
-        var state = MapToCore(stored);
+        GmScriptGrantState? characterState =
+            _authority.State.Operators.TryGetValue(ticket.OperatorCharacterId, out var cs) ? cs : null;
+
+        GmScriptGrantState? passportState =
+            !string.IsNullOrWhiteSpace(ticket.PassportId) &&
+            _authority.State.Passports.TryGetValue(ticket.PassportId, out var ps)
+                ? ps
+                : null;
+
+        bool characterActive = characterState != null && IsGrantActive(characterState, nowUtc);
+        bool passportActive = passportState != null && IsGrantActive(passportState, nowUtc);
+
+        // 预算/冷却/配额按"实际持有授权的主体"记账：有角色级授权沿用角色桶（旧行为不变），
+        // 只有通行证授权时记在通行证桶，使同一通行证下换角色不会重置冷却与配额。
+        GmScriptGrantState? budgetSource = characterActive
+            ? characterState
+            : passportActive ? passportState : null;
+
+        var state = MapToCore(budgetSource ?? new GmScriptGrantState());
+
+        // 权限位取并集：角色与通行证任一侧有效即生效。
+        state.Flags = (characterActive ? characterState!.Flags : 0u)
+                    | (passportActive ? passportState!.Flags : 0u);
+        state.ExpiresAtUtc = PickExpiry(
+            characterActive ? characterState : null,
+            passportActive ? passportState : null);
+        if (state.ExpiresAtUtc == DateTime.MinValue)
+            state.ExpiresAtUtc = DateTime.MaxValue;
 
         // 操作者权威位置：来自位置存储（Redis 热层，由 DS 位置回写 / ZoneShardGrain 写入）。
         // **不在这里判缺失**：位置缺失该不该拒、拒哪一类操作，是裁决核的规则（ScriptAuthorityCore 第 2.5 步），
@@ -661,7 +815,7 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
             OperatorShardId = ticket.OperatorShardId,
             ShardScriptedEntityCount = _shardIssuedCount.TryGetValue(ticket.OperatorShardId, out var issued) ? issued : 0,
             ShardTriggerZoneCount = 0, // 触发区域计数由 DS 侧硬顶把关；此处留 0 不做二次限流。
-            NowUtc = DateTime.UtcNow,
+            NowUtc = nowUtc,
             NowUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         };
 
@@ -670,8 +824,23 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
         if (decision.Allowed)
         {
             // 回写热层（冷却/配额/计数都是被裁决消耗的状态）。
-            _authority.State.Operators[ticket.OperatorCharacterId] = MapFromCore(state);
-            await _authority.WriteStateAsync();
+            // 只把预算字段写回记账主体，避免把并集权限位污染进单侧授权桶。
+            if (budgetSource != null)
+            {
+                var written = MapFromCore(state);
+                written.Flags = budgetSource.Flags;
+                written.ExpiresAtUtc = budgetSource.ExpiresAtUtc;
+                written.GrantedAtUtc = budgetSource.GrantedAtUtc;
+                written.GrantedBy = budgetSource.GrantedBy;
+                written.Reason = budgetSource.Reason;
+
+                if (ReferenceEquals(budgetSource, passportState))
+                    _authority.State.Passports[ticket.PassportId] = written;
+                else
+                    _authority.State.Operators[ticket.OperatorCharacterId] = written;
+
+                await _authority.WriteStateAsync();
+            }
 
             if (ticket.Op == ScriptOp.Spawn)
                 _shardIssuedCount[ticket.OperatorShardId] =
@@ -799,6 +968,7 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
             _authority.State = new GmScriptAuthorityState();
 
         _authority.State.Operators ??= new();
+        _authority.State.Passports ??= new();
         _authority.State.AuditLog ??= new();
         _authority.State.ViolationCounters ??= new();
         _authority.State.PassportGmCache ??= new();
@@ -827,32 +997,52 @@ public sealed partial class GmCommandGrain : Grain, IGmCommandGrain
     /// 以免出现"热层已生效但重启后消失"的假象。
     /// </summary>
     private async Task PersistGrantAsync(
-        long operatorId, uint flags, long callerId, DateTime grantedAtUtc, DateTime expiresAtUtc, string? reason, DateTime? revokedAtUtc)
+        long operatorId, string passportId, uint flags, long callerId,
+        DateTime grantedAtUtc, DateTime expiresAtUtc, string? reason, DateTime? revokedAtUtc)
     {
         if (_grantContext == null) return;
 
-        var existing = await _grantContext.QueryFirstOrDefaultAsync(e => e.OperatorCharacterId == operatorId, true);
-        if (existing == null)
-        {
-            await _grantContext.AddAsync(new GmScriptGrantEntity
-            {
-                OperatorCharacterId = operatorId,
-                Flags = flags,
-                GrantedBy = callerId,
-                GrantedAtUtc = grantedAtUtc,
-                ExpiresAtUtc = expiresAtUtc,
-                RevokedAtUtc = revokedAtUtc,
-                Reason = reason ?? string.Empty,
-            });
-            return;
-        }
+        bool toPassport = !string.IsNullOrWhiteSpace(passportId);
 
-        existing.Flags = flags;
-        existing.GrantedBy = callerId;
-        existing.GrantedAtUtc = grantedAtUtc;
-        existing.ExpiresAtUtc = expiresAtUtc;
-        existing.RevokedAtUtc = revokedAtUtc;
-        existing.Reason = reason ?? string.Empty;
-        await _grantContext.UpdateAsync(existing, existing.Id);
+        try
+        {
+            var existing = toPassport
+                ? await _grantContext.QueryFirstOrDefaultAsync(e => e.PassportId == passportId, true)
+                : await _grantContext.QueryFirstOrDefaultAsync(
+                    e => e.OperatorCharacterId == operatorId && (e.PassportId == null || e.PassportId == ""), true);
+
+            if (existing == null)
+            {
+                await _grantContext.AddAsync(new GmScriptGrantEntity
+                {
+                    OperatorCharacterId = toPassport ? 0 : operatorId,
+                    PassportId = toPassport ? passportId : string.Empty,
+                    Flags = flags,
+                    GrantedBy = callerId,
+                    GrantedAtUtc = grantedAtUtc,
+                    ExpiresAtUtc = expiresAtUtc,
+                    RevokedAtUtc = revokedAtUtc,
+                    Reason = reason ?? string.Empty,
+                });
+                return;
+            }
+
+            existing.Flags = flags;
+            existing.GrantedBy = callerId;
+            existing.GrantedAtUtc = grantedAtUtc;
+            existing.ExpiresAtUtc = expiresAtUtc;
+            existing.RevokedAtUtc = revokedAtUtc;
+            existing.Reason = reason ?? string.Empty;
+            await _grantContext.UpdateAsync(existing, existing.Id);
+        }
+        catch (Exception ex) when (toPassport)
+        {
+            // 通行证级授权：权威层列缺失（未执行 gm_script_grant.sql）或库暂不可达时，
+            // 热层写入仍然有效，先让功能可用；但重启后可能丢失，因此必须以 Warning 明示。
+            _logger.LogWarning(ex,
+                "通行证脚本授权权威层写入失败（热层已生效，重启后可能丢失）。Passport={Passport}；" +
+                "请确认已执行 scripts/sql/gm_script_grant.sql（含 passport_id 列）。",
+                MaskPassport(passportId));
+        }
     }
 }

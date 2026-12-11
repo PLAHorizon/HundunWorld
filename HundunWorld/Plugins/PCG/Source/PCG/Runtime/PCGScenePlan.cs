@@ -474,6 +474,10 @@ namespace PCG.Runtime
 
                 if (parameter.Number != other.Number || !Same(parameter.Vector, other.Vector))
                     return false;
+
+                if (!string.Equals(parameter.Text ?? string.Empty, other.Text ?? string.Empty,
+                                   StringComparison.Ordinal))
+                    return false;
             }
 
             return true;

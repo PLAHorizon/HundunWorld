@@ -1,0 +1,14 @@
+﻿# 四季森林 Demo · 冬
+# 树稀、灌木几乎不长、没有地被；石头最多、也最大——雪线下的裸岩。
+world 四季森林·冬
+seed 20261204
+
+region 240 240 height 200
+
+scatter trees per-block 0.06 density 0.55 slope 0 26 except -800 -800 800 800 model "Cone" model-scale 1.1 yaw on
+scatter bushes per-block 0.05 density 0.30 slope 0 30 except -800 -800 800 800 model "Sphere" model-scale 0.8 yaw on
+scatter rocks points 48 density 0.50 slope 0 65 except -800 -800 800 800 model "Cube" model-scale 1.0 yaw on
+
+# 天气联动：积雪把树压稀（0.55 → 0.22），风把树压矮（0 → 28 m/s 时 1.10 → 0.70 倍）。
+expose SnowCover trees density map 0 0.55 1 0.22
+expose WindStrength trees model-scale map 0 1.10 28 0.70

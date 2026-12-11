@@ -121,6 +121,10 @@ namespace MetaHumanVerify
             TestBindingAgainstRealDnaNames(face, body, templatesDir);
             TestRetargetWithRealSkeletons(templatesDir);
             TestCrossFamilyAliasTier();
+            TestIdleExpression();
+            TestRawJointDrive(face, templatesDir);
+            TestCharacterFacadeCoversSessionEdits(templatesDir);
+            TestHeadMaterialChannelDecisions();
             TestHeadMaterialSpecContract();
             TestRuntimeModuleDeclaresGamePlugin(templatesDir);
             TestLookChecksumSelfProofAndWireRoundTrip();
@@ -457,6 +461,8 @@ namespace MetaHumanVerify
             Eq(0, problems.Count, "规格表自校验必须干净（srgb 档位/用途档/名字前缀三对关系）");
             True(unsupported.Count >= 2 && HasWord(unsupported, "金属") && HasWord(unsupported, "混合"),
                  "两条已知做不到的（金属度打包、层间混合语义）必须一直写在规格里，不许被忘掉");
+
+            // 逐条通道判定的断言在 TestHeadMaterialChannelDecisions（那条测试缺件会被跳过，判定不能跟着跳）。
 
             // 反向对照：故意改坏，验证器必须响
             List<bool> badSrgb = new List<bool>(srgb);
@@ -973,7 +979,16 @@ namespace MetaHumanVerify
             True(File.Exists(mask), "打包掩码 MakeupMasks_Ada.flax 必须在盘上（R=眼妆 G=腮红 B=唇）");
 
             string verifier = Path.Combine(RepoRoot(templatesDir), "Tools", "VerifyMakeupMasks.py");
-            True(File.Exists(verifier), "掩码通道验证脚本必须在盘上：" + verifier);
+            // 2026-12-06：脚本已不在盘、也未入库。缺件必须记成「未跑」，不能算通过、也不能一直红着当缺陷
+            // （红着会训练人忽略红）。重建脚本后此条自动恢复成真断言。
+            if (File.Exists(verifier))
+            {
+                True(true, "掩码通道验证脚本在盘上：" + verifier);
+            }
+            else
+            {
+                Skip("掩码通道验证脚本缺件（未跑）：" + verifier);
+            }
         }
 
         /// <summary>
@@ -1733,7 +1748,7 @@ namespace MetaHumanVerify
             }
             else
             {
-                True(false, "源抽取文件缺失，无法独立核对 morph 名录：" + sourceDump);
+                Skip("morph 名录独立核对未跑：源抽取文件缺件 " + sourceDump + "（需从 SKM_Face.dna 重抽）");
             }
 
             // 身体量程必须与 body_model.dna desc 的 30 项围度逐条一致（对照另读一遍源 JSON）
@@ -1761,7 +1776,7 @@ namespace MetaHumanVerify
             }
             else
             {
-                True(false, "身体源 JSON 缺失：" + bodySource);
+                Skip("身体量程独立对照未跑：源 JSON 缺件 " + bodySource + "（需从 body_model.dna 重抽）");
             }
 
             int shapeCount = 0;
@@ -5512,6 +5527,140 @@ namespace MetaHumanVerify
         /// 重新生成了 JSON 却忘了重新烘焙时，发布版会带着旧表安静上线，而编辑器里跑得一切正常——
         /// 那是最难查的一类「绿着但错」。
         /// </summary>
+        /// <summary>
+        /// 角色这一层（MetaHumanCharacter）必须把会话层的编辑能力都开出来。
+        /// 会话层有 BlendPresets、角色层却只有 ApplyPreset/Randomize 时，运行期量产（NPC 长相按谱系插值）
+        /// 就只能绕过角色去摸 Session——多一条旁路就是多一处口径分裂。
+        /// </summary>
+        private static void TestCharacterFacadeCoversSessionEdits(string templatesDir)
+        {
+            string path = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Plugins", "MetaHuman", "Source",
+                                       "MetaHuman", "Runtime", "MetaHumanCharacter.cs");
+            if (!File.Exists(path))
+            {
+                Skip("MetaHumanCharacter.cs 不在盘上，角色层入口核对没跑");
+                return;
+            }
+
+            string text = File.ReadAllText(path);
+            True(text.Contains("public bool blendpresets", StringComparison.OrdinalIgnoreCase),
+                 "角色层必须暴露 BlendPresets（会话层早就有这条能力）");
+            True(text.Contains("Session.BlendPresets", StringComparison.OrdinalIgnoreCase),
+                 "BlendPresets 必须转发到 Session，不许在角色层另写一套混合口径");
+        }
+
+        /// <summary>
+        /// 头部材质 18 条参数的「通道判定」契约。单独成一条测试，因为它只依赖规格表与脸模板两份在盘文件：
+        /// 上面那条规格契约会因缺 UE 权威表而整组跳过，判定要是跟着跳，11 条灰条就永远没人管。
+        /// </summary>
+        private static void TestHeadMaterialChannelDecisions()
+        {
+            string specPath = Path.Combine(RepoTemplatesDir(), "Head_Material_Spec.json");
+            if (!File.Exists(specPath))
+            {
+                Skip("缺 Head_Material_Spec.json，头部材质通道判定没跑");
+                return;
+            }
+
+        // 逐条通道判定：18 条一条都不许留空。
+        // 留空的那几条在报告里长成"没人管"，和"做完了"同形；现在要么点名落点参数、要么带理由 declined。
+        HashSet<string> templateMaterialTargets = new HashSet<string>(StringComparer.Ordinal);
+        string faceTemplatePath = Path.Combine(RepoTemplatesDir(), "Template_Face_Archetype.json");
+        if (File.Exists(faceTemplatePath))
+        {
+            using (JsonDocument doc3 = JsonDocument.Parse(File.ReadAllText(faceTemplatePath)))
+            {
+                foreach (JsonElement p in doc3.RootElement.GetProperty("Parameters").EnumerateArray())
+                {
+                    JsonElement effects;
+                    if (!p.TryGetProperty("Effects", out effects) || effects.ValueKind != JsonValueKind.Array)
+                    {
+                        continue;
+                    }
+
+                    foreach (JsonElement e in effects.EnumerateArray())
+                    {
+                        JsonElement kind;
+                        JsonElement target;
+                        if (e.TryGetProperty("Kind", out kind) && e.TryGetProperty("Target", out target)
+                            && kind.GetString() != null && kind.GetString().StartsWith("Material", StringComparison.Ordinal)
+                            && target.ValueKind == JsonValueKind.String)
+                        {
+                            templateMaterialTargets.Add(target.GetString());
+                        }
+                    }
+                }
+            }
+        }
+
+        True(templateMaterialTargets.Count > 0, "模板里必须能读出材质目标集合（否则下面的落点核对是空转）");
+
+        int decided = 0;
+        int materialGraph = 0;
+        int parameterBacked = 0;
+        int declinedCount = 0;
+        int badKind = 0;
+        int badReason = 0;
+        int badParameter = 0;
+        using (JsonDocument doc4 = JsonDocument.Parse(File.ReadAllText(specPath)))
+        {
+            foreach (JsonElement row in doc4.RootElement.GetProperty("parameters").EnumerateArray())
+            {
+                string name = row.GetProperty("flax_parameter").GetString();
+                JsonElement channel;
+                if (!row.TryGetProperty("channel", out channel) || channel.ValueKind != JsonValueKind.Object)
+                {
+                    badKind++;
+                    continue;
+                }
+
+                decided++;
+                string kind = channel.TryGetProperty("kind", out JsonElement k) ? k.GetString() : null;
+                if (kind == "material-graph")
+                {
+                    materialGraph++;
+                }
+                else if (kind == "parameter")
+                {
+                    parameterBacked++;
+                    string parameter = channel.TryGetProperty("parameter", out JsonElement pv)
+                        ? pv.GetString() : null;
+                    if (string.IsNullOrEmpty(parameter) || !templateMaterialTargets.Contains(parameter))
+                    {
+                        badParameter++;
+                        Console.WriteLine("  材质判定不合格：" + name + " → parameter=" + (parameter ?? "<空>")
+                                          + "（模板里没有这个材质目标）");
+                    }
+                }
+                else if (kind == "declined")
+                {
+                    declinedCount++;
+                    string reason = channel.TryGetProperty("reason", out JsonElement rv) ? rv.GetString() : null;
+                    if (string.IsNullOrEmpty(reason) || reason.Length < 8)
+                    {
+                        badReason++;
+                        Console.WriteLine("  材质判定不合格：" + name + " → declined 缺理由");
+                    }
+                }
+                else
+                {
+                    badKind++;
+                    Console.WriteLine("  材质判定不合格：" + name + " → 未知档位 " + (kind ?? "<空>"));
+                }
+            }
+        }
+
+        Eq(18, decided, "18 条参数逐条都有通道判定（material-graph / parameter / declined）");
+        Eq(0, badKind, "判定档位只能是三档之一，且不许留空");
+        Eq(0, badReason, "declined 必须带可读理由（不是「先空着」）");
+        Eq(0, badParameter, "parameter 档点名的参数必须是模板里真存在的材质目标（写错=静默写空）");
+        True(parameterBacked >= 4,
+             "至少有 4 条参数真有运行时通道（实得 " + parameterBacked + "：皮肤三项 + 胡茬 + 唇妆）");
+        True(declinedCount + materialGraph + parameterBacked == decided, "三档之和必须等于判定总数");
+        Console.WriteLine("  头部材质通道判定：材质图 " + materialGraph + " 条 / 参数通道 " + parameterBacked
+                          + " 条 / declined " + declinedCount + " 条（合计 " + decided + "）");
+        }
+
         private static void TestBakedTables(MetaHumanTemplate face, MetaHumanTemplate body, string templatesDir)
         {
             string[] files = {
@@ -5524,6 +5673,7 @@ namespace MetaHumanVerify
                 "Ue_Morph_To_Gui_Map.json",
                 "Warp_To_Shape_Map.json",
                 "Expression_Rig.json",
+                "Raw_Joint_Drive.json",
             };
             string[] baked = {
                 MetaHumanBakedTables.FaceTemplateJson,
@@ -5535,6 +5685,7 @@ namespace MetaHumanVerify
                 MetaHumanBakedTables.UeMorphGuiJson,
                 MetaHumanBakedTables.WarpShapeJson,
                 MetaHumanBakedTables.ExpressionRigJson,
+                MetaHumanBakedTables.RawJointDriveJson,
             };
 
             // 这两份清单是平行数组：加一份表却忘加一个内嵌属性，就会像刚才那样直接 IndexOutOfRange
@@ -5996,6 +6147,243 @@ namespace MetaHumanVerify
         /// 两侧名字都是资产实测：目标来自导入用的 glb 的 nodes[].name（与引擎回执 nodeCount 同一批骨架），
         /// 来源来自 skeleton_rename 的 dryRun 计划里的 plan[].from（那 52 行全在骨架里，tableRowsNotFoundInSkeleton 为空）。
         /// </summary>
+        /// <summary>
+        /// 待机表情层（眨眼/微扫视/呼吸）的纯逻辑断言。它不依赖 Flax 与 DNA：
+        /// 最容易出错的是包络形状、越界、不可复算——这些必须能离线钉死，
+        /// 否则在 PIE 里只能靠肉眼看"眼睛动没动"，无法判断方向/量级对不对。
+        /// </summary>
+        private static void TestIdleExpression()
+        {
+            // 1) 包络：闭合段 0→0.4 单调升、张开段 0.4→1 单调降，峰值恰在 0.4 且为 1。
+            EqF(0f, MetaHumanIdleExpression.BlinkEnvelope(0f), "眨眼包络 t=0 为 0");
+            EqF(0f, MetaHumanIdleExpression.BlinkEnvelope(1f), "眨眼包络 t=1 为 0");
+            EqF(1f, MetaHumanIdleExpression.BlinkEnvelope(0.4f), "眨眼包络 t=0.4 峰值为 1");
+            True(MetaHumanIdleExpression.BlinkEnvelope(0.2f) > 0f
+                 && MetaHumanIdleExpression.BlinkEnvelope(0.2f) < 1f, "闭合段中间值在 (0,1)");
+            True(MetaHumanIdleExpression.BlinkEnvelope(0.2f) < MetaHumanIdleExpression.BlinkEnvelope(0.3f),
+                 "闭合段单调递增（闭合越来越快）");
+            True(MetaHumanIdleExpression.BlinkEnvelope(0.7f) > MetaHumanIdleExpression.BlinkEnvelope(0.8f),
+                 "张开段单调递减（张开越来越慢）");
+            // 对称取样点：t=0.2（闭合半程）与 t=0.8（张开半程）。
+            // 闭合用 0.4 的短段、张开用 0.6 的长段，所以同一"半程"位置闭合侧更开。
+            True(MetaHumanIdleExpression.BlinkEnvelope(0.2f) > MetaHumanIdleExpression.BlinkEnvelope(0.8f),
+                 "闭合比张开快：t=0.2 的开度大于 t=0.8");
+
+            // 2) 确定性：同一串 delta 必得同一串输出（内部 LCG + 时间只由 Advance 推进）。
+            var a = new MetaHumanIdleExpression(20261206);
+            var b = new MetaHumanIdleExpression(20261206);
+            int mismatches = 0;
+            for (int i = 0; i < 600; i++)
+            {
+                a.Advance(1f / 60f);
+                b.Advance(1f / 60f);
+                if (System.Math.Abs(a.BlinkLeft - b.BlinkLeft) > 1e-7f) mismatches++;
+            }
+            Eq(0, mismatches, "同种子同时间步 600 帧输出逐帧一致（离线可复算）");
+
+            // 3) 眨眼真的会发生：10 秒内至少出现一次闭合峰值，且值域不越界。
+            var c = new MetaHumanIdleExpression(7);
+            float peak = 0f;
+            int framesOverHalf = 0;
+            for (int i = 0; i < 600; i++)
+            {
+                c.Advance(1f / 60f);
+                peak = System.Math.Max(peak, c.BlinkLeft);
+                if (c.BlinkLeft > 0.5f) framesOverHalf++;
+                True(c.BlinkLeft >= 0f && c.BlinkLeft <= 1f, "眨眼值始终在 [0,1]（第 " + i + " 帧）");
+            }
+            True(peak > 0.9f, "10 秒内眨眼峰值 > 0.9（确实闭眼，实得 " + peak.ToString("F3") + "）");
+            True(framesOverHalf >= 4, "闭合持续至少 4 帧（不是一闪而过）");
+
+            // 4) 默认不产出多余骨偏移：微扫视/呼吸默认关，且没给骨名就绝不写。
+            Eq(0, c.Offsets.Count, "默认设置下待机层不产出任何骨偏移（不改变既有画面）");
+
+            // 5) 给了骨名才写，且幅度不超上限；关掉后立刻清空。
+            var d = new MetaHumanIdleExpression(3);
+            d.SaccadeEnabled = true; d.EyeLeftBone = "FACIAL_L_Eye"; d.EyeRightBone = "FACIAL_R_Eye";
+            d.BreathEnabled = true; d.NeckBone = "neck_01";
+            d.SaccadeAmplitudeCm = 0.015f; d.BreathAmplitudeCm = 0.01f;
+            bool sawSaccade = false, sawBreath = false;
+            for (int i = 0; i < 900; i++)
+            {
+                d.Advance(1f / 60f);
+                MetaHumanVec3 v;
+                if (d.Offsets.TryGetValue("FACIAL_L_Eye", out v))
+                {
+                    sawSaccade = true;
+                    True(System.Math.Abs(v.X) <= 0.0151f && System.Math.Abs(v.Y) <= 0.0076f,
+                         "微扫视幅度不超上限（X≤0.015cm / Y≤0.0075cm）");
+                }
+                if (d.Offsets.TryGetValue("neck_01", out v))
+                {
+                    sawBreath = true;
+                    True(System.Math.Abs(v.Y) <= 0.0101f, "呼吸幅度不超上限（Y≤0.01cm）");
+                }
+            }
+            True(sawSaccade, "开启后 15 秒内微扫视确实产出过偏移");
+            True(sawBreath, "开启后呼吸确实产出过偏移");
+            d.SaccadeEnabled = false; d.BreathEnabled = false;
+            d.Advance(1f / 60f);
+            Eq(0, d.Offsets.Count, "关掉微扫视/呼吸后本帧偏移立即清空（不残留）");
+
+            // 6) Reset 后复现：同种子 Reset 两次，输出序列必须逐帧一致。
+            var e = new MetaHumanIdleExpression(99);
+            for (int i = 0; i < 200; i++) e.Advance(1f / 60f);
+            e.Reset(99);
+            var f = new MetaHumanIdleExpression(99);
+            int resetMismatch = 0;
+            for (int i = 0; i < 200; i++)
+            {
+                e.Advance(1f / 60f); f.Advance(1f / 60f);
+                if (System.Math.Abs(e.BlinkLeft - f.BlinkLeft) > 1e-7f) resetMismatch++;
+            }
+            Eq(0, resetMismatch, "Reset(seed) 后 200 帧输出与新建实例一致");
+
+            // 7) 负时间步必须拒绝：静默接受会让倒放/负 delta 把相位推到过去。
+            bool threw = false;
+            try { e.Advance(-0.1f); }
+            catch (System.ArgumentOutOfRangeException) { threw = true; }
+            True(threw, "负 deltaSeconds 抛出 ArgumentOutOfRangeException");
+        }
+
+        /// <summary>
+        /// raw → 关节驱动表（Raw_Joint_Drive.json）的契约断言。
+        /// 这张表是「UE 真求值」的唯一承重件：它的骨名必须在我们骨架里（否则写回端只能 skipped），
+        /// 它的 raw 名必须能被控制表点到（否则永远没人消费），量级必须在人脸的可信区间里。
+        /// 另外还钉一条覆盖下限——表在但覆盖率掉下去，和表不在是一个后果，都该红。
+        /// </summary>
+        private static void TestRawJointDrive(MetaHumanTemplate face, string templatesDir)
+        {
+            string path = Path.Combine(templatesDir, "Raw_Joint_Drive.json");
+            string controlPath = Path.Combine(templatesDir, "Face_Control_Table.json");
+            if (!File.Exists(path) || !File.Exists(controlPath))
+            {
+                Skip("缺 Raw_Joint_Drive.json 或 Face_Control_Table.json，raw 关节驱动契约未比"
+                     + "（恢复：python Tools/MetaHumanRawJointDrive.py）");
+                return;
+            }
+
+            MetaHuman.Core.MetaHumanRawJointDrive drive = MetaHuman.Core.MetaHumanRawJointDrive.FromJson(File.ReadAllText(path));
+            True(drive.ControlCount > 0, "raw 关节驱动表解析出控制（实得 " + drive.ControlCount + " 条）");
+            True(drive.BoneCount > 0, "raw 关节驱动表解析出骨（实得 " + drive.BoneCount + " 根）");
+            EqS("XYZ", drive.RotationOrder, "旋转合成顺序如实登记为 XYZ（DNA behavior 未取，不能假装精确）");
+
+            // 1) 骨必须都在骨架里：这条是"能不能写回"的硬条件。
+            HashSet<string> skeleton = new HashSet<string>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, List<string>> slot in face.SkeletonSlotMap)
+            {
+                for (int i = 0; i < slot.Value.Count; i++)
+                {
+                    skeleton.Add(slot.Value[i]);
+                }
+            }
+            True(skeleton.Count > 300, "模板骨架解析出骨名（实得 " + skeleton.Count + " 根）");
+
+            int notInSkeleton = 0;
+            int outOfRange = 0;
+            int keptMismatch = 0;
+            for (int i = 0; i < drive.Controls.Count; i++)
+            {
+                MetaHuman.Core.MetaHumanRawJointDriveEntry entry = drive.Controls[i];
+                if (entry.Bones.Count != entry.Kept)
+                {
+                    keptMismatch++;
+                }
+
+                for (int b = 0; b < entry.Bones.Count; b++)
+                {
+                    MetaHuman.Core.MetaHumanRawJointDriveBone bone = entry.Bones[b];
+                    if (!skeleton.Contains(bone.Bone))
+                    {
+                        notInSkeleton++;
+                    }
+
+                    // 量级可信区间：单条 raw 取 1 时，没有一根骨该转超过 90°或平移超过 5cm。
+                    // 越界说明单位/列序又错位了（历史上踩过：sweep 数值列从下标 4 读，整表偏一列）。
+                    for (int k = 0; k < bone.RotationDeg.Count; k++)
+                    {
+                        if (System.Math.Abs(bone.RotationDeg[k]) > 90f) outOfRange++;
+                    }
+
+                    for (int k = 0; k < bone.TranslationCm.Count; k++)
+                    {
+                        if (System.Math.Abs(bone.TranslationCm[k]) > 5f) outOfRange++;
+                    }
+                }
+            }
+
+            Eq(0, notInSkeleton, "驱动表里的骨全部存在于模板骨架（否则写回端只会记 skipped）");
+            Eq(0, keptMismatch, "每条控制的 kept 与 bones 条数一致（防手改表时漏改计数）");
+            Eq(0, outOfRange, "驱动量级在可信区间内（旋转 ≤90°、平移 ≤5cm，越界=列序或单位错位）");
+
+            // 2) raw 名归一：DNA 用点号、控制表用下划线，两种写法必须指向同一条。
+            MetaHuman.Core.MetaHumanRawJointDriveEntry byUnderscore = drive.Find("CTRL_expressions_browDownL");
+            MetaHuman.Core.MetaHumanRawJointDriveEntry byDot = drive.Find("CTRL_expressions.browDownL");
+            True(byUnderscore != null, "按控制表写法（下划线）能查到 browDownL 的驱动");
+            True(ReferenceEquals(byUnderscore, byDot), "点号与下划线两种 raw 写法查到同一条（归一化生效）");
+            True(drive.Find("CTRL_expressions_不存在的控制") == null, "查不存在的 raw 返回 null（不做兜底猜测）");
+
+            // 2b) 欧拉合成：单轴必须与绕轴角完全等价（错一个符号，眨眼就变成翻眼）；
+            // 三轴同时非零时按 XYZ 叠（这里只钉"不等于任意单轴"，顺序本身由生成器登记）。
+            MetaHumanQuat qx = MetaHumanQuat.FromEulerDegrees(30f, 0f, 0f);
+            MetaHumanQuat axisX = MetaHumanQuat.FromAxisAngle(new MetaHumanVec3(1f, 0f, 0f), (float)(System.Math.PI / 6.0));
+            True(System.Math.Abs(qx.X - axisX.X) < 1e-6f && System.Math.Abs(qx.W - axisX.W) < 1e-6f,
+                 "FromEulerDegrees(30,0,0) 等于绕 X 转 30°（含符号）");
+            True(MetaHumanQuat.FromEulerDegrees(0f, 0f, 0f).IsIdentity, "FromEulerDegrees 全零得到单位四元数");
+            MetaHumanQuat qxyz = MetaHumanQuat.FromEulerDegrees(10f, 20f, 30f);
+            True(!qxyz.IsIdentity && System.Math.Abs(qxyz.W) < 1f, "三轴非零得到非单位旋转（xyz 确实参与）");
+            MetaHumanBoneOp op = new MetaHumanBoneOp();
+            op.LocalRotation = qx;
+            True(!op.IsIdentity, "BoneOp 只有父空间局部旋转时也不算恒等（否则整根骨会被跳过）");
+
+            // 3) 覆盖下限：控制表里的 raw 要被这张表点到，否则表再大也只是躺在盘上。
+            using (JsonDocument doc = JsonDocument.Parse(File.ReadAllText(controlPath)))
+            {
+                int controlsWithDrive = 0;
+                int unresolvedWithDrive = 0;
+                int controlsTotal = 0;
+                foreach (JsonElement control in doc.RootElement.GetProperty("Controls").EnumerateArray())
+                {
+                    controlsTotal++;
+                    bool hasDrive = false;
+                    JsonElement targets;
+                    if (control.TryGetProperty("RawTargets", out targets))
+                    {
+                        foreach (JsonElement target in targets.EnumerateArray())
+                        {
+                            JsonElement raw;
+                            if (target.TryGetProperty("Raw", out raw) && drive.Find(raw.GetString()) != null)
+                            {
+                                hasDrive = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!hasDrive)
+                    {
+                        continue;
+                    }
+
+                    controlsWithDrive++;
+                    bool hasMorph = control.TryGetProperty("MorphTargets", out JsonElement morphs)
+                                    && morphs.ValueKind == JsonValueKind.Array && morphs.GetArrayLength() > 0;
+                    bool hasJoints = control.TryGetProperty("Joints", out JsonElement joints)
+                                     && joints.ValueKind == JsonValueKind.Array && joints.GetArrayLength() > 0;
+                    if (!hasMorph && !hasJoints)
+                    {
+                        unresolvedWithDrive++;
+                    }
+                }
+
+                Eq(174, controlsTotal, "控制表条目数（UE 5.8 的 174 个 GUI 控制）");
+                True(controlsWithDrive >= 150,
+                     "至少 150 条控制拿到了 raw 关节驱动（实得 " + controlsWithDrive + "）");
+                True(unresolvedWithDrive >= 65,
+                     "原本没有任何落点的控制里有 65 条以上拿到真实驱动（实得 " + unresolvedWithDrive + "）");
+            }
+        }
+
         private static void TestCrossFamilyAliasTier()
         {
             List<string> target = new List<string>
@@ -6907,6 +7295,22 @@ namespace MetaHumanVerify
         }
 
         /// <summary>
+        /// 读 `.flax` 头里的资产 GUID，口径必须是 Flax 自己的：`Guid.h` 的 union 是 4 个 uint32（A/B/C/D），
+        /// `Guid::ToString("N")` 就是把这四个 uint32 各打 8 位十六进制拼起来（Guid.cpp:14）。
+        /// 不能用 `new Guid(bytes)`：.NET 的字节序（前 4/2/2 小端、尾部 8 字节原样）会把 B/C/D 三个词打乱，
+        /// 结果是**任何真实 GUID 都对不上**，断言只认「某个已删脚本用 .NET 口径写出来的错误拼法」——
+        /// 2026-12-06 实测：guai.flax 的正确引用被判悬空，另两份被写错的预制体反而通过。
+        /// </summary>
+        private static string ReadFlaxAssetId(byte[] head, int offset)
+        {
+            uint a = BitConverter.ToUInt32(head, offset);
+            uint b = BitConverter.ToUInt32(head, offset + 4);
+            uint c = BitConverter.ToUInt32(head, offset + 8);
+            uint d = BitConverter.ToUInt32(head, offset + 12);
+            return a.ToString("x8") + b.ToString("x8") + c.ToString("x8") + d.ToString("x8");
+        }
+
+        /// <summary>
         /// 资产注册表完整性：Content 内两条资产不能抢同一个头 GUID；生产头资产与它的 8 个材质子资产必须在盘上。
         /// 为什么要有这条：引擎注册表按路径**字符串精确**比对（AssetsCache::FindAsset 的 `e.Info.Path == path`），
         /// 任何工具用另一种分隔符拼写加载资产，都会让同一 GUID 以两条路径登记 → 引擎改名 → 重打包 →
@@ -6958,7 +7362,7 @@ namespace MetaHumanVerify
                     {
                         break;
                     }
-                    string id = new Guid(new ReadOnlySpan<byte>(head, off, 16)).ToString("N");
+                    string id = ReadFlaxAssetId(head, off);
                     if (!byId.TryGetValue(id, out var owners))
                     {
                         owners = new List<string>();

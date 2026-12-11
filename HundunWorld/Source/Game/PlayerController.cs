@@ -232,6 +232,42 @@ namespace HundunWorld.Game
         /// <summary>是否已有可用的点击移动朝向。</summary>
         private bool _hasClickToMoveLookYaw;
 
+        #region 跟随驱动（外部逐帧写入的移动意图）
+
+        /// <summary>
+        /// 跟随驱动是否生效（由 <see cref="SetFollowSteer"/> 每帧写入，<see cref="CancelFollowSteer"/> 或超时撤销）。
+        /// <para>
+        /// 为什么跟随不沿用点击移动的"路径点 + 到达/重规划"：跟随的目标点**每帧都在动**，
+        /// 那套语义会在"到达终点 → 撤销 → 又落后 → 重新起步"之间反复切换，每切一次就换一次速度倍率与朝向，
+        /// 画面上就是本地角色在目标身边不停抖动（走走停停 + 原地转头）。
+        /// 跟随改成"朝目标、按落差给速度"的连续驱动：方向与速度都是连续量，不存在启停临界点。
+        /// </para>
+        /// </summary>
+        private bool _followSteerActive;
+
+        /// <summary>跟随驱动的水平单位方向（Flax 世界坐标，Y 已清零）。</summary>
+        private Vector3 _followSteerDirection;
+
+        /// <summary>跟随驱动的速度倍率（0~1，乘在 MaxSpeed 上；与输入包一起上行，两端同口径）。</summary>
+        private float _followSteerSpeedScale = 1f;
+
+        /// <summary>跟随驱动时距目标的剩余追赶距离（厘米），仅用于避障前探距离。</summary>
+        private float _followSteerGap;
+
+        /// <summary>跟随驱动对应的角色朝向（弧度），点击移动同款：面向行进方向而不是相机方向。</summary>
+        private float _followSteerYaw;
+
+        /// <summary>跟随驱动上次刷新的游戏时间（秒）。</summary>
+        private float _followSteerRefreshTime;
+
+        /// <summary>
+        /// 跟随驱动的最长存活时间（秒）。调用方（跟随服务）每帧刷新，一旦它停止刷新
+        /// （目标消失/系统异常/场景切换），这里必须自己收手，否则角色会带着最后一次方向一直走。
+        /// </summary>
+        private const float FollowSteerTimeoutSeconds = 0.25f;
+
+        #endregion
+
         /// <summary>
         /// 角色朝向平滑度
         /// </summary>
@@ -672,6 +708,21 @@ namespace HundunWorld.Game
                 // 地图上的同一条路径由小地图/世界地图各自绘制，这里补的是场景里贴着地面的那份。
                 if (_isMovingToTarget)
                     DrawClickToMovePath();
+            }
+            else if (_followSteerActive)
+            {
+                // 跟随驱动：方向来自跟随服务（指向目标），速度倍率由落差给出。
+                // 手动输入 / 刷新超时都立刻收手，把控制权交回玩家或相机合成。
+                if (HasManualMoveInput || Time.GameTime - _followSteerRefreshTime > FollowSteerTimeoutSeconds)
+                {
+                    CancelFollowSteer();
+                }
+                else
+                {
+                    // 前方有静态障碍就绕一下：与原点击移动同一套探测（角色身体/可选中实体/地面已排除）。
+                    _moveDirection = ApplyObstacleAvoidance(_followSteerDirection, _followSteerGap);
+                    _followSteerYaw = Mathf.Atan2(_moveDirection.X, _moveDirection.Z);
+                }
             }
 
             HandleAuxiliaryInputs();
@@ -1176,6 +1227,13 @@ namespace HundunWorld.Game
                 baseSpeed *= _clickToMoveSpeedScale;
             }
 
+            // 跟随的速度倍率必须是**连续量**：它随"我们与目标的差值"平滑变化，
+            // 所以并跑时速度自然跟目标同频，不会出现"追近→停→再追"的过冲抖动。
+            if (_followSteerActive && _followSteerSpeedScale < 1f)
+            {
+                baseSpeed *= _followSteerSpeedScale;
+            }
+
             return baseSpeed * HundunWorld.Game.Network.MountClientService.Instance.MovementSpeedMultiplier;
         }
 
@@ -1331,6 +1389,10 @@ namespace HundunWorld.Game
         /// </summary>
         private void BeginMoveTo(Vector3 target)
         {
+            // 玩家自己点了目的地（双击地面 / 地图"前往" / 走过去打怪）：跟随让位。
+            // 不在这里收手的话，跟随服务下一帧就会把目的地抢回去，表现为"点了不走、人在原地抖"。
+            CancelFollowSteer();
+
             _clickToMovePath.Clear();
             _clickToMoveBestFinalDistance = float.MaxValue;
             _clickToMoveFinalStallElapsed = 0f;
@@ -1606,9 +1668,10 @@ namespace HundunWorld.Game
                 ClickToMovePathColor, 0f, false);
         }
 
-        /// <summary>点击移动激活时用朝向覆盖相机朝向，否则原样返回。</summary>
+        /// <summary>点击移动/跟随驱动激活时用行进朝向覆盖相机朝向，否则原样返回。</summary>
         private float ResolveLookYaw(float cameraLookYaw)
         {
+            if (_followSteerActive) return _followSteerYaw;
             return _hasClickToMoveLookYaw ? _clickToMoveLookYaw : cameraLookYaw;
         }
 
@@ -1973,6 +2036,61 @@ namespace HundunWorld.Game
         public Vector3 GetPosition()
         {
             return Actor.Position;
+        }
+
+        /// <summary>
+        /// 当前是否正在被跟随驱动（跟随服务据此判断"这条移动意图还是我发的"）。
+        /// </summary>
+        public bool IsFollowSteering => _followSteerActive;
+
+        /// <summary>当前是否有任何自动移动意图（点击移动 / 跟随）。</summary>
+        public bool IsAutoMoving => _isMovingToTarget || _followSteerActive;
+
+        /// <summary>
+        /// 跟随驱动：把"朝目标走、按落差给速度"的意图交给控制器。
+        /// <para>
+        /// 与 <see cref="TryStartClickToMove"/> 的区别：后者是"一次性目的地"，走的是路径点队列，
+        /// 适合点地面/地图前往；跟随的目标点每帧都在动，走那条路会不停重规划，
+        /// 于是"到达半径/减速段/重规划"三个临界点全都在抖。这里只给方向与速度倍率，
+        /// 由控制器每帧合成移动输入，天然连续。
+        /// </para>
+        /// <para>
+        /// 必须**每帧**调用（超过 <see cref="FollowSteerTimeoutSeconds"/> 不刷新即自动失效）；
+        /// 玩家一旦有手动输入，控制器会先撤销跟随再走手动方向。
+        /// </para>
+        /// </summary>
+        /// <param name="worldDirection">水平方向（只取 XZ，内部归一化）。零向量等于停止跟随驱动。</param>
+        /// <param name="speedScale">速度倍率 0~1（乘在 MaxSpeed 上，随输入包上行，服务端按同一速度复算）。</param>
+        /// <param name="gap">距目标的剩余追赶距离（厘米），仅用于避障前探。</param>
+        public void SetFollowSteer(Vector3 worldDirection, float speedScale, float gap)
+        {
+            if (Actor == null) return;
+
+            var direction = new Vector3(worldDirection.X, 0f, worldDirection.Z);
+            if (direction.LengthSquared <= 0.0001f)
+            {
+                CancelFollowSteer();
+                return;
+            }
+
+            direction.Normalize();
+            _followSteerDirection = direction;
+            _followSteerSpeedScale = Mathf.Clamp(speedScale, 0f, 1f);
+            _followSteerGap = gap;
+            _followSteerYaw = Mathf.Atan2(direction.X, direction.Z);
+            _followSteerRefreshTime = Time.GameTime;
+            _followSteerActive = true;
+        }
+
+        /// <summary>撤销跟随驱动（停止跟随、目标消失、玩家接管）。</summary>
+        public void CancelFollowSteer()
+        {
+            if (!_followSteerActive) return;
+
+            _followSteerActive = false;
+            _followSteerDirection = Vector3.Zero;
+            _followSteerSpeedScale = 1f;
+            _followSteerGap = 0f;
         }
 
         /// <summary>

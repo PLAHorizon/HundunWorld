@@ -33,8 +33,19 @@ namespace PCG.Runtime
         /// <summary>替换成的值。</summary>
         public PCGParameterValue Value;
 
+        /// <summary>
+        /// 这个值处在暴露参数**自己的量纲**里（0..1 的积雪、m/s 的风），所以定义上的映射要先换算再写槽位。
+        /// </summary>
+        /// <remarks>
+        /// 只有天气桥下发的值该置位：它的单位是天气的单位，而槽位要的是密度/倍率。
+        /// 场景文档与检查器里手填的值是**槽位量纲**的直接决定（"这块地密度就是 0.2"），
+        /// 再套一次映射会把它静默改成另一个数，因此默认 false——谁也不必记得去关它。
+        /// </remarks>
+        public bool ApplyMap;
+
         /// <inheritdoc />
-        public override string ToString() => $"{ParameterName} = {Value}";
+        public override string ToString() =>
+            ApplyMap ? $"{ParameterName} = {Value} (映射前)" : $"{ParameterName} = {Value}";
     }
 
     /// <summary>一次图运行的生成物记账，好让重新生成**恰好**只换掉自己那批产出。</summary>
@@ -94,6 +105,9 @@ namespace PCG.Runtime
         /// <summary>这个体积生成的每个 Actor 都会带的前缀。</summary>
         public const string GeneratedNamePrefix = PCGSpawnNaming.GeneratedPrefix;
 
+        /// <summary>解析器只给图、没给图名时，日志与诊断里用的显示名。</summary>
+        private const string ResolverOnlyGraphName = "<resolver>";
+
         /// <summary>
         /// 要执行的图文件，可以写插件图目录里的名字，也可以写路径。null 或空
         /// 表示这个体积是惰性的。
@@ -123,6 +137,34 @@ namespace PCG.Runtime
         /// </remarks>
         [NoSerialize]  // 运行期注入的委托：存进场景既没意义，还会把闭包一起序列化
         public Func<string, PCGGraph> GraphResolver;
+
+        /// <summary>
+        /// 宿主提供的群系查询：世界位置 → 群系/密度/物种权重。
+        /// </summary>
+        /// <remarks>
+        /// 与其它宿主钩子同一条纪律：运行期注入、不进场景。游戏侧在应用区域文档时
+        /// 按 <c>PlanetTerrain</c> + 区域群落规则把它接上；没有接线时群系节点退回参数里的默认值。
+        /// </remarks>
+        [NoSerialize]  // 运行期注入的委托：存进场景既没意义，还会把闭包一起序列化
+        public Func<Vector3, PCG.Execution.PCGBiomeSample> BiomeSource;
+
+        /// <summary>
+        /// 手工印章：作为图的一等输入，重生成**不会**清除。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 它属于"作者写的内容"，而不是"上一次生成的产物"。<see cref="Generate"/> 的清理
+        /// 只销毁生成出来的 Actor（按 <see cref="PCGSpawnNaming.GeneratedPrefix"/> 认领），
+        /// <see cref="Clear"/> 同理，两者都不碰这个数组，于是手工那几笔能挺过任意多次重跑。
+        /// </para>
+        /// <para>
+        /// 序列化的是数组本身，所以场景存盘之后印章仍在；运行期把它交给
+        /// <see cref="PCGWorldContext.PointStampSource"/>，由 <c>PointStamp</c> 节点输出成点。
+        /// </para>
+        /// </remarks>
+        [Serialize]
+        [Tooltip("手工印章：作为一等输入参与生成，重生成不会清除。")]
+        public PCGPointStamp[] Stamps = Array.Empty<PCGPointStamp>();
 
         /// <summary>
         /// 这次产出属于哪一版场景文档（形如 <c>valley@7</c>）。
@@ -532,6 +574,26 @@ namespace PCG.Runtime
         }
 
         /// <summary>
+        /// 这个体积的图里是否带地形配方（会改写场景里的 Terrain）。
+        /// <para>地形编辑后的"自动跟随重生成"必须跳过这类体积：重跑一次图会把玩家刚编辑的地形
+        /// 再按配方覆盖掉。没有编译结果时保守返回 false——那种体积也还没生成过，不会被刷新。</para>
+        /// </summary>
+        public bool HasTerrainSynthesis
+        {
+            get
+            {
+                for (int i = 0; i < _runs.Count; i++)
+                {
+                    var terrain = _runs[i]?.Compiled?.Source?.Settings?.Terrain;
+                    if (terrain != null)
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>
         /// 本体积已经交给销毁队列、但还没真正消失的孩子。
         /// </summary>
         /// <remarks>
@@ -731,12 +793,16 @@ namespace PCG.Runtime
 
             // 图从哪来：先问注入的解析器（场景文档/线上推送走这条），再回落磁盘文件。
             // 顺序不能反：反了就等于"磁盘上恰好有个同名文件时，推来的那一版被静默忽略"。
+            //
+            // 解析器**不看 GraphPath 是否为空**：线上内容包允许只带内嵌图 JSON、没有图名，
+            // 那正是"发布后不更新客户端也能换生成规则"的形态。要求先有名字才肯问解析器，
+            // 会把这种分块直接判成"没设图"而永远不生成——而它其实是内容最完整的一版。
             PCGGraph graph = null;
             bool fromResolver = false;
 
-            if (GraphResolver != null && !string.IsNullOrWhiteSpace(run.GraphFile))
+            if (GraphResolver != null)
             {
-                graph = GraphResolver(run.GraphFile);
+                graph = GraphResolver(run.GraphFile ?? string.Empty);
                 fromResolver = graph != null;
             }
 
@@ -758,7 +824,7 @@ namespace PCG.Runtime
             // 编译之前先走一遍子图引用：跨两个文件的环在各自文件里看着都合法，
             // 而拉取式执行器会一直递归到栈撑不住。
             string graphName = fromResolver
-                ? run.GraphFile
+                ? (string.IsNullOrWhiteSpace(run.GraphFile) ? ResolverOnlyGraphName : run.GraphFile)
                 : System.IO.Path.GetFileNameWithoutExtension(PCGGraphFile.ResolvePath(run.GraphFile));
 
             _graphDisplayName = graphName;
@@ -856,7 +922,7 @@ namespace PCG.Runtime
 
                 // 暴露参数是**逐次运行**叠上去的：已编译图与它的结构哈希
                 // 一动不动，于是这个体积的取值永远不会逼着共享的图重编。
-                var plan = PCGExecutionPlan.Build(run.Compiled, BuildOverrideTable());
+                var plan = PCGExecutionPlan.Build(run.Compiled, BuildOverrideTable(out var mappedNames), mappedNames);
                 if (layered && plan != null && plan.Warnings != null && plan.Warnings.Length > 0)
                 {
                     for (int i = 0; i < plan.Warnings.Length; i++)
@@ -1183,6 +1249,8 @@ namespace PCG.Runtime
             if (_result?.SpawnedActors != null)
                 _result.SpawnedActors.Clear();
 
+            // 手工印章是作者内容而不是生成物：这里只丢"上一次的产物"，
+            // Stamps 原样留着（Generate 的清理走的就是这条路）。
             _lastOutput = null;
             _result = null;
 
@@ -1204,6 +1272,46 @@ namespace PCG.Runtime
                 _runs[i].CompiledHash = 0;
                 _runs[i].Cache?.InvalidateAll();
             }
+        }
+
+        /// <summary>
+        /// 当前的图里是否声明了这个暴露参数。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 驱动方（天气桥、场景文档）用它判断"这个值发下去有没有人接"。写一个图里不存在的
+        /// 名字不会改变任何东西，却会在**每次生成**时换来一条 unknown override 警告；
+        /// 连续天气值每秒变一次的情况下，那等于把日志刷满。
+        /// </para>
+        /// <para>
+        /// 还没有编译过图时返回 true（未知不拦）：否则首次生成之前一个参数都发不下去，
+        /// 而第一次生成恰恰是最需要天气参数的那一次。
+        /// </para>
+        /// </remarks>
+        public bool IsParameterExposed(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+                return false;
+
+            bool anyCompiled = false;
+
+            for (int i = 0; i < _runs.Count; i++)
+            {
+                var graph = _runs[i].Compiled?.Source;
+                if (graph == null)
+                    continue;
+
+                anyCompiled = true;
+
+                var exposed = graph.ExposedParameters;
+                for (int p = 0; exposed != null && p < exposed.Length; p++)
+                {
+                    if (exposed[p] != null && string.Equals(exposed[p].Name, name, StringComparison.Ordinal))
+                        return true;
+                }
+            }
+
+            return !anyCompiled;
         }
 
         /// <summary>
@@ -1798,6 +1906,11 @@ namespace PCG.Runtime
                 return sample.Hit ? sample.Height : (float?)null;
             };
 
+            // 宿主注入的两条"内容来源"：群系查询与手工印章。它们都是**输入**，
+            // 没有接线时节点各自退回默认行为（群系用参数里的默认值、印章输出空层）。
+            world.BiomeSource = BiomeSource;
+            world.PointStampSource = Stamps;
+
             return new PCGExecutionContext
             {
                 Seed = _run?.Seed ?? Seed,
@@ -1842,8 +1955,17 @@ namespace PCG.Runtime
         /// 而一个重名的条目应当表现得像"我最后敲的那一个"，既不该报错，也不该
         /// 变成字典那随意的插入顺序。
         /// </remarks>
-        private Dictionary<string, PCGParameterValue> BuildOverrideTable()
+        /// <param name="mappedNames">
+        /// 那些值需要先过映射的名字，交给 <see cref="PCGExecutionPlan.Build"/>。
+        /// </param>
+        /// <remarks>
+        /// 来源在覆盖条目上（<see cref="PCGParameterOverride.ApplyMap"/>），而不在参数定义上：
+        /// 同一个参数既可能被天气值驱动，也可能被设计师手填，两者不该共享一种换算。
+        /// </remarks>
+        private Dictionary<string, PCGParameterValue> BuildOverrideTable(out HashSet<string> mappedNames)
         {
+            mappedNames = null;
+
             if (ParameterOverrides == null || ParameterOverrides.Length == 0)
                 return null;
 
@@ -1859,6 +1981,17 @@ namespace PCG.Runtime
                 }
 
                 table[overrideValue.ParameterName] = overrideValue.Value;
+
+                // 同名时后写入的那条说了算，这条标记也一样：后面的手填值不该继承前一条的天气语义。
+                if (overrideValue.ApplyMap)
+                {
+                    mappedNames ??= new HashSet<string>(StringComparer.Ordinal);
+                    mappedNames.Add(overrideValue.ParameterName);
+                }
+                else
+                {
+                    mappedNames?.Remove(overrideValue.ParameterName);
+                }
             }
 
             return table.Count > 0 ? table : null;

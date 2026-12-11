@@ -124,6 +124,15 @@ namespace PCG.Runtime
                 });
 
             PCGNodeRegistry.Register(
+                PCGTerrainLayerSamplerNode.Id,
+                PCGNodeCategories.Sampler,
+                data => new PCGTerrainLayerSamplerNode(data),
+                "地表遮罩采样",
+                "按一张遮罩纹理筛选点或写 $LayerWeight。Flax 没有 UE 的地形层权重通道，因此以遮罩资产代替；" +
+                "缺资产时原样透传并报一次错。",
+                PCGTerrainLayerSamplerNode.Parameters);
+
+            PCGNodeRegistry.Register(
                 PCGSplineSamplerNode.Id,
                 PCGNodeCategories.Sampler,
                 data => new PCGSplineSamplerNode(data),
@@ -181,6 +190,15 @@ namespace PCG.Runtime
                     Slot("Points Per Block", 0.0f,
                         "按面积撒点（每 1000x1000 单位几个点）而不是每次固定个数；0 表示用 Point Count"),
                 });
+
+            PCGNodeRegistry.Register(
+                PCGPointStampNode.Id,
+                PCGNodeCategories.Sampler,
+                data => new PCGPointStampNode(data),
+                "手工点印章",
+                "把宿主提供的手工印章（默认来自体积的 Stamps）输出成点；种子由印章 id 稳定派生，" +
+                "因此重生成不会改变手工摆放。",
+                PCGPointStampNode.Parameters);
 
             // Filters.
             PCGNodeRegistry.Register(
@@ -277,6 +295,31 @@ namespace PCG.Runtime
                     Slot("Invert", false, "改成保留多边形以外的点"),
                 });
 
+            PCGNodeRegistry.Register(
+                PCGPolygonBooleanNode.Id,
+                PCGNodeCategories.Filter,
+                data => new PCGPolygonBooleanNode(data),
+                "多边形布尔",
+                "两个简单多边形做并/交/差，再按点级过滤语义只留下落在结果里的点；" +
+                "非法或退化输入报错且不产出。",
+                PCGPolygonBooleanNode.Parameters);
+
+            PCGNodeRegistry.Register(
+                PCGPolygonOffsetNode.Id,
+                PCGNodeCategories.Filter,
+                data => new PCGPolygonOffsetNode(data),
+                "多边形偏移",
+                "把多边形外扩或内缩后按点级过滤语义保留落在形状里的点；正距离外扩、负距离内缩。",
+                PCGPolygonOffsetNode.Parameters);
+
+            PCGNodeRegistry.Register(
+                PCGFilterDataByTagNode.Id,
+                PCGNodeCategories.Filter,
+                data => new PCGFilterDataByTagNode(data),
+                "按标签过滤",
+                "按整层数据标签决定这一层通过还是丢弃；标签是整层属性，所以结果只有原样通过或空层。",
+                PCGFilterDataByTagNode.Parameters);
+
             // Modifiers.
             PCGNodeRegistry.Register(
                 PCGTransformPointsNode.Id,
@@ -334,6 +377,22 @@ namespace PCG.Runtime
                     Slot("Size", new Vector3(100.0f, 100.0f, 100.0f), "盒：三条边长；圆柱：X 是直径、Y 是高"),
                     Slot("Segments", 16, "圆柱一圈多少边"),
                 });
+
+            PCGNodeRegistry.Register(
+                PCGDataTagsNode.Id,
+                PCGNodeCategories.Modifier,
+                data => new PCGDataTagsNode(data),
+                "数据标签",
+                "给整层数据打标签、去掉标签或整体替换；比较大小写不敏感，空项与重复项安全忽略。",
+                PCGDataTagsNode.Parameters);
+
+            PCGNodeRegistry.Register(
+                PCGBiomeRuleTableNode.Id,
+                PCGNodeCategories.Modifier,
+                data => new PCGBiomeRuleTableNode(data),
+                "群系规则表",
+                "把每个点所在位置的群系、密度倍率与物种权重写成属性列；没有宿主来源时写回退群系并只告警一次。",
+                PCGBiomeRuleTableNode.Parameters);
 
             // Combinators.
             PCGNodeRegistry.Register(
@@ -400,7 +459,16 @@ namespace PCG.Runtime
                     Slot("Scale Multiplier", 1.0f, "缩放每个实例"),
                     Slot("Random Yaw", true, "让每个实例绕自己的上轴随机转向"),
                     Slot("Max Actors", PCGSpawnStaticModelNode.DefaultMaxActors, "一次运行的上限"),
+                    Slot("Scale Max", 1.0f, "缩放区间的上界；等于 Scale Multiplier 时就是固定尺寸"),
                 });
+
+            PCGNodeRegistry.Register(
+                PCGWeightedMeshSpawnerNode.Id,
+                PCGNodeCategories.Spawner,
+                data => new PCGWeightedMeshSpawnerNode(data),
+                "加权多模型生成",
+                "按权重在多个模型之间做确定性选择（同点同种子同模型），并在每个输入点上生成一个 StaticModel。",
+                PCGWeightedMeshSpawnerNode.Parameters);
 
             PCGNodeRegistry.Register(
                 PCGSpawnFoliageNode.Id,
@@ -416,6 +484,7 @@ namespace PCG.Runtime
                     Slot("Random Yaw", true, "让每个实例绕自己的上轴随机转向"),
                     Slot("Max Instances", PCGSpawnFoliageNode.DefaultMaxInstances, "一次运行的上限"),
                     Slot("Cull Distance", 0.0f, "0 表示沿用这种植被的引擎默认值"),
+                    Slot("Scale Max", 1.0f, "缩放区间的上界；等于 Scale Multiplier 时就是固定尺寸"),
                 });
 
             PCGNodeRegistry.Register(
@@ -660,6 +729,15 @@ namespace PCG.Runtime
                     Slot("Keep Points", false, "顺带把输入的点也传下去"),
                     Slot("Curve Subdivisions", 1, "每段插几个点把路径磨圆；1 表示保持折线"),
                 });
+
+            PCGNodeRegistry.Register(
+                PCGSplineSplitNode.Id,
+                PCGNodeCategories.PointOps,
+                data => new PCGSplineSplitNode(data),
+                "样条切分",
+                "按距离或个数切分一条样条并输出切分点，每点带 $SegmentIndex / $SegmentT / $Distance；" +
+                "受数据类型限制，本版输出点而不是多条子样条。",
+                PCGSplineSplitNode.Parameters);
 
             PCGNodeRegistry.Register(
                 PCGSampleSplineNode.Id,
@@ -1072,6 +1150,21 @@ namespace PCG.Runtime
                     Slot("Scale", 1.0f, "写进每个产出点的缩放"),
                     Slot("Density", 1.0f, "写进每个点的密度；生成器把它当生成概率用"),
                     Slot("Seed Offset", 0, "把同一张图里的两个字面点节点区分开"),
+                });
+
+            PCGNodeRegistry.Register(
+                PCGTextPointsNode.Id,
+                PCGNodeCategories.Sampler,
+                data => new PCGTextPointsNode(data),
+                "文本点源",
+                "从一段 “x z; x z; …” 文本写点——区域文档把街区/道路顶点喂进图里的那一格。",
+                new[]
+                {
+                    Slot("Text", string.Empty, "顶点文本：分号分点，每点写 X Z 两个数（区域局部米）"),
+                    Slot("Unit Scale Cm", 100.0f, "文本单位换算成厘米的倍率；米制就是 100"),
+                    Slot("Density", 1.0f, "写进每个点的密度"),
+                    Slot("Seed Offset", 0, "把同一张图里的两个文本点源区分开"),
+                    Slot("Height Offset", 0.0f, "产出点的世界 Y（厘米）"),
                 });
 
             _registered = true;

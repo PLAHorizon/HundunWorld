@@ -82,6 +82,32 @@ public sealed class PlanetShellStreamer
         }
     }
 
+    /// <summary>
+    /// 让匹配的块作废：从"已建"账本里摘掉并交给调用方回收，下一次 <see cref="Step"/> 会用<b>当前的</b>
+    /// 高度源重建它们。
+    /// <para>只摘账本不换计划：GM 改的是高程，不是 LOD 布局，计划里的块还是那些块。</para>
+    /// </summary>
+    /// <returns>作废的块数。</returns>
+    public int Invalidate(Func<RegionKey, bool> match)
+    {
+        if (match is null) throw new ArgumentNullException(nameof(match));
+
+        _evictScratch.Clear();
+
+        foreach (var key in _built)
+            if (match(key))
+                _evictScratch.Add(key);
+
+        if (_evictScratch.Count == 0)
+            return 0;
+
+        foreach (var key in _evictScratch)
+            _built.Remove(key);
+
+        Interlocked.Add(ref _evictedCount, _evictScratch.Count);
+        return _evictScratch.Count;
+    }
+
     /// <summary>本帧要建的块（按计划的近到远顺序，累计顶点不超预算）。同时给出要回收的旧块。</summary>
     public IReadOnlyList<ShellTile> Step(out IReadOnlyList<RegionKey> evict)
     {

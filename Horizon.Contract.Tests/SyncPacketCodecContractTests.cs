@@ -39,7 +39,7 @@ public class SyncPacketCodecContractTests
             LocalCharacterId = 10001,
             InitialClientTick = 12345,
             InitialX = 10.5f, InitialY = 20.5f, InitialZ = 0.5f,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
             ShardId = 3,
         };
 
@@ -608,7 +608,7 @@ public class SyncPacketCodecContractTests
         // v20 = 快速旅行（FastTravelRequest/Result）联机权威。
         Assert.Equal(20, SyncProtocolVersion.Current);
         Assert.Equal(5, SyncProtocolVersion.MinimumSupported);
-        Assert.Equal(3, Horizon.Game.Sim.MovementFormula.FormulaVersion);
+        Assert.Equal(4, Horizon.Game.Sim.MovementFormula.FormulaVersion);
     }
 
     [Fact]

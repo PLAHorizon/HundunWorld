@@ -1,6 +1,8 @@
 ﻿using FlaxEngine;
 using FlaxEngine.GUI;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
+using System;
 
 namespace HundunWorld.Game.UI.Ink
 {
@@ -25,7 +27,7 @@ namespace HundunWorld.Game.UI.Ink
     public class InkPanel : ContainerControl
     {
         /// <summary>边框颜色（ContainerControl 不支持 BorderColor，手动绘制）</summary>
-        private Color _borderColor = InkWashTheme.BorderGold;
+        private Color _borderColor = InkWashTheme.BorderGoldSubtle;
 
         /// <summary>边框厚度</summary>
         private float _borderThickness = 1f;
@@ -34,9 +36,35 @@ namespace HundunWorld.Game.UI.Ink
         private InkPanelVariant _variant = InkPanelVariant.Default;
 
         /// <summary>
+        /// 是否绘制奇珍阁式纵向墨色渐变与顶部玻璃高光。
+        /// 默认开启；卡片/行控件若自行绘制背景可关闭。
+        /// </summary>
+        public bool GlassGradient { get; set; } = true;
+
+        /// <summary>玻璃渐变顶部墨青（比底色略亮，让面板从背景中浮起）。</summary>
+        public Color GlassTop { get; set; } = new Color(28f / 255f, 34f / 255f, 43f / 255f, 0.88f);
+
+        /// <summary>玻璃渐变底部近黑。</summary>
+        public Color GlassBottom { get; set; } = new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.94f);
+
+        /// <summary>
         /// 圆角半径（默认 8px，卡片场景可设 12px）。
         /// </summary>
         public float Radius { get; set; } = InkWashTheme.RadiusLg;
+
+        /// <summary>描边颜色，默认 1px 金线。品质卡片可换成对应品质色。</summary>
+        public Color BorderColor
+        {
+            get => _borderColor;
+            set => _borderColor = value;
+        }
+
+        /// <summary>描边厚度，设为 0 可去掉描边（如无边框的标签页）。</summary>
+        public float BorderThickness
+        {
+            get => _borderThickness;
+            set => _borderThickness = value;
+        }
 
         /// <summary>
         /// 面板变体。设置时根据变体更新背景色透明度。
@@ -87,10 +115,33 @@ namespace HundunWorld.Game.UI.Ink
         /// <inheritdoc />
         public override void Draw()
         {
-            // 圆角背景
-            if (Width > 0f && Height > 0f && BackgroundColor.A > 0f)
+            var bg = BackgroundColor;
+
+            // 只给大面积深色面板上玻璃渐变。金色/朱砂/品质色的高亮底、
+            // 小徽章和低透明度选中晕染必须保留原色，否则会丢失状态语义。
+            bool glass = GlassGradient && IsDeepNeutralSurface(bg)
+                         && Width >= 120f && Height >= 36f;
+
+            if (Width > 0f && Height > 0f && bg.A > 0f)
             {
-                InkRenderHelper.FillRoundedRectangle(new Rectangle(0, 0, Width, Height), Radius, BackgroundColor);
+                if (glass)
+                {
+                    // 以 BackgroundColor 的 alpha 为上限，保留各页面自定义的透明度语义
+                    // （例如战斗 HUD 的轻量面板、顶栏的 0.55 底色）。
+                    float alphaScale = bg.A;
+                    var top = new Color(GlassTop.R, GlassTop.G, GlassTop.B, GlassTop.A * alphaScale);
+                    var bottom = new Color(GlassBottom.R, GlassBottom.G, GlassBottom.B, GlassBottom.A * alphaScale);
+                    InkGradientPainter.FillRoundedVertical(new Rectangle(0f, 0f, Width, Height), Radius, top, bottom, 1.15f);
+
+                    // 顶部玻璃高光：1px 冷白细线，让深色面板有装裱质感
+                    if (Height > 6f)
+                        Render2D.FillRectangle(new Rectangle(1f, 1f, Mathf.Max(0f, Width - 2f), 1f),
+                            new Color(1f, 1f, 1f, 0.035f * alphaScale));
+                }
+                else
+                {
+                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0, 0, Width, Height), Radius, bg);
+                }
             }
 
             // 基类绘制子控件（跳过基类背景绘制，BackgroundColor 已手动绘制）
@@ -103,6 +154,97 @@ namespace HundunWorld.Game.UI.Ink
             {
                 InkRenderHelper.DrawRoundedRectangle(new Rectangle(0, 0, Width, Height), Radius, _borderColor, _borderThickness);
             }
+        }
+
+        /// <summary>
+        /// 是否为可替换成墨金玻璃的深色中性底：足够不透明，且不能是明显的金/朱/青/品质色。
+        /// </summary>
+        internal static bool IsDeepNeutralSurface(Color c)
+        {
+            if (c.A < 0.42f) return false;
+            float max = Mathf.Max(c.R, Mathf.Max(c.G, c.B));
+            float min = Mathf.Min(c.R, Mathf.Min(c.G, c.B));
+            // 深色 + 低饱和冷中性；旧青绿/品质蓝（饱和差大）与金色选中底（R 明显高于 B）不改。
+            return max <= 0.34f
+                   && (max - min) <= 0.06f
+                   && c.B >= c.R - 0.015f;
+        }
+    }
+
+    // =======================================================================
+
+    /// <summary>
+    /// 兼容原生 <see cref="Panel"/> 的墨金表面。
+    /// <para>
+    /// 旧页面大量字段/布局逻辑按 <see cref="Panel"/> 编写，直接换成 <see cref="InkPanel"/>
+    /// 会破坏类型与锚点代码。本类保留 Panel 的全部行为，只在绘制层把大面积实底
+    /// 换成奇珍阁式纵向墨色玻璃渐变；小尺寸装饰条、低透明度色块仍按原色绘制。
+    /// 默认无描边、无圆角，最大程度保持旧布局。
+    /// </para>
+    /// </summary>
+    public class InkSurface : Panel
+    {
+        /// <summary>圆角半径（默认 0，与旧 Panel 一致）。</summary>
+        public float Radius { get; set; } = 0f;
+
+        /// <summary>描边色；仅当 <see cref="BorderThickness"/> &gt; 0 时绘制。</summary>
+        public Color BorderColor { get; set; } = InkWashTheme.BorderGoldSubtle;
+
+        /// <summary>描边厚度，默认 0（旧页面的分割线/装饰条不额外加框）。</summary>
+        public float BorderThickness { get; set; } = 0f;
+
+        /// <summary>是否对大面积不透明底启用墨色玻璃渐变。</summary>
+        public bool GlassGradient { get; set; } = true;
+
+        public override void Draw()
+        {
+            float w = Width;
+            float h = Height;
+            var bg = BackgroundColor;
+
+            // 只有“接近不透明的全屏底色层”才让位给外壳活水墨。
+            // 模态引导/聚光用的半透明全屏压暗（alpha 0.5~0.85）必须保留。
+            bool fullScreenSurface = w >= 1500f && h >= 840f;
+            bool hideFullScreenBase = fullScreenSurface && bg.A >= 0.92f;
+            if (hideFullScreenBase)
+                bg = Color.Transparent;
+
+            // 低透明度/高饱和叠色（品质底、选中晕染、分隔线）保留原色；
+            // 全屏非不透明遮罩也按原色绘制，不替换成玻璃渐变。
+            bool largeSurface = GlassGradient && !fullScreenSurface
+                                && w >= 120f && h >= 36f
+                                && InkPanel.IsDeepNeutralSurface(bg);
+
+            if (w > 0f && h > 0f && bg.A > 0f)
+            {
+                if (largeSurface)
+                {
+                    float a = Mathf.Clamp(bg.A, 0f, 1f);
+                    var top = new Color(30f / 255f, 36f / 255f, 45f / 255f, 0.90f * a);
+                    var bottom = new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.96f * a);
+                    InkGradientPainter.FillRoundedVertical(new Rectangle(0f, 0f, w, h), Radius, top, bottom, 1.15f);
+
+                    if (h > 48f)
+                    {
+                        Render2D.FillRectangle(new Rectangle(8f, 1f, Mathf.Max(0f, w - 16f), 1f),
+                            new Color(1f, 1f, 1f, 0.035f * a));
+                    }
+                }
+                else if (Radius > 0f)
+                {
+                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 0f, w, h), Radius, bg);
+                }
+            }
+
+            bool paintSelf = Radius > 0f || largeSurface;
+            var savedBg = BackgroundColor;
+            if (hideFullScreenBase || paintSelf)
+                BackgroundColor = Color.Transparent;
+            base.Draw();
+            BackgroundColor = savedBg;
+
+            if (BorderThickness > 0f && BorderColor.A > 0f && w > 0f && h > 0f)
+                InkRenderHelper.DrawRoundedRectangle(new Rectangle(0f, 0f, w, h), Radius, BorderColor, BorderThickness);
         }
     }
 
@@ -205,8 +347,28 @@ namespace HundunWorld.Game.UI.Ink
                 new Rectangle(0, 2f, Width, Height),
                 new Color(0f, 0f, 0f, 0.25f));
 
-            // 调用基类绘制背景、子控件
+            var bg = BackgroundColor;
+            bool glass = InkPanel.IsDeepNeutralSurface(bg);
+            if (bg.A > 0f)
+            {
+                if (glass)
+                {
+                    InkGradientPainter.FillRoundedVertical(bounds, Radius,
+                        new Color(30f / 255f, 36f / 255f, 45f / 255f, 0.96f),
+                        new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.98f), 1.15f);
+                    Render2D.FillRectangle(new Rectangle(8f, 1f, Mathf.Max(0f, Width - 16f), 1f),
+                        new Color(1f, 1f, 1f, 0.05f));
+                }
+                else
+                {
+                    InkRenderHelper.FillRoundedRectangle(bounds, Radius, bg);
+                }
+            }
+
+            var savedBg = BackgroundColor;
+            BackgroundColor = Color.Transparent;
             base.Draw();
+            BackgroundColor = savedBg;
 
             // 手动绘制边框（圆角）
             if (Width > 0f && Height > 0f && _borderThickness > 0f && _borderColor.A > 0f)
@@ -393,6 +555,96 @@ namespace HundunWorld.Game.UI.Ink
                 new Float2(x, y),
                 new Float2(x, y + dirY * CornerLength),
                 CornerColor, CornerThickness);
+        }
+    }
+
+    // =======================================================================
+
+    /// <summary>
+    /// 水墨玻璃面板（奇珍阁语言）：顶部墨青渐变到底部近黑 + 1px 金线内框 + 四角短角线。
+    /// 背景用 <see cref="InkGradientPainter"/> 逐顶点插值绘制，深色场景里不会出现色带；
+    /// 角线只画在面板内缩 8px 的位置，像装裱的包角，不额外占布局空间。
+    /// </summary>
+    public class InkGlassPanel : ContainerControl
+    {
+        /// <summary>面板强调色（默认鎏金，朱砂/青玉可按语义替换）。</summary>
+        public Color Accent { get; set; } = InkWashTheme.GoldPrimary;
+
+        /// <summary>边框透明度（0~1），越小的面板可压得越低以免抢内容。</summary>
+        public float BorderAlpha { get; set; } = 0.16f;
+
+        /// <summary>是否画四角短角线。</summary>
+        public bool CornerMarks { get; set; } = true;
+
+        /// <summary>顶部底色（默认墨青，带透明度让水墨背景透出）。</summary>
+        public Color TopTint { get; set; } = new Color(30f / 255f, 35f / 255f, 44f / 255f, 0.86f);
+
+        /// <summary>底部底色（近黑）。</summary>
+        public Color BottomTint { get; set; } = new Color(6f / 255f, 8f / 255f, 12f / 255f, 0.93f);
+
+        /// <summary>四角角线长度（设计像素）。</summary>
+        private const float CornerLength = 12f;
+
+        /// <summary>四角角线内缩距离。</summary>
+        private const float CornerInset = 8f;
+
+        public InkGlassPanel()
+        {
+            BackgroundColor = Color.Transparent;
+            ClipChildren = true;
+            AutoFocus = false;
+        }
+
+        /// <inheritdoc />
+        public override void Draw()
+        {
+            if (!Visible)
+                return;
+
+            if (Width > 0f && Height > 0f)
+            {
+                var rect = new Rectangle(0f, 0f, Width, Height);
+                InkGradientPainter.FillVerticalCurved(rect, TopTint, BottomTint, 1.2f, 8);
+
+                // 顶内高光：一条极淡的亮线，让面板有「玻璃边」的厚度感
+                Render2D.FillRectangle(new Rectangle(0f, 1f, Width, 1f), new Color(1f, 1f, 1f, 0.045f));
+
+                var saved = BackgroundColor;
+                BackgroundColor = Color.Transparent;
+                base.Draw();
+                BackgroundColor = saved;
+
+                Render2D.DrawRectangle(rect, new Color(Accent.R, Accent.G, Accent.B, BorderAlpha), 1f);
+                if (CornerMarks)
+                    DrawCornerMarks();
+            }
+            else
+            {
+                base.Draw();
+            }
+        }
+
+        /// <summary>四角短角线：外框内侧的装裱包角。</summary>
+        private void DrawCornerMarks()
+        {
+            var color = new Color(Accent.R, Accent.G, Accent.B, Mathf.Min(1f, BorderAlpha * 2.4f));
+            float x0 = CornerInset;
+            float y0 = CornerInset;
+            float x1 = Mathf.Max(x0, Width - CornerInset);
+            float y1 = Mathf.Max(y0, Height - CornerInset);
+
+            // 左上
+            Render2D.FillRectangle(new Rectangle(x0, y0, CornerLength, 1f), color);
+            Render2D.FillRectangle(new Rectangle(x0, y0, 1f, CornerLength), color);
+            // 右上
+            Render2D.FillRectangle(new Rectangle(x1 - CornerLength, y0, CornerLength, 1f), color);
+            Render2D.FillRectangle(new Rectangle(x1 - 1f, y0, 1f, CornerLength), color);
+            // 左下
+            Render2D.FillRectangle(new Rectangle(x0, y1 - 1f, CornerLength, 1f), color);
+            Render2D.FillRectangle(new Rectangle(x0, y1 - CornerLength, 1f, CornerLength), color);
+            // 右下
+            Render2D.FillRectangle(new Rectangle(x1 - CornerLength, y1 - 1f, CornerLength, 1f), color);
+            Render2D.FillRectangle(new Rectangle(x1 - 1f, y1 - CornerLength, 1f, CornerLength), color);
         }
     }
 

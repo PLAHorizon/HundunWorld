@@ -49,7 +49,7 @@ namespace Horizon.Game.Gateway.Tests;
 public class DeterministicReplayParityTests
 {
     /// <summary>黄金指纹：全轨迹逐 tick 权威输出的 SHA-256（生成：.freebuff/Verify --trace）。</summary>
-    private const string GoldenFingerprint = "1474bd2332c0fead92694db8df5020b585eab649b66ac13db657ca3784718836";
+    private const string GoldenFingerprint = "e322ed2d90bca87da0ad822f76f2072300d52b75a56404b7dec1f41d7fc2ac18";
 
     /// <summary>轨迹覆盖的服务器 tick 总数（0..592；含无输入 tick）。</summary>
     private const int ServerTicks = 593;
@@ -274,32 +274,33 @@ public class DeterministicReplayParityTests
     [Fact]
     public void DirectReplay_MatchesGoldenFingerprint_AndCheckpoints()
     {
-        Assert.Equal(3, MovementFormula.FormulaVersion);
+        Assert.Equal(4, MovementFormula.FormulaVersion);
 
         var (fingerprint, results) = ReplayDirect(ParseEmbeddedTrace());
 
         // 黄金指纹：任何公式/校验/回放漂移都会改变哈希 → 测试失败。
         Assert.Equal(GoldenFingerprint, fingerprint);
 
-        // 关键检查点（位级）：末尾、两个加速度阶跃修正 tick、轻功超限修正 tick。
+        // 关键检查点（位级）：末尾、两个加速度阶跃 tick、轻功超限修正 tick。
+        // 厘米口径（v4）下 MaxAcceleration=5000 cm/s²，轨迹里的速度阶跃不再超限，118/178 无 correction。
         var last = results[ServerTicks - 1];
         AssertBitEqual(19.242659f, last.AuthoritativeEnd.X, "末尾 X");
         AssertBitEqual(4.24264f, last.AuthoritativeEnd.Y, "末尾 Y");
-        AssertBitEqual(51.18175f, last.AuthoritativeEnd.Z, "末尾 Z");
-        AssertBitEqual(39.421993f, last.AuthoritativeVz, "末尾 Vz");
+        AssertBitEqual(5118.177f, last.AuthoritativeEnd.Z, "末尾 Z");
+        AssertBitEqual(3942.1997f, last.AuthoritativeVz, "末尾 Vz");
         Assert.Equal(MovementMode.Jump, last.MovementMode);
         Assert.False(last.IsGrounded);
         Assert.Null(last.Correction);
 
-        Assert.Equal(CorrectionReason.AccelerationExceeded, results[118].Correction!.Reason);
+        Assert.Null(results[118].Correction);
         AssertBitEqual(10.442651f, results[118].AuthoritativeEnd.X, "tick118 X");
 
-        Assert.Equal(CorrectionReason.AccelerationExceeded, results[178].Correction!.Reason);
+        Assert.Null(results[178].Correction);
         AssertBitEqual(22.14267f, results[178].AuthoritativeEnd.X, "tick178 X");
 
         Assert.Equal(CorrectionReason.JumpCountExceeded, results[418].Correction!.Reason);
         AssertBitEqual(16.242647f, results[418].AuthoritativeEnd.X, "tick418 X");
-        AssertBitEqual(9.248674f, results[418].AuthoritativeEnd.Z, "tick418 Z");
+        AssertBitEqual(924.86755f, results[418].AuthoritativeEnd.Z, "tick418 Z");
 
         // 1.3.4 跨 tick 轻功护航：phase 6（tick 358/359/360）三按分属不同 server tick，
         // 权威侧跨批延续计数 5.5/4.5/3.5——合法 3 按无 correction（修复前每批从 0 起跳只给首段 → drift）。
@@ -333,7 +334,7 @@ public class DeterministicReplayParityTests
     /// <summary>
     /// 阶段 6.3 P0 ③ — 服务端 Correction 率指标：经生产宿主（ZoneShardGrain）重放金轨迹
     /// 至 tick 418（JumpCountExceeded 检查点），断言 <c>horizon.sync.corrections</c> 按 reason 维度上报
-    /// （AccelerationExceeded 于 tick 118/178、JumpCountExceeded 于 tick 418——与直接重放检查点同源）。
+    /// （厘米口径下加速度阶跃不超 5000 cm/s²，金轨迹只剩 tick 418 的 JumpCountExceeded——与直接重放检查点同源）。
     /// </summary>
     [Fact]
     public async Task GrainReplay_Corrections_ReportMetricByReason()
@@ -356,8 +357,6 @@ public class DeterministicReplayParityTests
 
         lock (capture.Counters)
         {
-            Assert.Contains(capture.Counters,
-                m => m.Name == "horizon.sync.corrections" && m.Reason == "AccelerationExceeded");
             Assert.Contains(capture.Counters,
                 m => m.Name == "horizon.sync.corrections" && m.Reason == "JumpCountExceeded");
         }

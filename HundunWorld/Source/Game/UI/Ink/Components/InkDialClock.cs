@@ -56,6 +56,9 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>当前时辰索引（0-11，对应 子-亥）</summary>
         private int _currentHour = 0;
 
+        /// <summary>指针与中心点颜色；页面可按季节主题改写（默认金色）。</summary>
+        public Color AccentColor { get; set; } = InkWashTheme.GoldBright;
+
         /// <summary>
         /// 构造函数：默认尺寸 160x160，透明背景。
         /// </summary>
@@ -103,11 +106,12 @@ namespace HundunWorld.Game.UI.Ink.Components
                 float angle = -Mathf.Pi * 0.5f + i * angleStep;
                 var p1 = center + new Float2(Mathf.Cos(angle) * tickInner, Mathf.Sin(angle) * tickInner);
                 var p2 = center + new Float2(Mathf.Cos(angle) * radius, Mathf.Sin(angle) * radius);
-                Render2D.DrawLine(p1, p2, InkWashTheme.TextTertiary, TickThickness);
+                Render2D.DrawLine(p1, p2, InkWashTheme.PaperDark, TickThickness);
             }
 
             // 4. 12 时辰文字（围绕圆周，思源宋体 12f）
-            var fontRef = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, HourTextFontSize);
+            var fontRef = InkRenderHelper.GetFontRef(
+                InkWashTheme.FontRole.Heading, HourTextFontSize, string.Concat(HourNames));
             var font = fontRef.GetFont();
             if (font != null)
             {
@@ -124,7 +128,7 @@ namespace HundunWorld.Game.UI.Ink.Components
                         HourTextSize, HourTextSize);
                     Render2D.DrawText(
                         font, HourNames[i], textRect,
-                        InkWashTheme.TextDefault,
+                        InkWashTheme.PaperAged,
                         TextAlignment.Center, TextAlignment.Center,
                         TextWrapping.NoWrap);
                 }
@@ -136,10 +140,10 @@ namespace HundunWorld.Game.UI.Ink.Components
             var pointerEnd = center + new Float2(
                 Mathf.Cos(pointerAngle) * pointerLength,
                 Mathf.Sin(pointerAngle) * pointerLength);
-            Render2D.DrawLine(center, pointerEnd, InkWashTheme.GoldBright, PointerThickness);
+            Render2D.DrawLine(center, pointerEnd, AccentColor, PointerThickness);
 
-            // 6. 中心装饰点（GoldBright）
-            InkRenderHelper.FillCircle(center, CenterDotRadius, InkWashTheme.GoldBright);
+            // 6. 中心装饰点（随主题强调色）
+            InkRenderHelper.FillCircle(center, CenterDotRadius, AccentColor);
         }
 
         /// <summary>

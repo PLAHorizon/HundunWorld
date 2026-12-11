@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.UI.Ink.Pages
@@ -339,7 +340,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         private void BuildContentScroll()
         {
-            _contentScroll = new Panel
+            _contentScroll = new InkSurface
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = Color.Transparent,

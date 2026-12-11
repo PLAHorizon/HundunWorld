@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>混沌世界 · 设置</title>
+<style id="page-css">
+/* 设置：左目录 + 中设置项 + 右账号卡（公共外壳见 assets/ink-ui.css） */
+body { margin: 0; overflow: hidden; }
+.cc { position: relative; z-index: 2; display: flex; flex-direction: column; height: 100vh; max-width: 1340px; margin: 0 auto; padding: 0 26px 10px; }
+
+/* 页头右侧工具 */
+.head-right { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.searchbox {
+  display: flex; align-items: center; gap: 7px;
+  height: 30px; padding: 0 10px; width: 252px;
+  border: 1px solid var(--border-neutral-l2); border-radius: 2px;
+  background: rgba(9, 12, 16, 0.5);
+  transition: border-color .25s, background .25s;
+}
+.searchbox:focus-within { border-color: var(--ink-border-gold); background: rgba(9, 12, 16, 0.8); }
+.searchbox input {
+  flex: 1; min-width: 0; background: transparent; border: 0; outline: 0;
+  color: #e6dfd0; font-family: var(--ink-font-body); font-size: 12px; letter-spacing: .06em;
+}
+.searchbox input::placeholder { color: #5f5d57; letter-spacing: .1em; }
+.ver { display: flex; align-items: center; gap: 7px; font-size: 10.5px; letter-spacing: .1em; color: #6f6d66; }
+.ver b { font-weight: 400; color: #9d9a92; }
+.ver .dot { width: 5px; height: 5px; border-radius: 50%; background: #7fb495; box-shadow: 0 0 9px rgba(127,180,149,.9); }
+
+/* 三栏 */
+.set-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 172px minmax(0, 1fr) 292px; gap: 14px; }
+
+/* 左目录 */
+.nav2 {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 11px; margin-bottom: 2px;
+  border: 1px solid transparent; border-left: 1px solid transparent; border-radius: 2px;
+  cursor: pointer; transition: .25s;
+}
+.nav2__g {
+  width: 22px; height: 22px; flex: none; display: grid; place-items: center;
+  font-family: var(--ink-font-display); font-size: 11px; color: #8a877f;
+  border: 1px solid rgba(214,199,168,.16); border-radius: 2px;
+  transition: .25s;
+}
+.nav2__n { font-family: var(--ink-font-heading); font-size: 12.5px; letter-spacing: .08em; color: #a9a69d; }
+.nav2:hover { background: rgba(255,255,255,.032); }
+.nav2.on { background: linear-gradient(90deg, rgba(201,168,106,.13), rgba(201,168,106,.012)); border-left-color: var(--ink-gold-primary); }
+.nav2.on .nav2__n { color: #ecd3a2; }
+.nav2.on .nav2__g { color: #ecd3a2; border-color: rgba(201,168,106,.5); background: rgba(201,168,106,.1); }
+.nav-foot { margin-top: auto; padding: 10px 11px 2px; font-size: 10px; letter-spacing: .2em; color: #4e4c47; border-top: 1px solid rgba(214,199,168,.08); }
+
+/* 设置项 */
+.rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 26px; }
+.rows.single { grid-template-columns: 1fr; }
+.srow { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 11px 2px; border-bottom: 1px solid rgba(255,255,255,.042); }
+.srow.off { opacity: .45; }
+.srow__main { min-width: 0; }
+.srow__k { font-family: var(--ink-font-heading); font-size: 12.5px; letter-spacing: .07em; color: #e2dbc9; }
+.srow__d { margin-top: 3px; font-size: 10.5px; line-height: 1.7; letter-spacing: .02em; color: #75736c; }
+.srow__c { flex: none; display: flex; align-items: center; gap: 8px; padding-top: 1px; }
+.grp { grid-column: 1 / -1; margin: 14px 0 2px; display: flex; align-items: center; gap: 8px; font-family: var(--ink-font-heading); font-size: 11.5px; letter-spacing: .18em; color: #c9a86a; }
+.grp::after { content: ""; flex: 1; height: 1px; background: linear-gradient(to right, rgba(201,168,106,.28), transparent); }
+
+/* 控件：下拉 / 开关 / 滑杆 */
+.sel {
+  appearance: none; -webkit-appearance: none;
+  height: 30px; padding: 0 26px 0 10px;
+  font-family: var(--ink-font-heading); font-size: 12px; letter-spacing: .05em;
+  color: #e6dfd0; background-color: rgba(9, 12, 16, 0.6);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23a8a49a' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center;
+  border: 1px solid var(--border-neutral-l2); border-radius: 2px; cursor: pointer;
+  transition: .25s;
+}
+.sel:hover { border-color: var(--border-neutral-l3); background-color: rgba(9, 12, 16, 0.85); }
+.sel option { background: #0d1015; color: #e6dfd0; }
+
+.tg {
+  position: relative; width: 34px; height: 18px; flex: none;
+  border-radius: 99px; border: 1px solid rgba(201,168,106,.24);
+  background: rgba(255,255,255,.055); cursor: pointer;
+  transition: background .3s, border-color .3s;
+}
+.tg::after {
+  content: ""; position: absolute; top: 1px; left: 1px;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #85827a; box-shadow: 0 1px 2px rgba(0,0,0,.5);
+  transition: left .3s var(--ease-ink), background .3s, box-shadow .3s;
+}
+.tg.on { background: linear-gradient(90deg, rgba(201,168,106,.3), rgba(201,168,106,.62)); border-color: rgba(226,205,160,.66); }
+.tg.on::after { left: 17px; background: #f4e4bf; box-shadow: 0 0 12px rgba(236,211,162,.85); }
+.tg.lock { opacity: .4; cursor: not-allowed; }
+
+.sld { -webkit-appearance: none; appearance: none; width: 118px; height: 2px; border-radius: 2px; outline: none; cursor: pointer;
+  background: linear-gradient(to right, rgba(201,168,106,.9) 0 var(--p, 50%), rgba(255,255,255,.1) var(--p, 50%) 100%); }
+.sld::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #ecd3a2; border: 0; box-shadow: 0 0 10px rgba(236,211,162,.8); }
+.sld-val { width: 26px; text-align: right; font-size: 11px; letter-spacing: .04em; color: #a9a69d; font-variant-numeric: tabular-nums; }
+
+/* 设置主体纵向排布，提示条贴底 */
+.set-grid .ink-detail__body { display: flex; flex-direction: column; }
+.set-grid .ink-detail__body .rows { flex: none; }
+
+/* 左目录卡片 */
+.navcard { padding: 0; display: flex; flex-direction: column; }
+.navcard__h {
+  padding: 14px 14px 12px; text-align: center;
+  font-family: var(--ink-font-display); font-size: 14.5px; letter-spacing: .26em; color: #e9e0cc;
+  border-bottom: 1px solid rgba(255,255,255,.05);
+}
+.navcard__body { padding: 8px 7px; flex: 1; min-height: 0; overflow-y: auto; }
+.navcard__body::-webkit-scrollbar { width: 4px; }
+.set-grid .nav-foot { margin-top: 0; }
+
+/* 预估盒 */
+.estbox {
+  margin: 0 14px 14px; padding: 11px 14px;
+  display: flex; align-items: center; gap: 14px;
+  border: 1px solid rgba(214,199,168,.16); border-radius: 3px;
+  background: rgba(0,0,0,.3);
+}
+.estbox__main { flex: 1; min-width: 0; }
+.estbox__k { font-family: var(--ink-font-heading); font-size: 11.5px; letter-spacing: .14em; color: #a9a69d; }
+.estbox__k b { font-family: var(--ink-font-display); font-weight: 500; font-size: 13.5px; letter-spacing: .1em; color: #ecd3a2; margin-left: 2px; }
+.estbox__d { margin-top: 5px; font-size: 10.5px; line-height: 1.7; letter-spacing: .02em; color: #75736c; }
+
+/* 右：账号卡 */
+.acct { display: flex; flex-direction: column; min-height: 0; }
+.acct__h {
+  padding: 13px 15px 11px; text-align: center;
+  font-family: var(--ink-font-display); font-size: 14px; letter-spacing: .3em; color: #e9e0cc;
+  border-bottom: 1px solid rgba(255,255,255,.05);
+}
+.acct__hero { display: flex; align-items: center; gap: 12px; padding: 12px 15px 12px; border-bottom: 1px solid rgba(255,255,255,.045); }
+.acct__seal { width: 46px; height: 46px; flex: none; display: grid; place-items: center; font-family: var(--ink-font-display); font-size: 22px; color: #ecd3a2; border: 1px solid rgba(201,168,106,.45); border-radius: 3px; background: rgba(201,168,106,.1); box-shadow: inset 0 0 16px rgba(201,168,106,.18), 0 0 20px -10px rgba(201,168,106,.8); }
+.acct__name { font-family: var(--ink-font-display); font-size: 18px; letter-spacing: .06em; color: #f2ead9; }
+.acct__id { margin-top: 4px; font-size: 10.5px; letter-spacing: .1em; color: #7d7b74; }
+.acct__body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 15px 8px; }
+.acct__body::-webkit-scrollbar { width: 4px; }
+.kv2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.035); font-size: 11.5px; letter-spacing: .05em; }
+.kv2 span { color: #7d7b74; }
+.kv2 b { font-weight: 400; color: #ded7c7; font-variant-numeric: tabular-nums; }
+.kv2 b.ok { color: #8fc0a4; }
+.kv2 b.no { color: #8d8a82; }
+.acct__sec { margin: 12px 0 2px; font-family: var(--ink-font-heading); font-size: 11px; letter-spacing: .3em; color: #c9a86a; }
+.acct__foot { padding: 10px 15px 12px; border-top: 1px solid rgba(255,255,255,.045); display: flex; flex-direction: column; gap: 7px; }
+.btn-wide { width: 100%; height: 34px; }
+.btn-quit { width: 100%; height: 32px; border: 1px solid rgba(192,71,60,.45); border-radius: 2px; background: rgba(192,71,60,.08); color: #e9827a; font-family: var(--ink-font-heading); font-size: 12px; letter-spacing: .2em; cursor: pointer; transition: .25s; }
+.btn-quit:hover { background: rgba(192,71,60,.22); border-color: rgba(233,130,122,.7); color: #f7d9d4; }
+.acct__note { margin-top: 2px; text-align: center; font-size: 10px; letter-spacing: .1em; color: #5a5852; }
+
+@media (max-width: 1180px) {
+  .cc { padding: 0 16px 10px; }
+  .set-grid { grid-template-columns: 152px minmax(0,1fr) 262px; gap: 10px; }
+  .rows { grid-template-columns: 1fr; }
+  .searchbox { width: 190px; }
+}
+</style>
+<!-- 水墨珍阁设计系统 v2（统一注入，勿删） -->
+<link rel="stylesheet" href="../assets/ink-ui.css">
+<script src="../assets/ink-ambient.js" defer></script>
+</head>
+<body>
+
+<div class="cc">
+  <header class="ink-topbar">
+    <div class="ink-topbar__left">
+      <a class="ink-back" href="./menu-hub.html">
+        <svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+        总览
+      </a>
+      <span class="cc-crumb" style="font-size:11.5px;letter-spacing:.18em;color:#6f6d66">混沌世界 · <b style="color:#c9a86a;font-weight:400">设置</b></span>
+    </div>
+    <div class="ink-wallet">
+      <button class="ink-iconbtn" id="closeBtn" aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="ink-head">
+    <div>
+      <h1 class="ink-head__title">设置 · 系统</h1>
+      <p class="ink-head__sub">SETTINGS ／ 调整身心，以入江湖</p>
+    </div>
+    <div class="ink-head__rule"></div>
+    <div class="head-right">
+      <label class="searchbox">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#7d7b74" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-3.4-3.4"/></svg>
+        <input id="q" type="search" placeholder="搜索设置项…" autocomplete="off" spellcheck="false">
+      </label>
+      <span class="ver"><b>v1.2.0</b><span class="dot"></span>已连接</span>
+    </div>
+    <div class="ink-head__seal">设</div>
+  </section>
+
+  <div class="set-grid">
+    <aside class="ink-detail navcard">
+      <div class="navcard__h">系 统 设 置</div>
+      <div class="navcard__body" id="nav"></div>
+      <div class="nav-foot">SETTINGS / 六</div>
+    </aside>
+
+    <section class="ink-detail">
+      <div class="ink-detail__head" style="position:relative;text-align:center;padding:16px 16px 12px">
+        <h2 class="ink-detail__title" id="secName" style="text-align:center">画面显示</h2>
+        <div class="ink-detail__meta" id="secDesc" style="justify-content:center;text-align:center">影响画面精度、光影与流畅度，改动将在下次进入场景后生效</div>
+        <span id="secCount" style="position:absolute;right:16px;top:18px;font-size:10px;letter-spacing:.14em;color:#6f6d66">十项</span>
+      </div>
+      <div class="ink-detail__body" id="body"></div>
+      <div class="estbox">
+        <div class="estbox__main">
+          <div class="estbox__k">当前配置预估 · <b id="predGrade">性能均衡</b></div>
+          <div class="estbox__d" id="predDesc">画面质量行，预计帧率 66-72 FPS。若出现卡顿，可适当降低「画质档位」或关闭「动态光影」。</div>
+        </div>
+        <button class="ink-btn ink-btn-ghost" id="btnRec">一键推荐</button>
+      </div>
+    </section>
+
+    <aside class="ink-detail acct">
+      <div class="acct__h">角 色 信 息</div>
+      <div class="acct__hero">
+        <div class="acct__seal">苏</div>
+        <div>
+          <div class="acct__name">苏孤云</div>
+          <div class="acct__id">ID 78 · 笑傲江湖</div>
+        </div>
+      </div>
+      <div class="acct__body">
+        <div class="kv2"><span>服务器</span><b>1 · 分区 1</b></div>
+        <div class="kv2"><span>登录账号</span><b>106789650</b></div>
+        <div class="acct__sec">通 行 证</div>
+        <div class="kv2"><span>手机</span><b class="ok">已绑定</b></div>
+        <div class="kv2"><span>邮箱</span><b class="ok">已绑定</b></div>
+        <div class="kv2"><span>实名认证</span><b class="no">未接入</b></div>
+        <div class="acct__sec">本 机</div>
+        <div class="kv2"><span>设置同步</span><b class="ok">已开启</b></div>
+        <div class="kv2"><span>云端存档</span><b class="ok">已同步</b></div>
+      </div>
+      <div class="acct__foot">
+        <button class="ink-btn ink-btn-primary btn-wide" id="btnBack">返回游戏</button>
+        <button class="ink-btn ink-btn-ghost btn-wide" id="btnSwitch">切换角色</button>
+        <button class="btn-quit" id="btnQuit">退出登录</button>
+        <div class="acct__note">设置将同步到当前账号</div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="ink-footnote">设置已同步 · Esc 返回游戏 · 部分画质变更将在下次进入场景后生效</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------------- 设置项数据 ---------------- */
+const SECTIONS = [
+  { id:'system', name:'系统设置', glyph:'系', desc:'语言、窗口与启动方式', tip:'设置随账号同步；若多端登录，以最后进入者为是。',
+    rows:[
+      { k:'语言', d:'界面与字幕所用语言', type:'sel', v:'简体中文', opts:['简体中文','繁體中文','English','日本語'] },
+      { k:'窗口模式', d:'全屏或窗口化运行', type:'sel', v:'全屏', opts:['全屏','无边框窗口','窗口化'] },
+      { k:'启动动画', d:'进入游戏时播放开场水墨动画', type:'tg', v:true },
+      { k:'自动登录', d:'启动客户端时自动登录上次账号', type:'tg', v:true },
+      { k:'云端同步', d:'设置与进度同步至账号', type:'tg', v:true }
+    ] },
+
+  { id:'display', name:'画面显示', glyph:'画', desc:'影响画面精度、光影与流畅度，改动将在下次进入场景后生效', tip:'水墨画面以留白与墨阶为重，光影过强反失层次。建议保留「远景景深模糊」与「界面动效」，关「动态光影」以护帧率。',
+    rows:[
+      { k:'画质档位', d:'画质预设，影响阴影、特效与渲染精度', type:'sel', v:'极高', opts:['流畅','均衡','高清','极高'], est:true },
+      { k:'垂直同步', d:'防止画面撕裂，可能略微增加输入延迟', type:'tg', v:true },
+      { k:'分辨率', d:'渲染分辨率；更高分辨率会增加显卡负载', type:'sel', v:'1280 × 720', opts:['1280 × 720','1600 × 900','1920 × 1080','2560 × 1440'] },
+      { k:'远景景深模糊', d:'镜头焦点外的远景虚化，营造水墨纵深', type:'tg', v:true },
+      { k:'帧率上限', d:'限制游戏最高帧率，低帧率可降低功耗', type:'sel', v:'60 FPS', opts:['30 FPS','60 FPS','120 FPS','无上限'] },
+      { k:'动态光影', d:'实时渲染全局与区域光照，对显卡性能有要求', type:'tg', v:false },
+      { k:'阴影质量', d:'阴影渲染质量，越高阴影越清晰', type:'sel', v:'中', opts:['低','中','高','极高'] },
+      { k:'界面动效', d:'开启菜单与面板的过渡动画', type:'tg', v:true },
+      { k:'抗锯齿', d:'基于空间抗锯齿，使画面边缘更平滑，减少锯齿感', type:'tg', v:true },
+      { k:'自动隐藏UI', d:'战斗中自动隐藏部分 UI 元素，沉浸式战斗体验', type:'tg', v:true }
+    ] },
+
+  { id:'audio', name:'声音音效', glyph:'音', desc:'乐声、语声与环境之响', tip:'音乐与环境音各留三分空，方听得清刀兵与风。',
+    rows:[
+      { k:'主音量', d:'整体声音输出大小', type:'sld', v:70 },
+      { k:'音乐', d:'场景音乐与过场配乐', type:'sld', v:45 },
+      { k:'音效', d:'刀兵、脚步与环境音效', type:'sld', v:80 },
+      { k:'环境音', d:'风雨、虫鸣与市井之声', type:'sld', v:60 },
+      { k:'语音', d:'角色对白语音', type:'tg', v:true },
+      { k:'字幕', d:'对白与旁白显示字幕', type:'tg', v:true }
+    ] },
+
+  { id:'control', name:'操作控制', glyph:'控', desc:'手感、灵敏度与键位', tip:'镜头上限因人而异；若觉迟滞，先降灵敏度，再调键位。',
+    rows:[
+      { k:'镜头灵敏度', d:'鼠标或摇杆推动镜头的速度', type:'sld', v:55 },
+      { k:'反转 Y 轴', d:'上下视角方向反转', type:'tg', v:false },
+      { k:'震动反馈', d:'受击与发力时的手柄震动', type:'tg', v:true },
+      { k:'键位方案', d:'预设操作布局', type:'sel', v:'默认', opts:['默认','单手','格斗','自定义'] },
+      { k:'双击回避', d:'连按方向键触发翻滚', type:'tg', v:true }
+    ] },
+
+  { id:'gameplay', name:'游戏玩法', glyph:'玩', desc:'难度、提示与战斗显示', tip:'难度只改敌之强弱与掉落，不改剧情与结局。',
+    rows:[
+      { k:'难度', d:'影响敌人强度与资源掉落', type:'sel', v:'侠客行', opts:['游历','侠客行','生死劫'] },
+      { k:'自动拾取', d:'靠近掉落物自动收入行囊', type:'tg', v:true },
+      { k:'任务指引', d:'界面边缘显示任务方向', type:'tg', v:true },
+      { k:'伤害数字', d:'战斗时显示伤害数值', type:'tg', v:true },
+      { k:'战斗镜头震动', d:'重击命中时的镜头反馈', type:'tg', v:true }
+    ] },
+
+  { id:'privacy', name:'隐私账户', glyph:'隐', desc:'可见范围、屏蔽与授权', tip:'隐私改动即时生效；屏蔽词过滤需重启聊天方可完全生效。',
+    rows:[
+      { k:'隐私权限', d:'谁可以看到你的在线状态与战绩', type:'sel', v:'仅好友', opts:['公开','仅好友','仅自己'] },
+      { k:'在线状态', d:'好友列表中显示在线', type:'tg', v:true },
+      { k:'屏蔽词过滤', d:'过滤聊天中的不当用语', type:'tg', v:true },
+      { k:'数据授权', d:'允许匿名数据用于体验分析', type:'tg', v:false },
+      { k:'实名认证', d:'用于防沉迷与账号找回', type:'sel', v:'未接入', opts:['未接入','认证中','已认证'] }
+    ] }
+];
+
+/* 画质档位 → 预估 */
+const EST = {
+  '流畅': ['性能宽裕', '画面精简，预计帧率 110-120 FPS。此档位牺牲光影与阴影细节，换取极致流畅。'],
+  '均衡': ['性能流畅', '画面尚可，预计帧率 90-100 FPS。适合中端显卡与高刷屏。'],
+  '高清': ['性能流畅', '画面精致，预计帧率 78-84 FPS。若出现卡顿，可适当降低「画质档位」或关闭「动态光影」。'],
+  '极高': ['性能均衡', '画面质量行，预计帧率 66-72 FPS。若出现卡顿，可适当降低「画质档位」或关闭「动态光影」。']
+};
+
+const CN_NUM = ['零','一','二','三','四','五','六','七','八','九','十','十一','十二'];
+
+/* ---------------- 状态 ---------------- */
+let cur = 'display';
+let searching = false;
+
+/* 深拷贝一份可变状态 */
+const state = {};
+SECTIONS.forEach(s => { state[s.id] = s.rows.map(r => ({ ...r })); });
+
+const navEl = document.getElementById('nav');
+const bodyEl = document.getElementById('body');
+const secName = document.getElementById('secName');
+const secDesc = document.getElementById('secDesc');
+const secCount = document.getElementById('secCount');
+
+navEl.innerHTML = SECTIONS.map(s =>
+  '<div class="nav2' + (s.id === cur ? ' on' : '') + '" data-id="' + s.id + '">' +
+    '<span class="nav2__g">' + s.glyph + '</span>' +
+    '<span class="nav2__n">' + s.name + '</span>' +
+  '</div>').join('');
+
+/* ---------------- 渲染 ---------------- */
+function ctrlHTML(r, id, idx) {
+  const key = id + ':' + idx;
+  if (r.type === 'tg') {
+    return '<div class="tg' + (r.v ? ' on' : '') + '" data-key="' + key + '" role="switch" aria-checked="' + r.v + '"></div>';
+  }
+  if (r.type === 'sel') {
+    return '<select class="sel" data-key="' + key + '">' +
+      r.opts.map(o => '<option' + (o === r.v ? ' selected' : '') + '>' + o + '</option>').join('') +
+      '</select>';
+  }
+  /* slider */
+  return '<input class="sld" type="range" min="0" max="100" value="' + r.v + '" style="--p:' + r.v + '%" data-key="' + key + '">' +
+    '<span class="sld-val">' + r.v + '</span>';
+}
+
+function render() {
+  const q = document.getElementById('q').value.trim();
+
+  if (searching || q) {
+    secName.textContent = '搜索：' + q;
+    secDesc.textContent = '在全部设置项中检索';
+    let total = 0;
+    let html = '';
+    SECTIONS.forEach(s => {
+      const hits = state[s.id].filter(r => (r.k + r.d).indexOf(q) !== -1);
+      if (!hits.length) return;
+      total += hits.length;
+      html += '<div class="grp">' + s.name + '</div>';
+      html += hits.map(r => rowHTML(r, s.id, state[s.id].indexOf(r))).join('');
+    });
+    bodyEl.innerHTML = html || '<div style="padding:60px 0;text-align:center;color:#5d5b55;font-size:12px;letter-spacing:.2em">未寻得相关设置</div>';
+    bodyEl.querySelectorAll('.rows').forEach(el => el.classList.add('single'));
+    secCount.textContent = total ? total + ' 项' : '无';
+  } else {
+    const s = SECTIONS.find(x => x.id === cur);
+    secName.textContent = s.name;
+    secDesc.textContent = s.desc;
+    secCount.textContent = CN_NUM[state[cur].length] + ' 项';
+    bodyEl.innerHTML = '<div class="rows">' + state[cur].map((r, i) => rowHTML(r, cur, i)).join('') + '</div>' +
+      (s.tip ? '<div class="ink-quote" style="margin-top:auto">' + s.tip + '</div>' : '');
+  }
+  const est = document.querySelector('.estbox');
+  if (est) est.style.display = (cur === 'display' && !searching) ? '' : 'none';
+  bind();
+}
+
+function rowHTML(r, sid, idx) {
+  return '<div class="srow">' +
+    '<div class="srow__main">' +
+      '<div class="srow__k">' + r.k + '</div>' +
+      '<div class="srow__d">' + r.d + '</div>' +
+    '</div>' +
+    '<div class="srow__c">' + ctrlHTML(r, sid, idx) + '</div>' +
+  '</div>';
+}
+
+function bind() {
+  bodyEl.querySelectorAll('.tg').forEach(tg => {
+    tg.addEventListener('click', () => {
+      const [sid, idx] = tg.dataset.key.split(':');
+      const r = state[sid][idx];
+      r.v = !r.v;
+      tg.classList.toggle('on', r.v);
+      tg.setAttribute('aria-checked', r.v);
+      showToast(r.k + ' 已' + (r.v ? '开启' : '关闭'));
+    });
+  });
+
+  bodyEl.querySelectorAll('.sel').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const [sid, idx] = sel.dataset.key.split(':');
+      const r = state[sid][idx];
+      r.v = sel.value;
+      if (sid === 'display' && r.est) updateEst();
+      showToast(r.k + ' 已设为「' + r.v + '」');
+    });
+  });
+
+  bodyEl.querySelectorAll('.sld').forEach(sl => {
+    const val = sl.parentElement.querySelector('.sld-val');
+    const draw = () => { sl.style.setProperty('--p', sl.value + '%'); val.textContent = sl.value; };
+    sl.addEventListener('input', draw);
+    sl.addEventListener('change', () => {
+      const [sid, idx] = sl.dataset.key.split(':');
+      state[sid][idx].v = +sl.value;
+    });
+    draw();
+  });
+}
+
+function updateEst() {
+  const r = state.display.find(x => x.est);
+  const [g, d] = EST[r.v] || EST['极高'];
+  document.getElementById('predGrade').textContent = g;
+  document.getElementById('predDesc').textContent = d;
+}
+
+/* ---------------- 交互 ---------------- */
+navEl.addEventListener('click', e => {
+  const it = e.target.closest('.nav2');
+  if (!it) return;
+  cur = it.dataset.id;
+  searching = false;
+  document.getElementById('q').value = '';
+  navEl.querySelectorAll('.nav2').forEach(x => x.classList.toggle('on', x === it));
+  render();
+});
+
+const qEl = document.getElementById('q');
+qEl.addEventListener('input', () => {
+  searching = qEl.value.trim().length > 0;
+  render();
+});
+
+document.getElementById('btnRec').addEventListener('click', () => {
+  const d = state.display;
+  const set = (k, v) => { const r = d.find(x => x.k === k); if (r) r.v = v; };
+  set('画质档位', '高清');
+  set('垂直同步', true);
+  set('帧率上限', '60 FPS');
+  set('阴影质量', '中');
+  set('动态光影', false);
+  set('抗锯齿', true);
+  set('界面动效', true);
+  set('远景景深模糊', true);
+  set('自动隐藏UI', true);
+  render();
+  updateEst();
+  showToast('已套用推荐配置 · 高清 · 阴影中 · 动态光影关');
+});
+
+const toast = document.getElementById('toast');
+let tt;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('on');
+  clearTimeout(tt);
+  tt = setTimeout(() => toast.classList.remove('on'), 2200);
+}
+
+document.getElementById('btnBack').addEventListener('click', () => showToast('已保存设置 · 返回游戏'));
+document.getElementById('btnSwitch').addEventListener('click', () => showToast('切换角色将断开当前连接（示例）'));
+document.getElementById('btnQuit').addEventListener('click', () => showToast('退出登录需二次确认（示例）'));
+document.getElementById('closeBtn').addEventListener('click', () => { location.href = './menu-hub.html'; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') showToast('已保存设置 · Esc 返回游戏'); });
+
+render();
+updateEst();
+</script>
+</body>
+</html>

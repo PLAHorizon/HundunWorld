@@ -81,4 +81,16 @@ public partial class GmScriptAuthorityState
     [MemoryPackOrder(5)]
     [Id(5)]
     public Dictionary<string, Horizon.Orleans.Interface.World.GmChatRateLimitState> ChatRateLimits { get; set; } = new();
+
+    /// <summary>
+    /// 通行证级脚本授权（PassportId → 授权与预算状态）。
+    /// <para>
+    /// 与 <see cref="Operators"/>（角色级）并存：同一通行证下所有角色共享这里的权限位。
+    /// 裁决时按"角色位 ∪ 通行证位"取并集，因此给通行证授权后换角色、换设备都不必重新授予。
+    /// 键是字符串（通行证 ID 是业务主键，不是数字），与 <c>Operators</c> 的 long 键互不冲突。
+    /// </para>
+    /// </summary>
+    [MemoryPackOrder(6)]
+    [Id(6)]
+    public Dictionary<string, Horizon.Orleans.Interface.World.GmScriptGrantState> Passports { get; set; } = new();
 }

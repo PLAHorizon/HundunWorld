@@ -76,7 +76,8 @@ namespace HundunWorld.Game.UI.Ink.Components
             _hoverIndex = -1;
 
             var parent = SkillDatabase.GetSkill(spellSkillId);
-            _centerGlyph = string.IsNullOrEmpty(parent?.SkillName) ? "术" : parent.SkillName.Substring(0, 1);
+            string parentName = WuxingSkillTree.DisplayNameOf(parent);
+            _centerGlyph = string.IsNullOrEmpty(parentName) ? "术" : parentName.Substring(0, 1);
 
             Visible = true;
             IsOpen = true;
@@ -178,7 +179,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             }
 
             var cfg = _variants[index];
-            DrawCenteredText(Shorten(cfg.SkillName, "秘法"), buttonCenter,
+            DrawCenteredText(Shorten(WuxingSkillTree.DisplayNameOf(cfg), "秘法"), buttonCenter,
                 new Float2(ButtonRadius * 2f, ButtonRadius * 2f),
                 InkWashTheme.FontRole.Body, 12f,
                 hovered ? InkWashTheme.TextDefault : InkWashTheme.TextSecondary);

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     耕地游戏中心 安装包构建脚本
 
@@ -14,7 +14,12 @@
 #>
 param(
     [string]$Version       = "1.0.0",
-    [switch]$SkipInnoSetup = $false
+    [switch]$SkipInnoSetup = $false,
+    # Packaged client folder to fill with PCG raw files and the DEM base.
+    # Default: HundunWorld\Output\Windows. Staging is a hard gate; pass
+    # -SkipClientContent to build the launcher installer without a client folder.
+    [string]$ClientGameDir = "",
+    [switch]$SkipClientContent = $false
 )
 
 Set-StrictMode -Version Latest
@@ -146,6 +151,39 @@ Get-ChildItem -Path $PublishGengDi -Recurse -File |
     }
 
 OK "Standalone WPF installer distribution generated: $StandaloneDir"
+
+# Step 3.5: Client content (PCG raw files + DEM base)
+Step "Verify client content (PCG raw files + DEM base)"
+
+if ($SkipClientContent) {
+    Write-Host "    [SKIP] -SkipClientContent given." -ForegroundColor Yellow
+    Write-Host "           The packaged client will render PCG terrain differently from the editor." -ForegroundColor Yellow
+} else {
+    $StageScript = Join-Path $RepoRoot "scripts\stage-client-content.ps1"
+
+    if (-not (Test-Path $StageScript)) {
+        Fail "Cannot find client content staging script: $StageScript"
+    }
+
+    $ClientTarget = $ClientGameDir
+    if ([string]::IsNullOrWhiteSpace($ClientTarget)) {
+        $ClientTarget = Join-Path $RepoRoot "HundunWorld\Output\Windows"
+    }
+
+    if (-not (Test-Path $ClientTarget)) {
+        Fail "Client folder not found: $ClientTarget. Build the client first, pass -ClientGameDir <folder>, or use -SkipClientContent."
+    }
+
+    # Run in a child process: the staging script exits with its own code, and an
+    # "exit" inside a script invoked with "&" would end this whole build.
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $StageScript -GameDir $ClientTarget
+
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Client content staging failed (exit $LASTEXITCODE). Missing PCG raw files or DEM base makes other clients render PCG terrain differently."
+    }
+
+    OK "Client content staged and verified in $ClientTarget"
+}
 
 # Step 4: Inno Setup packaging (optional)
 if (-not $SkipInnoSetup) {

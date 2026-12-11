@@ -146,7 +146,7 @@
 		"TypeName": "FlaxEngine.AnimatedModel",
 		"ParentID": "dd0db16a49ae6f0c671a95ace472df12",
 		"Name": "Running",
-		"SkinnedModel": "cd903411b6f14e55a210a5f6036851d5",
+		"SkinnedModel": "cd9034114e55b6f1f6a510a2d5516803",
 		"AnimationGraph": "0cf5b1bb4406db2430b78d93c7d1fc02",
 		"ShadowsMode": 1,
 		"RootMotionTarget": "dd0db16a49ae6f0c671a95ace472df12",

@@ -7,6 +7,7 @@ using Game.Character.Attributes;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.UI.Ink.ActionBar;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.UI.Ink.Pages.MountPet
@@ -22,18 +23,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.MountPet
         private static readonly Rectangle PrimaryButton = new Rectangle(1428f, 858f, 404f, 58f);
         private static readonly Rectangle Footer = new Rectangle(64f, 1014f, 1792f, 38f);
 
-        private static readonly Color Background = new Color(7f / 255f, 25f / 255f, 30f / 255f, 1f);
-        private static readonly Color Panel = new Color(13f / 255f, 38f / 255f, 44f, 0.92f);
-        private static readonly Color PanelDark = new Color(6f / 255f, 27f / 255f, 29f, 0.96f);
-        private static readonly Color PanelSelected = new Color(22f / 255f, 57f / 255f, 61f, 0.96f);
-        private static readonly Color Border = new Color(63f / 255f, 102f / 255f, 102f, 0.55f);
-        private static readonly Color Gold = new Color(202f / 255f, 174f / 255f, 111f, 1f);
-        private static readonly Color GoldDim = new Color(134f / 255f, 119f / 255f, 84f, 1f);
-        private static readonly Color Jade = new Color(113f / 255f, 177f / 255f, 159f, 1f);
-        private static readonly Color Text = new Color(225f / 255f, 230f / 255f, 218f, 1f);
-        private static readonly Color Muted = new Color(135f / 255f, 158f / 255f, 153f, 1f);
-        private static readonly Color Locked = new Color(90f / 255f, 108f / 255f, 106f, 1f);
-        private static readonly Color Danger = new Color(202f / 255f, 117f / 255f, 97f, 1f);
+        // 奇珍阁同一套墨金配色：深墨底 + 鎏金强调 + 春青仅用于成功/已获得状态。
+        private static readonly Color Background = new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.10f);
+        private static readonly Color Panel = new Color(18f / 255f, 23f / 255f, 31f / 255f, 0.88f);
+        private static readonly Color PanelDark = new Color(8f / 255f, 11f / 255f, 16f / 255f, 0.94f);
+        private static readonly Color PanelSelected = new Color(38f / 255f, 35f / 255f, 28f / 255f, 0.92f);
+        private static readonly Color Border = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.22f);
+        private static readonly Color Gold = InkWashTheme.GoldBright;
+        private static readonly Color GoldDim = InkWashTheme.TextTertiary;
+        private static readonly Color Jade = InkWashTheme.JadePrimary;
+        private static readonly Color Text = InkWashTheme.PaperBright;
+        private static readonly Color Muted = InkWashTheme.TextSecondary;
+        private static readonly Color Locked = new Color(118f / 255f, 112f / 255f, 102f / 255f, 1f);
+        private static readonly Color Danger = InkWashTheme.VermilionBright;
 
         private readonly MountCanvas _canvas;
         private MountSnapshotData _snapshot = new();
@@ -152,7 +154,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.MountPet
 
         private void DrawPage()
         {
-            Render2D.FillRectangle(new Rectangle(Float2.Zero, DesignSize), Background);
+            // 不再铺不透明青绿实底：外壳的奇珍阁活水墨背景需要透上来。
+            if (Background.A > 0f)
+                Render2D.FillRectangle(new Rectangle(Float2.Zero, DesignSize), Background);
             DrawBackdrop();
             DrawHeader();
             DrawList();
@@ -170,15 +174,33 @@ namespace HundunWorld.Game.UI.Ink.Pages.MountPet
                 float y = 110f + i * 118f;
                 Render2D.DrawLine(new Float2(0f, y), new Float2(1920f, y - 90f), new Color(0.22f, 0.38f, 0.36f, 0.045f), 1f);
             }
-            InkRenderHelper.FillRadialGradient(new Float2(920f, 438f), 520f, new Color(0.12f, 0.31f, 0.29f, 0.19f), Color.Transparent, 18);
+            InkRenderHelper.FillRadialGradient(new Float2(920f, 438f), 520f, new Color(0.30f, 0.25f, 0.16f, 0.13f), Color.Transparent, 18);
         }
 
         private void DrawHeader()
         {
-            DrawText("坐骑", 44f, "坐骑 · 踏雪行", new Rectangle(64f, 42f, 610f, 62f), Text, InkWashTheme.FontRole.Display, TextAlignment.Near);
-            DrawText("MOUNT / 踏雪寻梅，驰骋四时", 15f, "MOUNT / 踏雪寻梅，驰骋四时", new Rectangle(68f, 108f, 660f, 30f), GoldDim, InkWashTheme.FontRole.Body, TextAlignment.Near);
-            Render2D.DrawLine(new Float2(64f, 158f), new Float2(1856f, 158f), Border, 1f);
-            DrawText("当前乘骑", 14f, "当前乘骑", new Rectangle(1372f, 54f, 94f, 26f), Muted, InkWashTheme.FontRole.Body, TextAlignment.Far);
+            // 奇珍阁式：46px 宋体标题 + 疏排副题 + 朱印 + 渐隐金线。
+            DrawText("坐骑", 46f, "坐骑", new Rectangle(64f, 34f, 420f, 62f), Gold, InkWashTheme.FontRole.Display, TextAlignment.Near);
+            DrawText("MOUNT ／ 踏雪寻梅，驰骋四时", 14f, "MOUNT ／ 踏雪寻梅，驰骋四时", new Rectangle(68f, 96f, 660f, 26f), GoldDim, InkWashTheme.FontRole.Body, TextAlignment.Near);
+
+            float lineStart = 360f;
+            float lineEnd = 1788f;
+            for (int i = 0; i < 3; i++)
+            {
+                var lineColor = new Color(Gold.R, Gold.G, Gold.B, 0.22f - i * 0.07f);
+                float seg = (lineEnd - lineStart) / 3f;
+                Render2D.FillRectangle(new Rectangle(lineStart + i * seg, 132f, seg + 0.5f, 1f), lineColor);
+            }
+
+            // 朱印「骑」
+            var sealRect = new Rectangle(1804f, 46f, 52f, 52f);
+            InkRenderHelper.FillRoundedRectangle(sealRect, 4f, new Color(InkWashTheme.VermilionPrimary.R,
+                InkWashTheme.VermilionPrimary.G, InkWashTheme.VermilionPrimary.B, 0.10f));
+            InkRenderHelper.DrawRoundedRectangle(sealRect, 4f, new Color(InkWashTheme.VermilionPrimary.R,
+                InkWashTheme.VermilionPrimary.G, InkWashTheme.VermilionPrimary.B, 0.72f), 2f);
+            DrawText("骑", 25f, "骑", sealRect, InkWashTheme.VermilionBright, InkWashTheme.FontRole.Display, TextAlignment.Center);
+
+            DrawText("当前乘骑", 14f, "当前乘骑", new Rectangle(1252f, 54f, 94f, 26f), Muted, InkWashTheme.FontRole.Body, TextAlignment.Far);
             string activeName = string.IsNullOrEmpty(_snapshot?.ActiveMountName) ? "未乘骑" : _snapshot.ActiveMountName;
             DrawText(activeName, 25f, activeName, new Rectangle(1480f, 44f, 250f, 42f), Gold, InkWashTheme.FontRole.Display, TextAlignment.Near);
             DrawText($"坐骑 {_snapshot?.OwnedCount ?? 0} 匹", 14f, $"坐骑 {_snapshot?.OwnedCount ?? 0} 匹", new Rectangle(1718f, 54f, 138f, 26f), Muted, InkWashTheme.FontRole.Body, TextAlignment.Far);
@@ -426,8 +448,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.MountPet
 
         private static void PanelRect(Rectangle rect)
         {
-            InkRenderHelper.FillRoundedRectangle(new Rectangle(rect.X + 4f, rect.Y + 7f, rect.Width, rect.Height), 7f, new Color(0f, 0f, 0f, 0.2f));
-            InkRenderHelper.FillRoundedRectangle(rect, 7f, Panel);
+            InkRenderHelper.FillRoundedRectangle(new Rectangle(rect.X + 4f, rect.Y + 7f, rect.Width, rect.Height), 7f, new Color(0f, 0f, 0f, 0.22f));
+            // 奇珍阁式纵向墨色玻璃渐变 + 顶部一线高光，替代旧纯青块。
+            InkGradientPainter.FillRoundedVertical(rect, 7f,
+                new Color(30f / 255f, 36f / 255f, 45f / 255f, 0.90f),
+                new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.95f));
+            Render2D.FillRectangle(new Rectangle(rect.X + 8f, rect.Y + 1f, Mathf.Max(0f, rect.Width - 16f), 1f),
+                new Color(1f, 1f, 1f, 0.04f));
             InkRenderHelper.DrawRoundedRectangle(rect, 7f, Border, 1f);
         }
 

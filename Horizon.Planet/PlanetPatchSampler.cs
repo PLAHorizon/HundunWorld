@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Horizon.Planet.Content;
 
 namespace Horizon.Planet;
 
@@ -32,12 +33,17 @@ public static class PlanetPatchSampler
     /// </summary>
     public static void FillPatchHeights(RegionFrame frame, PlanetTerrain terrain,
                                         double patchOriginLocalXCm, double patchOriginLocalZCm,
-                                        float[] heights, HeightSampler? sampler = null, bool parallel = true)
+                                        float[] heights, HeightSampler? sampler = null, bool parallel = true,
+                                        HeightOverlay? overlay = null)
     {
         if (heights is null) throw new ArgumentNullException(nameof(heights));
         if (heights.Length != HeightmapLength)
             throw new ArgumentException($"高度数组长度必须是 {HeightmapLength}（{HeightmapEdge}²），实际 {heights.Length}",
                                         nameof(heights));
+
+        // 无 DEM 客户端没有 HeightSampler，但区域编辑覆盖层仍然必须生效。
+        // sampler 存在时以它内部的 overlay 为准（两者在正常路径是同一个对象）。
+        var effectiveOverlay = sampler?.Overlay ?? overlay;
 
         double radius = terrain.RadiusCm;
         void FillRow(int z, HeightSampler? rowSampler)
@@ -50,9 +56,19 @@ public static class PlanetPatchSampler
                 double len = onPlane.Length;
                 if (len <= 1e-300) throw new InvalidOperationException("切平面点退化成零向量");
                 PlanetVector3 direction = onPlane / len;
-                double elevationCm = rowSampler is not null
-                    ? rowSampler.SampleElevationCm(direction)
-                    : terrain.ElevationCm(direction);
+                double elevationCm;
+                if (rowSampler is not null)
+                {
+                    elevationCm = rowSampler.SampleElevationCm(direction, localX, localZ);
+                }
+                else
+                {
+                    double baseCm = terrain.ElevationCm(direction);
+                    elevationCm = effectiveOverlay is null
+                        ? baseCm
+                        : baseCm + effectiveOverlay.DeltaCm(localX / 100.0, localZ / 100.0, baseCm);
+                }
+
                 heights[HeightIndex(x, z)] =
                     (float)((radius + elevationCm) * PlanetVector3.Dot(direction, frame.Up) - radius);
             }
@@ -71,8 +87,9 @@ public static class PlanetPatchSampler
         {
             int z0 = t * HeightmapEdge / workers;
             int z1 = (t + 1) * HeightmapEdge / workers;
-            // 每线程一份采样器（缓存可变）；采样本身是位置的纯函数，切分方式不影响任何数值
-            var rowSampler = sampler is null ? null : new HeightSampler(sampler.Grid, sampler.Hybrid);
+            // 每线程一份采样器（缓存可变）；采样本身是位置的纯函数，切分方式不影响任何数值。
+            // 覆盖层必须一起带过去：它只读（不可变快照 + 原子换指针），少带它会让编辑后的地形只生效半张 patch。
+            var rowSampler = sampler is null ? null : new HeightSampler(sampler.Grid, sampler.Hybrid, sampler.Overlay);
             jobs[t] = Task.Run(() =>
             {
                 for (int z = z0; z < z1; z++) FillRow(z, rowSampler);

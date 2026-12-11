@@ -549,9 +549,20 @@ namespace MetaHuman.Runtime
         public void PushExpression(Dictionary<string, float> morphWeights, Dictionary<string, MetaHumanVec3> jointOffsets,
             Dictionary<string, MetaHumanBoneRotation> jointRotations)
         {
+            PushExpression(morphWeights, jointOffsets, jointRotations, null);
+        }
+
+        /// <summary>
+        /// 表情通道入口（含 RigLogic 同源的父骨空间关节增量）。
+        /// 两条骨通路坐标系不同（模型空间绕支点 vs 父骨空间局部增量），所以分开传，写回端分别合成。
+        /// </summary>
+        public void PushExpression(Dictionary<string, float> morphWeights, Dictionary<string, MetaHumanVec3> jointOffsets,
+            Dictionary<string, MetaHumanBoneRotation> jointRotations,
+            Dictionary<string, MetaHumanRigJointDelta> rigJointDeltas)
+        {
             for (int i = 0; i < _appliers.Count; i++)
             {
-                _appliers[i].SetExpression(morphWeights, jointOffsets, jointRotations);
+                _appliers[i].SetExpression(morphWeights, jointOffsets, jointRotations, rigJointDeltas);
             }
         }
 
@@ -788,6 +799,15 @@ namespace MetaHuman.Runtime
         public bool Randomize(int seed, string label)
         {
             return Session != null && Session.Randomize(seed, label);
+        }
+
+        /// <summary>
+        /// 两个面容预设按权重混合（对应 UE 的 BlendPresets）。会记一步历史，可回溯。
+        /// 会话层一直有这条能力，缺的只是角色这一层的入口——运行期量产（NPC 长相按谱系插值）必须走它。
+        /// </summary>
+        public bool BlendPresets(string presetA, string presetB, float weight, string label)
+        {
+            return Session != null && Session.BlendPresets(presetA, presetB, weight, label);
         }
 
         public bool CanUndo { get { return Session != null && Session.CanUndo; } }

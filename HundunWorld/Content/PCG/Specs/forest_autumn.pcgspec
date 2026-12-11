@@ -1,0 +1,15 @@
+﻿# 四季森林 Demo · 秋
+# 树略少、灌木多、地被转稀；石头开始露出来。
+world 四季森林·秋
+seed 20261204
+
+region 240 240 height 200
+
+scatter trees per-block 0.16 density 0.75 slope 0 30 except -800 -800 800 800 model "Cone" model-scale 1.25 yaw on
+scatter bushes per-block 0.40 density 0.75 slope 0 36 except -800 -800 800 800 model "Sphere" model-scale 1.0 yaw on
+scatter grass per-block 4.0 density 0.60 slope 0 40 except -800 -800 800 800 output instanced model "Capsule" model-scale 0.3 yaw off
+scatter rocks points 30 density 0.40 slope 0 60 except -800 -800 800 800 model "Cube" model-scale 0.8 yaw on
+
+# 天气联动：积雪把树压稀（0.75 → 0.30），风把树压矮（0 → 28 m/s 时 1.25 → 0.80 倍）。
+expose SnowCover trees density map 0 0.75 1 0.30
+expose WindStrength trees model-scale map 0 1.25 28 0.80

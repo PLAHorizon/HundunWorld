@@ -1,6 +1,7 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
 using HundunWorld.Game.UI.Ink;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -64,10 +65,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private const float HeaderActionWidth = 88f;
 
         /// <summary>头部底部分割线 Y 坐标</summary>
-        private const float HeaderDividerY = 68f;
+        private const float HeaderDividerY = 126f;
 
         /// <summary>内容区顶部 Y 坐标（标题区下方留白）</summary>
-        private const float ContentTop = 82f;
+        private const float ContentTop = 140f;
 
         /// <summary>底部操作栏高度（大号按钮 44，对应设计 .ink-btn-lg）</summary>
         private const float ActionBarHeight = 44f;
@@ -309,10 +310,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private InkBackButton _backButton;
 
         /// <summary>顶部主标题"备战"</summary>
-        private InkTextBlock _headerTitle;
-
-        /// <summary>顶部副标题"战前整备 · 查验兵甲"</summary>
-        private InkTextBlock _headerSubtitle;
+        private InkPageHeader _headerTitle;
 
         /// <summary>顶部"强敌当前"朱红标签</summary>
         private InkTag _dangerTag;
@@ -687,7 +685,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                         continue;
 
                     string desc = $"{ElementName(cfg.Element)} · {TypeName(cfg.Type)} · 倍率 ×{cfg.DamageMultiplier:0.##}";
-                    var row = (cfg.SkillId, cfg.SkillName, desc, "Lv." + pair.Value.Level, ElementGlyph(cfg.Element));
+                    var row = (cfg.SkillId, WuxingSkillTree.DisplayNameOf(cfg), desc, "Lv." + pair.Value.Level, ElementGlyph(cfg.Element));
 
                     if (cfg.Type == "Support")
                         passives.Add(row);
@@ -886,29 +884,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             _backButton.Clicked += OnBackButtonClicked;
             AddChild(_backButton);
 
-            // 主标题"备战"
-            _headerTitle = new InkTextBlock(InkTextStyle.Display)
+            // 奇珍阁式页头：备战 / 英文副题 / 朱印。
+            _headerTitle = new InkPageHeader
             {
-                Text = "备战",
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(HeaderTitleX, 14f),
-                Size = new Float2(HeaderTitleWidth, 46f),
-                HorizontalAlignment = TextAlignment.Near,
+                Title = "备战",
+                Subtitle = "BATTLE PREP ／ 战前整备 · 查验兵甲",
+                SealText = "战",
+                Dense = true,
+                Padding = HeaderTitleX,
+                Location = new Float2(0f, 50f),
             };
             AddChild(_headerTitle);
-
-            // 副标题"战前整备 · 查验兵甲"
-            _headerSubtitle = new InkTextBlock(InkTextStyle.Subheading)
-            {
-                Text = "战前整备 · 查验兵甲",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 13f),
-                TextColor = InkWashTheme.TextTertiary,
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(HeaderSubtitleX, 32f),
-                Size = new Float2(HeaderSubtitleWidth, HeaderTagHeight),
-                HorizontalAlignment = TextAlignment.Near,
-            };
-            AddChild(_headerSubtitle);
 
             // "强敌当前"朱红标签（设计 .ink-tag-vermilion + alert 图标）
             _dangerTag = new InkTag
@@ -916,7 +902,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 Text = "强敌当前",
                 TagVariant = InkTagVariant.Vermilion,
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(HeaderTagX, 32f),
+                Location = new Float2(HeaderTagX, 100f),
                 Size = new Float2(96f, HeaderTagHeight),
             };
             AddChild(_dangerTag);
@@ -1746,8 +1732,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             {
                 _sectButton.Location = new Float2(
                     sw - SideMargin - HeaderActionWidth,
-                    (HeaderDividerY - InkWashTheme.ControlHSm) * 0.5f);
+                    26f);
             }
+            _headerTitle?.ApplyLayout(sw);
             if (_headerDivider != null)
             {
                 _headerDivider.Location = new Float2(SideMargin, HeaderDividerY);

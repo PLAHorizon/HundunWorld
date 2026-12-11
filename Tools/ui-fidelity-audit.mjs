@@ -21,7 +21,7 @@ for (const m of routerSrc.matchAll(/public const string (\w+)\s*=\s*"([^"]*)"/g)
 // ---------- 2. MainUIManager 注册表 + 工厂返回类型 ----------
 const mainSrc = readUtf8(MAIN);
 const registrations = [];
-for (const m of mainSrc.matchAll(/_inkPageRouter\.RegisterPage\(InkPageDomIds\.(\w+),\s*\(\)\s*=>\s*Create(\w+)\(\)\s*\)\s*;?([^\n]*)/g)) {
+for (const m of mainSrc.matchAll(/_inkPageRouter\.RegisterPage\(InkPageDomIds\.(\w+),\s*\(\)\s*=>\s*Create(\w+)\(\)\s*(?:,\s*InkPageFrame\.[\w]+\s*)?\)\s*;?([^\n]*)/g)) {
   registrations.push({ domConst: m[1], domId: domConst[m[1]] ?? null, factory: 'Create' + m[2], note: (m[3] || '').replace(/^\/\/\s*/, '').trim() });
 }
 
@@ -80,7 +80,8 @@ function csStringLiterals(src) {
 }
 
 // ---------- 3b. 全局字符串池（判断"设计稿文案是否在客户端任意处落地"）----------
-const ALIAS = { 'menu-char-attributes-v2': 'nav-character-v2', 'shop-rare-items': 'nav-shop-rare', 'menu-shop': 'nav-shop', 'menu-char-attributes': 'menu-char-attributes' };
+// 文件名与 dom-id 不同名、但页面确实已落地的三条（其余靠同名 + nav-/menu- 前缀规则命中）。
+const ALIAS = { 'cc-face-customize': 'cc-face-sculpt', 'cc-naming': 'cc-name', 'menu-hub': 'hub-root', 'shop-rare-items': 'nav-shop-rare' };
 const globalLits = [];
 const SRC_ROOT = path.join(ROOT, 'HundunWorld/Source');
 (function walkAll(dir) {

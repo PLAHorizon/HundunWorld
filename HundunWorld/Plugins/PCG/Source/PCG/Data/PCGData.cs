@@ -76,6 +76,21 @@ namespace PCG
         public PCGGeometryItem[] Geometry;
 
         /// <summary>
+        /// 数据级字符串标签：描述"这一层是什么"的不可变集合（例如 <c>road</c>、<c>forest</c>）。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 标签属于**整层数据**，不是逐点的行——过滤、收拢点都不改它，合并各层时取并集。
+        /// 比较一律大小写不敏感，与 UE 的 tag 语义一致；对外只应有去重后的结果。
+        /// </para>
+        /// <para>
+        /// 节点不得就地改写这个数组：需要增删标签的节点应给出一份新数据集（或克隆后再写），
+        /// 这样上游与兄弟分支看到的标签不会被悄悄改掉。
+        /// </para>
+        /// </remarks>
+        public string[] Tags = Array.Empty<string>();
+
+        /// <summary>
         /// 这份数据集是"把若干来源聚到一个多输入引脚上"得来的时候，这里放各个来源；否则为 null。
         /// </summary>
         /// <remarks>
@@ -148,6 +163,9 @@ namespace PCG
             // 与曲线同一个理由：往下游追加一块几何的节点不该反手改到它读的那份。
             result.Geometry = Geometry != null ? (PCGGeometryItem[])Geometry.Clone() : null;
 
+            // 标签属于整层数据：克隆时复制数组本身，于是下游改标签不会反手改到上游。
+            result.Tags = Tags != null ? (string[])Tags.Clone() : Array.Empty<string>();
+
             // 把每个点重新指向新数据集自己拥有的那份存储；否则这些点还指着旧的共享实例，克隆就白做了。
             if (cloneAttributes && attributes != null)
             {
@@ -193,6 +211,9 @@ namespace PCG
 
                 // 独立几何与曲线同一条规则：它不属于任何点，所以筛点／收拢都不动它。
                 Geometry = source.Geometry != null ? (PCGGeometryItem[])source.Geometry.Clone() : null,
+
+                // 标签同样是整层属性：收拢点是"这一层的一部分"，标签仍描述这一层。
+                Tags = source.Tags != null ? (string[])source.Tags.Clone() : Array.Empty<string>(),
             };
 
             // 网格是逐点的，所以活下来的点要带着各自的形状走：见字段上的说明。
@@ -378,7 +399,42 @@ namespace PCG
                 Splines = mergedSplines,
                 Meshes = mergedMeshes,
                 Geometry = mergedGeometry,
+
+                // 合并各层时标签取并集（大小写不敏感去重）：进去的每一层是什么，并出来的一层就都是什么。
+                Tags = UnionTags(parts),
             };
+        }
+
+        /// <summary>
+        /// 把各部分的标签并成一个去重集合；比较大小写不敏感，保留第一次出现的写法。
+        /// </summary>
+        private static string[] UnionTags(PCGData[] parts)
+        {
+            List<string> tags = null;
+            HashSet<string> seen = null;
+
+            for (int p = 0; p < parts.Length; p++)
+            {
+                var partTags = parts[p]?.Tags;
+                if (partTags == null)
+                    continue;
+
+                for (int t = 0; t < partTags.Length; t++)
+                {
+                    var tag = partTags[t];
+                    if (string.IsNullOrEmpty(tag))
+                        continue;
+
+                    seen ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if (!seen.Add(tag))
+                        continue;
+
+                    tags ??= new List<string>();
+                    tags.Add(tag);
+                }
+            }
+
+            return tags != null ? tags.ToArray() : Array.Empty<string>();
         }
 
         private static void CopyColumn(

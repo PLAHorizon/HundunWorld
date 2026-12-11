@@ -511,6 +511,22 @@ public sealed class DsUplinkClient : IDsDownlinkSender, IDsGameplayEventSender, 
     /// <summary>累计收到的队伍名册通知数（0 而队友拿不到经验/开不了包裹 = 这条通道没接上）。</summary>
     public long TeamRosterReceivedCount { get; private set; }
 
+    /// <summary>
+    /// 网关下发的区域生态刷怪计划。**在读循环线程上触发**——订阅方只入队，由 tick 线程应用。
+    /// </summary>
+    public event Action<DsEcologySpawnPlan>? EcologySpawnReceived;
+
+    /// <summary>累计收到的生态刷怪计划数（0 而改群系后没刷怪 = 这条通道没接上）。</summary>
+    public long EcologySpawnReceivedCount { get; private set; }
+
+    /// <summary>
+    /// 网关下发的区域 POI 权威锚点计划。**在读循环线程上触发**——订阅方只入队，由 tick 线程应用。
+    /// </summary>
+    public event Action<DsPoiPlan>? PoiPlanReceived;
+
+    /// <summary>累计收到的 POI 计划数（0 而改城市后传送点没跟着走 = 这条通道没接上）。</summary>
+    public long PoiPlanReceivedCount { get; private set; }
+
     /// <summary>累计收到的尸体拾取请求数。</summary>
     public long CorpseLootRequestReceivedCount { get; private set; }
 
@@ -544,6 +560,28 @@ public sealed class DsUplinkClient : IDsDownlinkSender, IDsGameplayEventSender, 
                 ScriptedSpawnReceivedCount++;
                 try { ScriptedSpawnReceived?.Invoke(envelope.Token); }
                 catch (Exception ex) { _log?.Invoke($"DsUplinkClient：脚本指令回调异常：{ex.Message}"); }
+            }
+            return;
+        }
+
+        if (kind == DsUplinkMessageKind.EcologySpawn)
+        {
+            if (DsUplinkCodec.TryDecode<DsEcologySpawnPlan>(payload, out _, out var plan) && plan is not null)
+            {
+                EcologySpawnReceivedCount++;
+                try { EcologySpawnReceived?.Invoke(plan); }
+                catch (Exception ex) { _log?.Invoke($"DsUplinkClient：生态刷怪回调异常：{ex.Message}"); }
+            }
+            return;
+        }
+
+        if (kind == DsUplinkMessageKind.PoiPlan)
+        {
+            if (DsUplinkCodec.TryDecode<DsPoiPlan>(payload, out _, out var plan) && plan is not null)
+            {
+                PoiPlanReceivedCount++;
+                try { PoiPlanReceived?.Invoke(plan); }
+                catch (Exception ex) { _log?.Invoke($"DsUplinkClient：POI 计划回调异常：{ex.Message}"); }
             }
             return;
         }

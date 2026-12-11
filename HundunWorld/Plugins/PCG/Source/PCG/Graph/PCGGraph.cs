@@ -164,6 +164,46 @@ namespace PCG.Graph
         /// <summary>在该节点 <see cref="PCGNode.Values"/> 数组里的下标。</summary>
         public int ValueIndex;
 
+        /// <summary>
+        /// 覆盖值先按一段线性映射换算再写进槽位——天气值有单位（风速 m/s），而槽位有它自己的量纲（密度 0..1）。
+        /// </summary>
+        /// <remarks>
+        /// 没有这一段，把 `WindStrength` 覆盖到密度上会把 25 m/s 写成 25 倍密度，那不是"风大树稀"。
+        /// 映射只作用于**覆盖值**：没人覆盖时槽位仍用写死的作者值，映射与它无关。
+        /// </remarks>
+        public bool HasMap;
+
+        /// <summary>映射输入侧的第一个点（参数值）。</summary>
+        public float MapFromParameter;
+
+        /// <summary>映射槽位侧的第一个点。</summary>
+        public float MapFromValue;
+
+        /// <summary>映射输入侧的第二个点。</summary>
+        public float MapToParameter;
+
+        /// <summary>映射槽位侧的第二个点。</summary>
+        public float MapToValue;
+
+        /// <summary>
+        /// 把输入值按两点线性映射成槽位值；超出输入区间时夹在两端值上。
+        /// </summary>
+        /// <remarks>
+        /// 夹边界而不是外推：暴风雪把风速推到 35 m/s 时，树不应该继续缩小到负值。
+        /// 没写映射（或两个输入点退化）时原样返回。
+        /// </remarks>
+        public float Map(float input)
+        {
+            if (!HasMap || MapToParameter == MapFromParameter)
+                return input;
+
+            float t = (input - MapFromParameter) / (MapToParameter - MapFromParameter);
+            if (t < 0.0f) t = 0.0f;
+            else if (t > 1.0f) t = 1.0f;
+
+            return MapFromValue + (MapToValue - MapFromValue) * t;
+        }
+
         /// <inheritdoc />
         public override string ToString() => $"{Name} ({Type}) -> node {NodeIndex}[{ValueIndex}]";
     }

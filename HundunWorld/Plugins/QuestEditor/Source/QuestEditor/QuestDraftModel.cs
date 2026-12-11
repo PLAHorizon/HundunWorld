@@ -103,7 +103,8 @@ namespace QuestEditor
     public class ObjectiveModel
     {
         public string Kind { get; set; } = "kill_monster";
-        public int TemplateId { get; set; }
+        // 区域键可能超过 int；普通怪物/NPC/物品仍使用正整数模板 id。
+        public long TemplateId { get; set; }
         public int Count { get; set; } = 1;
         public string Description { get; set; } = "";
         public bool Mandatory { get; set; } = true;

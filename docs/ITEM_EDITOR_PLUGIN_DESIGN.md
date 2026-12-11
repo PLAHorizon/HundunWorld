@@ -93,7 +93,7 @@ WoW（AzerothCore）`item_template` 的主干字段与本作落点：
 | `entry` | 物品编号 | `item_id` | 编辑器按号段校验（§3.2） |
 | `class` / `subclass` | 大类/子类 | `item_type` / `sub_type` | 本作 0武器 1防具 2饰品 3消耗品 4材料 5任务 6秘籍 7配方 8宝箱 |
 | `InventoryType` | 装备部位 | **新增** `inventory_type` | 映射到客户端 `EquipmentSlot`（§3.3） |
-| `Quality` | 品质 0..6 | `base_quality`（**0=普通，沿用本作语义**） | `rarity` 保留为"掉落稀有度"，两者不混用（D2） |
+| `Quality` | 品质 0..8（九档，2026-12-03 起）：一档 = 一个基座色 + 一个品质名 | `base_quality`（**0=白/凡品，与 material_grade 1..9 同色**） | `rarity` 保留为"掉落稀有度"，两者不混用（D2） |
 | `ItemLevel` | 物品等级 | **新增** `item_level` | 属性预算与掉落档位的输入 |
 | `RequiredLevel` | 等级需求 | `level_require` | 已有 |
 | `AllowableClass` / `AllowableRace` | 职业/种族位掩码 | **新增** `allowable_class` / `allowable_race` | 本作职业少，掩码按位即可 |
@@ -185,7 +185,7 @@ WoW（AzerothCore）`item_template` 的主干字段与本作落点：
 | 动词 | 作用 | 连库 |
 | --- | --- | --- |
 | `catalog` | 号段、枚举、内核默认值与限值；编辑器启动先调 | 否 |
-| `list` | 模板列表（可 `--type` / `--quality` / `--segment` 过滤） | 是 |
+| `list` | 模板列表：`--class/--quality/--segment` 过滤，`--search`（编号片段 / 名称片段 / 号段 `720001-720128`），`--offset/--limit` 分页（0=全部），`--with-ids` 附全库编号 | 是 |
 | `get <id>` | 读成草稿（主表 + 9 张从表） | 是 |
 | `validate [-|file]` | 结构 + 跨域对账（技能/套装/词缀引用） | 可选 |
 | `save [-|file]` | 先校验，再事务写 10 张表 | 是 |
@@ -230,8 +230,25 @@ _verify.sh                                   # 离线 csc 双模块闸门
 
 ### 6.2 面板（左侧列表 + 顶部工具栏 + 12 个页签 + 右侧视图 + 控制台）
 
+左侧目录分三段：搜索条（编号 / 名称 / 号段，**边打边搜**：`TextChanged` 后静默 300ms 才查库，敲字期间不起子进程；「搜索」「清空」是立即触发的旁路）、分页列表（每页 100 件，`上一页 / 下一页` 按全局偏移翻页）、底部状态（工具栏显示"匹配 N 件 ｜ 第 x/y 页"）。
+分页与过滤都由 CLI 完成：编辑器只拿当前页，库涨到几万件时"刷新目录"也不会卡住主线程。
+防抖实现：`System.Threading.Timer` 只做"到点往主线程排一次"，代数（`_searchGeneration`）在主线程再校验一次，敲字期间旧的排队直接作废；若这次搜索撞上正在跑的 CLI，则置 `_searchQueued`，由 `EndBusy`/`Report` 的出口补跑——否则用户打字时的输入会被静默丢掉。
+
 1. **基础**：编号、名称、描述、大类/子类、物品等级、叠加上限、绑定、唯一、可交易/可销毁、有效期。
-2. **品质与稀有度**：`base_quality`（0..6，唯一品质）、`rarity`（掉落稀有度）、品质色预览、`element`。
+2. **品质与稀有度**：`base_quality`（0..8 九档，唯一品质）、`rarity`（掉落稀有度）、品质色预览、`element`。
+   九档是**一张三列表**（数值 ↔ 基座色 ↔ 品质名），下拉显示「4 极品（紫）」：
+
+   | 值 | 基座色（数据身份） | 品质名（玩家可见） | 色值 | 预算系数 |
+   |---|---|---|---|---|
+   | 0 | 白 | 凡品 | `#8A8275` | 70% |
+   | 1 | 绿 | 良品 | `#6B8E5A` | 90% |
+   | 2 | 蓝 | 上品 | `#4A7EA8` | 110% |
+   | 3 | 黄 | 精品 | `#D0B24A` | 125% |
+   | 4 | 紫 | 极品 | `#8B5E9E` | 140% |
+   | 5 | 绯红 | 灵品 | `#D0554E` | 160% |
+   | 6 | 京红 | 玄品 | `#A81E28` | 180% |
+   | 7 | 橙 | 仙品 | `#CC7C3A` | 200% |
+   | 8 | 金 | 神品 | `#E6CC80` | 240% |
 3. **需求与限制**：等级/境界/职业掩码/种族掩码/专业/专业等级。
 4. **属性**（从表）：最多 10 行 `stat_type + value`，带"按预算填充"按钮（调内核）。
 5. **战斗**（从表 + 主表）：`inventory_type`、护甲、格挡、抗性、两段伤害（min/max/type/delay）、DPS 预览。
@@ -261,7 +278,7 @@ _verify.sh                                   # 离线 csc 双模块闸门
 | 客户端 `ItemCatalog.Resolve` | 硬编码目录 | 先查 `ItemCatalogOverlay`（`Data/Items/client_items.json`），命中返回导出定义，未命中走现有解析 |
 | 客户端 Tooltip / 物品详情 | 各 UI 自己拼 | 详情面板改为**以目录定义为最新**（名称/品质/类型/字形/属性/说明/套装名），不再用背包行里缓存的旧名字 |
 | **覆盖层放行范围** | — | 装备/外观（必须有部位）、秘籍、消耗品、宝石、材料、任务物、配方；**挡住**历史号段（含 2001..2004 背包）与背包大类。专属字段：`hpRestore/energyRestore`、`gemElement/gemAffinity` |
-| **品质 7 档** | 客户端只有 5 档 | `InkWashTheme.InkQuality` 扩到 Artifact(神器)/Mythic(神话)；详情/背包/动作条/弹窗的品质名与颜色按 0..6 渲染，不再把 5/6 钳成传说 |
+| **品质 9 档** | 客户端只有 5 档 | `InkWashTheme.InkQuality` 扩到 Artifact(神器)/Mythic(神话)；详情/背包/动作条/弹窗的品质名与颜色按 0..6 渲染，不再把 5/6 钳成传说 |
 | **内容表热重载** | 只读一次 | 文件 mtime 变化（节流 1 秒）自动重载并清 `ItemCatalog` 缓存；每次 `StartAsync` 也显式 Reload 一次（静态层跨 PIE 不重置） |
 | 服务端 `InventoryGrain` 价格/名称 | 读 `ItemTemplate` | 不改（已读）；外观 91000..91999 与灵材 910000..919999 是两段，互不冲突 |
 | **服务端血池 `CharacterInfo.MaxHealth`** | 只按加点算（装备生命被忽略） | `RefreshServerHealthPoolAsync` 把装备 `MaxHealth` 计入；穿戴/卸下、宝石、加点都会经 `RefreshCombatProfileAsync` 重算并落库；客户端装备桥**不再**重复加生命/内力上限 |
@@ -304,7 +321,7 @@ _verify.sh                                   # 离线 csc 双模块闸门
 | # | 决策 | 取档 | 理由 / 影响 |
 | --- | --- | --- | --- |
 | D1 | 权威源 | **DB 为唯一权威**，客户端硬编码降级为回退 | 不这么做编辑器改不了玩家看到的任何东西 |
-| D2 | 品质字段 | `base_quality` 为唯一品质（0..6）；`rarity` 只表示掉落稀有度 | 现有四处品质语义不一致是已记录坑。**编号必须沿用本作语义 0=普通**（客户端 `InkWashTheme.InkQuality` 与库列注释、种子数据三方一致）；照抄 WoW 的 0=粗糙会让库里每件物品显示品质整体下移一档 |
+| D2 | 品质字段 | `base_quality` 为唯一品质（0..8，与 `material_grade` 1..9 同色）；`rarity` 只表示掉落稀有度 | **基座是九色、显性是品质名，同一张表两列**：白/绿/蓝/黄/紫/绯红/京红/橙/金 ↔ 凡品/良品/上品/精品/极品/灵品/玄品/仙品/神品。唯一权威是 `ItemQualityChain`（`ColorName` 委托 `MaterialGradeChain`，`Display` 给玩家看，`Label` 两列合体）。**不要再引入第三套叫法**；`Horizon.Game.Message` 里那两个旧 `ItemQuality` 枚举是历史遗留（秘籍 byte 上线，不可重排），物品品质不要用它们 |
 | D3 | 属性存法 | 从表 `ItemStatTemplate`，最多 10 行；同时派生写 `base_attributes` JSON | 兼容服务端旧读取路径，又给编辑器结构化编辑 |
 | D4 | 法术触发 | 从表，最多 5 行，`seq` 保序 | 与 WoW 上限一致 |
 | D5 | 新列 | 全部可空或有默认；脚本幂等（`COL_LENGTH` 先问再建） | 怪物迁移在空库上整批中止过一次，别重犯 |
@@ -365,7 +382,10 @@ _verify.sh                                   # 离线 csc 双模块闸门
 | 2026-10-27 | **一次"刷新目录"之后所有按钮都报"上一次子进程还没结束"**：`RunList`/`RunRead` 走 `GuardBusy` 但回调没有复位 `_busy` | 用户截图（连续被忽略） | 两个回调每条出口都调 `EndBusy`；`GuardBusy` 加 180 秒看门狗；回调异常也如实打印 |
 | 2026-10-27 | **装备 +5000 生命，血条仍 100/100**：服务端 `DeriveMaxHealth` 支持装备参数，但调用点只传了加点；装备变更也不重算血池 | 用户截图 + `CharacterGrain.EnsureServerHealthPool` | 新增 `RefreshServerHealthPoolAsync`（含装备）+ 穿戴/卸下时 `InvalidateCombatProfile`；客户端装备桥移除重复的 MaxHealth/MaxEnergy；`血池重算` 日志留对账 |
 | 2026-10-27 | 同一件物品两处品质不一致**：详情弹窗直接用 `def.Quality`（已 0..6），装备槽 Tooltip/槽位边框走 `ToInkQuality` 仍钳 0..4 ⇒ 弹窗"神话"、Tooltip"传说" | 用户截图（同一件默认长剑两个面板） | `ToInkQuality` 改 0..6（Tooltip、槽位边框、背包格共用这一处）；品质名开关补神器/神话 |
+| 2026-12-03 | **物品品质 7 档与材料 9 档对不上**（同一颜色在两处含义不同）：`base_quality` 0..6 是普通/优秀/精良/史诗/传说/神器/神话，红档压在顶上；`material_grade` 1..9 却是白/绿/蓝/黄/紫/绯红/京红/橙/金 | 用户要求「品质与材料 9 色一一对应」+ 库内 684 行分布实测 | 品质扩到 **0..8 九档**；色值/预算系数收口到新增 `ItemQualityChain`；存量按同色换号迁移（3→4 紫、4→7 橙、5→8 金、6→6 京红，`scripts/sql/050` + `SchemaPatch` 幂等）；客户端 6 处各自为政的品质名 switch 全部改走 `ItemQualityChain.Display` |
+| 2026-12-03 | **基座色与品质名还是两张皮**：程序/编辑器认颜色，玩家认「普通/优秀/精良…」，7 档词对不上 9 色 | 用户要求「9 色作基座数据，品质作显性呈现，融合一一对应」 | 同一张表加第二列：`ColorName`（白…金，数据身份）+ `Display`（凡品…神品，玩家可见）+ `Label`（「极品（紫）」两列合体）。`ItemCore.QualityNames` 改存品质名、新增 `QualityColorNames` 存色名；CLI `catalog` 一行给三列；编辑器下拉显示「4 极品（紫）」；客户端 `InkQuality` 枚举补上双列注释、`Message` 两个旧枚举标注为历史遗留不可重排 |
 | 2026-10-27 | **消耗品/宝石/材料被导出闸门挡下**：专属字段没进导出表 | 导出 110 件 / 65 问题 | 导出表新增 `hpRestore/energyRestore/gemElement/gemAffinity`；覆盖层按号段识别宝石与五行信物；025 补 50001/50002 两行消耗品；导出 **173 件 / 4 问题**（只剩历史背包 2001..2004） |
+| 2026-12-03 | **左侧目录列不全**（用户："物品编辑器并没有列出所有的物品"）：库里 684 件，CLI 默认 `Take(500)`，编辑器又只建 80 个行按钮——两处截断叠加，10120 之后完全点不到 | 用户截图 + `SELECT COUNT(*)` = 684 + `list` 回执 500 | `list` 去默认截断（`--limit 0`=全部），新增 `--offset/--search/--with-ids`；编辑器左侧改"每页 100 + 搜索框 + 上/下页"，行按钮按页创建；`allIds` 供「新建」挑空号（只扫当前页会撞主键） |
 
 ### 12.3 明确未完成（下一轮目标，不在本轮假装完成）
 

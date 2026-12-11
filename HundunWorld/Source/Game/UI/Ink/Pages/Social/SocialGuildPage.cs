@@ -25,8 +25,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         /// <summary>成员列表（互斥选中需要整体复位）。</summary>
         private readonly List<FriendItem> _memberItems = new List<FriendItem>();
 
-        private const float HeaderH = 56f;
-        private const float LeftW = 450f;
+        private const float HeaderH = 124f;
+        private const float LeftW = 420f;
+
+        /// <summary>与同游页一致的页边距（左右 56，左栏面板宽 420）。</summary>
+        private const float PagePad = 56f;
 
         /// <summary>聊天消息区同步节流间隔（秒），与主界面左下聊天框一致。</summary>
         private const float ChatSyncInterval = 0.4f;
@@ -40,10 +43,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private CharacterAttributesComponent _boundCharacter;
 
+        /// <summary>作为「同游」页内子视图时为 true：不画自己的表头，正文顶到页头顶沿。</summary>
+        private bool _embedded;
+
+        /// <summary>表头让出的高度（独立页 = HeaderH，嵌入 = 0）。</summary>
+        private float _headerOffset = HeaderH;
+
         private ContainerControl _headerBar;
+        private InkPageHeader _pageHeader;
+        private InkButton _closeButton;
         private ContainerControl _leftPanel;
         private ContainerControl _rightPanel;
-        private DBox _chatBox;
+        private InkGlassPanel _chatBox;
         private ChatArea _chatArea;
         private ContainerControl _inputBar;
         private SendBtn _sendBtn;
@@ -73,7 +84,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 AnchorPreset = AnchorPresets.StretchAll;
                 Offsets = Margin.Zero;
-                BackgroundColor = InkWashTheme.Abyss;
+                // 背景交给合并页/外壳的水墨活背景，这里保持透明才能透出月轮与远山
+                BackgroundColor = Color.Transparent;
                 ClipChildren = false;
                 AutoFocus = false;
 
@@ -94,32 +106,52 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         // 顶栏
         // ===================================================================
 
+        /// <summary>
+        /// 作为「同游」页内子视图时隐藏本页表头（合并页已有统一页头），正文上移铺满。
+        /// </summary>
+        public void SetEmbedded(bool embedded)
+        {
+            _embedded = embedded;
+            _headerOffset = embedded ? 0f : HeaderH;
+            if (_headerBar != null) _headerBar.Visible = !embedded;
+            if (_leftPanel != null) _leftPanel.Offsets = new Margin(PagePad, PagePad + LeftW, _headerOffset, PagePad);
+            if (_rightPanel != null) _rightPanel.Offsets = new Margin(PagePad + LeftW, PagePad, _headerOffset, PagePad);
+            RefreshLayout();
+        }
+
         private void BuildHeader()
         {
             _headerBar = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
                 Offsets = new Margin(0f, 0f, 0f, HeaderH),
-                BackgroundColor = InkWashTheme.Panel,
+                BackgroundColor = Color.Transparent,
                 AutoFocus = false,
             };
             AddChild(_headerBar);
 
-            // 标题
-            _headerBar.AddChild(MakeLabel("同游 · 聊天", 24f, 0f, 150f, HeaderH,
-                InkWashTheme.GoldPrimary, 24f, InkWashTheme.FontRole.Display, TextAlignment.Near));
+            _pageHeader = new InkPageHeader
+            {
+                Title = "同游 · 聊天",
+                Subtitle = "COMPANIONS ／ 好友 · 门派 · 聊天 · 队伍",
+                SealText = "友",
+                Dense = true,
+                Padding = PagePad,
+                Location = new Float2(0f, 8f),
+            };
+            _headerBar.AddChild(_pageHeader);
 
             // 导航 Tab：好友(active)/门派/聊天/队伍
             string[] tabTexts = { "好友", "门派", "聊天", "队伍" };
             _navTabs = new NavTab[tabTexts.Length];
-            float tx = 200f;
+            float tx = PagePad;
             for (int i = 0; i < tabTexts.Length; i++)
             {
                 bool active = i == 0;
                 var tab = new NavTab(tabTexts[i], active)
                 {
-                    Location = new Float2(tx, 0f),
-                    Size = new Float2(64f, HeaderH),
+                    Location = new Float2(tx, 84f),
+                    Size = new Float2(64f, 32f),
                 };
                 int idx = i;
                 tab.Clicked += () =>
@@ -133,16 +165,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             }
 
             // 关闭按钮
-            var closeBtn = new InkButton
+            _closeButton = new InkButton
             {
                 Variant = InkButtonVariant.Ghost,
                 ButtonSize = InkButtonSize.Sm,
                 Text = "×",
-                AnchorPreset = AnchorPresets.MiddleRight,
-                Offsets = new Margin(0f, 32f, 12f, 32f),
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(1200f, 80f),
+                Size = new Float2(32f, 32f),
             };
-            closeBtn.ButtonClicked += (b) => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
-            _headerBar.AddChild(closeBtn);
+            _closeButton.ButtonClicked += (b) => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
+            _headerBar.AddChild(_closeButton);
 
             // 底部金边
             _headerBar.AddChild(new HRule { Location = new Float2(0f, HeaderH - 1f), Size = new Float2(4000f, 1f), LineColor = InkWashTheme.BorderGoldSubtle });
@@ -154,11 +187,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildLeftPanel()
         {
-            _leftPanel = new ContainerControl
+            _leftPanel = new InkGlassPanel
             {
                 AnchorPreset = AnchorPresets.VerticalStretchLeft,
-                Offsets = new Margin(0f, LeftW, HeaderH, 0f),
-                BackgroundColor = InkWashTheme.Panel,
+                Offsets = new Margin(PagePad, PagePad + LeftW, HeaderH, PagePad),
+                BorderAlpha = 0.12f,
                 AutoFocus = false,
             };
             AddChild(_leftPanel);
@@ -222,10 +255,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildSectCard(float y)
         {
-            var card = new DBox(InkWashTheme.BaseTertiary, InkWashTheme.BorderGoldSubtle, 8f)
+            var card = new InkGlassPanel
             {
                 Location = new Float2(16f, y),
                 Size = new Float2(LeftW - 32f, 110f),
+                BorderAlpha = 0.18f,
             };
             _leftPanel.AddChild(card);
 
@@ -238,10 +272,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void BuildGuildCard(float y)
         {
-            var card = new DBox(InkWashTheme.BaseTertiary, InkWashTheme.BorderGoldSubtle, 8f)
+            var card = new InkGlassPanel
             {
                 Location = new Float2(16f, y),
                 Size = new Float2(LeftW - 32f, 132f),
+                BorderAlpha = 0.18f,
             };
             _leftPanel.AddChild(card);
 
@@ -288,21 +323,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _rightPanel = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(LeftW, 0f, HeaderH, 0f),
+                Offsets = new Margin(PagePad + LeftW, PagePad, HeaderH, PagePad),
                 AutoFocus = false,
             };
             AddChild(_rightPanel);
-
             BuildPlayerCard();
             BuildChatWindow();
         }
 
         private void BuildPlayerCard()
         {
-            var card = new DBox(InkWashTheme.BaseTertiary, InkWashTheme.BorderGoldSubtle, 8f)
+            var card = new InkGlassPanel
             {
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
                 Offsets = new Margin(16f, 16f, 16f, 120f),
+                BorderAlpha = 0.18f,
             };
             _rightPanel.AddChild(card);
 
@@ -324,7 +359,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Size = new Float2(48f, 18f),
             };
             card.AddChild(lvTag);
-            var sectTag = new TagPill("—", WithAlpha(InkWashTheme.JadePrimary, 0.12f), InkWashTheme.JadeBright, InkWashTheme.FontRole.Display)
+            var sectTag = new TagPill("—", WithAlpha(InkWashTheme.TextSecondary, 0.10f), InkWashTheme.TextSecondary, InkWashTheme.FontRole.Display)
             {
                 Location = new Float2(284f, 22f),
                 Size = new Float2(52f, 18f),
@@ -363,9 +398,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         /// </summary>
         private void BuildChatWindow()
         {
-            _chatBox = new DBox(InkWashTheme.BaseTertiary, InkWashTheme.BorderGoldSubtle, 8f)
+            _chatBox = new InkGlassPanel
             {
                 AnchorPreset = AnchorPresets.TopLeft,
+                BorderAlpha = 0.18f,
             };
             // 挂到页面根而不是 _rightPanel：几何按设计空间绝对坐标算，不受右栏锚点偏移的影响
             AddChild(_chatBox);
@@ -591,6 +627,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         public void RefreshLayout()
         {
+            if (_headerBar != null)
+            {
+                _pageHeader?.ApplyLayout(Mathf.Max(0f, Width));
+                if (_closeButton != null)
+                    _closeButton.Location = new Float2(Mathf.Max(0f, Width - PagePad - 32f), 80f);
+            }
             LayoutChatWindow();
         }
 
@@ -598,7 +640,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         public override void OnParentResized()
         {
             base.OnParentResized();
-            LayoutChatWindow();
+            RefreshLayout();
         }
 
         /// <inheritdoc />
@@ -627,10 +669,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         {
             if (_chatBox == null) return;
 
-            float w = Mathf.Max(0f, Width - LeftW - 32f);
-            float top = HeaderH + 136f;
-            float h = Mathf.Max(0f, Height - top - 16f);
-            _chatBox.Location = new Float2(LeftW + 16f, top);
+            float chatX = PagePad + LeftW + 20f;
+            float w = Mathf.Max(0f, Width - chatX - PagePad);
+            // 玩家信息条固定 120 高（上 16 + 120 + 间距 16）
+            float top = _headerOffset + 152f;
+            float h = Mathf.Max(0f, Height - top - PagePad);
+            _chatBox.Location = new Float2(chatX, top);
             _chatBox.Size = new Float2(w, h);
 
             float tx = 16f;
@@ -701,31 +745,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         // ===================================================================
         // 嵌套控件 — A
         // ===================================================================
-
-        /// <summary>自绘圆角背景+边框盒。</summary>
-        private sealed class DBox : ContainerControl
-        {
-            private readonly Color _bg;
-            private Color _border;
-            private readonly float _radius;
-            public DBox(Color bg, Color border, float radius)
-            {
-                _bg = bg; _border = border; _radius = radius;
-                AutoFocus = false;
-                // 底色由 Draw 自绘（在子控件之前），引擎默认底色会盖住自绘层
-                BackgroundColor = Color.Transparent;
-            }
-            public void SetBorder(Color c) { _border = c; }
-            public override void Draw()
-            {
-                if (!Visible) return;
-                var r = new Rectangle(Float2.Zero, Size);
-                // 先铺底，再由基类画子控件，最后压边框——顺序反了子内容会被底色盖掉
-                InkRenderHelper.FillRoundedRectangle(r, _radius, _bg);
-                base.Draw();
-                InkRenderHelper.DrawRoundedRectangle(r, _radius, _border, 1f);
-            }
-        }
 
         /// <summary>顶栏导航 Tab（激活=金色+28px下划线+辉光）。</summary>
         private sealed class NavTab : ContainerControl

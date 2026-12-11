@@ -6,9 +6,9 @@ namespace Horizon.Game.Sim;
 /// </summary>
 public static class SimulationDefaults
 {
-    /// <summary>位置偏差阈值（米），超过下发 correction。</summary>
-    public const float PositionEpsilon = 0.5f;
+    /// <summary>位置偏差阈值（厘米），超过下发 correction。50cm = 旧口径 0.5m。</summary>
+    public const float PositionEpsilon = 50f;
 
-    /// <summary>速度硬性上限（米/秒）：v6 协议起 MaxSpeed 为合法字段，此值仅作上限。</summary>
-    public const float HardSpeedCap = 200f;
+    /// <summary>速度硬性上限（厘米/秒）：v6 协议起 MaxSpeed 为合法字段，此值仅作上限。20000 = 旧口径 200 m/s。</summary>
+    public const float HardSpeedCap = 20000f;
 }

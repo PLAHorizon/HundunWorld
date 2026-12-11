@@ -1304,10 +1304,30 @@ namespace Horizon.Orleans.Grains
                 if (users == null || !users.Any())
                     return 0;
 
-                var userIds = users.Select(u => u.Id).ToList();
-                var gameUser = await _gameUserContext.QueryFirstOrDefaultAsync(
-                    m => userIds.Contains(m.GameUserId) && m.GameId == gameId && m.IsValid && !m.IsDeleted);
-                return gameUser?.Id ?? 0;
+                // 同一个 PassportId 会因 AppType/AppId 不同存在多条 Basic_Sys_User（各自 Guid），
+                // 于是也可能对应多条 Game_HunduShijie_User。旧实现拿全部 Guid 直接
+                // QueryFirstOrDefault，取到的是"任意一行"（实际是主键最小的历史账户），
+                // 与登录路径实际返回/更新的 user_id 不一致 → EnterGame 归属校验把合法角色
+                // 判成"角色不属于当前登录账号"（重复通行证账号新建角色后首次进入必现）。
+                // 先按登录口径（AppType=Game 且 AppId=gameId）收敛身份，再取最近登录的那行。
+                var exactUserIds = users
+                    .Where(u => (int)u.AppType == (int)AppType.Game && (long)u.AppId == gameId)
+                    .Select(u => u.Id)
+                    .ToList();
+                if (exactUserIds.Count == 0)
+                    exactUserIds = users.Select(u => u.Id).ToList();
+
+                var gameUsers = await _gameUserContext.QueryAsync(
+                    m => exactUserIds.Contains(m.GameUserId) && m.GameId == gameId && m.IsValid && !m.IsDeleted);
+                if (gameUsers == null || !gameUsers.Any())
+                    return 0;
+
+                // 登录流程刚把正确那行 GameUser 的 LastLoginTime 刷新过，取最近使用的一行即可
+                // 与 LoginResponse.UserId 对齐；同时间戳再按主键降序兜底，保证结果确定。
+                return gameUsers
+                    .OrderByDescending(m => m.LastLoginTime)
+                    .ThenByDescending(m => m.Id)
+                    .First().Id;
             }
             catch (Exception ex)
             {

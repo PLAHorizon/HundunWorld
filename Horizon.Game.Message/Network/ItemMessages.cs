@@ -1061,10 +1061,30 @@ namespace Horizon.Game.Message.Network
         [Id(6)]
         public ulong EntityId { get; set; }
 
-        /// <summary>动作：0 = 制作，1 = 向训练师学配方。</summary>
+        /// <summary>动作：0 制作 / 1 学配方 / 2 拉清单 / 3 打造 / 4 材料升阶 / 5 材料提纯。3/4/5 同属「材料合成」入口。</summary>
         [MemoryPackOrder(7)]
         [Id(7)]
         public int Action { get; set; }
+
+        /// <summary>五行铸器操作号（Action=3 必填；同一 id 重放返回同一结果）。</summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public string OperationId { get; set; } = string.Empty;
+
+        /// <summary>五行铸器投入的材料模板 id 列表（每件一条，重复表示多件）。</summary>
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public List<int> ForgeMaterialTemplateIds { get; set; } = new();
+
+        /// <summary>五行铸器属性分支：0 锋 / 1 御 / 2 灵 / 3 生。</summary>
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public int ForgeBranch { get; set; }
+
+        /// <summary>材料提纯的目标稀材族 id（Action=5 必填）。</summary>
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public int ForgeTargetFamilyId { get; set; }
     }
 
     /// <summary>
@@ -1124,6 +1144,43 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(7)]
         [Id(7)]
         public List<CraftingRecipe> Recipes { get; set; } = new();
+
+        // ── 材料合成回执（Action=4 升阶 / Action=5 提纯）──
+        // 其余路径（打造、学配方）不回填，保持 0/false，客户端按 HasAttributes 判断是否显示。
+
+        /// <summary>输入材料的全局品阶（1..9，白..金）。0 = 未解析。</summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public int InputGrade { get; set; }
+
+        /// <summary>产物的全局品阶（1..9）。成功时等于 <see cref="InputGrade"/> + 1。</summary>
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public int OutputGrade { get; set; }
+
+        /// <summary>
+        /// 产物是否带属性。false 表示库里没种材料属性，四个 <c>Attr*</c> 都是 0——
+        /// 客户端此时应显示「见物品模板」而不是「属性为零」。
+        /// </summary>
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public bool HasAttributes { get; set; }
+
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public int AttrAttack { get; set; }
+
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public int AttrDefense { get; set; }
+
+        [MemoryPackOrder(13)]
+        [Id(13)]
+        public int AttrAffinity { get; set; }
+
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public int AttrHealth { get; set; }
     }
 
     /// <summary>
@@ -1417,6 +1474,24 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(12)]
         [Id(12)]
         public Dictionary<string, object> Restrictions { get; set; } = new();
+
+        /// <summary>
+        /// 该配方要求的制作设施 NPC 编号；0 = 不需要设施（训练师处学会后即可制作）。
+        /// <para>清单回执按内容装配的数据填；客户端据此决定按钮文案与「需设施」提示。</para>
+        /// </summary>
+        [MemoryPackOrder(15)]
+        [Id(15)]
+        public int StationNpcId { get; set; }
+
+        /// <summary>当前角色是否已学会这张配方（只在清单回执里按角色填，其它路径恒 false）。</summary>
+        [MemoryPackOrder(16)]
+        [Id(16)]
+        public bool Learned { get; set; }
+
+        /// <summary>当前交互的这位 NPC 是否教这张配方（学徒窗口里可直接「学」）。</summary>
+        [MemoryPackOrder(17)]
+        [Id(17)]
+        public bool Taught { get; set; }
 
         [MemoryPackOrder(13)]
         [Id(13)]

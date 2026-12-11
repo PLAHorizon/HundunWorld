@@ -36,6 +36,7 @@
     <!-- IoT MQTT：DI 生命周期（captive dependency）回归——Silo 曾因它无法在 Development 环境启动 -->
     <ProjectReference Include="..\Horizon.IoT.MQTT\Horizon.IoT.MQTT.csproj" />
     <ProjectReference Include="..\Horizon.Game.Message\Horizon.Game.Message.csproj" />
+    <ProjectReference Include="..\Horizon.Game.Weather.Contracts\Horizon.Game.Weather.Contracts.csproj" />
     <ProjectReference Include="..\Horizon.Game.Sim\Horizon.Game.Sim.csproj" />
     <!-- MMORPG 开发计划 P3：无头 DS 宿主（tick 链路可端到端测试，无需真实网关） -->
     <ProjectReference Include="..\Horizon.DsHost\Horizon.DsHost.csproj" />
@@ -77,8 +78,12 @@
     <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Network\MountMovementRules.cs" Link="Linked\MountMovementRules.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Network\MountMovementRules.cs')" />
     <!-- 头顶任务符号：纯 C#（只依赖消息 DTO），链进来测语义，防止"客户端自己那份"静默漂移。 -->
     <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Selection\NpcQuestMark.cs" Link="Linked\NpcQuestMark.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Selection\NpcQuestMark.cs')" />
+    <!-- 铸器页纯选择模型：不依赖 Flax，链进来钉住"材料数量/同族/稀有/预览"口径。 -->
+    <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Equipment\Crafting\ForgeSelectionModel.cs" Link="Linked\ForgeSelectionModel.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Equipment\Crafting\ForgeSelectionModel.cs')" />
     <!-- 对话菜单的台词组过滤：纯 C#，离线钉住"通用项 + 活跃组"的口径。 -->
     <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Selection\NpcGossipMenu.cs" Link="Linked\NpcGossipMenu.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Selection\NpcGossipMenu.cs')" />
+    <!-- 技能显示名规则：纯 C#，钉住「UI 只显示末段招名，动画查表仍用全名」。 -->
+    <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Combat\Skills\SkillDisplayNameRules.cs" Link="Linked\SkillDisplayNameRules.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Combat\Skills\SkillDisplayNameRules.cs')" />
   </ItemGroup>
 
   <!-- 链接客户端的**怪物动作判据**（MonsterCombatActionRules.cs，仅依赖 System，无 FlaxEngine 依赖）：

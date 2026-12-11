@@ -516,7 +516,9 @@ namespace Horizon.Game.Core.Handlers
                         SkillId = row.SkillId,
                         SkillName = !string.IsNullOrEmpty(learned?.SkillName)
                             ? learned!.SkillName
-                            : (!string.IsNullOrEmpty(template?.SkillName) ? template!.SkillName : $"心法 {row.SkillId}"),
+                            : (!string.IsNullOrEmpty(template?.SkillName)
+                                ? DisplaySkillName(template!.SkillName)
+                                : $"心法 {row.SkillId}"),
                         CostGold = row.CostGold,
                         CostItemId = row.CostItemId,
                         CostItemCount = row.CostItemCount,
@@ -815,5 +817,17 @@ namespace Horizon.Game.Core.Handlers
             }
         }
 
+        /// <summary>
+        /// 全名 → 末段招名（训练师货架/提示只展示简化名；skill_name 全名仍是身份）。
+        /// 与客户端 SkillDisplayNameRules 同一口径，服务端不引用客户端代码。
+        /// </summary>
+        private static string DisplaySkillName(string fullName)
+        {
+            if (string.IsNullOrEmpty(fullName)) return string.Empty;
+            int split = fullName.LastIndexOf('·');
+            return split < 0 || split == fullName.Length - 1
+                ? fullName
+                : fullName.Substring(split + 1);
+        }
     }
 }

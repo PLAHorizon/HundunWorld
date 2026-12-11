@@ -80,8 +80,16 @@ public static class MonsterValidator
     /// <summary>单怪掉落绑定上限。</summary>
     public const int MaxLootBindings = 8;
 
-    /// <summary>每绑定逐件条目上限。</summary>
-    public const int MaxDropEntries = 16;
+    /// <summary>
+    /// 每绑定逐件条目上限。
+    /// <para>
+    /// 与运行期容量同源：一具尸体最多 18 件普通 + 32 件任务件（<c>MonsterLootCore.MaxNormalLootItems</c>
+    /// + <c>MaxQuestLootItems</c>），合计 50。旧值 16 是五行铸器内容入库前拍的，
+    /// 银爪狸（绑定 9059，16 条材料 + 5 条原有）与锐金夜叉（9061，37 条）都会被它误拦成"无法保存"。
+    /// 超过 18 条普通件仍有截断警告，但不再当成硬错。
+    /// </para>
+    /// </summary>
+    public const int MaxDropEntries = 50;
 
     /// <summary>巡逻点数上限（路线是手打的，超过 32 点说明把整张地图粘进来了）。</summary>
     public const int MaxRoutePoints = 32;

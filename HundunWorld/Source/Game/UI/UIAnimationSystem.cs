@@ -1,5 +1,6 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
+using Horizon.Game.Sim.Items;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -252,14 +253,8 @@ namespace HundunWorld.Game.UI
         /// <summary>显示获得物品通知</summary>
         public void ShowLootToast(string itemName, int count, int quality)
         {
-            string qualityName = quality switch
-            {
-                >= 5 => "传说",
-                >= 4 => "史诗",
-                >= 3 => "精良",
-                >= 2 => "优秀",
-                _ => "普通"
-            };
+            // 品质名与物品/材料同一套九色（白品…金品），不再按旧 5 档阈值切名字。
+            string qualityName = ItemQualityChain.Display(quality);
             ShowToast($"获得 [{qualityName}]{itemName} ×{count}", ToastType.Loot);
         }
 

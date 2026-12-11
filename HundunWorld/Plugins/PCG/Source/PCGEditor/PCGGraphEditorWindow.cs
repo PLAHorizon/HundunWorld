@@ -40,9 +40,9 @@ namespace PCGEditor
     /// 窗口会检测到并拒绝，而不是悄悄毁掉工作。
     /// </para>
     /// </remarks>
-    internal sealed class PCGGraphEditorWindow : EditorWindow, IVisjectSurfaceOwner
+    internal sealed class PCGGraphEditorWindow : EditorWindow, IVisjectSurfaceOwner, IPCGSurfaceHost
     {
-        private const float HeaderHeight = 56.0f;
+        private const float HeaderHeight = 84.0f;
         private const float FooterHeight = 54.0f;
 
         /// <summary>右侧参数列的宽度；画布拿走剩下的。</summary>
@@ -51,11 +51,12 @@ namespace PCGEditor
         /// <summary>底部错误行所处的面板高度。</summary>
         private float PanelHeight => Mathf.Max(1.0f, Height - HeaderHeight - FooterHeight);
 
-        private VisjectSurface _surface;
+        private PCGSurface _surface;
         private TextBox _pathBox;
         private Label _specLabel;
         private TextBox _specBox;
         private Button _specButton;
+        private Button _browseButton;
         private Label _statusLabel;
 
         // 表头由一个函数按当前宽度整体布局，因为这些控件自己锚不住：
@@ -66,7 +67,11 @@ namespace PCGEditor
         private readonly List<(Button Button, float Left)> _leftButtons = new List<(Button, float)>();
         private readonly List<(Button Button, float FromRight)> _rightButtons = new List<(Button, float)>();
 
+        /// <summary>第三行：视图/编辑命令。它们与文件、运行动作分开，免得第一行挤成一片。</summary>
+        private readonly List<(Button Button, float Left)> _editButtons = new List<(Button, float)>();
+
         private const float HeaderButtonY = 7.0f;
+        private const float EditButtonY = 55.0f;
         private const float ButtonWidth = 44.0f;
         private const float HeaderButtonHeight = 22.0f;
 
@@ -98,6 +103,23 @@ namespace PCGEditor
         // 上一次干跑的记录器，于是选中一个节点能说出那个节点产出了什么。跑过之前为 null，
         // 这也是读数沉默而不是空着的原因。
         private PCGNodeInspection _lastInspection;
+
+        /// <summary>上一次编译/试跑的诊断，按图下标挂着，用来给节点上色。</summary>
+        private PCGCompileDiagnostic[] _lastDiagnostics;
+
+        /// <summary>画布节点 id → 读数。节点结构一变就作废重建（见 <see cref="InvalidateDiagnostics"/>）。</summary>
+        private readonly Dictionary<uint, PCGNodeBadge> _nodeBadges = new Dictionary<uint, PCGNodeBadge>();
+
+        /// <summary>读数表是否需要在下一帧重建。</summary>
+        private bool _badgesDirty = true;
+
+        /// <summary>节点读数叠加的开关；默认打开，试跑后立刻有东西看。</summary>
+        private bool _showNodeBadges = true;
+
+        private static readonly Color BadgeError = new Color(1.00f, 0.34f, 0.28f, 1.0f);
+        private static readonly Color BadgeWarning = new Color(1.00f, 0.78f, 0.30f, 1.0f);
+        private static readonly Color BadgeOk = new Color(0.42f, 1.00f, 0.52f, 1.0f);
+        private static readonly Color BadgeIdle = new Color(0.68f, 0.71f, 0.76f, 1.0f);
 
         private readonly Color _sampleColor = new Color(0.2f, 1.0f, 0.4f, 1.0f);
         private bool _sampleDrawFailed;
@@ -250,8 +272,8 @@ namespace PCGEditor
             // 任何由画布发起的保存都会抛——那正是"无法保存"的真身。对 FlaxEditor.Surface.VisjectSurface 的转储给出的签名是：
             // (IVisjectSurfaceOwner owner, Action onSave, Undo undo, SurfaceStyle style, List<GroupArchetype>
             // groups, bool supportsDebugging)。
-            _surface = new VisjectSurface(
-                this, SaveGraphToDisk, Editor?.Undo, SurfaceStyle.CreateDefault(Editor), PCGNodeArchetypes.Build(), true)
+            _surface = new PCGSurface(
+                this, SaveGraphToDisk, Editor?.Undo, SurfaceStyle.CreateDefault(Editor), PCGNodeArchetypes.Build(), true, this)
             {
                 Parent = this,
             };
@@ -268,8 +290,8 @@ namespace PCGEditor
             _surface.NodesConnected += OnNodesConnected;
             _surface.NodesDisconnected += OnNodesDisconnected;
             _surface.NodeValuesEdited += OnNodeValuesEdited;
-            _surface.NodeSpawned += _ => MarkDirty();
-            _surface.NodeDeleted += _ => MarkDirty();
+            _surface.NodeSpawned += OnNodeSpawned;
+            _surface.NodeDeleted += OnNodeDeleted;
             _surface.SelectionChanged += OnSelectionChanged;
 
             // 参数列必须创建在画布**之后**：Flax 按创建顺序绘子控件，而画布构造时想要的是 StretchAll，
@@ -336,6 +358,17 @@ namespace PCGEditor
 
             _specButton.Clicked += SpecClicked;
 
+            // 第二行左边原来空着（只有「描述:」），正好放一个文件浏览按钮：手打图文件名是这套工具里
+            // 最不必要的一步，而系统对话框能把「去找那个 json」变成两次点击。
+            _browseButton = new Button
+            {
+                Parent = this,
+                Text = "浏览",
+                Bounds = new Rectangle(60.0f, 31, ButtonWidth, HeaderButtonHeight),
+            };
+
+            _browseButton.Clicked += BrowseClicked;
+
             // 图文件动作在路径框左边，图运行动作在右边：两组由它们都指向的
             // 那个字段隔开。
             AddButton("副本", 56, false, DuplicateClicked);
@@ -348,6 +381,16 @@ namespace PCGEditor
             AddButton("新建", 142, true, NewClicked);
             AddButton("保存", 94, true, SaveClicked);
             AddButton("校验", 46, true, ValidateClicked);
+
+            // 第三行：UE5 里右键/工具栏那一档的视图与编辑命令。放在单独一行是因为第一行已经
+            // 被文件动作与运行动作占满，再挤进去只会让路径框窄到看不见文件名。
+            AddEditButton("添加", 8, AddNodeClicked);
+            AddEditButton("全图", 56, FrameAllClicked);
+            AddEditButton("聚焦", 104, FrameSelectionClicked);
+            AddEditButton("整理", 152, FormatGraphClicked);
+            AddEditButton("注释", 200, CommentSelectionClicked);
+            AddEditButton("读数", 248, ToggleNodeBadgesClicked);
+            AddEditButton("体检", 296, HealthClicked);
 
             _statusLabel = new Label
             {
@@ -399,6 +442,20 @@ namespace PCGEditor
                 _leftButtons.Add((button, offset));
         }
 
+        /// <summary>创建第三行（视图/编辑）的一个按钮。</summary>
+        private void AddEditButton(string text, float left, Action onClick)
+        {
+            var button = new Button
+            {
+                Parent = this,
+                Text = text,
+                Bounds = new Rectangle(0.0f, EditButtonY, ButtonWidth, HeaderButtonHeight),
+            };
+
+            button.Clicked += onClick;
+            _editButtons.Add((button, left));
+        }
+
         /// <summary>
         /// 摆放表头那一行：标签、路径字段，以及两个按钮簇。
         /// </summary>
@@ -444,6 +501,16 @@ namespace PCGEditor
                 button.Visible = true;
             }
 
+            // 第三行：视图/编辑按钮。窗口比一排按钮还窄时把最后几个叠住，而不是让它们跑到窗口外——
+            // 跑出去的那截既看不见也点不到。
+            for (int i = 0; i < _editButtons.Count; i++)
+            {
+                var (button, left) = _editButtons[i];
+                float x = Mathf.Clamp(left, 0.0f, Mathf.Max(0.0f, Width - ButtonWidth));
+                button.Bounds = new Rectangle(x, EditButtonY, ButtonWidth, HeaderButtonHeight);
+                button.Visible = true;
+            }
+
             // 第二行：描述名输入框占满到右端（第一行的按钮都在第一行，这一行整条都是空的），生成按钮贴右端。
             if (_specLabel != null)
             {
@@ -461,6 +528,13 @@ namespace PCGEditor
             {
                 _specButton.Bounds = new Rectangle(Mathf.Max(0.0f, Width - 52.0f), 31.0f, ButtonWidth, HeaderButtonHeight);
                 _specButton.Visible = true;
+            }
+
+            if (_browseButton != null)
+            {
+                // 与「描述:」标签保持 6 单位空隙，窄窗口下钳在输入框之前。
+                _browseButton.Bounds = new Rectangle(60.0f, 31.0f, ButtonWidth, HeaderButtonHeight);
+                _browseButton.Visible = true;
             }
         }
 
@@ -764,6 +838,113 @@ namespace PCGEditor
         private void OpenClicked() => LoadGraph(_pathBox?.Text);
 
         /// <summary>
+        /// 用系统对话框挑一个图文件并打开它。
+        /// </summary>
+        /// <remarks>
+        /// 返回值是**反的**（引擎的 WindowsFileSystem 先置 true，拿到路径才改 false）——按直觉读会把
+        /// "选完文件"当成"取消"，症状就是路径框纹丝不动。挑到的绝对路径先转成工程相对路径，
+        /// 因为保存侧与日志都按这个形式工作，也免得同一张图在不同机器上写进不同的绝对路径。
+        /// </remarks>
+        private void BrowseClicked()
+        {
+            try
+            {
+                string start = PCGGraphFile.DefaultFolder();
+                string[] files;
+
+                if (FileSystem.ShowOpenFileDialog(
+                        OwnerWindow, string.IsNullOrEmpty(start) ? null : start,
+                        "PCG 图表 (*.json)\0*.json\0所有文件 (*.*)\0*.*\0", false, "打开 PCG 图表", out files))
+                {
+                    // true 表示取消。
+                    return;
+                }
+
+                if (files == null || files.Length == 0 || string.IsNullOrWhiteSpace(files[0]))
+                {
+                    SetStatus("没有选中文件。");
+                    return;
+                }
+
+                string path = ToProjectPath(files[0]);
+
+                if (_pathBox != null)
+                    _pathBox.Text = path;
+
+                LoadGraph(path);
+            }
+            catch (Exception ex)
+            {
+                SetStatus($"打开文件对话框失败：{ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        /// <summary>系统对话框要挂在编辑器主窗上，否则模态行为会飘。</summary>
+        private static FlaxEngine.Window OwnerWindow =>
+            FlaxEditor.Editor.Instance != null ? FlaxEditor.Editor.Instance.Windows.MainWindow : null;
+
+        /// <summary>把对话框交回来的绝对路径转成工程相对路径；不在工程内时原样返回。</summary>
+        private static string ToProjectPath(string absolutePath)
+        {
+            if (string.IsNullOrEmpty(absolutePath))
+                return absolutePath;
+
+            string project = Globals.ProjectFolder;
+
+            if (!string.IsNullOrEmpty(project))
+            {
+                try
+                {
+                    string relative = System.IO.Path.GetRelativePath(project, absolutePath);
+
+                    if (!relative.StartsWith("..", StringComparison.Ordinal))
+                        return relative.Replace('\\', '/');
+                }
+                catch (Exception)
+                {
+                    // 跨盘符等情况：绝对路径仍然可用。
+                }
+            }
+
+            return absolutePath;
+        }
+
+        /// <summary>
+        /// 一体检：把图数据本身的问题列出来（暴露参数重名/指错槽位、分支喂不到生成器、禁用节点）。
+        /// </summary>
+        /// <remarks>
+        /// 与「校验」分工明确：校验问「能不能编译并运行」，体检问「跑出来的会不会是作者想要的那张图」。
+        /// 体检只读图数据，不执行、不写盘；状态行给摘要，完整清单写日志（状态行只有一行高）。
+        /// </remarks>
+        private void HealthClicked()
+        {
+            var graph = ExtractGraph();
+            graph.Name = string.IsNullOrEmpty(_graph.Name) ? DefaultGraphName : _graph.Name;
+
+            var report = PCGGraphHealth.Inspect(graph);
+            string full = report.Format(graph.Name);
+
+            Debug.Log("[PCG] 图表体检：" + full);
+
+            if (report.Issues.Length == 0)
+            {
+                SetStatus("体检通过：" + report.Summary() + "（完整报告见编辑器日志）");
+                return;
+            }
+
+            // 状态行只放得下几句话，所以先给结论，再把第一类问题（错误优先）摊开。
+            var brief = new StringBuilder("体检：").Append(report.Summary()).Append('。');
+
+            for (int i = 0; i < report.Issues.Length && i < 3; i++)
+                brief.Append('\n').Append(report.Issues[i]);
+
+            if (report.Issues.Length > 3)
+                brief.Append($"\n…另有 {report.Issues.Length - 3} 条，见编辑器日志。");
+
+            SetStatus(brief.ToString());
+        }
+
+        /// <summary>
         /// 就地跑这张图并报出结果，不往场景里放任何东西。
         /// </summary>
         /// <remarks>
@@ -796,9 +977,17 @@ namespace PCGEditor
                 foreach (var diagnostic in compiled.Diagnostics ?? new List<PCGCompileDiagnostic>())
                     failure.Append('\n').Append(diagnostic);
 
+                // 诊断带着节点下标：它让"哪个节点写错了"直接画在画布上，而不是只在状态栏里
+                // 排成一段谁也不想去对位的行。此时没有执行结果，逐节点读数清空。
+                _lastInspection = null;
+                CaptureDiagnostics(compiled.Diagnostics);
                 SetStatus(failure.ToString());
                 return;
             }
+
+            // 编译通过也可能带警告（例如某个引脚没接）。先收下，节点上会显示黄色「警告」，
+            // 等下面真的跑出点时，点数优先于警告显示。
+            CaptureDiagnostics(compiled.Diagnostics);
 
             // 子图节点只是"没人读它"而已：按体积在运行期解析它的**同一条**路子解析，
             // 于是"只含数据子图的图"放行，而"藏着生成器的图"不放行。
@@ -807,6 +996,8 @@ namespace PCGEditor
 
             if (PCGGraphEffects.GraphWritesScene(graph, loadChild))
             {
+                _lastInspection = null;
+                _badgesDirty = true;
                 SetStatus("图里有往场景生成的节点（Spawn*，或某个子图里藏着它们），这里不试跑：这样造出来的 Actor 没人负责清理。" +
                           "请把图挂到场景里的 Volume 上生成。");
                 return;
@@ -845,14 +1036,21 @@ namespace PCGEditor
 
                 // 留着，于是一次点击某个节点就能回答"**这个**节点传下去了什么"，不必再跑一遍。
                 _lastInspection = context.Inspection;
+                _badgesDirty = true;
 
                 foreach (var warning in result.Warnings ?? Array.Empty<string>())
                     report.Append('\n').Append("提示：").Append(warning);
+
+                if (_showNodeBadges)
+                    report.Append('\n').Append("节点读数已标在画布上：绿=有产出，黄=0 点，红=编译错误，灰=未运行。");
 
                 SetStatus(report.ToString());
             }
             catch (Exception ex)
             {
+                // 跑挂了就没有可信的点头数；把读数撤掉，免得把上一轮的数字当成这一轮的。
+                _lastInspection = null;
+                _badgesDirty = true;
                 SetStatus($"试跑失败：{ex.GetType().Name}: {ex.Message}");
             }
         }
@@ -900,6 +1098,9 @@ namespace PCGEditor
             _exposed.Clear();
             _wiresDiscardConfirmed = false;
             _wiresNotRestored = false;
+
+            InvalidateDiagnostics();
+            UpdateTitle();
 
             _surface.ChangeContext(this);
 
@@ -993,11 +1194,13 @@ namespace PCGEditor
             _exposed.Clear();
             _wiresDiscardConfirmed = false;
 
+            // 换了一张图，上一张图的试跑读数与诊断不再描述任何东西。
+            InvalidateDiagnostics();
+            UpdateTitle();
+
             // 有载荷时画布才是连线的权威；没有载荷时按节点数据重建，
             // 而那条路回不到连接上——见 RebuildCanvasFromGraph 与保存侧的那道守卫。
             _wiresNotRestored = false;
-
-            Title = $"PCG 图表编辑器 - {System.IO.Path.GetFileNameWithoutExtension(PCGGraphFile.ResolvePath(graphPath))}";
 
             if (_pathBox != null && !string.Equals(_pathBox.Text, graphPath, StringComparison.Ordinal))
                 _pathBox.Text = graphPath;
@@ -1098,6 +1301,9 @@ namespace PCGEditor
 
             if (context == null)
                 return "画布尚未就绪，无法从图表重建。请重试。";
+
+            // 节点会被重新创建，节点 id 与下标都会变；上一轮试跑的读数不能再按旧顺序挂着。
+            InvalidateDiagnostics();
 
             // 先清空。工厂是**追加**的，不清的话画布会留着上一张图
             // 留下的东西：打开第二个文件会把它的节点加到第一个文件的节点上，一次粘贴/副本会在屏上摆出
@@ -1273,7 +1479,12 @@ namespace PCGEditor
                     definition.Name,
                     definition.DisplayName,
                     definition.Type,
-                    definition.DefaultValue.ToObject(definition.Type)));
+                    definition.DefaultValue.ToObject(definition.Type),
+                    definition.HasMap,
+                    definition.MapFromParameter,
+                    definition.MapFromValue,
+                    definition.MapToParameter,
+                    definition.MapToValue));
             }
         }
 
@@ -1301,6 +1512,10 @@ namespace PCGEditor
                     _exposed.RemoveAt(existing);
 
                 MarkDirty();
+
+                // 名字行只为已暴露的参数出现，所以增删暴露都要重摆一列；不重建的话
+                // 刚取消暴露的参数行下会留着一条已经没有归属的名字框。
+                RebuildParameterPanel(_paramNode);
                 return;
             }
 
@@ -1317,15 +1532,82 @@ namespace PCGEditor
             if (PCGParameterText.TryParse(row.Parameter.Kind, texts, out var parsed, out _))
                 value = parsed;
 
+            // 自动名也可能撞：同一类型、同一槽位的两个节点各暴露一次就会。体积按名字覆盖，
+            // 重名等于一次覆盖改两个槽位，所以在生成时就避让，而不是等人去体检报告里发现。
+            string name = PCGParameterText.UniqueExposedName(
+                ExposedNames(), PCGParameterText.ExposedName(ResolveTypeId(_paramNode), row.Slot, row.Parameter));
+
             _exposed.Add(new PCGParameterText.TrackedExposed(
                 _paramNode.ID,
                 row.Slot,
-                PCGParameterText.ExposedName(ResolveTypeId(_paramNode), row.Slot, row.Parameter),
+                name,
                 row.Parameter.Name,
                 row.Parameter.Kind,
                 value));
 
             MarkDirty();
+            RebuildParameterPanel(_paramNode);
+        }
+
+        /// <summary>当前所有暴露参数的名字，供自动命名避让与重名校验。</summary>
+        private List<string> ExposedNames()
+        {
+            var names = new List<string>(_exposed.Count);
+
+            for (int i = 0; i < _exposed.Count; i++)
+                names.Add(_exposed[i].Name);
+
+            return names;
+        }
+
+        /// <summary>
+        /// 暴露名改了：先校验（不为空、不撞名），再换一个新条目。
+        /// </summary>
+        /// <remarks>
+        /// 不在每次按键时重建面板——那会抢走焦点，人连一个字都敲不完。名字的合法性只影响体积能不能覆盖到它，
+        /// 所以校验失败时保留旧名、在错误行说明，而输入框里留着人正在敲的文字。
+        /// </remarks>
+        private void OnExposedNameChanged(ParameterRow row, TextBox box)
+        {
+            if (_paramNode == null || row == null || box == null)
+                return;
+
+            int index = FindExposed(_paramNode.ID, row.Slot);
+
+            if (index < 0)
+                return;
+
+            string name = PCGParameterText.NormalizeExposedName(box.Text);
+
+            if (name.Length == 0)
+            {
+                if (_paramError != null)
+                    _paramError.Text = "暴露名不能为空：体积就是按这个名字覆盖的。";
+
+                return;
+            }
+
+            string collision = PCGParameterText.FindNameCollision(_exposed, index, name);
+
+            if (collision != null)
+            {
+                if (_paramError != null)
+                    _paramError.Text = $"暴露名「{name}」已经被另一个参数用了：两个参数会同时被一次覆盖改掉。";
+
+                return;
+            }
+
+            if (_paramError != null)
+                _paramError.Text = string.Empty;
+
+            string previous = _exposed[index].Name;
+
+            if (string.Equals(previous, name, StringComparison.Ordinal))
+                return;
+
+            _exposed[index] = _exposed[index].WithName(name);
+            MarkDirty();
+            SetStatus($"暴露参数已从「{previous}」改名为「{name}」；体积/场景文档按新名字覆盖。记得点“保存”。");
         }
 
         /// <summary>保存按钮：与画布自己的保存动作做的事完全一样。</summary>
@@ -1449,11 +1731,13 @@ namespace PCGEditor
             {
                 // 文件现在装着图却不装它的布局，所以它不是画布的一份完整记录。
                 _dirty = true;
+                UpdateTitle();
                 SetStatus($"节点数据已保存，但画布布局序列化失败（{payloadError}）。重开只会看到图数据、看不到画布——请把括号里这条报给开发者。");
                 return;
             }
 
             _dirty = false;
+            UpdateTitle();
 
             // 一次"带着节点却没有载荷"的保存，说明画布从没把自己序列化过：文件里有
             // 图数据，但重开它会显示一张空画布。在这里报出来，就把一次静默的布局丢失
@@ -1542,9 +1826,14 @@ namespace PCGEditor
                         builder.Append('\n').Append(compiled.Diagnostics[i]);
                 }
 
+                CaptureDiagnostics(compiled?.Diagnostics);
                 SetStatus(builder.ToString());
                 return;
             }
+
+            // 校验只编译、不执行：把警告/错误标到对应节点上，但保留上一次试跑的点数
+            // （点数比"这个词没用上"更常被问起，两者不会互相覆盖——见 RebuildNodeBadges 的优先级）。
+            CaptureDiagnostics(compiled.Diagnostics);
 
             int errors = 0;
             var notes = new StringBuilder();
@@ -2310,11 +2599,13 @@ namespace PCGEditor
                     Text = "暴露",
                 };
 
+                int exposedIndex = FindExposed(node.ID, i);
+
                 var exposeBox = new CheckBox
                 {
                     Parent = _paramPanel,
                     Bounds = Shift(rowLayout.ExposeBox, y),
-                    Checked = FindExposed(node.ID, i) >= 0,
+                    Checked = exposedIndex >= 0,
                 };
 
                 var capturedRow = row;
@@ -2401,6 +2692,32 @@ namespace PCGEditor
                 }
 
                 y += rowLayout.RowAdvance;
+
+                // 已暴露的参数多一行：暴露名。它是体积覆盖与场景文档唯一的匹配键，而在此之前
+                // 编辑器只能自动生成一个长名字，没有任何地方能把它改成 block0 这种约定名——
+                // GM 画的街区/道路要进图，正是卡在“名字对不上”这一步。
+                if (exposedIndex >= 0)
+                {
+                    var nameRow = PCGParameterLayout.NameRow(panel);
+
+                    new Label
+                    {
+                        Parent = _paramPanel,
+                        Bounds = Shift(nameRow.Label, y),
+                        Text = "暴露名",
+                    };
+
+                    var nameBox = new TextBox
+                    {
+                        Parent = _paramPanel,
+                        Bounds = Shift(nameRow.Field, y),
+                        Text = _exposed[exposedIndex].Name,
+                    };
+
+                    nameBox.TextChanged += () => OnExposedNameChanged(capturedRow, nameBox);
+                    y += nameRow.Advance;
+                }
+
                 _rows.Add(row);
             }
 
@@ -2520,7 +2837,292 @@ namespace PCGEditor
             return values[index];
         }
 
-        private void MarkDirty() => _dirty = true;
+        // ---- 画布命令与节点读数（UE5 式交互） ------------------------------
+
+        /// <summary>窗口给画布算好的节点读数是否应该显示。</summary>
+        public bool ShowNodeBadges =>
+            _showNodeBadges && (_lastInspection != null || (_lastDiagnostics != null && _lastDiagnostics.Length > 0));
+
+        /// <inheritdoc />
+        public bool TryGetNodeBadge(uint nodeId, out PCGNodeBadge badge)
+        {
+            if (_badgesDirty)
+            {
+                RebuildNodeBadges();
+                _badgesDirty = false;
+            }
+
+            return _nodeBadges.TryGetValue(nodeId, out badge);
+        }
+
+        /// <inheritdoc />
+        public void OnSurfaceCommand(PCGSurfaceCommand command)
+        {
+            switch (command)
+            {
+            case PCGSurfaceCommand.FrameAll: FrameAllClicked(); break;
+            case PCGSurfaceCommand.FrameSelection: FrameSelectionClicked(); break;
+            case PCGSurfaceCommand.FormatGraph: FormatGraphClicked(); break;
+            case PCGSurfaceCommand.ToggleGridSnapping: ToggleGridSnappingClicked(); break;
+            case PCGSurfaceCommand.CommentSelection: CommentSelectionClicked(); break;
+            case PCGSurfaceCommand.DryRun: DryRunClicked(); break;
+            case PCGSurfaceCommand.ToggleNodeBadges: ToggleNodeBadgesClicked(); break;
+            }
+        }
+
+        private void AddNodeClicked()
+        {
+            if (_surface == null)
+                return;
+
+            // 右键菜单即节点面板：它自带搜索框，所以「添加」按钮等于把 UE5 的
+            // 「右键/空格 → 搜节点」搬到工具栏上。位置取画布中心，菜单自己会挪到可见处。
+            _surface.ShowPrimaryMenu(
+                new Float2(Mathf.Max(1.0f, _surface.Width * 0.5f), Mathf.Max(1.0f, _surface.Height * 0.5f)), false, null);
+        }
+
+        private void FrameAllClicked()
+        {
+            _surface?.ShowWholeGraph();
+            SetStatus("视图已对准整张图。");
+        }
+
+        private void FrameSelectionClicked()
+        {
+            _surface?.FocusSelectionOrWholeGraph();
+            SetStatus("视图已对准选中节点（没有选中时对准整张图）。");
+        }
+
+        private void FormatGraphClicked()
+        {
+            if (_surface == null)
+                return;
+
+            var nodes = _surface.SelectedNodes;
+
+            if (nodes == null || nodes.Count == 0)
+                nodes = new List<SurfaceNode>(_surface.Nodes ?? new List<SurfaceNode>());
+
+            if (nodes.Count == 0)
+            {
+                SetStatus("画布上没有节点可整理。");
+                return;
+            }
+
+            // FormatGraph 只改位置：数据侧的点数、连线与参数都不动，保存时按新位置写盘。
+            _surface.FormatGraph(nodes);
+            MarkDirty();
+            SetStatus($"已整理 {nodes.Count} 个节点的布局（可撤销）。");
+        }
+
+        private void CommentSelectionClicked()
+        {
+            if (_surface == null)
+                return;
+
+            if (!_surface.HasNodesSelection)
+            {
+                SetStatus("先在画布上选中要注释的节点，再点「注释」。");
+                return;
+            }
+
+            _surface.CommentSelection("注释");
+            MarkDirty();
+            SetStatus("已为选中节点加上注释框（拖动它的标题可以重新命名）。");
+        }
+
+        private void ToggleGridSnappingClicked()
+        {
+            if (_surface == null)
+                return;
+
+            _surface.GridSnappingEnabled = !_surface.GridSnappingEnabled;
+            SetStatus(_surface.GridSnappingEnabled ? "网格吸附已打开（拖动节点按网格对齐）。" : "网格吸附已关闭。");
+        }
+
+        private void ToggleNodeBadgesClicked()
+        {
+            _showNodeBadges = !_showNodeBadges;
+
+            SetStatus(_showNodeBadges
+                ? "节点读数已打开：试跑成功的节点显示绿色点数，产出为 0 显示黄色，编译错误显示红色，没跑的显示灰色。"
+                : "节点读数已关闭。");
+        }
+
+        /// <summary>把诊断按图下标收下来，供节点上色。</summary>
+        private void CaptureDiagnostics(IReadOnlyList<PCGCompileDiagnostic> diagnostics)
+        {
+            if (diagnostics == null || diagnostics.Count == 0)
+            {
+                _lastDiagnostics = Array.Empty<PCGCompileDiagnostic>();
+            }
+            else
+            {
+                _lastDiagnostics = new PCGCompileDiagnostic[diagnostics.Count];
+
+                for (int i = 0; i < diagnostics.Count; i++)
+                    _lastDiagnostics[i] = diagnostics[i];
+            }
+
+            _badgesDirty = true;
+        }
+
+        /// <summary>画布结构变了：上一轮的读数与诊断都不再描述眼前的节点，全部作废。</summary>
+        private void InvalidateDiagnostics()
+        {
+            _lastInspection = null;
+            _lastDiagnostics = null;
+            _nodeBadges.Clear();
+            _badgesDirty = true;
+        }
+
+        private void OnNodeSpawned(SurfaceNode node)
+        {
+            MarkDirty();
+            InvalidateDiagnostics();
+        }
+
+        private void OnNodeDeleted(SurfaceNode node)
+        {
+            MarkDirty();
+            InvalidateDiagnostics();
+        }
+
+        /// <summary>
+        /// 按「编译错误 &gt; 试跑点数 &gt; 编译警告 &gt; 未运行」的优先级，为每个画布节点算一条读数。
+        /// </summary>
+        /// <remarks>
+        /// 点数排在警告前面是有意的：一个接了线、但某个参数没用上的节点，设计师更想先知道
+        /// "它传下去了 1200 点"，而不是"它有一条提示"。错误必须压过一切——那时点数来自上一轮，
+        /// 眼前这张图根本跑不起来。
+        /// </remarks>
+        private void RebuildNodeBadges()
+        {
+            _nodeBadges.Clear();
+
+            var nodes = _surface?.Nodes;
+
+            if (nodes == null || nodes.Count == 0)
+                return;
+
+            Dictionary<int, PCGCompileSeverity> severity = null;
+
+            if (_lastDiagnostics != null)
+            {
+                for (int i = 0; i < _lastDiagnostics.Length; i++)
+                {
+                    var diagnostic = _lastDiagnostics[i];
+
+                    if (diagnostic == null || diagnostic.NodeIndex < 0)
+                        continue;
+
+                    severity ??= new Dictionary<int, PCGCompileSeverity>();
+
+                    if (!severity.TryGetValue(diagnostic.NodeIndex, out var current) || diagnostic.Severity > current)
+                        severity[diagnostic.NodeIndex] = diagnostic.Severity;
+                }
+            }
+
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                var node = nodes[i];
+
+                if (node == null)
+                    continue;
+
+                bool isError = severity != null &&
+                               severity.TryGetValue(i, out var nodeSeverity) &&
+                               nodeSeverity == PCGCompileSeverity.Error;
+
+                if (isError)
+                {
+                    _nodeBadges[node.ID] = new PCGNodeBadge("错误", BadgeError);
+                    continue;
+                }
+
+                if (_lastInspection != null)
+                {
+                    var summary = _lastInspection.Summarize(i);
+
+                    string text;
+                    Color color;
+
+                    if (!summary.Ran)
+                    {
+                        text = "未运行";
+                        color = BadgeIdle;
+                    }
+                    else if (summary.PointCount == 0)
+                    {
+                        text = "0 点";
+                        color = BadgeWarning;
+                    }
+                    else
+                    {
+                        text = FormatPointCount(summary.PointCount) + " 点";
+                        color = BadgeOk;
+                    }
+
+                    _nodeBadges[node.ID] = new PCGNodeBadge(text, color);
+                    continue;
+                }
+
+                if (severity != null && severity.TryGetValue(i, out var warning) && warning == PCGCompileSeverity.Warning)
+                    _nodeBadges[node.ID] = new PCGNodeBadge("警告", BadgeWarning);
+            }
+        }
+
+        private static string FormatPointCount(int count)
+        {
+            return count >= 10000 ? $"{count / 1000.0f:0.#}k" : count.ToString();
+        }
+
+        /// <summary>标题带上未保存标记（*），与常规编辑器窗口的习惯一致。</summary>
+        private void UpdateTitle()
+        {
+            string name = string.IsNullOrEmpty(_path)
+                ? DefaultGraphName
+                : System.IO.Path.GetFileNameWithoutExtension(PCGGraphFile.ResolvePath(_path));
+
+            Title = "PCG 图表编辑器 - " + name + (_dirty ? " *" : string.Empty);
+        }
+
+        /// <summary>Ctrl+S/O/N 走与按钮相同的动作；先问 base，永不抢编辑器自己的快捷键。</summary>
+        public override bool OnKeyDown(KeyboardKeys key)
+        {
+            if (base.OnKeyDown(key))
+                return true;
+
+            var root = RootWindow;
+
+            if (root == null || !root.GetKey(KeyboardKeys.Control))
+                return false;
+
+            switch (key)
+            {
+            case KeyboardKeys.S:
+                SaveClicked();
+                return true;
+            case KeyboardKeys.O:
+                // Ctrl+O 按常规惯例是"浏览并打开"；要打开手打的名字仍可点第一行的「打开」。
+                BrowseClicked();
+                return true;
+            case KeyboardKeys.N:
+                NewClicked();
+                return true;
+            }
+
+            return false;
+        }
+
+        private void MarkDirty()
+        {
+            if (_dirty)
+                return;
+
+            _dirty = true;
+            UpdateTitle();
+        }
 
         private void SetStatus(string message)
         {

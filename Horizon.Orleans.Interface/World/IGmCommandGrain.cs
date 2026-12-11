@@ -84,13 +84,41 @@ public interface IGmCommandGrain : IGrainWithIntegerKey
     Task<GmScriptGrantSnapshot?> GetScriptPermissionsAsync(long operatorId);
 
     /// <summary>
+    /// 读取操作者的<b>有效</b>脚本授权：角色级与通行证级取并集。
+    /// <para>
+    /// 身份主体已从"仅角色"扩展为"角色 + 通行证"：<paramref name="passportId"/> 非空时，
+    /// 该通行证下的所有角色共享其权限位。角色级授权仍然有效（向后兼容）。
+    /// </para>
+    /// </summary>
+    Task<GmScriptGrantSnapshot?> GetEffectiveScriptPermissionsAsync(long operatorId, string passportId);
+
+    /// <summary>
     /// 授予脚本权限。<paramref name="callerId"/> 自身权限位必须覆盖
     /// <paramref name="flags"/>。调用者权限不足时直接拒绝（不凭空造权）。
     /// </summary>
     Task<GmOperationResult> GrantScriptAsync(long operatorId, ScriptPermissionFlags flags, TimeSpan ttl, long callerId, string reason);
 
+    /// <summary>
+    /// 授予脚本权限（支持角色 / 通行证两种主体）。
+    /// <para>
+    /// <paramref name="targetPassportId"/> 非空时按<b>通行证</b>授权（该通行证下所有角色共享），
+    /// 否则按 <paramref name="targetCharacterId"/> 授权（向后兼容）。
+    /// 调用者鉴权同样接受通行证 GM（<c>Basic_Sys_User.IsGm</c>）：
+    /// <paramref name="callerPassportId"/> 非空且该通行证是 GM 时，无需角色级 GmOps 位即可授予。
+    /// </para>
+    /// </summary>
+    Task<GmOperationResult> GrantScriptExAsync(
+        long targetCharacterId, string targetPassportId,
+        ScriptPermissionFlags flags, TimeSpan ttl,
+        long callerId, string callerPassportId, string reason);
+
     /// <summary>回收脚本权限。</summary>
     Task<GmOperationResult> RevokeScriptAsync(long operatorId, long callerId, string reason);
+
+    /// <summary>回收脚本权限（支持角色 / 通行证两种主体，鉴权口径同 <see cref="GrantScriptExAsync"/>）。</summary>
+    Task<GmOperationResult> RevokeScriptExAsync(
+        long targetCharacterId, string targetPassportId,
+        long callerId, string callerPassportId, string reason);
 
     /// <summary>
     /// **唯一裁决点**：权限位 → 模板白名单 → 冷却 → 配额 → 距离 → shard 归属 → 实体预算，

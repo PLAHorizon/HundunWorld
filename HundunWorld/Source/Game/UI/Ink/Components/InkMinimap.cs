@@ -93,6 +93,22 @@ namespace HundunWorld.Game.UI.Ink.Components
         private System.Collections.Generic.List<(float x, float z, float radius, Color color)> _landmarks
             = new System.Collections.Generic.List<(float, float, float, Color)>();
 
+        /// <summary>
+        /// 视野外但仍要指路的标记（POI 勾了 <c>bPinToMapEdge</c>）：
+        /// 单位方向向量（屏幕空间，x 右 y 下）+ 样式。绘制时贴到圆盘内缘画一个朝外的箭头。
+        /// </summary>
+        private readonly System.Collections.Generic.List<(InkMinimapEntityType type, float dirX, float dirY)> _edgeMarkers
+            = new System.Collections.Generic.List<(InkMinimapEntityType, float, float)>();
+
+        /// <summary>贴边箭头距圆盘边缘的内缩像素（给三角留出图形空间）。</summary>
+        private const float EdgeArrowInset = 10f;
+
+        /// <summary>贴边箭头三角形半径（像素）。</summary>
+        private const float EdgeArrowSize = 4.5f;
+
+        /// <summary>贴边箭头三角形顶点缓冲（每帧复用，避免逐标记分配）。</summary>
+        private readonly Float2[] _edgeArrowTriangle = new Float2[3];
+
         /// <summary>当前玩家朝向角度（度），0=正北，顺时针增加</summary>
         public float PlayerYaw { get; set; } = 0f;
 
@@ -132,14 +148,22 @@ namespace HundunWorld.Game.UI.Ink.Components
         public void ClearEntities()
         {
             _entities.Clear();
+            _edgeMarkers.Clear();
         }
 
         /// <summary>小地图显示半径（世界单位）：以玩家为中心，超出该半径的标记不显示。</summary>
         public float NavigationRange { get; set; } = 30000f;
 
-        /// <summary>小地图可视范围的最近/最远边界（世界单位）。</summary>
+        /// <summary>
+        /// 小地图可视范围的最近/最远边界（世界单位，cm）。
+        /// <para>
+        /// 上限按"一屏装得下整个 level 14 区域"定：区域边长 ≈ 6.1 km（≈610,000 cm），
+        /// 取 5 km 留一点余量；再远就没有任何数据源（同区 POI 都在几公里内，跨区标记尚未接入），
+        /// 只会把圆盘缩成一圈空白。原上限 8000 cm（80 m）连一个村都装不下。
+        /// </para>
+        /// </summary>
         public const float MinNavigationRange = 200f;
-        public const float MaxNavigationRange = 8000f;
+        public const float MaxNavigationRange = 500000f;
 
         /// <summary>
         /// 按倍率缩放小地图可视范围，并立即重投影点位。
@@ -258,19 +282,47 @@ namespace HundunWorld.Game.UI.Ink.Components
 
                     float x = (v.WorldPosition.X - playerPos.X) / range;
                     float z = (v.WorldPosition.Z - playerPos.Z) / range;
-                    if (x < -1f || x > 1f || z < -1f || z > 1f) continue;
 
                     // 支持快速旅行的 POI 用翡翠色（友方样式）区分，其余按 NPC 样式；
                     // 移动目的地走独立样式（实心点 + 环）
                     var type = v.Tag == PluginNavigationBridge.MoveDestinationTag
                         ? InkMinimapEntityType.Destination
                         : (v.SupportsFastTravel ? InkMinimapEntityType.Friendly : InkMinimapEntityType.NPC);
+
+                    if (x < -1f || x > 1f || z < -1f || z > 1f)
+                    {
+                        // 视野外：只有显式要求贴边的标记（界碑等）才在圆盘内缘挂一个方向箭头。
+                        // 方向仍是"玩家→标记"的平面方向：同区（区域边长 ≈ 6.1 km）内
+                        // 局地平面与大圆方位的差可以忽略，跨区标记目前没有数据源。
+                        if (!v.PinToMapEdge) continue;
+                        if (!TryGetUnitDirection(x, z, out float ux, out float uz)) continue;
+                        _edgeMarkers.Add((type, ux, uz));
+                        continue;
+                    }
+
                     AddEntity(type, x, z);
                 }
             }
 
             // 队友点位：DS 同步到的 Actor 才算；超出 NavigationRange 的直接忽略。
             AddPartyEntities(playerPos, range);
+            return true;
+        }
+
+        /// <summary>
+        /// 把视野外的相对坐标（已除以 <see cref="NavigationRange"/>）压到单位圆上，
+        /// 得到贴边箭头方向。与玩家重合（长度为 0）或非有限值时返回 false。
+        /// </summary>
+        private static bool TryGetUnitDirection(float x, float z, out float dirX, out float dirZ)
+        {
+            dirX = 0f;
+            dirZ = 0f;
+
+            float len = Mathf.Sqrt(x * x + z * z);
+            if (!(len > 1e-4f) || float.IsNaN(len) || float.IsInfinity(len)) return false;
+
+            dirX = x / len;
+            dirZ = z / len;
             return true;
         }
 
@@ -390,6 +442,9 @@ namespace HundunWorld.Game.UI.Ink.Components
                     DrawCircleOutline(pos, dotRadius + 4f, color, 1.5f);
             }
 
+            // 4.5 视野外标记的贴边箭头（画在点位上、外框下）
+            DrawEdgeMarkers(center, radius);
+
             // 5. 外框（最上层，覆盖所有内容）：优先用贴图，否则细圆环
             if (FrameStyle == InkMinimapFrameStyle.Texture && FrameTexture != null)
             {
@@ -404,6 +459,33 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             // 6. 方向标签（N/E/S/W）
             DrawDirectionLabels(center, radius);
+        }
+
+        /// <summary>
+        /// 绘制视野外标记的贴边箭头：贴在圆盘内缘、尖端朝外指向目标。
+        /// 颜色沿用标记样式（界碑翡翠 / NPC 金 / 目的地纸白），形状与圆内点位区分开，
+        /// 让玩家一眼看出"这个还没走到，在地图外面那个方向"。
+        /// </summary>
+        private void DrawEdgeMarkers(Float2 center, float radius)
+        {
+            if (_edgeMarkers.Count == 0) return;
+
+            float ringRadius = Mathf.Max(0f, radius - EdgeArrowInset);
+            if (ringRadius <= 0f) return;
+
+            for (int i = 0; i < _edgeMarkers.Count; i++)
+            {
+                var marker = _edgeMarkers[i];
+                var dir = new Float2(marker.dirX, marker.dirY);
+                var perp = new Float2(-marker.dirY, marker.dirX);
+                var baseCenter = center + dir * ringRadius;
+
+                _edgeArrowTriangle[0] = baseCenter + dir * EdgeArrowSize;
+                _edgeArrowTriangle[1] = baseCenter - dir * (EdgeArrowSize * 0.4f) + perp * EdgeArrowSize;
+                _edgeArrowTriangle[2] = baseCenter - dir * (EdgeArrowSize * 0.4f) - perp * EdgeArrowSize;
+
+                Render2D.FillTriangles(_edgeArrowTriangle, GetEntityColor(marker.type));
+            }
         }
 
         /// <summary>

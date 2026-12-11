@@ -13,7 +13,7 @@ namespace Horizon.Game.Gateway.Tests;
 /// 守护"过渡期不漂移"。阶段 1.4 完成 Sim 收敛（Core.Sim 三个同名文件已删除，唯一权威为
 /// <see cref="Horizon.Game.Sim"/>），本套件转型为**单实现确定性契约**：
 /// <list type="number">
-///   <item><c>FormulaVersion</c> 稳定为 2（与金轨迹契约联动，改动必须 bump）；</item>
+    ///   <item><c>FormulaVersion</c> 稳定为 4（厘米口径，与金轨迹契约联动，改动必须 bump）；</item>
 ///   <item><c>MovementFormula</c> 任意输入序列输出逐位（bitwise）确定；</item>
 ///   <item><c>MovementValidator</c> 同批输入产出 <c>CorrectionPacket</c> 序列化字节确定；</item>
 ///   <item>反作弊判定（SpeedHack / JumpCount / Acceleration / DynamicEpsilon）结论稳定。</item>
@@ -38,7 +38,7 @@ public class SimCoreParityTests
     public void FormulaVersion_IsStable_AndMatchesGoldenTraceContract()
     {
         // 与 Horizon.Contract.Tests.GoldenTraceContractTest 联动的版本不变量。
-        Assert.Equal(3, MovementFormula.FormulaVersion);
+        Assert.Equal(4, MovementFormula.FormulaVersion);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public class SimCoreParityTests
             MoveInput(3, 1f, 0f),
         };
         // 客户端伪造终点 → 必须下发 PredictionDrift correction
-        var end = new WorldPosition(50f, 0f, 0f);
+        var end = new WorldPosition(2500f, 0f, 0f);
 
         var result = new MovementValidator().Validate(1, new WorldPosition(0f, 0f, 0f), 0f, inputs, end, 200);
 
@@ -127,9 +127,9 @@ public class SimCoreParityTests
     [Fact]
     public void SpeedHack_Reason_IsDetected()
     {
-        var inputs = new[] { MoveInput(1, 1f, 0f, maxSpeed: 300f) };
+        var inputs = new[] { MoveInput(1, 1f, 0f, maxSpeed: 30000f) };
         var result = new MovementValidator().Validate(
-            1, new WorldPosition(0f, 0f, 0f), 0f, inputs, new WorldPosition(5f, 0f, 0f), 100);
+            1, new WorldPosition(0f, 0f, 0f), 0f, inputs, new WorldPosition(500f, 0f, 0f), 100);
 
         Assert.True(result.NeedsCorrection);
         Assert.Equal(CorrectionReason.SpeedHackSuspected, result.Correction!.Reason);
@@ -202,9 +202,9 @@ public class SimCoreParityTests
     {
         var validator = new MovementValidator();
 
-        // 瞬移：距离 500m >> 阈值 100m
+        // 瞬移：距离 20000cm >> 阈值 10000cm
         var teleport = validator.CheckAcceleration(
-            new WorldPosition(0f, 0f, 0f), new WorldPosition(500f, 0f, 0f), 6f, 6f, 0.1f);
+            new WorldPosition(0f, 0f, 0f), new WorldPosition(20000f, 0f, 0f), 6f, 6f, 0.1f);
         Assert.False(teleport.IsValid);
         Assert.Equal(MovementValidator.AccelerationViolation.TeleportDetected, teleport.Violation);
 
@@ -228,15 +228,15 @@ public class SimCoreParityTests
     [Fact]
     public void DynamicEpsilon_SpeedAware_IsStable()
     {
-        // 契约：动态阈值按本批声明速度缩放（0.5 + 12×300/1000 = 4.1m），
+        // 契约：动态阈值按本批声明速度缩放（50 + 1200×300/1000 = 410cm），
         // 合法冲刺在 RTT=300ms 不触发 correction。
         var inputs = new InputPacket[60];
-        for (int i = 0; i < 60; i++) inputs[i] = MoveInput(i + 1, 1f, 0f, maxSpeed: 12f);
+        for (int i = 0; i < 60; i++) inputs[i] = MoveInput(i + 1, 1f, 0f, maxSpeed: 1200f);
 
         var result = new MovementValidator().Validate(
-            1, new WorldPosition(0f, 0f, 0f), 0f, inputs, new WorldPosition(13f, 0f, 0f), 100, rttMs: 300f);
+            1, new WorldPosition(0f, 0f, 0f), 0f, inputs, new WorldPosition(1300f, 0f, 0f), 100, rttMs: 300f);
 
-        Assert.Equal(0.5f + 12f * 300f / 1000f, result.EffectiveEpsilon, 3);
+        Assert.Equal(50f + 1200f * 300f / 1000f, result.EffectiveEpsilon, 3);
         Assert.False(result.NeedsCorrection);
     }
 

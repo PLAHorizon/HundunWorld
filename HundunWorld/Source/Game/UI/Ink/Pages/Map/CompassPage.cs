@@ -2,6 +2,7 @@ using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
 using HundunWorld.Game.Navigation;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -17,7 +18,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
     /// </summary>
     public class CompassPage : ContainerControl, IInkPage, IInkNavigationSource
     {
-        private const float HeaderHeight = 66f;
+        private const float HeaderHeight = 88f;
         private const float DialDiameter = 500f;
         private const float BottomPanelWidth = 780f;
         private const float BottomPanelHeight = 252f;
@@ -89,22 +90,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             };
             AddChild(header);
 
-            // 底部 gold-subtle 边线
-            header.AddChild(new ContainerControl
-            {
-                AnchorPreset = AnchorPresets.HorizontalStretchBottom,
-                Offsets = new Margin(0f, 0f, HeaderHeight - 1f, 1f),
-                BackgroundColor = InkWashTheme.BorderGoldSubtle,
-                AutoFocus = false,
-            });
-
             // 罗盘图标块（34x34，radius 8，gold10% 底 + gold-subtle 边）
             header.AddChild(new CompassIcon());
 
-            header.AddChild(MakeLabel("司南", 60f, 14f, 120f, 30f,
-                InkWashTheme.GoldPrimary, 22f, InkWashTheme.FontRole.Display, TextAlignment.Near));
-            header.AddChild(MakeLabel("天机方位 · 寻龙点脉", 150f, 22f, 220f, 20f,
-                InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+            var pageHeader = new InkPageHeader
+            {
+                Title = "司南",
+                Subtitle = "COMPASS ／ 天机方位 · 寻龙点脉",
+                SealText = "",
+                Dense = true,
+                Padding = 60f,
+                Location = new Float2(0f, 8f),
+            };
+            header.AddChild(pageHeader);
 
             // 关闭按钮（secondary sm）
             _closeBtn = new InkButton
@@ -113,7 +111,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 ButtonSize = InkButtonSize.Sm,
                 Text = "× 关闭",
                 AnchorPreset = AnchorPresets.TopRight,
-                Location = new Float2(-90f, 16f),
+                Location = new Float2(-90f, 24f),
                 Size = new Float2(74f, 26f),
             };
             _closeBtn.ButtonClicked += (b) => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);

@@ -1,4 +1,5 @@
 using System;
+using Horizon.Planet.Content;
 
 namespace Horizon.Planet;
 
@@ -7,20 +8,43 @@ namespace Horizon.Planet;
 /// （按单位方向取海拔），供 <see cref="PlanetTerrain"/> / <see cref="PlanetPatchSampler"/> 复用。
 /// <para>取不到高程时返回 <see cref="double.NaN"/>：调用方必须把 NaN 当"此处地面未知、跳过约束"，
 /// 而不是当 0 —— 这颗星球的洋底是负的，用 0 当地面会把所有山上的人判成穿模。</para>
+/// <para><b>为什么要带一份 <see cref="HeightOverlay"/>。</b>基础 DEM 只是"没被编辑过的那张地面"；
+/// GM 用笔刷抬/压过的地形只存在于区域文档的覆盖层里。服务端若只采样 DEM，编辑之后权威地面仍停在
+/// 旧高度，回放会认为玩家悬空、重力逐 tick 把权威 Z 往下拉，Correction 再把客户端拽进新地形——
+/// 表现就是"角色穿透 PCG 绘制过的地形"（2026-12-06 用户反馈）。覆盖层与客户端近景地形用的是
+/// 同一份 <see cref="HeightOverlay"/>，所以这一段不会变成第二套近似。</para>
 /// </summary>
 public sealed class PlanetGroundSourceHeightAdapter : IHeightSource
 {
     private readonly IPlanetGroundSource _source;
 
-    public PlanetGroundSourceHeightAdapter(IPlanetGroundSource source)
-        => _source = source ?? throw new ArgumentNullException(nameof(source));
+    /// <summary>区域编辑覆盖层；null = 这块区域没被编辑过（等价于空覆盖层）。</summary>
+    private volatile HeightOverlay? _overlay;
+
+    public PlanetGroundSourceHeightAdapter(IPlanetGroundSource source, HeightOverlay? overlay = null)
+    {
+        _source = source ?? throw new ArgumentNullException(nameof(source));
+        _overlay = overlay;
+    }
 
     public int SourceVersion => 0;
+
+    /// <summary>当前覆盖层（可整体替换：覆盖层内部是"不可变快照 + 原子换指针"，替换不需要停采样）。</summary>
+    public HeightOverlay? Overlay
+    {
+        get => _overlay;
+        set => _overlay = value;
+    }
 
     public double SampleElevationCm(in PlanetVector3 unitDirection)
     {
         var global = unitDirection * PlanetConstants.PlanetRadiusCm;
-        return _source.TryGetGroundElevationCm(global, out double elevationCm) ? elevationCm : double.NaN;
+        if (!_source.TryGetGroundElevationCm(global, out double elevationCm))
+            return double.NaN;
+
+        // 与客户端 HeightSampler 同一口径：基础高程 + 覆盖层增量。
+        var overlay = _overlay;
+        return overlay is null ? elevationCm : elevationCm + overlay.DeltaCm(unitDirection, elevationCm);
     }
 }
 

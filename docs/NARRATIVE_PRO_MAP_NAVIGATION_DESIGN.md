@@ -362,7 +362,7 @@ public static bool FindTeleportSpot(Actor actor, ref Vector3 location, ref Quate
 | **P1** | 瓦片数据网格 + 分层 + 标记生成 + 组件重写 + XZ 坐标修正 | 低（纯数据） | — |
 | **P2** | 导航：`CheckPathExists` + 面包屑 + POI 图 A\* + 长距离移动 | 中（需导航网格就绪） | — |
 | **P3** | 传送：落点求解 + 快速旅行执行 + `TeleportEvent` + `GoToLocationTask` | 中（需与角色移动/物理同步） | 依赖 P2 的 `Navigation.*` 封装 |
-| **P4** | 编辑器瓦片烘焙（正交相机 + `SceneRenderTask` + `Screenshot.Capture` + 资产导入） | 中高（正交尺寸标定、异步落盘时序） | 依赖 P1 的瓦片数据结构 |
+| **P4** | 编辑器瓦片烘焙：优先按 cube face uv 采样栅格化（复用 `PlanetMapTileBuilder`），失败退回正交相机 | 中高（依赖 DEM 装配、异步落盘时序） | 依赖 P1 的瓦片数据结构；2026-12-01 P6 已改造并保留旧路径 |
 | **P5** | 游戏侧最小接入 + 编译验证 + 文档回填 | 低 | P1~P4 |
 
 ---
@@ -386,7 +386,7 @@ public static bool FindTeleportSpot(Actor actor, ref Vector3 location, ref Quate
 | 差异 | 原因 |
 |---|---|
 | 瓦片生成由 C# `RegenerateTiles()` 承担（UE 在蓝图 `BP_MapTileActor`） | Flax 纯托管插件无法提供蓝图节点，且 `NumTiles` 字段本就需要消费方 |
-| 瓦片贴图改由编辑器 `MapTileBaker` 离屏烘焙 | Flax 无 SceneCapture2D 等价 Actor，改用 `Camera(正交) + SceneRenderTask + Screenshot.Capture`（本项目已验证路径） |
+| 瓦片贴图改由编辑器 `MapTileBaker` 烘焙 | 原用正交相机 + `SceneRenderTask`；球面星球上"正上方"无全局定义且 float ECEF 精度崩，P6 改为 CPU 采样栅格化（委托注入 P4 生成器），保留正交相机回退以兼容旧平面场景 |
 | 面包屑/寻路改直接调用 `FlaxEngine.Navigation` | Flax 导航 API 为静态函数，无 `ANavigationData` / `FPathFindingQuery` 抽象 |
 | `MapMarkerQueryFilter` 保留为说明性扩展点 | Flax 无查询过滤器（区域成本、搜索上限）概念，仅能通过限频与距离阈值近似 |
 | 无 `AITask` 基类 | Flax 无行为树/AITask 系统；`AITask_LongMove` 保持普通类 + 事件回调 |
@@ -415,7 +415,7 @@ public static bool FindTeleportSpot(Actor actor, ref Vector3 location, ref Quate
 | **P3** | `Navigation/NarrativeNavigationComponent.cs` | `RequestFastTravel` 真实现（校验 → 落点求解 → 传送 → `OnTeleported` → 广播事件）；`ResolveFastTravelTransform` / `ResolveLocalCharacter` / `FindPOIActor` |
 | **P3** | `UnrealFramework/NarrativeCharacter.cs`、`NarrativePlayerController.cs` | `OnTeleportSucceeded` 提升为 public（对齐 UE）；`FastTravelToPOI` 接上导航组件 |
 | **P3** | `Tales/Events/Builtin/TeleportEvent.cs`、`Tales/Tasks/BuiltinTasks/GoToLocationTask.cs` | 事件真传送（POI 标签或显式坐标）；任务到达判定（XZ 距离 + 目标吸附导航网格） |
-| **P4** | `NarrativeProEditor/Navigation/MapTileBaker.cs` | 分帧状态机：正交相机（`UsePerspective=false`）→ `GPUTexture` → `SceneRenderTask` → `Screenshot.Capture` 落 PNG → `ContentImporting.Import` → 回填 `TileImages[layer]`；含超时、取消与资源清理 |
+| **P4** | `NarrativeProEditor/Navigation/MapTileBaker.cs` | 分帧状态机：优先 CPU 采样栅格化（`MapTileBakeJob.TileRasterizer` 委托 → PNG → `ContentImporting.Import` → 回填 `TileImages[layer]`）；未安装实现时退回正交相机 + `SceneRenderTask`；含超时、取消与资源清理 |
 | **P4** | `NarrativeProEditor/Navigation/NarrativeProNavigationEditorPlugin.cs` | `EditorPlugin`，Tools 菜单两项：重新生成瓦片网格 / 烘焙瓦片贴图；`Editor.EditorUpdate` 逐帧驱动 |
 | **P5** | `Source/Game/World/PluginNavigationBridge.cs` | 插件导航 → UI 只读视图（标记 / 玩家位姿 / 快速旅行），不可用时返回 false |
 | **P5** | `Source/Game/UI/Ink/Pages/Map/WorldMapPage.cs` | 标记与地名改为桥接数据（不可用回退内置演示）；点击传送点触发快速旅行；地名标签上限 6 防堆叠 |
@@ -607,8 +607,8 @@ public static bool FindTeleportSpot(Actor actor, ref Vector3 location, ref Quate
 | 过滤范围 | 界碑→`Mk.Teleport`、蹊跷→`Mk.Oddity`、宝箱→`Mk.Chest`、江湖故人→`Mk.Npc`；妖魔/玩家/目的地/地名**恒显示**（设计面板没有对应开关，凭空加开关等于改设计） |
 | 地名标签 | 上限 6 条改到过滤之后再生效，否则先被隐藏的界碑地名会占掉名额，勾选后仍缺标签 |
 
-**已知数据缺口**：底部「采集标记」分组与快捷标签（草药/树木/走兽/飞禽/矿物）仍只是视觉态——
-导航 POI 视图（`MapMarkerView`）没有采集物类型字段，没有可过滤的数据源；要接需先让 POI/插件侧带出采集类别。
+**已知数据缺口（已结清）**：底部「采集标记」分组与快捷标签（草药/树木/走兽/飞禽/矿物）当时只是视觉态，
+因为 `MapMarkerView` 没有采集物类型字段。增量七（§14）已把类别从插件 POI 带出并接通过滤。
 
 ### 12.6 小地图 +/− 缩放
 
@@ -629,8 +629,8 @@ public static bool FindTeleportSpot(Actor actor, ref Vector3 location, ref Quate
 - 初始状态以左栏复选框为准（`BuildSrch` 读 `_gchecks[i].IsChecked`），不再两处各写一份默认值；
 - 任一侧切换都同步另一侧：复选框点击 → `SyncGatherTags()`；快捷标签点击 → `SetChecked()`。
 
-它们仍**不参与地图过滤**——`MapMarkerView` 没有采集物类别字段。等导航 POI 带出类别后，
-只需把同一份状态喂给 `MapCanvas`，两组控件无需再改。
+两组控件现在**参与地图过滤**（增量七，见 §14）：状态由左栏统一推给 `MapCanvas.SetGatherFilter`，
+插件侧的采集类别经桥接透传，不再有第二份数据源。
 
 ## 13. 增量六：世界地图缩放与平移（设计稿 108% 控件真正可用）
 
@@ -666,3 +666,86 @@ public static bool FindTeleportSpot(Actor actor, ref Vector3 location, ref Quate
 | 顶部区域 Tab（清河/开封/凉州/江南/燕北） | 只改右侧区域名，地图与点位不变 | 只有本地世界一张图（POI/投影来自 `MapTileBounds`）；点其它区域 → toast「该区域地图尚未接入」，**不切高亮** |
 | 单人/多人 | 只切换按钮高亮 | 多人地图没有数据/交互；点「多人」→ toast「多人地图尚未接入，请从『多人』入口进入」，保持单人 |
 | 搜索 | 无结果时地图空白 | 搜索词非空且无匹配标记/地名时，画布中央显示「未找到匹配「关键词」的标记」（玩家与目的地不算匹配） |
+
+## 14. 增量七：采集标记类别接通（结清 §12.5 / §12.7 的数据缺口）
+
+§12.5 与 §12.7 当时把「采集标记」两组控件留成视觉态，原因是 `MapMarkerView` 没有采集物类别字段。
+本轮把类别从插件 POI 一路带到画布，两组控件成为真实过滤器。
+
+| 层 | 文件 | 改动 |
+|---|---|---|
+| 插件数据 | `Navigation/MapTileBounds.cs` | 新增 `POIGatherCategory { None, Herb, Wood, Beast, Bird, Mineral }`（1~5）与 `POIData.GatherCategory`（缺省 `None`）；`Clone()` 同步复制 |
+| 插件场景 | `Navigation/POIActor.cs` | 新增可序列化字段 `GatherCategory`，`BuildPOIData` 带入 `POIData` |
+| 桥接 | `Source/Game/World/PluginNavigationBridge.cs` | `MapMarkerView.GatherCategory` 透传 |
+| 世界地图 | `UI/Ink/Pages/Map/WorldMapPage.cs` | `Mk.Gather` 标记形态（类别色小圆点）；`MapCanvas.SetGatherFilter(herb, wood, beast, bird, mineral)`；`ApplyMarkerFilter` 按类别过滤；`SyncGatherTags` / `ToggleTag` 统一推状态；构造期同步一次默认值 |
+
+几个实现约定：
+
+1. **数值顺序是跨工程契约**：游戏侧用 `(int)类别 - 1` 取五个勾选框下标，因此 1~5 不能重排；
+   `Tools/NarrativeProEditorSelfTest` 新增 `TestGatherCategoryContract`（旧 POI 缺省、Clone 保留、1~5 数值）把它钉住。
+2. **类别优先于快速旅行**：采集点即使勾了 `bSupportsFastTravel` 也不画成界碑，
+   否则它会跟着「界碑」开关显隐，与「采集标记」那组开关脱节。
+3. **采集点不占地名标签**：`_rawPlaces` 跳过 `Mk.Gather`，避免密集采集点吃掉 6 个地名名额。
+4. **越界类别按可见处理**：将来插件新增类别而 UI 未登记时，宁可多显示一个点，也不要静默消失。
+5. 未发现（`bIsDiscoverable` 且未探索）的采集点与其它未发现 POI 表现一致，仍按原样显示，不额外加迷雾语义。
+
+验证：插件自检 `checks=314 failures=0`（新增 7 条）；离线编译门 `Tools/NarrativeProEditorCompileCheck` 0 错误；
+Game 工程 `Editor.Windows.Development` 编译 0 CS 错误（仅既有 MSB3073 编辑器 mutex）。
+
+### 14.1 场景落地（2026-12-01）
+
+`Content/Maps/World.scene` 新增两个采集点（均为 `bIsDiscoverable=false` / `bSupportsFastTravel=false` /
+`DiscoveryRadius=600`，各带 `Discover` 球形触发器子节点）：
+
+| Actor | 标签 | 显示名 | 类别 | 位置 |
+|---|---|---|---|---|
+| `POI_Gather_LingCao` | `Navigator.PointOfInterest.LingCao` | 灵草坡 | `Herb`(1) | (-1600, 200, -700) |
+| `POI_Gather_YeZhuLin` | `Navigator.PointOfInterest.YeZhuLin` | 野猪林 | `Beast`(3) | (1000, 200, 420) |
+
+两个点都落在 `MapWidth=4000`（中心 (-400,0,0)）的范围内。**默认勾选状态可直接看出过滤生效**：
+草药默认勾选 → 灵草坡可见；走兽默认不勾选 → 野猪林默认隐藏，勾上「走兽」才出现。
+
+落地时的两个操作约束（本项目环境）：
+
+1. **插件新增字段必须重启编辑器才能被 `ui_script_set` 识别**。本机在编辑器内「重新编译脚本」会失败
+   （`lastCompilationFailed` 常为 true，编辑器插件 DLL 被自身占用），所以流程是：停 PIE → 关编辑器 →
+   `dotnet build`（或直接重启）→ 用 WMI `Win32_Process.Create` 启动编辑器（从 agent shell 直接
+   `Start-Process` 起的编辑器会在调用结束后被回收）。
+2. **`actor_create` 建子碰撞体时 `position` 是世界坐标**：传 `{0,0,0}` 会让子节点落到世界原点，
+   必须传父节点位置；本次已按此修正并复核 JSON（子节点无 `Transform` = 相对父级零偏移）。
+
+## 15. 增量八：小地图远距标记贴边（消费 `bPinToMapEdge`）+ 范围上限
+
+P6 的遗留是「`bPinToMapEdge` 的贴边语义只在库侧，UI 没消费」；R6 的遗留是「小地图
+`NavigationRange` 上限 80 m 太近」。两块一起结清。
+
+| 层 | 文件 | 改动 |
+|---|---|---|
+| 插件数据 | `Navigation/MapTileBounds.cs` | `POIData.bPinToMapEdge`（缺省 `false`，`Clone()` 同步复制） |
+| 插件场景 | `Navigation/POIActor.cs` | 同名字段，`BuildPOIData` 带入 |
+| 桥接 | `Source/Game/World/PluginNavigationBridge.cs` | `MapMarkerView.PinToMapEdge` 透传 |
+| 小地图 | `UI/Ink/Components/InkMinimap.cs` | 视野外且勾选贴边的标记 → 圆盘内缘画朝外三角箭头（颜色沿用标记样式）；`MaxNavigationRange` 8000 → 500000 cm |
+
+几条判据与理由：
+
+1. **贴边必须逐点显式开启**：`POIData.bPinToMapEdge` 默认 `false`，旧场景 12 个 POI 行为完全不变；
+   否则每个采集点都会在圆盘边缘挂一枚箭头，小地图直接糊死。
+2. **只有「已知且需要指路」的点才开启**：本次给 4 个界碑
+   （开封城 / 青云山 / 凉州 / 江南渡口）打开，构成"传送网络方位提示"；兴趣点与采集点保持关闭。
+3. **方向仍是同区平面方向**（`world - player` 归一化），**没有**走大圆方位：
+   同区跨度最多一个 level 14 区域（边长 ≈ 6.1 km），平面方位与大圆的差可忽略；
+   跨区标记目前没有数据源（`POIData.RegionId/Ecef*` 全为 0），此刻接测地分支只是死代码。
+   真要接，入口是 `PlanetMapMinimapProjection.TryProject` + `RegionFrame.GlobalFromLocalCm`。
+4. **范围上限按"一屏装下整个区域"定**：level 14 区域边长 ≈ 6.1 km（≈610,000 cm），
+   取 5 km 留余量；原上限 8000 cm（80 m）连一个村都装不下，而再往上（如 50 km）没有数据可显示，
+   只会把圆盘缩成一圈空白。
+5. **箭头画在外框之下、点位之上**：外框是"地图边界"的视觉承诺，箭头不能压住它；
+   而玩家点/目的地必须仍是最上层。
+
+场景落地：`World.scene` 的 4 个界碑 `POIActor` 增加 `"bPinToMapEdge": true`。
+本轮是先手工写 JSON（编辑器当时未加载该场景，无覆盖风险），再用重启后的编辑器保存一次复核——
+保存后 4 个字段仍在，证明新程序集确实认识该字段（否则保存会把它丢掉）。
+
+验证：插件自检 `checks=316 failures=0`（新增 `TestPinToMapEdgeContract` 2 条）；
+Game 工程 `Editor.Windows.Development` 0 error；场景保存往返后字段保留。
+箭头位置/颜色属视觉项，按约定留待人工目测。

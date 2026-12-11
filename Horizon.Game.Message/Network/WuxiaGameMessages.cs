@@ -229,7 +229,12 @@ namespace Horizon.Game.Message.Network
     }
 
     /// <summary>
-    /// 物品品质
+    /// 秘籍品质（6 档，<b>线协议字段，不要重排</b>）。
+    /// <para>
+    /// 与物品 <c>base_quality</c>（九档，白…金 / 凡品…神品）<b>不是同一个轴</b>：
+    /// 这是秘籍专用、按 byte 上线的旧枚举，改值会让老存档/老客户端读错档。
+    /// 物品品质的唯一权威是 <c>ItemQualityChain</c>，展示走它的 <c>Display</c>。
+    /// </para>
     /// </summary>
     public enum ItemQuality : byte
     {

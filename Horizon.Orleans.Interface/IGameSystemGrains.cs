@@ -39,6 +39,12 @@ namespace Horizon.Orleans.Interface
         Task<int> CountByTemplateAsync(ulong characterId, int templateId);
 
         /// <summary>
+        /// 读取装备的等级/属性门槛；模板不存在或没有门槛时返回 null（调用方 fail-open）。
+        /// <para>本作不分职业，门槛只有等级 + 力量/敏捷/体质/智力。</para>
+        /// </summary>
+        Task<EquipRequirementInfo?> GetEquipRequirementAsync(int templateId);
+
+        /// <summary>
         /// 物品操作
         /// </summary>
         /// <param name="request">物品操作请求</param>
@@ -133,6 +139,17 @@ namespace Horizon.Orleans.Interface
         Task<(bool Success, string Message, List<int> Gems)> SocketGemAsync(long equipmentItemId, int gemSlot, int gemTemplateId);
     }
 
+    /// <summary>装备门槛（无职业字段）。</summary>
+    [GenerateSerializer]
+    public sealed class EquipRequirementInfo
+    {
+        [Id(0)] public int Level { get; set; }
+        [Id(1)] public int Constitution { get; set; }
+        [Id(2)] public int Agility { get; set; }
+        [Id(3)] public int Strength { get; set; }
+        [Id(4)] public int Intelligence { get; set; }
+    }
+
     public interface IInventoryItemGrantGrain : IInventoryGrain
     {
         Task<ItemInfo?> AddItemWithReceiptAsync(int templateId, int quantity, int quality = 0);
@@ -140,6 +157,25 @@ namespace Horizon.Orleans.Interface
         Task<bool> RefundAlchemyMaterialsAsync(string operationId);
         Task<ItemInfo?> GrantAlchemyItemAsync(string operationId, int templateId, int quality);
         Task<bool> RefundAlchemyGrantAsync(string operationId);
+    }
+
+    /// <summary>
+    /// 物品模板只读目录。商店等网关玩法不应为了读两列价格而直接引用 EF/SQL。
+    /// 用固定键激活，模板价格按短 TTL 缓存；改价后最多等待 TTL 生效。
+    /// </summary>
+    public interface IItemCatalogGrain : IGrainWithIntegerKey
+    {
+        /// <summary>批量读取模板基础价；不存在或查询失败的 id 不出现在结果中（调用方按 0 处理）。</summary>
+        Task<Dictionary<int, ItemTemplatePriceInfo>> GetPricesAsync(List<int> templateIds);
+    }
+
+    /// <summary>物品模板的商店基础价（铜币）。0 表示未配置，不等于免费。</summary>
+    [GenerateSerializer]
+    public sealed class ItemTemplatePriceInfo
+    {
+        [Id(0)] public int TemplateId { get; set; }
+        [Id(1)] public long BuyPrice { get; set; }
+        [Id(2)] public long SellPrice { get; set; }
     }
 
     /// <summary>

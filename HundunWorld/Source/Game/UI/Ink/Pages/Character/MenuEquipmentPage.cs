@@ -1,6 +1,7 @@
 ﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using HundunWorld.Game.UI.Ink;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -39,7 +40,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private const float TitleHeight = 48f;
 
         /// <summary>内容区顶部 Y 坐标（标题栏下方留白）</summary>
-        private const float ContentTop = 80f;
+        private const float ContentTop = 126f;
 
         /// <summary>内容区底部留白（像素）</summary>
         private const float ContentBottomMargin = 80f;
@@ -139,7 +140,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         // =======================================================================
 
         /// <summary>顶部标题栏</summary>
-        private InkPanelTitle _title;
+        private InkPageHeader _title;
 
         /// <summary>左列装备背包面板</summary>
         private InkPanel _leftPanel;
@@ -230,8 +231,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         /// <summary>已装备槽位字典（slot → 背包数据索引，-1 表示空）</summary>
         private Dictionary<EquipmentSlot, int> _equippedSlots;
 
-        /// <summary>当前品质筛选（0=全部,1=传世,2=史诗,3=精良,4=普通）</summary>
+        /// <summary>当前品质筛选（0=全部,1=白绿,2=蓝黄,3=紫红,4=橙金）</summary>
         private int _qualityFilter = 0;
+
+        /// <summary>
+        /// 品质筛选按钮 → 九档区间（下标与 <c>qualityLabels</c> 对齐；九档：白0 绿1 蓝2 黄3 紫4 绯红5 京红6 橙7 金8）。
+        /// 逐档筛选要 10 个按钮，这一栏放不下，所以按段切——数据本身仍是九档。
+        /// </summary>
+        private static readonly (int Min, int Max)[] QualityFilterRanges =
+        {
+            (0, 8), // 全部
+            (0, 1), // 白绿
+            (2, 3), // 蓝黄
+            (4, 6), // 紫红（紫/绯红/京红）
+            (7, 8), // 橙金
+        };
 
         /// <summary>当前类型筛选（0=全部,1=武器,2=防具,3=配饰）</summary>
         private int _typeFilter = 0;
@@ -601,12 +615,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private void BuildTitle()
         {
-            _title = new InkPanelTitle
+            _title = new InkPageHeader
             {
                 Title = "装备管理",
-                AnchorPreset = AnchorPresets.TopLeft,
-                Location = Float2.Zero,
-                Height = TitleHeight,
+                Subtitle = "EQUIPMENT ／ 金戈铁马 · 披坚执锐",
+                SealText = "兵",
+                Dense = true,
+                Padding = 40f,
+                Location = new Float2(0f, 42f),
             };
             AddChild(_title);
 
@@ -617,8 +633,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 TextColor = InkWashTheme.TextTertiary,
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(480f, 16f),
-                Size = new Float2(760f, 18f),
+                Location = new Float2(480f, 22f),
+                Size = new Float2(900f, 18f),
                 VerticalAlignment = TextAlignment.Center,
                 HorizontalAlignment = TextAlignment.Near,
                 Parent = this,
@@ -709,8 +725,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         /// <summary>
         /// SubTask 10.3：构建排序筛选栏。
-        /// 品质筛选 5 按钮（全部/传世/史诗/精良/普通）+ 类型筛选 4 按钮（全部/武器/防具/配饰）。
+        /// 品质筛选 5 按钮（全部/白绿/蓝黄/紫红/橙金，对应九档区间）+ 类型筛选 4 按钮（全部/武器/防具/配饰）。
         /// 点击按钮切换 active 态并应用筛选。
+        /// <para>品质是九档（0..8），按钮只做分段；逐档按钮要 10 个，会挤烂这一栏。</para>
         /// </summary>
         private void BuildFilterBar()
         {
@@ -722,9 +739,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             };
             _leftPanel.AddChild(filterContainer);
 
-            // 品质筛选按钮（固定宽度，每按钮文字均为 2 字）
+            // 品质筛选按钮：按九档分段（数据是 0..8 九档，这里 5 个按钮只切成区间，不改数据语义）
             const float FilterBtnWidth = 56f;
-            string[] qualityLabels = { "全部", "传世", "史诗", "精良", "普通" };
+            string[] qualityLabels = { "全部", "白绿", "蓝黄", "紫红", "橙金" };
             _qualityFilterButtons = new InkButton[qualityLabels.Length];
             float btnX = 16f;
             for (int i = 0; i < qualityLabels.Length; i++)
@@ -1324,8 +1341,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             // 顶部标题栏
             if (_title != null)
             {
-                _title.Location = Float2.Zero;
-                _title.Size = new Float2(sw, TitleHeight);
+                _title.Location = new Float2(0f, 42f);
+                _title.ApplyLayout(sw);
             }
 
             // 左列装备背包面板
@@ -1462,11 +1479,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 bool visible = true;
                 var data = _backpackData[i];
 
-                // 品质筛选（1=传世/Legendary,2=史诗/Epic,3=精良/Rare,4=普通/Common）
+                // 品质筛选：按九档区间（白 0 / 绿 1 / 蓝 2 / 黄 3 / 紫 4 / 绯红 5 / 京红 6 / 橙 7 / 金 8）
                 if (_qualityFilter > 0)
                 {
-                    var expectedQuality = (InkWashTheme.InkQuality)(_qualityFilter - 1);
-                    if (data.Quality != expectedQuality)
+                    var (minQuality, maxQuality) = QualityFilterRanges[_qualityFilter];
+                    var qualityValue = (int)data.Quality;
+                    if (qualityValue < minQuality || qualityValue > maxQuality)
                         visible = false;
                 }
 

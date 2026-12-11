@@ -3933,6 +3933,11 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public int LockedOfferCount { get; set; }
+
+        /// <summary>true = 本次只返回活动任务（HUD 低频对账），不要清空已完成任务与可接列表缓存。</summary>
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public bool ActiveOnly { get; set; }
     }
 
     /// <summary>

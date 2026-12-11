@@ -1118,12 +1118,363 @@ public sealed class DsWorldSession
             _spawnPoints.Add(p);
             if (p.LevelOverride > 0)
                 _scriptPointLevelOverride[p.SpawnPointId] = p.LevelOverride;
+            // 常驻覆盖点（含 GM `spawn npc`）恢复时把类别一并登记：漏了它，NPC 会被当成怪物生成，
+            // 客户端显示"妖兽"且无法对话（脚本点由 CreateScriptedPoint 自己写这一格）。
+            _scriptPointKind[p.SpawnPointId] = p.ScriptedKind;
             _spawnSlots[p.SpawnPointId] = SpawnDirectorCore.CreateSlots(p.MaxAlive);
             added++;
         }
         if (added > 0)
             _spawnPoints.Sort((a, b) => a.SpawnPointId.CompareTo(b.SpawnPointId));
         return added;
+    }
+
+    /// <summary>生态刷怪点的 ID 段起点（整段由区域生态计划接管；静态点为正、GM/脚本点为 -1xxxxxx）。</summary>
+    public const int EcologySpawnIdBase = -3_000_000;
+
+    /// <summary>
+    /// 每个区域在生态段里占的子段大小（一个区域最多这么多个锚点）。
+    /// <para>
+    /// <b>为什么按区域分子段而不是整段对账</b>：整段对账时"改 B 区"会把 A 区的生态点一起清掉——
+    /// 表现是 GM 在远处编辑一块地，全图其它区域的怪凭空消失。子段让一次计划只动它自己那个区域。
+    /// </para>
+    /// </summary>
+    public const int EcologySpawnIdSpanPerRegion = 256;
+
+    /// <summary>生态段最多容纳的区域数（超出则拒绝分配新子段，宁可不刷也不覆盖别人的子段）。</summary>
+    public const int EcologyMaxRegions = 64;
+
+    /// <summary>生态段总大小（= 每区域子段 × 区域数）。</summary>
+    public const int EcologySpawnIdSpan = EcologySpawnIdSpanPerRegion * EcologyMaxRegions;
+
+    /// <summary>区域 → 生态子段槽位（首次收到该区域的计划时分配，之后固定）。</summary>
+    private readonly Dictionary<long, int> _ecologyRegionSlots = new();
+
+    /// <summary>当前已分配子段的区域数（诊断）。</summary>
+    public int EcologyRegionCount => _ecologyRegionSlots.Count;
+
+    // ── POI 权威锚点（M4）：与生态完全独立的 ID 段与目录，互不清除 ──
+
+    /// <summary>POI 生成 NPC 的 ID 段起点（与生态 -3xxx、GM/脚本 -1xxx 隔开）。</summary>
+    public const int PoiNpcSpawnIdBase = -4_000_000;
+
+    /// <summary>每区域在 POI 段里占的子段大小（对齐区域文档 MaxPois=256）。</summary>
+    public const int PoiNpcSpawnIdSpanPerRegion = 256;
+
+    /// <summary>POI 段最多容纳的区域数。</summary>
+    public const int PoiMaxRegions = 64;
+
+    /// <summary>POI 段总大小。</summary>
+    public const int PoiNpcSpawnIdSpan = PoiNpcSpawnIdSpanPerRegion * PoiMaxRegions;
+
+    /// <summary>一条 POI 权威记录：PoiTag → 世界坐标 + 归属区域（区域被清时据此摘除）。</summary>
+    private readonly struct PoiAuthority
+    {
+        public PoiAuthority(long regionId, float x, float y, float z)
+        {
+            RegionId = regionId;
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        public long RegionId { get; }
+        public float X { get; }
+        public float Y { get; }
+        public float Z { get; }
+    }
+
+    /// <summary>PoiTag → 权威坐标（FastTravel 命中时用权威值覆盖客户端自报）。</summary>
+    private readonly Dictionary<string, PoiAuthority> _poiAuthorities =
+        new Dictionary<string, PoiAuthority>(StringComparer.Ordinal);
+
+    /// <summary>区域 → POI NPC 子段槽位（首次收到该区域计划时分配，之后固定）。</summary>
+    private readonly Dictionary<long, int> _poiRegionSlots = new();
+
+    /// <summary>当前权威 POI 数（诊断）。</summary>
+    public int PoiAuthorityCount => _poiAuthorities.Count;
+
+    /// <summary>当前已分配 POI 子段的区域数（诊断）。</summary>
+    public int PoiRegionCount => _poiRegionSlots.Count;
+
+    /// <summary>当前 POI 段内的刷怪点数（诊断）。</summary>
+    public int PoiNpcSpawnPointCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < _spawnPoints.Count; i++)
+            {
+                int id = _spawnPoints[i].SpawnPointId;
+                if (id <= PoiNpcSpawnIdBase && id > PoiNpcSpawnIdBase - PoiNpcSpawnIdSpan) n++;
+            }
+            return n;
+        }
+    }
+
+    /// <summary>
+    /// 查一个 PoiTag 的权威世界坐标。供 FastTravel 校正与诊断；未登记返回 false。
+    /// </summary>
+    public bool TryGetPoiAuthority(string poiTag, out float x, out float y, out float z)
+    {
+        if (!string.IsNullOrEmpty(poiTag) && _poiAuthorities.TryGetValue(poiTag, out var authority))
+        {
+            x = authority.X;
+            y = authority.Y;
+            z = authority.Z;
+            return true;
+        }
+
+        x = y = z = 0f;
+        return false;
+    }
+
+    /// <summary>
+    /// 按 id 取一个刷怪点配置（只读，诊断/测试用）。
+    /// <para>
+    /// 加这个入口的原因：生态对账的全部判据都落在"哪些点还在、各自什么配置"上，
+    /// 而此前这些只能靠"世界里有没有刷出怪"间接观察——那要跑 tick、要模板、要玩家在场，
+    /// 一个断言失败时根本分不清是计划没应用、模板没装配，还是生成环节的问题。
+    /// </para>
+    /// </summary>
+    public bool TryGetSpawnPoint(int spawnPointId, out SpawnPointConfig config)
+    {
+        for (int i = 0; i < _spawnPoints.Count; i++)
+        {
+            if (_spawnPoints[i].SpawnPointId == spawnPointId)
+            {
+                config = _spawnPoints[i];
+                return true;
+            }
+        }
+
+        config = default;
+        return false;
+    }
+
+    /// <summary>当前刷怪点总数（诊断）。</summary>
+    public int SpawnPointCount => _spawnPoints.Count;
+
+    /// <summary>当前生态段内的刷怪点数（诊断）。</summary>
+    public int EcologySpawnPointCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < _spawnPoints.Count; i++)
+            {
+                int id = _spawnPoints[i].SpawnPointId;
+                if (id <= EcologySpawnIdBase && id > EcologySpawnIdBase - EcologySpawnIdSpan) n++;
+            }
+            return n;
+        }
+    }
+
+    /// <summary>
+    /// 应用一份区域生态刷怪计划：**只对账该区域自己的子段**。
+    /// <para>
+    /// 静态内容点（正 ID）与 GM/脚本点（-1xxxxxx）一律不碰：GM 手动放的东西不该被一次群系编辑抹掉。
+    /// 本区域子段内的旧点先移除再加新点，于是"森林改成雪原"会把**该区**的生态点一起清空，
+    /// 而其它区域不受影响。
+    /// </para>
+    /// <para>只在 tick 线程调用（世界非线程安全）。</para>
+    /// </summary>
+    /// <returns>
+    /// 本区域最终的点数；<c>-1</c> = 子段分配失败（区域数超过 <see cref="EcologyMaxRegions"/>）。
+    /// </returns>
+    public int ReconcileEcologySpawnPoints(DsEcologySpawnPlan plan)
+    {
+        if (plan is null)
+            return 0;
+
+        int slot;
+        if (!_ecologyRegionSlots.TryGetValue(plan.RegionId, out slot))
+        {
+            if (_ecologyRegionSlots.Count >= EcologyMaxRegions)
+                return -1;
+
+            slot = _ecologyRegionSlots.Count;
+            _ecologyRegionSlots[plan.RegionId] = slot;
+        }
+
+        int segmentTop = EcologySpawnIdBase - slot * EcologySpawnIdSpanPerRegion;
+        int segmentBottom = segmentTop - EcologySpawnIdSpanPerRegion;
+
+        // 先清掉本区域子段（包括这份计划里没再出现的旧锚点）。
+        for (int i = _spawnPoints.Count - 1; i >= 0; i--)
+        {
+            int id = _spawnPoints[i].SpawnPointId;
+
+            if (id > segmentTop || id <= segmentBottom)
+                continue;
+
+            _spawnPoints.RemoveAt(i);
+            _spawnSlots.Remove(id);
+            _scriptPointKind.Remove(id);
+            _scriptPointLevelOverride.Remove(id);
+        }
+
+        var anchors = plan.Anchors ?? System.Array.Empty<DsEcologySpawnAnchor>();
+        int added = 0;
+
+        for (int i = 0; i < anchors.Length && i < EcologySpawnIdSpanPerRegion; i++)
+        {
+            var anchor = anchors[i];
+
+            if (anchor is null || anchor.TemplateId <= 0)
+                continue;
+
+            int maxAlive = anchor.Weight >= 0.8f ? 3 : (anchor.Weight >= 0.5f ? 2 : 1);
+            int id = segmentTop - i;
+
+            if (!MonsterSpawnPointBuilder.TryBuildPoint(id, anchor.TemplateId,
+                    anchor.X, anchor.Y, anchor.Z, maxAlive, 0, out var cfg, out _))
+            {
+                continue;
+            }
+
+            _spawnPoints.Add(cfg);
+            _spawnSlots[id] = SpawnDirectorCore.CreateSlots(maxAlive);
+            _scriptPointKind[id] = 1;   // 怪物
+            added++;
+        }
+
+        _spawnPoints.Sort((a, b) => a.SpawnPointId.CompareTo(b.SpawnPointId));
+        return added;
+    }
+
+    /// <summary>
+    /// 应用一份区域 POI 权威锚点计划：**只对账该区域自己的子段与 PoiTag**，与生态段互不影响。
+    /// </summary>
+    /// <para>
+    /// 两类消费者各取所需：
+    /// <list type="bullet">
+    /// <item>所有锚点 → <c>_poiAuthorities</c>（PoiTag → 权威坐标），FastTravel 命中即覆盖客户端自报坐标。</item>
+    /// <item>npc/quest/shop 类且模板可解析 → 独立 POI 段的 NPC 刷点（按区域子段，重收时只动本区）。</item>
+    /// </list>
+    /// </para>
+    /// <para>只在 tick 线程调用（世界非线程安全）。</para>
+    /// <returns>本区域最终生成的 NPC 点数；<c>-1</c> = 子段分配失败。</returns>
+    public int ReconcilePoiAnchors(DsPoiPlan plan)
+    {
+        if (plan is null)
+            return 0;
+
+        int slot;
+        if (!_poiRegionSlots.TryGetValue(plan.RegionId, out slot))
+        {
+            if (_poiRegionSlots.Count >= PoiMaxRegions)
+                return -1;
+
+            slot = _poiRegionSlots.Count;
+            _poiRegionSlots[plan.RegionId] = slot;
+        }
+
+        int segmentTop = PoiNpcSpawnIdBase - slot * PoiNpcSpawnIdSpanPerRegion;
+        int segmentBottom = segmentTop - PoiNpcSpawnIdSpanPerRegion;
+
+        // 先清本区域 POI 子段内的旧刷点（含这份计划里不再出现的旧锚点）。
+        for (int i = _spawnPoints.Count - 1; i >= 0; i--)
+        {
+            int id = _spawnPoints[i].SpawnPointId;
+            if (id > segmentTop || id <= segmentBottom)
+                continue;
+
+            _spawnPoints.RemoveAt(i);
+            _spawnSlots.Remove(id);
+            _scriptPointKind.Remove(id);
+            _scriptPointLevelOverride.Remove(id);
+            _scriptPointOwner.Remove(id);
+            _scriptPointExpiryTick.Remove(id);
+            _scriptPointRouteId.Remove(id);
+        }
+
+        // 再清本区域旧的 PoiTag 权威记录（按归属区域摘除，不碰别的区）。
+        var staleTags = new List<string>();
+        foreach (var kv in _poiAuthorities)
+        {
+            if (kv.Value.RegionId == plan.RegionId)
+                staleTags.Add(kv.Key);
+        }
+        for (int i = 0; i < staleTags.Count; i++)
+            _poiAuthorities.Remove(staleTags[i]);
+
+        var anchors = plan.Anchors ?? Array.Empty<DsPoiAnchor>();
+        int npcIndex = 0;
+
+        for (int i = 0; i < anchors.Length; i++)
+        {
+            var anchor = anchors[i];
+            if (anchor is null || string.IsNullOrEmpty(anchor.Id))
+                continue;
+
+            // 权威坐标目录：所有锚点都登记，传送不依赖 NPC 模板是否解析成功。
+            _poiAuthorities[anchor.Id] = new PoiAuthority(plan.RegionId, anchor.X, anchor.Y, anchor.Z);
+
+            // NPC 生成：坐标类（teleport/gate）或无模板的跳过。
+            bool coordinateOnly = string.Equals(anchor.Kind, "teleport", StringComparison.OrdinalIgnoreCase)
+                                  || string.Equals(anchor.Kind, "gate", StringComparison.OrdinalIgnoreCase);
+            if (coordinateOnly || anchor.TemplateId <= 0 || npcIndex >= PoiNpcSpawnIdSpanPerRegion)
+                continue;
+
+            if (!Horizon.Game.Sim.Npcs.NpcContent.TryGetConfig(anchor.TemplateId, out var npcConfig)
+                || npcConfig is null)
+                continue;
+
+            int id = segmentTop - npcIndex;
+            var cfg = SpawnPointConfig.Default;
+            cfg.SpawnPointId = id;
+            cfg.ShardId = _options.ShardId;
+            cfg.X = anchor.X;
+            cfg.Y = anchor.Y;
+            cfg.Z = anchor.Z;
+            cfg.MonsterTemplateId = anchor.TemplateId;
+            cfg.MaxAlive = 1;
+            cfg.SlotSpacing = 3f;
+            cfg.RespawnDelaySeconds = SpawnPointConfig.Default.RespawnDelaySeconds;
+
+            bool hostile = npcConfig.Stance == Horizon.Game.Sim.Npcs.NpcStance.Hostile;
+            if (hostile)
+            {
+                // 敌对型走怪物管线（与内容 NPC 同一口径），仇恨/脱战取 AI 档位。
+                var flags = npcConfig.Flags;
+                float aggro = flags.Has(Horizon.Game.Sim.Npcs.NpcAiBits.DefendsSelf)
+                              || flags.Has(Horizon.Game.Sim.Npcs.NpcAiBits.Pursues)
+                    ? (npcConfig.AlertRadiusMeters > 0 ? npcConfig.AlertRadiusMeters : 10f)
+                    : 0f;
+                float leash = 0f;
+                if (flags.Has(Horizon.Game.Sim.Npcs.NpcAiBits.Pursues))
+                {
+                    leash = aggro * 2.5f;
+                    if (leash < 30f) leash = 30f;
+                }
+                cfg.AggroRadius = aggro;
+                cfg.LeashRadius = leash;
+                cfg.WanderRadius = flags.Has(Horizon.Game.Sim.Npcs.NpcAiBits.Wanders)
+                    ? NpcIdleWanderRadiusMeters : 0f;
+                cfg.MoveSpeed = npcConfig.SpeedWalk;
+                cfg.RunSpeed = npcConfig.SpeedRun;
+                cfg.AttackPower = 10;
+                _scriptPointKind[id] = (int)Horizon.Game.Message.Network.ScriptedKind.Monster;
+            }
+            else
+            {
+                // 平民 NPC：站定、不仇恨、不游荡（与 CreateScriptedPoint 的 Npc 分支一致）。
+                cfg.AggroRadius = 0f;
+                cfg.LeashRadius = 0f;
+                cfg.WanderRadius = 0f;
+                cfg.MoveSpeed = 0f;
+                cfg.AttackPower = 0;
+                _scriptPointKind[id] = (int)Horizon.Game.Message.Network.ScriptedKind.Npc;
+            }
+
+            _spawnPoints.Add(cfg);
+            _spawnSlots[id] = SpawnDirectorCore.CreateSlots(1);
+            npcIndex++;
+        }
+
+        _spawnPoints.Sort((a, b) => a.SpawnPointId.CompareTo(b.SpawnPointId));
+        return npcIndex;
     }
 
     public void ConfigureSpawnPoints(IReadOnlyList<SpawnPointConfig> points)
@@ -1148,6 +1499,8 @@ public sealed class DsWorldSession
                 _scriptPointLevelOverride.Remove(p.SpawnPointId);
 
             _spawnPoints.Add(p);
+            // 与 UpsertSpawnPoints 同一纪律：类别必须随配置一起登记，否则 NPC 会被当成怪物生成。
+            _scriptPointKind[p.SpawnPointId] = p.ScriptedKind;
         }
 
         // 按 SpawnPointId 升序：决定生成顺序，进而决定实体 ID 与快照顺序 → 必须稳定。
@@ -1219,6 +1572,7 @@ public sealed class DsWorldSession
             var p = pair.Value;
             if (p.LevelOverride > 0) _scriptPointLevelOverride[p.SpawnPointId] = p.LevelOverride;
             _spawnPoints.Add(p);
+            _scriptPointKind[p.SpawnPointId] = p.ScriptedKind;
             _spawnSlots[p.SpawnPointId] = SpawnDirectorCore.CreateSlots(p.MaxAlive);
             added++;
         }
@@ -1239,6 +1593,7 @@ public sealed class DsWorldSession
                && a.ShardId == b.ShardId
                && a.X == b.X && a.Y == b.Y && a.Z == b.Z && a.Yaw == b.Yaw
                && a.MonsterTemplateId == b.MonsterTemplateId
+               && a.ScriptedKind == b.ScriptedKind
                && a.LevelOverride == b.LevelOverride
                && a.MaxAlive == b.MaxAlive
                && a.RespawnDelaySeconds == b.RespawnDelaySeconds
@@ -2141,6 +2496,17 @@ public sealed class DsWorldSession
         var ecsX = request.X;
         var ecsY = request.Z;   // Flax Z → ECS Y
         var ecsZ = request.Y;   // Flax Y → ECS Z
+
+        // M4 POI 权威传送：城市被 GM 挪动后，客户端手里的 POI 坐标是旧的。
+        // 若这个 PoiTag 在区域文档的权威目录里，用服务端验签后的坐标覆盖客户端自报值——
+        // 否则玩家会被传到旧位置、下一 tick 再被 MovementValidator 纠偏，表现为"跳一下又被拽回"。
+        // 权威目录本就是 DS 世界 Z-up 坐标，与这里的 ecsX/Y/Z 同口径，直接覆盖即可。
+        if (TryGetPoiAuthority(request.PoiTag, out float authX, out float authY, out float authZ))
+        {
+            ecsX = authX;
+            ecsY = authY;
+            ecsZ = authZ;
+        }
 
         // TeleportTo = 写权威位置 + 清 PendingInputs + 重置 Prev/ReportedEnd 基线。
         // 少了任一项都会立刻被漂移校验打回：留着 PendingInputs 会按"传送前"的输入把

@@ -1,0 +1,16 @@
+# 四季森林 Demo · 风暴（Storm / ThunderWind / Hail 天气期）
+# 天气期图：只在 WeatherEcologyPhase 为 Storm / ThunderWind / Hail 时接管季图。
+# 特征：树被风折断（矮、稀），灌木成片倒伏，地被被雨压平，碎石与裸岩被冲出地面。
+world 四季森林·风暴
+seed 20261204
+
+region 240 240 height 200
+
+scatter trees per-block 0.08 density 0.40 slope 0 42 except -800 -800 800 800 model "Cone" model-scale 0.72 yaw on
+scatter bushes per-block 0.22 density 0.30 slope 0 46 except -800 -800 800 800 model "Sphere" model-scale 0.62 yaw on
+scatter grass per-block 2.4 density 0.45 slope 0 46 except -800 -800 800 800 output instanced model "Capsule" model-scale 0.22 yaw off
+scatter rocks points 64 density 0.45 slope 0 70 except -800 -800 800 800 model "Cube" model-scale 0.7 yaw on
+
+# 天气联动：这张图是"风暴"那一档，风力仍继续往里驱动——风越大树越矮、被折断得更狠。
+expose SnowCover trees density map 0 0.40 1 0.16
+expose WindStrength trees model-scale map 0 0.72 28 0.45

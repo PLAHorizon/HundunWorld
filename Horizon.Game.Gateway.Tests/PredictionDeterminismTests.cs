@@ -120,7 +120,9 @@ public class PredictionDeterminismTests
         {
             var dxA = a[i].X - 100f;
             var dxB = b[i].X - (-30f);
-            Assert.Equal(dxA, dxB, 5);
+            // 两端起点量级不同，float 加法在末端存在 ~1e-6 的舍入差（4.166664 vs 4.166668）；
+            // 相对位移判定用 1e-4 容差，仍能捕获任何真实的非确定性漂移。
+            Assert.True(MathF.Abs(dxA - dxB) < 1e-4f, $"第 {i} 帧相对位移：{dxA:R} vs {dxB:R}");
         }
     }
 }

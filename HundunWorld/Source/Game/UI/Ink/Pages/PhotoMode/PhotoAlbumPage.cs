@@ -1,8 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using HundunWorld.Game.UI.Ink;
+using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.UI.Ink.Pages.PhotoMode
@@ -19,7 +21,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.PhotoMode
         private const int MaxPhotos = 12;
         private const int Columns = 4;
         private const float PagePadding = 40f;
-        private const float HeaderHeight = 96f;
+        private const float HeaderHeight = 140f;
         private const float Gap = 16f;
         private const float CaptionHeight = 22f;
 
@@ -33,7 +35,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.PhotoMode
         private Label _previewCaption;
         private InkButton _previewCloseButton;
 
-        private Label _titleLabel;
+        private InkPageHeader _pageHeader;
         private Label _countLabel;
         private InkButton _backButton;
         private Label _emptyLabel;
@@ -44,7 +46,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.PhotoMode
         public PhotoAlbumPage()
         {
             AnchorPreset = AnchorPresets.StretchAll;
-            BackgroundColor = InkWashTheme.BaseDefault;
+            BackgroundColor = Color.Transparent;
             ClipChildren = true;
             AutoFocus = false;
             Size = new Float2(1920f, 1080f);
@@ -76,12 +78,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.PhotoMode
             };
             _backButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
 
-            _titleLabel = new Label
+            _pageHeader = new InkPageHeader
             {
-                Text = "相册",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 24f),
-                TextColor = InkWashTheme.GoldBright,
-                Parent = this
+                Title = "相册",
+                Subtitle = "PHOTO ALBUM ／ 光影留痕 · 山河入梦",
+                SealText = "影",
+                Dense = true,
+                Padding = 160f,
+                Location = new Float2(0f, 18f),
+                Parent = this,
             };
 
             _countLabel = new Label
@@ -185,10 +190,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.PhotoMode
 
             if (_backButton != null)
                 _backButton.Bounds = new Rectangle(PagePadding, 28f, 96f, 36f);
-            if (_titleLabel != null)
-                _titleLabel.Bounds = new Rectangle(PagePadding + 116f, 30f, 200f, 32f);
+            if (_pageHeader != null)
+            {
+                _pageHeader.Location = new Float2(0f, 18f);
+                _pageHeader.ApplyLayout(w);
+            }
             if (_countLabel != null)
-                _countLabel.Bounds = new Rectangle(PagePadding + 320f, 38f, 420f, 20f);
+            {
+                _countLabel.TextColor = InkWashTheme.TextTertiary;
+                _countLabel.HorizontalAlignment = TextAlignment.Far;
+                _countLabel.Bounds = new Rectangle(w - 620f, 30f, 500f, 22f);
+            }
             if (_emptyLabel != null)
                 _emptyLabel.Bounds = new Rectangle(PagePadding, HeaderHeight, w - PagePadding * 2f, h - HeaderHeight - PagePadding);
 
@@ -213,7 +225,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.PhotoMode
 
         private void BuildPreviewOverlay()
         {
-            _previewOverlay = new Panel
+            _previewOverlay = new InkSurface
             {
                 BackgroundColor = new Color(0f, 0f, 0f, 0.86f),
                 Visible = false,

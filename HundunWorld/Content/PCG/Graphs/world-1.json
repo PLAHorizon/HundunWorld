@@ -1,0 +1,236 @@
+﻿{
+  "Format": 2,
+  "Name": "world-1",
+  "EditorData": "VkcJdVgbAAAEAAAAAAAAAAEAAACudu85AgAAAGNf7zkDAAAA6xEPXAQAAABkQGY\u002BCgAAAAMAAAAA6AMAAAcAAAAAAAAAPwcAAAAAAAAAAAIAAAAAAQMAAAAAAAAAAAIAAAAAAQcAAAAAAACAPwcAAAAAAAC0QgMAAAAAAAAAAAcAAAAAAAAAAAEAAB7///9/CwAAAB0OCmMdDgoJLDksAQACAAAAAAEAAAALAAAAAAAAAAAAAAAMAAAAObzRRCCtOUUAAAAADgAAAAcAAAAAAABIQgcAAAAAAAAAAAcAAAAAAAAAPwcAAAAAAABIQwcAAAAAAAB6RAMAAAAABAAAAAcAAAAAAADIQQcAAAAAAADwQgcAAAAAAAAAQQcAAAAAAACgQQcAAAAAAADwQQcAAAAAAABwQQIAAAAAAQIAAAAAAQIAAB7///9/CwAAAB0OCmMdDgoJLDksAQABAAAAAAEe////fwsAAAAdDgpjHQ4KCSw5LAEAAwAAAAABAAAACwAAAAAAAAAAAAAADAAAAEOf60QczTlFAAAAAAYAAAAUAAAAACbfx7HF25JHpYdt/IjifPAHAAAAAAAAAAAHAAAAAAAAgD8CAAAAAAEDAAAAAFDDAAAHAAAAAAAAAAACAAAe////fwsAAAAdDgpjHQ4KCSw5LAEAAgAAAAEBHv///38LAAAAHQ4KYx0OCgksOSwBAAQAAAAAAQAAAAsAAAAAAAAAAAAAAAwAAACriAFFHL45RQAAAAAGAAAACgAAAAAUAAAAqv/I/8L/3P/H/97/wv/c/8f/yf/S/6j/yP/C/9z/xP/e/8L/3P/G/wMAAAAAAgAAAAcAAAAAAAAAABEAAAAAAAB6RAAASEMAAHpEAgAAAAAAAgAAAAABAgAAHv///38LAAAAHQ4KYx0OCgksOSwBAAMAAAABAR7///9/CwAAAB0OCmMdDgoJLDksAAABAAAACwAAAAAAAAAAAAAADAAAAAo2DUVBojlFAAAAAAEAAAAKAAAAAAAAAAAAAAAMAAAAsbQFRQyNQUV/DT8/CQ==",
+  "Nodes": [
+    {
+      "TypeId": "LandscapeSampler",
+      "X": 1677.882,
+      "Y": 2970.8203,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Int",
+          "Value": "1000",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.5",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Int",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "90",
+          "Components": null
+        },
+        {
+          "Kind": "Int",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "Biome",
+      "X": 1884.9769,
+      "Y": 2972.8193,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Float",
+          "Value": "50",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0.5",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "200",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "1000",
+          "Components": null
+        },
+        {
+          "Kind": "Int",
+          "Value": "4",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "25",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "120",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "8",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "20",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "30",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "15",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "SpawnFoliage",
+      "X": 2072.5417,
+      "Y": 2971.8818,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "Asset",
+          "Value": "b1c7df26dbc54792a5876dfc88e27cf0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        },
+        {
+          "Kind": "Int",
+          "Value": "50000",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        }
+      ]
+    },
+    {
+      "TypeId": "SplitGrammar",
+      "X": 2259.3774,
+      "Y": 2970.1409,
+      "Comment": null,
+      "Disabled": false,
+      "Values": [
+        {
+          "Kind": "String",
+          "Value": "X:0.5,0.5; Z:0.6,0.4",
+          "Components": null
+        },
+        {
+          "Kind": "Int",
+          "Value": "2",
+          "Components": null
+        },
+        {
+          "Kind": "Float",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Vector",
+          "Value": null,
+          "Components": [
+            "1000",
+            "200",
+            "1000"
+          ]
+        },
+        {
+          "Kind": "Bool",
+          "Value": "0",
+          "Components": null
+        },
+        {
+          "Kind": "Bool",
+          "Value": "1",
+          "Components": null
+        }
+      ]
+    }
+  ],
+  "Edges": [],
+  "Exposed": [],
+  "Settings": {
+    "DefaultSeed": 0,
+    "EnableDebugDraw": true,
+    "MaxPointBudget": 2000000,
+    "MaxExpandedNodeCount": 4096,
+    "Terrain": null
+  }
+}

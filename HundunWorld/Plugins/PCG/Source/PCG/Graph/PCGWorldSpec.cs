@@ -165,8 +165,19 @@ namespace PCG.Graph
         /// <summary>模型资产路径；由宿主解析成资产 id。</summary>
         public string ModelPath;
 
-        /// <summary>实例尺寸倍率。</summary>
+        /// <summary>实例尺寸倍率（`model-scale a` 的单值，或 `model-scale a b` 的下界）。</summary>
         public float? ModelScale;
+
+        /// <summary>`model-scale a b` 的上界；为空表示只有一个倍率。</summary>
+        public float? ModelScaleMax;
+
+        /// <summary>
+        /// `align upright|normal`：落地之后这一层怎么站。空表示 `upright`（只绕向上轴转，树干不跟着坡倒）。
+        /// </summary>
+        public string AlignMode;
+
+        /// <summary><see cref="AlignMode"/> 写在第几行，供编译期报错时引用。</summary>
+        public int AlignLine;
 
         /// <summary>是否让每个实例随机绕自身向上轴转。</summary>
         public bool? RandomYaw;
@@ -262,6 +273,51 @@ namespace PCG.Graph
 
         /// <summary>挖洞写在第几行，供编译器报错时引用。</summary>
         public int ExceptLine;
+    }
+
+    /// <summary>
+    /// `expose &lt;参数名&gt; &lt;散布层&gt; &lt;选项&gt;`：把某个散布层的一个选项声明成图的**暴露参数**。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 在这之前，描述只能写死数值："雪越厚树越稀"只能靠另写一张天气期图整套换掉，而积雪厚度、风速这种
+    /// **连续值**根本没有入口。这条把某个槽位挂到一个名字上，体积就能按名字覆盖它——一次生成出来的密度
+    /// 就是当时的积雪/风力，而不是某个阶段的固定值。
+    /// </para>
+    /// <para>
+    /// 可选的 `map &lt;输入A&gt; &lt;槽位A&gt; &lt;输入B&gt; &lt;槽位B&gt;` 是两点线性映射：输入侧是天气值的单位
+    /// （风速 m/s），槽位侧是那个选项想表达的单位（倍率、密度）。不映射就只能把 m/s 原样塞进 0..1 的密度，
+    /// 得到的不是"风大树矮"而是"风大密度 25"。
+    /// </para>
+    /// </remarks>
+    public sealed class PCGSpecExpose
+    {
+        /// <summary>暴露出去的名字，同一张图内唯一（例：SnowCover）。</summary>
+        public string Name = "Parameter";
+
+        /// <summary>要挂到哪一层散布层（按 `scatter` 写的层名）。</summary>
+        public string Layer = string.Empty;
+
+        /// <summary>层上的哪个选项；见 <see cref="PCGSpecParser.ExposableOptions"/>。</summary>
+        public string Option = "density";
+
+        /// <summary>写了 `map` 时为真。</summary>
+        public bool HasMap;
+
+        /// <summary>映射的输入侧第一个点（参数值）。</summary>
+        public float MapFromParameter;
+
+        /// <summary>映射的槽位侧第一个点。</summary>
+        public float MapFromValue;
+
+        /// <summary>映射的输入侧第二个点。</summary>
+        public float MapToParameter;
+
+        /// <summary>映射的槽位侧第二个点。</summary>
+        public float MapToValue;
+
+        /// <summary>写在第几行，供编译器报错时引用。</summary>
+        public int Line;
     }
 
     /// <summary>水域：湖面与河面。参数直接对应 `Hydrology` 的水文判据。</summary>
@@ -426,8 +482,17 @@ namespace PCG.Graph
         /// <summary><c>geometry-segments</c>：绕数/分段（只对圆柱那一类形状有意义）。</summary>
         public int? GeometrySegments;
 
-        /// <summary>实例尺寸倍率。</summary>
+        /// <summary>实例尺寸倍率（`model-scale a` 的单值，或 `model-scale a b` 的下界）。</summary>
         public float? ModelScale;
+
+        /// <summary>`model-scale a b` 的上界；为空表示只有一个倍率。</summary>
+        public float? ModelScaleMax;
+
+        /// <summary>`align upright|normal`：落地之后房子怎么站。空表示 `upright`。</summary>
+        public string AlignMode;
+
+        /// <summary><see cref="AlignMode"/> 写在第几行，供编译期报错时引用。</summary>
+        public int AlignLine;
 
         /// <summary>是否让每栋房子随机转向。</summary>
         public bool? RandomYaw;
@@ -636,8 +701,17 @@ namespace PCG.Graph
         /// <summary><c>geometry-segments</c>：绕数/分段（只对圆柱那一类形状有意义）。</summary>
         public int? GeometrySegments;
 
-        /// <summary>实例尺寸倍率。</summary>
+        /// <summary>实例尺寸倍率（`model-scale a` 的单值，或 `model-scale a b` 的下界）。</summary>
         public float? ModelScale;
+
+        /// <summary>`model-scale a b` 的上界；为空表示只有一个倍率。</summary>
+        public float? ModelScaleMax;
+
+        /// <summary>`align upright|normal`：落地之后这一层怎么站。空表示 `upright`。</summary>
+        public string AlignMode;
+
+        /// <summary><see cref="AlignMode"/> 写在第几行，供编译期报错时引用。</summary>
+        public int AlignLine;
 
         /// <summary>是否让每个实例随机转向。</summary>
         public bool? RandomYaw;
@@ -754,6 +828,9 @@ namespace PCG.Graph
         /// <summary>散布层，按写法顺序。</summary>
         public readonly List<PCGSpecScatter> Scatters = new List<PCGSpecScatter>();
 
+        /// <summary>`expose` 声明，按写法顺序。</summary>
+        public readonly List<PCGSpecExpose> Exposes = new List<PCGSpecExpose>();
+
         /// <summary>有没有写过 `water`。</summary>
         public bool HasWater;
 
@@ -850,7 +927,8 @@ namespace PCG.Graph
         /// <summary>认识的指令，按错误信息里列出的顺序。</summary>
         public static readonly string[] Directives =
         {
-            "world", "seed", "region", "biome", "terrain", "scatter", "water", "village", "city", "cave", "road",
+            "world", "seed", "region", "biome", "terrain", "scatter", "expose", "water", "village", "city",
+            "cave", "road",
         };
 
         /// <summary>名字与值的个数，以及值该落到规格类的哪个字段上。</summary>
@@ -1036,6 +1114,10 @@ namespace PCG.Graph
                     spec.Roads.Add(ParseRoad(tokens, number));
                     break;
 
+                case "expose":
+                    spec.Exposes.Add(ParseExpose(tokens, number, spec.Exposes));
+                    break;
+
                 default:
                     throw new SpecError($"第 {number} 行：不认识的指令 '{tokens[0]}'；能用的有 " +
                                        $"（{string.Join(" / ", Directives)}）");
@@ -1074,6 +1156,32 @@ namespace PCG.Graph
 
                 if (at + option.Arity > tokens.Count)
                     throw new SpecError($"第 {number} 行：选项 '{key}' 需要 {option.Arity} 个值，后面没有了");
+
+                if (key == "model-scale" && at + 1 < tokens.Count && LooksNumeric(tokens[at]) &&
+                    LooksNumeric(tokens[at + 1]))
+                {
+                    // `model-scale a b`：两个数落进上下界两个字段，反射那套只写一个。
+                    // 判据是"下一个词也是数"：选项名不会以数字开头，所以单值与区间不会混淆。
+                    float low = Float(tokens[at], key, number);
+                    float high = Float(tokens[at + 1], key, number);
+
+                    if (high < low)
+                        throw new SpecError($"第 {number} 行：'scatter {layer.Name}' 的 model-scale 区间写反了" +
+                                           $"（{low}..{high}）；先小后大");
+
+                    layer.ModelScale = low;
+                    layer.ModelScaleMax = high;
+                    at += 2;
+                    continue;
+                }
+
+                if (key == "align")
+                {
+                    layer.AlignMode = AlignWord(tokens[at], number);
+                    layer.AlignLine = number;
+                    at += option.Arity;
+                    continue;
+                }
 
                 if (key == "slope")
                 {
@@ -1298,6 +1406,104 @@ namespace PCG.Graph
 
             return layer;
         }
+
+        /// <summary>
+        /// 解析一条 `expose`：三个位置参数（参数名 / 层名 / 选项）必填，`map` 可选。
+        /// </summary>
+        /// <remarks>
+        /// 同一张图里名字唯一、同一个槽位只能有一个名字：两个名字指同一个槽位时，"谁生效"取决于覆盖表里谁排在
+        /// 后面，而那是字典的顺序——这里带行号拒掉，比让作者去猜一个偶发结果好。
+        /// </remarks>
+        private static PCGSpecExpose ParseExpose(List<string> tokens, int number, List<PCGSpecExpose> existing)
+        {
+            if (tokens.Count < 4)
+            {
+                throw new SpecError($"第 {number} 行：'expose' 要三样：参数名 散布层名 选项，" +
+                                    "例如：expose SnowCover trees density");
+            }
+
+            var expose = new PCGSpecExpose
+            {
+                Name = tokens[1],
+                Layer = tokens[2],
+                Option = tokens[3].ToLowerInvariant(),
+                Line = number,
+            };
+
+            if (!IsExposableOption(expose.Option))
+            {
+                throw new SpecError($"第 {number} 行：'expose' 不能暴露 '{tokens[3]}'；能暴露的是 " +
+                                    $"（{string.Join(" / ", ExposableOptions)}）");
+            }
+
+            int at = 4;
+
+            while (at < tokens.Count)
+            {
+                string key = tokens[at++].ToLowerInvariant();
+
+                if (key != "map")
+                {
+                    throw new SpecError($"第 {number} 行：'expose' 不认识选项 '{key}'；" +
+                                        "只有 map <输入A> <槽位A> <输入B> <槽位B>");
+                }
+
+                if (at + 4 > tokens.Count)
+                {
+                    throw new SpecError($"第 {number} 行：'expose … map' 要四个数：" +
+                                        "<输入A> <槽位A> <输入B> <槽位B>（例如 map 0 0.75 1 0.30）");
+                }
+
+                if (expose.HasMap)
+                    throw new SpecError($"第 {number} 行：'expose {expose.Name}' 写了不止一次 map");
+
+                expose.MapFromParameter = Float(tokens[at], key, number);
+                expose.MapFromValue = Float(tokens[at + 1], key, number);
+                expose.MapToParameter = Float(tokens[at + 2], key, number);
+                expose.MapToValue = Float(tokens[at + 3], key, number);
+                expose.HasMap = true;
+                at += 4;
+            }
+
+            if (expose.HasMap && expose.MapFromParameter == expose.MapToParameter)
+            {
+                throw new SpecError($"第 {number} 行：'expose {expose.Name}' 的 map 两个输入点相同" +
+                                    $"（都是 {expose.MapFromParameter}），映射不出方向；" +
+                                    "两个输入点应当是这个参数的两个取值（例如 0 与 1，或 0 与 28 m/s）");
+            }
+
+            for (int i = 0; i < existing.Count; i++)
+            {
+                if (string.Equals(existing[i].Name, expose.Name, StringComparison.Ordinal))
+                {
+                    throw new SpecError($"第 {number} 行：暴露参数 {expose.Name} 已经声明过" +
+                                        $"（第 {existing[i].Line} 行）；一个名字只能指一个槽位");
+                }
+
+                if (string.Equals(existing[i].Layer, expose.Layer, StringComparison.Ordinal) &&
+                    string.Equals(existing[i].Option, expose.Option, StringComparison.Ordinal))
+                {
+                    throw new SpecError($"第 {number} 行：散布层 {expose.Layer} 的 {expose.Option} " +
+                                        $"已经被 {existing[i].Name} 占了（第 {existing[i].Line} 行）；" +
+                                        "一个槽位只能有一个名字，两个名字指同一处时谁生效说不清");
+                }
+            }
+
+            return expose;
+        }
+
+        /// <summary>`expose` 能落到槽位上的散选项。</summary>
+        /// <remarks>
+        /// 只列**单值数值**那几项：`slope` 是两个值（拆成 slope-min / slope-max），`geometry-size` 是向量，
+        /// `near` / `within` / `except` 是参照与区域。把区域或半径的某一个数交给天气，等于让雪决定"这块地
+        /// 在哪"，那不是"密度随积雪变"想表达的事。
+        /// </remarks>
+        public static readonly string[] ExposableOptions =
+            { "density", "points", "per-block", "scale", "model-scale", "slope-min", "slope-max" };
+
+        /// <summary>是不是能暴露的散选项（大小写不敏感）。</summary>
+        public static bool IsExposableOption(string name) =>
+            !string.IsNullOrWhiteSpace(name) && Array.IndexOf(ExposableOptions, name.ToLowerInvariant()) >= 0;
 
         /// <summary>
         /// 解析一条路：`from` / `via` / `to` 各两个数（前两者必填，`via` 可重复），其余按通用选项表。
@@ -1562,6 +1768,44 @@ namespace PCG.Graph
                     continue;
                 }
 
+                if (key == "model-scale" && at + 1 < tokens.Count && LooksNumeric(tokens[at]) &&
+                    LooksNumeric(tokens[at + 1]))
+                {
+                    // `model-scale a b`：与散布层同一套写法与同一句报错。
+                    var lowField = target.GetType().GetField("ModelScale");
+                    var highField = target.GetType().GetField("ModelScaleMax");
+
+                    if (lowField == null || highField == null)
+                        throw new SpecError($"第 {number} 行：'{directive}' 支持 model-scale 区间，" +
+                                           "但规格类里没有 ModelScale/ModelScaleMax 字段（插件缺陷）");
+
+                    float low = Float(tokens[at], key, number);
+                    float high = Float(tokens[at + 1], key, number);
+
+                    if (high < low)
+                        throw new SpecError($"第 {number} 行：'{directive}' 的 model-scale 区间写反了" +
+                                           $"（{low}..{high}）；先小后大");
+
+                    lowField.SetValue(target, low);
+                    highField.SetValue(target, high);
+                    at += 2;
+                    continue;
+                }
+
+                if (key == "align")
+                {
+                    var alignField = target.GetType().GetField("AlignMode");
+
+                    if (alignField == null)
+                        throw new SpecError($"第 {number} 行：'{directive}' 支持 align，" +
+                                           "但规格类里没有 AlignMode 字段（插件缺陷）");
+
+                    alignField.SetValue(target, AlignWord(tokens[at], number));
+                    target.GetType().GetField("AlignLine")?.SetValue(target, number);
+                    at += option.Arity;
+                    continue;
+                }
+
                 if (key == "rotate")
                 {
                     // 一个值一个字段，但还要记下它写在第几行（"rotate 没有 at"这个错必须在编译期带行号报出来），
@@ -1587,6 +1831,23 @@ namespace PCG.Graph
                 at += option.Arity;
             }
         }
+
+        /// <summary>`align` 只认两个词；其余写法当场带行号拒掉。</summary>
+        private static string AlignWord(string token, int number)
+        {
+            string word = (token ?? string.Empty).ToLowerInvariant();
+
+            if (word != "upright" && word != "normal")
+                throw new SpecError($"第 {number} 行：不认识的 align 值 '{token}'；" +
+                                   "能用的是 upright（竖直向上，只绕向上轴转）/ normal（贴合地面法线）");
+
+            return word;
+        }
+
+        /// <summary>这个词看起来是不是一个数（用于区分单值选项与区间写法）。</summary>
+        private static bool LooksNumeric(string token) =>
+            !string.IsNullOrEmpty(token) &&
+            (char.IsDigit(token[0]) || token[0] == '-' || token[0] == '+' || token[0] == '.');
 
         private static object ConvertValue(Type type, List<string> tokens, int at, string key, int number)
         {
@@ -1801,6 +2062,7 @@ namespace PCG.Graph
             { "output", new Option(1, "OutputForm") },
             { "model", new Option(1, "ModelPath") },
             { "model-scale", new Option(1, "ModelScale") },
+            { "align", new Option(1, "AlignMode") },
             { "yaw", new Option(1, "RandomYaw") },
         };
 
@@ -1863,6 +2125,7 @@ namespace PCG.Graph
         private static readonly Dictionary<string, Option> SettlementOptions = new Dictionary<string, Option>(StringComparer.Ordinal)
         {
             { "lots", new Option(1, "Lots") },
+            { "align", new Option(1, "AlignMode") },
             { "rules", new Option(1, "Rules") },
             { "max-depth", new Option(1, "MaxDepth") },
             { "min-cell", new Option(1, "MinCellSize") },
@@ -1903,6 +2166,7 @@ namespace PCG.Graph
         private static readonly Dictionary<string, Option> CityOptions = new Dictionary<string, Option>(StringComparer.Ordinal)
         {
             { "productions", new Option(1, "Productions") },
+            { "align", new Option(1, "AlignMode") },
             { "root", new Option(1, "Root") },
             { "max-depth", new Option(1, "MaxDepth") },
             { "min-cell", new Option(1, "MinCellSize") },

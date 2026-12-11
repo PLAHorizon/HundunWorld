@@ -1,4 +1,4 @@
-using FlaxEngine;
+﻿using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
 using Horizon.Game.Message.Enums;
@@ -9,6 +9,8 @@ using HundunWorld.Game.Network;
 using HundunWorld.Game.Services;
 using HundunWorld.Game.UI.Ink.ActionBar;
 using HundunWorld.Game.UI.Ink.Components;
+using HundunWorld.Game.UI.Ink;
+using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using HundunWorld.Game.UI.StyleSystem;
 using System;
 using System.Collections.Generic;
@@ -16,7 +18,18 @@ using System.Linq;
 
 namespace HundunWorld.Game.UI.Ink.Pages.Social
 {
-    public class CompanionsPage : ContainerControl, IInkPage, IInkNavigationSource, IInkEscapeInterceptor
+    /// <summary>
+    /// 同游（合并页）：同游知己 / 好友名录 / 聊天·结伴江湖 三个子视图。
+    /// <para>
+    /// 视觉语言对齐奇珍阁（<c>curio-pavilion.html</c> / <see cref="Shop.ShopRareItemsPage"/>）：
+    /// 水墨活背景 + 朱印标题 + 疏排副题 + 三段淡出金线 + 下划线页签 + 玻璃面板 + 四角包角。
+    /// 数据链路原样保留（FriendClientService / TeamClientService / ChatClient / PlayerInventoryService）。
+    /// </para>
+    /// <para>
+    /// 布局按外壳的 1920×1080 设计空间写死，缩放由 <see cref="InkPageShell"/> 的内容层承担。
+    /// </para>
+    /// </summary>
+    public class CompanionsPage : ContainerControl, IInkPage, IInkNavigationSource, IInkEscapeInterceptor, IInkOwnLivingBackdrop
     {
         private enum FriendFilter { Online, All, Profession, Recent }
 
@@ -25,6 +38,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             public ItemInfo Item;
             public string Name;
         }
+
+        // ------------------------------------------------------------------
+        // 设计常量（1920×1080 设计空间）
+        // ------------------------------------------------------------------
+        private const float Pad = 56f;
+        private const float HeaderH = 196f;
+        private const float LeftX = 56f;
+        private const float LeftW = 420f;
+        private const float CenterX = 496f;
+        private const float CenterW = 880f;
+        private const float RightX = 1400f;
+        private const float RightW = 460f;
+        private const float FooterY = 1046f;
 
         public event Action<string> NavigationRequested;
         public InkParticleSystem ParticleSystem { get; set; }
@@ -49,63 +75,81 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private GiftEntry _selectedGift;
         private int _giftQuantity = 1;
 
-        private readonly Color _ink = new Color(0.018f, 0.055f, 0.070f, 0.98f);
-        private readonly Color _panel = new Color(0.030f, 0.090f, 0.108f, 0.94f);
-        private readonly Color _raised = new Color(0.044f, 0.125f, 0.140f, 0.96f);
-        private readonly Color _line = new Color(0.16f, 0.38f, 0.39f, 0.55f);
-        private static Color Cyan(float a = 1f) => new Color(0.28f, 0.78f, 0.75f, a);
-        private static Color Gold(float a = 1f) => new Color(0.88f, 0.72f, 0.32f, a);
-        private static Color Muted(float a = 1f) => new Color(0.48f, 0.61f, 0.61f, a);
-        private static Color White(float a = 1f) => new Color(0.88f, 0.94f, 0.91f, a);
-        private static Color Alpha(Color color, float alpha) => new Color(color.R, color.G, color.B, alpha);
+        private static Color Gold(float a = 1f) => new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, a);
+        private static Color GoldBright(float a = 1f) => new Color(InkWashTheme.GoldBright.R, InkWashTheme.GoldBright.G, InkWashTheme.GoldBright.B, a);
+        private static Color Jade(float a = 1f) => new Color(InkWashTheme.JadeBright.R, InkWashTheme.JadeBright.G, InkWashTheme.JadeBright.B, a);
+        private static Color Vermilion(float a = 1f) => new Color(InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G, InkWashTheme.VermilionPrimary.B, a);
+        private static Color Muted(float a = 1f) => new Color(InkWashTheme.TextTertiary.R, InkWashTheme.TextTertiary.G, InkWashTheme.TextTertiary.B, a);
+        private static Color White(float a = 1f) => new Color(InkWashTheme.TextDefault.R, InkWashTheme.TextDefault.G, InkWashTheme.TextDefault.B, a);
+        private static Color WithAlpha(Color color, float alpha) => new Color(color.R, color.G, color.B, alpha);
+
+        /// <summary>深色卡面上的说明文字：比 TextTertiary 亮一档才读得清。</summary>
+        private static readonly Color DescColor = new Color(168f / 255f, 163f / 255f, 152f / 255f);
 
         // 合并后的「同游」页：同游本体 / 好友 / 结伴江湖（含频道聊天）三个子视图。
+        private InkLivingBackdrop _backdrop;
         private ContainerControl _mergedHost;
         private ContainerControl _companionsBody;
         private FriendsPage _friendsView;
         private SocialGuildPage _socialView;
-        private InkButton[] _mergedTabs;
+        private PageTab[] _mergedTabs;
         private int _mergedTab;
 
-        private Panel _header;
+        private ContainerControl _header;
+        private ContainerControl _headerScrim;
+        private InkPanel _seal;
+        private Label _sealLabel;
         private Label _title;
         private Label _subtitle;
-        private Label _counter;
-        private Label _teamCounter;
+        private ContainerControl[] _ruleSegments;
+        private ContainerControl _headerRule;
+        private InkPanel _onlinePill;
+        private Label _onlineText;
+        private InkPanel _teamPill;
+        private Label _teamText;
         private InkButton _backButton;
         private Label _footer;
-        private Panel _left;
-        private Panel _center;
-        private Panel _right;
-        private Label _profileCaption;
-        private CircleAvatar _avatar;
-        private Label _intimacyCaption;
-        private Label _marksCaption;
+
+        private InkGlassPanel _left;
+        private Label _listCaption;
+        private Label _listCount;
         private TextBox _search;
         private InkButton[] _filters;
         private VerticalList _friendList;
         private Label _friendEmpty;
+
+        private InkGlassPanel _center;
+        private Label _conversationCaption;
         private Label _conversationTitle;
         private Label _conversationStatus;
         private StatusPill _statusPill;
         private InkButton _inviteButton;
+        private ContainerControl _conversationRule;
         private ConversationView _conversation;
         private InkButton[] _quickReplies;
         private TextBox _chatInput;
         private InkButton _sendButton;
         private Label _notice;
-        private Panel _inviteBar;
+
+        private InkGlassPanel _inviteBar;
         private Label _inviteText;
         private InkButton _acceptInvite;
         private InkButton _declineInvite;
+
+        private InkGlassPanel _right;
+        private Label _profileCaption;
+        private ContainerControl _profileRule;
+        private CircleAvatar _avatar;
         private Label _profileName;
         private Label _profileMeta;
         private Label _profileStatus;
+        private Label _intimacyCaption;
         private Label _intimacyStage;
         private Label _intimacyValue;
         private Panel _intimacyTrack;
         private Panel _intimacyFill;
         private Label _bondBonus;
+        private Label _marksCaption;
         private Label _coopValue;
         private Label _daysValue;
         private Label _placeValue;
@@ -113,8 +157,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private InkButton _giftButton;
         private InkButton _recordButton;
         private InkButton _inviteCompanionButton;
+
         private Panel _giftOverlay;
+        private InkGlassPanel _giftPanel;
         private Label _giftTitle;
+        private Label _giftSubtitle;
         private VerticalList _giftList;
         private Label _giftEmpty;
         private Label _giftSelection;
@@ -127,8 +174,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         {
             AnchorPreset = AnchorPresets.StretchAll;
             Offsets = Margin.Zero;
-            BackgroundColor = _ink;
-            ClipChildren = true;
+            BackgroundColor = Color.Transparent;
+            ClipChildren = false;
             AutoFocus = false;
             PlayerInventoryService.Instance.Changed += OnInventoryChanged;
             ChatClient.Instance.SendFailed += OnChatSendFailed;
@@ -138,18 +185,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         public void BindCharacter(CharacterAttributesComponent component) { }
 
-        private Panel NewPanel(Color color, ContainerControl parent)
-        {
-            var panel = new Panel { BackgroundColor = color, Parent = parent, AutoFocus = false };
-            return panel;
-        }
-
-        private Label NewLabel(string text, float size, Color color, ContainerControl parent, TextAlignment align = TextAlignment.Near)
+        // ==================================================================
+        // 构建工具
+        // ==================================================================
+        private Label NewLabel(string text, InkWashTheme.FontRole role, float size, Color color,
+            ContainerControl parent, TextAlignment align = TextAlignment.Near)
         {
             return new Label
             {
                 Text = text,
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, size),
+                Font = InkRenderHelper.GetFontRef(role, size),
                 TextColor = color,
                 HorizontalAlignment = align,
                 VerticalAlignment = TextAlignment.Center,
@@ -187,7 +232,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Variant = InkButtonVariant.Ghost,
                 ButtonSize = InkButtonSize.Sm,
                 TextColor = color,
-                BorderColor = Alpha(color, 0.45f),
+                BorderColor = WithAlpha(color, 0.28f),
                 BackgroundColor = background,
                 Parent = parent,
             };
@@ -202,15 +247,39 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 WatermarkText = watermark,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 14f),
                 TextColor = White(),
-                BackgroundColor = _raised,
+                BackgroundColor = new Color(1f, 1f, 1f, 0.035f),
                 Parent = parent,
                 AutoFocus = false,
             };
         }
 
+        /// <summary>细金线（1px），用于标题分隔与分节。</summary>
+        private static ContainerControl NewRule(ContainerControl parent, float alpha)
+        {
+            return new ContainerControl
+            {
+                Height = 1f,
+                BackgroundColor = Gold(alpha),
+                Parent = parent,
+                AutoFocus = false,
+            };
+        }
+
+        // ==================================================================
+        // 构建：整页
+        // ==================================================================
         private void Build()
         {
-            // 合并容器先建、后画表头：三个子视图都在同一页内，由页内 Tab 切换。
+            // 水墨活背景：月轮 / 云气 / 远山 / 墨竹 / 飞鸟 / 墨屑（与奇珍阁同一实现）
+            _backdrop = new InkLivingBackdrop
+            {
+                AnchorPreset = AnchorPresets.StretchAll,
+                Parent = this,
+            };
+
+            BuildHeader();
+
+            // 合并容器：三个子视图都在同一页内，由页内页签切换。
             _mergedHost = new ContainerControl
             {
                 Parent = this, BackgroundColor = Color.Transparent, ClipChildren = false, AutoFocus = false,
@@ -220,27 +289,123 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Parent = _mergedHost, BackgroundColor = Color.Transparent, ClipChildren = false, AutoFocus = false,
             };
 
-            _header = NewPanel(_ink, this);
-            _title = NewLabel("同游", 30f, Gold(), _header);
-            _subtitle = NewLabel("COMPANIONS  /  江湖路远，幸有同归", 12f, Muted(), _header);
-            _counter = NewLabel("好友同步中", 14f, Cyan(), _header, TextAlignment.Far);
-            _teamCounter = NewLabel("同游中 0 队", 14f, Gold(), _header, TextAlignment.Far);
-            _backButton = NewButton("← 返回", Gold(), Gold(0.06f), () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel), _header);
+            BuildLeftColumn();
+            BuildCenterColumn();
+            BuildRightColumn();
+            BuildGiftOverlay();
 
-            string[] mergedTabs = { "同游", "好友", "聊天 · 结伴江湖" };
-            _mergedTabs = new InkButton[mergedTabs.Length];
+            _footer = NewLabel("点击好友查看资料  ·  双击发起同游  ·  回车发送消息  ·  Tab 切换分组",
+                InkWashTheme.FontRole.Body, 12f, Muted(0.85f), _companionsBody);
+
+            // 三个旧页面降级为「同游」页的子视图：保留各自真实数据链路，页内页签切换。
+            _friendsView = new FriendsPage { Parent = _mergedHost, Visible = false };
+            _friendsView.SetEmbedded(true); // 隐藏嵌套页的重复表头/返回键，功能完整保留
+            _friendsView.NavigationRequested += id => NavigationRequested?.Invoke(id);
+            _socialView = new SocialGuildPage { Parent = _mergedHost, Visible = false };
+            _socialView.SetEmbedded(true);  // 同上：合并页统一表头，避免两行标题叠在一起
+            _socialView.NavigationRequested += id => NavigationRequested?.Invoke(id);
+
+            SetMergedTab(0);
+            SetFilter(0);
+            RefreshLayout();
+        }
+
+        // ==================================================================
+        // 构建：页头（朱印 + 标题 + 副题 + 淡出金线 + 页签）
+        // ==================================================================
+        private void BuildHeader()
+        {
+            _header = new ContainerControl
+            {
+                Parent = this, BackgroundColor = Color.Transparent, ClipChildren = false, AutoFocus = false,
+            };
+
+            // 标题区的极淡墨帘：让标题在远山上也读得清，不遮住月轮
+            _headerScrim = new ContainerControl
+            {
+                Parent = _header,
+                BackgroundColor = new Color(9f / 255f, 11f / 255f, 15f / 255f, 0.45f),
+                AutoFocus = false,
+            };
+
+            // 朱印「游」
+            _seal = new InkPanel
+            {
+                Radius = InkWashTheme.RadiusMd,
+                BorderThickness = 2f,
+                BorderColor = Vermilion(0.75f),
+                BackgroundColor = Vermilion(0.10f),
+                Parent = _header,
+            };
+            _sealLabel = NewLabel("游", InkWashTheme.FontRole.Display, 26f, WithAlpha(InkWashTheme.VermilionBright, 0.92f),
+                _seal, TextAlignment.Center);
+
+            _title = NewLabel("同游", InkWashTheme.FontRole.Display, 40f, GoldBright(), _header);
+            // 疏排副题：设计稿 letter-spacing 用全角空格还原
+            _subtitle = NewLabel("COMPANIONS ／ 江 湖 路 远 · 幸 有 同 归", InkWashTheme.FontRole.Body, 13f,
+                Muted(), _header);
+
+            // 标题右侧的分隔金线：分三段递减透明度，模拟渐变淡出
+            _ruleSegments = new ContainerControl[3];
+            for (int i = 0; i < _ruleSegments.Length; i++)
+                _ruleSegments[i] = NewRule(_header, 0.26f - i * 0.08f);
+
+            _headerRule = NewRule(_header, 0.07f);
+
+            // 在线 / 同游中：右上两枚胶囊
+            _onlinePill = NewPill(_header, out _onlineText, "在线 0 / 0", Jade(), 200f);
+            _teamPill = NewPill(_header, out _teamText, "同游中 0 队", Gold(), 196f);
+
+            _backButton = new InkButton
+            {
+                Text = "← 返回",
+                Variant = InkButtonVariant.Ghost,
+                ButtonSize = InkButtonSize.Sm,
+                TextColor = Gold(),
+                BorderColor = InkWashTheme.BorderGoldSubtle,
+                BackgroundColor = Gold(0.05f),
+                Parent = _header,
+            };
+            _backButton.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
+
+            string[] mergedTabs = { "同游知己", "好友名录", "聊天 · 结伴江湖" };
+            _mergedTabs = new PageTab[mergedTabs.Length];
             for (int i = 0; i < mergedTabs.Length; i++)
             {
                 int index = i;
-                _mergedTabs[i] = NewButton(mergedTabs[i], i == 0 ? Gold() : Muted(), Color.Transparent,
-                    () => SetMergedTab(index), _header);
+                _mergedTabs[i] = new PageTab(mergedTabs[i]) { Parent = _header };
+                _mergedTabs[i].Clicked += () => SetMergedTab(index);
             }
+        }
 
-            _footer = NewLabel("点击好友查看资料  ·  双击发起同游  ·  回车发送消息  ·  Tab 切换分组", 12f, Muted(), _companionsBody);
+        /// <summary>圆角胶囊：左侧一枚状态点 + 文字。</summary>
+        private InkPanel NewPill(ContainerControl parent, out Label text, string caption, Color accent, float width)
+        {
+            var pill = new InkPanel
+            {
+                Radius = 15f,
+                BorderThickness = 1f,
+                BorderColor = WithAlpha(accent, 0.22f),
+                BackgroundColor = WithAlpha(accent, 0.05f),
+                Parent = parent,
+            };
+            text = NewLabel(caption, InkWashTheme.FontRole.Body, 13f, WithAlpha(accent, 0.92f), pill, TextAlignment.Center);
+            return pill;
+        }
 
-            _left = NewPanel(_panel, _companionsBody);
+        // ==================================================================
+        // 构建：左栏（知己名录）
+        // ==================================================================
+        private void BuildLeftColumn()
+        {
+            _left = new InkGlassPanel { Parent = _companionsBody };
+
+            _listCaption = NewLabel("知己名录", InkWashTheme.FontRole.Heading, 16f, Gold(), _left);
+            _listCount = NewLabel("在线 0 / 0", InkWashTheme.FontRole.Body, 12f, DescColor, _left, TextAlignment.Far);
+
             _search = NewInput("搜索知己名号", _left);
             _search.TextChanged += RebuildFriendList;
+
             string[] filterNames = { "在线", "全部", "同门", "最近" };
             _filters = new InkButton[filterNames.Length];
             for (int i = 0; i < filterNames.Length; i++)
@@ -248,82 +413,111 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 int index = i;
                 _filters[i] = NewButton(filterNames[i], Muted(), Color.Transparent, () => SetFilter(index), _left);
             }
+
             _friendList = new VerticalList { Parent = _left, BackgroundColor = Color.Transparent };
             _friendList.ReachedTop += () => FriendClientService.Instance.RequestList(true);
-            _friendEmpty = NewLabel("正在同步好友名单…", 14f, Muted(), _left, TextAlignment.Center);
 
-            _center = NewPanel(_panel, _companionsBody);
-            _conversationTitle = NewLabel("尚未选择好友", 21f, White(), _center);
+            _friendEmpty = NewLabel("正在同步好友名单…", InkWashTheme.FontRole.Body, 13f, Muted(), _left, TextAlignment.Center);
+        }
+
+        // ==================================================================
+        // 构建：中栏（密谈）
+        // ==================================================================
+        private void BuildCenterColumn()
+        {
+            _center = new InkGlassPanel { Parent = _companionsBody };
+
+            _conversationCaption = NewLabel("密谈 ／ WHISPER", InkWashTheme.FontRole.Body, 12f, Gold(0.85f), _center);
+            _conversationTitle = NewLabel("尚未选择好友", InkWashTheme.FontRole.Display, 22f, White(), _center);
+
             _statusPill = new StatusPill { Parent = _center };
-            _conversationStatus = NewLabel("选择一位好友，查看真实密聊与共同经历", 13f, Muted(), _center);
-            _inviteButton = NewButton("邀请同游", _ink, Gold(), InviteSelected, _center);
-            _conversation = new ConversationView { Parent = _center, BackgroundColor = _ink };
+            _conversationStatus = NewLabel("选择一位好友，查看真实密聊与共同经历", InkWashTheme.FontRole.Body, 13f,
+                Muted(), _center);
+
+            _inviteButton = NewButton("邀请同游", Gold(), Gold(0.10f), InviteSelected, _center);
+            _conversationRule = NewRule(_center, 0.10f);
+
+            _conversation = new ConversationView { Parent = _center, BackgroundColor = Color.Transparent };
             _conversation.ReachedTop += LoadOlderHistory;
+
             string[] replies = { "即刻动身", "稍后便到", "多谢相助！" };
             _quickReplies = new InkButton[replies.Length];
             for (int i = 0; i < replies.Length; i++)
             {
                 string reply = replies[i];
-                _quickReplies[i] = NewButton(reply, Cyan(), Cyan(0.06f), () => SendMessage(reply), _center);
+                _quickReplies[i] = NewButton(reply, Gold(0.85f), Gold(0.04f), () => SendMessage(reply), _center);
             }
+
             _chatInput = NewInput("说些什么……", _center);
             _chatInput.TextChanged += () => UpdateSendEnabled();
-            _sendButton = NewButton("发送", _ink, Gold(), () => SendMessage(_chatInput.Text), _center);
-            _notice = NewLabel("", 12f, Muted(), _center);
+            _sendButton = NewButton("发送", InkWashTheme.TextOnBrand, Gold(), () => SendMessage(_chatInput.Text), _center);
+            _notice = NewLabel("", InkWashTheme.FontRole.Body, 12f, Muted(), _center);
 
-            _inviteBar = NewPanel(_raised, _companionsBody);
-            _inviteText = NewLabel("", 13f, White(), _inviteBar);
-            _acceptInvite = NewButton("接受", _ink, Cyan(), () => ResolveFirstInvite(true), _inviteBar);
-            _declineInvite = NewButton("婉拒", Gold(), Gold(0.08f), () => ResolveFirstInvite(false), _inviteBar);
-            _inviteBar.Visible = false;
-
-            _right = NewPanel(_panel, _companionsBody);
-            _profileCaption = NewLabel("知己详情 / PROFILE", 12f, Gold(), _right);
-            _avatar = new CircleAvatar { Parent = _right };
-            _profileName = NewLabel("未选择好友", 23f, White(), _right, TextAlignment.Center);
-            _profileMeta = NewLabel("—", 13f, Gold(), _right, TextAlignment.Center);
-            _profileStatus = NewLabel("—", 12f, Muted(), _right, TextAlignment.Center);
-            _intimacyCaption = NewLabel("亲密值", 12f, Gold(), _right);
-            _intimacyStage = NewLabel("—", 20f, Cyan(), _right);
-            _intimacyValue = NewLabel("—", 12f, Muted(), _right, TextAlignment.Far);
-            _intimacyTrack = NewPanel(Cyan(0.10f), _right);
-            _intimacyFill = NewPanel(Cyan(), _intimacyTrack);
-            _bondBonus = NewLabel("情缘攻防加成 —", 13f, Gold(), _right);
-            _marksCaption = NewLabel("同行印记", 12f, Gold(), _right);
-            _coopValue = NewLabel("共游次数  —", 15f, White(), _right);
-            _daysValue = NewLabel("相识天数  —", 15f, White(), _right);
-            _placeValue = NewLabel(_placeText, 14f, White(), _right);
-            _historyValue = NewLabel(_historyText, 12f, Muted(), _right);
-            _inviteCompanionButton = NewButton("邀请同游", _ink, Gold(), InviteSelected, _right);
-            _giftButton = NewButton("赠送礼物", White(), Color.Transparent, OpenGiftPicker, _right);
-            _recordButton = NewButton("江湖履历", White(), Color.Transparent,
-                () => NavigationRequested?.Invoke(InkPageDomIds.NavAchievement), _right);
-
-            _giftOverlay = NewPanel(new Color(0.010f, 0.025f, 0.032f, 0.98f), this);
-            var giftPanel = NewPanel(_panel, _giftOverlay);
-            _giftTitle = NewLabel("选择赠礼", 24f, Gold(), giftPanel);
-            _giftList = new VerticalList { Parent = giftPanel, BackgroundColor = _ink };
-            _giftEmpty = NewLabel("正在同步背包…", 14f, Muted(), giftPanel, TextAlignment.Center);
-            _giftSelection = NewLabel("请选择一件可赠送的物品", 14f, White(), giftPanel);
-            _giftMinus = NewButton("−", Gold(), Gold(0.08f), () => ChangeGiftQuantity(-1), giftPanel);
-            _giftPlus = NewButton("＋", Gold(), Gold(0.08f), () => ChangeGiftQuantity(1), giftPanel);
-            _giftConfirm = NewButton("确认赠送", _ink, Gold(), ConfirmGift, giftPanel);
-            _giftClose = NewButton("关闭", Muted(), Color.Transparent, CloseGiftPicker, giftPanel);
-            _giftOverlay.Visible = false;
-
-            // 三个旧页面降级为「同游」页的子视图：保留各自真实数据链路，页内 Tab 切换。
-            _friendsView = new FriendsPage { Parent = _mergedHost, Visible = false };
-            _friendsView.SetEmbedded(true); // 隐藏嵌套页的重复返回键，功能完整保留
-            _friendsView.NavigationRequested += id => NavigationRequested?.Invoke(id);
-            _socialView = new SocialGuildPage { Parent = _mergedHost, Visible = false };
-            _socialView.NavigationRequested += id => NavigationRequested?.Invoke(id);
-            SetMergedTab(0);
-
-            SetFilter(0);
-            RefreshLayout();
+            _inviteBar = new InkGlassPanel { Parent = _companionsBody, Visible = false, BorderAlpha = 0.22f };
+            _inviteText = NewLabel("", InkWashTheme.FontRole.Body, 13f, White(), _inviteBar);
+            _acceptInvite = NewButton("接受", InkWashTheme.TextOnBrand, Gold(), () => ResolveFirstInvite(true), _inviteBar);
+            _declineInvite = NewButton("婉拒", Muted(), Color.Transparent, () => ResolveFirstInvite(false), _inviteBar);
         }
 
-        /// <summary>在合并后的「同游」页内切换 同游 / 好友 / 聊天·结伴江湖 三个子视图。</summary>
+        // ==================================================================
+        // 构建：右栏（知己详情）
+        // ==================================================================
+        private void BuildRightColumn()
+        {
+            _right = new InkGlassPanel { Parent = _companionsBody };
+
+            _profileCaption = NewLabel("知己详情 ／ PROFILE", InkWashTheme.FontRole.Body, 12f, Gold(0.85f), _right);
+            _profileRule = NewRule(_right, 0.10f);
+            _avatar = new CircleAvatar { Parent = _right };
+            _profileName = NewLabel("未选择好友", InkWashTheme.FontRole.Display, 23f, White(), _right, TextAlignment.Center);
+            _profileMeta = NewLabel("—", InkWashTheme.FontRole.Body, 13f, Gold(), _right, TextAlignment.Center);
+            _profileStatus = NewLabel("—", InkWashTheme.FontRole.Body, 12f, Muted(), _right, TextAlignment.Center);
+
+            _intimacyCaption = NewLabel("亲密值", InkWashTheme.FontRole.Body, 12f, Gold(0.85f), _right);
+            _intimacyStage = NewLabel("—", InkWashTheme.FontRole.Display, 20f, Jade(), _right);
+            _intimacyValue = NewLabel("—", InkWashTheme.FontRole.Body, 12f, Muted(), _right, TextAlignment.Far);
+            _intimacyTrack = new InkSurface { BackgroundColor = new Color(1f, 1f, 1f, 0.06f), Parent = _right, AutoFocus = false };
+            _intimacyFill = new InkSurface { BackgroundColor = Gold(), Parent = _intimacyTrack, AutoFocus = false };
+            _bondBonus = NewLabel("情缘攻防加成 —", InkWashTheme.FontRole.Body, 13f, Gold(), _right);
+
+            _marksCaption = NewLabel("同行印记", InkWashTheme.FontRole.Body, 12f, Gold(0.85f), _right);
+            _coopValue = NewLabel("共游次数  —", InkWashTheme.FontRole.Body, 15f, White(), _right);
+            _daysValue = NewLabel("相识天数  —", InkWashTheme.FontRole.Body, 15f, White(), _right);
+            _placeValue = NewLabel(_placeText, InkWashTheme.FontRole.Body, 14f, White(), _right);
+            _historyValue = NewLabel(_historyText, InkWashTheme.FontRole.Body, 12f, Muted(), _right);
+
+            _inviteCompanionButton = NewButton("邀请同游", InkWashTheme.TextOnBrand, Gold(), InviteSelected, _right);
+            _giftButton = NewButton("赠送礼物", White(), new Color(1f, 1f, 1f, 0.03f), OpenGiftPicker, _right);
+            _recordButton = NewButton("江湖履历", White(), new Color(1f, 1f, 1f, 0.03f),
+                () => NavigationRequested?.Invoke(InkPageDomIds.NavAchievement), _right);
+        }
+
+        // ==================================================================
+        // 构建：赠礼浮层
+        // ==================================================================
+        private void BuildGiftOverlay()
+        {
+            _giftOverlay = new InkSurface
+            {
+                BackgroundColor = new Color(4f / 255f, 5f / 255f, 7f / 255f, 0.86f),
+                Parent = this,
+                AutoFocus = false,
+                Visible = false,
+            };
+
+            _giftPanel = new InkGlassPanel { Parent = _giftOverlay, BorderAlpha = 0.24f };
+            _giftTitle = NewLabel("赠 礼", InkWashTheme.FontRole.Display, 24f, GoldBright(), _giftPanel);
+            _giftSubtitle = NewLabel("背包中可赠与知己的物品", InkWashTheme.FontRole.Body, 12f, Muted(), _giftPanel);
+            _giftList = new VerticalList { Parent = _giftPanel, BackgroundColor = Color.Transparent };
+            _giftEmpty = NewLabel("正在同步背包…", InkWashTheme.FontRole.Body, 13f, Muted(), _giftPanel, TextAlignment.Center);
+            _giftSelection = NewLabel("请选择一件可赠送的物品", InkWashTheme.FontRole.Body, 14f, White(), _giftPanel);
+            _giftMinus = NewButton("−", Gold(), Gold(0.08f), () => ChangeGiftQuantity(-1), _giftPanel);
+            _giftPlus = NewButton("＋", Gold(), Gold(0.08f), () => ChangeGiftQuantity(1), _giftPanel);
+            _giftConfirm = NewButton("确认赠送", InkWashTheme.TextOnBrand, Gold(), ConfirmGift, _giftPanel);
+            _giftClose = NewButton("关闭", Muted(), Color.Transparent, CloseGiftPicker, _giftPanel);
+        }
+
+        /// <summary>在合并后的「同游」页内切换 同游知己 / 好友名录 / 聊天·结伴江湖 三个子视图。</summary>
         private void SetMergedTab(int index)
         {
             _mergedTab = index;
@@ -332,12 +526,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             if (_socialView != null) _socialView.Visible = index == 2;
             if (_mergedTabs == null) return;
             for (int i = 0; i < _mergedTabs.Length; i++)
-            {
-                bool active = i == index;
-                _mergedTabs[i].TextColor = active ? Gold() : Muted();
-                _mergedTabs[i].BorderColor = active ? Gold(0.6f) : Color.Transparent;
-                _mergedTabs[i].BackgroundColor = active ? Gold(0.08f) : Color.Transparent;
-            }
+                _mergedTabs[i].SetActive(i == index);
         }
 
         private void SetFilter(int filter)
@@ -346,9 +535,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             for (int i = 0; i < _filters.Length; i++)
             {
                 bool active = i == filter;
-                _filters[i].TextColor = active ? _ink : Muted();
-                _filters[i].BackgroundColor = active ? Cyan() : Color.Transparent;
-                _filters[i].BorderColor = active ? Cyan() : _line;
+                _filters[i].TextColor = active ? InkWashTheme.TextOnBrand : Muted();
+                _filters[i].BackgroundColor = active ? Gold(0.92f) : new Color(1f, 1f, 1f, 0.02f);
+                _filters[i].BorderColor = active ? Gold() : InkWashTheme.BorderGoldSubtle;
             }
             RebuildFriendList();
         }
@@ -386,7 +575,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 row.Clicked += () => SelectFriend(friend.FriendId);
                 row.DoubleClicked += () => InviteFriend(friend.FriendId);
                 row.SetSelected(friend.FriendId == _selectedId);
-                _friendList.AddRow(row, 74f);
+                _friendList.AddRow(row, 76f);
             }
             bool hasSelection = _visibleFriends.Any(f => f.FriendId == _selectedId);
             if (!hasSelection) _selectedId = _visibleFriends.FirstOrDefault()?.FriendId ?? 0UL;
@@ -426,10 +615,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 : "选择一位好友，查看真实密聊与共同经历";
             bool canInvite = selected && friend.IsOnline;
             _inviteButton.Enabled = canInvite;
-            _inviteButton.TextColor = canInvite ? _ink : Muted();
+            _inviteButton.TextColor = canInvite ? InkWashTheme.TextOnBrand : Muted();
             _inviteButton.BackgroundColor = canInvite ? Gold() : Gold(0.06f);
             _inviteCompanionButton.Enabled = canInvite;
-            _inviteCompanionButton.TextColor = canInvite ? _ink : Muted();
+            _inviteCompanionButton.TextColor = canInvite ? InkWashTheme.TextOnBrand : Muted();
             _inviteCompanionButton.BackgroundColor = canInvite ? Gold() : Gold(0.06f);
             _statusPill.SetState(selected, selected && friend.IsOnline);
             _chatInput.Enabled = selected;
@@ -441,10 +630,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _avatar.Glyph = selected ? InitialOf(DisplayName(friend)) : "缘";
             _avatar.GoldRing = selected;
             _profileName.Text = selected ? DisplayName(friend) : "未选择好友";
-            _profileMeta.Text = selected ? $"Lv.{Mathf.Max(0, friend.Level)}  ·  {(string.IsNullOrWhiteSpace(friend.Profession) ? "门派未录入" : friend.Profession)}" : "—";
+            _profileMeta.Text = selected ? $"Lv.{Mathf.Max(0, friend.Level)}  ·  {(string.IsNullOrWhiteSpace(friend.Profession) ? "门派未录入" : CcSectNames.Display(friend.Profession))}" : "—";
             string quote = selected && !string.IsNullOrWhiteSpace(friend.Remark) ? $"「{friend.Remark}」" : "—";
             _profileStatus.Text = quote;
-            _profileStatus.TextColor = selected && friend.IsOnline ? Cyan() : Muted();
+            _profileStatus.TextColor = selected && friend.IsOnline ? Jade() : Muted();
             if (!selected)
             {
                 _intimacyStage.Text = "—";
@@ -466,7 +655,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             float progress = next > previous ? (intimacy - previous) / (float)(next - previous) : 1f;
             _intimacyStage.Text = CompanionBondRules.StageName(intimacy);
             _intimacyValue.Text = $"{intimacy} / {next}";
-            _intimacyFill.Size = new Float2(_intimacyTrack.Width * Mathf.Clamp(progress, 0f, 1f), 7f);
+            _intimacyFill.Size = new Float2(_intimacyTrack.Width * Mathf.Clamp(progress, 0f, 1f), 5f);
             int bonus = CompanionBondRules.AttackBonusPercent(intimacy);
             string stage = CompanionBondRules.StageName(intimacy);
             _bondBonus.Text = bonus > 0
@@ -525,7 +714,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             _conversation.ClearMessages();
             if (lines.Length == 0)
             {
-                _conversation.AddMessage("系统", "尚无密聊记录。问候一句，或点击下方快捷回应。", false);
+                _conversation.AddMessage("系统", "尚无密聊记录。问候一句，或点击下方快捷回应。", false, true);
             }
             else
             {
@@ -786,132 +975,205 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             if (RefreshInvites() || teamChanged) RefreshLayout();
             int online = _friends.Count(f => f.IsOnline);
             var currentTeam = team.CurrentTeam;
-            _counter.Text = $"在线 {online} / {_friends.Count}";
-            _teamCounter.Text = currentTeam != null && currentTeam.TeamId != 0UL
+            string onlineText = $"在线 {online} / {_friends.Count}";
+            if (_onlineText.Text != onlineText) _onlineText.Text = onlineText;
+            string teamText = currentTeam != null && currentTeam.TeamId != 0UL
                 ? $"同游中 1 队 · {currentTeam.Members.Count} 人"
                 : "同游中 0 队";
+            if (_teamText.Text != teamText) _teamText.Text = teamText;
+            string listCount = $"在线 {online} / {_friends.Count}";
+            if (_listCount.Text != listCount) _listCount.Text = listCount;
             RefreshConversation(false);
         }
 
+        // ==================================================================
+        // 布局（1920×1080 设计空间）
+        // ==================================================================
         public void RefreshLayout()
         {
             if (Width <= 0f || Height <= 0f) return;
+
+            if (_backdrop != null)
+            {
+                _backdrop.Location = Float2.Zero;
+                _backdrop.Size = new Float2(Width, Height);
+            }
+
+            // ---------- 页头 ----------
             _header.Location = Float2.Zero;
-            _header.Size = new Float2(Width, 92f);
-            _title.Location = new Float2(60f, 13f);
-            _title.Size = new Float2(420f, 42f);
-            _subtitle.Location = new Float2(62f, 55f);
-            _subtitle.Size = new Float2(430f, 22f);
-            _counter.Location = new Float2(1320f, 26f);
-            _counter.Size = new Float2(210f, 36f);
-            _teamCounter.Location = new Float2(1530f, 26f);
-            _teamCounter.Size = new Float2(200f, 36f);
-            _backButton.Location = new Float2(1740f, 25f);
+            _header.Size = new Float2(Width, HeaderH);
+
+            _headerScrim.Location = Float2.Zero;
+            _headerScrim.Size = new Float2(Width, 112f);
+
+            _seal.Location = new Float2(Pad, 22f);
+            _seal.Size = new Float2(52f, 52f);
+            _sealLabel.Location = Float2.Zero;
+            _sealLabel.Size = _seal.Size;
+
+            _title.Location = new Float2(Pad + 68f, 12f);
+            _title.Size = new Float2(320f, 54f);
+
+            _subtitle.Location = new Float2(Pad + 70f, 68f);
+            _subtitle.Size = new Float2(680f, 22f);
+
+            float sealRight = Width - Pad - 56f;
+            for (int i = 0; i < _ruleSegments.Length; i++)
+            {
+                float startX = Pad + 400f;
+                float endX = 1290f;
+                float segW = Mathf.Max(0f, (endX - startX) / _ruleSegments.Length);
+                _ruleSegments[i].Location = new Float2(startX + i * segW, 108f);
+                _ruleSegments[i].Size = new Float2(Mathf.Max(0f, segW - 3f), 1f);
+            }
+
+            _backButton.Location = new Float2(Width - Pad - 120f, 22f);
             _backButton.Size = new Float2(120f, 38f);
 
-            _mergedHost.Size = new Float2(Width, Height);
-            _companionsBody.Size = new Float2(Width, Height);
+            _onlinePill.Location = new Float2(Width - Pad - 120f - 12f - 200f, 25f);
+            _onlinePill.Size = new Float2(200f, 32f);
+            _onlineText.Location = Float2.Zero;
+            _onlineText.Size = _onlinePill.Size;
+
+            _teamPill.Location = new Float2(_onlinePill.Location.X - 10f - 196f, 25f);
+            _teamPill.Size = new Float2(196f, 32f);
+            _teamText.Location = Float2.Zero;
+            _teamText.Size = _teamPill.Size;
+
+            float tabX = Pad;
             for (int i = 0; i < _mergedTabs.Length; i++)
             {
-                _mergedTabs[i].Location = new Float2(500f + i * 178f, 26f);
-                _mergedTabs[i].Size = new Float2(168f, 38f);
+                float tabW = i == _mergedTabs.Length - 1 ? 224f : 156f;
+                _mergedTabs[i].Location = new Float2(tabX, 126f);
+                _mergedTabs[i].Size = new Float2(tabW, 52f);
+                tabX += tabW + 6f;
             }
-            // 子视图自带表头，整体下移让出合并页的公共表头。
+
+            _headerRule.Location = new Float2(Pad, HeaderH - 8f);
+            _headerRule.Size = new Float2(Width - Pad * 2f, 1f);
+
+            // ---------- 子视图 ----------
+            _mergedHost.Location = Float2.Zero;
+            _mergedHost.Size = new Float2(Width, Height);
+            _companionsBody.Location = Float2.Zero;
+            _companionsBody.Size = new Float2(Width, Height);
+            // 子视图共用合并页表头，从页头下沿开始铺满
             if (_friendsView != null)
             {
-                _friendsView.Location = new Float2(0f, 92f);
-                _friendsView.Size = new Float2(Width, Height - 92f);
+                _friendsView.Location = new Float2(0f, HeaderH);
+                _friendsView.Size = new Float2(Width, Height - HeaderH);
                 _friendsView.RefreshLayout();
             }
             if (_socialView != null)
             {
-                _socialView.Location = new Float2(0f, 92f);
-                _socialView.Size = new Float2(Width, Height - 92f);
+                _socialView.Location = new Float2(0f, HeaderH);
+                _socialView.Size = new Float2(Width, Height - HeaderH);
                 _socialView.RefreshLayout();
             }
 
-            _left.Location = new Float2(60f, 116f);
-            _left.Size = new Float2(420f, Height - 158f);
-            _search.Location = new Float2(20f, 20f);
-            _search.Size = new Float2(380f, 42f);
+            // ---------- 左栏 ----------
+            float bodyTop = HeaderH;
+            float bodyH = Height - HeaderH - 44f;
+            _left.Location = new Float2(LeftX, bodyTop);
+            _left.Size = new Float2(LeftW, bodyH);
+
+            _listCaption.Location = new Float2(20f, 14f);
+            _listCaption.Size = new Float2(240f, 26f);
+            _listCount.Location = new Float2(LeftW - 200f, 16f);
+            _listCount.Size = new Float2(180f, 22f);
+
+            _search.Location = new Float2(20f, 50f);
+            _search.Size = new Float2(LeftW - 40f, 38f);
+
             for (int i = 0; i < _filters.Length; i++)
             {
-                _filters[i].Location = new Float2(20f + i * 96f, 76f);
-                _filters[i].Size = new Float2(88f, 32f);
+                _filters[i].Location = new Float2(20f + i * 96f, 100f);
+                _filters[i].Size = new Float2(90f, 30f);
             }
-            _friendList.Location = new Float2(16f, 124f);
-            _friendList.Size = new Float2(388f, Height - 310f);
-            _friendEmpty.Location = new Float2(20f, Height - 282f);
-            _friendEmpty.Size = new Float2(380f, 90f);
 
+            _friendList.Location = new Float2(14f, 144f);
+            _friendList.Size = new Float2(LeftW - 28f, bodyH - 160f);
+
+            _friendEmpty.Location = new Float2(20f, bodyH * 0.55f);
+            _friendEmpty.Size = new Float2(LeftW - 40f, 60f);
+
+            // ---------- 中栏 ----------
             bool inviteVisible = _inviteBar.Visible;
-            float centerTop = inviteVisible ? 192f : 116f;
-            float centerHeight = Height - 158f - (inviteVisible ? 76f : 0f);
-            _center.Location = new Float2(500f, centerTop);
-            _center.Size = new Float2(880f, centerHeight);
-            _conversationTitle.Location = new Float2(24f, 18f);
-            _conversationTitle.Size = new Float2(380f, 34f);
-            _statusPill.Location = new Float2(404f, 19f);
-            _statusPill.Size = new Float2(96f, 32f);
-            _conversationStatus.Location = new Float2(24f, 53f);
-            _conversationStatus.Size = new Float2(650f, 26f);
-            _inviteButton.Location = new Float2(732f, 20f);
+            float centerTop = inviteVisible ? bodyTop + 72f : bodyTop;
+            float centerH = inviteVisible ? bodyH - 72f : bodyH;
+            _center.Location = new Float2(CenterX, centerTop);
+            _center.Size = new Float2(CenterW, centerH);
+
+            _conversationCaption.Location = new Float2(24f, 14f);
+            _conversationCaption.Size = new Float2(260f, 20f);
+            _conversationTitle.Location = new Float2(24f, 36f);
+            _conversationTitle.Size = new Float2(560f, 36f);
+            _statusPill.Location = new Float2(600f, 40f);
+            _statusPill.Size = new Float2(96f, 28f);
+            _conversationStatus.Location = new Float2(24f, 74f);
+            _conversationStatus.Size = new Float2(650f, 24f);
+            _inviteButton.Location = new Float2(CenterW - 24f - 124f, 34f);
             _inviteButton.Size = new Float2(124f, 36f);
-            _conversation.Location = new Float2(20f, 96f);
-            _conversation.Size = new Float2(840f, centerHeight - 286f);
-            float quickY = centerHeight - 174f;
+            _conversationRule.Location = new Float2(20f, 106f);
+            _conversationRule.Size = new Float2(CenterW - 40f, 1f);
+
+            _conversation.Location = new Float2(16f, 114f);
+            _conversation.Size = new Float2(CenterW - 32f, centerH - 114f - 150f);
+
+            float quickY = centerH - 138f;
             for (int i = 0; i < _quickReplies.Length; i++)
             {
                 _quickReplies[i].Location = new Float2(20f + i * 154f, quickY);
-                _quickReplies[i].Size = new Float2(140f, 32f);
+                _quickReplies[i].Size = new Float2(140f, 30f);
             }
-            _chatInput.Location = new Float2(20f, quickY + 46f);
-            _chatInput.Size = new Float2(710f, 44f);
-            _sendButton.Location = new Float2(744f, quickY + 46f);
-            _sendButton.Size = new Float2(116f, 44f);
-            _notice.Location = new Float2(22f, quickY + 99f);
-            _notice.Size = new Float2(836f, 55f);
+            _chatInput.Location = new Float2(20f, quickY + 42f);
+            _chatInput.Size = new Float2(CenterW - 40f - 132f, 42f);
+            _sendButton.Location = new Float2(CenterW - 20f - 116f, quickY + 42f);
+            _sendButton.Size = new Float2(116f, 42f);
+            _notice.Location = new Float2(22f, quickY + 92f);
+            _notice.Size = new Float2(CenterW - 44f, 44f);
 
-            _right.Location = new Float2(1400f, 116f);
-            _right.Size = new Float2(460f, Height - 158f);
+            _inviteBar.Location = new Float2(CenterX, bodyTop);
+            _inviteBar.Size = new Float2(CenterW, 62f);
+            _inviteText.Location = new Float2(20f, 8f);
+            _inviteText.Size = new Float2(620f, 46f);
+            _acceptInvite.Location = new Float2(CenterW - 20f - 208f, 15f);
+            _acceptInvite.Size = new Float2(92f, 32f);
+            _declineInvite.Location = new Float2(CenterW - 20f - 104f, 15f);
+            _declineInvite.Size = new Float2(96f, 32f);
+
+            // ---------- 右栏 ----------
+            _right.Location = new Float2(RightX, bodyTop);
+            _right.Size = new Float2(RightW, bodyH);
             LayoutRight();
 
-            _footer.Location = new Float2(60f, Height - 34f);
-            _footer.Size = new Float2(1100f, 24f);
+            _footer.Location = new Float2(Pad, FooterY);
+            _footer.Size = new Float2(1100f, 22f);
 
-            _inviteBar.Location = new Float2(500f, 116f);
-            _inviteBar.Size = new Float2(880f, 62f);
-            _inviteText.Location = new Float2(18f, 8f);
-            _inviteText.Size = new Float2(620f, 46f);
-            _acceptInvite.Location = new Float2(654f, 15f);
-            _acceptInvite.Size = new Float2(92f, 32f);
-            _declineInvite.Location = new Float2(756f, 15f);
-            _declineInvite.Size = new Float2(104f, 32f);
-
+            // ---------- 赠礼浮层 ----------
             _giftOverlay.Location = Float2.Zero;
             _giftOverlay.Size = new Float2(Width, Height);
-            var giftPanel = _giftOverlay.Children.OfType<Panel>().FirstOrDefault();
-            if (giftPanel != null)
-            {
-                giftPanel.Location = new Float2((Width - 720f) * 0.5f, (Height - 720f) * 0.5f);
-                giftPanel.Size = new Float2(720f, 720f);
-                _giftTitle.Location = new Float2(28f, 20f);
-                _giftTitle.Size = new Float2(500f, 38f);
-                _giftClose.Location = new Float2(574f, 22f);
-                _giftClose.Size = new Float2(112f, 34f);
-                _giftList.Location = new Float2(24f, 76f);
-                _giftList.Size = new Float2(672f, 440f);
-                _giftEmpty.Location = new Float2(28f, 250f);
-                _giftEmpty.Size = new Float2(664f, 80f);
-                _giftSelection.Location = new Float2(28f, 532f);
-                _giftSelection.Size = new Float2(660f, 34f);
-                _giftMinus.Location = new Float2(28f, 580f);
-                _giftMinus.Size = new Float2(54f, 40f);
-                _giftPlus.Location = new Float2(92f, 580f);
-                _giftPlus.Size = new Float2(54f, 40f);
-                _giftConfirm.Location = new Float2(430f, 580f);
-                _giftConfirm.Size = new Float2(256f, 44f);
-            }
+            _giftPanel.Location = new Float2((Width - 720f) * 0.5f, (Height - 720f) * 0.5f);
+            _giftPanel.Size = new Float2(720f, 720f);
+            _giftTitle.Location = new Float2(32f, 22f);
+            _giftTitle.Size = new Float2(400f, 34f);
+            _giftSubtitle.Location = new Float2(32f, 56f);
+            _giftSubtitle.Size = new Float2(520f, 20f);
+            _giftClose.Location = new Float2(720f - 32f - 112f, 26f);
+            _giftClose.Size = new Float2(112f, 34f);
+            _giftList.Location = new Float2(24f, 96f);
+            _giftList.Size = new Float2(672f, 430f);
+            _giftEmpty.Location = new Float2(28f, 260f);
+            _giftEmpty.Size = new Float2(664f, 60f);
+            _giftSelection.Location = new Float2(32f, 540f);
+            _giftSelection.Size = new Float2(660f, 30f);
+            _giftMinus.Location = new Float2(32f, 584f);
+            _giftMinus.Size = new Float2(54f, 40f);
+            _giftPlus.Location = new Float2(96f, 584f);
+            _giftPlus.Size = new Float2(54f, 40f);
+            _giftConfirm.Location = new Float2(430f, 584f);
+            _giftConfirm.Size = new Float2(256f, 44f);
+
             RefreshSelected();
             RefreshInvites();
             RefreshConversation(true);
@@ -919,47 +1181,50 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
 
         private void LayoutRight()
         {
-            _profileCaption.Location = new Float2(24f, 18f);
+            _profileCaption.Location = new Float2(24f, 14f);
             _profileCaption.Size = new Float2(280f, 24f);
-            _avatar.Location = new Float2((_right.Width - 120f) * 0.5f, 42f);
-            _avatar.Size = new Float2(120f, 120f);
-            _profileName.Location = new Float2(20f, 176f);
-            _profileName.Size = new Float2(_right.Width - 40f, 38f);
-            _profileMeta.Location = new Float2(20f, 214f);
-            _profileMeta.Size = new Float2(_right.Width - 40f, 26f);
-            _profileStatus.Location = new Float2(20f, 242f);
-            _profileStatus.Size = new Float2(_right.Width - 40f, 26f);
+            _profileRule.Location = new Float2(24f, 42f);
+            _profileRule.Size = new Float2(_right.Width - 48f, 1f);
 
-            _intimacyCaption.Location = new Float2(24f, 288f);
+            _avatar.Location = new Float2((_right.Width - 124f) * 0.5f, 58f);
+            _avatar.Size = new Float2(124f, 124f);
+            _profileName.Location = new Float2(20f, 194f);
+            _profileName.Size = new Float2(_right.Width - 40f, 36f);
+            _profileMeta.Location = new Float2(20f, 230f);
+            _profileMeta.Size = new Float2(_right.Width - 40f, 24f);
+            _profileStatus.Location = new Float2(20f, 256f);
+            _profileStatus.Size = new Float2(_right.Width - 40f, 24f);
+
+            _intimacyCaption.Location = new Float2(24f, 300f);
             _intimacyCaption.Size = new Float2(180f, 22f);
-            _intimacyStage.Location = new Float2(24f, 312f);
-            _intimacyStage.Size = new Float2(230f, 34f);
-            _intimacyValue.Location = new Float2(250f, 316f);
-            _intimacyValue.Size = new Float2(182f, 26f);
-            _intimacyTrack.Location = new Float2(24f, 356f);
-            _intimacyTrack.Size = new Float2(408f, 7f);
+            _intimacyStage.Location = new Float2(24f, 324f);
+            _intimacyStage.Size = new Float2(230f, 32f);
+            _intimacyValue.Location = new Float2(254f, 328f);
+            _intimacyValue.Size = new Float2(_right.Width - 278f, 24f);
+            _intimacyTrack.Location = new Float2(24f, 366f);
+            _intimacyTrack.Size = new Float2(_right.Width - 48f, 5f);
             _intimacyFill.Location = Float2.Zero;
-            _intimacyFill.Size = new Float2(_intimacyTrack.Width * 0f, 7f);
-            _bondBonus.Location = new Float2(24f, 372f);
-            _bondBonus.Size = new Float2(408f, 30f);
+            _intimacyFill.Size = new Float2(0f, 5f);
+            _bondBonus.Location = new Float2(24f, 380f);
+            _bondBonus.Size = new Float2(_right.Width - 48f, 28f);
 
-            _marksCaption.Location = new Float2(24f, 416f);
+            _marksCaption.Location = new Float2(24f, 424f);
             _marksCaption.Size = new Float2(180f, 22f);
-            _coopValue.Location = new Float2(24f, 446f);
-            _coopValue.Size = new Float2(200f, 30f);
-            _daysValue.Location = new Float2(232f, 446f);
-            _daysValue.Size = new Float2(200f, 30f);
-            _placeValue.Location = new Float2(24f, 482f);
-            _placeValue.Size = new Float2(408f, 44f);
-            _historyValue.Location = new Float2(24f, 530f);
-            _historyValue.Size = new Float2(408f, 58f);
+            _coopValue.Location = new Float2(24f, 452f);
+            _coopValue.Size = new Float2(200f, 28f);
+            _daysValue.Location = new Float2(232f, 452f);
+            _daysValue.Size = new Float2(200f, 28f);
+            _placeValue.Location = new Float2(24f, 488f);
+            _placeValue.Size = new Float2(_right.Width - 48f, 44f);
+            _historyValue.Location = new Float2(24f, 536f);
+            _historyValue.Size = new Float2(_right.Width - 48f, 58f);
 
-            _inviteCompanionButton.Location = new Float2(24f, _right.Height - 188f);
-            _inviteCompanionButton.Size = new Float2(408f, 46f);
-            _giftButton.Location = new Float2(24f, _right.Height - 132f);
-            _giftButton.Size = new Float2(194f, 44f);
-            _recordButton.Location = new Float2(230f, _right.Height - 132f);
-            _recordButton.Size = new Float2(202f, 44f);
+            _inviteCompanionButton.Location = new Float2(24f, _right.Height - 186f);
+            _inviteCompanionButton.Size = new Float2(_right.Width - 48f, 46f);
+            _giftButton.Location = new Float2(24f, _right.Height - 130f);
+            _giftButton.Size = new Float2((_right.Width - 48f - 8f) * 0.5f, 44f);
+            _recordButton.Location = new Float2(24f + _giftButton.Width + 8f, _right.Height - 130f);
+            _recordButton.Size = new Float2(_giftButton.Width, 44f);
             RefreshSelected();
         }
 
@@ -967,6 +1232,68 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         {
             base.OnParentResized();
             RefreshLayout();
+        }
+
+        // ==================================================================
+        // 页签（下划线式，奇珍阁同款）
+        // ==================================================================
+        private sealed class PageTab : ContainerControl
+        {
+            private readonly string _text;
+            private bool _active;
+            private bool _hover;
+
+            public event Action Clicked;
+
+            public PageTab(string text)
+            {
+                _text = text;
+                AutoFocus = false;
+                BackgroundColor = Color.Transparent;
+            }
+
+            public void SetActive(bool value) { _active = value; }
+
+            public override void OnMouseEnter(Float2 location) { _hover = true; base.OnMouseEnter(location); }
+            public override void OnMouseLeave() { _hover = false; base.OnMouseLeave(); }
+
+            public override bool OnMouseUp(Float2 location, MouseButton button)
+            {
+                if (button == MouseButton.Left) { Clicked?.Invoke(); return true; }
+                return base.OnMouseUp(location, button);
+            }
+
+            public override void Draw()
+            {
+                if (!Visible) return;
+                base.Draw();
+
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 19f).GetFont();
+                if (font != null)
+                {
+                    Color color = _active ? InkWashTheme.GoldBright
+                        : (_hover ? InkWashTheme.TextDefault : InkWashTheme.TextSecondary);
+                    Render2D.DrawText(font, _text, new Rectangle(0f, 0f, Width, Height - 8f),
+                        color, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                }
+
+                if (_active)
+                {
+                    float underlineW = Mathf.Min(Width * 0.72f, 132f);
+                    float x = (Width - underlineW) * 0.5f;
+                    Render2D.FillRectangle(new Rectangle(x, Height - 6f, underlineW, 2f), Gold(0.9f));
+                    // 页签下方的一小团暖光，像灯照在卷面上
+                    Render2D.PushClip(new Rectangle(0f, Height - 40f, Width, 40f));
+                    InkGradientPainter.FillRadialSoft(
+                        new Float2(Width * 0.5f, Height),
+                        86f,
+                        Gold(0.14f),
+                        sigmaRatio: 0.55f,
+                        rings: 12,
+                        segments: 48);
+                    Render2D.PopClip();
+                }
+            }
         }
 
         /// <summary>水墨圆形头像：底色 + 描边 + 首字，数据只来自服务端好友名。</summary>
@@ -997,17 +1324,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 if (!Visible || Width <= 0f || Height <= 0f) return;
                 var center = new Float2(Width * 0.5f, Height * 0.5f);
-                float radius = Mathf.Min(Width, Height) * 0.5f - 1f;
-                Color fill = _goldRing ? Gold(0.16f) : Cyan(0.14f);
-                Color edge = _goldRing ? Gold(0.95f) : Cyan(0.55f);
+                float radius = Mathf.Min(Width, Height) * 0.5f - 2f;
+
+                // 外圈淡淡的金色光晕（选中时更亮）
+                if (_goldRing)
+                {
+                    InkGradientPainter.FillRadialSoft(center, radius * 1.9f, Gold(0.16f), 0.55f, 14, 56);
+                }
+
+                Color fill = _goldRing ? Gold(0.14f) : new Color(1f, 1f, 1f, 0.05f);
+                Color edge = _goldRing ? Gold(0.95f) : Gold(0.35f);
                 InkRenderHelper.FillCircle(center, radius, fill);
                 InkRenderHelper.DrawCircle(center, radius, edge, 1.5f);
 
-                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body,
-                    Mathf.Clamp(Height * 0.42f, 13f, 20f)).GetFont();
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display,
+                    Mathf.Clamp(Height * 0.40f, 13f, 22f)).GetFont();
                 if (font != null)
                     Render2D.DrawText(font, _glyph, new Rectangle(0f, 0f, Width, Height),
-                        _goldRing ? Gold() : Cyan(), TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                        _goldRing ? GoldBright() : Gold(), TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             }
         }
 
@@ -1027,9 +1361,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 if (!Visible || Width <= 0f || Height <= 0f) return;
                 var rect = new Rectangle(0f, 0f, Width, Height);
-                Color accent = !_hasFriend ? Muted(0.7f) : (_online ? Cyan() : Muted());
-                InkRenderHelper.FillRoundedRectangle(rect, Height * 0.5f, new Color(accent.R, accent.G, accent.B, 0.12f));
-                InkRenderHelper.DrawRoundedRectangle(rect, Height * 0.5f, new Color(accent.R, accent.G, accent.B, 0.6f), 1f);
+                Color accent = !_hasFriend ? Muted(0.7f) : (_online ? Jade() : Muted());
+                InkRenderHelper.FillRoundedRectangle(rect, Height * 0.5f, WithAlpha(accent, 0.12f));
+                InkRenderHelper.DrawRoundedRectangle(rect, Height * 0.5f, WithAlpha(accent, 0.5f), 1f);
                 InkRenderHelper.FillCircle(new Float2(18f, Height * 0.5f), 4f, accent);
 
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f).GetFont();
@@ -1051,6 +1385,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             private readonly Label _meta;
             private readonly Label _intimacy;
             private bool _selected;
+            private float _hoverK;
+            private Float2 _pointer;
 
             public FriendRow(FriendInfo friend)
             {
@@ -1060,34 +1396,89 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 {
                     Parent = this,
                     Glyph = InitialOf(DisplayName(friend)),
-                    GoldRing = friend.FriendId % 3UL == 0UL,
+                    GoldRing = friend.IsOnline,
                 };
-                _dot = new Panel { Parent = this, BackgroundColor = friend.IsOnline ? Cyan() : Muted(0.45f) };
-                _name = new Label { Text = DisplayName(friend), TextColor = friend.IsOnline ? White() : Muted(), Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 16f), Parent = this, VerticalAlignment = TextAlignment.Center };
-                _meta = new Label { Text = $"Lv.{Mathf.Max(0, friend.Level)} · {(string.IsNullOrWhiteSpace(friend.Profession) ? "门派未录入" : friend.Profession)}", TextColor = Muted(), Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f), Parent = this, VerticalAlignment = TextAlignment.Center };
-                _intimacy = new Label { Text = $"缘 {friend.Intimacy}", TextColor = Gold(), Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f), Parent = this, HorizontalAlignment = TextAlignment.Far, VerticalAlignment = TextAlignment.Center };
+                _dot = new InkSurface { Parent = this, BackgroundColor = friend.IsOnline ? Jade() : Muted(0.45f) };
+                _name = new Label { Text = DisplayName(friend), TextColor = friend.IsOnline ? White() : Muted(), Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 16f), Parent = this, VerticalAlignment = TextAlignment.Center };
+                _meta = new Label { Text = $"Lv.{Mathf.Max(0, friend.Level)} · {(string.IsNullOrWhiteSpace(friend.Profession) ? "门派未录入" : CcSectNames.Display(friend.Profession))}", TextColor = DescColor, Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f), Parent = this, VerticalAlignment = TextAlignment.Center };
+                _intimacy = new Label { Text = $"缘 {friend.Intimacy}", TextColor = Gold(), Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f), Parent = this, HorizontalAlignment = TextAlignment.Far, VerticalAlignment = TextAlignment.Center };
                 AutoFocus = false;
             }
 
             public void SetSelected(bool selected)
             {
                 _selected = selected;
-                BackgroundColor = selected ? Cyan(0.11f) : Color.Transparent;
+            }
+
+            public override void Update(float deltaTime)
+            {
+                base.Update(deltaTime);
+                var root = Root;
+                Float2 pointer = _pointer;
+                bool inside = false;
+                if (root != null)
+                {
+                    pointer = PointFromWindow(root.MousePosition);
+                    inside = pointer.X >= 0f && pointer.Y >= 0f && pointer.X <= Width && pointer.Y <= Height;
+                }
+                if (!inside && IsMouseOver)
+                {
+                    inside = true;
+                    pointer = new Float2(Width * 0.5f, Height * 0.5f);
+                }
+
+                float target = inside ? 1f : 0f;
+                if (Mathf.Abs(target - _hoverK) > 0.001f)
+                    _hoverK += Mathf.Clamp(target - _hoverK, -deltaTime * 8f, deltaTime * 8f);
+                if (_hoverK > 0.01f)
+                {
+                    float k = Mathf.Clamp(deltaTime * 16f, 0f, 1f);
+                    _pointer = new Float2(Mathf.Lerp(_pointer.X, pointer.X, k), Mathf.Lerp(_pointer.Y, pointer.Y, k));
+                }
+                else
+                {
+                    _pointer = pointer;
+                }
             }
 
             protected override void OnSizeChanged()
             {
                 base.OnSizeChanged();
-                _avatar.Location = new Float2(12f, 11f);
-                _avatar.Size = new Float2(48f, 48f);
-                _dot.Location = new Float2(52f, 51f);
+                _avatar.Location = new Float2(12f, 12f);
+                _avatar.Size = new Float2(52f, 52f);
+                _dot.Location = new Float2(56f, 56f);
                 _dot.Size = new Float2(10f, 10f);
-                _name.Location = new Float2(70f, 9f);
-                _name.Size = new Float2(Width - 150f, 27f);
-                _meta.Location = new Float2(70f, 38f);
-                _meta.Size = new Float2(Width - 80f, 22f);
-                _intimacy.Location = new Float2(Width - 112f, 17f);
+                _name.Location = new Float2(74f, 10f);
+                _name.Size = new Float2(Width - 154f, 27f);
+                _meta.Location = new Float2(74f, 39f);
+                _meta.Size = new Float2(Width - 84f, 22f);
+                _intimacy.Location = new Float2(Width - 116f, 18f);
                 _intimacy.Size = new Float2(96f, 30f);
+            }
+
+            public override void Draw()
+            {
+                if (!Visible || Width <= 0f || Height <= 0f) return;
+                var rect = new Rectangle(0f, 0f, Width, Height);
+
+                if (_selected)
+                    InkRenderHelper.FillRoundedRectangle(rect, 4f, Gold(0.09f));
+                else if (_hoverK > 0.01f)
+                    InkRenderHelper.FillRoundedRectangle(rect, 4f, new Color(1f, 1f, 1f, 0.035f * _hoverK));
+
+                if (_hoverK > 0.01f)
+                {
+                    Render2D.PushClip(rect);
+                    InkGradientPainter.FillRadialSoft(_pointer, Mathf.Max(Width, Height) * 0.7f,
+                        Gold(0.13f * _hoverK), sigmaRatio: 0.45f, rings: 16, segments: 56);
+                    Render2D.PopClip();
+                }
+
+                base.Draw();
+
+                if (_selected)
+                    Render2D.FillRectangle(new Rectangle(0f, 10f, 2f, Height - 20f), Gold(0.9f));
+                Render2D.FillRectangle(new Rectangle(14f, Height - 1f, Width - 28f, 1f), new Color(1f, 1f, 1f, 0.05f));
             }
 
             public override bool OnMouseUp(Float2 location, MouseButton button)
@@ -1115,24 +1506,33 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Entry = entry;
                 BackgroundColor = Color.Transparent;
-                _name = new Label { Text = entry.Name, TextColor = White(), Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 15f), Parent = this, VerticalAlignment = TextAlignment.Center };
-                _meta = new Label { Text = $"拥有 {entry.Item.Count}  ·  品质 {entry.Item.Quality}", TextColor = Muted(), Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f), Parent = this, HorizontalAlignment = TextAlignment.Far, VerticalAlignment = TextAlignment.Center };
+                _name = new Label { Text = entry.Name, TextColor = White(), Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 15f), Parent = this, VerticalAlignment = TextAlignment.Center };
+                _meta = new Label { Text = $"拥有 {entry.Item.Count}  ·  品质 {entry.Item.Quality}", TextColor = DescColor, Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f), Parent = this, HorizontalAlignment = TextAlignment.Far, VerticalAlignment = TextAlignment.Center };
                 AutoFocus = false;
             }
 
             public void SetSelected(bool selected)
             {
                 _selected = selected;
-                BackgroundColor = selected ? Gold(0.12f) : Color.Transparent;
             }
 
             protected override void OnSizeChanged()
             {
                 base.OnSizeChanged();
-                _name.Location = new Float2(16f, 8f);
+                _name.Location = new Float2(18f, 8f);
                 _name.Size = new Float2(Width * 0.58f, 44f);
                 _meta.Location = new Float2(Width * 0.52f, 8f);
-                _meta.Size = new Float2(Width * 0.45f - 16f, 44f);
+                _meta.Size = new Float2(Width * 0.45f - 18f, 44f);
+            }
+
+            public override void Draw()
+            {
+                if (!Visible || Width <= 0f || Height <= 0f) return;
+                var rect = new Rectangle(0f, 0f, Width, Height);
+                if (_selected) InkRenderHelper.FillRoundedRectangle(rect, 4f, Gold(0.10f));
+                else if (IsMouseOver) InkRenderHelper.FillRoundedRectangle(rect, 4f, new Color(1f, 1f, 1f, 0.03f));
+                base.Draw();
+                Render2D.FillRectangle(new Rectangle(0f, Height - 1f, Width, 1f), new Color(1f, 1f, 1f, 0.04f));
             }
 
             public override bool OnMouseUp(Float2 location, MouseButton button)
@@ -1167,8 +1567,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 float y = -_scroll;
                 foreach (var row in _rows)
                 {
-                    row.Control.Location = new Float2(4f, y);
-                    row.Control.Size = new Float2(Mathf.Max(0f, Width - 8f), row.Height);
+                    row.Control.Location = new Float2(2f, y);
+                    row.Control.Size = new Float2(Mathf.Max(0f, Width - 4f), row.Height);
                     y += row.Height;
                 }
             }
@@ -1194,8 +1594,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             private sealed class MessageRow
             {
                 public Panel Control;
+                public Panel Accent;
                 public Label Label;
                 public string Text;
+                public bool Own;
+                public bool System;
                 public float Height;
             }
 
@@ -1210,17 +1613,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 _scroll = 0f;
             }
 
-            public void AddMessage(string sender, string content, bool own)
+            public void AddMessage(string sender, string content, bool own, bool system = false)
             {
                 var row = new MessageRow
                 {
-                    Control = new Panel { BackgroundColor = own ? Cyan(0.07f) : Gold(0.035f), Parent = this, AutoFocus = false },
-                    Text = $"{sender}：{content}",
+                    Control = new InkSurface { BackgroundColor = Color.Transparent, Parent = this, AutoFocus = false },
+                    Text = system ? content : $"{sender}：{content}",
+                    Own = own,
+                    System = system,
                 };
+                row.Accent = new InkSurface { Parent = row.Control, BackgroundColor = own ? Gold(0.7f) : Jade(0.45f), AutoFocus = false };
                 row.Label = new Label
                 {
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 14f),
-                    TextColor = own ? Cyan() : White(),
+                    TextColor = system ? Gold(0.9f) : (own ? GoldBright() : White()),
                     Parent = row.Control,
                     AutoFocus = false,
                 };
@@ -1239,14 +1645,31 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 float y = -_scroll;
                 foreach (var row in _rows)
                 {
-                    string wrapped = WrapText(row.Text, Width - 42f, 15f);
+                    string wrapped = WrapText(row.Text, Width - 46f, 15f);
                     row.Label.Text = wrapped;
                     int lines = Mathf.Max(1, wrapped.Count(c => c == '\n') + 1);
-                    row.Height = Mathf.Max(38f, lines * 23f + 16f);
-                    row.Control.Location = new Float2(8f, y + 4f);
-                    row.Control.Size = new Float2(Mathf.Max(0f, Width - 16f), row.Height - 8f);
-                    row.Label.Location = new Float2(12f, 7f);
-                    row.Label.Size = new Float2(Mathf.Max(0f, row.Control.Width - 24f), row.Control.Height - 14f);
+                    row.Height = Mathf.Max(40f, lines * 23f + 18f);
+                    row.Control.Location = new Float2(6f, y + 4f);
+                    row.Control.Size = new Float2(Mathf.Max(0f, Width - 12f), row.Height - 8f);
+
+                    if (row.System)
+                    {
+                        row.Accent.Visible = false;
+                        row.Control.BackgroundColor = Color.Transparent;
+                        row.Label.Location = new Float2(12f, 7f);
+                        row.Label.Size = new Float2(Mathf.Max(0f, row.Control.Width - 24f), row.Control.Height - 14f);
+                        row.Label.HorizontalAlignment = TextAlignment.Center;
+                    }
+                    else
+                    {
+                        row.Accent.Visible = true;
+                        row.Accent.Location = new Float2(6f, 8f);
+                        row.Accent.Size = new Float2(2f, Mathf.Max(0f, row.Control.Height - 16f));
+                        row.Control.BackgroundColor = row.Own ? Gold(0.05f) : new Color(1f, 1f, 1f, 0.025f);
+                        row.Label.Location = new Float2(16f, 7f);
+                        row.Label.Size = new Float2(Mathf.Max(0f, row.Control.Width - 28f), row.Control.Height - 14f);
+                        row.Label.HorizontalAlignment = TextAlignment.Near;
+                    }
                     y += row.Height;
                 }
             }

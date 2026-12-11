@@ -21,10 +21,11 @@ biome cell 50 water -20 relief 200 region 800 hill-slope 8 mountain-slope 25
 # 房子 → 两个房间（沿 X 切成两份）；房间没有产生式 ⇒ 它就是叶子，也就是最终摆模型的那一层
 # 深度 3 ⇒ 1×2×3×2 = 12 块叶子
 # 注意：**子符号个数必须等于比例个数**（3 个子符号配 3 个比例）
-city productions "District = Block,Block: X:0.5,0.5; Block = House,House,House: Z:0.34,0.33,0.33; House = Room,Room: X:0.5,0.5" root District max-depth 3 cell 800 40 800 model "Cube" model-scale 1.0 yaw on
+# 房子的叶子用程序化几何（`geometry house`）：墙体 + 屋脊，不再是一个方块。
+city productions "District = Block,Block: X:0.5,0.5; Block = House,House,House: Z:0.34,0.33,0.33; House = Room,Room: X:0.5,0.5" root District max-depth 3 cell 800 40 800 geometry house geometry-size 9 8 9
 
 # 一条穿城而过的路：via 让它必须绕经市政广场。路面用程序化几何（不是竖着的 Plane 模型）。
 road from 4300 300 via 5000 1000 to 5700 1700 cell 40 slope 15 spacing 100 detour 1500 geometry grid geometry-size 100 1 100
 
 # 城外的林子：只长在平原和丘陵上（biome 过滤把"判出的地貌"接进生成链）
-scatter forest per-block 1.5 density 0.5 slope 0 25 biome plain,hill model "Cone" model-scale 1.2 yaw on
+scatter forest per-block 1.5 density 0.5 slope 0 25 biome plain,hill geometry tree geometry-size 4 9 4

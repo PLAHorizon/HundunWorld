@@ -1,5 +1,6 @@
 using System;
 using Horizon.Planet;
+using Horizon.Planet.Content;
 using Xunit;
 
 namespace Horizon.Planet.Tests;
@@ -77,5 +78,71 @@ public class PlanetAnchorGroundSamplerTests
     {
         public int SourceVersion => 0;
         public double SampleElevationCm(in PlanetVector3 d) => double.NaN;
+    }
+
+    /// <summary>常数海拔的基场（模拟服务端 <c>IPlanetGroundSource</c> 的 DEM）。</summary>
+    private sealed class FlatGround : IPlanetGroundSource
+    {
+        private readonly double _elevationCm;
+
+        public FlatGround(double elevationCm) => _elevationCm = elevationCm;
+
+        public uint? TerrainVersion => 1;
+
+        public bool TryGetGroundElevationCm(in PlanetVector3 globalCm, out double elevationCm)
+        {
+            elevationCm = _elevationCm;
+            return true;
+        }
+
+        public string Describe() => "flat";
+    }
+
+    /// <summary>
+    /// GM 编辑过的地形必须对服务端权威地面可见：基础 DEM 上没有这 20 m，覆盖层里才有。
+    /// <para>这正是"角色穿透 PCG 绘制过的地形"的机制判据——只采 DEM 的服务端会把
+    /// 站在新山上的玩家判成悬空，逐 tick 重力回放后 Correction 把他拽进山体。
+    /// 反证部分（不带覆盖层必须差整整 20 m）保证判据不是在读一个恒等量。</para>
+    /// </summary>
+    [Fact]
+    public void EditedTerrain_OverlayRaise_IsVisibleToServerGroundSampler()
+    {
+        var frame = Frame();
+        const double baseElevationCm = 800000.0;
+        var ground = new FlatGround(baseElevationCm);
+
+        var overlay = new HeightOverlay(frame.Key, PlanetConstants.PlanetRadiusCm);
+        overlay.Update(new TerrainOverlay
+        {
+            Ops = new[]
+            {
+                new HeightOp
+                {
+                    Kind = HeightOpKind.Raise,
+                    X = 0.0f,
+                    Z = 0.0f,
+                    Radius = 500.0f,
+                    Falloff = 0.5f,
+                    Strength = 20.0f,   // 米
+                },
+            },
+        });
+
+        var plain = new PlanetGroundSourceHeightAdapter(ground);
+        var edited = new PlanetGroundSourceHeightAdapter(ground, overlay);
+
+        var up = frame.Up;
+        Assert.Equal(baseElevationCm, plain.SampleElevationCm(in up), 6);
+        Assert.Equal(baseElevationCm + 2000.0, edited.SampleElevationCm(in up), 6);
+
+        // 服务端权威地面（区域中心 = 锚点处）必须跟着高 20 m。
+        var anchor = new PlanetVector3(0.0, -871515.6, 0.0);
+        var before = new PlanetAnchorGroundSampler(frame, anchor, plain);
+        var after = new PlanetAnchorGroundSampler(frame, anchor, edited);
+
+        Assert.True(before.TryGroundEcsZ(anchor.X, anchor.Z, out double z0));
+        Assert.True(after.TryGroundEcsZ(anchor.X, anchor.Z, out double z1));
+        Assert.True(Math.Abs(z1 - z0 - 2000.0) < 0.5,
+            $"编辑后权威地面应抬高 20 m，实际差 {z1 - z0:0.###} cm");
     }
 }

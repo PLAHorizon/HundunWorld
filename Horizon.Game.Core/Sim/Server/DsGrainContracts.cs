@@ -286,7 +286,31 @@ public interface IQuestProgressWriter
     /// </summary>
     /// <returns>实际被推进的目标数量（0 表示该玩家没有匹配的进行中任务）。</returns>
     Task<int> AdvanceKillObjectiveAsync(ulong characterId, int monsterTemplateId, int count, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 推进击杀目标并取得已确认的目标快照，供网关推送实时进度。
+    /// <para>默认实现兼容只提供数量的测试替身；Orleans 适配器会覆盖它并返回权威进度。</para>
+    /// </summary>
+    async Task<QuestKillAdvanceResult> AdvanceKillObjectivesAsync(
+        ulong characterId, int monsterTemplateId, int count, CancellationToken cancellationToken = default)
+        => new(await AdvanceKillObjectiveAsync(characterId, monsterTemplateId, count, cancellationToken).ConfigureAwait(false),
+            Array.Empty<QuestObjectiveProgressUpdate>());
 }
+
+/// <summary>一次击杀推进的结果。</summary>
+public readonly record struct QuestKillAdvanceResult(
+    int AdvancedCount,
+    IReadOnlyList<QuestObjectiveProgressUpdate> Updates);
+
+/// <summary>一条已由任务 Grain 确认的目标进度。</summary>
+public readonly record struct QuestObjectiveProgressUpdate(
+    int QuestId,
+    string QuestName,
+    int ObjectiveIndex,
+    int CurrentProgress,
+    int RequiredProgress,
+    bool IsCompleted,
+    bool QuestReadyToSubmit);
 
 /// <summary>
 /// 任务目标匹配器：判断某个任务目标是否应当被"击杀某怪物"推进。
@@ -309,6 +333,9 @@ public interface IQuestKillObjectiveMatcher
     /// <param name="description">目标描述（既有模型）。</param>
     /// <param name="monsterTemplateId">被击杀的怪物模板 ID。</param>
     bool ShouldAdvance(string objectiveType, string description, int monsterTemplateId);
+
+    /// <summary>解析怪物所属五行域；不支持域解析的测试替身返回 0。</summary>
+    int ResolveDomain(int monsterTemplateId) => 0;
 }
 
 /// <summary>
@@ -387,6 +414,9 @@ public sealed class KillObjectiveTypeMatcher : IQuestKillObjectiveMatcher
 
         return false;
     }
+
+    /// <inheritdoc />
+    public int ResolveDomain(int monsterTemplateId) => _domains.ResolveDomain(monsterTemplateId);
 }
 
 /// <summary>
@@ -432,5 +462,17 @@ public static class GrainKeyMapper
             value = (value << 8) | bytes[i];
         }
         return value;
+    }
+
+    /// <summary>
+    /// 解析角色 ID，兼容背包历史上出现过的两种 Guid 布局：
+    /// 背包专用的尾部大端键，以及部分处理器误用的 <c>GrainKeys.ForEntity</c> 头部小端键。
+    /// 新代码仍应统一使用 <see cref="ToInventoryKey"/>；这里只用于事件回传，不能改变旧数据寻址。
+    /// </summary>
+    public static ulong ResolveCharacterId(Guid key)
+    {
+        var inventoryId = ToCharacterId(key);
+        if (inventoryId != 0) return inventoryId;
+        return GrainKeys.FromEntity(key);
     }
 }

@@ -46,9 +46,13 @@
     <ProjectReference Include="..\Horizon.Core\Horizon.Core.csproj" />
     <ProjectReference Include="..\Horizon.Game.Message\Horizon.Game.Message.csproj" />
     <ProjectReference Include="..\Horizon.Game.Sim\Horizon.Game.Sim.csproj" />
+    <ProjectReference Include="..\Horizon.Game.Weather.Contracts\Horizon.Game.Weather.Contracts.csproj" />
     <!-- 阶段 1.5：MortonCodec/WorldCoord/ZoneShardAoi 已抽至纯 C# 共享库（UE5 DS 与 Orleans 共用） -->
     <ProjectReference Include="..\Horizon.Game.World\Horizon.Game.World.csproj" />
     <ProjectReference Include="..\Horizon.Orleans.Interface\Horizon.Orleans.Interface.csproj" />
+    <!-- 星球地图状态数据源要用 RegionKey 解位与确定性区域名生成器（区域号 ↔ 面/层/格 的口径只此一份）。
+         Horizon.Planet 是零引擎依赖的纯逻辑库，与 Grains 引用同一份，不引入引擎。 -->
+    <ProjectReference Include="..\Horizon.Planet\Horizon.Planet.csproj" />
   </ItemGroup>
 
   <ItemGroup>

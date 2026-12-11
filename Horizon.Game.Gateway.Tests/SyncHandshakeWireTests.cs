@@ -25,7 +25,7 @@ public class SyncHandshakeWireTests
         InitialY = 2.5f,
         InitialZ = 3.5f,
         ProtocolVersion = SyncProtocolVersion.Current,
-        FormulaVersion = 3,
+        FormulaVersion = 4,
     };
 
     [Fact]
@@ -56,7 +56,7 @@ public class SyncHandshakeWireTests
         Assert.Equal(2.5f, decoded.InitialY);
         Assert.Equal(3.5f, decoded.InitialZ);
         Assert.Equal(SyncProtocolVersion.Current, decoded.ProtocolVersion);
-        Assert.Equal(3, decoded.FormulaVersion);
+        Assert.Equal(4, decoded.FormulaVersion);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public class SyncHandshakeWireTests
 
             var decoded = Assert.IsType<HandshakePacket>(SyncHandshakeWire.Unpack(wire));
             Assert.Equal(42UL, decoded.LocalCharacterId);
-            Assert.Equal(3, decoded.FormulaVersion);
+            Assert.Equal(4, decoded.FormulaVersion);
         }
         finally
         {
@@ -426,7 +426,7 @@ public class SyncHandshakeWireTests
         // 线路头合法：载荷长度/校验和自洽（Unpack 校验和通过即证明）。
         var decoded = Assert.IsType<HandshakePacket>(SyncHandshakeWire.Unpack(wire));
         Assert.Equal(42UL, decoded.LocalCharacterId);
-        Assert.Equal(3, decoded.FormulaVersion);
+        Assert.Equal(4, decoded.FormulaVersion);
 
         // Header 凭据字段：null 归一为空串，不残留 null。
         var bodyLength = BitConverter.ToInt32(wire, 0);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Horizon.Game.Message.Network;
+using Horizon.Orleans.Interface;
 using Orleans;
 
 namespace Horizon.Game.Core.Sim.Server;
@@ -123,54 +124,54 @@ public sealed class OrleansQuestProgressWriter : IQuestProgressWriter
 
     /// <inheritdoc />
     public async Task<int> AdvanceKillObjectiveAsync(ulong characterId, int monsterTemplateId, int count, CancellationToken cancellationToken = default)
+        => (await AdvanceKillObjectivesAsync(characterId, monsterTemplateId, count, cancellationToken).ConfigureAwait(false)).AdvancedCount;
+
+    /// <inheritdoc />
+    public async Task<QuestKillAdvanceResult> AdvanceKillObjectivesAsync(
+        ulong characterId, int monsterTemplateId, int count, CancellationToken cancellationToken = default)
     {
-        if (characterId == 0UL || monsterTemplateId <= 0 || count <= 0) return 0;
+        if (characterId == 0UL || monsterTemplateId <= 0 || count <= 0)
+            return new QuestKillAdvanceResult(0, Array.Empty<QuestObjectiveProgressUpdate>());
 
-        var playerKey = GrainKeyMapper.ToInventoryKey(characterId);
-        var questGrain = _clusterClient.GetGrain<Horizon.Orleans.Interface.IQuestGrain>(playerKey);
+        // 必须与 QuestHandler 的接取/查询使用同一把任务键。
+        // ToInventoryKey 是背包键（角色 ID 在 Guid 尾部），与 ForEntity 的字节序不同；
+        // 误用会让击杀链路读到另一个从未接取过任务的 Grain，表现为"杀了怪任务进度不动"。
+        var questGrain = _clusterClient.GetGrain<Horizon.Orleans.Interface.IQuestGrain>(GrainKeys.ForQuest(characterId));
 
-        List<QuestData> active;
         try
         {
-            active = await questGrain.GetActiveQuestsAsync().ConfigureAwait(false);
+            // 一次调用由 Grain 内的触发索引筛选"指定怪 / 任意击杀 / 同五行域"，
+            // 不再先拉全部活动任务、逐条字符串匹配、再对每个目标各发一次 Grain 调用。
+            var result = await questGrain.ReportTriggerAsync(new QuestTriggerEvent
+            {
+                Kind = QuestTriggerKind.KillMonster,
+                TargetId = monsterTemplateId,
+                Domain = _matcher.ResolveDomain(monsterTemplateId),
+                Count = count,
+                // 本适配器把返回快照交给 OrleansGameplayEventSink 直推，中继不再重复推。
+                SuppressRelayPush = true,
+            }).ConfigureAwait(false);
+
+            var updates = new List<QuestObjectiveProgressUpdate>(result.Updated.Count);
+            foreach (var item in result.Updated)
+            {
+                updates.Add(new QuestObjectiveProgressUpdate(
+                    item.QuestId,
+                    item.QuestName,
+                    item.ObjectiveIndex,
+                    item.CurrentCount,
+                    item.RequiredCount,
+                    item.IsCompleted,
+                    item.QuestReadyToSubmit));
+            }
+
+            return new QuestKillAdvanceResult(updates.Count, updates);
         }
         catch (Exception)
         {
-            // 任务系统不可用不应影响实时链路；返回 0 表示"本次没推进任何目标"。
-            return 0;
+            // 任务系统不可用不应影响实时战斗/成就/掉落链路。
+            return new QuestKillAdvanceResult(0, Array.Empty<QuestObjectiveProgressUpdate>());
         }
-
-        if (active is null || active.Count == 0) return 0;
-
-        var advanced = 0;
-        for (var q = 0; q < active.Count; q++)
-        {
-            var quest = active[q];
-            if (quest?.Objectives is null || quest.Objectives.Count == 0) continue;
-
-            // Status: 0=进行中, 1=可提交, 2=已完成, 3=已放弃
-            // 只推进"进行中"；"可提交"表示已达标，继续累加没有意义。
-            if (quest.Status != 0) continue;
-
-            for (var i = 0; i < quest.Objectives.Count; i++)
-            {
-                var objective = quest.Objectives[i];
-                if (objective is null || objective.IsCompleted) continue;
-                if (!_matcher.ShouldAdvance(objective.ObjectiveType, objective.Description, monsterTemplateId)) continue;
-
-                try
-                {
-                    var ok = await questGrain.UpdateQuestProgressAsync(quest.QuestId, i, count).ConfigureAwait(false);
-                    if (ok) advanced++;
-                }
-                catch (Exception)
-                {
-                    // 单个任务推进失败不影响其他任务。
-                }
-            }
-        }
-
-        return advanced;
     }
 }
 
@@ -307,8 +308,7 @@ public sealed class OrleansQuestStateReader : IQuestStateReader
         if (characterId == 0UL) return Array.Empty<int>();
         try
         {
-            var playerKey = GrainKeyMapper.ToInventoryKey(characterId);
-            var questGrain = _clusterClient.GetGrain<Horizon.Orleans.Interface.IQuestGrain>(playerKey);
+            var questGrain = _clusterClient.GetGrain<Horizon.Orleans.Interface.IQuestGrain>(GrainKeys.ForQuest(characterId));
             var active = await questGrain.GetActiveQuestsAsync().ConfigureAwait(false);
             if (active is null) return null;
             var ids = new List<int>(active.Count);
@@ -334,8 +334,7 @@ public sealed class OrleansQuestStateReader : IQuestStateReader
 
         try
         {
-            var playerKey = GrainKeyMapper.ToInventoryKey(characterId);
-            var questGrain = _clusterClient.GetGrain<Horizon.Orleans.Interface.IQuestGrain>(playerKey);
+            var questGrain = _clusterClient.GetGrain<Horizon.Orleans.Interface.IQuestGrain>(GrainKeys.ForQuest(characterId));
             var active = await questGrain.GetActiveQuestsAsync().ConfigureAwait(false);
             if (active is null) return QuestHoldState.Unknown;
 

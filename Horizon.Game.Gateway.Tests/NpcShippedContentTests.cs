@@ -14,7 +14,7 @@ namespace Horizon.Game.Gateway.Tests;
 
 /// <summary>
 /// 端到端（服务器侧）：**随包发布的那份导出文件** `HundunWorld/Data/Npcs/db_content.json`
-/// 装进 DS 之后，世界里真的有 5 个 NPC（4 友好 + 1 敌对），名字/头衔/等级/姿态都对得上。
+/// 装进 DS 之后，世界里的 6 个常驻刷点（5 友好 + 1 敌对）与 GM 刷点补出的模板都能正确登记。
 /// <para>
 /// 这是"库 → 导出 → 世界"这条链上唯一一份**真实产物**的验收：前面所有用例都是用内存快照搭的，
 /// 它们证明不了"导出的文件本身能用"，也证明不了"运营改完库、重新导出之后世界会变"。
@@ -51,7 +51,7 @@ public class NpcShippedContentTests
     }
 
     [Fact]
-    public void ShippedExport_SpawnsFiveNpcsWithRealIdentity()
+    public void ShippedExport_SpawnsAllPublishedNpcsWithRealIdentity()
     {
         var path = ShippedContentPath();
         var receipt = NpcContentLoader.LoadFile(path, out var error);
@@ -60,8 +60,8 @@ public class NpcShippedContentTests
         _log.WriteLine(receipt!.Describe());
 
         Assert.Equal(0, receipt.ProblemCount);
-        // 6 只模板、6 个刷点：400002 已补刷点（先发布后摆点，摆完会随 NPC 一起 publish）。
-        Assert.Equal(6, receipt.Templates);
+        // 400003 由 GM 常驻刷点生成，不在普通 NpcSpawnPoint 表中，但模板也必须随包发布。
+        Assert.Equal(7, receipt.Templates);
         Assert.Equal(6, receipt.SpawnPoints);
         Assert.Equal(1, receipt.Routes);
         Assert.Equal(1, receipt.LootBindings);
@@ -93,12 +93,12 @@ public class NpcShippedContentTests
                 }
             }
 
-            // 5 个模板各一只：1/2/3/400001 友好（Npc），500001 敌对（Monster）。
+            // 普通刷点覆盖 1/2/3/400001/400002 友好（Npc）与 500001 敌对（Monster）。
             var seen = new HashSet<int>();
             foreach (var pair in byTemplate)
             {
                 var id = pair.Value;
-                if (id.TemplateId is not (1 or 2 or 3 or 400001 or 500001)) continue;
+                if (id.TemplateId is not (1 or 2 or 3 or 400001 or 400002 or 500001)) continue;
                 seen.Add(id.TemplateId);
 
                 if (id.TemplateId == 500001)
@@ -113,14 +113,14 @@ public class NpcShippedContentTests
                 else
                 {
                     Assert.Equal((int)NetworkEntityType.Npc, id.EntityType);
-                    // 服务位随身份下发：铁匠 127（补了任务发布/交付位）/ 守门人 7 / 行商 9 / 货郎 9 / 医者 127。
+                    // 服务位是“声明位 ∩ 实际内容”：行商/医者没有教学或配方行，训练位会被摘掉（127→79）。
                     var expectedServices = id.TemplateId switch
                     {
                         1 => 127,
                         2 => 7,
-                        3 => 9,
+                        3 => 79,
                         400001 => 9,
-                        400002 => 127,
+                        400002 => 79,
                         _ => -1,
                     };
                     Assert.True(stateOf.TryGetValue(pair.Key, out var state));
@@ -129,7 +129,8 @@ public class NpcShippedContentTests
                 }
             }
 
-            Assert.Equal(5, seen.Count);
+            Assert.Equal(6, seen.Count);
+            Assert.True(NpcContent.TryGetConfig(400003, out _), "GM 刷点使用的 400003 模板必须随包发布");
         }
         finally
         {
@@ -220,7 +221,7 @@ public class NpcShippedContentTests
     }
 
     /// <summary>
-    /// 随包货架的"商品清单"本身：三家商人各 4 格，买价/收购价/库存都与入库数据一致。
+    /// 随包货架的"商品清单"本身：四家商人共 19 格，买价/收购价/库存都与入库数据一致。
     /// 只断言总条数不够——价格或槽位漂了，玩家看到的仍是另一家店。
     /// </summary>
     [Fact]
@@ -229,7 +230,7 @@ public class NpcShippedContentTests
         var receipt = NpcContentLoader.LoadFile(ShippedContentPath(), out var error);
         Assert.NotNull(receipt);
         Assert.Equal(0, receipt!.ProblemCount);
-        Assert.Equal(12, receipt.VendorRows);
+        Assert.Equal(19, receipt.VendorRows);
 
         try
         {
@@ -256,6 +257,19 @@ public class NpcShippedContentTests
                     (2, 50002, 24L, 10L, 0, 0),
                     (3, 700031, 60L, 20L, 0, 0),
                 },
+                [400002] = new[]
+                {
+                    (0, 50002, 100L, 75L, 99, 10),
+                    (1, 50001, 120L, 80L, 99, 10),
+                    (2, 60002, 100000L, 6000L, 7, 10),
+                },
+                [400003] = new[]
+                {
+                    (0, 10155, 200L, 100L, 10, 60),
+                    (1, 10157, 3000L, 100L, 5, 60),
+                    (2, 10160, 56789L, 678L, 6, 60),
+                    (3, 10158, 10000L, 1000L, 7, 60),
+                },
             };
 
             foreach (var (npcId, rows) in expected)
@@ -273,22 +287,20 @@ public class NpcShippedContentTests
                 }
             }
 
-            // 服务端能卖不等于客户端能画：商品必须在客户端物品表里，且标了可交易。
+            // 服务端能卖不等于客户端能画：商品必须在客户端物品表里。
+            // canTrade 是玩家间交易限制，不是 NPC 商店买卖闸门；拾取绑定装备同样可以卖给商人。
             var clientPath = Path.GetFullPath(Path.Combine(
                 Path.GetDirectoryName(ShippedContentPath())!, "..", "Items", "client_items.json"));
             Assert.True(File.Exists(clientPath), "客户端物品表缺失：" + clientPath);
             using var clientDoc = JsonDocument.Parse(File.ReadAllText(clientPath));
-            var catalog = new Dictionary<int, bool>();
+            var catalog = new HashSet<int>();
             foreach (var item in clientDoc.RootElement.GetProperty("items").EnumerateArray())
-                catalog[item.GetProperty("templateId").GetInt32()] = item.GetProperty("canTrade").GetBoolean();
+                catalog.Add(item.GetProperty("templateId").GetInt32());
 
             foreach (var (npcId, _) in expected)
             {
                 foreach (var row in NpcContent.VendorRows(npcId))
-                {
-                    Assert.True(catalog.ContainsKey(row.ItemId), $"物品 {row.ItemId} 不在客户端物品表");
-                    Assert.True(catalog[row.ItemId], $"物品 {row.ItemId} 在客户端标为不可交易");
-                }
+                    Assert.Contains(row.ItemId, catalog);
             }
         }
         finally

@@ -966,7 +966,7 @@ namespace HundunWorld.Game.Equipment
                 { WuxingElement.Fire, 20 }
             },
             RequiredLevel = 50,
-            Quality = 3,
+            Quality = 4,
             ItemLevel = 60,
             ExtraSlots = 20
         };
@@ -1006,7 +1006,7 @@ namespace HundunWorld.Game.Equipment
             BodyScale = new Vector3(1.12f, 1.04f, 1.12f),
             Description = "整套外观：玄铁重铠，身披重甲格外魁梧。仅改变角色外形，不提供战斗属性。",
             RequiredLevel = 1,
-            Quality = 3,
+            Quality = 4,
             ItemLevel = 1
         };
 
@@ -1038,7 +1038,7 @@ namespace HundunWorld.Game.Equipment
             BodyScale = new Vector3(1.06f, 1.03f, 1.06f),
             Description = "整套外观：素雪罗裙，身形高挑。仅改变角色外形，不提供战斗属性。",
             RequiredLevel = 1,
-            Quality = 3,
+            Quality = 4,
             ItemLevel = 1
         };
 

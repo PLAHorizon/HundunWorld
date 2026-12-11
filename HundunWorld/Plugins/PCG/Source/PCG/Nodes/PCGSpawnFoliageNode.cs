@@ -56,9 +56,10 @@ namespace PCG.Nodes
         private const int PRandomYaw = 3;
         private const int PMaxInstances = 4;
         private const int PCullDistance = 5;
+        private const int PScaleMax = 6;
 
         /// <summary>Number of parameters this node reads.</summary>
-        public const int ParameterCount = 6;
+        public const int ParameterCount = 7;
 
         /// <summary>
         /// Default ceiling on instances placed in one run.
@@ -79,8 +80,11 @@ namespace PCG.Nodes
         /// <summary>Points with a density below a random draw in [0,1] are skipped; 0 places at every point.</summary>
         public float DensityThreshold;
 
-        /// <summary>Multiplier applied to each point's scale.</summary>
+        /// <summary>Multiplier applied to each point's scale (the low end of the range).</summary>
         public float ScaleMultiplier = 1.0f;
+
+        /// <summary>High end of the per-point scale range; equal to the low end means one fixed size.</summary>
+        public float ScaleMax = 1.0f;
 
         /// <summary>When set, each instance gets a random yaw about its own up axis.</summary>
         public bool RandomYaw = true;
@@ -109,6 +113,7 @@ namespace PCG.Nodes
             ModelId = _params.GetAssetId(PModelId);
             DensityThreshold = Mathf.Clamp(_params.Get(PDensityThreshold, 0.0f), 0.0f, 1.0f);
             ScaleMultiplier = Mathf.Max(0.0001f, _params.Get(PScaleMultiplier, 1.0f));
+            ScaleMax = Mathf.Max(ScaleMultiplier, _params.Get(PScaleMax, ScaleMultiplier));
             RandomYaw = _params.Get(PRandomYaw, true);
             MaxInstances = Mathf.Max(0, _params.Get(PMaxInstances, DefaultMaxInstances));
             CullDistance = Mathf.Max(0.0f, _params.Get(PCullDistance, 0.0f));
@@ -142,7 +147,7 @@ namespace PCG.Nodes
             $"model={(ModelId == Guid.Empty ? "none" : ModelId.ToString())}, " +
             $"densityThreshold={DensityThreshold:F2}, maxInstances={MaxInstances}, " +
             $"cullDistance={(CullDistance <= 0.0f ? "engine default" : CullDistance.ToString("F0"))}, " +
-            $"randomYaw={RandomYaw}";
+            $"randomYaw={RandomYaw}, scale=[{ScaleMultiplier:F2},{ScaleMax:F2}]";
 
         /// <inheritdoc />
         public override PCGData OnExecute(PCGExecutionContext context, PCGData[] inputs)
@@ -255,10 +260,19 @@ namespace PCG.Nodes
                     }
                 }
 
+                // `model-scale a b`：逐点抽一个倍率（与静态模型生成器同一条判据），单值即常数倍率。
+                float multiplier = ScaleMultiplier;
+
+                if (ScaleMax > ScaleMultiplier)
+                {
+                    var scaleRng = context.GetRng(i + 104729);
+                    multiplier = scaleRng.NextRange(ScaleMultiplier, ScaleMax);
+                }
+
                 var scale = new Float3(
-                    point.Scale.X * ScaleMultiplier,
-                    point.Scale.Y * ScaleMultiplier,
-                    point.Scale.Z * ScaleMultiplier);
+                    point.Scale.X * multiplier,
+                    point.Scale.Y * multiplier,
+                    point.Scale.Z * multiplier);
 
                 var rotation = point.Rotation;
                 if (RandomYaw)

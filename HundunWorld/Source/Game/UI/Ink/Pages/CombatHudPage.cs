@@ -2098,7 +2098,8 @@ namespace HundunWorld.Game.UI.Ink.Pages
             // 4. 中央字形
             if (!string.IsNullOrEmpty(_glyph))
             {
-                var glyphFontRef = new FontReference(InkWashTheme.GetFont(InkWashTheme.FontRole.Display), 20f);
+                // 字形是中文（"斩/疾/焰"…）：按文本挑字体，避免字库里缺字时整块空白
+                var glyphFontRef = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f, _glyph);
                 var glyphFont = glyphFontRef.GetFont();
                 if (glyphFont != null)
                 {
@@ -2110,7 +2111,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             // 5. 快捷键标签（圆内下缘，金色；设计为圆下 -8px 外置，此处内聚呈现）
             if (!string.IsNullOrEmpty(_hotkey))
             {
-                var fontRef = new FontReference(InkWashTheme.GetFont(InkWashTheme.FontRole.Number), 10f);
+                var fontRef = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 10f, _hotkey);
                 var font = fontRef.GetFont();
                 if (font != null)
                 {

@@ -61,6 +61,25 @@ namespace PCGEditor
         }
     }
 
+    /// <summary>
+    /// 一个暴露参数的名字行：左侧「暴露名」，右侧可编辑的名字框。
+    /// </summary>
+    /// <remarks>
+    /// 单独一行而不是塞进勾选框那一行：勾选框那一行的右端已经被「暴露」占住，名字框挤进去只剩几十像素，
+    /// 而暴露名正是体积覆盖与场景文档唯一的键——它值得一行。只为**已暴露**的参数出现，所以普通参数的行高不变。
+    /// </remarks>
+    public struct PCGParameterNameRowLayout
+    {
+        /// <summary>「暴露名」三个字。</summary>
+        public Rectangle Label;
+
+        /// <summary>名字输入框。</summary>
+        public Rectangle Field;
+
+        /// <summary>这一行占掉的高度（框高 + 行间空隙）。</summary>
+        public float Advance;
+    }
+
     /// <summary>参数列的摆放规则（纯函数，可离线断言）。</summary>
     public static class PCGParameterLayout
     {
@@ -93,6 +112,27 @@ namespace PCGEditor
         {
             float panel = Mathf.Max(MinPanelWidth, panelWidth);
             return new Rectangle(LeftMargin, 4.0f, panel - 2.0f * LeftMargin, 18.0f);
+        }
+
+        /// <summary>
+        /// 一个暴露参数的名字行，放在该参数输入框那一行的下面。
+        /// </summary>
+        /// <remarks>
+        /// 与 <see cref="Row"/> 用同一组边距，于是名字框和输入框左右对齐；断言用的是同一条"每个矩形都在面板之内"。
+        /// </remarks>
+        public static PCGParameterNameRowLayout NameRow(float panelWidth)
+        {
+            float panel = Mathf.Max(MinPanelWidth, panelWidth);
+            const float labelWidth = 54.0f;
+            float fieldLeft = LeftMargin + labelWidth;
+            float fieldWidth = Mathf.Max(MinFieldWidth, panel - RightMargin - fieldLeft);
+
+            return new PCGParameterNameRowLayout
+            {
+                Label = new Rectangle(LeftMargin, 0.0f, labelWidth, 16.0f),
+                Field = new Rectangle(fieldLeft, 0.0f, fieldWidth, 18.0f),
+                Advance = 23.0f,
+            };
         }
 
         /// <summary>没选中节点（或节点没有参数）时给的一句话，替那一列解释它为什么是空的。</summary>

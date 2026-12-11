@@ -38,6 +38,12 @@ public struct SpawnPointConfig
     public int MonsterTemplateId;
 
     /// <summary>
+    /// 脚本生成物类别（与 <c>Horizon.Game.Message.Network.ScriptedKind</c> 取值一致：0/1 = 怪物，2 = NPC）。
+    /// <para>常驻刷怪点从 Grain 覆盖层恢复时必须带上这一格，否则 NPC 会按怪物生成（客户端显示"妖兽"、不能对话）。</para>
+    /// </summary>
+    public int ScriptedKind;
+
+    /// <summary>
     /// 等级覆盖（0 = 走模板等级区间）。供 GM 常驻刷怪点指定等级；
     /// DsWorldSession.ConfigureSpawnPoints 会把它登记进 _scriptPointLevelOverride。
     /// </summary>

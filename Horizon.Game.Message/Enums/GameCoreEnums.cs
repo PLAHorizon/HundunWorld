@@ -42,7 +42,12 @@ namespace Horizon.Game.Message.Enums
     }
 
     /// <summary>
-    /// 物品品质枚举
+    /// 物品品质枚举（5 档旧口径，<b>历史遗留</b>）。
+    /// <para>
+    /// <b>不要用它做物品品质判定</b>：物品品质已统一为九档
+    /// （<c>base_quality</c> 0..8，基座九色 + 显性品质名），唯一权威是 <c>ItemQualityChain</c>。
+    /// 保留此枚举只为不破坏既有序列化/配置文本。
+    /// </para>
     /// </summary>
     public enum ItemQuality
     {

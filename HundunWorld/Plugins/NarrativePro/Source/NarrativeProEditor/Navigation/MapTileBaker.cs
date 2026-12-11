@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Reflection;
 using FlaxEditor;
 using FlaxEditor.Content;
 using FlaxEngine;
@@ -69,6 +71,26 @@ namespace NarrativePro.Editor.Navigation
         /// <summary>是否把结果回填到 <see cref="MapTileSet"/></summary>
         public bool bApplyToTileSet = true;
 
+        /// <summary>
+        /// 改用 CPU 采样栅格化（P6）：按 cube face uv 直接算颜色，不再建正交相机与离屏渲染任务。
+        /// <para>球面上"正上方"没有全局定义，且 ECEF 6.37e8 cm 塞进 float 渲染对端 ULP 上千米，
+        /// 旧相机路径在超大星球上不成立（见设计文档 §5.3）。本路径失败时自动退回旧相机路径，
+        /// 所以旧平面场景的烘焙行为不变。</para>
+        /// </summary>
+        public bool bUseRasterSampler = true;
+
+        /// <summary>
+        /// 采样栅格化实现。由游戏侧（持有 Horizon.Planet 引用）在烘焙前安装；
+        /// 插件本身<b>不</b>引用 Horizon.Planet——本模块的编译单元在 Game 构建链里
+        /// 解析不到那个程序集（离线编译门能解析，但整工程构建不行）。
+        /// </summary>
+        public delegate byte[] TileRasterizer(int face, int level, int x, int y, int pixels);
+
+        public static TileRasterizer RasterizeTile;
+
+        /// <summary>采样栅格化时映射到哪一面的 cube 层级。旧 4×4 网格会映射成该面 uv 的一块。</summary>
+        public int RasterRegionLevel = 18;
+
         /// <summary>当前阶段</summary>
         public MapTileBakePhase Phase { get; private set; } = MapTileBakePhase.Idle;
 
@@ -103,6 +125,8 @@ namespace NarrativePro.Editor.Navigation
         private float _fileWaitElapsed;
         private bool _importStarted;
         private readonly List<string> _pngPaths = new List<string>();
+
+        private bool _usingRaster;
 
         public MapTileBakeJob(MapTileBoundsActor bounds, GameplayTag layer)
         {
@@ -185,16 +209,21 @@ namespace NarrativePro.Editor.Navigation
 
             BuildPngPathList(outDir);
 
-            if (!CreateCamera())
+            // P6：优先采样栅格化；DEM 不可用时退回旧相机路径（旧平面场景行为不变）
+            _usingRaster = bUseRasterSampler && TrySetupRasterSampler();
+            if (!_usingRaster)
             {
-                Fail("创建离屏正交相机失败");
-                return;
-            }
+                if (!CreateCamera())
+                {
+                    Fail("创建离屏正交相机失败");
+                    return;
+                }
 
-            if (!CreateRenderTarget())
-            {
-                Fail("创建渲染目标失败（GPUTexture.Init）");
-                return;
+                if (!CreateRenderTarget())
+                {
+                    Fail("创建渲染目标失败（GPUTexture.Init）");
+                    return;
+                }
             }
 
             TotalTiles = _pngPaths.Count;
@@ -203,8 +232,23 @@ namespace NarrativePro.Editor.Navigation
             _importStarted = false;
 
             Phase = MapTileBakePhase.Rendering;
-            Message = $"开始渲染 {TotalTiles} 块瓦片（层 {_layer}）";
-            PositionCameraForCurrentTile();
+            Message = $"开始烘焙 {TotalTiles} 块瓦片（层 {_layer}，{(_usingRaster ? "采样栅格化" : "正交相机")}）";
+            if (!_usingRaster) PositionCameraForCurrentTile();
+        }
+
+        /// <summary>
+        /// 检查采样栅格化实现是否已安装。没有就退回旧相机路径——旧平面场景行为不变。
+        /// </summary>
+        private bool TrySetupRasterSampler()
+        {
+            if (RasterizeTile == null)
+            {
+                FlaxEngine.Debug.LogWarning("[MapTileBaker] 采样栅格化实现未安装，退回正交相机烘焙");
+                return false;
+            }
+
+            FlaxEngine.Debug.Log($"[MapTileBaker] 采样栅格化已就绪（{Mathf.Clamp(TilePixelSize, 32, 512)}²/块）");
+            return true;
         }
 
         private void BuildPngPathList(string outDir)
@@ -304,6 +348,12 @@ namespace NarrativePro.Editor.Navigation
 
         private void TickRendering()
         {
+            if (_usingRaster)
+            {
+                TickRasterRendering();
+                return;
+            }
+
             if (_tileIndex >= _pngPaths.Count)
             {
                 BeginImportOrApply();
@@ -351,6 +401,119 @@ namespace NarrativePro.Editor.Navigation
             {
                 Fail($"等待瓦片截图落盘超时（{FileWaitTimeoutSeconds}s）：{pngPath}");
             }
+        }
+
+        /// <summary>
+        /// 采样栅格化路径：每帧一块，走 P4 的 <see cref="PlanetMapTileBuilder"/> 算 RGBA8，
+        /// 再落 PNG。旧瓦片网格的 (x,y) 映射成 face 0 上第 <see cref="RasterRegionLevel"/> 层的
+        /// 一块瓦片——<c>MapTileSet</c> 的网格结构不变，所以旧场景的 UI 与快速旅行行为不变。
+        /// </summary>
+        private void TickRasterRendering()
+        {
+            if (_tileIndex >= _pngPaths.Count)
+            {
+                BeginImportOrApply();
+                return;
+            }
+
+            var tile = _bounds.GetTileAtIndex(_tileIndex);
+            if (tile == null)
+            {
+                Fail($"瓦片索引 {_tileIndex} 越界或数据为空");
+                return;
+            }
+
+            int perSide = Mathf.Clamp(_bounds.NumTiles, 1, MapTileBoundsActor.MaxTilesPerSide);
+            int tx = _tileIndex % perSide;
+            int ty = _tileIndex / perSide;
+
+            int pixels = Mathf.Clamp(TilePixelSize, 32, 512);
+            byte[] rgba = RasterizeTile(0, RasterRegionLevel, tx, ty, pixels);
+            if (rgba == null || rgba.Length < pixels * pixels * 4)
+            {
+                Fail($"采样栅格化返回了空数据（瓦片 {_tileIndex}）");
+                return;
+            }
+            WritePng(CurrentPngPath, rgba, pixels);
+
+            CompletedTiles++;
+            _tileIndex++;
+            if (_tileIndex >= _pngPaths.Count) BeginImportOrApply();
+        }
+
+        /// <summary>最小 PNG 编码器（RGBA8 / filter 0 / zlib）。只为烘焙落盘，不进运行时代码。</summary>
+        private static void WritePng(string path, byte[] rgba, int size)
+        {
+            const int strideBytes = 0;   // filter type 0 (None)，每行前 1 字节
+            var raw = new byte[(size * 4 + 1) * size];
+            for (int y = 0; y < size; y++)
+            {
+                raw[y * (size * 4 + 1)] = (byte)strideBytes;
+                Buffer.BlockCopy(rgba, y * size * 4, raw, y * (size * 4 + 1) + 1, size * 4);
+            }
+
+            using (var stream = File.Create(path))
+            {
+                stream.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+
+                var header = new byte[13];
+                WriteBigEndian(header, 0, (uint)size);
+                WriteBigEndian(header, 4, (uint)size);
+                header[8] = 8;     // bit depth
+                header[9] = 6;     // color type: RGBA
+                header[10] = 0;    // deflate
+                header[11] = 0;    // filter
+                header[12] = 0;    // no interlace
+                WriteChunk(stream, "IHDR", header);
+
+                using (var compressed = new MemoryStream())
+                {
+                    using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, true))
+                        zlib.Write(raw, 0, raw.Length);
+                    WriteChunk(stream, "IDAT", compressed.ToArray());
+                }
+
+                WriteChunk(stream, "IEND", Array.Empty<byte>());
+            }
+        }
+
+        private static void WriteChunk(Stream stream, string type, byte[] data)
+        {
+            var length = new byte[4];
+            WriteBigEndian(length, 0, (uint)data.Length);
+            stream.Write(length);
+
+            var typeBytes = new byte[4];
+            for (int i = 0; i < 4; i++) typeBytes[i] = (byte)type[i];
+            stream.Write(typeBytes);
+            stream.Write(data);
+
+            var crcInput = new byte[4 + data.Length];
+            Buffer.BlockCopy(typeBytes, 0, crcInput, 0, 4);
+            Buffer.BlockCopy(data, 0, crcInput, 4, data.Length);
+            var crc = new byte[4];
+            WriteBigEndian(crc, 0, Crc32(crcInput, 0, crcInput.Length));
+            stream.Write(crc);
+        }
+
+        private static uint Crc32(byte[] data, int offset, int count)
+        {
+            uint crc = 0xFFFFFFFFu;
+            for (int i = offset; i < offset + count; i++)
+            {
+                crc ^= data[i];
+                for (int k = 0; k < 8; k++)
+                    crc = (crc & 1u) != 0u ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            }
+            return ~crc;
+        }
+
+        private static void WriteBigEndian(byte[] buffer, int offset, uint value)
+        {
+            buffer[offset] = (byte)(value >> 24);
+            buffer[offset + 1] = (byte)(value >> 16);
+            buffer[offset + 2] = (byte)(value >> 8);
+            buffer[offset + 3] = (byte)value;
         }
 
         private void BeginImportOrApply()
@@ -477,6 +640,7 @@ namespace NarrativePro.Editor.Navigation
             }
 
             _camera = null;
+
         }
 
         private void Fail(string message)

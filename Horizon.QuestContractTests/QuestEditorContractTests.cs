@@ -72,18 +72,11 @@ public class QuestEditorContractTests
     }
 
     [Fact]
-    public void 没有事件源的目标类别必须被点名()
+    public void 所有可编码目标类别都有事件源()
     {
-        Assert.True(QuestObjectiveCodec.HasProducer(QuestObjectiveKind.KillMonster));
-        Assert.True(QuestObjectiveCodec.HasProducer(QuestObjectiveKind.KillDomain));
-        // 对话/物件交互自 §11 起有了服务端事件源：DS 上行实体身份，网关按"存在+可交互+够近"裁决。
-        // 注意这不等于"客户端说什么都行"——采信的是实体 id 解出来的模板 id，见 QuestInteractionAuthority。
-        Assert.True(QuestObjectiveCodec.HasProducer(QuestObjectiveKind.TalkNpc));
-        Assert.True(QuestObjectiveCodec.HasProducer(QuestObjectiveKind.InteractProp));
-        Assert.False(QuestObjectiveCodec.HasProducer(QuestObjectiveKind.ReachZone));
-        Assert.DoesNotContain(QuestObjectiveKind.TalkNpc, QuestObjectiveCodec.KindsWithoutProducer());
-        Assert.Contains(QuestObjectiveKind.ReachZone, QuestObjectiveCodec.KindsWithoutProducer());
-        Assert.NotEmpty(QuestObjectiveCodec.KindsWithoutProducer());
+        foreach (var kind in Enum.GetValues<QuestObjectiveKind>())
+            Assert.True(QuestObjectiveCodec.HasProducer(kind), $"{kind} 缺少事件源");
+        Assert.Empty(QuestObjectiveCodec.KindsWithoutProducer());
     }
 
     // ── 奖励键 ────────────────────────────────────────────────
@@ -121,6 +114,27 @@ public class QuestEditorContractTests
 
         // 重新编码后就是干净数据：再解析不该再有丢弃。
         Assert.Equal(0, QuestRewardSpec.ParseRejectedKeyCount(parsed.ToJson()));
+    }
+
+    [Fact]
+    public void 结构化奖励与扁平奖励都能转换为发奖字典()
+    {
+        var structured = QuestRewardSpec.FromJson(
+            "{\"exp\":800,\"gold\":50,\"items\":[{\"templateId\":2001,\"count\":1},{\"templateId\":10001,\"count\":2}],\"favor\":[{\"domain\":1,\"points\":2}]}")
+            .ToLegacyDictionary();
+
+        Assert.Equal(800, structured["exp"]);
+        Assert.Equal(50, structured["gold"]);
+        Assert.Equal(1, structured["item:2001"]);
+        Assert.Equal(2, structured["item:10001"]);
+        Assert.Equal(2, structured["favor:1"]);
+
+        var flat = QuestRewardSpec.FromJson("{\"exp\":120,\"gold\":500,\"item:810101\":1,\"favor:1\":10}")
+            .ToLegacyDictionary();
+        Assert.Equal(120, flat["exp"]);
+        Assert.Equal(500, flat["gold"]);
+        Assert.Equal(1, flat["item:810101"]);
+        Assert.Equal(10, flat["favor:1"]);
     }
 
     [Fact]
@@ -218,14 +232,24 @@ public class QuestEditorContractTests
     }
 
     [Fact]
-    public void 没有事件源的目标类别是错误不是警告()
+    public void 大区域id在草稿序列化和类型串中不丢失且可发布()
     {
+        const long regionId = 9223372036854775807L;
         var draft = HealthyDraft();
         draft.Objectives[0].Kind = "reach_zone";
-        draft.Objectives[0].TemplateId = 7;
-        var result = QuestTemplateValidator.Validate(draft);
-        var issue = Assert.Single(result.Issues, candidate => candidate.Code == "Q026");
-        Assert.Equal(QuestIssueLevel.Error, issue.Level);
+        draft.Objectives[0].TemplateId = regionId;
+        draft.Objectives[0].Description = "抵达指定区域";
+
+        var type = Assert.Single(QuestDraft.ParseObjectives(draft.BuildObjectivesJson()));
+        Assert.Equal(regionId, type.TemplateId);
+        Assert.Equal($"reach_zone:{regionId}", type.ToTypeString());
+
+        var json = draft.ToJson();
+        Assert.Equal(regionId, QuestDraft.Parse(json)!.Objectives[0].TemplateId);
+
+        var result = QuestTemplateValidator.Validate(draft, StaticQuestReferenceIndex.Default, requirePublishable: true);
+        Assert.False(result.HasErrors, result.ToText());
+        Assert.DoesNotContain(result.Issues, issue => issue.Code == "Q026");
     }
 
     [Fact]

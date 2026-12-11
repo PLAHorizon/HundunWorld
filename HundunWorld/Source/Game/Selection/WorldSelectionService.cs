@@ -126,6 +126,32 @@ namespace HundunWorld.Game.Selection
         }
 
         /// <summary>
+        /// 选中目标与本地玩家的<b>水平距离</b>（厘米）。供"顶部目标框只在看得见的距离内显示"使用。
+        /// <para>
+        /// <b>只算水平距离（X/Z）</b>：镜头俯视或站在高台上时，高度差会把 30 米外的目标算成 40 米，
+        /// 条子会没理由地消失。拿不到本地玩家或目标位置（未选中 / 位置还没同步）时返回 false，
+        /// 调用方必须按"显示"处理——不能因为算不出距离就永久隐藏。
+        /// </para>
+        /// <para>索引口径与 <see cref="PickSelectableAtCursor"/> 相同（都用 <c>LocalPlayerActor.Position</c>），
+        /// 免得"能点到"与"能看到"用的是两条不同的尺。</para>
+        /// </summary>
+        public static bool TryGetSelectedPlayerDistance(out float distance)
+        {
+            distance = 0f;
+            var target = Instance?.Selected?.Actor;
+            var player = HundunWorldGame.Instance?.LocalPlayerActor;
+            if (target == null || !target.IsActive || player == null || !player.IsActive)
+                return false;
+
+            var p = player.Position;
+            var t = target.Position;
+            float dx = p.X - t.X;
+            float dz = p.Z - t.Z;
+            distance = Mathf.Sqrt(dx * dx + dz * dz);
+            return true;
+        }
+
+        /// <summary>
         /// 最近一次点选命中的候选栈（同屏重叠目标），由 <see cref="SelectionCandidateList"/> 直接读取渲染；
         /// 长度 ≤ 1 时列表自行收起。
         /// </summary>
@@ -399,14 +425,32 @@ namespace HundunWorld.Game.Selection
             // 玩家看到的是"铁匠只能买东西"，其余入口没有任何提示。
             if (tag.Kind == SelectableKind.Npc)
             {
-                var menu = NpcStanceCatalog.GetGossipOptions(tag.TemplateId);
-                // 内容表没给这只 NPC 配台词、但它确实挂了"可对话"服务位：摆一个最小菜单。
-                // 否则下面四个"按服务位开窗"的分支全不命中，G 得到的是彻底的静默——
-                // 玩家分不清"他不理我"和"键坏了"。
-                if (menu.Length == 0 && Serves(NpcStanceCatalog.ServiceGossip))
-                    menu = GossipOnlyMenu;
+                // 目录菜单是**导出快照**，运营在编辑器里刚给 NPC 加的服务只体现在服务端位图里。
+                // 因此这里在目录菜单基础上，按服务端位图补全缺失的服务入口——否则会出现
+                // "服务端说他卖货、菜单里却没有'看看货架'"，按 G 打不开商品页的现场。
+                var menu = new List<NpcStanceCatalog.GossipOption>(
+                    NpcStanceCatalog.GetGossipOptions(tag.TemplateId));
 
-                if (menu.Length > 0)
+                // 内容表没给这只 NPC 配台词、但它确实挂了"可对话"服务位：先摆一个最小文本项。
+                // 否则菜单为空时下面"按服务位开窗"的分支会接管，而不再摆出菜单。
+                var hasGossipEntry = menu.Count > 0 || Serves(NpcStanceCatalog.ServiceGossip);
+                if (hasGossipEntry)
+                {
+                    if (menu.Count == 0)
+                        menu.Add(GossipOnlyMenu[0]);
+
+                    // 位图声明有某项服务、但目录菜单里没有对应动作项时补上（目录顺序在前，
+                    // 补的项追加在后）。任务入口走头顶 !（FlaxActorSyncSystem 已按 QuestGiver 拉取），
+                    // 不在此补，避免与头顶指示器两条真相。
+                    AppendMissingService(menu, Serves(NpcStanceCatalog.ServiceVendor), 1);
+                    AppendMissingService(menu, Serves(NpcStanceCatalog.ServiceTrainer), 2);
+                    AppendMissingService(menu,
+                        Serves(NpcStanceCatalog.ServiceCraftTrainer)
+                        || Serves(NpcStanceCatalog.ServiceCraftStation), 3);
+                    AppendMissingService(menu, Serves(NpcStanceCatalog.ServiceAlchemyStation), 6);
+                }
+
+                if (menu.Count > 0)
                 {
                     var attrs = HundunWorldGame.Instance?.LocalPlayerActor?
                         .GetScript<CharacterAttributesComponent>();
@@ -511,6 +555,27 @@ namespace HundunWorld.Game.Selection
         {
             new NpcStanceCatalog.GossipOption { Kind = 0, Seq = 0 },
         };
+
+        /// <summary>
+        /// 菜单里没有该动作种类（<paramref name="kind"/>）时补一项。
+        /// <para><b>只按服务端位图补</b>：目录是导出那一刻的快照，运营在编辑器里新加的服务
+        /// （给"超级NPC"挂货架等）只体现在服务端下发的位图里。不补的话，位图说他是商人、
+        /// 菜单里却没有"看看货架"，玩家按 G 就打不开商品页。</para>
+        /// </summary>
+        /// <param name="menu">正在构建的对话菜单（原地追加）。</param>
+        /// <param name="declared">服务端位图是否声明了该服务。</param>
+        /// <param name="kind">动作种类（与 <c>NpcGossipCore</c> 同值：1 商店 2 训练 3 制作 6 百草炉）。</param>
+        private static void AppendMissingService(
+            List<NpcStanceCatalog.GossipOption> menu, bool declared, int kind)
+        {
+            if (!declared) return;
+            for (var i = 0; i < menu.Count; i++)
+            {
+                if (menu[i].Kind == kind) return;
+            }
+
+            menu.Add(new NpcStanceCatalog.GossipOption { Kind = kind });
+        }
 
         /// <summary>
         /// 与**不走网络实体注册表**的 NPC 交互（NarrativePro 群体：村中铁匠、匪徒哨探等）。

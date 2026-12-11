@@ -43,6 +43,12 @@ namespace HundunWorld.Game.Chat
         private const string GmCommandPrefix = "/gm";
 
         /// <summary>
+        /// PCG 命令前缀：<c>/pcg panel|status|push|edit|commit|...</c> 只对 GM 通行证开放。
+        /// 普通通行证输入时按普通聊天仅回显本机（见 <see cref="Send"/>），不解析成脚本命令。
+        /// </summary>
+        private const string PcgCommandPrefix = "/pcg";
+
+        /// <summary>
         /// 「系统」频道 = GM 指令通道的本地帮助（与服务端 <c>GmCommandGrain.ExecuteAuthorizedCommandAsync</c>
         /// 可执行的指令对齐；授权类指令刻意不在聊天通道开放，故不列出）。
         /// </summary>
@@ -226,6 +232,15 @@ namespace HundunWorld.Game.Chat
                 return true;
             }
 
+            // PCG 命令同理：只有 GM 通行证能打开/查看/执行。普通通行证输入的 /pcg ...
+            // 当成一条普通聊天，仅自己看得到——不上行、不打开面板、不产生任何权限提示，
+            // 让旁观者无法从聊天视角得知 PCG 命令通道的存在。
+            if (!HasPrivilegedAccess && HasPcgPrefix(trimmed))
+            {
+                EchoLocalChat(channel, trimmed, targetId);
+                return true;
+            }
+
             // 「系统」频道 = GM 指令专用通道（对应服务端 ChatHandler.HandleGmSystemCommandAsync）：
             // /gm 前缀直送网关；其他 / 指令仍交给脚本客户端（/spawn、/grant 等原本就能在系统频道使用）；
             // 非 / 内容本地拦截 —— 服务端会把系统频道里无法解析的内容按「非 GM 尝试」
@@ -337,6 +352,14 @@ namespace HundunWorld.Game.Chat
             if (!text.StartsWith(GmCommandPrefix, StringComparison.OrdinalIgnoreCase))
                 return false;
             return text.Length == GmCommandPrefix.Length || char.IsWhiteSpace(text[GmCommandPrefix.Length]);
+        }
+
+        /// <summary>是否为 <c>/pcg</c> 前缀（要求其后是空白或结尾，<c>/pcgtask</c> 不算）。</summary>
+        private static bool HasPcgPrefix(string text)
+        {
+            if (!text.StartsWith(PcgCommandPrefix, StringComparison.OrdinalIgnoreCase))
+                return false;
+            return text.Length == PcgCommandPrefix.Length || char.IsWhiteSpace(text[PcgCommandPrefix.Length]);
         }
 
         /// <summary><c>/gm</c>、<c>/gm help</c>、<c>/gm ?</c>、<c>/gm 帮助</c>：请求本地帮助。</summary>

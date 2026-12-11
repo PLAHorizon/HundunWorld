@@ -15,6 +15,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
         /// </summary>
         public event Action<string> NavigationRequested;
 
+        private const float TopBarHeight = 60f;
+        private const float PageHeaderBottom = 136f;
+
         private Float2 _screenSize;
 
         private InkPanel _topBar;
@@ -26,7 +29,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
         private Label _currencyCoinLabel;
         private Label _currencyIngotLabel;
 
-        private Label _pageTitle;
+        private InkPageHeader _pageHeader;
 
         private InkPanel _leftInfoPanel;
         private ContainerControl _characterAvatar;
@@ -83,6 +86,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             try
             {
                 BuildTopBar();
+                BuildPageHeader();
                 BuildLeftInfoPanel();
                 BuildRightSection();
 
@@ -125,7 +129,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
         {
             _topBar = new InkPanel
             {
-                Height = 60f,
+                Height = TopBarHeight,
                 AnchorPreset = AnchorPresets.TopLeft,
                 BackgroundColor = InkWashTheme.BaseTertiary,
                 Parent = this
@@ -172,7 +176,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
                 // 初值留空位，真实等级由 InkPlayerHeaderBinder 覆盖
                 Text = "—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.VermilionBright,
+                TextColor = InkWashTheme.GoldBright,
                 Parent = _topBar
             };
 
@@ -196,8 +200,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             {
                 Text = "—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.JadeBright,
+                TextColor = InkWashTheme.GoldBright,
                 Parent = _topBar
+            };
+        }
+
+        /// <summary>构建奇珍阁式页头；身份与货币仍留在顶栏。</summary>
+        private void BuildPageHeader()
+        {
+            _pageHeader = new InkPageHeader
+            {
+                Title = "个人信息",
+                Subtitle = "PROFILE ／ 江湖履历 · 修为足迹",
+                SealText = "历",
+                Dense = true,
+                Padding = 24f,
+                Height = 76f,
+                Location = new Float2(0f, TopBarHeight),
+                Parent = this,
             };
         }
 
@@ -348,14 +368,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
                 Parent = this
             };
 
-            _pageTitle = new Label
-            {
-                Text = "个人信息",
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 22f),
-                TextColor = InkWashTheme.PaperBright,
-                Parent = _rightSection
-            };
-
             _tabButtons = new InkButton[4];
             string[] tabNames = { "总览", "战斗", "探索", "社交" };
             for (int i = 0; i < tabNames.Length; i++)
@@ -461,7 +473,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
 
             if (_topBar != null)
             {
-                _topBar.Size = new Float2(sw, 60f);
+                _topBar.Size = new Float2(sw, TopBarHeight);
                 _topBar.Location = new Float2(0f, 0f);
             }
 
@@ -480,6 +492,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             if (_currencyIngotLabel != null)
                 _currencyIngotLabel.Location = new Float2(sw - 80f, 16f);
 
+            if (_pageHeader != null)
+            {
+                _pageHeader.Location = new Float2(0f, TopBarHeight);
+                _pageHeader.ApplyLayout(sw);
+            }
+
+            const float contentTop = PageHeaderBottom + 8f;
             float leftWidth = sw * 0.35f;
             float rightWidth = sw * 0.65f;
             float padding = 24f;
@@ -487,7 +506,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             if (_leftInfoPanel != null)
             {
                 _leftInfoPanel.Size = new Float2(leftWidth - padding, 500f);
-                _leftInfoPanel.Location = new Float2(padding, 80f);
+                _leftInfoPanel.Location = new Float2(padding, contentTop);
             }
 
             if (_characterAvatar != null)
@@ -548,19 +567,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
 
             if (_rightSection != null)
             {
-                _rightSection.Size = new Float2(rightWidth, sh - 80f);
-                _rightSection.Location = new Float2(leftWidth, 80f);
+                _rightSection.Size = new Float2(rightWidth, sh - contentTop);
+                _rightSection.Location = new Float2(leftWidth, contentTop);
             }
-
-            if (_pageTitle != null)
-                _pageTitle.Location = new Float2(0f, 0f);
 
             float tabX = 0f;
             for (int i = 0; i < _tabButtons.Length; i++)
             {
                 if (_tabButtons[i] != null)
                 {
-                    _tabButtons[i].Location = new Float2(tabX, 40f);
+                    _tabButtons[i].Location = new Float2(tabX, 0f);
                     tabX += 100f;
                 }
             }
@@ -570,7 +586,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             if (_statsGrid != null)
             {
                 _statsGrid.Size = new Float2(rightWidth, 260f);
-                _statsGrid.Location = new Float2(0f, 80f);
+                _statsGrid.Location = new Float2(0f, 48f);
             }
 
             float statCardW = (rightWidth - padding * 2f) / 3f;
@@ -612,7 +628,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Personal
             if (_achievementPanel != null)
             {
                 _achievementPanel.Size = new Float2(rightWidth, 60f);
-                _achievementPanel.Location = new Float2(0f, 356f);
+                _achievementPanel.Location = new Float2(0f, 324f);
             }
 
             if (_achievementTitle != null)

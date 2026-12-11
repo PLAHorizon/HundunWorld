@@ -13,21 +13,22 @@ namespace Horizon.Game.Sim;
 public sealed class SimulationOptions
 {
     /// <summary>
-    /// 轻功三段跳冲量基准（米/秒²·帧）：1→5.5 / 2→4.5 / 3→3.5（jumpCount 越界 → 0，即超过三段无冲量）。
-    /// 规范来源：预测（LocalSimulationSystem）与重放（ReconciliationSystem）原方法内 switch 的同一组值。
+    /// 轻功三段跳冲量基准（厘米/秒，FormulaVersion=4 起）：1→550 / 2→450 / 3→350
+    /// （jumpCount 越界 → 0，即超过三段无冲量）。顶点 ≈154 cm（≈1.5 m）。
+    /// 规范来源：预测（LocalSimulationSystem）与重放（ReconciliationSystem）共用同一组值。
     /// </summary>
-    public static readonly float[] DefaultJumpImpulses = { 5.5f, 4.5f, 3.5f };
+    public static readonly float[] DefaultJumpImpulses = { 550f, 450f, 350f };
 
     /// <summary>每帧固定步长（秒），默认 1/60。</summary>
     public float TickDtSeconds { get; set; } = 1f / 60f;
 
-    /// <summary>轻功三段跳冲量（jumpCount=1 → [0]、2 → [1]、3 → [2]；越界或无此档 → 0）。</summary>
+    /// <summary>轻功三段跳冲量（厘米/秒；jumpCount=1 → [0]、2 → [1]、3 → [2]；越界或无此档 → 0）。</summary>
     public float[] JumpImpulses { get; set; } = (float[])DefaultJumpImpulses.Clone();
 
-    /// <summary>位置偏差阈值（米），超过下发 correction。默认 0.5m。</summary>
+    /// <summary>位置偏差阈值（厘米），超过下发 correction。默认 50cm。</summary>
     public float PositionEpsilon { get; set; } = SimulationDefaults.PositionEpsilon;
 
-    /// <summary>速度硬性上限（米/秒）。默认 200 m/s（v6 协议后 MaxSpeed 合法字段，容纳坐骑/轻功/技能加速）。</summary>
+    /// <summary>速度硬性上限（厘米/秒）。默认 20000 cm/s（=200 m/s；容纳坐骑/轻功/技能加速）。</summary>
     public float HardSpeedCap { get; set; } = SimulationDefaults.HardSpeedCap;
 
     /// <summary>MaxSpeed 兜底值（客户端未填充时）。</summary>

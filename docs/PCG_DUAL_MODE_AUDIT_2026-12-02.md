@@ -19,7 +19,7 @@ GM 推来的同一份字节，走**同一条**落地路径（校验 → 修订�
 |---|---|---|
 | 开发期构造场景 | ✅ 一个体积一个体积手摆 | ✅ 另可用一份文档描述整片（`PCGSceneDirector.ScenePath`） |
 | 图从哪来 | 只认磁盘文件 | 磁盘文件 **或内存里的图**（含子图/分层），推送不必写玩家磁盘 |
-| 发布后改世界 | ❌ | ✅ 热更目录 / 网络推送（GM 提交 → Grain 裁决 → 全服广播 + 晚加入补发） |
+| 发布后改世界 | ❌ | ✅ 热更目录 / 网络推送（GM 提交 → Grain 裁决 → 跨网关扇出 + 晚加入补发），每版带服务端签名 |
 | 重复/乱序推送 | ❌ 无从分辨 | ✅ 修订号单调 + 同修订不同内容一律拒 |
 | 落地留痕 | 只有 `Debug.Log` | ✅ 有界审计（修订/操作者/动作/原因），最新在前 |
 | 回滚 | ❌ | ✅ 重放上一版（生成确定性，所以这是可证的而不是"试试看"） |
@@ -211,20 +211,50 @@ GM 消息处理器若不在主线程，必须先 marshal 过去。
    **进入 GameWorld 时会自动静默补发一次**（`RequestPcgSyncSilently`）：广播只送达推送那一刻在线的人，
    晚加入/重连的客户端没有这一次补发就会与权威世界分叉；成功不刷聊天，失败才提示。
 
-### 7.2 分发范围的诚实边界
+### 7.2 跨网关即时扇出（已落地）
 
-"全服"在**单网关**部署下就是全部在线角色；多网关部署时，本次广播只覆盖**执行提交的那台网关**的连接，
-其余网关的客户端在下次进入世界（或手动 `/pcg sync`）时从 Grain 取回同一版文档。
-这不会造成"两个世界永久分叉"——修订权威在 Grain，补发路径保证收敛；但"立刻同时生效"仅限同一网关。
-要做跨网关即时扇出，需要引入网关间广播通道（现有全服公告 `BroadcastAnnouncementAsync` 也还停在
-"落审计 + TODO"），属于独立的一条工作线。
+"全服"不再等于"提交者那一台网关的在线集合"：
 
-### 7.3 防伪的边界
+1. 每台网关启动时，`PcgSceneFanoutService` 以 `IGrainObserver` 向 `IPcgSceneBroadcasterGrain`（Key = 0）订阅，
+   **每 30 秒重订一次**（Grain 会被回收、Silo 会重启、网关会重连；订阅是进程内状态，不持久化）。
+2. GM 提交被 `IPcgSceneGrain` 受理后，提交方网关做两件事：
+   **先直接写本网关在线连接**（自己也在"全服"里），再调
+   `IPcgSceneBroadcasterGrain.PublishAsync(payload, excludeGatewayId: 本网关)` 推给其它网关。
+   排除自己是避免同一批玩家收到两遍；即使订阅还没建立，本网关这一路也一定送达。
+3. 每台收到广播的网关只写**自己的**在线连接；调用失败（网关已退出）的 observer 会被就地摘除，
+   不影响同一版继续送往其它网关。
 
-修订闸只能防"乱序 / 重推 / 两台机器并发抢同一版"，**防不了"有人伪造一份修订更大的文档"**——
-真正的防伪必须靠服务端签名或服务端持有内容。当前形态是后者：内容存在于 Grain 的账本里，
-提交必须带"当前修订"，所以只能基于权威版本向前推进；但提交内容本身仍由客户端计算校验和
-（无密钥 SHA-256，只防传输损坏）。要做内容级防伪，签名密钥与 `ScriptGrantTokenSigner` 同源即可另起一条。
+边界：订阅是内存态，网关进程崩溃重启后最多有 30 秒的"新版本收不到"窗口——这段时间内该网关的
+玩家仍可通过入世自动补发或 `/pcg sync` 从 Grain 取回当前版本，不会永久分叉。
+
+### 7.3 内容级防伪（已落地）
+
+修订闸只能防"乱序 / 重推 / 两台机器并发抢同一版"，防不了"有人伪造一份修订更大的文档"。
+现在补上了服务端签名这一格：
+
+- **算法**：ECDSA P-256 / SHA-256，DER 签名，Base64 传输。
+- **签名覆盖**：`Revision + Checksum + Document` 的规范字节（字段顺序、长度前缀、大端整数固定）。
+  只签文档不签修订，旧文档可以配更大的修订号重放；只签修订不签文档，改内容不会被发现。
+- **私钥**：只在服务端，来源三选一（优先级从高到低）：`PcgScene:SigningKeyPem` 配置原文 →
+  `PcgScene:SigningKeyFile` 指向的 PEM 文件 → 环境变量 `HUNDUN_PCG_SIGNING_KEY_PEM`。
+  **绝不允许写入仓库**；缺密钥时 `PcgSceneGrain` 直接拒绝受理（fail-closed），不会先收下再补签。
+- **公钥**：客户端内置在 `PcgSceneTrust.PublicKeyBase64`（公钥泄露不构成风险）。
+  客户端在**落地之前**验签；验不过就一步都不动，并往导演审计里写一条 `Rejected`。
+- **轮换**：服务端换私钥 → 用 `PcgSceneSignature.TryExportPublicKey` 导出新公钥 →
+  替换 `PcgSceneTrust` 并重新发布客户端。客户端不认识新公钥时会拒收并留痕，而不是安静显示旧世界。
+- **失败口径**：客户端 `PcgSceneUpdateMessage.Signature` 为空、内容被改、修订被改、换了钥匙，
+  全部拒绝。校验和仍由客户端按内容重算（`PCGSceneDoc.VerifyChecksum`），与签名一起构成两层检查。
+
+密钥生成的参考做法（仓库外执行，公钥贴进客户端）：
+
+```powershell
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$env:USERPROFILE\.hundun\pcg-scene-signing-key.pem"
+openssl pkey -in "$env:USERPROFILE\.hundun\pcg-scene-signing-key.pem" -pubout -outform DER | base64
+```
+
+本机开发若没装 openssl，可用任意 .NET 10 控制台执行
+`ECDsa.Create(ECCurve.NamedCurves.nistP256)` 后 `ExportPkcs8PrivateKeyPem()` /
+`ExportSubjectPublicKeyInfo()`，与此等价。
 
 ---
 
@@ -254,6 +284,9 @@ GM 消息处理器若不在主线程，必须先 marshal 过去。
     第二个客户端晚登录进世界时自动补发同一版（Console 有 `已落地（补发）`）；
     若手上版本落后，推送回 `StaleRevision` 并附当前版本号，`/pcg sync` 后重试。
     文档超 256 KB 时先剥图的 `EditorData` 再量，仍超限则客户端直接拒绝打包。
+11. **验签闸**：抓一帧 `PcgSceneUpdateMessage`，把 `Document` 改一个字节再喂给客户端 →
+    Console 报"验签失败，已拒绝落地"，世界**一步都不动**，`/pcg status` 的审计最后一条是
+    `已拒绝 [Remote] … 验签失败`。把签名换成另一把钥匙签的也应得到同一结果。
 
 ---
 
@@ -264,8 +297,25 @@ GM 消息处理器若不在主线程，必须先 marshal 过去。
 | 插件编译 | `dotnet build Tools/PCGVerify/PCGVerify.csproj -p:EngineRoot="...Flax_1.13"` | **0 错误**，7 警告（与改前逐条相同，全是既有的 CS0618） |
 | 离屏断言 | `dotnet run --project Tools/PCGGoldenRunner/PCGGoldenRunner.csproj -p:EngineRoot="...Flax_1.13"` | **2370 passed / 0 failed**（改前基线 2123 / 19；本次补 197 条 + 恢复示例后原 19 条转绿） |
 | 示例文档 | `dotnet Tools/PCGGoldenRunner/bin/Debug/net10.0/PCGGoldenRunner.dll HundunWorld/Content/PCG/Scenes/valley_north.pcgscene` | `OK #1 valley_north: 2 个区域` + `首次落地将：新增 2、更新 0、移除 0（未变 0）` |
-| 服务端规则 | `dotnet test Horizon.Game.Gateway.Tests --filter "FullyQualifiedName~PcgScene|FullyQualifiedName~WorldScript"` | **42 passed / 0 failed**（`PcgSceneGrainTests` 11 + `WorldScriptCommandHandlerTests` 16 + `WorldScriptWireContractTests` 8 + `WorldScriptRoutingTests` 7，含 PCG 提交/拒绝/超限/补发/无推送通道） |
+| 服务端规则 | `dotnet test Horizon.Game.Gateway.Tests --filter "FullyQualifiedName~PcgScene|FullyQualifiedName~WorldScript"` | **59 passed / 0 failed**（`PcgSceneGrainTests` 14 + `PcgSceneSignatureTests` 8 + `PcgSceneBroadcasterGrainTests` 5 + `WorldScriptCommandHandlerTests` 17 + `WorldScriptWireContractTests` 8 + `WorldScriptRoutingTests` 7；含签名往返/篡改/缺私钥、扇出/摘除死网关/排除提交方、提交/拒绝/超限/补发/兜底） |
 | 客户端编译 | `dotnet build Source/Game.csproj -c Editor.Windows.Development -p:Platform=x64` | **0 错误**；`Game.CSharp.dll` 已更新。首跑报 `CS0246 PCG 命名空间不存在`，根因是 `Game.Build.cs` 缺 `PublicDependencies.Add("PCG")`（不是 ProjectReference 的问题），已补 |
+
+### 9.1 一条命令重建重启整链
+
+协议/接口改动后（本次的签名字段与广播 Grain 就是这种改动），三台服务必须一起换成新程序集，
+且服务运行时 bin 里的 DLL 被占用、`dotnet build` 只会得到 MSB3027/MSB3021。用：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\rebuild-restart-chain.ps1 -DryRun   # 只看计划
+powershell -ExecutionPolicy Bypass -File scripts\rebuild-restart-chain.ps1            # 停 → 编 → 起
+powershell -ExecutionPolicy Bypass -File scripts\rebuild-restart-chain.ps1 -NoRestart # 只停 + 编
+```
+
+- 只停**本仓库路径下**的 Silo / Gateway / DsHost，不碰别处的同名进程；
+- 编译顺序是 契约 → 接口 → 核心 → Grain → Silo → Gateway → DsHost，失败时指明是哪一个；
+- 启动时自动注入 `PcgScene__SigningKeyFile` / `HUNDUN_PCG_SIGNING_KEY_FILE`
+  （默认 `%USERPROFILE%\.hundun\pcg-scene-signing-key.pem`，可用 `-PcgSigningKeyFile` 覆盖）；
+- 客户端默认不编；需要时加 `-BuildClient`，之后在 Flax 编辑器里再"重新编译脚本"一次。
 
 新增的 197 条断言分六组：
 
@@ -320,10 +370,9 @@ GM 消息处理器若不在主线程，必须先 marshal 过去。
 
 ## 10. 明确的边界（不做的，以及为什么）
 
-1. **服务端分发只做到"单网关即时 + 跨网关收敛"**（§7.2）：提交在 Grain 裁决并记账，执行提交的那台网关
-   立刻广播；其它网关的客户端靠进入世界时的自动补发（或 `/pcg sync`）收敛到同一版。
-   跨网关即时扇出需要新增网关间广播通道，不在本次范围。
-   内容级防伪（服务端签名）也没做，见 §7.3 的边界说明。
+1. **跨网关扇出有 30 秒的订阅窗口**（§7.2）：网关重启/集群抖动后重订阅最多晚 30 秒；
+   这段时间内该网关玩家靠入世自动补发或 `/pcg sync` 收敛，不会永久分叉。
+   订阅不持久化是有意的：持久化一个已死的 observer 只会让每次广播白等一次超时。
 2. **文档不落库**：与脚本化世界生成同一条决定——GM 的即兴改版是运营动作，不是世界资产。
    要长期存在请把它变成工程里的 `.pcgscene`。审计链不受影响。
 3. **不支持"同一个区域分属两个导演"的语义**：所有权按父子关系划分，跨导演同名 id 互不影响（各自是各自的孩子）。

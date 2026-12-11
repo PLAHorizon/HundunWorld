@@ -119,9 +119,10 @@ public class ItemEditorKernelTests
     }
 
     [Fact]
-    public void 品质系数表严格递增且长度为七()
+    public void 品质系数表严格递增且长度为九()
     {
-        Assert.Equal(7, ItemCore.QualityMultiplierBpsTable.Length);
+        // 九档（白/绿/蓝/黄/紫/绯红/京红/橙/金）：档位变多但强弱顺序不许倒挂
+        Assert.Equal(ItemQualityChain.Count, ItemCore.QualityMultiplierBpsTable.Length);
         for (var i = 1; i < ItemCore.QualityMultiplierBpsTable.Length; i++)
             Assert.True(ItemCore.QualityMultiplierBpsTable[i] > ItemCore.QualityMultiplierBpsTable[i - 1]);
     }
@@ -332,7 +333,7 @@ public class ItemEditorKernelTests
         Description = "只用于测试",
         ItemClass = (int)ItemClass.Armor,
         SubType = 3,
-        Quality = (int)ItemQuality.Rare,
+        Quality = (int)ItemQuality.Blue,
         ItemLevel = 20,
         InventoryType = (int)InventoryType.Body,
         BindType = (int)ItemBindType.Equip,
@@ -547,8 +548,13 @@ public class ItemEditorKernelTests
     [Fact]
     public void 显示表长度与枚举对齐()
     {
-        Assert.Equal(7, ItemCore.QualityNames.Length);
-        Assert.Equal(7, ItemCore.QualityColorHexes.Length);
+        // 九档两列同长：品质名（凡品…神品）+ 基座色名（白…金）
+        Assert.Equal(9, ItemCore.QualityNames.Length);
+        Assert.Equal(9, ItemCore.QualityColorNames.Length);
+        Assert.Equal(9, ItemCore.QualityColorHexes.Length);
+        Assert.Equal(9, ItemCore.QualityMultiplierBpsTable.Length);
+        Assert.Equal(9, ItemQualityChain.Count);
+        Assert.Equal(8, ItemQualityChain.MaxQuality);
         Assert.Equal(18, ItemCore.InventoryTypeNames.Length);
         Assert.Equal(10, ItemCore.ClassNames.Length);
         Assert.Equal((int)ItemStatType.Energy + 1, ItemCore.StatTypeNames.Length);

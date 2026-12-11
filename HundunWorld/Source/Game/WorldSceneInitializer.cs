@@ -66,6 +66,13 @@ namespace HundunWorld
             _fallbackTriggered = false;
             Debug.Log("[WorldSceneInitializer] OnStart - World 场景初始化器已启动");
 
+            // 球面地图取证入口（P3）与区域瓦片取证入口（P4）：只有对应标记文件存在时才挂，平时零成本。
+            // 放在这里而不是把脚本挂进 World.scene，是因为它们是一次性取证件，不该成为每个人的 PIE 负担。
+            HundunWorld.Game.Map.PlanetMapGlobeSpike.TryAutoAttach(Actor);
+            HundunWorld.Game.Map.PlanetMapRegionSpike.TryAutoAttach(Actor);
+            Actor.AddScript<HundunWorld.Game.Planet.WorldWeatherRuntimeBootstrap>();
+            Debug.Log("[WorldSceneInitializer] 已挂载世界天气运行时引导");
+
             // 立即检查角色是否已生成（可能在场景加载过程中已由网络响应触发）
             CheckPlayerSpawned();
         }
@@ -129,6 +136,16 @@ namespace HundunWorld
             if (game == null)
             {
                 Debug.LogError("[WorldSceneInitializer] HundunWorldGame.Instance 为空，无法兜底生成");
+                return;
+            }
+
+            // 服务端已明确拒绝进入游戏（归属不符/已删除/封禁）：绝不能按本地缓存"补一个角色"。
+            // 否则会得到一个没有服务端实体与属性的空壳（默认名、0/300 血、悬空、无同步），
+            // 画面看起来就是"新建角色进入游戏显示不正常"。此时由 HundunWorldGame 负责退回选角。
+            if (game.EnterWorldRejected)
+            {
+                Debug.LogWarning("[WorldSceneInitializer] 服务端已拒绝进入游戏，跳过兜底生成，等待退回角色选择");
+                Enabled = false;
                 return;
             }
 

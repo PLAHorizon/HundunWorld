@@ -36,6 +36,11 @@
       FlaxEngine.CSharp.dll 里：安装目录没有独立的 FlaxEditor.CSharp.dll（全盘 find 为空），
       单列那条引用只会产生 MSB3245 警告。
     -->
+    <!-- 与插件工程一致：LiveLink 接收端用 Newtonsoft 解析 JSON，缺它门会报别人的文件 CS0246。 -->
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(EngineRoot)\Source\Platforms\DotNet\Newtonsoft.Json.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>

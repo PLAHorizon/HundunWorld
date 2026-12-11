@@ -92,7 +92,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
         {
             float y = 0f;
 
-            Panel headerPanel = new Panel
+            Panel headerPanel = new InkSurface
             {
                 Width = 340f,
                 Height = 48f,
@@ -154,7 +154,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
             };
             y += 16f;
 
-            Panel operationSection = new Panel
+            Panel operationSection = new InkSurface
             {
                 Width = 340f,
                 Height = 60f,
@@ -193,7 +193,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
 
             y += 60f;
 
-            Panel clusterPanel = new Panel
+            Panel clusterPanel = new InkSurface
             {
                 Width = 340f,
                 Height = 80f,
@@ -291,7 +291,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
 
             y += 80f;
 
-            Panel keysPanel = new Panel
+            Panel keysPanel = new InkSurface
             {
                 Width = 340f,
                 Height = 60f,
@@ -361,7 +361,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
 
             y += 60f;
 
-            Panel descPanel = new Panel
+            Panel descPanel = new InkSurface
             {
                 Width = 340f,
                 Height = 50f,
@@ -369,7 +369,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Guide
                 Parent = _modal
             };
 
-            Panel marker = new Panel
+            Panel marker = new InkSurface
             {
                 Width = 3f,
                 Height = 40f,

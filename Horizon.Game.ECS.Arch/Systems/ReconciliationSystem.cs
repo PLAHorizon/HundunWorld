@@ -452,12 +452,31 @@ public sealed class ReconciliationSystem : ArchSystemBase
                         if (sampler != null)
                         {
                             var groundZ = sampler(nx, ny);
-                            if (!float.IsNaN(groundZ) && nz < groundZ)
+                            if (!float.IsNaN(groundZ))
                             {
-                                nz = groundZ;
-                                nvz = 0f;
-                                isGrounded = true;
-                                jumpCount = 0;
+                                if (nz < groundZ)
+                                {
+                                    nz = groundZ;
+                                    nvz = 0f;
+                                    isGrounded = true;
+                                    jumpCount = 0;
+                                }
+                                else if (GroundConstraint.TrySnapDown(nz, nvz, groundZ, isGrounded, out var snappedZ))
+                                {
+                                    // 下坡贴地：与 LocalSimulationSystem / MovementValidator 同一判据，
+                                    // 否则重放轨迹会沿水平直线“飘”下坡，与服务端纠偏对冲。
+                                    nz = snappedZ;
+                                    nvz = 0f;
+                                    isGrounded = true;
+                                    jumpCount = 0;
+                                }
+                                else
+                                {
+                                    var dz = MathF.Abs(nz - prevZ);
+                                    isGrounded = dz < groundedEpsilon && nvz <= 0f;
+                                    if (isGrounded)
+                                        jumpCount = 0;
+                                }
                             }
                             else
                             {

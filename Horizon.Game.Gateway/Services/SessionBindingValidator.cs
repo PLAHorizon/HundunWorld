@@ -25,6 +25,8 @@ public sealed class SessionBindingValidator : ISessionBindingValidator
     /// <inheritdoc />
     public bool IsEnabled => _options.CurrentValue.EnableSessionBindingValidation;
 
+    public bool AllowLegacyDisabled => _options.CurrentValue.AllowLegacySessionBindingDisabled;
+
     /// <inheritdoc />
     public bool IsCharacterBoundToConnection(string connectionId, long characterId)
     {

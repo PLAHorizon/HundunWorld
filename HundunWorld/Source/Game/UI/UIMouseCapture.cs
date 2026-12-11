@@ -28,43 +28,59 @@ namespace HundunWorld.Game.UI
         private static readonly Dictionary<Type, bool> InteractiveByType = new Dictionary<Type, bool>();
 
         /// <summary>鼠标此刻是否归 UI（世界侧应忽略本轮所有鼠标事件）。</summary>
-        public static bool Captured
+        public static bool Captured => IsCaptured(gmPanelBlocksWholeWorld: true);
+
+        /// <summary>
+        /// 相机是否该把鼠标让给 UI（右键/左键旋转、滚轮缩放都看这一条）。
+        /// <para><b>与 <see cref="Captured"/> 的差别只在 GM 面板</b>：面板打开时，世界点击仍然归 UI
+        /// （避免边编辑边误点选/误走位），但鼠标在面板外时相机照常可转、可缩放——
+        /// 这正是"运行时编辑时也要能观察到地形变化"的前提（2026-12-06 用户反馈）。
+        /// 真正的模态层（整屏页/弹层/正在打字）仍然优先，面板打开也不例外。</para>
+        /// </summary>
+        public static bool CameraCaptured => IsCaptured(gmPanelBlocksWholeWorld: false);
+
+        private static bool IsCaptured(bool gmPanelBlocksWholeWorld)
         {
-            get
+            // CommonUI（NarrativePro）栈顶是 Menu 模式：它自己的面板接管鼠标。
+            if (NarrativePro.CommonUI.NarrativeInputRouter.bGameInputBlocked)
+                return true;
+
+            var ui = MainUIManager.Instance;
+            if (ui == null) return false;
+
+            if (!ui.IsOnCombatHudPage) return true;
+
+            // 有模态弹层时世界侧不接鼠标（弹层遮罩本身不在可交互控件白名单内）。
+            if (ui.IsOverlayOpen) return true;
+            if (Ink.PlayerActionMenuOverlay.IsOpen) return true;
+            if (Ink.TeamInvitePromptOverlay.IsOpen) return true;
+            if (Ink.FriendRequestPromptOverlay.IsOpen) return true;
+            if (Ink.TeamApplyPromptOverlay.IsOpen) return true;
+
+            if (Ink.PcgGmPanel.IsOpen)
             {
-                // CommonUI（NarrativePro）栈顶是 Menu 模式：它自己的面板接管鼠标。
-                if (NarrativePro.CommonUI.NarrativeInputRouter.bGameInputBlocked)
-                    return true;
+                if (gmPanelBlocksWholeWorld) return true;
 
-                var ui = MainUIManager.Instance;
-                if (ui == null) return false;
-
-                if (!ui.IsOnCombatHudPage) return true;
-
-                // 有模态弹层时世界侧不接鼠标（弹层遮罩本身不在可交互控件白名单内）。
-                if (ui.IsOverlayOpen) return true;
-                if (Ink.PlayerActionMenuOverlay.IsOpen) return true;
-                if (Ink.TeamInvitePromptOverlay.IsOpen) return true;
-                if (Ink.FriendRequestPromptOverlay.IsOpen) return true;
-                if (Ink.TeamApplyPromptOverlay.IsOpen) return true;
-
-                var root = ui.InkUiRoot;
-                if (root == null) return false;
-
-                // 正在输入框里打字时，鼠标事件不该被世界抢走。
-                if (IsTextInputFocused) return true;
-
-                var mouse = Input.MousePosition;
-                var hit = root.GetChildAtRecursive(new Float2(mouse.X, mouse.Y));
-                while (hit != null && hit != root)
-                {
-                    if (IsInteractive(hit))
-                        return true;
-                    hit = hit.Parent;
-                }
-
-                return false;
+                // 相机路径：只有光标真的压在 GM 面板上才让位，面板外照常转视角/缩放。
+                if (Ink.PcgGmPanel.IsPointerOverPanel()) return true;
             }
+
+            var root = ui.InkUiRoot;
+            if (root == null) return false;
+
+            // 正在输入框里打字时，鼠标事件不该被世界抢走。
+            if (IsTextInputFocused) return true;
+
+            var mouse = Input.MousePosition;
+            var hit = root.GetChildAtRecursive(new Float2(mouse.X, mouse.Y));
+            while (hit != null && hit != root)
+            {
+                if (IsInteractive(hit))
+                    return true;
+                hit = hit.Parent;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -120,6 +136,9 @@ namespace HundunWorld.Game.UI
                 if (Ink.TeamInvitePromptOverlay.IsOpen) return true;
                 if (Ink.FriendRequestPromptOverlay.IsOpen) return true;
                 if (Ink.TeamApplyPromptOverlay.IsOpen) return true;
+
+                // GM 编辑面板**不再**吞键盘：编辑地形时需要 WASD 走动去观察改动范围
+                // （面板里没有输入框，唯一会打字的场景已被 IsTextInputFocused 覆盖）。
                 if (!ui.IsOnCombatHudPage) return true;
                 return false;
             }

@@ -49,7 +49,7 @@ public class SimWorldSpeedCapIngestTests
         var world = new SimWorld();
         const ulong entity = 7002;
         world.SubmitInput(entity, Move(entity, 1, 0f), 1f, 1f, 0f);
-        Assert.Equal(6f, world.GetEntity(entity)!.MaxSpeed, 3); // 0 → 兜底 6（既有语义）
+        Assert.Equal(MovementFormula.DefaultMaxSpeed, world.GetEntity(entity)!.MaxSpeed, 3); // 0 → 兜底默认速度（厘米口径 500）
     }
 
     [Fact]

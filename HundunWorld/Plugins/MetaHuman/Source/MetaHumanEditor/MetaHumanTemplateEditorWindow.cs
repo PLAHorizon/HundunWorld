@@ -58,6 +58,7 @@ namespace MetaHumanEditor
         private TextBox _targetBox;
         private TextBox _sourceBox;
         private TextBox _animDirBox;
+        private TextBox _dnaBox;
         private TextBox _reportBox;
 
         private string _lastLayoutSize = string.Empty;
@@ -134,8 +135,15 @@ namespace MetaHumanEditor
                    MakeButton("预览映射", PreviewRetargetClicked, "只算映射表并报告命中数，不写资产"),
                    MakeButton("写入并保存", BindAnimationClicked, "算完写回目标资产的 SkeletonRetargets 并保存"));
 
+            AddHeader("④ DNA 同代校验（RigLogic 探针）");
+            _dnaBox = new TextBox();
+            AddRow("DNA 文件", _dnaBox, "一份 .dna（head.dna / DCC Export / Fab 样例）。只读它，不改任何东西。",
+                   MakeButton("浏览 DNA", BrowseDnaClicked, "挑一份 .dna 文件"),
+                   MakeButton("校验同代", ValidateDnaClicked, "用 rigprobe 读 GUI/raw/关节名录，判定能不能拿它重跑 sweep 或做 A/B"));
+
             AddHeader("报告");
             AddButtonRow(MakeButton("环境自检", EnvCheckClicked, "把窗口上每一格的现状一次摊开，不改任何文件"),
+                         MakeButton("表情链自检", ExpressionChainClicked, "数一遍表情控制有多少条拿到真实骨驱动、多少条只剩 morph、多少条无落点"),
                          MakeButton("复制报告", CopyReportClicked, "把报告全文放进剪贴板，便于贴进工单"),
                          MakeButton("打开模板目录", OpenTemplateDirClicked, "在资源管理器里打开 Templates 根目录"),
                          MakeButton("使用手册", OpenManualClicked, "在资源管理器里打开 docs/metahuman，本窗口的说明在那里"));
@@ -156,6 +164,7 @@ namespace MetaHumanEditor
             _targetBox.Text = _targetText ?? string.Empty;
             _sourceBox.Text = _sourceText ?? string.Empty;
             _animDirBox.Text = _animDirText ?? string.Empty;
+            _dnaBox.Text = _dnaText ?? string.Empty;
         }
 
         private Button MakeButton(string text, Action onClick, string tooltip)
@@ -867,8 +876,73 @@ namespace MetaHumanEditor
             SetReport(MetaHumanEditorDiagnostics.Check(inputs));
         }
 
-        private void CopyReportClicked()
+        /// <summary>
+        /// 表情链自检：只数字，不改任何文件。回答"这 174 条控制里有多少条真能动脸"。
+        /// 与「环境自检」分开，是因为走表情/面捕这条线的人不需要看导入与绑骨那几格。
+        /// </summary>
+        private void ExpressionChainClicked()
         {
+            SetReport(MetaHumanDnaProbe.ExpressionChainReport(
+                MetaHumanTemplateStore.Get(CurrentTemplateId),
+                MetaHumanTemplateStore.FaceControls,
+                MetaHumanTemplateStore.RawJointDrive,
+                MetaHumanTemplateStore.ExpressionRig));
+        }
+
+        private void BrowseDnaClicked()
+        {
+            string initial = null;
+            string current = (_dnaBox.Text ?? string.Empty).Trim();
+            if (current.Length > 0)
+            {
+                initial = Path.GetDirectoryName(current);
+            }
+
+            string[] files;
+            // 返回值 true = 取消（与 ShowBrowseFolderDialog 同口径，见 TryPickAssets 的注释）。
+            if (FileSystem.ShowOpenFileDialog(OwnerWindow, initial, "DNA (*.dna)\0*.dna\0所有文件 (*.*)\0*.*\0",
+                    false, "选一份 .dna", out files))
+            {
+                return;
+            }
+
+            if (files == null || files.Length == 0)
+            {
+                return;
+            }
+
+            _dnaBox.Text = files[0];
+            SaveSettings();
+            ValidateDnaClicked();
+        }
+
+        /// <summary>
+        /// 判定一份 .dna 与我们模板是否同代。这是"能不能拿它重跑 sweep / 做 A/B"的唯一入口：
+        /// 不同代的 DNA 能跑通也能出数，但它的骨名与我们模板对不上，写回产品表等于换骨架。
+        /// </summary>
+        private void ValidateDnaClicked()
+        {
+            string dna = (_dnaBox.Text ?? string.Empty).Trim();
+            if (dna.Length == 0)
+            {
+                SetReport("「DNA 文件」是空的。点「浏览 DNA」选一份 .dna，或直接把路径贴进去。");
+                return;
+            }
+
+            string error;
+            MetaHumanDnaReport report = MetaHumanDnaProbe.Run(dna, null, out error);
+            if (report == null)
+            {
+                SetReport("DNA 读不出来：" + error);
+                return;
+            }
+
+            bool sameGeneration;
+            SetReport(MetaHumanDnaProbe.Compare(report, MetaHumanTemplateStore.Get(CurrentTemplateId),
+                MetaHumanTemplateStore.FaceControls, MetaHumanTemplateStore.RawJointDrive, out sameGeneration));
+        }
+
+        private void CopyReportClicked()        {
             Clipboard.Text = _reportBox.Text ?? string.Empty;
             AppendReport("（报告全文已复制）");
         }
@@ -962,6 +1036,7 @@ namespace MetaHumanEditor
             public string TargetModel { get; set; }
             public string SourceModel { get; set; }
             public string AnimationsDir { get; set; }
+            public string DnaPath { get; set; }
         }
 
         private static string SettingsPath
@@ -991,6 +1066,7 @@ namespace MetaHumanEditor
             _targetText = settings.TargetModel;
             _sourceText = settings.SourceModel;
             _animDirText = settings.AnimationsDir;
+            _dnaText = settings.DnaPath;
         }
 
         private WindowSettings ReadSettings()
@@ -1021,6 +1097,7 @@ namespace MetaHumanEditor
         private string _targetText;
         private string _sourceText;
         private string _animDirText;
+        private string _dnaText;
 
         private void SaveSettings()
         {
@@ -1040,6 +1117,7 @@ namespace MetaHumanEditor
                 TargetModel = _targetBox.Text,
                 SourceModel = _sourceBox.Text,
                 AnimationsDir = _animDirBox.Text,
+                DnaPath = _dnaBox.Text,
             };
 
             try

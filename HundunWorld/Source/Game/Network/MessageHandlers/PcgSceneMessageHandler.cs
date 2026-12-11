@@ -40,11 +40,16 @@ namespace ManagedHundunWorld.Network.Handlers
             if (message.Body is PcgSceneUpdateMessage update)
             {
                 Debug.Log($"[PcgSceneMessageHandler] 收到场景文档 #{update.Revision}" +
+                          (update.RegionId != 0 ? $"（区域 {update.RegionId}）" : string.Empty) +
                           (update.IsSnapshot ? "（补发）" : "（广播）") +
                           $"，{update.Document?.Length ?? 0} 字符");
 
-                // 网络线程 → 主线程（落地会建 Actor / 跑生成）。
-                PcgSceneClientBridge.OnUpdateReceived(update);
+                // 网络线程 → 主线程（落地会建 Actor / 跑生成 / 改采样器）。
+                // 区域文档走区域运行时（改星球高度场），整场景文档仍走原来的桥（改 PCG 体积）。
+                if (update.RegionId != 0)
+                    RegionContentRuntime.OnUpdateReceived(update);
+                else
+                    PcgSceneClientBridge.OnUpdateReceived(update);
             }
             else
             {

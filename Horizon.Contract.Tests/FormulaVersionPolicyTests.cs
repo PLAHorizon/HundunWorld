@@ -43,7 +43,7 @@ public class FormulaVersionPolicyTests
     {
         var reason = FormulaVersionPolicy.GetRejectionReason(0);
         Assert.Contains("0", reason);
-        Assert.Contains("3", reason); // 当前 FormulaVersion
+        Assert.Contains("4", reason); // 当前 FormulaVersion
     }
 
     [Fact]
@@ -51,6 +51,6 @@ public class FormulaVersionPolicyTests
     {
         var reason = FormulaVersionPolicy.GetRejectionReason(1);
         Assert.Contains("1", reason);
-        Assert.Contains("3", reason);
+        Assert.Contains("4", reason);
     }
 }

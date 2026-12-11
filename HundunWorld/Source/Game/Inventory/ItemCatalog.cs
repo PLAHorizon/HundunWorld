@@ -2,7 +2,9 @@ using FlaxEngine;
 using Game.Character.Attributes;
 using Game.Equipment.Material;
 using HundunWorld.Game.Equipment;
+using HundunWorld.Game.Combat.Skills;
 using System.Collections.Generic;
+using Horizon.Game.Sim.Items;
 
 namespace HundunWorld.Game.Inventory
 {
@@ -41,6 +43,24 @@ namespace HundunWorld.Game.Inventory
         public int GemSlots;
         /// <summary>详情/Tooltip 属性行（标签+值）。</summary>
         public List<(string Label, string Value)> Stats = new List<(string, string)>();
+
+        /// <summary>
+        /// 材料四通道（攻 / 防 / 五行亲和 / 生命），来自内容表 <c>stats</c> 的
+        /// Attack(6) / Defense(7) / MaxHealth(14) / *Affinity(36–40)。
+        /// <para>
+        /// 单一 <see cref="Stats"/> 列表只能给 tooltip 拼字符串，合成页要拿数值算
+        /// 「升阶前后」对比，所以这里单独留结构化字段。非材料或内容表未导出属性时为 0，
+        /// 调用方必须用 <see cref="HasMaterialAttributes"/> 判断，不要显示"四个零"。
+        /// </para>
+        /// </summary>
+        public int MaterialAttack;
+        public int MaterialDefense;
+        public int MaterialAffinity;
+        public int MaterialHealth;
+
+        /// <summary>是否读到了四通道属性（全 0 视为没读到）。</summary>
+        public bool HasMaterialAttributes =>
+            MaterialAttack > 0 || MaterialDefense > 0 || MaterialAffinity > 0 || MaterialHealth > 0;
         /// <summary>五行名（金/木/水/火/土），无则 null。</summary>
         public string Element;
         public Color ElementColor;
@@ -210,22 +230,27 @@ namespace HundunWorld.Game.Inventory
             int grade = skill?.Grade ?? 0;
             int stage = skill?.GradeStage ?? 0;
             string bookKind = stage >= 3 ? "传承玉简" : stage == 2 ? "残卷" : "秘籍";
+            // 显示名走简化口径（末段招名），全名只留给动画/存档身份：
+            // 内容表缺失时也不能把「金·青锋三式·启锋·秘籍」这种全名漏到界面上。
+            string skillDisplayName = skill != null
+                ? SkillDisplayNameRules.Pick(skill.DisplayName, skill.SkillName)
+                : null;
 
             var def = new ItemDefinition
             {
                 TemplateId = templateId,
-                Name = skill != null ? $"{skill.SkillName}·{bookKind}" : "无名残页",
+                Name = skillDisplayName != null ? $"{skillDisplayName}{bookKind}" : "无名残页",
                 Glyph = stage >= 3 ? "简" : stage == 2 ? "卷" : "籍",
                 TypeName = "秘籍",
                 Kind = ItemKind.Book,
-                Quality = grade < 0 ? 0 : grade > 4 ? 4 : grade,
+                Quality = BookQuality(grade),
                 Description = skill?.Description ?? "",
                 TeachesSkillId = skillId,
             };
 
             if (skill != null)
             {
-                def.Stats.Add(("所教技能", skill.SkillName));
+                def.Stats.Add(("所教技能", skillDisplayName));
                 if (grade > 0)
                     def.Stats.Add(("阶位", $"{GradeName(grade)}阶·{StageName(stage)}境"));
                 def.Stats.Add(("研习等级", $"{skill.RequiredLevel}"));
@@ -264,7 +289,7 @@ namespace HundunWorld.Game.Inventory
                 TypeName = TypeDisplayName(equipment.Type, slot),
                 Kind = ItemKind.Equipment,
                 EquipSlot = slot,
-                Quality = equipment.Quality < 0 ? 0 : (equipment.Quality > 6 ? 6 : equipment.Quality),
+                Quality = ItemQualityChain.Clamp(equipment.Quality),
                 Description = equipment.Description ?? "",
                 // 孔数规则：品质+1（普通1孔 … 传说5孔），上限与 ItemCatalog.MaxGemSlots 一致。
                 GemSlots = equipment.Type == EquipmentType.Weapon || equipment.Type == EquipmentType.Body ||
@@ -409,5 +434,18 @@ namespace HundunWorld.Game.Inventory
 
         private static int ClampSlots(int slots)
             => slots < 1 ? 1 : (slots > MaxGemSlots ? MaxGemSlots : slots);
+
+        /// <summary>
+        /// 秘籍品阶（0..4）→ 九档品质。旧口径里 3=史诗(紫)、4=传说(橙)，
+        /// 九档后紫是 4、橙是 7——直接当档位用会让最高级秘籍从"橙"掉成"紫"。
+        /// </summary>
+        internal static int BookQuality(int grade) => grade switch
+        {
+            <= 0 => ItemQualityChain.MinQuality,
+            1 => 1,
+            2 => 2,
+            3 => 4,
+            _ => 7,
+        };
     }
 }

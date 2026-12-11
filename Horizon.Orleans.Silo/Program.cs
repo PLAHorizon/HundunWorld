@@ -261,6 +261,78 @@ namespace Horizon.Orleans.Silo
                             ConfigureApplicationServices(services);
                         }
 
+                        // PCG 场景文档签名选项：私钥只从配置 / 环境变量 / 仓库外的本机文件来。
+                        // 这里只把配置读进来；真正的优先级与兜底在 PcgSceneGrain.ResolveSigningKeyPem 里，
+                        // 缺密钥时 Grain 会 fail-closed 拒绝所有提交（不会推出一版没人能证明来源的文档）。
+                        var pcgSceneSection = context.Configuration.GetSection(
+                            Horizon.Orleans.Interface.World.PcgSceneOptions.SectionName);
+
+                        services.AddSingleton(new Horizon.Orleans.Interface.World.PcgSceneOptions
+                        {
+                            SigningKeyPem = pcgSceneSection["SigningKeyPem"] ?? string.Empty,
+                            SigningKeyFile = pcgSceneSection["SigningKeyFile"] ?? string.Empty,
+                        });
+
+                        var weatherSection = context.Configuration.GetSection(
+                            Horizon.Orleans.Interface.World.WorldWeatherOptions.SectionName);
+                        var weatherOptions = new Horizon.Orleans.Interface.World.WorldWeatherOptions();
+                        weatherSection.Bind(weatherOptions);
+                        weatherOptions.Validate();
+                        services.AddSingleton(weatherOptions);
+
+                        // 区域内容通道的图白名单（可选）。为空表示开发期不校验；
+                        // 配了就按 "graphId@version" 逐条比对，版本不一致的区域文档直接拒绝。
+                        var pcgRegionSection = context.Configuration.GetSection(
+                            Horizon.Orleans.Interface.World.PcgRegionOptions.SectionName);
+
+                        services.AddSingleton(new Horizon.Orleans.Interface.World.PcgRegionOptions
+                        {
+                            AllowedGraphs = pcgRegionSection.GetSection("AllowedGraphs").Get<string[]>()
+                                            ?? Array.Empty<string>(),
+
+                            // 生态栅格（M4）：默认开。算失败只记日志、提交照常受理，
+                            // 所以这里即使配错也不会让"改地形"这件事整体不可用。
+                            EcologyEnabled = pcgRegionSection.GetValue("EcologyEnabled", true),
+                            EcologyGridCells = pcgRegionSection.GetValue("EcologyGridCells", 24),
+                            EcologyMaxAnchors = pcgRegionSection.GetValue("EcologyMaxAnchors", 24),
+                            EcologyTemplates = pcgRegionSection.GetSection("EcologyTemplates").Get<string[]>()
+                                               ?? Array.Empty<string>(),
+
+                            // 坐标映射：默认关。星球区域坐标 → DS 平面世界坐标必须显式给原点，
+                            // 默认按 0 刷会把怪刷到世界角落（宁可不刷，也不猜）。
+                            EcologyMapEnabled = pcgRegionSection.GetValue("EcologyMapEnabled", false),
+                            EcologyMapOriginX = pcgRegionSection.GetValue("EcologyMapOriginX", 0f),
+                            EcologyMapOriginY = pcgRegionSection.GetValue("EcologyMapOriginY", 0f),
+
+                            // POI（M4）：默认开；坐标映射与生态共用同一组 EcologyMap* 配置，
+                            // 保证"城市挪动 → 传送点/NPC 跟着走"与生态刷怪落在同一个世界坐标系。
+                            PoiEnabled = pcgRegionSection.GetValue("PoiEnabled", true),
+                            PoiTemplates = pcgRegionSection.GetSection("PoiTemplates").Get<string[]>()
+                                            ?? Array.Empty<string>(),
+
+                            // 每 GM 每日提交配额（M5）：次数 + 字节双闸。0 表示不限；
+                            // 默认值给得足够宽松（200 次 / 64 MiB），正常运营碰不到，
+                            // 但能挡住"脚本循环每 100ms 提交一次"这种事故。
+                            DailyCommitLimit = pcgRegionSection.GetValue("DailyCommitLimit", 200),
+                            DailyCommitBytes = pcgRegionSection.GetValue("DailyCommitBytes", 64L * 1024 * 1024),
+                        });
+
+                        // 区域历史（回滚）：不配就用主库连接串；两者都空时这个服务不注册，
+                        // Grain 侧拿到 null，回滚接口明确回"未启用"，而不是假装成功。
+                        string? historyConnection = pcgRegionSection["HistoryConnectionString"];
+
+                        if (string.IsNullOrWhiteSpace(historyConnection))
+                            historyConnection = _database?.Game?.ConnectionString;
+
+                        if (!string.IsNullOrWhiteSpace(historyConnection))
+                        {
+                            services.AddSingleton(sp =>
+                                new Horizon.Orleans.Grains.World.PcgRegionHistoryStore(
+                                    historyConnection,
+                                    sp.GetService<Microsoft.Extensions.Logging.ILogger<
+                                        Horizon.Orleans.Grains.World.PcgRegionHistoryStore>>()));
+                        }
+
                         // 注册诊断和测试服务
                         if (_timeoutConfig != null)
                         {
@@ -354,6 +426,15 @@ namespace Horizon.Orleans.Silo
                             services.AddSingleton<Horizon.Game.Core.Observability.ICorrectionCounterStore>(_ =>
                                 new Horizon.Strategy.Storage.Redis.RedisCorrectionCounterStore(correctionsRedis, clusterId));
                             services.AddHostedService<Services.CorrectionPublisherHostedService>();
+
+                            // 时辰存活心跳：多 Silo 共用一个 Redis 存活集合。全体服务端停止后心跳过期，
+                            // WorldWeatherGrain 在恢复时把时辰冻结在最后一拍，停机时长不计入游戏时间。
+                            services.AddSingleton<Horizon.Orleans.Grains.World.IWorldClockLiveness>(sp =>
+                                new Horizon.Orleans.Grains.World.RedisWorldClockLiveness(
+                                    correctionsRedis,
+                                    clusterId,
+                                    sp.GetService<ILogger<Horizon.Orleans.Grains.World.RedisWorldClockLiveness>>()));
+                            services.AddHostedService<Services.WorldClockHeartbeatService>();
                         }
                     })
                     .ConfigureLogging((context, logging) =>

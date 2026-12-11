@@ -25,18 +25,18 @@ public class GoldenTraceSelfCheckTests
     }
 
     /// <summary>
-    /// 共享实现重放嵌入式 v3 金轨迹必须产出黄金指纹（与 DeterministicReplayParityTests.GoldenFingerprint 同源）。
+    /// 共享实现重放嵌入式金轨迹必须产出黄金指纹（与 DeterministicReplayParityTests.GoldenFingerprint 同源）。
     /// 这是 C0 自证在无 UE 宿主下的等价验证——StartupModule() 调用的正是同一 Verify 实现。
     /// </summary>
     [Fact]
-    public void SharedReplay_ProducesV3GoldenFingerprint()
+    public void SharedReplay_ProducesGoldenFingerprint()
     {
         var result = GoldenTraceReplay.Verify(LoadTrace());
 
         Assert.Null(result.Error);
         Assert.True(result.Pass, $"指纹 {result.Fingerprint} ≠ 黄金指纹 {result.ExpectedFingerprint}");
-        Assert.Equal(GoldenTraceReplay.V3Fingerprint, result.Fingerprint);
-        Assert.Equal(3, result.FormulaVersion);
+        Assert.Equal(GoldenTraceReplay.GoldenFingerprint, result.Fingerprint);
+        Assert.Equal(4, result.FormulaVersion);
         Assert.True(result.InputLines > 500, $"InputLines={result.InputLines}");
         Assert.True(result.ServerTicks > 500, $"ServerTicks={result.ServerTicks}");
         Assert.True(result.LastProcessedClientTick > 0, $"LastProcessedClientTick={result.LastProcessedClientTick}");
@@ -48,7 +48,7 @@ public class GoldenTraceSelfCheckTests
     [Fact]
     public void SharedReplay_DetectsFormulaVersionMismatch()
     {
-        var trace = LoadTrace().Replace("# FormulaVersion = 3", "# FormulaVersion = 2");
+        var trace = LoadTrace().Replace("# FormulaVersion = 4", "# FormulaVersion = 2");
 
         var result = GoldenTraceReplay.Verify(trace);
 
@@ -75,7 +75,7 @@ public class GoldenTraceSelfCheckTests
         var result = GoldenTraceReplay.Verify(string.Join('\n', lines));
 
         Assert.False(result.Pass);
-        Assert.NotEqual(GoldenTraceReplay.V3Fingerprint, result.Fingerprint);
+        Assert.NotEqual(GoldenTraceReplay.GoldenFingerprint, result.Fingerprint);
     }
 
     /// <summary>

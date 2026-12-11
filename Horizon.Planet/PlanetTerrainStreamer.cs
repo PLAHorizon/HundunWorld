@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using Horizon.Planet.Content;
 using Horizon.Planet.Wire;
 
 namespace Horizon.Planet;
@@ -49,16 +50,26 @@ internal static class PlanetPatchFill
     /// <summary>把一块 patch 填进 <paramref name="buffer"/>；返回来源，缓存写失败单独报，由调用方计数。</summary>
     internal static PatchFillSource Fill(RegionFrame frame, PlanetTerrain terrain, PlanetPatchCache? cache,
                                          HeightSampler? sampler, PatchKey key, float[] buffer, bool parallel,
-                                         out bool cacheWriteFailed)
+                                         out bool cacheWriteFailed, HeightOverlay? overlay = null)
     {
         cacheWriteFailed = false;
         long regionId = frame.Key.ToId();
-        if (cache is not null && cache.TryRead(regionId, key.X, key.Z, buffer, out _))
+
+        // 覆盖层生效时一律绕过磁盘缓存：缓存里存的是"未编辑"的基础高度，
+        // 而缓存键只含 terrainVersion（基场口径），不含区域内容哈希。
+        // 若继续读写，GM 改完地形后玩家会读到编辑前的 patch（或者把编辑后的高度写进基础缓存）。
+        // 无 DEM 的客户端没有 HeightSampler（sampler=null），此时由调用方显式传 overlay；
+        // 只看 sampler?.Overlay 会漏判，把编辑后的高度写进基础缓存，之后清空算子也恢复不回来。
+        var activeOverlay = sampler?.Overlay ?? overlay;
+        bool overlayActive = activeOverlay is { IsEmpty: false };
+
+        if (!overlayActive && cache is not null && cache.TryRead(regionId, key.X, key.Z, buffer, out _))
             return PatchFillSource.CacheHit;
 
-        PlanetPatchSampler.FillPatchHeights(frame, terrain, key.OriginXCm, key.OriginZCm, buffer, sampler, parallel);
+        PlanetPatchSampler.FillPatchHeights(frame, terrain, key.OriginXCm, key.OriginZCm, buffer, sampler, parallel,
+                                             activeOverlay);
 
-        if (cache is not null)
+        if (!overlayActive && cache is not null)
         {
             // "要么落盘、要么 IOException"是缓存的写契约：存不上只影响下一次的速度，不能改掉这次的数值
             try { cache.Write(regionId, key.X, key.Z, buffer); }

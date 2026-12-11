@@ -80,11 +80,11 @@ public class HandshakeFormulaVersionTests
         Assert.IsType<HandshakeRejectPacket>(decoded);
         var reject = (HandshakeRejectPacket)decoded!;
         Assert.Contains("公式版本", reject.Reason);
-        Assert.Contains("3", reject.Reason);
+        Assert.Contains("4", reject.Reason);
     }
 
     /// <summary>
-    /// 旧版本客户端（1.3.4 之前发布，携带 FormulaVersion=2）在握手阶段被拒绝——
+    /// 旧版本客户端（FormulaVersion=3，单位口径对齐前的版本）在握手阶段被拒绝——
     /// 公式版本是确定性回放语义（跨 tick 跳跃状态持久化演进），硬拒绝而非软过渡。
     /// </summary>
     [Fact]
@@ -96,7 +96,7 @@ public class HandshakeFormulaVersionTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 2, // 旧版本（FormulaVersion 2→3 升级前的客户端）
+            FormulaVersion = 3, // 旧版本（FormulaVersion 3→4 单位口径升级前的客户端）
         };
         var message = CreateHandshakeMessage(handshake);
         var (success, response) = await handler.RouteHandlerAsync(message);
@@ -110,7 +110,7 @@ public class HandshakeFormulaVersionTests
         Assert.IsType<HandshakeRejectPacket>(decoded);
         var reject = (HandshakeRejectPacket)decoded!;
         Assert.Contains("公式版本", reject.Reason);
-        Assert.Contains("3", reject.Reason);
+        Assert.Contains("4", reject.Reason);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class HandshakeFormulaVersionTests
             LocalCharacterId = 42,
             InitialClientTick = 100,
             ProtocolVersion = SyncProtocolVersion.Current,
-            FormulaVersion = 3, // 匹配当前 FormulaVersion
+            FormulaVersion = 4, // 匹配当前 FormulaVersion
         };
         var message = CreateHandshakeMessage(handshake);
         var (success, response) = await handler.RouteHandlerAsync(message);

@@ -17,10 +17,21 @@ namespace Horizon.Model.GameModel
     [Table("gm_script_grant")]
     public class GmScriptGrantEntity : BaseIdentityModel<long>
     {
-        /// <summary>被授权的角色 ID（一个角色同一时刻只保留一条有效记录）。</summary>
+        /// <summary>
+        /// 被授权的角色 ID（一个角色同一时刻只保留一条有效记录）。
+        /// <para>通行证级授权时本列为 0，主体见 <see cref="PassportId"/>。</para>
+        /// </summary>
         [Column("operator_character_id", TypeName = "bigint")]
-        [Comment("被授权角色ID")]
+        [Comment("被授权角色ID；通行证级授权为0")]
         public long OperatorCharacterId { get; set; }
+
+        /// <summary>
+        /// 通行证 ID（空串 = 角色级授权）。非空时该通行证下所有角色共享权限位。
+        /// </summary>
+        [Column("passport_id", TypeName = "nvarchar(128)")]
+        [MaxLength(128)]
+        [Comment("被授权通行证ID；空表示角色级授权")]
+        public string PassportId { get; set; } = string.Empty;
 
         /// <summary>权限位（<c>ScriptPermissionFlags</c> 的整数值）。</summary>
         [Column("flags", TypeName = "bigint")]

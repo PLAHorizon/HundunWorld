@@ -110,9 +110,11 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             var cfg = SkillDatabase.GetSkill(skillId);
             var learned = SkillCatalogService.Instance.Learned.TryGetValue(skillId, out var info) ? info : null;
 
-            string name = !string.IsNullOrEmpty(learned?.SkillName) ? learned.SkillName
-                : !string.IsNullOrEmpty(cfg?.SkillName) ? cfg.SkillName
-                : $"技能 {skillId}";
+            // 服务端只下发全名，技能栏一律按 id 回本地模板取简化招名；
+            // 模板缺失才退回服务端名/末段，避免联机后名字又变回「五行·系名·招名」。
+            string name = cfg != null ? WuxingSkillTree.DisplayNameOf(cfg)
+                : SkillDisplayNameRules.FromFullName(learned?.SkillName ?? string.Empty);
+            if (string.IsNullOrEmpty(name)) name = $"技能 {skillId}";
 
             var display = new ActionBarDisplay
             {

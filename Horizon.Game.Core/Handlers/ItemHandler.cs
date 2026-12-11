@@ -34,7 +34,6 @@ namespace Horizon.Game.Core.Handlers
             MessageType.EquipmentInfo,
             MessageType.EquipmentEnhance,
             MessageType.EquipmentRefine,
-            MessageType.Crafting,
             MessageType.CraftingResult,
             MessageType.AttributeInheritance,
             MessageType.WuXingCrafting
@@ -77,8 +76,6 @@ namespace Horizon.Game.Core.Handlers
                     return await HandleEquipmentEnhanceAsync(message);
                 case MessageType.EquipmentRefine:
                     return await HandleEquipmentRefineAsync(message);
-                case MessageType.Crafting:
-                    return await HandleCraftingAsync(message);
                 case MessageType.CraftingResult:
                     return await HandleCraftingResultAsync(message);
                 case MessageType.AttributeInheritance:
@@ -465,30 +462,6 @@ namespace Horizon.Game.Core.Handlers
             {
                 Logger.LogError(ex, "处理装备精炼消息失败");
                 return (false, CreateHorizonMessage(new ErrorMessage { ErrorCode = 500, Message = "处理装备精炼消息失败" }));
-            }
-        }
-
-        private async Task<(bool IsSuccess, HorizonMessagePacket MessagePacket)> HandleCraftingAsync(HorizonMessagePacket message)
-        {
-            try
-            {
-                CraftingRequest craftingRequest = message.Body as CraftingRequest;
-                // 处理合成逻辑
-                var response = new CraftingResponse
-                {
-                    Success = true,
-                    Message = "合成成功",
-                    CraftedItems = new List<ItemInfo>(),
-                    ConsumedMaterials = craftingRequest.MaterialIds,
-                    ConsumedGold = 1000
-                };
-                var tem = CreateHorizonMessage(response);
-                return (true, tem);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "处理合成消息失败");
-                return (false, CreateHorizonMessage(new ErrorMessage { ErrorCode = 500, Message = "处理合成消息失败" }));
             }
         }
 

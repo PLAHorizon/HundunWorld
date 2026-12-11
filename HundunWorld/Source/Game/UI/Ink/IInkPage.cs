@@ -18,6 +18,24 @@ namespace HundunWorld.Game.UI.Ink
     }
 
     /// <summary>
+    /// 自行注入了 <see cref="Components.InkLivingBackdrop"/> 的页面标记。
+    /// 外壳检测到该标记后不再叠加共享活水墨层，避免两层远山/月轮重复绘制。
+    /// </summary>
+    public interface IInkOwnLivingBackdrop
+    {
+    }
+
+    /// <summary>
+    /// 需要周期刷新的 Ink 页面。由 <c>MainUIManager</c> 对当前活动页每帧调用，
+    /// 页面自行按累计时间节流，避免在静态页上做逐帧布局。
+    /// </summary>
+    public interface IInkPageTick
+    {
+        /// <summary>当前页面处于活动状态时每帧调用。</summary>
+        void Tick(float deltaTime);
+    }
+
+    /// <summary>
     /// 页面内子弹层的 Esc 归属：页面自己先看一眼，吃掉就返回 true。
     /// <para>
     /// Esc 语义已收口到中央（<c>MainUIManager</c>）：任意页面按 Esc 一律"退回游戏"。

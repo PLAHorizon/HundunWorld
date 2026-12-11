@@ -296,6 +296,7 @@ public class ItemEditorContractTests
     {
         var plugin = Read(PluginMathPath);
         Assert.Equal(ItemCore.QualityNames, ExtractStringList(plugin, "QualityNames"));
+        Assert.Equal(ItemCore.QualityColorNames, ExtractStringList(plugin, "QualityColorNames"));
         Assert.Equal(ItemCore.QualityColorHexes, ExtractStringList(plugin, "QualityColorHexes"));
         Assert.Equal(ItemCore.QualityMultiplierBpsTable, ExtractIntArray(plugin, "QualityMultiplierBpsTable"));
     }

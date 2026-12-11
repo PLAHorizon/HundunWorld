@@ -93,6 +93,39 @@ public abstract class MessageHandlerBase : IMessageHandler
             var inventory = OrleansClient.GetGrain<Horizon.Orleans.Interface.IInventoryGrain>(
                 Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(characterId));
 
+            // 本作不分职业：装备门槛只由等级 + 力量/敏捷/体质/智力判定。
+            // 模板没有门槛或画像取不到时 fail-open，避免老装备/瞬时故障被误判成"穿不上"。
+            if (!unequip && templateId > 0)
+            {
+                var requirement = await inventory.GetEquipRequirementAsync(templateId);
+                if (requirement != null)
+                {
+                    var profile = await OrleansClient
+                        .GetGrain<Horizon.Orleans.Interface.ICharacterGrain>((long)characterId)
+                        .GetCombatProfileSnapshotAsync();
+                    if (profile is { Success: true })
+                    {
+                        var required = new Horizon.Game.Sim.Items.ForgeEquipRequirement(
+                            requirement.Level,
+                            requirement.Constitution,
+                            requirement.Agility,
+                            requirement.Strength,
+                            requirement.Intelligence);
+                        if (!Horizon.Game.Sim.Items.ForgeCore.CanEquip(
+                                required,
+                                profile.Level,
+                                profile.ConstitutionTotal,
+                                profile.AgilityTotal,
+                                profile.StrengthTotal,
+                                profile.IntelligenceTotal,
+                                out var reason))
+                        {
+                            return (false, "装备条件不足：" + reason);
+                        }
+                    }
+                }
+            }
+
             bool ok;
             if (unequip)
                 ok = await inventory.UnequipItemAsync(slot);
@@ -246,7 +279,11 @@ public abstract class MessageHandlerBase : IMessageHandler
         }
     }
 
-    private static void PrepareResponsePacket(HorizonMessagePacket responsePacket, HorizonMessagePacket request)
+    /// <summary>
+    /// 把请求的路由头与关联 ID 拷到响应包上。子类若自行实现 <see cref="HandleAsync"/>（而非委托基类），
+    /// 必须复用本方法发包，否则客户端无法把回执配对到请求。
+    /// </summary>
+    protected static void PrepareResponsePacket(HorizonMessagePacket responsePacket, HorizonMessagePacket request)
     {
         responsePacket.Header.GameId = request.Header.GameId;
         responsePacket.Header.ZoneId = request.Header.ZoneId;

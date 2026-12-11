@@ -36,7 +36,7 @@ public class QuestHandlerInteractTests
     private const int MonsterTemplateId = 4;
 
     private readonly Mock<IQuestGrain> _quest = new();
-    private readonly List<(int QuestId, int Index, int Delta)> _progressCalls = new();
+    private readonly List<QuestTriggerEvent> _triggerCalls = new();
 
     private QuestHandler Build(byte scriptedKind, int templateId, float entityX = 0f, float entityZ = 0f,
                               (float X, float Y, float Z, float Rotation)? characterPosition = null,
@@ -64,12 +64,24 @@ public class QuestHandlerInteractTests
             });
         }
 
-        _quest.Setup(q => q.GetActiveQuestsAsync()).ReturnsAsync(ActiveQuests());
-        _quest.Setup(q => q.UpdateQuestProgressAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()))
-              .ReturnsAsync((int questId, int index, int delta) =>
+        _quest.Setup(q => q.ReportTriggerAsync(It.IsAny<QuestTriggerEvent>()))
+              .ReturnsAsync((QuestTriggerEvent trigger) =>
               {
-                  _progressCalls.Add((questId, index, delta));
-                  return true;
+                  _triggerCalls.Add(trigger);
+                  return new QuestTriggerResult
+                  {
+                      Updated =
+                      {
+                          new QuestTriggeredObjective
+                          {
+                              QuestId = QuestId,
+                              ObjectiveIndex = trigger.Kind == QuestTriggerKind.TalkNpc ? 1 : 0,
+                              CurrentCount = 1,
+                              RequiredCount = 1,
+                              IsCompleted = true,
+                          },
+                      },
+                  };
               });
 
         var character = new Mock<ICharacterGrain>();
@@ -130,39 +142,38 @@ public class QuestHandlerInteractTests
         // 所以这条钉的是"服务端别往成功回执里塞占位码"——真塞了，日志与排查会被假错误码带偏。
         Assert.Equal(string.Empty, result.Reason);
         Assert.Equal(1, result.AdvancedCount);
-        // 对话目标是 Objectives[1]：调成 [0] 就是"聊一句替玩家打了怪"。
-        var call = Assert.Single(_progressCalls);
-        Assert.Equal(QuestId, call.QuestId);
-        Assert.Equal(1, call.Index);
-        Assert.Equal(1, call.Delta);
+        // 网关只上报这次对话的类别和服务端解出的 NPC 模板；任务/目标下标由 Grain 索引筛选。
+        var call = Assert.Single(_triggerCalls);
+        Assert.Equal(QuestTriggerKind.TalkNpc, call.Kind);
+        Assert.Equal(NpcTemplateId, call.TargetId);
+        Assert.Equal(1, call.Count);
     }
 
     [Fact]
-    public async Task 已达标可提交的任务不再被同一次对话推进()
+    public async Task 任务无可推进目标时回执为零()
     {
         var handler = Build(scriptedKind: 2, templateId: NpcTemplateId);
-        _quest.Setup(q => q.GetActiveQuestsAsync()).ReturnsAsync(ActiveQuests(status: 1));
+        _quest.Setup(q => q.ReportTriggerAsync(It.IsAny<QuestTriggerEvent>()))
+              .ReturnsAsync(new QuestTriggerResult());
 
         var result = await Send(handler);
 
         Assert.True(result.Ok, result.Reason);
         Assert.Equal(0, result.AdvancedCount);
-        Assert.Empty(_progressCalls);
+        _quest.Verify(q => q.ReportTriggerAsync(It.IsAny<QuestTriggerEvent>()), Times.Once);
     }
 
     [Fact]
-    public async Task 已完成的单条目标不重复推进()
+    public async Task 进度结果为空时交互仍成功且不抛异常()
     {
         var handler = Build(scriptedKind: 2, templateId: NpcTemplateId);
-        var quests = ActiveQuests();
-        quests[0].Objectives[1].IsCompleted = true;
-        _quest.Setup(q => q.GetActiveQuestsAsync()).ReturnsAsync(quests);
+        _quest.Setup(q => q.ReportTriggerAsync(It.IsAny<QuestTriggerEvent>()))
+              .ReturnsAsync((QuestTriggerResult)null!);
 
         var result = await Send(handler);
 
         Assert.True(result.Ok, result.Reason);
         Assert.Equal(0, result.AdvancedCount);
-        Assert.Empty(_progressCalls);
     }
 
     [Fact]
@@ -173,7 +184,7 @@ public class QuestHandlerInteractTests
         Assert.False(result.Ok);
         Assert.Equal("not_interactable", result.Reason);
         Assert.Equal(0, result.AdvancedCount);
-        Assert.Empty(_progressCalls);
+        Assert.Empty(_triggerCalls);
     }
 
     [Fact]
@@ -186,7 +197,7 @@ public class QuestHandlerInteractTests
 
         Assert.False(result.Ok);
         Assert.Equal("too_far", result.Reason);
-        Assert.Empty(_progressCalls);
+        Assert.Empty(_triggerCalls);
     }
 
     [Fact]
@@ -196,7 +207,7 @@ public class QuestHandlerInteractTests
 
         Assert.False(result.Ok);
         Assert.Equal("unknown_entity", result.Reason);
-        Assert.Empty(_progressCalls);
+        Assert.Empty(_triggerCalls);
     }
 
     [Fact]
@@ -217,7 +228,7 @@ public class QuestHandlerInteractTests
 
         Assert.False(result.Ok);
         Assert.Equal("no_position", result.Reason);
-        Assert.Empty(_progressCalls);
+        Assert.Empty(_triggerCalls);
     }
 
     private static DsEntityRegistry NewRegistry()

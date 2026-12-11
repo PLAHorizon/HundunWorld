@@ -432,6 +432,7 @@ namespace HundunWorld.Game.Planet
             BindReason = "not sent";
             BindAtMs = -1;
             PlanetRegionWatches.Reset();
+            HundunWorld.Game.Network.MessageHandlers.WeatherClientBridge.Reset();
         }
     }
 }

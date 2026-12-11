@@ -18,14 +18,15 @@ biome cell 50 water 12 relief 200 region 1000 samples 4 hill-slope 8 mountain-sl
 # 两个村子：地块规则与切分深度各不相同，说明每行只写自己那一套
 # 第一个村子用 `at` 摆到写下的位置、`rotate` 斜 30 度（像沿着一条斜路排开）
 # 不写 at 的话它落在**生成范围的中心**（Y 取 0，与 road 两端点同一约定）；rotate 要和 at 一起写——绕种子才有转轴
-village at 900 4700 rotate 30 lots 10 rules "X:0.5,0.5; X:0.5,0.5" cell 400 40 400 model "Cube"
-village lots 16 rules "X:0.5,0.5" cell 160 40 160 model "Cube"
+# 房子用程序化几何（`geometry house`）：墙 + 屋脊是一个封闭实体，不再是一个方块。
+village at 900 4700 rotate 30 lots 10 rules "X:0.5,0.5; X:0.5,0.5" cell 400 40 400 geometry house geometry-size 16 8 13
+village lots 16 rules "X:0.5,0.5" cell 160 40 160 geometry house geometry-size 12 6 10
 
 # 两座城：产生式不同，层级也不同（第一座两层，第二座一层）
 # 第一座城用 `except` 把村心那块地挖掉：两套房子不许叠在同一片地上
 # （离屏断言逐道反向筛核"是否真的挖掉了点"，空转的洞会让这条红）。
-city productions "District = Block,Block: X:0.5,0.5; Block = House,House: Z:0.5,0.5" root District max-depth 2 cell 600 40 600 model "Cube" except 1850 5000 2050 5400
-city productions "District = Block,Block,Block: X:0.34,0.33,0.33" root District max-depth 1 cell 900 40 900 model "Cube"
+city productions "District = Block,Block: X:0.5,0.5; Block = House,House: Z:0.5,0.5" root District max-depth 2 cell 600 40 600 geometry house geometry-size 10 7 10 except 1850 5000 2050 5400
+city productions "District = Block,Block,Block: X:0.34,0.33,0.33" root District max-depth 1 cell 900 40 900 geometry house geometry-size 12 8 12
 
 # 村到村、村到城各一条路；路本身也可以写多条。路面用程序化几何，不挂竖着的 Plane 模型。
 road from 600 4300 to 1600 5100 cell 40 slope 20 spacing 120 geometry grid geometry-size 100 1 100
@@ -36,12 +37,13 @@ road from 2100 4400 to 2900 6000 cell 20 spacing 45 geometry grid geometry-size 
 
 # 城外的林带：只长在**低 Z 那半边**、且只在第一条路两侧 200 以内
 # 一层可以同时写"长在哪"（within / outside）与"挨着谁"（near / away / fade），两者互不干扰
-scatter forest per-block 12 density 0.5 slope 0 30 within 300 4000 3300 5200 near road1 200 model "Cone" model-scale 1.2 yaw on
+scatter forest per-block 12 density 0.5 slope 0 30 within 300 4000 3300 5200 near road1 200 geometry tree geometry-size 4 9 4
 
 # 路肩灌木：不是"砍掉 200 以外的"，而是**越远越稀**（密度按到路1的距离线性衰减到 200 处为零）。
 # 密度抽签的期望件数是**密度之和**，所以这一层的源点密度要给足：`fade` 会把远处的密度压到 0，
 # 只写 per-block 3 时整层的期望件数不足 1 件——引擎里就是一件都不摆，而所有别的门都是绿的。
-scatter shrubs per-block 30 density 1.0 fade road1 200 model "Sphere"
+# 灌木也走程序化几何（矮树）：路肩那一条不再是滚在地上的球。
+scatter shrubs per-block 30 density 1.0 fade road1 200 geometry tree geometry-size 1.4 2.4 1.4
 
 # 庄角那片灌木丛里挖掉一块晒谷场：另一道 `except`，演示"同一层也能先圈再挖"。
 # 它落在生成范围里一块固定的地上（离线断言按这块矩形数点），不是装饰性的一行。

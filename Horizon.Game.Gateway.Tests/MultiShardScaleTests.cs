@@ -72,7 +72,7 @@ public class MultiShardScaleTests
         {
             LocalCharacterId = 44,
             InitialClientTick = 100,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
             ProtocolVersion = SyncProtocolVersion.Current,
         };
 
@@ -108,7 +108,7 @@ public class MultiShardScaleTests
         {
             LocalCharacterId = 42,
             InitialClientTick = 100,
-            FormulaVersion = 3,
+            FormulaVersion = 4,
             ProtocolVersion = SyncProtocolVersion.Current,
         };
 

@@ -49,8 +49,36 @@ namespace NarrativePro.Navigation
         /// <summary>UI 显示名</summary>
         public string POIDisplayName { get; set; } = "Point of Interest";
 
+        /// <summary>
+        /// 采集类别（草药 / 树木 / 走兽 / 飞禽 / 矿物）。<see cref="POIGatherCategory.None"/> = 普通 POI。
+        /// 填了类别后，世界地图会按左栏「采集标记」的勾选状态过滤该点，并用类别色小圆点绘制。
+        /// </summary>
+        public POIGatherCategory GatherCategory { get; set; } = POIGatherCategory.None;
+
+        /// <summary>
+        /// 超出小地图视野时是否贴到圆盘边缘显示方向箭头（UE5 <c>bPinToMapEdge</c>）。
+        /// 界碑/主城这类"已知且需要指路"的点打开；普通采集点保持 false，免得圆盘边缘挂满箭头。
+        /// </summary>
+        public bool bPinToMapEdge { get; set; } = false;
+
         /// <summary>POI 地图标记图标资源路径</summary>
         public string POIIconPath { get; set; } = "";
+
+        /// <summary>
+        /// 球面区域键（<c>RegionKey.ToId</c>）。0 = 缺省，地图标记沿用旧的
+        /// <c>MapWidth</c> 平面投影——旧场景里的 POI 都是这个值（当前 World.scene 有 10 个）。
+        /// </summary>
+        public long RegionId { get; set; } = 0L;
+
+        /// <summary>
+        /// ECEF 位置（cm）。三分量全 0 视为缺省；与 <see cref="RegionId"/> 必须同时填写。
+        /// 用三个 double 而不是 Vector3：float 在 6.37e8 cm 量级的 ULP 太大。
+        /// </summary>
+        public double EcefXCm { get; set; } = 0.0;
+
+        public double EcefYCm { get; set; } = 0.0;
+
+        public double EcefZCm { get; set; } = 0.0;
 
         /// <summary>关联的 POI 列表（用于高级导航图）</summary>
         public List<string> LinkedPOIPaths { get; set; } = new List<string>();
@@ -175,7 +203,14 @@ namespace NarrativePro.Navigation
                 DiscoveryRadius = this.DiscoveryRadius,
                 MapMarkerIconPath = POIIconPath,
                 POIDisplayName = POIDisplayName,
-                POISubtitle = ""
+                POISubtitle = "",
+                GatherCategory = this.GatherCategory,
+                bPinToMapEdge = this.bPinToMapEdge,
+                // P6：球面身份原样带过去。缺省时两个字段都是 0，下游自然走旧平面路径
+                RegionId = RegionId,
+                EcefXCm = EcefXCm,
+                EcefYCm = EcefYCm,
+                EcefZCm = EcefZCm,
             };
 
             // 填充关联 POI 标签

@@ -2,6 +2,7 @@
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
 using HundunWorld.Game.PCG;
+using HundunWorld.Game.Social;
 using ManagedHundunWorld.Network.Handlers;
 using System;
 using System.Collections.Generic;
@@ -109,6 +110,118 @@ namespace HundunWorld.Game.Chat
         }
 
         /// <summary>
+        /// 登记"这个连接关心哪些区域"。换区时调用；服务端据此只把该区的更新推给这里。
+        /// 失败不提示（下一次换区会重报），成功也不写聊天——它是心跳级的动作。
+        /// </summary>
+        public bool SubscribeRegions(IReadOnlyList<long> regionIds)
+        {
+            EnsureAttached();
+
+            if (HundunWorldGame.Instance?.NetworkManager == null)
+                return false;
+
+            var cmd = New(ScriptOp.WorldPcgSubscribe, ScriptedKind.None);
+            cmd.RegionIds = regionIds is null ? Array.Empty<long>() : System.Linq.Enumerable.ToArray(regionIds);
+
+            lock (_gate)
+            {
+                PruneExpired();
+                _pending[cmd.RequestId] = new PendingRequest("/pcg sub", cmd.Op, silent: true);
+            }
+
+            _ = DeliverAsync(cmd, "/pcg sub");
+            return true;
+        }
+
+        /// <summary>静默对齐某个区域（换区/进入世界时用）。</summary>
+        public bool RequestPcgRegionSyncSilently(long regionId)
+        {
+            EnsureAttached();
+
+            if (HundunWorldGame.Instance?.NetworkManager == null || regionId == 0)
+                return false;
+
+            var cmd = New(ScriptOp.WorldPcgRegionSync, ScriptedKind.None);
+            cmd.RegionId = regionId;
+
+            lock (_gate)
+            {
+                PruneExpired();
+                _pending[cmd.RequestId] = new PendingRequest($"/pcg pull {regionId}", cmd.Op, silent: true);
+            }
+
+            _ = DeliverAsync(cmd, $"/pcg pull {regionId}");
+            return true;
+        }
+
+        /// <summary>申请区域编辑租约（面板/命令共用）。</summary>
+        public bool RequestPcgRegionEdit(long regionId)
+        {
+            EnsureAttached();
+
+            if (HundunWorldGame.Instance?.NetworkManager == null || regionId == 0)
+                return false;
+
+            var cmd = New(ScriptOp.WorldPcgEdit, ScriptedKind.None);
+            cmd.RegionId = regionId;
+
+            lock (_gate)
+            {
+                PruneExpired();
+                _pending[cmd.RequestId] = new PendingRequest($"/pcg edit {regionId}", cmd.Op);
+            }
+
+            _ = DeliverAsync(cmd, $"/pcg edit {regionId}");
+            return true;
+        }
+
+        /// <summary>提交一版区域文档（面板/命令共用）。</summary>
+        public bool CommitPcgRegion(long regionId, string document, int baseRevision, string contentHash)
+        {
+            EnsureAttached();
+
+            if (HundunWorldGame.Instance?.NetworkManager == null || regionId == 0 || string.IsNullOrEmpty(document))
+                return false;
+
+            var cmd = New(ScriptOp.WorldPcgCommit, ScriptedKind.None);
+            cmd.RegionId = regionId;
+            cmd.SceneDocument = document;
+            cmd.ExpectedRevision = baseRevision;
+            cmd.SceneChecksum = contentHash ?? string.Empty;
+
+            lock (_gate)
+            {
+                PruneExpired();
+                _pending[cmd.RequestId] = new PendingRequest($"/pcg commit {regionId}", cmd.Op);
+            }
+
+            _ = DeliverAsync(cmd, $"/pcg commit {regionId}");
+            return true;
+        }
+
+        /// <summary>回滚到某个历史修订（服务端会生成一个更新的修订号）。</summary>
+        public bool RollbackPcgRegion(long regionId, int targetRevision)
+        {
+            EnsureAttached();
+
+            if (HundunWorldGame.Instance?.NetworkManager == null || regionId == 0 || targetRevision <= 0)
+                return false;
+
+            var cmd = New(ScriptOp.WorldPcgRollback, ScriptedKind.None);
+            cmd.RegionId = regionId;
+            cmd.ExpectedRevision = targetRevision;
+
+            lock (_gate)
+            {
+                PruneExpired();
+                _pending[cmd.RequestId] = new PendingRequest($"/pcg rollback {regionId} {targetRevision}", cmd.Op);
+            }
+
+            _ = DeliverAsync(cmd, $"/pcg rollback {regionId} {targetRevision}");
+            return true;
+        }
+
+        /// <summary>
         /// 尝试把输入当指令执行。返回 true 表示这是斜杠指令（调用方据此不再发送聊天），
         /// 无论指令本身是否合法——语法错误已在聊天日志里回显。
         /// </summary>
@@ -134,6 +247,7 @@ namespace HundunWorld.Game.Chat
                 case "revoke": return HandleRevoke(parts, raw);
                 case "audit": return HandleAudit(parts, raw);
                 case "pcg": return HandlePcg(parts, raw);
+                case "weather": return WeatherCommandClient.Handle(parts, raw);
                 default:
                     Echo($"{raw}：未知指令。可用 /spawn monster|npc、/event、/trigger、/despawn <实体ID>|mine、"
                          + "/scriptperm、/grant、/revoke、/audit、/pcg push|sync|status。");
@@ -254,7 +368,12 @@ namespace HundunWorld.Game.Chat
         }
 
         /// <summary>
-        /// /grant &lt;角色ID&gt; &lt;权限位数值&gt; [有效小时]
+        /// /grant &lt;角色ID|通行证ID&gt; &lt;权限位数值&gt; [有效小时]
+        /// <para>
+        /// 授权主体支持两种：角色（纯数字）与<b>通行证</b>（<c>p:通行证ID</c> / <c>@self</c>，
+        /// 或直接写非数字的通行证名）。通行证授权下该账号的所有角色共享权限位——
+        /// 换角色、换设备都不必重新授予。
+        /// </para>
         /// <para>
         /// 授权面刻意留在游戏内指令这条链上（客户端 → GameGateway → Grain）：<b>不新增 HTTP 管理端点</b>。
         /// 页面/工具做管理只是表现层的事，权限判定的入口必须只有一个。
@@ -263,10 +382,14 @@ namespace HundunWorld.Game.Chat
         private bool HandleGrant(string[] parts, string raw)
         {
             if (parts.Length < 3)
-                return Reject(raw, "用法：/grant <角色ID> <权限位数值> [有效小时，0=不过期]。");
+                return Reject(raw,
+                    "用法：/grant <角色ID|p:通行证ID|@self> <权限位数值> [有效小时，0=不过期]。\n" +
+                    "例：/grant @self 28671 0（向本人通行证授予 GameMaster，之后该账号所有角色都可用）。");
 
-            if (!long.TryParse(parts[1], out var target) || target <= 0)
-                return Reject(raw, "角色ID 需为正整数。");
+            var cmd = New(ScriptOp.Grant, ScriptedKind.None);
+
+            if (!TryApplyGrantTarget(cmd, parts[1]))
+                return Reject(raw, "目标需为角色ID（纯数字），或通行证（p:<通行证ID> / @self / 非数字通行证名）。");
 
             if (!uint.TryParse(parts[2], out var flags) || flags == 0)
                 return Reject(raw, "权限位需为正的无符号整数（按位相加）。");
@@ -275,26 +398,61 @@ namespace HundunWorld.Game.Chat
             if (parts.Length >= 4 && (!int.TryParse(parts[3], out hours) || hours < 0))
                 return Reject(raw, "有效小时需为非负整数。");
 
-            var cmd = New(ScriptOp.Grant, ScriptedKind.None);
-            cmd.TargetOperatorId = target;
             cmd.RequestedFlags = flags;
             cmd.TtlHours = hours;
             return Submit(cmd, raw);
         }
 
-        /// <summary>/revoke [角色ID]：省略时回收本人授权。</summary>
+        /// <summary>/revoke [角色ID|p:通行证ID|@self]：省略时回收本人授权。</summary>
         private bool HandleRevoke(string[] parts, string raw)
         {
             var cmd = New(ScriptOp.Revoke, ScriptedKind.None);
 
             if (parts.Length >= 2)
             {
-                if (!long.TryParse(parts[1], out var target) || target <= 0)
-                    return Reject(raw, "角色ID 需为正整数，或用 /revoke 回收本人授权。");
-                cmd.TargetOperatorId = target;
+                if (!TryApplyGrantTarget(cmd, parts[1]))
+                    return Reject(raw, "目标需为角色ID（纯数字），或通行证（p:<通行证ID> / @self / 非数字通行证名）。");
             }
 
             return Submit(cmd, raw);
+        }
+
+        /// <summary>
+        /// 解析授权目标：<c>@self</c> 交给网关替换为调用者通行证；
+        /// <c>p:</c> 前缀或非数字视为通行证；纯数字视为角色 ID。
+        /// </summary>
+        private static bool TryApplyGrantTarget(GmScriptCommandMessage cmd, string token)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+                return false;
+
+            if (string.Equals(token, "@self", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(token, "self", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(token, "me", StringComparison.OrdinalIgnoreCase))
+            {
+                cmd.TargetPassportId = "@self";
+                return true;
+            }
+
+            if (token.StartsWith("p:", StringComparison.OrdinalIgnoreCase) ||
+                token.StartsWith("passport:", StringComparison.OrdinalIgnoreCase))
+            {
+                string id = token.Substring(token.IndexOf(':') + 1).Trim();
+                if (id.Length == 0) return false;
+                cmd.TargetPassportId = id;
+                return true;
+            }
+
+            if (long.TryParse(token, out var characterId))
+            {
+                if (characterId <= 0) return false;
+                cmd.TargetOperatorId = characterId;
+                return true;
+            }
+
+            // 非数字 = 通行证名（例如账号名），直接按通行证授权。
+            cmd.TargetPassportId = token;
+            return true;
         }
 
         /// <summary>/audit [条数]：查最近若干条脚本授权/操作审计。</summary>
@@ -311,11 +469,11 @@ namespace HundunWorld.Game.Chat
         }
 
         /// <summary>
-        /// /pcg push &lt;文档&gt; | /pcg sync | /pcg status：PCG 场景文档通道。
+        /// /pcg ...：场景文档通道（整场景）与区域内容通道（按区分片）。
         /// <para>
-        /// 提交是**乐观并发**的：本地必须先对齐到服务器当前版本（<c>/pcg sync</c>），
-        /// 再推"当前 + 1"。不对齐时服务端会回一条 <c>StaleRevision</c> 并附上当前版本号——
-        /// 那是这条通道唯一能防止"两台机器同时改、后到的那份覆盖掉先到的"的机制。
+        /// 区域通道的提交是<b>乐观并发</b>：本地必须先对齐到服务器当前版本（<c>/pcg pull</c>），
+        /// 再推"当前 + 1"。不对齐时服务端回 <c>StaleRevision</c> 并附当前版本号——
+        /// 那是唯一能防止"两台机器同时改、后到的那份覆盖掉先到的"的机制。
         /// </para>
         /// </summary>
         private bool HandlePcg(string[] parts, string raw)
@@ -325,8 +483,32 @@ namespace HundunWorld.Game.Chat
             switch (sub)
             {
                 case "status":
-                    Echo($"/pcg status：{PcgSceneClientBridge.StatusText()}");
+                {
+                    // 五条状态各自独立取值：任一子系统的 StatusText 抛异常，不能让后面几条整段消失
+                    // （那种"只回了半句、或者干脆没动静"最容易被当成指令没生效）。
+                    // 同时双写日志：发布版里聊天「系统」频道可能被频道过滤或静音，
+                    // 那 5 行会被 ChatClient.Add 直接丢弃，日志才是稳定可见的那一份。
+                    StatusLine("/pcg status", PcgSceneClientBridge.StatusText);
+                    StatusLine("/pcg status（区域）", RegionContentRuntime.StatusText);
+                    StatusLine("/pcg status（线上内容）", PcgLiveClientBridge.StatusText);
+                    StatusLine("/pcg status（四季森林）", SeasonForestDemo.Describe);
+                    StatusLine("/pcg status（气候）", PcgLiveClimateExport.Describe);
                     return true;
+                }
+
+                case "season":
+                {
+                    if (SeasonForestDemo.Instance == null)
+                        return Reject(raw, "当前场景没有挂 SeasonForestDemo（World 场景出生点旁的那个脚本）。");
+
+                    string name = parts.Length >= 3 ? parts[2] : "next";
+
+                    if (!SeasonForestDemo.TrySetSeasonByName(name))
+                        return Reject(raw, "用法：/pcg season spring|summer|autumn|winter|next（也可写 春/夏/秋/冬）。");
+
+                    Echo($"/pcg season → {SeasonForestDemo.Describe()}");
+                    return true;
+                }
 
                 case "sync":
                     return Submit(New(ScriptOp.WorldPcgSync, ScriptedKind.None), raw);
@@ -349,9 +531,158 @@ namespace HundunWorld.Game.Chat
                     return Submit(cmd, raw);
                 }
 
+                case "edit":
+                {
+                    if (!TryRegionId(parts, out long regionId, out string why))
+                        return Reject(raw, why);
+
+                    var cmd = New(ScriptOp.WorldPcgEdit, ScriptedKind.None);
+                    cmd.RegionId = regionId;
+                    return Submit(cmd, raw);
+                }
+
+                case "pull":
+                {
+                    if (!TryRegionId(parts, out long regionId, out string why))
+                        return Reject(raw, why);
+
+                    var cmd = New(ScriptOp.WorldPcgRegionSync, ScriptedKind.None);
+                    cmd.RegionId = regionId;
+                    return Submit(cmd, raw);
+                }
+
+                case "commit":
+                {
+                    if (!TryRegionId(parts, out long regionId, out string why))
+                        return Reject(raw, why);
+
+                    if (!RegionContentRuntime.TryBuildCommit(regionId, out string document, out int baseRevision,
+                            out string checksum, out string error))
+                    {
+                        return Reject(raw, error);
+                    }
+
+                    var cmd = New(ScriptOp.WorldPcgCommit, ScriptedKind.None);
+                    cmd.RegionId = regionId;
+                    cmd.SceneDocument = document;
+                    cmd.ExpectedRevision = baseRevision;
+                    cmd.SceneChecksum = checksum;
+                    return Submit(cmd, raw);
+                }
+
+                case "climate":
+                {
+                    // 气候快照：把游戏日历/天气系统的当刻结论交给离线出包工具（--climate-from）。
+                    // export 才落盘；不落盘时只打印，便于"先看一眼对不对"。
+                    bool export = parts.Length >= 3 &&
+                                  string.Equals(parts[2], "export", StringComparison.OrdinalIgnoreCase);
+
+                    if (!export)
+                    {
+                        Echo($"/pcg climate：{PcgLiveClimateExport.Describe()}");
+                        return true;
+                    }
+
+                    if (!PcgLiveClimateExport.TryWrite(out string path, out string error))
+                        return Reject(raw, error);
+
+                    Echo($"/pcg climate → 已写出 {path}");
+                    return true;
+                }
+
+                case "manifest":
+                    return Submit(New(ScriptOp.WorldPcgManifest, ScriptedKind.None), raw);
+
+                case "audit":
+                {
+                    if (!TryRegionId(parts, out long regionId, out string why))
+                        return Reject(raw, why);
+
+                    var auditCmd = New(ScriptOp.WorldPcgAudit, ScriptedKind.None);
+                    auditCmd.RegionId = regionId;
+
+                    // 可选条数：/pcg audit <区域> [条数]，缺省沿用服务端 20 条上限。
+                    if (parts.Length >= 4 &&
+                        int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int auditLimit) &&
+                        auditLimit > 0)
+                    {
+                        auditCmd.AuditLimit = auditLimit;
+                    }
+
+                    return Submit(auditCmd, raw);
+                }
+
+                case "rollback":
+                {
+                    if (!TryRegionId(parts, out long regionId, out string why))
+                        return Reject(raw, why);
+
+                    if (parts.Length < 4 ||
+                        !int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int target) ||
+                        target <= 0)
+                    {
+                        return Reject(raw, "用法：/pcg rollback <区域ID> <目标修订号>（修订号从 /pcg status 的历史里看）。");
+                    }
+
+                    var cmd = New(ScriptOp.WorldPcgRollback, ScriptedKind.None);
+                    cmd.RegionId = regionId;
+                    cmd.ExpectedRevision = target;
+                    return Submit(cmd, raw);
+                }
+
+                case "sub":
+                {
+                    var driver = FindNearFieldDriver();
+                    if (driver == null)
+                        return Reject(raw, "场景里没有 PlanetNearFieldDriver，不知道该订阅哪个区。");
+
+                    return SubscribeRegions(new[] { driver.CurrentFrame.Key.ToId() });
+                }
+
+                case "panel":
+                    HundunWorld.Game.UI.Ink.PcgGmPanel.Toggle();
+                    return true;
+
                 default:
-                    return Reject(raw, "用法：/pcg push <文档> | /pcg sync | /pcg status。");
+                    return Reject(raw,
+                        "用法：/pcg push <文档> | /pcg sync | /pcg status | " +
+                        "/pcg edit|pull|commit <区域ID> | /pcg rollback <区域ID> <版本> | " +
+                        "/pcg manifest | /pcg sub | /pcg panel | /pcg season <春|夏|秋|冬|next> | " +
+                        "/pcg climate [export]。");
             }
+        }
+
+        private static bool TryRegionId(string[] parts, out long regionId, out string error)
+        {
+            regionId = 0;
+            error = null;
+
+            if (parts.Length < 3 || !long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out regionId)
+                || regionId <= 0)
+            {
+                error = "区域ID 必须是正整数（可用 /pcg sub 或 /pcg manifest 查）。";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static HundunWorld.Game.Planet.PlanetNearFieldDriver FindNearFieldDriver()
+        {
+            var actors = Level.GetActors<Actor>();
+
+            if (actors == null)
+                return null;
+
+            for (int i = 0; i < actors.Length; i++)
+            {
+                var driver = actors[i].GetScript<HundunWorld.Game.Planet.PlanetNearFieldDriver>();
+
+                if (driver != null && driver.Enabled)
+                    return driver;
+            }
+
+            return null;
         }
 
         private static GmScriptCommandMessage New(ScriptOp op, ScriptedKind kind) => new GmScriptCommandMessage
@@ -443,6 +774,7 @@ namespace HundunWorld.Game.Chat
             string command = null;
             bool isQuery = false;
             bool silent = false;
+            ScriptOp op = default;
             lock (_gate)
             {
                 if (_pending.TryGetValue(result.RequestId, out var pending))
@@ -450,6 +782,7 @@ namespace HundunWorld.Game.Chat
                     command = pending.Command;
                     isQuery = pending.Op == ScriptOp.Query;
                     silent = pending.Silent;
+                    op = pending.Op;
                     _pending.Remove(result.RequestId);
                 }
             }
@@ -461,6 +794,31 @@ namespace HundunWorld.Game.Chat
                 Debug.Log($"[WorldScriptClient] 自动补发场景文档 → 版本 #{result.SceneRevision}");
                 return;
             }
+
+            // 区域通道：租约/补发回来的文档要留在本地，GM 才能在它上面继续改。
+            if (result.Success && result.RegionId != 0 && !string.IsNullOrEmpty(result.RegionDocument))
+            {
+                RegionContentRuntime.AcceptLeaseDocument(result.RegionId, result.RegionDocument, result.SceneRevision);
+            }
+
+            // 租约被拒：把原因送回面板。只写聊天日志的话，面板会永远停在"已请求…"。
+            if (!result.Success && (op == ScriptOp.WorldPcgEdit ||
+                                    (command != null && command.StartsWith("/pcg edit", StringComparison.Ordinal))))
+            {
+                RegionContentRuntime.OnEditRejected(result.RegionId, ServerText(result));
+            }
+
+            if (result.Success && command != null && command.StartsWith("/pcg pull", StringComparison.Ordinal))
+            {
+                if (RegionContentRuntime.TryWriteDocToDisk(result.RegionId, out string path, out string writeError))
+                    Debug.Log($"[WorldScriptClient] 区域 {result.RegionId} 已导出到 {path}");
+                else
+                    Debug.LogWarning($"[WorldScriptClient] 区域文档导出失败：{writeError}");
+            }
+
+            // 审计：回执里带的是摘要表，展开成人能读的几行（谁/何时/多大）。
+            if (result.Success && command != null && command.StartsWith("/pcg audit", StringComparison.Ordinal))
+                EchoAuditDigest(result.RegionAudit);
 
             var head = string.IsNullOrEmpty(command) ? "脚本指令" : command;
             var text = $"{head} → {ServerText(result)}";
@@ -511,9 +869,40 @@ namespace HundunWorld.Game.Chat
                  + (removed ? string.Empty : "（可用 /despawn <id> 清除）"));
         }
 
+        /// <summary>
+        /// 审计回执展开成可读行：修订号、时间、操作者、字节数、内容哈希前 8 位、备注。
+        /// <para>每行一条，最多 10 行——审计是用来判断"谁动了这片地"的，不是拿来刷屏的。</para>
+        /// </summary>
+        private void EchoAuditDigest(PcgRegionAuditEntryMessage[] rows)
+        {
+            if (rows == null || rows.Length == 0)
+            {
+                Echo("[PCG 审计] 该区域暂无历史记录。");
+                return;
+            }
+
+            int shown = Math.Min(rows.Length, 10);
+            for (int i = 0; i < shown; i++)
+            {
+                var row = rows[i];
+                var at = DateTimeOffset.FromUnixTimeMilliseconds(row.CreatedAtUnixMs)
+                                         .ToOffset(TimeSpan.FromHours(8))
+                                         .ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
+                string hash = string.IsNullOrEmpty(row.ContentHash)
+                    ? "-"
+                    : row.ContentHash.Substring(0, Math.Min(8, row.ContentHash.Length));
+                string note = string.IsNullOrEmpty(row.Note) ? string.Empty : $" 「{row.Note}」";
+
+                Echo($"[PCG 审计] #{row.Revision} {at} 操作者 {row.OperatorCharacterId} " +
+                     $"{row.DocumentBytes}B 哈希 {hash}{note}");
+            }
+
+            if (rows.Length > shown)
+                Echo($"[PCG 审计] ……共 {rows.Length} 条，只显示最近 {shown} 条。");
+        }
+
         /// <summary>服务端 <c>Message</c> 是权威文案；缺失时按成败给一句兜底。</summary>
-        private static string ServerText(GmScriptResultMessage result)
-            => string.IsNullOrWhiteSpace(result.Message)
+        private static string ServerText(GmScriptResultMessage result)            => string.IsNullOrWhiteSpace(result.Message)
                 ? (result.Success ? "已完成。" : "未执行。")
                 : result.Message;
 
@@ -527,6 +916,35 @@ namespace HundunWorld.Game.Chat
             {
                 Debug.LogWarning($"[WorldScriptClient] 回显聊天日志失败: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// 取一条状态并"双写"：聊天日志（可能被频道过滤/静音丢掉）+ 客户端日志（一定在）。
+        /// </summary>
+        /// <remarks>
+        /// 取值本身也包在 try 里：<c>StatusText</c> 会去数场景里的 Actor、读地形与网络缓存，
+        /// 任何一个子系统在打包版里状态异常（例如场景里没有对应组件）都可能抛出来。
+        /// 若在 <see cref="Echo"/> 的实参里抛，异常会冒到指令分发之外，
+        /// 表现就是"指令没反应、也没有任何提示"。
+        /// </remarks>
+        private static void StatusLine(string label, Func<string> read)
+        {
+            string text;
+
+            try
+            {
+                text = read != null ? read() : "（无读取器）";
+            }
+            catch (Exception ex)
+            {
+                text = $"取值失败：{ex.GetType().Name}: {ex.Message}";
+            }
+
+            if (string.IsNullOrWhiteSpace(text))
+                text = "（空）";
+
+            Debug.Log($"[PCG] {label}：{text}");
+            Echo($"{label}：{text}");
         }
 
         private void PruneExpired()
