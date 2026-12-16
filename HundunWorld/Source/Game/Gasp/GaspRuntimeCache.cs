@@ -46,7 +46,8 @@ namespace HundunWorld.Game.Gasp
             lock (Locker)
             {
                 string key = (db != null ? db.SourcePath : "<null>") + "|" + skeletonKey;
-                if (MotionDatabases.TryGetValue(key, out var cached) && cached.IsBuilt)
+                // 未标定帧修正的缓存实例（旧版本构建的）必须重建，否则会沿用错误朝向把身体放倒。
+                if (MotionDatabases.TryGetValue(key, out var cached) && cached.IsBuilt && cached.FrameFixCalibrated)
                 {
                     MotionHits++;
                     return cached;

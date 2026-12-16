@@ -1012,6 +1012,9 @@ namespace HundunWorld.Game.UI
 
                 // 2. 初始化水墨主题字体
                 InkWashTheme.InitializeFonts();
+                // 插件/弹窗里未显式指定 Font 的控件仍会走引擎默认 Roboto（不含中文），
+                // 打包后变方块。这里把全局 GUI 默认字体统一切到中文字体资产。
+                InkWashTheme.ApplyGlobalGuiFonts();
 
                 // 3. 创建 InkPageShell（全屏拉伸），添加到 UICanvas.GUI
                 _inkPageShell = new InkPageShell
@@ -3762,6 +3765,10 @@ namespace HundunWorld.Game.UI
                 return;
             }
 
+            // 进世界前把服务端下发的体型档位翻成"当前档"：世界侧取身体只读这一格。
+            // 角色表 body_shape 是权威，放在 EnterGameAsync 之前，生成角色 Actor 时档位已就位。
+            HundunWorld.Game.Services.BodyShapeStore.Resolve((long)info.CharacterId, info.BodyShape);
+
             bool entered = await manager.EnterGameAsync();
             AppendSelfTestReceipt($"enter-world enterGame={entered}");
             if (!entered && _selfTestEnterWorldAttempts < 4 && HasSelfTestEnterWorldEntry())
@@ -3816,14 +3823,15 @@ namespace HundunWorld.Game.UI
             if (manager == null || manager.IsProcessing)
                 return;
 
-            // 与服务端 ValidateAndCleanCharacterName 的下界一致（trim 后 ≥2 字），
-            // 避免把注定被拒的请求发出去后让玩家对着没反应的界面干等。
-            string name = (characterName ?? string.Empty).Trim();
-            if (name.Length < 2)
+            // 发送前最后一道本地闸：与命名页共用同一规则；服务器仍负责最终敏感词、重名与持久化判定。
+            var nameValidation = HundunWorld.Game.Naming.ChineseNaming.Validate(characterName);
+            if (!nameValidation.IsValid)
             {
-                UIHelper.ShowToast("姓名至少需要两个字", ToastType.Warning);
+                UIHelper.ShowToast(nameValidation.Message, ToastType.Warning);
                 return;
             }
+
+            string name = nameValidation.NormalizedName;
 
             int preset = CcSession.Current.FacePresetIndex;
             var appearance = new Horizon.Game.Message.Network.AppearanceInfo
@@ -3838,7 +3846,8 @@ namespace HundunWorld.Game.UI
                 SkinColor = CcSession.Current.SkinColorIndex,
             };
 
-            await manager.CreateCharacterAsync(name, (int)Profession.None, CcSession.Current.Gender, appearance);
+            await manager.CreateCharacterAsync(name, (int)Profession.None, CcSession.Current.Gender, appearance,
+                CcSession.Current.BodyShapeSlot);
         }
 
         private bool _ccFlowSubscribed;
@@ -3902,6 +3911,10 @@ namespace HundunWorld.Game.UI
             }
 
             global::Game.UI.Character.CharacterManager.Instance?.SelectCharacter(info);
+
+            // 体型档位已随建号请求落库，回执 info.BodyShape 是权威；这里写回本机缓存仅供离线预览复用。
+            HundunWorld.Game.Services.BodyShapeStore.Resolve((long)info.CharacterId, info.BodyShape);
+
             NavigateToPage(InkPageDomIds.CcRoleList);
         }
 

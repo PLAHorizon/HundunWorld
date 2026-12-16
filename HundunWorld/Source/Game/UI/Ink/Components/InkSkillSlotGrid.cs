@@ -205,8 +205,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                 DrawCooldownSector(center, radius, cooldown, cooldownColor);
             }
 
-            // 4. 特殊槽（心法/绝学/轻功/术法）加一圈柔光区分
-            if (special)
+            // 4. 特殊槽（心法/绝学/轻功/术法）：Legacy 用柔光，Flat 仅保留细环。
+            if (special && !InkFlatTokens.Enabled)
             {
                 Color glow = new Color(
                     spellSkillId > 0 ? InkWashTheme.JadeBright.R : InkWashTheme.GoldBright.R,
@@ -249,7 +249,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                 return;
             var rect = new Rectangle(center.X - radius, center.Y - radius, radius * 2f, radius * 2f);
             Render2D.DrawText(font, (presetIndex + 1).ToString(), rect,
-                InkWashTheme.TextGold, TextAlignment.Near, TextAlignment.Near, TextWrapping.NoWrap);
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.TextGold,
+                TextAlignment.Near, TextAlignment.Near, TextWrapping.NoWrap);
         }
 
         /// <summary>按当前世代重建槽位布局与控件尺寸。</summary>

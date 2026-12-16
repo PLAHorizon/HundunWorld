@@ -371,9 +371,12 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             if (!Visible || Width <= 0f || Height <= 0f) return;
 
             var rect = new Rectangle(0f, 0f, Width, Height);
-            InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusMd, new Color(
-                InkWashTheme.BaseSecondary.R, InkWashTheme.BaseSecondary.G, InkWashTheme.BaseSecondary.B, 0.72f));
-            InkRenderHelper.DrawRoundedRectangle(rect, InkWashTheme.RadiusMd, InkWashTheme.BorderGoldSubtle, 1f);
+            float radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusCard : InkWashTheme.RadiusMd;
+            InkRenderHelper.FillRoundedRectangle(rect, radius, InkFlatTokens.Enabled
+                ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.78f)
+                : new Color(InkWashTheme.BaseSecondary.R, InkWashTheme.BaseSecondary.G, InkWashTheme.BaseSecondary.B, 0.72f));
+            InkRenderHelper.DrawRoundedRectangle(rect, radius,
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : InkWashTheme.BorderGoldSubtle, 1f);
 
             DrawRowLabel();
 
@@ -388,7 +391,8 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             if (font != null)
             {
                 Render2D.DrawText(font, RowNames[row], new Rectangle(Pad, 12f, LabelW, 20f),
-                    InkWashTheme.GoldBright, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                    InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright,
+                    TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             }
 
             var small = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f).GetFont();
@@ -399,7 +403,8 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
             }
 
             Render2D.DrawLine(new Float2(SlotsLeft - LabelGap * 0.5f, Pad),
-                new Float2(SlotsLeft - LabelGap * 0.5f, Height - Pad), InkWashTheme.BorderGoldSubtle, 1f);
+                new Float2(SlotsLeft - LabelGap * 0.5f, Height - Pad),
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : InkWashTheme.BorderGoldSubtle, 1f);
 
             DrawChevron(0f, true);
             DrawChevron(Height - ChevronH, false);

@@ -31,7 +31,7 @@
     </UserControl.Styles>
 
     <controls:GalleryPage Title="新闻"
-                          Subtitle="权威媒体转载 · 人民日报 / 求是 / 新华社 / 新华网（正文与配图取自原文）"
+                          Subtitle="权威媒体实时抓取 · 人民日报 / 求是 / 新华社 / 新华网（正文与配图取自原文）"
                           Description="{Binding HeaderMetaText}"
                           IconSource="{StaticResource NewsIcon}"
                           IsPageScrollingEnabled="False">
@@ -53,11 +53,15 @@
                         ToolTip.Tip="清空搜索">
                     <ui:SymbolIcon Symbol="Cancel" FontSize="11" />
                 </Button>
+                <TextBlock Text="{Binding LiveStatusText}"
+                           FontSize="10.5"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
                 <Button Classes="GdGhost"
                         Padding="14 7"
                         CornerRadius="18"
                         Command="{Binding RefreshCommand}"
-                        ToolTip.Tip="重新读取转载库">
+                        ToolTip.Tip="从人民网 / 新华网 / 求是网公开页面重新拉取最新新闻">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <ui:SymbolIcon Symbol="Refresh" FontSize="11" />
                         <TextBlock Text="刷新" FontSize="12" VerticalAlignment="Center" />

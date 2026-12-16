@@ -30,9 +30,15 @@ namespace HundunWorld.Game.UI.Ink
             set
             {
                 _active = value;
-                _text.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.PaperAged;
-                _icon.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
-                if (_count != null) _count.TextColor = value ? InkWashTheme.GoldBright : InkWashTheme.TextDisabled;
+                _text.TextColor = value
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright)
+                    : InkFlatTokens.SecondaryText;
+                _icon.TextColor = value
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldBright)
+                    : InkFlatTokens.MutedText;
+                if (_count != null) _count.TextColor = value
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldBright)
+                    : InkWashTheme.TextDisabled;
             }
         }
 
@@ -121,10 +127,14 @@ namespace HundunWorld.Game.UI.Ink
             if (_active || _hovered)
             {
                 var rect = new Rectangle(0f, 0f, Width, Height);
-                InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusMd,
-                    _active ? InkWashTheme.GoldTrace : InkWashTheme.BgHover);
+                InkRenderHelper.FillRoundedRectangle(rect,
+                    InkFlatTokens.Enabled ? 8f : InkWashTheme.RadiusMd,
+                    _active
+                        ? (InkFlatTokens.Enabled ? InkFlatTokens.Surface3 : InkWashTheme.GoldTrace)
+                        : (InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.55f) : InkWashTheme.BgHover));
                 if (_active)
-                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 10f, 3f, Height - 20f), 1.5f, InkWashTheme.GoldPrimary);
+                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 10f, 3f, Height - 20f), 1.5f,
+                        InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary);
             }
             base.Draw();
         }
@@ -203,14 +213,21 @@ namespace HundunWorld.Game.UI.Ink
         public override void Draw()
         {
             var rect = new Rectangle(0f, 0f, Width, Height);
-            InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                _hovered ? InkWashTheme.BaseElevated : InkWashTheme.BaseTertiary);
-            InkRenderHelper.DrawRoundedRectangle(rect, InkWashTheme.RadiusSm,
-                _hovered ? InkWashTheme.BorderGold : InkWashTheme.BorderNeutralL2, 1f);
+            float radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusControl : InkWashTheme.RadiusSm;
+            InkRenderHelper.FillRoundedRectangle(rect, radius,
+                _hovered
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Surface4 : InkWashTheme.BaseElevated)
+                    : (InkFlatTokens.Enabled ? InkFlatTokens.Surface3 : InkWashTheme.BaseTertiary));
+            InkRenderHelper.DrawRoundedRectangle(rect, radius,
+                _hovered
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.HairlineStrong : InkWashTheme.BorderGold)
+                    : InkFlatTokens.ControlBorder, 1f);
             base.Draw();
             float cx = Width - 17f;
             float cy = Height * 0.5f - 2f;
-            Color color = _hovered ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
+            Color color = _hovered
+                ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldBright)
+                : InkFlatTokens.MutedText;
             Render2D.DrawLine(new Float2(cx - 5f, cy), new Float2(cx, cy + 5f), color, 1.5f);
             Render2D.DrawLine(new Float2(cx, cy + 5f), new Float2(cx + 5f, cy), color, 1.5f);
         }
@@ -256,13 +273,19 @@ namespace HundunWorld.Game.UI.Ink
             var rect = new Rectangle(0f, 0f, Width, Height);
             float radius = Height * 0.5f;
             InkRenderHelper.FillRoundedRectangle(rect, radius,
-                _checked ? InkWashTheme.GoldPrimary * 0.3f : InkWashTheme.BaseElevated);
+                _checked
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary * 0.3f)
+                    : (InkFlatTokens.Enabled ? InkFlatTokens.Surface3 : InkWashTheme.BaseElevated));
             InkRenderHelper.DrawRoundedRectangle(rect, radius,
-                _checked ? InkWashTheme.GoldDeep : InkWashTheme.BorderNeutralL2, 1f);
+                _checked
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldDeep)
+                    : InkFlatTokens.ControlBorder, 1f);
             float thumbRadius = (Height - 4f) * 0.5f;
             var center = new Float2(_checked ? Width - 2f - thumbRadius : 2f + thumbRadius, Height * 0.5f);
             InkRenderHelper.FillCircle(center, thumbRadius,
-                _checked ? InkWashTheme.GoldBright : InkWashTheme.PaperDark);
+                _checked
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.OnAccent : InkWashTheme.GoldBright)
+                    : (InkFlatTokens.Enabled ? InkFlatTokens.TextTertiary : InkWashTheme.PaperDark));
         }
     }
 }

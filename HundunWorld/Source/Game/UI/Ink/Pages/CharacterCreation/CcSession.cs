@@ -1,4 +1,5 @@
 using FlaxEngine;
+using System;
 
 namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
 {
@@ -14,6 +15,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
 
         /// <summary>0 = 男，1 = 女。</summary>
         public int Gender;
+
+        /// <summary>
+        /// 当前性别内的体型档位（0 起，见 <c>EquipmentDatabase.GetBodyShapeSlots</c>）。
+        /// <para>
+        /// 出厂身体是 bodyShapeA~D 四具同源骨架，男女各两档；档位只换网格不换骨，
+        /// 所以切换档位不会丢掉已经捏好的身体滑杆值。
+        /// </para>
+        /// </summary>
+        public int BodyShapeSlot;
 
         /// <summary>面容风格分类：0 = 风雅，1 = 写实。</summary>
         public int StyleCategory;
@@ -55,6 +65,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         public void Reset()
         {
             Gender = 0;
+            BodyShapeSlot = 0;
             StyleCategory = 0;
             FacePresetIndex = -1;
             BodyIndex = 0;

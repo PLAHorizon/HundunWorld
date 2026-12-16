@@ -2199,7 +2199,13 @@ public sealed class DsWorldSession
             : Horizon.Game.Core.Combat.AttributeDerivation.DefaultBaseAttack;
         merged.Defense = stats.Defense;
         merged.CritRate = stats.CritRate;
+        merged.CritDamageMultiplier = stats.CritDamageMultiplier;
         merged.DodgeRate = stats.DodgeRate;
+        merged.Element = stats.Element;
+        merged.ElementAttack = stats.ElementAttack;
+        merged.ElementDefense = stats.ElementDefense;
+        merged.ElementPenetration = stats.ElementPenetration;
+        merged.DefenseCurveConstant = stats.DefenseCurveConstant;
         if (stats.AttackRange > 0f) merged.AttackRange = stats.AttackRange;
         if (stats.FacingCosThreshold > 0f) merged.FacingCosThreshold = stats.FacingCosThreshold;
         player.CombatStats = merged;
@@ -3220,10 +3226,16 @@ public sealed class DsWorldSession
             // 0 攻按"未提供"回退默认：宁可打回改造前的数，也不能让玩家彻底打不动怪。
             AttackPower = stats is { AttackPower: > 0f } s ? s.AttackPower : _options.PlayerAttackPower,
             Defense = stats?.Defense ?? _options.PlayerDefense,
-            Element = 0,
+            Element = stats?.Element ?? 0,
+            ElementAttack = stats?.ElementAttack ?? default,
+            ElementDefense = stats?.ElementDefense ?? default,
+            ElementPenetration = stats?.ElementPenetration ?? default,
+            DefenseCurveConstant = stats?.DefenseCurveConstant ?? 0f,
             DodgeRate = stats?.DodgeRate ?? _options.PlayerDodgeRate,
             CritRate = stats?.CritRate ?? _options.PlayerCritRate,
-            CritMultiplier = CombatCore.DefaultCritMultiplier,
+            CritMultiplier = stats is { CritDamageMultiplier: > 0f } s2
+                ? s2.CritDamageMultiplier
+                : CombatCore.DefaultCritMultiplier,
         };
     }
 

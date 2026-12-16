@@ -5,6 +5,7 @@ using Horizon.Game.Message;
 using System.Collections.Generic;
 using Horizon.Share.Dtos.Games;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Message.Combat;
 using Horizon.Orleans.Interface.World;
 
 namespace Horizon.Orleans.Interface
@@ -222,9 +223,9 @@ namespace Horizon.Orleans.Interface
         /// 生命上限沿用已落库的血池（装备加成早已包含在其中），不重复叠加。
         /// </para>
         /// <para>
-        /// 与 <c>GetCombatProfileSnapshotAsync</c> 的区别：本方法只给"战斗内核要的那几格"，
-        /// 不含五行三行（DS 的 CombatCore v1 只结算通用攻防），供 <c>OrleansCharacterStatsSource</c>
-        /// 直接映射为 DS 的逐玩家属性快照。查不到角色行返回 <c>null</c>（DS 侧回退全局默认，绝不编造）。
+        /// 与 <c>GetCombatProfileSnapshotAsync</c> 的区别：本方法只给 DS 战斗内核所需的数值快照，
+        /// 包含通用攻防、暴击/暴伤、命行、五行三行与等级防御曲线，供 <c>OrleansCharacterStatsSource</c>
+        /// 直接映射为 DS 的逐玩家属性。查不到角色行返回 <c>null</c>（DS 侧回退全局默认，绝不编造）。
         /// </para>
         /// </summary>
         Task<CharacterCombatAttributes?> GetCombatAttributesAsync();
@@ -367,6 +368,24 @@ namespace Horizon.Orleans.Interface
 
         /// <summary>累计经验（-1 = 未读到；0 是合法值）。</summary>
         [Id(8)] public long Experience { get; set; }
+
+        /// <summary>暴击伤害倍率（1.5 = 150%），与角色面板及 Orleans 战斗画像同源。</summary>
+        [Id(9)] public float CritDamageMultiplier { get; set; } = 1.5f;
+
+        /// <summary>自身命行（0 = 无属性，1..5 = 金木水火土）。</summary>
+        [Id(10)] public int Element { get; set; }
+
+        /// <summary>五行攻击（加点、装备、属性表与亲和兜底聚合后的最终值）。</summary>
+        [Id(11)] public ElementStatVector ElementAttack { get; set; }
+
+        /// <summary>五行防御（各来源按“已高者计”聚合，不含通用防御）。</summary>
+        [Id(12)] public ElementStatVector ElementDefense { get; set; }
+
+        /// <summary>五行破防（各来源按“已高者计”聚合）。</summary>
+        [Id(13)] public ElementStatVector ElementPenetration { get; set; }
+
+        /// <summary>防御减伤曲线常数（随等级增长，与 CharacterGrain 受击裁决一致）。</summary>
+        [Id(14)] public float DefenseCurveConstant { get; set; } = 100f;
     }
 
     /// <summary>

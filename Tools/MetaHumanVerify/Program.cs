@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using MetaHuman;
 
 namespace MetaHumanVerify
@@ -96,6 +97,7 @@ namespace MetaHumanVerify
             TestConstraints();
             TestLodPolicy();
             TestMergeAndBlend(face, body);
+            TestMergeKeepsSourceIndices(templatesDir);
             TestBodyEffectiveness(face, body);
             TestEveryParameterMovesItsChannel(face, body);
             TestSculptRegionPartition(face, body);
@@ -119,6 +121,7 @@ namespace MetaHumanVerify
             TestGuiToRawConversion(templatesDir);
             TestBakedTables(face, body, templatesDir);
             TestBindingAgainstRealDnaNames(face, body, templatesDir);
+            TestMorphBridgeAgainstUeNames(templatesDir, face);
             TestRetargetWithRealSkeletons(templatesDir);
             TestCrossFamilyAliasTier();
             TestIdleExpression();
@@ -134,6 +137,10 @@ namespace MetaHumanVerify
             TestNoEnvironmentStackTraceInLogs(templatesDir);
             TestPreviewKeyLightNotBlack(templatesDir);
             TestBodyTabExposed(templatesDir);
+            TestSculptPanelExposesMakeupAndFaceCode(templatesDir);
+            TestSculptV2CatalogSharedSource(templatesDir);
+            TestSculptV2CatalogCoversTemplates(face, body);
+            TestFaceCodeRoundTrip(face, body);
             TestPreviewHairWiring(templatesDir);
             TestProceduralIdleWiring(templatesDir);
             TestPupilSizeTarget(templatesDir);
@@ -686,32 +693,34 @@ namespace MetaHumanVerify
         /// </summary>
         private static void TestColorSwatchWiring(string templatesDir)
         {
-            string path = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Source", "Game", "UI", "Ink",
-                                       "Pages", "CharacterCreation", "MetaHumanSculptPanel.cs");
+            string folder = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Source", "Game", "UI", "Ink",
+                                         "Pages", "CharacterCreation");
+            string path = Path.Combine(folder, "CcSculptPanel.cs");
+            string controls = Path.Combine(folder, "CcControls.cs");
             True(File.Exists(path), "捏脸面板源码必须在盘上：" + path);
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
             string text = File.ReadAllText(path);
 
-            True(text.Contains("_skinSwatch") && text.Contains("_eyeSwatch") && text.Contains("_hairSwatch"),
-                 "三行色板的控件字段必须都在（肤/眼/发）");
-            True(CountOccurrences(text, "OnSkinSwatchChanged") >= 2,
-                 "肤色色板必须有定义 + 订阅两处引用");
-            True(CountOccurrences(text, "OnEyeSwatchChanged") >= 2,
-                 "瞳色色板必须有定义 + 订阅两处引用");
-            True(CountOccurrences(text, "OnHairSwatchChanged") >= 2,
-                 "发色色板必须有定义 + 订阅两处引用");
-            True(text.Contains("\"skin.melanin\""), "肤色色板必须落到 skin.melanin");
-            True(text.Contains("\"eye.iris_color\""), "瞳色色板必须落到 eye.iris_color");
+            // 三级面板的色板是三段式：认出该不该出色板 → 点色板写值 → 撤销/重做后回填选中下标。
+            True(text.Contains("TryPalette(") && text.Contains("ApplySwatch(") && text.Contains("CurrentSwatchIndex("),
+                 "色板必须有「识别 / 写入 / 回填」三处接线（TryPalette + ApplySwatch + CurrentSwatchIndex）");
+            True(text.Contains("\"skin.melanin\"") && text.Contains("\"eye.iris_color\"") && text.Contains("\"hair.color\""),
+                 "三条真色通道必须都有色板落点（肤 / 眼 / 发）");
             True(text.Contains("CcFacePresets.SkinColors") && text.Contains("CcFacePresets.EyeColors")
                  && text.Contains("CcFacePresets.HairColors"),
-                 "三行色板必须使用创角色板（SkinColors/EyeColors/HairColors）");
-            True(CountOccurrences(text, "SyncColorIndices") >= 2,
-                 "外观档下标回填必须在 RefreshSteps 里被调用且有定义（否则滑杆改色不进 AppearanceInfo）");
-            True(text.Contains("QuantizeIndex"),
-                 "下标回填必须走 QuantizeIndex（统一 0..1 → 离散下标的钳位）");
+                 "色板必须使用创角色板（SkinColors/EyeColors/HairColors），不能另起一套色");
             True(text.Contains("MelaninOf(") && text.Contains("ClosestSkinIndex("),
                  "肤色板必须按色块亮度映射 melanin（MelaninOf/ClosestSkinIndex），不能拿下标线性换算");
             True(!text.Contains("skinLast"),
                  "肤色不能再出现 skinLast 式线性映射（色板顺序不是按明度排的）");
+            True(CountOccurrences(text, "Session.Adjust(") >= 2,
+                 "色板与滑杆都要走会话的 Adjust（写回与历史都挂在这条链上）");
+            True(File.Exists(controls) && File.ReadAllText(controls).Contains("class CcSwatchRow"),
+                 "色板控件必须在创角控件库里（CcSwatchRow）");
         }
 
         /// <summary>
@@ -860,7 +869,7 @@ namespace MetaHumanVerify
         {
             string root = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Source", "Game", "UI", "Ink");
             string preview = Path.Combine(root, "Components", "CharacterPreview3D.cs");
-            string panel = Path.Combine(root, "Pages", "CharacterCreation", "MetaHumanSculptPanel.cs");
+            string panel = Path.Combine(root, "Pages", "CharacterCreation", "CcSculptPanel.cs");
             string pages = Path.Combine(root, "Pages", "CharacterCreation", "CcCreationPages.cs");
             True(File.Exists(preview) && File.Exists(panel) && File.Exists(pages), "预览/面板/页面源码必须在盘上");
 
@@ -873,11 +882,12 @@ namespace MetaHumanVerify
 
             string pn = File.ReadAllText(panel);
             True(pn.Contains("public Action<int> HairColorChanged"), "面板必须暴露 HairColorChanged");
-            True(CountOccurrences(pn, "HairColorChanged?.Invoke") >= 2,
-                 "HairColorChanged 必须在点色板与面板刷新两处被调用");
+            True(CountOccurrences(pn, "HairColorChanged") >= 3,
+                 "HairColorChanged 要有声明 + 点色板 + 拖发色滑杆三处（实得 "
+                 + CountOccurrences(pn, "HairColorChanged") + "）");
 
             string pg = File.ReadAllText(pages);
-            True(pg.Contains("_sculpt.HairColorChanged") && pg.Contains("SetHairColorIndex"),
+            True(pg.Contains("_v2.HairColorChanged") && pg.Contains("SetHairColorIndex"),
                  "宿主必须把 HairColorChanged 接到预览的 SetHairColorIndex");
         }
 
@@ -1065,19 +1075,148 @@ namespace MetaHumanVerify
 
         private static void TestBodyTabExposed(string templatesDir)
         {
-            string path = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Source", "Game", "UI", "Ink",
-                                       "Pages", "CharacterCreation", "MetaHumanSculptPanel.cs");
-            True(File.Exists(path), "捏脸面板源码必须在盘上：" + path);
-            string text = File.ReadAllText(path);
+            string folder = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Source", "Game", "UI", "Ink",
+                                         "Pages", "CharacterCreation");
+            string panelPath = Path.Combine(folder, "CcSculptPanel.cs");
+            string pagesPath = Path.Combine(folder, "CcCreationPages.cs");
+            string dataPath = Path.Combine(folder, "CcSculptCatalog.Data.cs");
+            True(File.Exists(panelPath) && File.Exists(pagesPath) && File.Exists(dataPath), "面板/页面/目录数据必须在盘上");
+            if (!File.Exists(panelPath) || !File.Exists(pagesPath) || !File.Exists(dataPath))
+            {
+                return;
+            }
 
-            True(text.Contains("_headTab") && text.Contains("_bodyTab"),
-                 "头部/身体两个页签按钮必须都在");
-            True(text.Contains("SelectTab(true)") && text.Contains("ShowBodyMode"),
-                 "身体页签必须切到能接受写回的蒙皮身体（ShowBodyMode）");
-            True(text.Contains("PartitionForUI(head, body)"),
-                 "头身分界必须由 Template.PartitionForUI 决定（不能由调用方另记一张表）");
-            True(text.Contains("AppendByGroup(_bodyParams, body"),
-                 "身体参数必须真的进 _bodyParams（否则身体页签是空的）");
+            string panel = File.ReadAllText(panelPath);
+            string pages = File.ReadAllText(pagesPath);
+            string data = File.ReadAllText(dataPath);
+
+            // 一级「体态」是身体参数的唯一入口：切过去必须换成**可被写回的蒙皮身体**，
+            // 否则身体滑杆全绿但零像素（模板身体是静态网格，不响应骨骼/形状参数）。
+            True(data.Contains("\"体态\""), "目录里必须有「体态」一级（身体 30 条参数的落点）");
+            True(panel.Contains("BodyModeRequested(") && panel.Contains("\"体态\""),
+                 "面板切到「体态」时必须请求身体模式（BodyModeRequested）");
+            True(pages.Contains("BodyModeRequested = ApplyBodyMode"),
+                 "宿主必须把 BodyModeRequested 接到 ApplyBodyMode");
+            True(pages.Contains("UseSkinnedBodyForPreview"),
+                 "身体模式必须优先用蒙皮身体（UseSkinnedBodyForPreview），静态模板身体对参数没有反应");
+        }
+
+        /// <summary>
+        /// 捏脸面板必须把「妆容」与「捏脸码」露出来：
+        /// 这两项是燕云式创角里玩家实际会找的东西，只做成数据通道、界面上没有入口，等于没做。
+        /// </summary>
+        private static void TestSculptPanelExposesMakeupAndFaceCode(string templatesDir)
+        {
+            string folder = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Source", "Game", "UI", "Ink",
+                                         "Pages", "CharacterCreation");
+            string panelPath = Path.Combine(folder, "CcSculptPanel.cs");
+            string widgetsPath = Path.Combine(folder, "CcSculptWidgets.cs");
+            string dataPath = Path.Combine(folder, "CcSculptCatalog.Data.cs");
+            True(File.Exists(panelPath) && File.Exists(widgetsPath) && File.Exists(dataPath),
+                 "面板 / 控件 / 目录数据必须在盘上");
+            if (!File.Exists(panelPath) || !File.Exists(widgetsPath) || !File.Exists(dataPath))
+            {
+                return;
+            }
+
+            string panel = File.ReadAllText(panelPath);
+            string widgets = File.ReadAllText(widgetsPath);
+            string data = File.ReadAllText(dataPath);
+
+            // 妆容是**一级分类**（数据驱动），不是页签：目录里没有它就是参数永远调不到。
+            True(Array.IndexOf(CcSculptCatalog.PrimaryNames, "妆容") >= 0,
+                 "一级分类里必须有「妆容」（实得：" + string.Join("/", CcSculptCatalog.PrimaryNames) + "）");
+            True(data.Contains("makeup.lipstick") && data.Contains("makeup.blush"),
+                 "妆容的参数落点必须在目录数据里（唇妆 / 腮红）");
+
+            // 智能塑形页签：捏脸码收发。
+            True(panel.Contains("智能塑形") && panel.Contains("ApplyCode") && panel.Contains("ImportFromClipboard"),
+                 "「智能塑形」页签与捏脸码套用/剪贴板导入必须接在面板上");
+            True(panel.Contains("ExportFaceCode") && panel.Contains("ImportFaceCode") && panel.Contains("Clipboard.Text"),
+                 "捏脸码必须走角色层的 ExportFaceCode/ImportFaceCode，且经剪贴板收发");
+            True(widgets.Contains("class CcSmartPanel"),
+                 "智能塑形面板必须自成一类（CcSmartPanel），不要塞回主面板");
+
+            string corePath = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Plugins", "MetaHuman",
+                                           "Source", "MetaHuman", "Core", "MetaHumanFaceCode.cs");
+            True(File.Exists(corePath), "捏脸码编解码必须落在插件纯核（可离线复算）：" + corePath);
+        }
+
+        /// <summary>
+        /// 捏脸码的往返与拒收判据。反向对照必须齐全：
+        /// 换模板、改字符、空码、非法文本都要被拒，否则「能解回」这条可能是空转。
+        /// </summary>
+        private static void TestFaceCodeRoundTrip(MetaHumanTemplate face, MetaHumanTemplate body)
+        {
+            MetaHumanState state = new MetaHumanState(face);
+            state.Set("face.zone.cheek.l.tx", 0.6f);
+            state.Set("makeup.lipstick", 0.4f);
+            state.Set("skin.melanin", 0.25f);
+            state.Set("hair.style", 3f);
+
+            MetaHumanLook look = MetaHumanLook.Capture(state, null);
+            string code = MetaHumanFaceCode.Encode(look, face);
+            True(!string.IsNullOrEmpty(code), "捏脸码必须能导出");
+            if (string.IsNullOrEmpty(code))
+            {
+                return;
+            }
+
+            True(code.StartsWith(MetaHumanFaceCode.Prefix, StringComparison.Ordinal), "捏脸码必须带 MHF1- 前缀");
+            True(code.Length < 1024, "4 个差量的捏脸码应短于 1024 字符（实得 " + code.Length + "）");
+
+            MetaHumanLook decoded;
+            string error;
+            True(MetaHumanFaceCode.TryDecode(code, face, out decoded, out error),
+                 "捏脸码必须能解回（错误：" + (error ?? "<无>") + "）");
+            if (decoded != null)
+            {
+                EqS(face.TemplateId, decoded.TemplateId, "解回的模板 Id 必须与导出时一致");
+                Eq(look.Values.Count, decoded.Values.Count, "解回的差量条数必须与导出时一致");
+                True(decoded.VerifyChecksum(), "解回的快照校验和必须自证");
+                Eq(0, decoded.ValidateAgainst(face).Count, "解回的快照必须能过当前模板校验");
+
+                float cheek;
+                True(decoded.Values.TryGetValue("face.zone.cheek.l.tx", out cheek)
+                     && Math.Abs(cheek - 0.6f) < 0.001f,
+                     "脸颊值往返误差应小于 0.001（实得 " + (decoded.Values.ContainsKey("face.zone.cheek.l.tx")
+                         ? decoded.Values["face.zone.cheek.l.tx"].ToString("0.######") : "<缺>") + "）");
+                float lip;
+                True(decoded.Values.TryGetValue("makeup.lipstick", out lip) && Math.Abs(lip - 0.4f) < 0.001f,
+                     "妆容值往返误差应小于 0.001");
+            }
+
+            // 空脸也要能往返：没有差量时码里条目数为 0，解回是一张中性脸而不是失败。
+            MetaHumanLook empty = MetaHumanLook.Capture(new MetaHumanState(face), null);
+            string emptyCode = MetaHumanFaceCode.Encode(empty, face);
+            MetaHumanLook emptyDecoded;
+            True(MetaHumanFaceCode.TryDecode(emptyCode, face, out emptyDecoded, out error),
+                 "空脸的捏脸码必须能解回（错误：" + (error ?? "<无>") + "）");
+            True(emptyDecoded != null && emptyDecoded.Values.Count == 0, "空脸解回应为 0 条差量");
+
+            // 反向对照：换模板 / 改字符 / 空码 / 非 Base64 都必须被拒。
+            True(!MetaHumanFaceCode.TryDecode(code, body, out decoded, out error), "换一个模板的捏脸码必须被拒");
+            True(!MetaHumanFaceCode.TryDecode("MHF1-not-base64!!", face, out decoded, out error),
+                 "非法文本的捏脸码必须被拒");
+            True(!MetaHumanFaceCode.TryDecode(string.Empty, face, out decoded, out error), "空捏脸码必须被拒");
+
+            int mid = code.Length / 2;
+            string tampered = code.Substring(0, mid) + (code[mid] == 'A' ? "B" : "A") + code.Substring(mid + 1);
+            True(!MetaHumanFaceCode.TryDecode(tampered, face, out decoded, out error),
+                 "改过一个字符的捏脸码必须被校验和拦住");
+
+            // 模板不认的键在导出时跳过，分享码不能带私货。
+            MetaHumanLook extra = MetaHumanLook.Capture(state, null);
+            extra.Values["not.a.parameter"] = 0.5f;
+            string extraCode = MetaHumanFaceCode.Encode(extra, face);
+            MetaHumanLook extraDecoded;
+            True(MetaHumanFaceCode.TryDecode(extraCode, face, out extraDecoded, out error),
+                 "含未知键的快照仍应能导出（未知键跳过，错误：" + (error ?? "<无>") + "）");
+            True(extraDecoded != null && !extraDecoded.Values.ContainsKey("not.a.parameter"),
+                 "模板不认的键不得进分享码");
+
+            // 确定性：同一份脸两次导出必须逐字符一致（可做分享去重/对账）。
+            EqS(code, MetaHumanFaceCode.Encode(look, face), "同一份脸两次导出的捏脸码必须一致");
         }
 
         private static void TestRemoteAppearanceChainTargetsHead(string templatesDir)
@@ -1093,6 +1232,188 @@ namespace MetaHumanVerify
                  "远端外观必须走 LoadLook，否则 look 里的参数（含 eye.iris_color）不会进写回端");
             True(text.Contains("\"remote\""),
                  "远端 MetaHumanCharacter 的 CharacterRole 必须标 remote");
+        }
+
+        /// <summary>
+        /// 用真模板复算 C# 目录：与 Python 审计同一套数（598 进界面 / 37 排除 / 0 兜底）。
+        /// <para>
+        /// 这条挡的是「两份规则各写一份」的回退：JSON 改了、Python 认了、C# 匹配顺序写错，
+        /// 两边都能各自跑绿，而界面上的鼻子少了一半参数。
+        /// </para>
+        /// </summary>
+        private static void TestSculptV2CatalogCoversTemplates(MetaHumanTemplate face, MetaHumanTemplate body)
+        {
+            int CountLocated(CcSculptIndex index)
+            {
+                int total = 0;
+                for (int a = 0; a < CcSculptCatalog.PrimaryCount; a++)
+                {
+                    CcCatalogPart[] parts = CcSculptCatalog.PartsOf(a);
+                    for (int b = 0; b < parts.Length; b++)
+                    {
+                        for (int c = 0; c < parts[b].Items.Length; c++)
+                        {
+                            total += index.At(a, b, c).Count;
+                        }
+                    }
+
+                    total += index.FallbackOf(a).Count;
+                }
+
+                return total;
+            }
+
+            CcSculptIndex faceIndex = CcSculptCatalog.Build(face);
+            CcSculptIndex bodyIndex = CcSculptCatalog.Build(body);
+
+            Eq(598, CountLocated(faceIndex) + CountLocated(bodyIndex),
+               "三级目录必须安放 598 条参数（与 Python 审计同数）");
+            Eq(858, faceIndex.ExcludedCount + bodyIndex.ExcludedCount,
+               "表情通道整族必须被排除（37 条 .dna 族名 + 821 条 UE 网格真名，进了创角会被每帧表情覆盖）");
+            Eq(0, faceIndex.FallbackCount + bodyIndex.FallbackCount,
+               "现有模板不应有任何参数落进「进阶」兜底桶");
+            Eq(4, CcSculptCatalog.PrimaryCount, "一级分类必须是 4 项");
+            EqS("面容", CcSculptCatalog.PrimaryNames.Length > 0 ? CcSculptCatalog.PrimaryNames[0] : "",
+                "一级第一项必须是面容");
+
+            // 空项只允许是「待通道 / 待资产 / 派生」：其余空项 = 参数永远调不到。
+            int emptyItems = 0;
+            string firstEmpty = string.Empty;
+            for (int a = 0; a < CcSculptCatalog.PrimaryCount; a++)
+            {
+                CcCatalogPart[] parts = CcSculptCatalog.PartsOf(a);
+                for (int b = 0; b < parts.Length; b++)
+                {
+                    for (int c = 0; c < parts[b].Items.Length; c++)
+                    {
+                        CcCatalogItem item = parts[b].Items[c];
+                        int n = faceIndex.At(a, b, c).Count + bodyIndex.At(a, b, c).Count;
+                        if (n == 0 && !item.Derived && !item.Name.Contains("待"))
+                        {
+                            emptyItems++;
+                            if (firstEmpty.Length == 0)
+                            {
+                                firstEmpty = item.Name;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Eq(0, emptyItems, "不能有空的三级项（「待…」「派生」除外）；首个空项：" + firstEmpty);
+
+            // 进阶名自动命名的两个真实样本（模板里这两条没有中文 DisplayName）。
+            EqS("上眼睑·宽（左）", CcSculptCatalog.SuggestName("face.zone.eyelid_upper.l.tx"),
+                "进阶参数必须能从 zone 推中文名");
+            EqS("颈后A·前后", CcSculptCatalog.SuggestName("face.neckbacka.c.tz"),
+                "居中项的中文名不能带「（中）」");
+            True(CcSculptCatalog.IsExcluded("morph.head_a_02"), "morph.head_ 必须判为排除");
+            True(!CcSculptCatalog.IsExcluded("face.zone.chin.c.ty"), "普通脸参数不能被误判为排除");
+        }
+
+        /// <summary>
+        /// 创角三级目录「规则只有一份」的常驻闸门。
+        /// <para>
+        /// 目录规则在 <c>Tools/SculptCatalog/cc-sculpt-catalog.json</c>，Python 审计与 C# 面板都读它。
+        /// C# 的数据文件是生成物，但它可能随 JSON 改动而过期（改了 JSON 忘了跑脚本）——
+        /// 这时的症状是「界面上少一个部位」，而不是任何报错。所以这里逐个项名对账。
+        /// </para>
+        /// </summary>
+        private static void TestSculptV2CatalogSharedSource(string templatesDir)
+        {
+            string root = RepoRoot(templatesDir);
+            string jsonPath = Path.Combine(root, "Tools", "SculptCatalog", "cc-sculpt-catalog.json");
+            string folder = Path.Combine(root, "HundunWorld", "Source", "Game", "UI", "Ink", "Pages", "CharacterCreation");
+            string dataPath = Path.Combine(folder, "CcSculptCatalog.Data.cs");
+            string panelPath = Path.Combine(folder, "CcSculptPanel.cs");
+            string pagesPath = Path.Combine(folder, "CcCreationPages.cs");
+
+            True(File.Exists(jsonPath), "目录规则 JSON 必须在盘上：" + jsonPath);
+            True(File.Exists(dataPath), "C# 目录数据必须是生成的：" + dataPath);
+            True(File.Exists(panelPath) && File.Exists(pagesPath), "三级目录面板与页面源码必须在盘上");
+            if (!File.Exists(jsonPath) || !File.Exists(dataPath) || !File.Exists(panelPath) || !File.Exists(pagesPath))
+            {
+                return;
+            }
+
+            string catalog = File.ReadAllText(jsonPath);
+            string generated = File.ReadAllText(dataPath);
+
+            True(generated.Contains("auto-generated") && generated.Contains("cc-sculpt-catalog.json"),
+                 "生成物必须自称来自 JSON（手改生成物就查不出来源）");
+
+            // 每个项名都要在生成物里：少一个 = 生成物过期，界面会少一个部位。
+            int names = 0;
+            int missing = 0;
+            string firstMissing = string.Empty;
+            int cursor = 0;
+            const string key = "\"name\": \"";
+            while (true)
+            {
+                int at = catalog.IndexOf(key, cursor, StringComparison.Ordinal);
+                if (at < 0)
+                {
+                    break;
+                }
+
+                int start = at + key.Length;
+                int end = catalog.IndexOf('"', start);
+                if (end <= start)
+                {
+                    break;
+                }
+
+                string name = catalog.Substring(start, end - start);
+                cursor = end + 1;
+                names++;
+
+                if (!generated.Contains("\"" + name + "\""))
+                {
+                    missing++;
+                    if (firstMissing.Length == 0)
+                    {
+                        firstMissing = name;
+                    }
+                }
+            }
+
+            True(names >= 20, "JSON 必须真的读出目录项名（实读 " + names + " 个，少于 20 说明解析错了）");
+            True(missing == 0, "生成物必须含 JSON 里每个项名（缺 " + missing + " 个，首个：" + firstMissing
+                               + "）；跑 python Tools/MetaHumanSculptCatalogAudit.py 重新生成");
+
+            string panel = File.ReadAllText(panelPath);
+            True(panel.Contains("CcSculptCatalog.Build("),
+                 "三级目录面板必须由 CcSculptCatalog 建索引（不能自己按 zone 再分一次）");
+            True(panel.Contains("Session.Adjust(") && panel.Contains("Session.Commit("),
+                 "面板的滑杆必须走会话的 Adjust/Commit（写回与历史都挂在这条链上）");
+
+            string pages = File.ReadAllText(pagesPath);
+            True(pages.Contains("_v2.Bind(") && pages.Contains("WireServerSeal(_v2)"),
+                 "页面必须把三级目录面板绑到同一个会话，并接上服务端封存");
+
+            // 旧的一页平铺面板已删除（2026-12-12）：源码、页面字段、回退开关三样都不许回魂。
+            string legacyPanel = Path.Combine(folder, "MetaHumanSculptPanel.cs");
+            True(!File.Exists(legacyPanel), "旧面板源码必须已删除（否则又会有人接回去）：" + legacyPanel);
+            True(!pages.Contains("HUNDUN_CC_LEGACY_SCULPT") && !pages.Contains("LegacySculpt"),
+                 "页面不许再留旧面板回退开关（HUNDUN_CC_LEGACY_SCULPT / LegacySculpt）");
+            True(!pages.Contains("SwitchSculptVariant") && !panel.Contains("ReloadRequested"),
+                 "就地切换入口（SwitchSculptVariant / ReloadRequested）必须已删除");
+            True(!panel.Contains("旧版"), "面板上不许再有「旧版」入口（点了只会指向不存在的路径）");
+
+            // P0-2 / P0-3：档位卡、定妆入口。
+            True(panel.Contains("MaybeAddTierCards") && panel.Contains("CcSculptTierCards"),
+                 "部位档位卡必须真的接进面板（MaybeAddTierCards + CcSculptTierCards）");
+            True(panel.Contains("定妆") && panel.Contains("CommitPendingLook();"),
+                 "面板必须有定妆入口，且走 CommitPendingLook（不封存）");
+            True(catalog.Contains("\"combine\"") && generated.Contains("Combine = new string[] {")
+                 && generated.Contains("\"下巴\""),
+                 "派生项的 combine 名单必须从 JSON 进生成物（不在代码里写死）");
+
+            string csproj = File.ReadAllText(Path.Combine(root, "HundunWorld", "Source", "Game.csproj"));
+            True(csproj.Contains("CcSculptCatalog.Data.cs") && csproj.Contains("CcSculptPanel.cs")
+                 && csproj.Contains("CcSculptWidgets.cs"),
+                 "Game.csproj 必须用显式 Compile 项收入四个新文件（这个工程不开默认包含）");
+            True(!csproj.Contains("MetaHumanSculptPanel.cs"), "Game.csproj 不许再编旧面板（文件已删）");
         }
 
         private static void TestBlendShapeWritesGoThroughGuard(string templatesDir)
@@ -1736,7 +2057,14 @@ namespace MetaHumanVerify
             True(bodyErrors.Count == 0, "身体模板自检应无错，实得 " + bodyErrors.Count + " 条：" + (bodyErrors.Count > 0 ? bodyErrors[0] : ""));
 
             True(face.Parameters.Count >= 400, "脸部模板参数应不少于 400，实得 " + face.Parameters.Count);
-            True(face.MorphCatalog.Count == 37, "脸部 morph 名录应等于 SKM_Face.dna 抽出的 37 个，实得 " + face.MorphCatalog.Count);
+            // 2026-12-12 把 UE 导出的 821 个原子形状回填进模板：名录 = 37 条 .dna 形变族名 + 821 条 UE 网格真名。
+            // 断言口径改成"两族都在且都在规模上"，而不是钉死一个整数 —— 资产再导一次数量会变。
+            True(face.MorphCatalog.Count >= 858,
+                 "脸部 morph 名录应含 37 条 .dna 族名 + 821 条 UE 网格真名，实得 " + face.MorphCatalog.Count);
+            True(face.MorphCatalog.Contains("head_wm1_blink_L"),
+                 "名录必须保留 .dna 形变族名（控制表/表情链按这一族说话）");
+            True(face.MorphCatalog.Contains("head_lod0_mesh__eye_blink_L"),
+                 "名录必须收进 UE 网格真名（否则写回端只能靠跨族桥现翻）");
 
             // 独立核对：morph 名录必须与源抽取文件里的 unique_morph_names 同集合
             string sourceDump = Path.Combine(RepoRoot(templatesDir), "docs", "metahuman", "head_params_from_dna.json");
@@ -2090,9 +2418,10 @@ namespace MetaHumanVerify
         private static void TestClampAndCounter(MetaHumanTemplate face)
         {
             // 正向对照：中性状态下没有钳位（证明计数器不是恒为 0 的死码）
-            // 真实模板：morph 形状通道应成规模存在（37 个真实 blendshape）
+            // 真实模板：morph 形状通道应成规模存在（37 条 .dna 族名 + 821 条 UE 网格真名）
             MetaHumanSession neutral = new MetaHumanSession(face);
-            Eq(37, neutral.Solution.MorphWeights.Count, "脸部模板中性态应解出 37 个 morph 通道");
+            Eq(858, neutral.Solution.MorphWeights.Count, "脸部模板中性态应解出 858 个 morph 通道（实得 "
+                + neutral.Solution.MorphWeights.Count + "）");
             Eq(0, neutral.Solution.ClampedMorphCount, "中性状态不应有钳位");
 
             // 钳位要用「两个参数写同一 morph」的夹具才可能触发，真实模板每个 morph 只有一个主人
@@ -2536,12 +2865,66 @@ namespace MetaHumanVerify
         }
 
         // ---------------------------------------------------------------- 模板合成与预设混合
+        /// <summary>
+        /// 合并模板不能改写原模板。
+        /// <para>
+        /// 旧实现把各模板的参数对象按引用拼进合并模板，随后 EnsureIndexed 回填 Index，
+        /// 原模板因为条目数没变不会重建索引 ⇒ 脸模板参数下标被永久写成合并后的 605+。
+        /// 实测症状是同一进程里先合并、再用脸模板按 Index 编号的功能（捏脸码）指向别的槽位。
+        /// </para>
+        /// 判据拿两份**新读进来的**模板，避开前面测试已经污染过的共享对象。
+        /// </summary>
+        private static void TestMergeKeepsSourceIndices(string templatesDir)
+        {
+            string facePath = Path.Combine(templatesDir, "Template_Face_Archetype.json");
+            string bodyPath = Path.Combine(templatesDir, "Template_Body_Base.json");
+            if (!File.Exists(facePath) || !File.Exists(bodyPath))
+            {
+                Skip("缺脸/身模板文件，合并不改原模板这条没量到");
+                return;
+            }
+
+            MetaHumanTemplate source = MetaHumanTemplate.LoadFromFile(facePath);
+            MetaHumanTemplate other = MetaHumanTemplate.LoadFromFile(bodyPath);
+
+            string probeId = "face.zone.cheek.l.tx";
+            int indexBefore = source.IndexOf(probeId);
+            True(indexBefore >= 0, "合并前必须能查到探针参数 " + probeId);
+
+            string lastId = source.Parameters[source.Parameters.Count - 1].Id;
+            Eq(source.Parameters.Count - 1, source.IndexOf(lastId),
+               "合并前：最后一条参数的下标必须等于条目数-1");
+            float defaultBefore = source.Find(probeId).Default;
+
+            MetaHumanTemplate merged = MetaHumanTemplate.Merge(new[] { source, other });
+
+            Eq(indexBefore, source.IndexOf(probeId), "Merge 不得改写原模板参数的 Index");
+            Eq(source.Parameters.Count - 1, source.IndexOf(lastId),
+               "Merge 后：原模板最后一条参数的下标仍必须是条目数-1");
+            Eq(other.Parameters.Count - 1, other.IndexOf(other.Parameters[other.Parameters.Count - 1].Id),
+               "Merge 后：第二个源模板的下标同样不得被改写");
+
+            Eq(source.Parameters.Count + other.Parameters.Count, merged.Parameters.Count,
+               "合并模板的条目数必须等于两份之和");
+            True(!ReferenceEquals(source.Find(probeId), merged.Find(probeId)),
+                 "合并模板必须持有参数副本（共享对象会让下一次合并再改脏原模板）");
+            Eq(indexBefore, merged.Find(probeId).Index,
+               "合并模板里的探针参数下标必须等于它在脸模板里的位置");
+            Eq(source.Parameters.Count, merged.Find(other.Parameters[0].Id).Index,
+               "身模板参数必须接在脸模板之后");
+
+            // 改合并模板的参数不得穿透到原模板。
+            merged.Find(probeId).Default = defaultBefore + 0.25f;
+            EqF(defaultBefore, source.Find(probeId).Default,
+                 "改合并模板的参数 Default 不得改到原模板");
+        }
+
         private static void TestMergeAndBlend(MetaHumanTemplate face, MetaHumanTemplate body)
         {
             MetaHumanTemplate merged = MetaHumanTemplate.Merge(new[] { face, body });
             Eq(face.Parameters.Count + body.Parameters.Count, merged.Parameters.Count, "合成后参数数是两表之和");
             Eq(0, merged.Validate().Count, "真实脸+身合成后应零错误");
-            Eq(37, merged.MorphCatalog.Count, "morph 名录并集仍为 37");
+            Eq(858, merged.MorphCatalog.Count, "morph 名录并集仍为 858（37 条 .dna 族名 + 821 条 UE 网格真名）");
             True(merged.TemplateId == face.TemplateId + "+" + body.TemplateId, "合成 Id 由两部分拼接：" + merged.TemplateId);
 
             // 槽位必须是连续下标：快照的紧凑编码按 Index 寻址，空洞会整体错位
@@ -2923,8 +3306,10 @@ namespace MetaHumanVerify
             int legacyMissed = head.Count - legacyCovered;
             True(legacyMissed > 0,
                  "旧十条区域清单会漏掉 " + legacyMissed + " 条头部参数（对照量必须为正，否则这次的修复没东西可修）");
-            True(legacyCovered * 4 < nonBody * 3,
-                 "漏掉的那批不是零头：旧十条清单覆盖 " + legacyCovered + " / " + nonBody + " 条，连四分之三都不到");
+            // 阈值按 95% 判：回填 821 条原子形状后，旧十条区域清单的覆盖率从 76% 抬到 ~89%，
+            // 但它仍然漏掉上百条参数 —— 这条断言要防的正是"拿十个区域糊住整张脸"。
+            True(legacyCovered * 20 < nonBody * 19,
+                 "漏掉的那批不是零头：旧十条清单覆盖 " + legacyCovered + " / " + nonBody + " 条，连 95% 都不到");
             Console.WriteLine("  头身分界：头部 " + head.Count + " 条全收，旧十条清单覆盖 "
                 + legacyCovered + " 条、漏 " + legacyMissed + " 条");
 
@@ -2964,82 +3349,58 @@ namespace MetaHumanVerify
         /// </summary>
         private static void TestPanelRowBudgetCoversPartition(MetaHumanTemplate face, MetaHumanTemplate body, string templatesDir)
         {
-            // templatesDir = <仓库根>/HundunWorld/Plugins/MetaHuman/Content/Templates ⇒ 往上五层是仓库根
+            // 旧面板的病：单页 400 行上限把 198 根头部滑杆静默截掉，只在状态栏留一句「仅显示前 N 项」。
+            // 新面板改成「分组可折叠」——折叠是**可逆的可见性**，不是截断：展开就能看到每一根。
+            // 所以这里钉两件事：① 不许再出现条数上限；② 折叠机制必须在，且参数总量不能少。
             string root = Path.GetFullPath(Path.Combine(templatesDir, "..", "..", "..", "..", ".."));
-            string panelPath = Path.Combine(root, "HundunWorld", "Source", "Game", "UI", "Ink", "Pages",
-                                           "CharacterCreation", "MetaHumanSculptPanel.cs");
-            if (!File.Exists(panelPath))
+            string folder = Path.Combine(root, "HundunWorld", "Source", "Game", "UI", "Ink", "Pages", "CharacterCreation");
+            string panelPath = Path.Combine(folder, "CcSculptPanel.cs");
+            string widgetsPath = Path.Combine(folder, "CcSculptWidgets.cs");
+            if (!File.Exists(panelPath) || !File.Exists(widgetsPath))
             {
-                Skip("面板源不在盘上（找不到 " + panelPath + "），单页上限这条没量到");
+                Skip("面板源不在盘上（找不到 " + panelPath + "），无截断这条没量到");
                 return;
             }
 
-            int capHits = 0;
-            int cap = -1;
-            string[] lines = File.ReadAllLines(panelPath);
-            for (int i = 0; i < lines.Length; i++)
+            string panel = File.ReadAllText(panelPath);
+            string widgets = File.ReadAllText(widgetsPath);
+
+            True(!panel.Contains("MaxRowsPerTab"),
+                 "新面板不许再有单页条数上限（旧病：超出部分被静默截断，编译与其余断言全绿）");
+            True(CountOccurrences(panel, ".Count; k < ") >= 1 || panel.Contains("for (int k = 0; k < paramsOfItem.Count; k++)"),
+                 "每一项的参数必须整批建出来（按 paramsOfItem.Count 循环），不能取 min(N, …)");
+            True(widgets.Contains("AutoExpandLimit") && panel.Contains("CcGroupHeader"),
+                 "分组折叠必须在（CcGroupHeader + AutoExpandLimit）：折叠是可逆可见性，不是截断");
+
+            int total = face.Parameters.Count + body.Parameters.Count;
+            True(total >= 600,
+                 "模板参数总量该在 600 以上（实得 " + total + "）；不到就说明模板没读进来，这条判据是空的");
+
+            // 无效滑杆必须被标出来（2026-12-12 用户要求）：
+            // 「有没有落点」只能由组件在装载期量（多具写回资产都写不出来才算死），
+            // 面板只负责照着标灰 + 后缀。少了任一半，玩家看到的都是"拖了不动、也没人解释"。
+            string characterPath = Path.Combine(root, "HundunWorld", "Plugins", "MetaHuman", "Source",
+                                                "MetaHuman", "Runtime", "MetaHumanCharacter.cs");
+            if (File.Exists(characterPath))
             {
-                int at = lines[i].IndexOf("const int MaxRowsPerTab", StringComparison.Ordinal);
-                if (at < 0)
-                {
-                    continue;
-                }
-
-                capHits++;
-                int eq = lines[i].IndexOf('=', at);
-                if (eq < 0)
-                {
-                    continue;
-                }
-
-                string digits = string.Empty;
-                for (int c = eq + 1; c < lines[i].Length; c++)
-                {
-                    char ch = lines[i][c];
-                    if (ch >= '0' && ch <= '9')
-                    {
-                        digits += ch;
-                    }
-                    else if (digits.Length > 0)
-                    {
-                        break;
-                    }
-                }
-
-                if (digits.Length > 0)
-                {
-                    cap = int.Parse(digits);
-                }
+                string character = File.ReadAllText(characterPath);
+                True(character.Contains("public bool IsParameterServable("),
+                     "组件必须给出逐参数落点口径 IsParameterServable（面板才能标无效滑杆）");
+                True(panel.Contains("IsParameterServable(param.Id)"),
+                     "面板建行时必须问一次落点（否则无效滑杆与正常滑杆长得一样）");
+                True(panel.Contains("（无目标）"),
+                     "无效滑杆必须带可见后缀「（无目标）」");
+                True(panel.Contains("UnservableParameterCount"),
+                     "状态行必须报出无效滑杆条数（量大的组翻页看不出来）");
+                True(widgets.Contains("Muted"),
+                     "读数框必须支持灰显（无效滑杆不能看起来照常生效）");
+            }
+            else
+            {
+                Skip("组件源不在盘上（找不到 " + characterPath + "），无效滑杆标注这条没量到");
             }
 
-            // 扫描型检查的"0 命中"与"通过"同形，所以先钉命中数，再钉读到的值
-            Eq(1, capHits, "面板里 MaxRowsPerTab 的声明恰好一处（实得 " + capHits + "）；多处就该问是哪一页的上限");
-            True(cap > 0, "单页上限要能解析出正数（实得 " + cap + "）");
-
-            List<MetaHumanParameter> head = new List<MetaHumanParameter>();
-            List<MetaHumanParameter> bodyBucket = new List<MetaHumanParameter>();
-            face.PartitionForUI(head, bodyBucket);
-            int faceHead = head.Count;
-            int faceBody = bodyBucket.Count;
-            head.Clear();
-            bodyBucket.Clear();
-            body.PartitionForUI(head, bodyBucket);
-            int bodyHead = head.Count;
-            int bodyBody = bodyBucket.Count;
-
-            int maxNeeded = faceHead;
-            if (faceBody > maxNeeded) { maxNeeded = faceBody; }
-            if (bodyHead > maxNeeded) { maxNeeded = bodyHead; }
-            if (bodyBody > maxNeeded) { maxNeeded = bodyBody; }
-
-            // 防空转：模板要是读空了，maxNeeded 会小得让任何上限都"过"
-            True(maxNeeded >= 100,
-                 "分界后的最大一页该有上百条（实得 " + maxNeeded + "）；不到就说明模板没读进来，下面那条判据是空的");
-            True(cap >= maxNeeded,
-                 "单页上限必须盖得住最大一页（上限 " + cap + "，需要 " + maxNeeded
-                 + "＝脸模板头 " + faceHead + "/身 " + faceBody + "，身模板头 " + bodyHead + "/身 " + bodyBody
-                 + "）；差 " + (maxNeeded - cap) + " 就是被静默截掉的滑杆根数");
-            Console.WriteLine("  单页上限：源码里 " + cap + "，实测最大页 " + maxNeeded + "（富余 " + (cap - maxNeeded) + "）");
+            Console.WriteLine("  无截断检查：面板无条数上限、分组可折叠、模板参数 " + total + " 条");
         }
 
         /// <summary>
@@ -3752,13 +4113,26 @@ namespace MetaHumanVerify
                 float wanted = Math.Min(10f, height.Max - height.Default);
                 float expectedScale = wanted / height.Default;
 
-                MetaHumanBoneOp rootOp;
-                bool hasRoot = tall.Bones.TryGetValue("root", out rootOp);
-                True(hasRoot, "身高通道应落在 root 骨上（整具骨架等比缩放）");
+                // 目标骨不再写死 "root"：2026-12-14 起出厂身体换成 bodyShapeA~D 四具同源骨架，
+                // 那套资产里 root 只是节点（无蒙皮权重 ⇒ 不产生骨），身高通道改落到最上层形变骨 pelvis。
+                // 断言改成"目标骨必须真实存在于出厂骨架基线"，既允许换骨，又挡住指到不存在的骨
+                // （指空时滑杆在界面上照旧可拖，但模型一动不动，属于最阴的一类静默失效）。
+                string heightTarget = height.Effects.Count > 0 ? height.Effects[0].Target : null;
+                True(!string.IsNullOrEmpty(heightTarget), "身高通道应声明效果目标骨");
+                HashSet<string> shippedBones = LoadShippedSkeletonBones();
+                if (shippedBones != null && !string.IsNullOrEmpty(heightTarget))
+                {
+                    True(shippedBones.Contains(heightTarget),
+                         "身高通道的目标骨 " + heightTarget + " 必须存在于出厂骨架基线（Tools/mh_body_skeleton_baseline.json）");
+                }
+
+                MetaHumanBoneOp rootOp = default;
+                bool hasRoot = !string.IsNullOrEmpty(heightTarget) && tall.Bones.TryGetValue(heightTarget, out rootOp);
+                True(hasRoot, "身高通道应落在 " + heightTarget + " 骨上（整具骨架等比缩放）");
                 if (hasRoot)
                 {
                     True(Math.Abs(rootOp.ScaleDelta.Y - expectedScale) <= 1e-3f,
-                         "身高 +" + wanted + "cm 的 root Y 缩放增量应为 " + expectedScale + "，实得 " + rootOp.ScaleDelta.Y);
+                         "身高 +" + wanted + "cm 的 " + heightTarget + " Y 缩放增量应为 " + expectedScale + "，实得 " + rootOp.ScaleDelta.Y);
                     True(Math.Abs(rootOp.ScaleDelta.X) < 1e-6f && Math.Abs(rootOp.ScaleDelta.Z) < 1e-6f,
                          "身高缩放只许动 Y 轴（X/Z 保持 0）");
                 }
@@ -4756,6 +5130,49 @@ namespace MetaHumanVerify
             return Directory.GetCurrentDirectory();
         }
 
+        /// <summary>
+        /// 读出厂身体骨架的骨名集合（<c>Tools/mh_body_skeleton_baseline.json</c>）。
+        /// <para>
+        /// 用它是为了让「通道目标骨」这类断言跟着出厂资产走，而不是把某一具资产的根骨名写死在断言里：
+        /// 2026-12-14 身体换成 bodyShapeA~D 后，<c>root</c> 从骨退化成节点，写死 <c>root</c> 的断言
+        /// 会在数据正确时报红，反过来也挡不住有人把目标指到新骨架里根本不存在的骨。
+        /// </para>
+        /// 文件缺失时返回 null（调用方跳过该条，而不是假装通过）。
+        /// </summary>
+        private static HashSet<string> LoadShippedSkeletonBones()
+        {
+            string path = FindUpwards(Path.Combine("Tools", "mh_body_skeleton_baseline.json"));
+            if (path == null)
+            {
+                Skip("出厂骨架基线不在盘上，通道目标骨核对这组没跑：Tools/mh_body_skeleton_baseline.json");
+                return null;
+            }
+
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+                var bones = new HashSet<string>(StringComparer.Ordinal);
+                if (doc.RootElement.TryGetProperty("bones", out JsonElement list))
+                {
+                    foreach (JsonElement item in list.EnumerateArray())
+                    {
+                        string name = item.GetString();
+                        if (!string.IsNullOrEmpty(name))
+                        {
+                            bones.Add(name);
+                        }
+                    }
+                }
+
+                return bones.Count > 0 ? bones : null;
+            }
+            catch (Exception ex)
+            {
+                Skip("出厂骨架基线解析失败（" + ex.Message + "），通道目标骨核对这组没跑");
+                return null;
+            }
+        }
+
         /// <summary>从工装输出目录往上找仓库内文件，最多六层：断言不该依赖当前工作目录。</summary>
         private static string FindUpwards(string relative)
         {
@@ -5138,17 +5555,20 @@ namespace MetaHumanVerify
             string templatePath = Path.Combine(templatesDir, "Template_Face_Archetype.json");
             string dnaMapPath = Path.Combine(templatesDir, "Morph_To_Gui_Map.json");
             string ueMapPath = Path.Combine(templatesDir, "Ue_Morph_To_Gui_Map.json");
+            string warpMapPath = Path.Combine(templatesDir, "Warp_To_Shape_Map.json");
             string namesPath = FindUpwards(Path.Combine("docs", "metahuman", "ue_runtime",
                                                         "Ada_Face_authoritative_names.json"));
-            if (!File.Exists(templatePath) || !File.Exists(dnaMapPath) || !File.Exists(ueMapPath) || namesPath == null)
+            if (!File.Exists(templatePath) || !File.Exists(dnaMapPath) || !File.Exists(ueMapPath)
+                || !File.Exists(warpMapPath) || namesPath == null)
             {
-                Skip("三件套缺件（模板/两张 morph→GUI 表/引擎 morph 名录），三跳落点这组没跑");
+                Skip("三件套缺件（模板/两张 morph→GUI 表/warp→形状表/引擎 morph 名录），三跳落点这组没跑");
                 return;
             }
 
             MetaHumanTemplate face = MetaHumanTemplate.FromJson(File.ReadAllText(templatePath));
             MetaHumanMorphGuiMap dnaMap = MetaHumanMorphGuiMap.FromJson(File.ReadAllText(dnaMapPath));
             MetaHumanMorphGuiMap ueMap = MetaHumanMorphGuiMap.FromJson(File.ReadAllText(ueMapPath));
+            MetaHumanWarpShapeMap warpMap = MetaHumanWarpShapeMap.FromJson(File.ReadAllText(warpMapPath));
 
             HashSet<string> assetNames = new HashSet<string>(StringComparer.Ordinal);
             using (JsonDocument doc = JsonDocument.Parse(File.ReadAllText(namesPath)))
@@ -5199,14 +5619,14 @@ namespace MetaHumanVerify
                 }
             }
 
-            Eq(37, wanted.Count, "脸模板里的 morph 目标数（§48 的 552/589 差值就是这 37 条）");
+            Eq(858, wanted.Count, "脸模板里的 morph 目标数（37 条 .dna 族名 + 821 条 UE 网格真名）");
 
             int resolved = 0;
             int bogus = 0;
             List<string> unresolved = new List<string>();
             foreach (string name in wanted)
             {
-                string hit = MetaHumanMorphBridge.ResolveAssetMorph(name, assetNames, dnaMap, ueMap);
+                string hit = MetaHumanMorphBridge.ResolveAssetMorph(name, assetNames, dnaMap, ueMap, warpMap);
                 if (string.IsNullOrEmpty(hit))
                 {
                     unresolved.Add(name);
@@ -5223,11 +5643,11 @@ namespace MetaHumanVerify
             }
 
             Eq(0, bogus, "桥给出的形状名必须全部真在资产名录里");
-            // 37 条的去向：33 条落到资产里的单控制规范形（24 条原本就在表里 + Tools/MetaHumanEnrichUeMorphMap.py 补的 9 条），
-            // 4 条是 `head_wm13_lips_*` —— 表里对它们的判定是 declined（"唇部区域形状键，没有单一同义 GUI 控制"），
-            // 我试过拿 purse_* 当同义控制塞进去，门上的 declined 检查立刻把它抓出来撤回了（见文档 §56）。
-            Eq(33, resolved, "37 条 morph 目标经真表 + 真名录 + 产品桥的落点数");
-            Eq(4, unresolved.Count, "对不上的条数 = declined 的那 4 条唇部象限键（语义判定，不是代码缺口）");
+            // 37 条 .dna 族名的去向：33 条经 GUI 裁判落到资产真名，
+            // 4 条 `head_wm13_lips_*` 2026-12-12 由用户拍板接成 mouth_lipsTighten_*（warp 表的 authored 档），
+            // 所以现在是 37 条全落点、0 条对不上。
+            Eq(37, resolved, "37 条 .dna 族名 morph 目标经真表 + 真名录 + 产品桥的落点数");
+            Eq(0, unresolved.Count, "不得再有对不上的 morph（4 条唇部象限键已按 authored 档接上）");
             unresolved.Sort(StringComparer.Ordinal);
             Console.WriteLine("  三跳未对接（" + unresolved.Count + " 条）："
                 + string.Join(", ", unresolved.GetRange(0, Math.Min(6, unresolved.Count))));
@@ -5547,6 +5967,26 @@ namespace MetaHumanVerify
                  "角色层必须暴露 BlendPresets（会话层早就有这条能力）");
             True(text.Contains("Session.BlendPresets", StringComparison.OrdinalIgnoreCase),
                  "BlendPresets 必须转发到 Session，不许在角色层另写一套混合口径");
+
+            True(text.Contains("public string ExportFaceCode"), "角色层必须暴露捏脸码导出");
+            True(text.Contains("public bool ImportFaceCode"), "角色层必须暴露捏脸码导入");
+            True(text.Contains("MetaHumanFaceCode.TryDecode"),
+                 "捏脸码导入必须走纯核校验，不许在角色层另写一套解析");
+
+            string sessionPath = Path.Combine(RepoRoot(templatesDir), "HundunWorld", "Plugins", "MetaHuman",
+                                              "Source", "MetaHuman", "Core", "MetaHumanSession.cs");
+            if (File.Exists(sessionPath))
+            {
+                string sessionText = File.ReadAllText(sessionPath);
+                True(sessionText.Contains("public bool ApplyLook"),
+                     "会话层必须能把导入的外观作为一步历史应用（可撤销）");
+                True(sessionText.Contains("public MetaHumanLook Capture"),
+                     "会话层必须有不记步的 Capture（复制捏脸码不能多出一条历史）");
+            }
+            else
+            {
+                Skip("MetaHumanSession.cs 不在盘上，导入外观的会话入口没核对");
+            }
         }
 
         /// <summary>
@@ -5760,7 +6200,89 @@ namespace MetaHumanVerify
         }
 
         /// <summary>
-        /// 拿 .dna 抽出来的**真实名字清单**当资产喂给核对逻辑（离线版的「自动绑骨」演练）。
+        /// 跨族形状桥的离线回归：模板的 morph 名录写 .dna 形变族名（<c>head_wm1_blink_L</c>），
+        /// 而 UE 导出的真头里叫 <c>head_lod0_mesh__eye_blink_L</c>。按字面比命中 0/37，
+        /// 于是编辑器核账报「命中 morph 0 / 缺 37」——那个数字会被误读成"数据没接入"，
+        /// 而运行期写回端其实一直走桥、33 条都能写（2026-12-12 实读：已写 33 / 经表翻译 33）。
+        /// 这一组把桥接进 <see cref="MetaHumanBinding.Bind"/> 之后的口径钉死：
+        /// 33 条翻译命中、4 条 lips 是按既有判定 declined 的真空档。
+        /// 资产名清单取 UE 导出管线落盘的那份（不在盘上就跳过，绝不编名字）。
+        /// </summary>
+        private static void TestMorphBridgeAgainstUeNames(string templatesDir, MetaHumanTemplate face)
+        {
+            string root = RepoRoot(templatesDir);
+            string namesPath = Path.Combine(root, "Output", "mhbaked_ue59", "morph_names.json");
+            if (!File.Exists(namesPath))
+            {
+                Skip("缺 UE 导出的 morph 名录（" + namesPath + "），跨族形状桥这组没跑");
+                return;
+            }
+
+            HashSet<string> ueMorphs = new HashSet<string>(StringComparer.Ordinal);
+            using (JsonDocument doc = JsonDocument.Parse(File.ReadAllText(namesPath)))
+            {
+                JsonElement faceEntry;
+                if (doc.RootElement.TryGetProperty("Ada_FaceMesh", out faceEntry)
+                    && faceEntry.TryGetProperty("names", out JsonElement names))
+                {
+                    foreach (JsonElement name in names.EnumerateArray())
+                    {
+                        ueMorphs.Add(name.GetString());
+                    }
+                }
+            }
+
+            if (ueMorphs.Count == 0)
+            {
+                Skip("UE 导出的 morph 名录为空：" + namesPath);
+                return;
+            }
+
+            string dir = Path.Combine(root, "HundunWorld", "Plugins", "MetaHuman", "Content", "Templates");
+            string dnaPath = Path.Combine(dir, "Morph_To_Gui_Map.json");
+            string uePath = Path.Combine(dir, "Ue_Morph_To_Gui_Map.json");
+            string warpPath = Path.Combine(dir, "Warp_To_Shape_Map.json");
+            if (!File.Exists(dnaPath) || !File.Exists(uePath) || !File.Exists(warpPath))
+            {
+                Skip("缺 morph→GUI / warp→形状 对照表，跨族形状桥这组没跑");
+                return;
+            }
+
+            MetaHumanMorphGuiMap dnaMap = MetaHumanMorphGuiMap.FromJson(File.ReadAllText(dnaPath));
+            MetaHumanMorphGuiMap ueMap = MetaHumanMorphGuiMap.FromJson(File.ReadAllText(uePath));
+            MetaHumanWarpShapeMap warpMap = MetaHumanWarpShapeMap.FromJson(File.ReadAllText(warpPath));
+
+            MetaHumanBindingReport literal = MetaHumanBinding.Bind(face, new HashSet<string>(StringComparer.Ordinal), ueMorphs);
+            Eq(821, literal.MatchedMorphs.Count, "不接桥时按字面命中 821 条 UE 网格真名（回填后才成立的直连）");
+            Eq(37, literal.MissingMorphs.Count, "不接桥时 .dna 形变族名一条都不中（这就是那个会误导人的 0/37）");
+
+            MetaHumanBindingReport bridged = MetaHumanBinding.Bind(face, new HashSet<string>(StringComparer.Ordinal), ueMorphs, 1,
+                wanted => MetaHumanMorphBridge.ResolveAssetMorph(wanted, ueMorphs, dnaMap, ueMap, warpMap));
+
+            Eq(858, bridged.MatchedMorphs.Count + bridged.MissingMorphs.Count, "两条加起来仍是名录的全部 858 条");
+            Eq(858, bridged.MatchedMorphs.Count, "接桥后 858 条全部命中（实得 " + bridged.MatchedMorphs.Count + "）");
+            Eq(37, bridged.BridgedMorphs, "其中 37 条是靠跨族翻译命中（33 条经 GUI 裁判 + 4 条 lips 的 authored 档）");
+            Eq(0, bridged.MissingMorphs.Count, "接桥后不该再有任何一项对不上");
+
+            // 4 条 lips 必须真的落到 UE 的形状名上，而不是"被算作命中"了事
+            List<string> lips = MetaHumanMorphBridge.MorphsForGui("__never__", dnaMap, ueMap);
+            Eq(0, lips.Count, "不存在的控制名不给任何形状（反向对照）");
+            for (int i = 0; i < 4; i++)
+            {
+                string warp = "head_wm13_lips_" + new[] { "DL", "DR", "UL", "UR" }[i];
+                string hit = MetaHumanMorphBridge.ResolveAssetMorph(warp, ueMorphs, dnaMap, ueMap, warpMap);
+                True(!string.IsNullOrEmpty(hit) && ueMorphs.Contains(hit),
+                     warp + " 必须落到资产真名上（实得 " + (hit ?? "<null>") + "）");
+            }
+
+            // 承载量也要跟着变：37 条纯 morph 参数从"写不出来"变成"可承载"
+            // （这组刻意传空骨骼集，所以骨骼类参数一律算写不出来，差值只可能来自 morph 那一族）
+            Eq(literal.UnservableParams.Count - 37, bridged.UnservableParams.Count,
+                 "写不出来的参数应正好少 37 条（字面 " + literal.UnservableParams.Count
+                 + " → 接桥 " + bridged.UnservableParams.Count + "）");
+        }
+
+
         /// 这一组是把 G2 从「代码写完且能编译」往前推一步：绑定判定的对错本来与引擎无关，
         /// 只要名字清单是真的，缺什么、命中什么就能当场算出来。
         /// </summary>

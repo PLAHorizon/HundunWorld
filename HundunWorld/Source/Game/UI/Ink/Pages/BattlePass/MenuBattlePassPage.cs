@@ -575,7 +575,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             _playerAvatar = new ContainerControl
             {
                 Size = new Float2(36f, 36f),
-                BackgroundColor = InkWashTheme.BaseTertiary,
+                BackgroundColor = InkFlatTokens.Surface3,
                 ClipChildren = false,
                 Parent = _topHeader,
             };
@@ -584,14 +584,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             {
                 Location = new Float2(-2f, -2f),
                 Size = new Float2(40f, 40f),
-                BackgroundColor = Alpha(InkWashTheme.GoldPrimary, 0.12f),
+                BackgroundColor = InkFlatTokens.AccentWash,
                 ClipChildren = false,
                 Parent = _playerAvatar,
             };
-            _avatarLabel = NewLabel(_playerAvatar, "客", InkWashTheme.FontRole.Display, 16f, InkWashTheme.GoldPrimary, TextAlignment.Center);
+            _avatarLabel = NewLabel(_playerAvatar, "客", InkWashTheme.FontRole.Display, 16f, InkFlatTokens.Accent, TextAlignment.Center);
 
             _playerNameLabel = NewLabel(_topHeader, "—", InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperBright);
-            _playerLevelLabel = NewLabel(_topHeader, _playerLevel >= 0 ? $"▲ Lv. {_playerLevel}" : "▲ Lv. —", InkWashTheme.FontRole.Number, 11f, InkWashTheme.GoldPrimary);
+            _playerLevelLabel = NewLabel(_topHeader, _playerLevel >= 0 ? $"▲ Lv. {_playerLevel}" : "▲ Lv. —", InkWashTheme.FontRole.Number, 11f, InkFlatTokens.TextSecondary);
             _topBarSeasonLabel = NewLabel(_topHeader, SeasonTitleText, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperAged, TextAlignment.Center);
 
             _currencyCoinGlyph = NewLabel(_topHeader, "钱", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
@@ -668,15 +668,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             _sampleNote = NewLabel(_passHeader, "赛季数据尚未接入 · 等级 / 经验 / 奖励均为示例",
                 InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextTertiary);
 
-            _seasonTimeGlyph = NewLabel(_passHeader, "时", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
+            _seasonTimeGlyph = NewLabel(_passHeader, "时", InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent, TextAlignment.Center);
             _seasonTimeLabel = NewLabel(_passHeader, "剩余时间", InkWashTheme.FontRole.Body, 11f, InkWashTheme.PaperDark);
             _seasonInfoTime = NewLabel(_passHeader, _seasonRemainText, InkWashTheme.FontRole.Number, 12f, InkWashTheme.PaperAged);
-            _seasonPeopleGlyph = NewLabel(_passHeader, "人", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
+            _seasonPeopleGlyph = NewLabel(_passHeader, "人", InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent, TextAlignment.Center);
             _seasonPeopleLabel = NewLabel(_passHeader, "参与人数", InkWashTheme.FontRole.Body, 11f, InkWashTheme.PaperDark);
             _seasonInfoPlayers = NewLabel(_passHeader, _seasonParticipants > 0 ? $"{_seasonParticipants:N0}" : "—", InkWashTheme.FontRole.Number, 12f, InkWashTheme.PaperBright);
 
             _currentLevelCaption = NewLabel(_passHeader, "当前等级", InkWashTheme.FontRole.Body, 12f, InkWashTheme.PaperDark);
-            _currentLevelLabel = NewLabel(_passHeader, $"Lv. {_passLevel}", InkWashTheme.FontRole.Number, 28f, InkWashTheme.GoldBright);
+            _currentLevelLabel = NewLabel(_passHeader, $"Lv. {_passLevel}", InkWashTheme.FontRole.Number, 28f, InkFlatTokens.TitleText);
             _progressLabel = NewLabel(_passHeader, "升级进度", InkWashTheme.FontRole.Body, 11f, InkWashTheme.PaperDark);
             _progressInfoLabel = NewLabel(_passHeader, $"EXP {_passExp:N0} / {_passExpRequired:N0}", InkWashTheme.FontRole.Number, 12f, InkWashTheme.PaperAged, TextAlignment.Far);
 
@@ -796,7 +796,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
             for (int i = 0; i < TrackLevelCount; i++)
             {
                 int level = TrackStartLevel + i;
-                Color numColor = level == _passLevel ? InkWashTheme.TextBrand : InkWashTheme.TextTertiary;
+                Color numColor = level == _passLevel ? InkFlatTokens.Accent : InkWashTheme.TextTertiary;
                 _levelNumberLabels.Add(NewLabel(_trackSection, level.ToString(), InkWashTheme.FontRole.Number, 11f, numColor, TextAlignment.Center));
             }
 
@@ -1559,7 +1559,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                     "Lv." + level,
                     InkWashTheme.FontRole.Number,
                     11f,
-                    current ? InkWashTheme.TextBrand : InkWashTheme.PaperDark,
+                    current ? InkFlatTokens.Accent : InkWashTheme.PaperDark,
                     TextAlignment.Center);
 
                 _icon = new QualityIcon(this, IconSize, spec.Glyph, spec.Quality, true, current);
@@ -1572,7 +1572,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                     spec.Name,
                     InkWashTheme.FontRole.Body,
                     10f,
-                    current ? InkWashTheme.GoldPrimary : InkWashTheme.PaperDark,
+                    current ? InkFlatTokens.Accent : InkWashTheme.PaperDark,
                     TextAlignment.Center);
 
                 Parent = parent;
@@ -1855,7 +1855,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 BackgroundColor = Color.Transparent;
                 ClipChildren = false;
 
-                NewLabel(this, "◆ " + title, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.TextBrand);
+                NewLabel(this, "◆ " + title, InkWashTheme.FontRole.Heading, 13f, InkFlatTokens.SectionAccent);
 
                 _tipLabels = new List<Label>();
                 for (int i = 0; i < tips.Length; i++)
@@ -1885,8 +1885,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                     return;
 
                 var bounds = new Rectangle(0f, 0f, Width, Height);
-                InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, Alpha(InkWashTheme.GoldPrimary, 0.04f));
-                InkRenderHelper.DrawRoundedRectangle(bounds, InkWashTheme.RadiusMd, InkWashTheme.BorderGold, 1f);
+                InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, InkFlatTokens.Surface2);
+                InkRenderHelper.DrawRoundedRectangle(bounds, InkWashTheme.RadiusMd, InkFlatTokens.Hairline, 1f);
                 base.Draw();
             }
         }
@@ -1907,7 +1907,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 ClipChildren = false;
                 _state = spec.State;
 
-                Color levelColor = spec.State == MilestoneState.Current ? InkWashTheme.TextBrand : InkWashTheme.PaperAged;
+                Color levelColor = spec.State == MilestoneState.Current ? InkFlatTokens.Accent : InkWashTheme.PaperAged;
                 _levelLabel = NewLabel(this, "Lv. " + spec.Level, InkWashTheme.FontRole.Number, 13f, levelColor, TextAlignment.Center);
                 _icon = new QualityIcon(this, 32f, spec.Glyph, spec.Quality, false, spec.State == MilestoneState.Current);
                 _nameLabel = NewLabel(this, spec.Name, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.PaperBright, TextAlignment.Center);
@@ -1917,7 +1917,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 switch (spec.State)
                 {
                     case MilestoneState.Current:
-                        statusColor = InkWashTheme.TextBrand;
+                        statusColor = InkFlatTokens.Accent;
                         statusGlyph = "时";
                         break;
 
@@ -1957,8 +1957,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.BattlePass
                 switch (_state)
                 {
                     case MilestoneState.Current:
-                        border = InkWashTheme.GoldPrimary;
-                        background = Alpha(InkWashTheme.GoldPrimary, 0.06f);
+                        border = InkFlatTokens.AccentLine;
+                        background = InkFlatTokens.AccentWash;
                         break;
 
                     case MilestoneState.Claimed:

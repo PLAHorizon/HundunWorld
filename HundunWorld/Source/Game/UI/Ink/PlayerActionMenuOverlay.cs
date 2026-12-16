@@ -77,7 +77,7 @@ namespace HundunWorld.Game.UI.Ink
             _menuPanel = new InkPanel { Radius = 8f, Visible = false };
             AddChild(_menuPanel);
 
-            _titleLabel = MakeLabel("玩家", 12f, 8f, PanelWidth - 24f, 22f, InkWashTheme.GoldBright, 14f);
+            _titleLabel = MakeLabel("玩家", 12f, 8f, PanelWidth - 24f, 22f, InkFlatTokens.TitleText, 14f);
             _menuPanel.AddChild(_titleLabel);
 
             // 「加好友」必须留在菜单里：好友页只能手输角色 ID，而世界里根本看不到别人的 ID。
@@ -113,7 +113,7 @@ namespace HundunWorld.Game.UI.Ink
             _reportPanel = new InkPanel { Radius = 8f, Visible = false };
             AddChild(_reportPanel);
 
-            _reportPanel.AddChild(MakeLabel("举报玩家", 12f, 8f, PanelWidth - 24f, 22f, InkWashTheme.GoldBright, 14f));
+            _reportPanel.AddChild(MakeLabel("举报玩家", 12f, 8f, PanelWidth - 24f, 22f, InkFlatTokens.TitleText, 14f));
             _reportStatus = MakeLabel("请选择举报原因", 12f, 36f, PanelWidth - 24f, 20f, InkWashTheme.TextTertiary, 11f);
             _reportPanel.AddChild(_reportStatus);
 
@@ -153,7 +153,7 @@ namespace HundunWorld.Game.UI.Ink
             _profilePanel = new InkPanel { Radius = 8f, Visible = false };
             AddChild(_profilePanel);
 
-            _profilePanel.AddChild(MakeLabel("玩家资料", 12f, 8f, PanelWidth - 24f, 22f, InkWashTheme.GoldBright, 14f));
+            _profilePanel.AddChild(MakeLabel("玩家资料", 12f, 8f, PanelWidth - 24f, 22f, InkFlatTokens.TitleText, 14f));
             _profileName = AddProfileLine("姓名", 38f);
             _profileLevel = AddProfileLine("等级", 62f);
             _profileProfession = AddProfileLine("职业", 86f);

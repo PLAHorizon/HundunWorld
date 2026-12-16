@@ -151,7 +151,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, TitleY + 12f),
                 Size = new Float2(60f, 1f),
-                BackgroundColor = InkWashTheme.GoldDeep,
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.Hairline
+                    : InkWashTheme.GoldDeep,
             };
             _panel.AddChild(_titleLineLeft);
 
@@ -162,7 +164,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2(100f, TitleY),
                 Size = new Float2(200f, 24f),
                 HorizontalAlignment = TextAlignment.Center,
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TitleText,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 18f),
             };
             _panel.AddChild(_titleText);
@@ -172,7 +174,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(308f, TitleY + 12f),
                 Size = new Float2(60f, 1f),
-                BackgroundColor = InkWashTheme.GoldDeep,
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.Hairline
+                    : InkWashTheme.GoldDeep,
             };
             _panel.AddChild(_titleLineRight);
 
@@ -181,7 +185,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2((PanelWidth - 80f) * 0.5f, TitleY + 40f),
                 Size = new Float2(80f, 1f),
-                BackgroundColor = InkWashTheme.GoldPrimary,
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.Hairline
+                    : InkWashTheme.GoldPrimary,
             };
             _panel.AddChild(_titleDivider);
 
@@ -190,7 +196,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2((PanelWidth - 4f) * 0.5f, TitleY + 38f),
                 Size = new Float2(4f, 4f),
-                BackgroundColor = InkWashTheme.GoldBright,
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.HairlineStrong
+                    : InkWashTheme.GoldBright,
             };
             _panel.AddChild(dividerCenter);
         }
@@ -1137,7 +1145,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2((PanelWidth - 200f) * 0.5f, TitleY),
                 Size = new Float2(200f, TitleHeight),
                 HorizontalAlignment = TextAlignment.Center,
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TitleText,
             };
             _panel.AddChild(_titleText);
 
@@ -1582,7 +1590,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, EffectY),
                 Size = new Float2(80f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(_effectTitle);
 
@@ -1665,7 +1673,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, UpgradeY),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(_upgradeTitle);
 
@@ -2104,7 +2112,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2((PanelWidth - 120f) * 0.5f, TitleY + 24f),
                 Size = new Float2(120f, 32f),
                 HorizontalAlignment = TextAlignment.Center,
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TitleText,
             };
             _panel.AddChild(_titleMain);
 
@@ -2233,7 +2241,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, AttrY),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(attrTitle);
 
@@ -2887,7 +2895,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, AttrY),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(attrTitle);
 
@@ -2956,7 +2964,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, ComboY),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(comboTitle);
 
@@ -3079,7 +3087,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, y),
                 Size = new Float2(140f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(cultTitle);
 
@@ -3198,7 +3206,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, y),
                 Size = new Float2(140f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(_materialsTitle);
 
@@ -3468,7 +3476,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, HeaderY),
                 Size = new Float2(200f, 32f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TitleText,
             };
             _panel.AddChild(_guideTitle);
 
@@ -3524,7 +3532,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, StepY),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(stepTitle);
 
@@ -3579,7 +3587,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, StepY + 138f),
                 Size = new Float2(120f, 22f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(operationTitle);
 
@@ -3665,7 +3673,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, RewardY),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(_rewardTitle);
 
@@ -4045,7 +4053,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, y),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(_descTitle);
 
@@ -4080,7 +4088,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, y),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(attrTitle);
 
@@ -4182,7 +4190,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, y),
                 Size = new Float2(100f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(acqTitle);
 
@@ -4253,7 +4261,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(32f, y),
                 Size = new Float2(120f, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(_dropsTitle);
 

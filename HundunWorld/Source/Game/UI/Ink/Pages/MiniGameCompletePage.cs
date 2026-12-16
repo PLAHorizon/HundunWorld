@@ -111,6 +111,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         private void BuildCornerDecorations()
         {
+            if (InkFlatTokens.Enabled)
+                return;
+
             InkCornerDeco deco = new InkCornerDeco
             {
                 Size = _panel.Size,
@@ -121,6 +124,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         private void BuildAccentLine()
         {
+            if (InkFlatTokens.Enabled)
+                return;
+
             AccentLineControl line = new AccentLineControl
             {
                 Size = new Float2(140f, 2f),
@@ -278,7 +284,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2(TitleX, RewardsTitleY),
                 Size = new Float2(TitleWidth, 24f),
                 HorizontalAlignment = TextAlignment.Center,
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
             };
             _panel.AddChild(_rewardsTitle);
 
@@ -699,6 +705,12 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
                 if (Width <= 0f || Height <= 0f)
                     return;
+
+                if (InkFlatTokens.Enabled)
+                {
+                    Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), InkFlatTokens.Hairline);
+                    return;
+                }
 
                 for (int x = 0; x < (int)Width; x++)
                 {

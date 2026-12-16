@@ -386,6 +386,9 @@ namespace HundunWorld.Game.Selection
         /// <summary>位图：任务发布者（<c>NpcServiceBits.QuestGiver</c>，1&lt;&lt;1）。</summary>
         public const uint ServiceQuestGiver = 1u << 1;
 
+        /// <summary>位图：任务交付者（<c>NpcServiceBits.QuestTurnIn</c>，1&lt;&lt;2）。</summary>
+        public const uint ServiceQuestTurnIn = 1u << 2;
+
         /// <summary>位图：商人（与 <c>NpcServiceBits.Vendor</c> 同值 1&lt;&lt;3）。</summary>
         public const uint ServiceVendor = 1u << 3;
 

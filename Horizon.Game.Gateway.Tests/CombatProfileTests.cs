@@ -40,41 +40,47 @@ public class CombatProfileTests
     // ── 加点 → 五行三行（客户端镜像常数）────────────────────────────
 
     [Fact]
-    public void DeriveElementVectors_matches_client_mirror_constants()
+    public void DeriveElementVectors_uses_current_low_power_constants_and_baseline()
     {
         var v = AttributeDerivation.DeriveElementVectors(Alloc(metal: 10, wood: 5, water: 2, fire: 3, earth: 4));
 
-        // 攻：金30 木20 水30 火30 土30 每点
-        AssertClose(300f, v.Attack.Metal);
-        AssertClose(100f, v.Attack.Wood);
-        AssertClose(60f, v.Attack.Water);
-        AssertClose(90f, v.Attack.Fire);
-        AssertClose(120f, v.Attack.Earth);
+        AssertClose((10 + AttributeBaseline.Metal) * 3f, v.Attack.Metal);
+        AssertClose((5 + AttributeBaseline.Wood) * 3f, v.Attack.Wood);
+        AssertClose((2 + AttributeBaseline.Water) * 3f, v.Attack.Water);
+        AssertClose((3 + AttributeBaseline.Fire) * 3f, v.Attack.Fire);
+        AssertClose((4 + AttributeBaseline.Earth) * 3f, v.Attack.Earth);
 
-        // 防：5 每点，火系无防御
-        AssertClose(50f, v.Defense.Metal);
-        AssertClose(25f, v.Defense.Wood);
-        AssertClose(10f, v.Defense.Water);
-        AssertClose(0f, v.Defense.Fire);
-        AssertClose(20f, v.Defense.Earth);
+        AssertClose((10 + AttributeBaseline.Metal) * 0.5f, v.Defense.Metal);
+        AssertClose((5 + AttributeBaseline.Wood) * 0.5f, v.Defense.Wood);
+        AssertClose((2 + AttributeBaseline.Water) * 0.5f, v.Defense.Water);
+        AssertClose((3 + AttributeBaseline.Fire) * 0.5f, v.Defense.Fire);
+        AssertClose((4 + AttributeBaseline.Earth) * 0.5f, v.Defense.Earth);
 
-        // 破防：统一 30 每点
-        AssertClose(300f, v.Penetration.Metal);
-        AssertClose(150f, v.Penetration.Wood);
-        AssertClose(60f, v.Penetration.Water);
-        AssertClose(90f, v.Penetration.Fire);
-        AssertClose(120f, v.Penetration.Earth);
+        AssertClose((10 + AttributeBaseline.Metal) * 2f, v.Penetration.Metal);
+        AssertClose((5 + AttributeBaseline.Wood) * 2f, v.Penetration.Wood);
+        AssertClose((2 + AttributeBaseline.Water) * 2f, v.Penetration.Water);
+        AssertClose((3 + AttributeBaseline.Fire) * 2f, v.Penetration.Fire);
+        AssertClose((4 + AttributeBaseline.Earth) * 2f, v.Penetration.Earth);
     }
 
     [Fact]
-    public void DeriveElementVectors_of_null_or_empty_is_all_zero()
+    public void Adding_element_points_raises_all_three_rows()
     {
-        AssertClose(0f, AttributeDerivation.DeriveElementVectors(null).Attack.Total);
-        AssertClose(0f, AttributeDerivation.DeriveElementVectors(null).Defense.Total);
-        AssertClose(0f, AttributeDerivation.DeriveElementVectors(null).Penetration.Total);
+        var before = CombatProfile.FromAllocation(Alloc(metal: 1), level: 1);
+        var after = CombatProfile.FromAllocation(Alloc(metal: 2), level: 1);
 
-        var empty = AttributeDerivation.DeriveElementVectors(new AttributeAllocationData());
-        AssertClose(0f, empty.Attack.Total);
+        AssertClose(before.Attack.Metal + 3f, after.Attack.Metal);
+        AssertClose(before.Defense.Metal + 0.5f, after.Defense.Metal);
+        AssertClose(before.Penetration.Metal + 2f, after.Penetration.Metal);
+    }
+
+    [Fact]
+    public void DeriveElementVectors_of_null_contains_birth_baseline_not_zero()
+    {
+        var v = AttributeDerivation.DeriveElementVectors(null);
+        AssertClose(AttributeBaseline.ElementTotal * 3f, v.Attack.Total);
+        AssertClose(AttributeBaseline.ElementTotal * 0.5f, v.Defense.Total);
+        AssertClose(AttributeBaseline.ElementTotal * 2f, v.Penetration.Total);
     }
 
     // ── 聚合口径 ──────────────────────────────────────────────────
@@ -146,34 +152,30 @@ public class CombatProfileTests
     [Fact]
     public void FromAllocation_folds_scalar_bonuses_into_base_layer()
     {
-        // 力量 10 → 攻击 +100；敏捷 5 → 防御 +100；金 2 → 金攻 60、金防 10、金破防 60
         var profile = CombatProfile.FromAllocation(Alloc(metal: 2, strength: 10, agility: 5),
             baseDefense: 20f, baseAttack: 100f, element: Metal);
 
-        AssertClose(300f, profile.BaseAttack);   // 100 基值 +（力量10×10 + 金2×50）
-        AssertClose(120f, profile.BaseDefense);  // 20 基值 + 敏捷5×20
-        AssertClose(60f, profile.Attack.Metal);
-        AssertClose(10f, profile.Defense.Metal);
-        AssertClose(60f, profile.Penetration.Metal);
-        AssertClose(200f, profile.Bonuses.AttackBonus);   // 力量×10 + 金×50
+        var expected = AttributeDerivation.Derive(Alloc(metal: 2, strength: 10, agility: 5), 1);
+        AssertClose(100f + expected.AttackBonus, profile.BaseAttack);
+        AssertClose(20f + expected.DefenseBonus, profile.BaseDefense);
+        AssertClose((2 + AttributeBaseline.Metal) * 3f, profile.Attack.Metal);
+        AssertClose((2 + AttributeBaseline.Metal) * 0.5f, profile.Defense.Metal);
+        AssertClose((2 + AttributeBaseline.Metal) * 2f, profile.Penetration.Metal);
+        AssertClose(expected.AttackBonus, profile.Bonuses.AttackBonus);
     }
 
     // ── 端到端：五类来源 → 权威结算 ────────────────────────────────
 
     /// <summary>
-    /// 攻方：加点金 10（金攻 300）、火 4（火破防 120）；守方：通用防御 100、
-    /// 装备金防 50、技能金防 80（已高者计 → 80）。
-    /// <para>
-    /// 300 ×1.25(金克木) = 375 → 有效防御 max(0, 100+80-120)=60 → 减免 60/160=37.5%
-    /// → 234.375。这条是"全属性参与权威结算"的总账。
-    /// </para>
+    /// 攻方：加点金 10、火 4；守方：通用防御 100、装备金防 50、技能金防 80（已高者计）。
+    /// 具体数值由当前低量纲公式计算，本测试锁定“加点/装备/技能 → 克制 → 破防”的完整链路。
     /// </summary>
     [Fact]
     public void End_to_end_five_source_profile_settles_authoritative_damage()
     {
         var attacker = CombatProfile.FromAllocation(Alloc(metal: 10, fire: 4), element: Metal);
-        AssertClose(300f, attacker.Attack.Metal);
-        AssertClose(120f, attacker.Penetration.Fire);
+        AssertClose((10 + AttributeBaseline.Metal) * 3f, attacker.Attack.Metal);
+        AssertClose((4 + AttributeBaseline.Fire) * 2f, attacker.Penetration.Fire);
 
         var defender = CombatProfile.Build(new[]
         {
@@ -190,12 +192,16 @@ public class CombatProfileTests
             attacker.Attack, attacker.Penetration, defender.Defense,
             attackElement: Metal, defenderElement: Wood, baseDefense: defender.BaseDefense);
 
-        AssertClose(375f, result.RawDamage);
-        AssertClose(180f, result.DefenseRow);        // 通用 100 + 五行 80
-        AssertClose(120f, result.Penetration);       // 火克金 → 火系破防打金防
-        AssertClose(60f, result.EffectiveDefense);
-        AssertClose(0.375f, result.DefenseReduction);
-        AssertClose(234.375f, result.FinalDamage);
+        float expectedRaw = attacker.Attack.Metal * 1.25f;
+        float expectedPen = attacker.Penetration.Fire;
+        float expectedEffective = MathF.Max(0f, 100f + 80f - expectedPen);
+        AssertClose(expectedRaw, result.RawDamage);
+        AssertClose(180f, result.DefenseRow);
+        AssertClose(expectedPen, result.Penetration);
+        AssertClose(expectedEffective, result.EffectiveDefense);
+        float expectedReduction = expectedEffective / (expectedEffective + ElementalDamageResolver.DefenseCurveConstant);
+        AssertClose(expectedReduction, result.DefenseReduction);
+        AssertClose(expectedRaw * (1f - expectedReduction), result.FinalDamage);
     }
 
     [Fact]

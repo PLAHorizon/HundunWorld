@@ -3,7 +3,7 @@
   <!--
     MetaHuman 数值捏脸 UI 的离屏编译门（仿 Tools/MetaHumanCompileCheck）。
 
-    把新面板 MetaHumanSculptPanel.cs 连同 MetaHuman 插件的 Core + Runtime 源码，
+    把三级目录面板（CcSculptCatalog/CcSculptWidgets/CcSculptPanel）连同 MetaHuman 插件的 Core + Runtime 源码，
     只对着引擎的 FlaxEngine.CSharp.dll 编一遍，证明「API 用法正确、代码自洽」。
     Source/Game 整体带 Orleans/网络 DLL 编不进这个门，所以本门只覆盖自成一体的面板类；
     CcCreationPages.cs / MainUIManager.cs 里的 Ink 接合（找预览 Actor、挂组件、注册页）进不了本门，
@@ -33,13 +33,22 @@
       <HintPath>$(EngineRoot)\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
       <Private>true</Private>
     </Reference>
+    <!-- 与本插件工程一致：LiveLink 接收端用 Newtonsoft 解析 JSON；缺它时本门会在别人的文件上报 CS0246。 -->
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(EngineRoot)\Source\Platforms\DotNet\Newtonsoft.Json.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>
     <Compile Include="$(ModuleRoot)\Core\*.cs" />
     <Compile Include="$(ModuleRoot)\Runtime\*.cs" />
     <!-- 只有自成一体的捏脸面板进得了这个门；Ink 舞台接合留在 CcCreationPages.cs，人肉复核。 -->
-    <Compile Include="$(UiRoot)\MetaHumanSculptPanel.cs" />
+    <!-- 三级目录：数据是 Python 从 JSON 生成的，匹配规则在 CcSculptCatalog，控件与面板各一文件。 -->
+    <Compile Include="$(UiRoot)\CcSculptCatalog.Data.cs" />
+    <Compile Include="$(UiRoot)\CcSculptCatalog.cs" />
+    <Compile Include="$(UiRoot)\CcSculptWidgets.cs" />
+    <Compile Include="$(UiRoot)\CcSculptPanel.cs" />
     <!-- 面板的发型按钮要用它（纯 System 依赖，自成一体的静态表），不放进门就会 CS0234。 -->
     <Compile Include="$(MSBuildThisFileDirectory)..\..\HundunWorld\Source\Game\Character\HairStyleCatalog.cs" />
     <Compile Include="$(UiRoot)\CcControls.cs" />
@@ -47,6 +56,7 @@
     <Compile Include="$(UiRoot)\CcSession.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\..\HundunWorld\Source\Game\UI\Ink\InkBackgrounds.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\..\HundunWorld\Source\Game\UI\StyleSystem\InkWashTheme.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\HundunWorld\Source\Game\UI\StyleSystem\InkFlatTokens.cs" />
   </ItemGroup>
 
 </Project>

@@ -567,8 +567,9 @@ namespace Game.UI.Character
         /// <param name="profession">职业</param>
         /// <param name="gender">性别</param>
         /// <param name="appearance">外观信息</param>
+        /// <param name="bodyShape">体型档位（性别内 0=甲 / 1=乙瘦），随建号请求落库</param>
         /// <returns>是否成功</returns>
-        public async Task<bool> CreateCharacterAsync(string characterName, int profession, int gender, AppearanceInfo appearance)
+        public async Task<bool> CreateCharacterAsync(string characterName, int profession, int gender, AppearanceInfo appearance, int bodyShape = 0)
         {
             if (string.IsNullOrEmpty(characterName))
             {
@@ -599,6 +600,7 @@ namespace Game.UI.Character
                     Profession = (Profession)profession,
                     Gender = gender,
                     Appearance = appearance ?? new AppearanceInfo(),
+                    BodyShape = bodyShape,
                     GameId = 1,
                     ZoneId = 1,
                     ServerId = 1

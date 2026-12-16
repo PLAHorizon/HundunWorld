@@ -578,9 +578,18 @@ namespace HundunWorld.Game.UI.Ink.Components
 
                 var bounds = new Rectangle(0, 0, Width, Height);
 
+                float radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusControl : 0f;
+
                 // 1. 背景（扩展格使用稍亮背景与默认格区分）
-                Color bg = IsExtraSlot ? ExtraCellBackground : CellBackground;
-                Render2D.FillRectangle(bounds, bg);
+                Color bg = InkFlatTokens.Enabled
+                    ? (IsExtraSlot
+                        ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.92f)
+                        : InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.62f))
+                    : (IsExtraSlot ? ExtraCellBackground : CellBackground);
+                if (InkFlatTokens.Enabled)
+                    InkRenderHelper.FillRoundedRectangle(bounds, radius, bg);
+                else
+                    Render2D.FillRectangle(bounds, bg);
 
                 if (Equipment != null)
                 {
@@ -599,7 +608,15 @@ namespace HundunWorld.Game.UI.Ink.Components
                     // 3. 品质色边框
                     var quality = MapQuality(Equipment.Quality);
                     Color borderColor = InkWashTheme.QualityColor(quality);
-                    Render2D.DrawRectangle(bounds, borderColor, 1f);
+                    if (InkFlatTokens.Enabled)
+                    {
+                        borderColor = InkFlatTokens.WithAlpha(borderColor, 0.40f);
+                        InkRenderHelper.DrawRoundedRectangle(bounds, radius, borderColor, 1f);
+                    }
+                    else
+                    {
+                        Render2D.DrawRectangle(bounds, borderColor, 1f);
+                    }
 
                     // 4. 右下角数量标签（仅 Count > 1 时绘制）
                     if (Count > 1)
@@ -625,8 +642,13 @@ namespace HundunWorld.Game.UI.Ink.Components
                 else
                 {
                     // 空格子：默认格用暗色边框，扩展格用强边框
-                    Color emptyBorder = IsExtraSlot ? ExtraEmptyBorder : EmptyBorder;
-                    Render2D.DrawRectangle(bounds, emptyBorder, 1f);
+                    Color emptyBorder = InkFlatTokens.Enabled
+                        ? InkFlatTokens.Hairline
+                        : (IsExtraSlot ? ExtraEmptyBorder : EmptyBorder);
+                    if (InkFlatTokens.Enabled)
+                        InkRenderHelper.DrawRoundedRectangle(bounds, radius, emptyBorder, 1f);
+                    else
+                        Render2D.DrawRectangle(bounds, emptyBorder, 1f);
                 }
             }
 
@@ -856,8 +878,14 @@ namespace HundunWorld.Game.UI.Ink.Components
 
                 var bounds = new Rectangle(0, 0, Width, Height);
 
+                float radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusControl : 0f;
+
                 // 1. 背景
-                Render2D.FillRectangle(bounds, SlotBackground);
+                if (InkFlatTokens.Enabled)
+                    InkRenderHelper.FillRoundedRectangle(bounds, radius,
+                        InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.62f));
+                else
+                    Render2D.FillRectangle(bounds, SlotBackground);
 
                 if (_equippedBag.HasValue)
                 {
@@ -876,12 +904,20 @@ namespace HundunWorld.Game.UI.Ink.Components
                     // 3. 品质色边框（2px）
                     var quality = MapQuality(_quality);
                     Color borderColor = InkWashTheme.QualityColor(quality);
-                    Render2D.DrawRectangle(bounds, borderColor, QualityBorderThickness);
+                    if (InkFlatTokens.Enabled)
+                        InkRenderHelper.DrawRoundedRectangle(bounds, radius,
+                            InkFlatTokens.WithAlpha(borderColor, 0.40f), 1f);
+                    else
+                        Render2D.DrawRectangle(bounds, borderColor, QualityBorderThickness);
                 }
                 else
                 {
                     // 4. 空槽：暗色边框 + "背包槽"文字提示
-                    Render2D.DrawRectangle(bounds, EmptyBorder, EmptyBorderThickness);
+                    if (InkFlatTokens.Enabled)
+                        InkRenderHelper.DrawRoundedRectangle(bounds, radius,
+                            InkFlatTokens.Hairline, EmptyBorderThickness);
+                    else
+                        Render2D.DrawRectangle(bounds, EmptyBorder, EmptyBorderThickness);
 
                     var fontRef = InkRenderHelper.GetFontRef(
                         InkWashTheme.FontRole.Body, EmptyHintFontSize);

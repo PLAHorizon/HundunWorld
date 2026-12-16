@@ -619,7 +619,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             for (int i = 0; i < CountdownUnits.Length; i++)
             {
                 Label num = MakeLabel(_countdownPanel, countdownTexts[i], InkWashTheme.FontRole.Number, 18f,
-                    InkWashTheme.GoldBright, 0f, 0f, 30f, 24f);
+                    InkFlatTokens.TitleText, 0f, 0f, 30f, 24f);
                 num.HorizontalAlignment = TextAlignment.Center;
                 _countdownNumbers.Add(num);
 
@@ -656,7 +656,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                 InkWashTheme.PaperFaded, 0f, 0f, PityPanelWidth - 32f, 18f);
 
             _greatPityLabel = MakeLabel(_pityPanel, "大保底", InkWashTheme.FontRole.Body, 13f,
-                InkWashTheme.GoldBright, 0f, 0f, 80f, 18f);
+                InkFlatTokens.SectionAccent, 0f, 0f, 80f, 18f);
             _greatPityCurrent = MakeLabel(_pityPanel, _greatPity.ToString(), InkWashTheme.FontRole.Number, 15f,
                 InkWashTheme.PaperAged, 0f, 0f, 28f, 18f);
             _greatPityCurrent.HorizontalAlignment = TextAlignment.Far;
@@ -675,9 +675,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             };
 
             _smallPityLabel = MakeLabel(_pityPanel, "小保底", InkWashTheme.FontRole.Body, 13f,
-                InkWashTheme.GoldBright, 0f, 0f, 80f, 18f);
+                InkFlatTokens.SectionAccent, 0f, 0f, 80f, 18f);
             _smallPityCurrent = MakeLabel(_pityPanel, _smallPity.ToString(), InkWashTheme.FontRole.Number, 15f,
-                InkWashTheme.GoldBright, 0f, 0f, 28f, 18f);
+                InkFlatTokens.TitleText, 0f, 0f, 28f, 18f);
             _smallPityCurrent.HorizontalAlignment = TextAlignment.Far;
             _smallPitySeparator = MakeLabel(_pityPanel, "/", InkWashTheme.FontRole.Number, 13f,
                 InkWashTheme.TextTertiary, 0f, 0f, 10f, 18f);
@@ -725,7 +725,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
             _characterNameDot.HorizontalAlignment = TextAlignment.Center;
 
             _characterNameMain = MakeLabel(_showcaseInner, "李白", InkWashTheme.FontRole.Display, 48f,
-                InkWashTheme.GoldBright, 0f, 0f, 110f, 46f);
+                InkFlatTokens.TitleText, 0f, 0f, 110f, 46f);
 
             _characterTitleText = MakeLabel(_showcaseInner, "青莲剑仙", InkWashTheme.FontRole.Display, 22f,
                 InkWashTheme.PaperAged, 0f, 0f, ShowcaseWidth, 28f);
@@ -793,7 +793,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                     InkWashTheme.PaperAged, 0f, 0f, 120f, 18f);
 
                 Label rateLabel = MakeLabel(_overviewPanel, row.Rate, InkWashTheme.FontRole.Number, 13f,
-                    InkWashTheme.TextBrand, 0f, 0f, 64f, 18f);
+                    InkFlatTokens.TextSecondary, 0f, 0f, 64f, 18f);
                 rateLabel.HorizontalAlignment = TextAlignment.Far;
 
                 _overviewRows.Add(new OverviewRowView
@@ -1304,23 +1304,23 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
                 if (view == null) continue;
 
                 bool isActive = i == _activePoolIndex;
-                Color activeBackground = WithAlpha(InkWashTheme.GoldPrimary, 0.10f);
+                Color activeBackground = InkFlatTokens.AccentWash;
 
                 if (view.Root != null)
                 {
                     view.Root.NormalColor = isActive ? activeBackground : Color.Transparent;
-                    view.Root.HoverColor = WithAlpha(InkWashTheme.GoldPrimary, isActive ? 0.14f : 0.05f);
+                    view.Root.HoverColor = isActive ? InkFlatTokens.Surface4 : InkFlatTokens.Surface3;
                     view.Root.BackgroundColor = view.Root.NormalColor;
                 }
 
                 if (view.Indicator != null)
                 {
-                    view.Indicator.BackgroundColor = isActive ? InkWashTheme.GoldPrimary : Color.Transparent;
+                    view.Indicator.BackgroundColor = isActive ? InkFlatTokens.Accent : Color.Transparent;
                 }
 
                 if (view.NameLabel != null)
                 {
-                    view.NameLabel.TextColor = isActive ? InkWashTheme.GoldBright : InkWashTheme.PaperDark;
+                    view.NameLabel.TextColor = isActive ? InkFlatTokens.Accent : InkWashTheme.PaperDark;
                 }
 
                 if (view.DescLabel != null)
@@ -1330,7 +1330,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Gacha
 
                 if (view.Dot != null)
                 {
-                    view.Dot.DotColor = isActive ? InkWashTheme.GoldBright : Color.Transparent;
+                    view.Dot.DotColor = isActive ? InkFlatTokens.Accent : Color.Transparent;
                 }
             }
 

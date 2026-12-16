@@ -115,7 +115,11 @@ namespace MetaHuman.Runtime
             }
 
             group.Check(face.Parameters.Count >= 400, "脸部参数成规模，实得 " + face.Parameters.Count);
-            group.Check(face.MorphCatalog.Count == 37, "morph 名录 37 项，实得 " + face.MorphCatalog.Count);
+            // 2026-12-12 起名录是两族并集：37 条 .dna 形变族名 + 821 条 UE 网格真名（回填后才算完整接入）
+            group.Check(face.MorphCatalog.Count >= 858, "morph 名录 ≥ 858 项（.dna 族 37 + UE 网格 821），实得 "
+                + face.MorphCatalog.Count);
+            group.Check(face.MorphCatalog.Contains("head_wm1_blink_L"), "名录保留 .dna 形变族名");
+            group.Check(face.MorphCatalog.Contains("head_lod0_mesh__eye_blink_L"), "名录收进 UE 网格真名");
             group.Check(face.Validate().Count == 0, "模板自检零错误");
 
             MetaHumanTemplate body = MetaHumanTemplateStore.Get("metahuman.body_base");

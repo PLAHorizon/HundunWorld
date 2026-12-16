@@ -24,7 +24,7 @@ public class Game : GameModule
         // 缺这一条不会报"插件不存在"，而是 Game 模块编译时看不到 PCG 命名空间（CS0246）。
         options.PublicDependencies.Add("PCG");
 
-        // MetaHuman 插件——创角捏脸页（CcFaceSculptPage/MetaHumanSculptPanel）需直接驱动 MetaHumanCharacter 数值会话
+        // MetaHuman 插件——创角捏脸页（CcFaceSculptPage/CcSculptPanel）需直接驱动 MetaHumanCharacter 数值会话
         options.PublicDependencies.Add("MetaHuman");
 
         // 区域天气导演与 PCG 季节桥。

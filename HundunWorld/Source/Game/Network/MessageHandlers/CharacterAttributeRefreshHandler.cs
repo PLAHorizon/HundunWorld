@@ -92,7 +92,10 @@ namespace HundunWorld.Game.Network.MessageHandlers
                 response.Attack, response.Defense,
                 response.MaxHealth, response.MaxEnergy, response.CurrentHealth,
                 response.WhiteAttack, response.WhiteDefense, response.WhiteMaxHealth, response.WhiteMaxEnergy,
-                response.CurrentEnergy);
+                response.CurrentEnergy,
+                response.AttackSpeed, response.HitRate, response.CritRate, response.CritDamage,
+                response.DodgeRate, response.HealthRegen, response.Luck,
+                ToRows(response.Affinity));
 
             // 成长轴（等级 / 当前等级内经验 / 升级所需经验）同在这份画像里：
             // GM 加经验、任务或杀怪升级后服务端只推画像，不落这三格 HUD 会一直停在进场值。
@@ -139,15 +142,15 @@ namespace HundunWorld.Game.Network.MessageHandlers
                       $"问题={(string.IsNullOrEmpty(response.PetBonusIssues) ? "无" : response.PetBonusIssues)}");
         }
 
-        /// <summary>浮点三行落成整数行（与面板/本地口径同为整数，四舍五入而非截断）。</summary>
+        /// <summary>保留一位小数：当前防御/破防每点可能产生 0.5，转整数会让奇数加点看起来没有变化。</summary>
         private static CharacterAttributesComponent.WuxingRows ToRows(in ElementStatVector vector) =>
             new CharacterAttributesComponent.WuxingRows
             {
-                Metal = (int)Math.Round(vector.Metal),
-                Wood = (int)Math.Round(vector.Wood),
-                Water = (int)Math.Round(vector.Water),
-                Fire = (int)Math.Round(vector.Fire),
-                Earth = (int)Math.Round(vector.Earth),
+                Metal = vector.Metal,
+                Wood = vector.Wood,
+                Water = vector.Water,
+                Fire = vector.Fire,
+                Earth = vector.Earth,
             };
 
         private static string Rows(in ElementStatVector vector)

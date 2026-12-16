@@ -258,8 +258,19 @@ namespace HundunWorld.Game.UI.Components
                 ? ChineseClassicalTheme.GetQualityGlowColor(equipment.Quality)
                 : Color.Transparent;
 
-            _borderOuter.BackgroundColor = borderColor;
-            _glowPanel.BackgroundColor = glowColor;
+            _borderOuter.BackgroundColor = InkFlatTokens.Enabled && !hasEquipment
+                ? InkFlatTokens.Surface3
+                : borderColor;
+            _borderInner.BackgroundColor = InkFlatTokens.Enabled
+                ? InkFlatTokens.Hairline
+                : ChineseClassicalTheme.MetalBorderHighlightColor;
+            _backgroundPanel.BackgroundColor = InkFlatTokens.Enabled
+                ? InkFlatTokens.Surface2
+                : (hasEquipment ? ChineseClassicalTheme.DarkStonePanelColor : ChineseClassicalTheme.DarkStoneInsetColor);
+            _iconWell.BackgroundColor = InkFlatTokens.Enabled
+                ? InkFlatTokens.Surface1
+                : ChineseClassicalTheme.DarkStoneBackgroundColor;
+            _glowPanel.BackgroundColor = InkFlatTokens.Enabled ? Color.Transparent : glowColor;
         }
 
         public override void Update(float deltaTime)
@@ -280,12 +291,29 @@ namespace HundunWorld.Game.UI.Components
 
             if (_isHover)
             {
+                if (InkFlatTokens.Enabled)
+                {
+                    _backgroundPanel.BackgroundColor = InkFlatTokens.Surface3;
+                    _borderOuter.BackgroundColor = InkFlatTokens.HairlineStrong;
+                    _glowPanel.BackgroundColor = Color.Transparent;
+                }
+                else
+                {
                 // 悬停时：背景变亮 + 金色边框高光 + 品质发光增强
                 _backgroundPanel.BackgroundColor = ChineseClassicalTheme.DarkStonePanelHighlight;
                 _borderOuter.BackgroundColor = ChineseClassicalTheme.MetalBorderSoftHighlightColor;
                 _glowPanel.BackgroundColor = hasEquipment
                     ? ChineseClassicalTheme.GetQualityGlowColor(CurrentEquipment.Quality)
                     : new Color(ChineseClassicalTheme.MetalBorderHighlightColor.R, ChineseClassicalTheme.MetalBorderHighlightColor.G, ChineseClassicalTheme.MetalBorderHighlightColor.B, 0.3f);
+                }
+            }
+            else if (InkFlatTokens.Enabled)
+            {
+                _backgroundPanel.BackgroundColor = InkFlatTokens.Surface2;
+                _borderOuter.BackgroundColor = hasEquipment
+                    ? ChineseClassicalTheme.GetQualityColor(CurrentEquipment.Quality)
+                    : InkFlatTokens.Surface3;
+                _glowPanel.BackgroundColor = Color.Transparent;
             }
             else
             {

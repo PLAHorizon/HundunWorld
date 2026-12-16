@@ -260,6 +260,12 @@ public partial class DsPlayerProgressNotice
     /// </para>
     /// </summary>
     public float Luck { get; set; } = -1f;
+
+    /// <summary>
+    /// 是否要求 DS 重新拉取完整战斗属性（加点/换装后为 true）。
+    /// <para>尾部追加字段；旧 DS 反序列化为 false，忽略该信号但仍可收到同帧幸运更新。</para>
+    /// </summary>
+    public bool RefreshCombatStats { get; set; }
 }
 
 /// <summary>

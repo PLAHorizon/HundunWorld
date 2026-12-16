@@ -236,7 +236,15 @@ namespace HundunWorld.Game.Character
             }
 
             if (targetModel == null)
-                targetModel = EquipmentDatabase.GetBodyModel(_gender);
+            {
+                // 装备/外观都没有可用网格时按"性别 + 创角存下的体型档"取身体。
+                // 只传性别会永远拿默认档，换装时体型被打回默认（创角选的第二档丢失）。
+                targetModel = EquipmentDatabase.GetBodyModel(
+                    _gender,
+                    HundunWorld.Game.Services.BodyShapeStore.HasCurrentSlot
+                        ? HundunWorld.Game.Services.BodyShapeStore.CurrentSlot
+                        : 0);
+            }
 
             if (targetModel == null)
             {
@@ -298,6 +306,9 @@ namespace HundunWorld.Game.Character
 
             animatedModel.SkinnedModel = bodyModel;
             animatedModel.LocalScale = bodyScale;
+
+            // 换装换了身体资产时同样要摆正朝向（bodyShape 族网格前向是 +X，不修正会侧 90°）。
+            HundunWorldGame.ApplyBodyModelYaw(animatedModel);
 
             if (overrideMaterial != null)
                 SetMaterial(animatedModel, overrideMaterial);

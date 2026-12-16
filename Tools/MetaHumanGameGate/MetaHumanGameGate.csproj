@@ -42,14 +42,23 @@
     <Reference Include="NarrativePro.CSharp">
       <HintPath>$(ProjectRoot)\Plugins\NarrativePro\Binaries\NarrativeProTarget\Windows\x64\Development\NarrativePro.CSharp.dll</HintPath>
     </Reference>
+    <!--
+      契约工程用**工程引用**，不用盘上的 DLL：
+      2026-12-12 盘上那份 Horizon.Game.Sim.Contracts.dll 早于 Items/Forge 这批类型，
+      于是 Source/Game 里所有用到 MaterialAttributes / ForgeRecipeSpec / TraversalPlan 的文件
+      在这里报「类型不存在」——而真包编译是好的。同一类事故 2026-10-19 在 MetaHuman 插件 DLL 上已经发过一次，
+      结论相同：同一个编译进程里只留一套事实。上面两个 GateDll 已把这份 DLL 排除。
+    -->
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Horizon.Game.Sim.Contracts\Horizon.Game.Sim.Contracts.csproj" Private="false" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\Horizon.Game.ECS.Arch\Horizon.Game.ECS.Arch.csproj" Private="false" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- 契约 DLL 以各工程新编的 net10.0 产物为准（bin/Debug/verify 里那份会过期，
          曾导致 GetCharacterAppearanceResponse 这类新消息在此门里"不存在"）。 -->
     <GateDll Include="$(MSBuildThisFileDirectory)..\..\Horizon.Game.Message\bin\Debug\net10.0\*.dll" />
-    <GateDll Include="$(ProjectRoot)\Output\Windows\*.dll" Exclude="$(ProjectRoot)\Output\Windows\MetaHuman.CSharp.dll" />
-    <GateDll Include="$(MSBuildThisFileDirectory)..\..\bin\Debug\verify\*.dll" Exclude="$(MSBuildThisFileDirectory)..\..\bin\Debug\verify\Horizon.Game.Message.dll" />
+    <GateDll Include="$(ProjectRoot)\Output\Windows\*.dll" Exclude="$(ProjectRoot)\Output\Windows\MetaHuman.CSharp.dll;$(ProjectRoot)\Output\Windows\Horizon.Game.Sim.Contracts.dll;$(ProjectRoot)\Output\Windows\Horizon.Game.ECS.Arch.dll" />
+    <GateDll Include="$(MSBuildThisFileDirectory)..\..\bin\Debug\verify\*.dll" Exclude="$(MSBuildThisFileDirectory)..\..\bin\Debug\verify\Horizon.Game.Message.dll;$(MSBuildThisFileDirectory)..\..\bin\Debug\verify\Horizon.Game.Sim.Contracts.dll;$(MSBuildThisFileDirectory)..\..\bin\Debug\verify\Horizon.Game.ECS.Arch.dll" />
     <!-- 用完整路径当引用标识：两个目录里有同名 DLL，按文件名会撞并丢掉一个 -->
     <Reference Include="@(GateDll->'%(FullPath)')" />
   </ItemGroup>

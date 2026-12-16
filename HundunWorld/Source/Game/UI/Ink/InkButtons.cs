@@ -103,6 +103,30 @@ namespace HundunWorld.Game.UI.Ink
         }
 
         /// <summary>
+        /// 扁平皮肤：主按钮改青玉实色、次按钮改 Surface3 + 细线，去掉金边与发光。
+        /// <see cref="InkFlatTokens.Enabled"/> 全局开启时无需逐页设置；关闭后可对单个按钮显式开启。
+        /// </summary>
+        public bool FlatStyle
+        {
+            get => _flatStyle;
+            set
+            {
+                if (_flatStyle == value) return;
+                _flatStyle = value;
+                ApplyVariantColors();
+                ApplyCurrentState();
+            }
+        }
+
+        private bool _flatStyle;
+
+        // 悬停前的页面自定义配色（筛选页签会直接写 BackgroundColor/TextColor 表示选中）。
+        private Color _restoreBg;
+        private Color _restoreBorder;
+        private Color _restoreText;
+        private bool _hasRestoreColors;
+
+        /// <summary>
         /// 构造函数：默认 Default 变体 + Md 尺寸。
         /// </summary>
         public InkButton()
@@ -118,6 +142,51 @@ namespace HundunWorld.Game.UI.Ink
         /// </summary>
         private void ApplyVariantColors()
         {
+            if (InkFlatTokens.Enabled || _flatStyle)
+            {
+                switch (_variant)
+                {
+                    case InkButtonVariant.Primary:
+                    case InkButtonVariant.Brand:
+                        _normalBg = InkFlatTokens.Accent;
+                        _normalBorder = InkFlatTokens.Accent;
+                        _normalText = InkFlatTokens.OnAccent;
+                        _hoverBg = InkFlatTokens.AccentBright;
+                        _hoverBorder = InkFlatTokens.AccentBright;
+                        _hoverText = InkFlatTokens.OnAccent;
+                        break;
+
+                    case InkButtonVariant.Danger:
+                    case InkButtonVariant.Vermilion:
+                        _normalBg = InkFlatTokens.Blood;
+                        _normalBorder = InkFlatTokens.Blood;
+                        _normalText = InkFlatTokens.TextPrimary;
+                        _hoverBg = InkFlatTokens.Lerp(InkFlatTokens.Blood, InkFlatTokens.TextPrimary, 0.14f);
+                        _hoverBorder = _hoverBg;
+                        _hoverText = InkFlatTokens.TextPrimary;
+                        break;
+
+                    case InkButtonVariant.Ghost:
+                        _normalBg = Color.Transparent;
+                        _normalBorder = InkFlatTokens.Hairline;
+                        _normalText = InkFlatTokens.TextSecondary;
+                        _hoverBg = InkFlatTokens.Surface3;
+                        _hoverBorder = InkFlatTokens.HairlineStrong;
+                        _hoverText = InkFlatTokens.TextPrimary;
+                        break;
+
+                    default: // Secondary
+                        _normalBg = InkFlatTokens.Surface3;
+                        _normalBorder = InkFlatTokens.Hairline;
+                        _normalText = InkFlatTokens.TextPrimary;
+                        _hoverBg = InkFlatTokens.Surface4;
+                        _hoverBorder = InkFlatTokens.HairlineStrong;
+                        _hoverText = InkFlatTokens.TextPrimary;
+                        break;
+                }
+                return;
+            }
+
             switch (_variant)
             {
                 case InkButtonVariant.Primary:
@@ -213,15 +282,64 @@ namespace HundunWorld.Game.UI.Ink
         /// </summary>
         private void ApplyCurrentState()
         {
+            _hasRestoreColors = false;
             BackgroundColor = _normalBg;
             BorderColor = _normalBorder;
             TextColor = _normalText;
         }
 
         /// <inheritdoc />
+        public override void DrawSelf()
+        {
+            if (!InkFlatTokens.Enabled && !_flatStyle)
+            {
+                base.DrawSelf();
+                return;
+            }
+
+            var rect = new Rectangle(Float2.Zero, Size);
+            bool enabled = EnabledInHierarchy;
+
+            // 使用控件当前颜色：页面会直接写 BackgroundColor/BorderColor 表达筛选选中态。
+            Color currentBg = BackgroundColor;
+            Color currentBorder = BorderColor;
+            Color bg = _isPressed ? InkFlatTokens.Lerp(currentBg, Color.Black, 0.10f)
+                : IsNavFocused && !IsMouseOver ? _hoverBg : currentBg;
+            Color border = _isPressed ? currentBorder
+                : IsNavFocused && !IsMouseOver ? _hoverBorder : currentBorder;
+            if (!enabled)
+            {
+                bg *= 0.5f;
+                border *= 0.5f;
+            }
+
+            float radius = Mathf.Min(Height <= 30f ? 8f : InkFlatTokens.RadiusControl, Height * 0.5f);
+            if (bg.A > 0f)
+                InkRenderHelper.FillRoundedRectangle(rect, radius, bg);
+            if (HasBorder && BorderThickness > 0f && border.A > 0f)
+                InkRenderHelper.DrawRoundedRectangle(rect, radius, border, BorderThickness);
+
+            // 文字仍走引擎 Label 渲染；背景与边框已在上面按 Flat 圆角绘制。
+            var savedBg = BackgroundColor;
+            bool savedHasBorder = HasBorder;
+            BackgroundColor = Color.Transparent;
+            HasBorder = false;
+            base.DrawSelf();
+            HasBorder = savedHasBorder;
+            BackgroundColor = savedBg;
+        }
+
+        /// <inheritdoc />
         public override void OnMouseEnter(Float2 location)
         {
             base.OnMouseEnter(location);
+            if (!_hasRestoreColors)
+            {
+                _restoreBg = BackgroundColor;
+                _restoreBorder = BorderColor;
+                _restoreText = TextColor;
+                _hasRestoreColors = true;
+            }
             BackgroundColor = _hoverBg;
             BorderColor = _hoverBorder;
             TextColor = _hoverText;
@@ -231,7 +349,18 @@ namespace HundunWorld.Game.UI.Ink
         public override void OnMouseLeave()
         {
             base.OnMouseLeave();
-            ApplyCurrentState();
+            if (_hasRestoreColors)
+            {
+                // 页面可能只改写其中一项（如选中底色）；逐项判断，未改写的项恢复悬停前颜色。
+                if (BackgroundColor == _hoverBg) BackgroundColor = _restoreBg;
+                if (BorderColor == _hoverBorder) BorderColor = _restoreBorder;
+                if (TextColor == _hoverText) TextColor = _restoreText;
+                _hasRestoreColors = false;
+            }
+            else
+            {
+                ApplyCurrentState();
+            }
         }
     }
 
@@ -302,11 +431,12 @@ namespace HundunWorld.Game.UI.Ink
             switch (_tagVariant)
             {
                 case InkTagVariant.Brand:
-                    BackgroundColor = new Color(
-                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
-                        InkWashTheme.GoldPrimary.B, 0.12f);
-                    _borderColor = InkWashTheme.BorderGold;
-                    TextColor = InkWashTheme.TextBrand;
+                    BackgroundColor = InkFlatTokens.Enabled
+                        ? InkFlatTokens.AccentWash
+                        : new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                            InkWashTheme.GoldPrimary.B, 0.12f);
+                    _borderColor = InkFlatTokens.Enabled ? InkFlatTokens.AccentLine : InkWashTheme.BorderGold;
+                    TextColor = InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.TextBrand;
                     break;
 
                 case InkTagVariant.Vermilion:
@@ -318,11 +448,12 @@ namespace HundunWorld.Game.UI.Ink
                     break;
 
                 default: // Default
-                    BackgroundColor = new Color(
-                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
-                        InkWashTheme.GoldPrimary.B, 0.08f);
-                    _borderColor = InkWashTheme.BorderNeutralL2;
-                    TextColor = InkWashTheme.TextSecondary;
+                    BackgroundColor = InkFlatTokens.Enabled
+                        ? InkFlatTokens.Surface3
+                        : new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                            InkWashTheme.GoldPrimary.B, 0.08f);
+                    _borderColor = InkFlatTokens.ControlBorder;
+                    TextColor = InkFlatTokens.SecondaryText;
                     break;
             }
         }
@@ -330,12 +461,24 @@ namespace HundunWorld.Game.UI.Ink
         /// <inheritdoc />
         public override void Draw()
         {
-            base.Draw();
-
-            if (_borderThickness > 0f && _borderColor.A > 0f && Width > 0f && Height > 0f)
+            if (!InkFlatTokens.Enabled)
             {
-                Render2D.DrawRectangle(new Rectangle(0, 0, Width, Height), _borderColor, _borderThickness);
+                base.Draw();
+                if (_borderThickness > 0f && _borderColor.A > 0f && Width > 0f && Height > 0f)
+                    Render2D.DrawRectangle(new Rectangle(0, 0, Width, Height), _borderColor, _borderThickness);
+                return;
             }
+
+            var rect = new Rectangle(0f, 0f, Width, Height);
+            float radius = Mathf.Min(6f, Height * 0.5f);
+            if (BackgroundColor.A > 0f)
+                InkRenderHelper.FillRoundedRectangle(rect, radius, BackgroundColor);
+            var savedBg = BackgroundColor;
+            BackgroundColor = Color.Transparent;
+            base.Draw();
+            BackgroundColor = savedBg;
+            if (_borderThickness > 0f && _borderColor.A > 0f && Width > 0f && Height > 0f)
+                InkRenderHelper.DrawRoundedRectangle(rect, radius, _borderColor, _borderThickness);
         }
     }
 
@@ -382,7 +525,10 @@ namespace HundunWorld.Game.UI.Ink
         public InkBackButton()
         {
             Size = new Float2(40f, 40f);
-            BackgroundColor = InkWashTheme.Panel;
+            BackgroundColor = InkFlatTokens.Enabled
+                ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.86f)
+                : InkWashTheme.Panel;
+            _borderColor = InkFlatTokens.PanelBorder;
             ClipChildren = false;
             AutoFocus = true;
         }
@@ -392,10 +538,11 @@ namespace HundunWorld.Game.UI.Ink
         {
             base.OnMouseEnter(location);
             _isHovered = true;
-            BackgroundColor = new Color(
-                InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
-                InkWashTheme.GoldPrimary.B, 0.12f);
-            _borderColor = InkWashTheme.BorderGoldStrong;
+            BackgroundColor = InkFlatTokens.Enabled
+                ? InkFlatTokens.Surface3
+                : new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                    InkWashTheme.GoldPrimary.B, 0.12f);
+            _borderColor = InkFlatTokens.Enabled ? InkFlatTokens.HairlineStrong : InkWashTheme.BorderGoldStrong;
         }
 
         /// <inheritdoc />
@@ -404,8 +551,10 @@ namespace HundunWorld.Game.UI.Ink
             base.OnMouseLeave();
             _isHovered = false;
             _isMouseDown = false;
-            BackgroundColor = InkWashTheme.Panel;
-            _borderColor = InkWashTheme.BorderGold;
+            BackgroundColor = InkFlatTokens.Enabled
+                ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.86f)
+                : InkWashTheme.Panel;
+            _borderColor = InkFlatTokens.PanelBorder;
         }
 
         /// <inheritdoc />
@@ -437,22 +586,38 @@ namespace HundunWorld.Game.UI.Ink
         /// <inheritdoc />
         public override void Draw()
         {
-            // 基类绘制背景 + 子控件
-            base.Draw();
-
             if (Width <= 0f || Height <= 0f)
                 return;
+
+            Color savedBg = BackgroundColor;
+            if (InkFlatTokens.Enabled)
+            {
+                var rect = new Rectangle(0f, 0f, Width, Height);
+                if (savedBg.A > 0f)
+                    InkRenderHelper.FillRoundedRectangle(rect, InkFlatTokens.RadiusControl, savedBg);
+                BackgroundColor = Color.Transparent;
+            }
+
+            // 基类绘制子控件；Flat 背景已在上面按圆角绘制。
+            base.Draw();
+            BackgroundColor = savedBg;
 
             // 手动绘制边框（ContainerControl 不支持 BorderColor/BorderThickness）
             if (_borderThickness > 0f && _borderColor.A > 0f)
             {
-                Render2D.DrawRectangle(new Rectangle(0, 0, Width, Height), _borderColor, _borderThickness);
+                if (InkFlatTokens.Enabled)
+                    InkRenderHelper.DrawRoundedRectangle(new Rectangle(0f, 0f, Width, Height),
+                        InkFlatTokens.RadiusControl, _borderColor, _borderThickness);
+                else
+                    Render2D.DrawRectangle(new Rectangle(0, 0, Width, Height), _borderColor, _borderThickness);
             }
 
-            // 绘制金色左箭头（←），居中
+            // 绘制左箭头（←），居中
             float cx = Width * 0.5f;
             float cy = Height * 0.5f;
-            var arrowColor = _isHovered ? InkWashTheme.GoldBright : InkWashTheme.GoldPrimary;
+            var arrowColor = _isHovered
+                ? (InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright)
+                : (InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.GoldPrimary);
 
             // 水平主干
             Render2D.DrawLine(

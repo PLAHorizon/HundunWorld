@@ -10,6 +10,14 @@ namespace MetaHuman
         public readonly List<string> MissingSlots = new List<string>();
         public readonly List<string> MatchedMorphs = new List<string>();
         public readonly List<string> MissingMorphs = new List<string>();
+
+        /// <summary>
+        /// 靠**跨族翻译**才命中的 morph（模板写 <c>head_wm1_blink_L</c>、资产里叫
+        /// <c>head_lod0_mesh__eye_blink_L</c>）。与直连同名命中分开计：两类都算命中，
+        /// 但"靠哪张表救回来的"必须能单独读出来，否则以后改坏映射表只会表现为数字悄悄变小。
+        /// </summary>
+        public int BridgedMorphs;
+        public readonly List<string> BridgedMorphPairs = new List<string>();
         public readonly List<string> UnusedAssetNodes = new List<string>();
         public readonly List<string> Notes = new List<string>();
 
@@ -36,6 +44,7 @@ namespace MetaHuman
         {
             return "命中槽位 " + MatchedSlots.Count + " / 缺槽位 " + MissingSlots.Count
                 + "；命中 morph " + MatchedMorphs.Count + " / 缺 morph " + MissingMorphs.Count
+                + "（其中经跨族翻译 " + BridgedMorphs + "）"
                 + "；缺骨骼目标 " + MissingBoneTargets.Count
                 + "；资产未引用骨骼 " + UnusedAssetNodes.Count
                 + "；头部参数 " + HeadParams + " 条：全可承载 " + ServableParams
@@ -63,7 +72,8 @@ namespace MetaHuman
         public static MetaHumanBindingReport Bind(MetaHumanTemplate template,
                                                   ICollection<string> assetBones,
                                                   ICollection<string> assetMorphs,
-                                                  int assetCount = 1)
+                                                  int assetCount = 1,
+                                                  System.Func<string, string> resolveMorph = null)
         {
             MetaHumanBindingReport report = new MetaHumanBindingReport();
             if (template == null || assetBones == null || assetMorphs == null)
@@ -111,11 +121,23 @@ namespace MetaHuman
                 if (assetMorphs.Contains(morph))
                 {
                     report.MatchedMorphs.Add(morph);
+                    continue;
                 }
-                else
+
+                // 跨族翻译：模板写的是 .dna 形变族名（head_wm1_blink_L），资产里是 UE 网格族名
+                // （head_lod0_mesh__eye_blink_L）。运行期写回端本来就走这条桥（MetaHumanMorphBridge），
+                // 核账若不跟着走，就会把明明能写的 33 条报成"命中 morph 0 / 缺 37"——
+                // 数字看着像"数据没接入"，实际是尺子只量了一族。
+                string resolved = ResolveMorph(morph, assetMorphs, resolveMorph);
+                if (resolved != null)
                 {
-                    report.MissingMorphs.Add(morph);
+                    report.MatchedMorphs.Add(morph);
+                    report.BridgedMorphPairs.Add(morph + " -> " + resolved);
+                    report.BridgedMorphs++;
+                    continue;
                 }
+
+                report.MissingMorphs.Add(morph);
             }
 
             foreach (string target in template.BoneTargets())
@@ -134,9 +156,28 @@ namespace MetaHuman
                 }
             }
 
-            CountHeadServability(template, assetBones, assetMorphs, report);
+            CountHeadServability(template, assetBones, assetMorphs, report, resolveMorph);
 
             return report;
+        }
+
+        /// <summary>
+        /// 把模板里的形状名翻成**这具资产真有的**名字；翻不出来返回 null。
+        /// 翻译规则本身不在这层（本层是纯核，不认识引擎侧那几张表）：
+        /// 调用方把 <see cref="MetaHumanMorphBridge"/> + 三张表包成一个委托传进来，
+        /// 于是"核账走哪条路"与"写回走哪条路"是同一个实现，不会再各漂一套。
+        /// </summary>
+        private static string ResolveMorph(string morph,
+                                           ICollection<string> assetMorphs,
+                                           System.Func<string, string> resolveMorph)
+        {
+            if (string.IsNullOrEmpty(morph) || assetMorphs == null || resolveMorph == null)
+            {
+                return null;
+            }
+
+            string resolved = resolveMorph(morph);
+            return !string.IsNullOrEmpty(resolved) && assetMorphs.Contains(resolved) ? resolved : null;
         }
 
         /// <summary>
@@ -152,7 +193,8 @@ namespace MetaHuman
         private static void CountHeadServability(MetaHumanTemplate template,
                                                  ICollection<string> assetBones,
                                                  ICollection<string> assetMorphs,
-                                                 MetaHumanBindingReport report)
+                                                 MetaHumanBindingReport report,
+                                                 System.Func<string, string> resolveMorph = null)
         {
             foreach (MetaHumanParameter p in template.All())
             {
@@ -205,7 +247,9 @@ namespace MetaHuman
 
                 foreach (string morph in morphs)
                 {
-                    if (assetMorphs.Contains(morph))
+                    // 形状侧同样要过跨族桥：模板的 head_wm1_blink_L 在资产里叫
+                    // head_lod0_mesh__eye_blink_L，按字面比会把能写的参数记成"写不出来"。
+                    if (assetMorphs.Contains(morph) || ResolveMorph(morph, assetMorphs, resolveMorph) != null)
                     {
                         hit++;
                     }
@@ -426,10 +470,12 @@ namespace MetaHuman
             sb.Append(title).Append("：").Append(report.ToString()).AppendLine();
             AppendSection(sb, "缺失槽位", report.MissingSlots);
             AppendSection(sb, "缺失 morph", report.MissingMorphs);
+            AppendSection(sb, "跨族翻译命中", report.BridgedMorphPairs);
             AppendSection(sb, "缺失骨骼目标", report.MissingBoneTargets);
             AppendSection(sb, "备注", report.Notes);
             sb.Append("命中槽位 ").Append(report.MatchedSlots.Count)
               .Append("，命中 morph ").Append(report.MatchedMorphs.Count)
+              .Append("（其中跨族翻译 ").Append(report.BridgedMorphs).Append("）")
               .Append("，资产里未被模板引用的骨骼 ").Append(report.UnusedAssetNodes.Count);
             return sb.ToString();
         }

@@ -217,6 +217,80 @@
 
 **打包回归（M5）**：`GameTarget Development` 编译通过（含 GASP 新代码）；本机 Flax 安装只有 Editor、不提供独立游戏 exe，无法在本环境执行打包后运行验证，记录为环境限制（编辑器内 `Content.Load` RawDataAsset 已实测）。
 
+## 3.5 重定向重开（2026-12-14）：把全部能力挂回角色模型
+
+背景：2026-12-12 GASP 曾因"身体被撕成尖刺"整体从玩家角色下架（`AttachGaspToPlayers=false`）。
+根因是**平移通道**：动画库从 ALS 素材烘得，平移是源骨架（Character_1）的度量，
+而承载身体是另一副骨架（Ada `spine_01` 相对骨盆 2.03cm vs 源骨架 27.74cm），直接写等于按源骨长重排骨长。
+同时本轮角色资产迁移后，现役身体变成 `Content/Models/Characters/bodyShape*of4_CombinedSkelMesh.flax`
+（288 骨 / 345 节点、176cm），**没有配套 AnimationGraph**，因此 GASP 还必须能在"无图"下独立驱动骨骼。
+
+### R1. 姿态重定向（`GaspPoseUtil.SampleClip` 默认 `GaspRetargetMode.ToTargetSkeleton`）
+- 旋转取剪辑；**平移一律取目标骨架绑定值** ⇒ 骨长恒等于目标骨架（离线断言 `retarget.boneLengthKept`）。
+- 骨盆是唯一例外：升降属于动作本身（下蹲/落地/翻越），按"源根骨局部帧的 -Z 是上"取竖直量
+  `-Δz`，再经 `PelvisLocalUp`（绑定姿态算出的"模型上"在骨盆父节点局部空间的方向）叠加。
+  只取竖直分量：水平根位移由 ECS/服务端权威推进，重复叠加会双倍位移。
+- 通道"参考平移"在 `GaspAnimationDatabase.BuildRetargetReferences()` 算一次（逐骨骼全库中位数），
+  刚性骨骼的中位数就等于源绑定位移。
+- 离线证据（`Tools/GaspHarness`，真实 `gasp_anims.bin`）：
+  `retarget.boneLengthKept`（除骨盆/根骨外 0 偏差）、`retarget.rawKeepsSourceBoneLength`（Raw 模式最大 96.30cm，解释历史尖刺）、
+  `retarget.pelvisLandDip`（落地下蹲 36.8cm）、`retarget.pelvisMantleExcursion`（2m 翻越骨盆相对根骨摆动 111.5cm）。
+
+### R1b. 旋转也要重定向（2026-12-14 晚，用户实机"非常奇怪的形态"的真根因）
+平移改对后躯干仍然折叠/手臂贴到背后：剪辑里的旋转是**带源骨架绑定朝向的绝对朝向**
+（实测全库中性值 pelvis ≈89.6° 绕 Y、clavicle_l 98.6°、lowerarm_l 63°、hand_l 60.5°），
+而目标骨架（UE FBX 导入的 MetaHuman 身体）绑定朝向不同，直接搬运等于把两套绑定朝向叠加。
+做法：`BuildRotationReferences()` 用全库**符号对齐中值**近似"源绑定朝向"，采样时
+`q_target = q_bind · (q_ref⁻¹ · q_clip)`，只把变化量搬到目标绑定朝向上。
+- **踩坑（务必记住）**：Flax 的 `Quaternion.Multiply(a, b)` 等价于矩阵 `b·a`，与本工程
+  `world = local * world[parent]` 的矩阵约定**相反**；第一版按 `Multiply(bind, delta)` 写，
+  结果四肢被拧成麻花（骨长正常、姿态全错）。离线断言 `retarget.quatMulOrder` 已把这个次序钉住
+  （实测 `mul(A,B) ⇔ B*A`，A*B 差 0.3214、B*A 差 0.0000）。
+- 实机复验：`actor_bone_probe` 上臂 28.6cm / 前臂 27.1cm / 大腿 43.4cm / 小腿 40.6cm（与绑定一致），
+  头在骨盆上、骨盆在脚上；放大截图为可辨识的正常人形（此前是拧麻花/融化的轮廓）。
+
+### R1c. 身体朝向：不在 GASP 里扭，交给世界侧的模型偏航
+新身体资产是 UE 的 **X 朝前**（实测髋线沿 +Z、脚尖沿 +X）。世界侧本来就有
+`EquipmentDatabase.GetBodyModelYawDegrees = -90°` 把这具网格的前向对到 Actor 的 +Z。
+因此 `CalibrateFrameFix` **不做**绕 Y 的偏航修正（早期版本叠了 `Ry(-bindYaw)`，与模型偏航叠加成 180°），
+只保留"立正"用的 `Rx`；绑定姿态量出的朝向（髋线 × 上方向 定前后、脚尖定符号）只用来算 `ForwardYaw`：
+`ForwardYaw = -atan2(bindFwd.X, bindFwd.Z)`，即"模型前向 → 世界 +Z"的偏航，与动画器的
+`world→model = RotY(v, -yaw - ForwardYaw)` 配对。`bodyShape*` 实测 `ForwardYaw = -90°`。
+- 剪辑名方向（`_F/_B/_L/_R/_LF…`）用 `forward = (-sin(ForwardYaw), 0, cos(ForwardYaw))` 构造——
+  这是 `ForwardYaw` 的**反向角**；写反会让 `*_F` 的标称速度指向背后，实机就是"向前走却命中 `*_B`"（倒着走）。
+- 复验：夹具 500cm/s 前进选到 `ALS_N_Walk_F` / `ALS_N_Run_F`，停机选 `Stop_*_Down`；
+  离线断言 `calibration.forwardYaw` 校验"`Walk_F` 标称速度经 `ForwardYaw` 换到世界口径指向 +Z"。
+- 标定摘要（Rx 角度、bindForward、score）通过 `GaspMotionDatabase.FrameFixNote` 打进
+  `GaspAnimator READY` 日志，便于实机核对。
+- 注意：`FrameFix` 里**不要**调 `Debug.Log`——离线 harness 没有引擎原生库，会 DllNotFoundException。
+
+### R2. 帧修正自动标定（`GaspMotionDatabase.CalibrateFrameFix`）
+换身体资产后绑定朝向变了，历史固定的 `Rx(-90)` 会让整具骨架**俯冲 90°**（实机读数：pelvis 在 Z=92.9、head Z=158.7，Y 全≈0）。
+现在在建特征库前用"待机/行走"两三个剪辑各取一帧，在 `{-90°, +90°, 0°, 180°}` 中选
+"头在骨盆之上、骨盆在双脚之上"得分最高的角度，写入 `GaspSkeleton.FrameFix` 与
+`GaspMotionDatabase.FrameFix`，并把 `PelvisLocalUp` 一并派生。
+- **帧修正是"整体旋转"，必须右乘**：`world[i] = world[i] * FrameFix`（= 所有顶点绕模型原点整体转一次）。
+  写成逐骨共轭 `FrameFix * world[i] * FrameFixInv` 会把**每根骨的旋转轴各转一次**，顶点被绕各自骨原点拧开
+  —— 关节位置/骨长都对、网格却拧成麻花（这一次的 BUG 就是这个；`DebugPoseMode=1/2` 是当时的判据开关）。
+
+- 缓存：`GaspRuntimeCache` 命中时把 `FrameFix` 回灌到本实例骨架；未标定的旧缓存实例（`FrameFixCalibrated=false`）强制重建。
+
+### R3. 无动画图也能驱动（bind 基准）
+`GaspAnimator` 不再要求 `AnimationGraph`：有图时沿用"图姿态为底 + `AnimationUpdated` 后覆盖"，
+无图时以**绑定姿态**为底，由 `OnUpdate` 每帧直接 `ApplyPose()`（翻越期间同样每帧应用）。
+初始化时无条件 `MetaHumanClipFrameFix.Detach`，避免两套共轭叠加。READY 日志新增 `graph=anim|bind`。
+
+### R4. 能力接线（本地与远端同一套）
+`HundunWorldGame.AttachGaspToPlayers=true`；角色生成时挂 `GaspAnimator`（远端 `RemoteMode` + 关脚部射线）、
+`GaspTraversalDriver`（F 键，权威链路）、`GaspFoley`（脚步消费者）、`GaspDebugDraw`（`gasp_debug.on` 标记）、
+`GaspTestFixture`（`gasp_fixture.on` 标记）。MM 地面/空中状态机、转向扭曲、脚部贴地+双骨 IK、脚步事件随动画器一起生效。
+
+### R5. PIE 取证（2026-12-14，`gasp_fixture.on` + 运行时挂 `GaspTestFixture`）
+- `[GaspFixture] ... ready=True apply=1793`（30s 内约 60 次/秒写回），剪辑选择 `SecondaryMotion → Walk → Run → Stop` 正常。
+- `actor_bone_probe`（`bodyShapeDof4_CombinedSkelMesh.flax`）：pelvis `(2.4, 90.8, 0)`、head `(9.3, 156.5, 1.9)`、
+  foot `Y≈16~26`，头在骨盆上、骨盆在脚上，无拉伸；截图为直立人形（重定向+标定前同一条链路是"俯冲 90°"）。
+- 已知限制：本会话编辑器日志文件被引擎"Trimming log file"后停写，GASP 运行日志只能靠夹具结果文件与骨骼探针取证。
+
 ## 4. 当前状态（2026-11-02）
 
 - [x] 离线动画库烘焙（32 剪辑 / 1389 帧 / 3.1MB）+ 骨架导出工具。

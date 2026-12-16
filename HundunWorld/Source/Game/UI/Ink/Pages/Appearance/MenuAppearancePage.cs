@@ -388,13 +388,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
 
             _playerAvatar = new InkAvatar
             {
+                BackgroundColor = InkFlatTokens.Surface3,
                 Parent = _topHeader
             };
             new Label
             {
                 Text = "无",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 16f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.Accent,
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 // 头像固定 36×36：StretchAll 实测仍是 136×56，字会被裁掉
@@ -749,7 +750,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 bool owned = IsAppearanceOwned(item.Id);
                 string status = equipped ? "已穿戴" : (owned ? QualityName(item.Quality) : "未拥有");
                 Color statusColor = equipped
-                    ? InkWashTheme.GoldBright
+                    ? InkFlatTokens.Accent
                     : (owned ? QualityColor(item.Quality) : InkWashTheme.TextTertiary);
 
                 var card = new SetCard(
@@ -771,7 +772,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 _setCards.Count,
                 "默认外观",
                 equippedId == 0 ? "已穿戴" : "卸下",
-                equippedId == 0 ? InkWashTheme.GoldBright : InkWashTheme.QualityCommon,
+                equippedId == 0 ? InkFlatTokens.Accent : InkWashTheme.QualityCommon,
                 InkWashTheme.BaseElevated)
             {
                 Parent = _setGrid
@@ -998,7 +999,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
             {
                 Text = "默认外观",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TextPrimary,
                 VerticalAlignment = TextAlignment.Center,
                 Parent = _dyePanel
             };
@@ -1589,8 +1590,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
             /// </summary>
             private void ApplyTabColors()
             {
-                TextColor = _active ? InkWashTheme.GoldBright : InkWashTheme.PaperAged;
-                BackgroundColor = _active ? InkWashTheme.GoldTrace : Color.Transparent;
+                TextColor = _active ? InkFlatTokens.Accent : InkWashTheme.PaperAged;
+                BackgroundColor = _active ? InkFlatTokens.AccentWash : Color.Transparent;
             }
         }
 
@@ -1605,8 +1606,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
 
             /// <summary>选中光环色（设计稿 var(--ink-gold-bright)）</summary>
             private static readonly Color SelectedRingColor = new Color(
-                InkWashTheme.GoldBright.R, InkWashTheme.GoldBright.G,
-                InkWashTheme.GoldBright.B, 0.3f);
+                InkFlatTokens.Accent.R, InkFlatTokens.Accent.G,
+                InkFlatTokens.Accent.B, 0.3f);
 
             private bool _selected;
             private bool _hovered;
@@ -1692,7 +1693,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 InkRenderHelper.FillCircle(center, radius, DotColor);
 
                 Color border = _selected
-                    ? InkWashTheme.GoldBright
+                    ? InkFlatTokens.Accent
                     : (_hovered && Enabled ? InkWashTheme.PaperAged : RingColor);
                 InkRenderHelper.DrawCircle(center, Mathf.Max(0f, radius - 1f), border, 2f);
             }
@@ -1705,12 +1706,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
         private sealed class SetCard : ContainerControl
         {
             /// <summary>选中态底色（微金渐变近似）</summary>
-            private static readonly Color SelectedBackground = Color.Lerp(
-                InkWashTheme.GoldPrimary, InkWashTheme.BaseTertiary, 0.92f);
+            private static readonly Color SelectedBackground = InkFlatTokens.Surface3;
 
             /// <summary>悬停选中态底色</summary>
-            private static readonly Color SelectedHoverBackground = Color.Lerp(
-                InkWashTheme.GoldPrimary, InkWashTheme.BaseElevated, 0.88f);
+            private static readonly Color SelectedHoverBackground = InkFlatTokens.Surface4;
 
             /// <summary>缩略图边长（设计稿 48px）</summary>
             private const float ThumbSize = 48f;
@@ -1852,7 +1851,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 if (_selected)
                 {
                     background = _hovered ? SelectedHoverBackground : SelectedBackground;
-                    border = _hovered ? InkWashTheme.GoldBright : InkWashTheme.GoldPrimary;
+                    border = _hovered ? InkFlatTokens.Accent : InkFlatTokens.AccentLine;
                 }
                 else
                 {
@@ -1865,7 +1864,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 // 选中态套装名转为品牌金字（设计稿 color: var(--ink-gold-bright)）
                 if (_nameLabel != null)
                 {
-                    _nameLabel.TextColor = _selected ? InkWashTheme.GoldBright : InkWashTheme.PaperBright;
+                    _nameLabel.TextColor = _selected ? InkFlatTokens.Accent : InkWashTheme.PaperBright;
                 }
 
                 var savedBackground = BackgroundColor;
@@ -1984,20 +1983,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Appearance
                 InkRenderHelper.FillRoundedRectangle(R(134f, 100f, 168f, 172f), 12f * scale, sleeveColor);
 
                 // 6. 腰带
-                Render2D.FillRectangle(R(68f, 195f, 132f, 205f), WithAlpha(InkWashTheme.GoldPrimary, 0.1f));
+                Render2D.FillRectangle(R(68f, 195f, 132f, 205f), InkFlatTokens.AccentWash);
 
                 // 7. 长袍中缝
                 Render2D.DrawLine(
                     P(100f, 90f), P(100f, 390f),
-                    WithAlpha(InkWashTheme.GoldPrimary, 0.15f), 1f);
+                    WithAlpha(InkFlatTokens.Accent, 0.15f), 1f);
 
                 // 8. 背后长剑（双线近似）
                 Render2D.DrawLine(
                     P(70f, 80f), P(140f, 250f),
-                    WithAlpha(InkWashTheme.GoldPrimary, 0.08f), 2f);
+                    InkFlatTokens.HairlineStrong, 2f);
                 Render2D.DrawLine(
                     P(68f, 82f), P(138f, 252f),
-                    WithAlpha(InkWashTheme.GoldPrimary, 0.05f), 1f);
+                    InkFlatTokens.Hairline, 1f);
             }
 
             /// <summary>

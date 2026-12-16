@@ -177,8 +177,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
     /// 只负责呈现与交互，网络动作（拉列表 / 进入游戏 / 删除）由流程宿主订阅本页面事件后代做，
     /// 页面本身只从 <see cref="CharacterManager"/> 读取快照并订阅列表刷新。
     /// </para>
+    /// <para>
+    /// 「删除」是模态确认：点一次只弹 <see cref="CcConfirmDialog"/>（写明要删哪个角色、不可撤销），
+    /// 在弹框里确认才发 <see cref="DeleteRequested"/>。弹框开着时空格（进入游戏）与 N（创建角色）
+    /// 都被闸住，Esc 走中央链路先关弹框（<see cref="IInkEscapeInterceptor"/>）。
+    /// </para>
     /// </summary>
-    public class CcRoleListPage : CcStagePage
+    public class CcRoleListPage : CcStagePage, IInkEscapeInterceptor
     {
         /// <summary>角色数量上限，与服务端 <c>UserCharacterManagerGrain.MAX_CHARACTER_COUNT</c> 保持一致。</summary>
         public const int MaxRoles = 5;
@@ -208,6 +213,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         private Label _titleLabel;
         private Label _emptyLabel;
         private CharacterInfo _selected;
+
+        /// <summary>删除确认弹框（常驻一个，打开时抬到最上层）。</summary>
+        private CcConfirmDialog _deleteDialog;
+
+        /// <summary>弹框里确认要删的那个角色：弹框打开时锁定，之后选中项再变也不会删错。</summary>
+        private CharacterInfo _deleteTarget;
 
         /// <summary>点击「创建角色」。</summary>
         public event Action CreateRequested;
@@ -264,6 +275,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             };
             _logoutHint.Activated += () => LogoutRequested?.Invoke();
 
+            // 删除确认弹框：建在页面里（不是外壳叠加层），随页面一起生灭。
+            // 注意它是构造期先加的，之后 Rebuild 加的角色行会排在它上面 —— Show 时再抬一次。
+            _deleteDialog = new CcConfirmDialog { Parent = this };
+            _deleteDialog.Confirmed += OnDeleteConfirmed;
+            // 取消只是清掉待删目标：弹框自己已经收起，这里不用再调 Hide。
+            _deleteDialog.Cancelled += () => _deleteTarget = null;
+
             ConfirmRequested += OnConfirm;
 
             var manager = CharacterManager.Instance;
@@ -281,11 +299,26 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         /// <summary>选角是这条链的首屏，没有可回退的上一屏，故不画「返回」与「«」。</summary>
         protected override bool NeedsBackHint => false;
 
+        /// <summary>删除确认框开着时，空格（进入游戏）与页面快捷键全部让位。</summary>
+        protected override bool IsModalOpen => _deleteDialog != null && _deleteDialog.IsOpen;
+
         /// <summary>N 创建角色（与「创建角色」提示上的键帽一致）。</summary>
         protected override void HandleShortcuts()
         {
+            if (IsModalOpen)
+                return;
+
             if (Input.GetKeyDown(KeyboardKeys.N))
                 CreateRequested?.Invoke();
+        }
+
+        /// <summary>
+        /// 删除确认框开着时吃掉 Esc：它是危险操作框，按 ds-dialog 规范必须显式点按钮才关，
+        /// 也不允许被"退回上层"顺手顶掉（吞掉返回 true，中央链路就不再往下走）。
+        /// </summary>
+        public bool TryConsumeEscape()
+        {
+            return IsModalOpen;
         }
 
         private void OnConfirm()
@@ -346,7 +379,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             // 首次进页 / 删除后回列表：立绘要对上"当前选中的那一个"，而不是默认身体
             if (_selected != null)
             {
-                ApplyPreviewGender(_selected.Gender);
+                ApplyPreviewBody(_selected.Gender, ResolveShapeSlot(_selected));
                 ApplyPreviewLook(_selected);
             }
 
@@ -355,8 +388,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             if (_emptyLabel != null)
                 _emptyLabel.Visible = _rows.Count == 0;
 
-            // 列表刷新（含删除成功回来）后一律解除删除确认态
-            DisarmDelete();
+            // 列表刷新（含删除成功回来）后关掉确认框：目标可能已经不在了，留着就会指向一个空壳
+            HideDeleteDialog();
 
             // 满员时把「创建角色」提示改成灰化的已满状态，避免玩家走到命名页才被服务端拒。
             bool canCreate = _rows.Count < MaxRoles;
@@ -369,42 +402,43 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
 
         private CharacterInfo _keepSelected;
 
-        /// <summary>删除需二次确认：一次点击只是"上膛"，4 秒内再点一次才真发删除请求。</summary>
-        private const float DeleteArmSeconds = 4f;
-
-        private bool _deleteArmed;
-        private float _deleteArmTimer;
-
+        /// <summary>
+        /// 点「删除」：只弹确认框，不直接发请求。<see cref="_deleteTarget"/> 在打开时锁定，
+        /// 之后即便列表/选中项变了，确认的也还是玩家看到的那一个。
+        /// </summary>
         private void OnDeleteClicked()
         {
-            if (_selected == null)
+            if (_selected == null || IsModalOpen)
                 return;
 
-            if (!_deleteArmed)
-            {
-                _deleteArmed = true;
-                _deleteArmTimer = DeleteArmSeconds;
-                _deleteHint.Text = $"再点一次删除「{_selected.CharacterName}」";
-                _deleteHint.TextColor = CcPalette.SealRed;
-                _deleteHint.ApplyWidth();
+            // 正在发请求 / 上一单还没回执时不再开第二个框，避免重复删除请求。
+            var manager = CharacterManager.Instance;
+            if (manager != null && manager.IsProcessing)
                 return;
-            }
 
-            DisarmDelete();
-            DeleteRequested?.Invoke(_selected);
+            _deleteTarget = _selected;
+            _deleteDialog.Show(
+                "删除角色",
+                $"确定要删除「{_deleteTarget.CharacterName}」吗？",
+                $"Lv.{_deleteTarget.Level} 的角色存档将被清空，此操作不可撤销。",
+                "确认删除");
         }
 
-        private void DisarmDelete()
+        /// <summary>弹框点了「确认删除」：真正发请求（后续列表刷新由服务端回执驱动）。</summary>
+        private void OnDeleteConfirmed()
         {
-            _deleteArmed = false;
-            _deleteArmTimer = 0f;
+            var target = _deleteTarget;
+            _deleteTarget = null;
 
-            if (_deleteHint == null)
-                return;
+            if (target != null)
+                DeleteRequested?.Invoke(target);
+        }
 
-            _deleteHint.Text = "删除";
-            _deleteHint.TextColor = CcPalette.InkIdle;
-            _deleteHint.ApplyWidth();
+        /// <summary>收起删除确认框并清掉待删目标。</summary>
+        private void HideDeleteDialog()
+        {
+            _deleteTarget = null;
+            _deleteDialog?.Hide();
         }
 
         public override void Update(float dt)
@@ -420,20 +454,22 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             }
 
             // 头/身模型是异步加载的：就绪前每 0.5s 重试绑定，超时后明确告警（不静默停在半个预览上）。
-            if (_pendingApplyLook != null)
+            if (_pendingBind)
             {
                 _applyRetryTimer -= dt;
                 if (_applyRetryTimer <= 0f)
                 {
                     _applyAttempts++;
-                    if (TryBindPreviewMetaHuman(_pendingApplyLook))
+                    if (TryBindPreviewMetaHuman(_pendingBindLook))
                     {
-                        _pendingApplyLook = null;
+                        _pendingBind = false;
+                        _pendingBindLook = null;
                     }
                     else if (_applyAttempts >= 20)
                     {
                         FlaxEngine.Debug.LogWarning("[CcRoleListPage] 选角预览绑定外观超时（10s）：头或身体模型未就绪，保留当前显示");
-                        _pendingApplyLook = null;
+                        _pendingBind = false;
+                        _pendingBindLook = null;
                     }
                     else
                     {
@@ -442,34 +478,48 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
                 }
             }
 
-            if (!_deleteArmed)
-                return;
-
-            _deleteArmTimer -= dt;
-            if (_deleteArmTimer <= 0f)
-                DisarmDelete();
+            // 弹框开着时：回车＝确认删除。Esc 按 ds-dialog 规范**不关**危险确认框（见 TryConsumeEscape），
+            // 这里不再处理 Esc，避免"按一下取消、再按一下把页面也退了"。
+            if (IsModalOpen && Input.GetKeyDown(KeyboardKeys.Return))
+                _deleteDialog.Confirm();
         }
 
         private void SelectRow(CharacterInfo info, CcRoleRow row)
         {
             _selected = info;
             _keepSelected = info;
-            // 选角页的立绘跟着选中角色走：男女是两具身体，不重绑就一直是默认那一具
-            ApplyPreviewGender(info.Gender);
-            // 有已保存外观时换成该角色的 MetaHuman 脸+身（缺 look 时保持占位人形，行为与旧版一致）。
+            // 选角页的立绘跟着选中角色走：性别与体型档都用**这个角色自己的**，
+            // 只换性别会让"同性别不同体型"的两个角色看起来一模一样。
+            ApplyPreviewBody(info.Gender, ResolveShapeSlot(info));
+            // 有已保存外观时换成该角色的 MetaHuman 脸+身；没有就必须显式回到默认脸。
             ApplyPreviewLook(info);
             UpdateIdWatermark();
-            // 换了删除目标就把确认清掉，避免"对着 A 上膛、删掉 B"。
-            DisarmDelete();
+            // 换了选中角色就把确认框收掉（正常路径下压暗层会挡住行点击，这里是兜底）。
+            HideDeleteDialog();
             foreach (var other in _rows)
                 other.Selected = ReferenceEquals(other, row);
+        }
+
+        /// <summary>
+        /// 该角色用第几档体型：以服务端 <see cref="CharacterInfo.BodyShape"/> 为准（角色表 body_shape），
+        /// 顺手把权威值写回本机缓存，供预览/离线路径复用。空角色取默认档。
+        /// </summary>
+        private static int ResolveShapeSlot(CharacterInfo info)
+        {
+            return info == null ? 0 : BodyShapeStore.Resolve((long)info.CharacterId, info.BodyShape);
         }
 
         private ulong _pendingLookId;
 
         /// <summary>
         /// 选角页预览用该角色已保存的 MetaHuman look 渲染（6a14）。
-        /// 列表回执不一定带外观 blob：没有就先向网关要一份，Update 里轮询缓存后再套。
+        /// <para>
+        /// 三条必须做对的事（漏任一条都会表现成"切了角色但模型没变"）：
+        /// ① 先把上一位角色的挂起状态清干净 —— 迟到的远端回包不许套到新选中的角色上；
+        /// ② 目标角色**没有**自定义外观时，必须显式把脸重置为模板中性脸，
+        ///    否则同一个头 Actor 会一直挂着上一位角色的五官；
+        /// ③ 列表回执不一定带外观 blob：没有就先向网关要一份，Update 里轮询缓存后再套。
+        /// </para>
         /// </summary>
         private void ApplyPreviewLook(CharacterInfo info)
         {
@@ -477,19 +527,26 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
                 return;
 
             _pendingLookId = 0UL;
+            _pendingBindLook = null;
+            _pendingBind = false;
+            _applyAttempts = 0;
+
             byte[] blob = info.MetaHumanLook != null ? info.MetaHumanLook.Blob : null;
             if (blob != null && blob.Length > 0)
             {
                 try
                 {
                     ApplyPreviewLook(MetaHuman.MetaHumanLook.FromBytes(blob));
+                    return;
                 }
                 catch (Exception ex)
                 {
-                    FlaxEngine.Debug.LogWarning("[CcRoleListPage] 角色外观解码失败，保留占位人形: " + ex.Message);
+                    FlaxEngine.Debug.LogWarning("[CcRoleListPage] 角色外观解码失败，改为默认脸: " + ex.Message);
                 }
-                return;
             }
+
+            // 没有（可用）外观：先回默认脸，再向服务端要一份覆盖它。
+            ApplyPreviewLook((MetaHuman.MetaHumanLook)null);
 
             if (info.CharacterId <= 0)
                 return;
@@ -498,10 +555,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             MetaHumanAppearanceService.Instance.RequestRemoteAppearance(_pendingLookId);
         }
 
-        /// <summary>把一份外观套到预览的头/身体上；头/身模型还没就绪时转成"待重试"，不静默放弃。</summary>
+        /// <summary>
+        /// 把一份外观套到预览的头/身体上；<paramref name="look"/> 为 null 表示"该角色没有自定义外观"，
+        /// 此时把脸重置为模板中性脸。头/身模型还没就绪时转成"待重试"，不静默放弃。
+        /// </summary>
         private void ApplyPreviewLook(MetaHuman.MetaHumanLook look)
         {
-            if (look == null || Preview == null)
+            if (Preview == null)
                 return;
 
             // 先切显示（幂等）：蒙皮身体 + Ada 头同屏（头用 master pose 跟随身体姿态），藏掉占位人形/模板身体。
@@ -509,20 +569,27 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             Preview.SetAnimatedBodyVisible(false);
             Preview.SetMetaHumanLookMode(true);
 
-            _pendingApplyLook = null;
+            _pendingBind = false;
+            _pendingBindLook = null;
             if (TryBindPreviewMetaHuman(look))
                 return;
 
-            _pendingApplyLook = look;
+            _pendingBind = true;
+            _pendingBindLook = look;
             _applyRetryTimer = 0.4f;
             _applyAttempts = 0;
         }
 
-        private MetaHuman.MetaHumanLook _pendingApplyLook;
+        /// <summary>待绑定的外观；null 表示待绑定的是"默认脸"。</summary>
+        private MetaHuman.MetaHumanLook _pendingBindLook;
+        private bool _pendingBind;
         private float _applyRetryTimer;
         private int _applyAttempts;
 
-        /// <summary>绑定成功返回 true；头/身模型尚未加载完返回 false（由 Update 重试）。</summary>
+        /// <summary>
+        /// 绑定成功返回 true；头/身模型尚未加载完返回 false（由 Update 重试）。
+        /// <paramref name="look"/> 为 null 时把脸还原成模板中性脸。
+        /// </summary>
         private bool TryBindPreviewMetaHuman(MetaHuman.MetaHumanLook look)
         {
             AnimatedModel head = Preview.HeadModel;
@@ -548,14 +615,25 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             if (!character.IsLoaded)
                 character.Load();
 
-            if (!character.LoadLook(look))
-                return false;
+            // 有外观就套外观，没有就显式回默认脸 —— 二者都不能跳过，
+            // 因为这里复用的是同一个头 Actor，谁都不动就等于把上一位角色的脸留在屏幕上。
+            if (look != null)
+            {
+                if (!character.LoadLook(look))
+                    return false;
+            }
+            else
+            {
+                if (!character.ResetLook())
+                    return false;
+            }
 
             Preview.SetHairStyle(character.HairStyle);
             // 完整外观是全身像：按可见模型重新取景（外观模式下取景高度用到头冠，见 TryAutoFrame）。
             Preview.Reframe();
             FlaxEngine.Debug.Log("[CcRoleListPage] 选角预览已应用外观: targets=" + models.Count
-                                 + " head=" + (head.Name ?? "<null>"));
+                                 + " head=" + (head.Name ?? "<null>")
+                                 + " look=" + (look != null ? "custom" : "default"));
             return true;
         }
 
@@ -600,6 +678,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             _logoutHint.Location = new Float2(
                 RailX + _createHint.Width + 40f + _deleteHint.Width + 32f, Height - 72f);
             _logoutHint.ApplyWidth();
+
+            // 弹框是 StretchAll 的子控件，跟着页面尺寸重新居中；关着时也算一遍，开销可忽略。
+            _deleteDialog?.RefreshLayout();
         }
 
         /// <summary>页面销毁时解除对单例的事件订阅，避免跨 Play/Stop 周期累积。</summary>

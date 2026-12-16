@@ -778,6 +778,10 @@ namespace HundunAgent.Tools
                 morphCatalog = CountOf(Get(template, "MorphCatalog")),
                 missingSlots = CountOf(Get(report, "MissingSlots")),
                 missingMorphs = CountOf(Get(report, "MissingMorphs")),
+                // 靠跨族桥（.dna 形变名 → UE 网格真名）才命中的条数：与 missingMorphs 分开报，
+                // 不然「按字面命中 0」会被读成「数据没接入」（2026-12-12 复核踩过）。
+                bridgedMorphs = IntMember(report, "BridgedMorphs"),
+                bridgedMorphPairs = ReadStringList(report, "BridgedMorphPairs"),
                 missingBoneTargets = CountOf(Get(report, "MissingBoneTargets")),
                 unservableParams = CountOf(Get(report, "UnservableParams")),
                 noTargetParams = CountOf(Get(report, "NoTargetParams")),

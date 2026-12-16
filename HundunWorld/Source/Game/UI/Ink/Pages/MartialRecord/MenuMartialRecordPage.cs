@@ -175,8 +175,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 }
                 else if (State == AchState.Doing)
                 {
-                    InkRenderHelper.DrawCircle(c, r, InkWashTheme.GoldPrimary, 1.5f);
-                    InkRenderHelper.FillCircle(c, r * 0.38f, InkWashTheme.GoldPrimary);
+                    InkRenderHelper.DrawCircle(c, r, InkFlatTokens.Accent, 1.5f);
+                    InkRenderHelper.FillCircle(c, r * 0.38f, InkFlatTokens.Accent);
                 }
                 else
                 {
@@ -252,13 +252,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
                 var c = new Float2(Width * 0.5f, Height * 0.5f);
                 float r = Mathf.Min(Width, Height) * 0.5f - 1f;
-                InkRenderHelper.FillCircle(c, r, InkWashTheme.BaseElevated);
-                InkRenderHelper.DrawCircle(c, r, InkWashTheme.GoldDeep, 2f);
+                InkRenderHelper.FillCircle(c, r, InkFlatTokens.Surface3);
+                InkRenderHelper.DrawCircle(c, r, InkFlatTokens.HairlineStrong, 2f);
 
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 16f).GetFont();
                 if (font != null)
                 {
-                    Render2D.DrawText(font, Glyph, new Rectangle(0f, 0f, Width, Height), InkWashTheme.PaperAged,
+                    Render2D.DrawText(font, Glyph, new Rectangle(0f, 0f, Width, Height), InkFlatTokens.Accent,
                         TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
                 }
             }
@@ -297,21 +297,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 }
                 else if (State == MarkerState.Current)
                 {
-                    var gold = InkWashTheme.GoldPrimary;
-                    InkRenderHelper.FillCircle(center, 12f * scale, new Color(gold.R, gold.G, gold.B, 0.28f));
-                    InkRenderHelper.FillCircle(center, 8f * scale, InkWashTheme.GoldBright);
-                    InkRenderHelper.DrawCircle(center, 8f * scale, InkWashTheme.GoldPrimary, 2f);
+                    InkRenderHelper.FillCircle(center, 12f * scale, InkFlatTokens.AccentWash);
+                    InkRenderHelper.FillCircle(center, 8f * scale, InkFlatTokens.Accent);
+                    InkRenderHelper.DrawCircle(center, 8f * scale, InkFlatTokens.AccentLine, 2f);
                 }
                 else
                 {
-                    var gold = InkWashTheme.GoldPrimary;
+                    var gold = InkFlatTokens.Accent;
                     InkRenderHelper.FillCircle(center, 9f * scale, new Color(gold.R, gold.G, gold.B, 0.24f));
-                    DrawDiamond(center, 5f * scale, InkWashTheme.GoldPrimary);
+                    DrawDiamond(center, 5f * scale, InkFlatTokens.Accent);
                 }
 
                 if (Selected)
                 {
-                    InkRenderHelper.DrawCircle(center, 15f * scale, InkWashTheme.GoldBright, 1f);
+                    InkRenderHelper.DrawCircle(center, 15f * scale, InkFlatTokens.Accent, 1f);
                 }
 
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 12f).GetFont();
@@ -332,19 +331,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                         break;
                     case MarkerState.Current:
                         labelText = InkWashTheme.PaperBright;
-                        labelBg = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.24f);
-                        labelBorder = InkWashTheme.BorderGold;
+                        labelBg = InkFlatTokens.AccentWash;
+                        labelBorder = InkFlatTokens.AccentLine;
                         break;
                     default:
-                        labelText = InkWashTheme.TextBrand;
+                        labelText = InkFlatTokens.Accent;
                         break;
                 }
 
                 if (Selected)
                 {
-                    labelText = InkWashTheme.GoldBright;
-                    labelBg = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.18f);
-                    labelBorder = InkWashTheme.BorderGold;
+                    labelText = InkFlatTokens.TextPrimary;
+                    labelBg = InkFlatTokens.AccentWash;
+                    labelBorder = InkFlatTokens.AccentLine;
                 }
 
                 InkRenderHelper.FillRoundedRectangle(labelRect, InkWashTheme.RadiusSm, labelBg);
@@ -450,7 +449,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 Render2D.FillRectangle(new Rectangle(Float2.Zero, Size), InkWashTheme.Void);
 
                 float radius = Mathf.Max(Width, Height) * 0.5f;
-                var gold = InkWashTheme.GoldPrimary;
+                var gold = InkFlatTokens.Accent;
                 InkRenderHelper.FillRadialGradient(new Float2(Width * 0.3f, Height * 0.2f), radius,
                     new Color(gold.R, gold.G, gold.B, 0.06f), new Color(gold.R, gold.G, gold.B, 0f), 18);
                 var bronze = InkWashTheme.BronzePrimary;
@@ -886,7 +885,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             {
                 Text = "◆",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 14f),
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkFlatTokens.SectionAccent,
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 Parent = _mapTitleChip
@@ -920,7 +919,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             {
                 Text = "23",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 16f),
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkFlatTokens.TitleText,
                 HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
                 Parent = _exploreChip
@@ -945,7 +944,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _legendSwatchExplored = new ShapeSwatch
             {
                 Diamond = true,
-                Tint = InkWashTheme.GoldPrimary,
+                Tint = InkFlatTokens.Accent,
                 Parent = _legendPanel
             };
             _legendLabelExplored = MakeLegendLabel("已探索");
@@ -953,7 +952,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _legendSwatchCurrent = new ShapeSwatch
             {
                 Diamond = false,
-                Tint = InkWashTheme.GoldBright,
+                Tint = InkFlatTokens.Accent,
                 Parent = _legendPanel
             };
             _legendLabelCurrent = MakeLegendLabel("当前位置");
@@ -1103,7 +1102,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             {
                 Text = "23",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 20f),
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkFlatTokens.TitleText,
                 HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
                 Parent = _detailPanel
@@ -1254,7 +1253,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 view.State = new Label
                 {
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
-                    TextColor = InkWashTheme.GoldBright,
+                    TextColor = InkFlatTokens.TextSecondary,
                     HorizontalAlignment = TextAlignment.Far,
                     VerticalAlignment = TextAlignment.Center,
                     Parent = root
@@ -1295,7 +1294,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 view.State.Text = data.StateText;
                 view.State.TextColor = data.State == AchState.Done
                     ? InkWashTheme.JadeBright
-                    : (data.State == AchState.Doing ? InkWashTheme.TextBrand : InkWashTheme.TextTertiary);
+                    : (data.State == AchState.Doing ? InkFlatTokens.Accent : InkWashTheme.TextTertiary);
 
                 if (hasBar && view.Bar == null)
                 {

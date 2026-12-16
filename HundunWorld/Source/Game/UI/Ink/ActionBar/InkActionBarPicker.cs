@@ -243,13 +243,16 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
         private void DrawTabText(Font font, string text, Rectangle box, bool active)
         {
             Render2D.DrawText(font, text, box,
-                active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary,
+                active
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldBright)
+                    : InkWashTheme.TextSecondary,
                 TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             if (!active) return;
 
             float y = box.Bottom - 2f;
             Render2D.DrawLine(new Float2(box.X + box.Width * 0.3f, y),
-                new Float2(box.Right - box.Width * 0.3f, y), InkWashTheme.GoldPrimary, 2f);
+                new Float2(box.Right - box.Width * 0.3f, y),
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary, 2f);
         }
 
         private void DrawRows()
@@ -273,7 +276,9 @@ namespace HundunWorld.Game.UI.Ink.ActionBar
                 if (_hoverRow == i)
                 {
                     InkRenderHelper.FillRoundedRectangle(box, InkWashTheme.RadiusSm,
-                        new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.12f));
+                        InkFlatTokens.Enabled
+                            ? InkFlatTokens.Surface3
+                            : new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.12f));
                 }
 
                 // 图标块

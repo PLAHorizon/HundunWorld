@@ -25,8 +25,30 @@ namespace GaspHarness
         private static int _pass;
         private static int _fail;
 
-        private static void Check(string name, bool ok, string detail = "")
+        /// <summary>两个矩阵逐元素最大差（离线断言用）。</summary>
+        private static float MatrixDistance(Matrix a, Matrix b)
         {
+            float best = 0f;
+            for (int r = 0; r < 4; r++)
+            {
+                for (int c = 0; c < 4; c++)
+                {
+                    float d = Math.Abs(a[r, c] - b[r, c]);
+                    if (d > best) best = d;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>与 GaspAnimator.RotateY 完全一致的绕 Y 旋转（模型↔世界换算用）。</summary>
+        private static Vector3 RotY(Vector3 v, float radians)
+        {
+            float c = Mathf.Cos(radians);
+            float s = Mathf.Sin(radians);
+            return new Vector3(v.X * c + v.Z * s, v.Y, -v.X * s + v.Z * c);
+        }
+
+        private static void Check(string name, bool ok, string detail = "")        {
             if (ok) _pass++;
             else _fail++;
             Console.WriteLine((ok ? "[PASS] " : "[FAIL] ") + name + (string.IsNullOrEmpty(detail) ? "" : " | " + detail));
@@ -145,6 +167,154 @@ namespace GaspHarness
                 if (!finite) break;
             }
             Check("motiondb.finite", finite);
+
+            // 5.0-retarget) 姿态重定向：GASP 能挂到真实角色骨架的前提。
+            //   平移取目标骨架绑定值（骨长恒定），只有骨盆的升降按源骨架朝向折算后保留。
+            {
+                int walk = FindClip(db, "ALS_N_Walk_F");
+                int land = FindClip(db, "ALS_N_Land_Heavy");
+                int mantle = FindClip(db, "ALS_N_Mantle_2m");
+                var pose = new GaspPoseBuffer(skel.Count);
+                var scratch = new float[Math.Max(db.MaxStride, 1)];
+
+                // (a) 重定向后除骨盆/根骨外，每根骨局部平移 == 绑定平移（不会再被源骨长拉开）
+                int mismatch = 0;
+                float worst = 0f;
+                string worstBone = "-";
+                if (walk >= 0)
+                {
+                    var c = db.Clips[walk];
+                    GaspPoseUtil.SampleClip(c, c.Length * 0.5f, skel, pose, scratch);
+                    for (int n = 0; n < skel.Count; n++)
+                    {
+                        if (!pose.Covered[n] || n == skel.Pelvis || n == skel.Root)
+                            continue;
+                        var d = pose.Local[n].Translation - skel.Bind[n].Translation;
+                        float len = (float)Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z);
+                        if (len > 1e-3f)
+                        {
+                            mismatch++;
+                            if (len > worst) { worst = len; worstBone = skel.Names[n]; }
+                        }
+                    }
+                }
+                Check("retarget.boneLengthKept", walk >= 0 && mismatch == 0,
+                    $"mismatch={mismatch} worst={worst:F2}cm bone={worstBone}");
+
+                // (b) 对照：Raw 模式必须重现"源骨长"（这正是把身体撕成尖刺的原因）
+                float rawWorst = 0f;
+                if (walk >= 0)
+                {
+                    var c = db.Clips[walk];
+                    GaspPoseUtil.SampleClip(c, c.Length * 0.5f, skel, pose, scratch, GaspRetargetMode.Raw, 1f);
+                    for (int n = 0; n < skel.Count; n++)
+                    {
+                        if (!pose.Covered[n] || n == skel.Pelvis || n == skel.Root)
+                            continue;
+                        var d = pose.Local[n].Translation - skel.Bind[n].Translation;
+                        float len = (float)Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z);
+                        if (len > rawWorst)
+                            rawWorst = len;
+                    }
+                }
+                Check("retarget.rawKeepsSourceBoneLength", rawWorst > 5f, $"worst={rawWorst:F2}cm");
+
+                // (d) 四元数乘法次序必须与矩阵合成一致（重定向公式 q = q_bind · (q_ref⁻¹ · q_clip) 依赖它）
+                {
+                    var qa = Quaternion.RotationAxis(Vector3.Up, 30f * Mathf.DegreesToRadians);
+                    var qb = Quaternion.RotationAxis(Vector3.Right, 40f * Mathf.DegreesToRadians);
+                    var qab = Quaternion.Multiply(qa, qb);
+                    var mq = Matrix.Transformation(Vector3.One, qab, Vector3.Zero);
+                    var ma = Matrix.Transformation(Vector3.One, qa, Vector3.Zero);
+                    var mb = Matrix.Transformation(Vector3.One, qb, Vector3.Zero);
+                    var mMul = ma * mb;
+                    var mRev = mb * ma;
+                    float dMul = MatrixDistance(mq, mMul);
+                    float dRev = MatrixDistance(mq, mRev);
+                    Check("retarget.quatMulOrder", dMul < 1e-4f || dRev < 1e-4f,
+                        $"mul(A,B) ⇔ {(dMul <= dRev ? "A*B" : "B*A")}（A*B差={dMul:F4} B*A差={dRev:F4}）");
+                }
+
+                // (e) 重定向必须是恒等变换：当源参考朝向 == 目标绑定朝向（同一具骨架）时，
+                //     重定向后的局部旋转必须**还原成剪辑里的旋转本身**。次序写反会得到
+                //     bind·clip·ref⁻¹，关节位置大致还对、每根骨的朝向被拧偏成麻花。
+                if (skel.Head >= 0)
+                {
+                    var qTest = Quaternion.RotationAxis(Vector3.Up, 35f * Mathf.DegreesToRadians);
+                    var idClip = new GaspClip
+                    {
+                        Name = "harness_identity",
+                        Length = 1f,
+                        Fps = 30f,
+                        SampleRate = 30,
+                        FrameCount = 1,
+                        Stride = 4,
+                        Data = new[] { qTest.X, qTest.Y, qTest.Z, qTest.W },
+                        Channels = new[]
+                        {
+                            new GaspChannel
+                            {
+                                Name = skel.Names[skel.Head],
+                                Flags = GaspClip.FlagRotation,
+                                NodeIndex = skel.Head,
+                                Offset = 0,
+                                RefRotation = skel.Bind[skel.Head].Orientation,
+                                HasRefRotation = true,
+                            },
+                        },
+                    };
+                    var idPose = new GaspPoseBuffer(skel.Count);
+                    GaspPoseUtil.SampleClip(idClip, 0f, skel, idPose, new float[4]);
+                    float idDot = Mathf.Abs(Quaternion.Dot(Quaternion.Normalize(idPose.Local[skel.Head].Orientation),
+                        Quaternion.Normalize(qTest)));
+                    Check("retarget.identityWhenSameBind", idDot > 0.9999f, $"dot={idDot:F5}");
+                }
+
+                float PelvisLocalY(int ci, float t, GaspPoseBuffer p, float[] sc, out bool ok)
+                {
+                    ok = false;
+                    if (ci < 0) return 0f;
+                    var c = db.Clips[ci];
+                    GaspPoseUtil.SampleClip(c, t, skel, p, sc);
+                    ok = p.Covered[skel.Pelvis];
+                    return p.Local[skel.Pelvis].Translation.Y;
+                }
+
+                // (c) 骨盆升降符号/量级：落地下蹲必须"下沉"，2m 翻越必须"抬升"
+                float landTop = 0f, landLow = 0f;
+                if (land >= 0)
+                {
+                    var c = db.Clips[land];
+                    landTop = PelvisLocalY(land, 0f, pose, scratch, out _);
+                    landLow = landTop;
+                    for (int f = 0; f < c.FrameCount; f++)
+                    {
+                        float y = PelvisLocalY(land, f / (float)c.SampleRate, pose, scratch, out _);
+                        landLow = Math.Min(landLow, y);
+                    }
+                }
+                Check("retarget.pelvisLandDip", land >= 0 && landTop - landLow > 30f,
+                    $"dip={landTop - landLow:F1}cm (start={landTop:F1} low={landLow:F1})");
+
+                float mantleStart = 0f, mantlePeak = 0f, mantleLow = 0f;
+                if (mantle >= 0)
+                {
+                    var c = db.Clips[mantle];
+                    mantleStart = PelvisLocalY(mantle, 0f, pose, scratch, out _);
+                    mantlePeak = mantleStart;
+                    mantleLow = mantleStart;
+                    for (int f = 0; f < c.FrameCount; f++)
+                    {
+                        float y = PelvisLocalY(mantle, f / (float)c.SampleRate, pose, scratch, out _);
+                        mantlePeak = Math.Max(mantlePeak, y);
+                        mantleLow = Math.Min(mantleLow, y);
+                    }
+                }
+                // 翻越：抬升由根骨承担（剪辑自带 root motion，位移权威在 ECS 已被剥离），
+                // 骨盆相对根骨的起伏是"收腿/悬垂"那部分，2m 翻越实测摆动 >90cm。
+                Check("retarget.pelvisMantleExcursion", mantle >= 0 && mantlePeak - mantleLow > 90f,
+                    $"excursion={mantlePeak - mantleLow:F1}cm (start={mantleStart:F1} low={mantleLow:F1} peak={mantlePeak:F1})");
+            }
 
             // 5.0a) 脚轨迹诊断（临时）：打印脚高/水平速度，给落脚阈值找依据。
             {
@@ -362,8 +532,19 @@ namespace GaspHarness
                     $"avgGap={sparseGapSum / DenseTotal:F2} maxGap={sparseGapMax:F1}");
                 Check("kd.lodBudget", denseScoredMax <= 129, $"scoredMax={denseScoredMax} total={mdb.Poses.Count}");
             }
-            Check("calibration.forwardYaw", Math.Abs(Math.Abs(mdb.ForwardYaw) - Math.PI) < 0.35f,
-                $"forwardYaw={mdb.ForwardYaw:F2}");
+            // 前向标定的不变量：把 "Walk_F 的标称速度" 用 ForwardYaw 换到世界口径必须指 +Z。
+            // （ForwardYaw 本身随资产朝向变，不能写死成 0 或 π。）
+            {
+                int wi = FindClip(db, "ALS_N_Walk_F");
+                if (wi >= 0)
+                {
+                    var v = mdb.ClipNominalVelocity[wi];
+                    var w = RotY(v, mdb.ForwardYaw);
+                    float sp = Math.Max(1f, v.Length);
+                    Check("calibration.forwardYaw", w.Z > 0.7f * sp && Math.Abs(w.X) < 0.4f * sp,
+                        $"forwardYaw={mdb.ForwardYaw:F2} worldF=({w.X:F0},{w.Z:F0})");
+                }
+            }
             Check("calibration.gaitSpeeds", mdb.WalkSpeed > 20f && mdb.RunSpeed > mdb.WalkSpeed && mdb.SprintSpeed > mdb.RunSpeed,
                 $"walk={mdb.WalkSpeed:F0} run={mdb.RunSpeed:F0} sprint={mdb.SprintSpeed:F0}");
 
@@ -471,7 +652,7 @@ namespace GaspHarness
                     Position = Vector3.Zero,
                     Yaw = 0f,
                     Velocity = new Vector3(0, 0, walkClip >= 0 ? mdb.ClipNominalSpeed[walkClip] : 150f),
-                    DesiredVelocityLocal = new Vector3(0, 0, -(walkClip >= 0 ? mdb.ClipNominalSpeed[walkClip] : 150f)),
+                    DesiredVelocityLocal = RotY(new Vector3(0, 0, walkClip >= 0 ? mdb.ClipNominalSpeed[walkClip] : 150f), -mdb.ForwardYaw),
                     HasInput = true,
                     Grounded = true,
                 };
@@ -485,7 +666,7 @@ namespace GaspHarness
                     Position = Vector3.Zero,
                     Yaw = 0f,
                     Velocity = new Vector3(0, 0, sprintClip >= 0 ? mdb.ClipNominalSpeed[sprintClip] : 600f),
-                    DesiredVelocityLocal = new Vector3(0, 0, -(sprintClip >= 0 ? mdb.ClipNominalSpeed[sprintClip] : 600f)),
+                    DesiredVelocityLocal = RotY(new Vector3(0, 0, sprintClip >= 0 ? mdb.ClipNominalSpeed[sprintClip] : 600f), -mdb.ForwardYaw),
                     HasInput = true,
                     Grounded = true,
                 };
@@ -511,7 +692,7 @@ namespace GaspHarness
                 var input = new GaspMotionInput
                 {
                     Velocity = new Vector3(0, 0, mdb.ClipNominalSpeed[runClip]),
-                    DesiredVelocityLocal = new Vector3(0, 0, -mdb.ClipNominalSpeed[runClip]),
+                    DesiredVelocityLocal = RotY(new Vector3(0, 0, mdb.ClipNominalSpeed[runClip]), -mdb.ForwardYaw),
                     HasInput = true,
                     Grounded = true,
                 };
@@ -663,8 +844,8 @@ namespace GaspHarness
 
                     GaspSearchResult DirQuery(Vector3 modelDir)
                     {
-                        // 模型空间前向为 -Z；模型→世界是绕 Y 旋转 π，所以世界速度 = -modelDir。
-                        var worldDir = new Vector3(-modelDir.X, 0, -modelDir.Z);
+                        // 模型→世界 = RotY(modelDir, yaw + ForwardYaw)（harness 里 yaw=0）。
+                        var worldDir = RotY(modelDir, mdb.ForwardYaw);
                         var input = new GaspMotionInput
                         {
                             Velocity = worldDir * dirWalkSpeed,
@@ -677,10 +858,19 @@ namespace GaspHarness
                         return best;
                     }
 
-                    var fwd = DirQuery(new Vector3(0, 0, -1));
-                    var back = DirQuery(new Vector3(0, 0, 1));
-                    var left = DirQuery(new Vector3(1, 0, 0));
-                    var right = DirQuery(new Vector3(-1, 0, 0));
+                    // 方向一律取自库里的标称速度方向（不写死 ±X/±Z：模型前向随资产朝向变）。
+                    Vector3 DirOf(string clipName)
+                    {
+                        int ci = FindClip(db, clipName);
+                        var v = ci >= 0 ? mdb.ClipNominalVelocity[ci] : Vector3.Zero;
+                        v.Y = 0f;
+                        return v.LengthSquared > 1f ? v.Normalized : Vector3.Forward;
+                    }
+
+                    var fwd = DirQuery(DirOf("ALS_N_Walk_F"));
+                    var back = DirQuery(DirOf("ALS_N_Walk_B"));
+                    var left = DirQuery(DirOf("ALS_N_Walk_LF"));
+                    var right = DirQuery(DirOf("ALS_N_Walk_RF"));
                     Check("query.dirF", fwd.Valid && db.Clips[fwd.Clip].Name.Contains("_F"), fwd.Valid ? db.Clips[fwd.Clip].Name : "<none>");
                     Check("query.dirB", back.Valid && (db.Clips[back.Clip].Name.Contains("_B") || db.Clips[back.Clip].Name.Contains("LB") || db.Clips[back.Clip].Name.Contains("RB")),
                         back.Valid ? db.Clips[back.Clip].Name : "<none>");
@@ -695,7 +885,7 @@ namespace GaspHarness
                             Position = origin,
                             Yaw = 0f,
                             Velocity = new Vector3(0f, 0f, dirWalkSpeed),
-                            DesiredVelocityLocal = new Vector3(0f, 0f, -dirWalkSpeed),
+                            DesiredVelocityLocal = RotY(new Vector3(0f, 0f, dirWalkSpeed), -mdb.ForwardYaw),
                             HasInput = true,
                             Grounded = true,
                         };

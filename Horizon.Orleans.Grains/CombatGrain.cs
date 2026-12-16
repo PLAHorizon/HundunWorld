@@ -1181,9 +1181,13 @@ namespace Horizon.Orleans.Grains
             if (attackerId == 0UL || targetId == 0UL || attackerId == targetId) return 0;
             var key = (attackerId, targetId);
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            // 裸对象单测/未完成 Orleans 激活的实例没有初始化缓存与 GrainFactory；
+            // 羁绊只是旁路增伤，缺失时按 0，不能让整次攻击结算失败。
+            if (_bondCache == null) return 0;
             if (_bondCache.TryGetValue(key, out var cached) && cached.Expires > now) return cached.Bonus;
             try
             {
+                if (GrainFactory == null) return 0;
                 var intimacy = await GrainFactory.GetGrain<ISocialGrain>(ToSocialKey(attackerId))
                     .GetIntimacyAsync(ToSocialKey(targetId));
                 var bonus = CompanionBondRules.AttackBonusPercent(intimacy);

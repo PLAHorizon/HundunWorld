@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "note": "创角捏脸三级目录的唯一规则源。Python 审计（Tools/MetaHumanSculptCatalogAudit.py）与 C# 目录（CcSculptCatalog.Data.cs，由同一脚本生成）都只读这一份，不要在任一侧另写一份。改这里之后跑：python Tools/MetaHumanSculptCatalogAudit.py",
+  "primaries": [
+    {
+      "name": "面容",
+      "parts": [
+        {
+          "name": "脸型",
+          "camera": "head",
+          "items": [
+            { "name": "整体轮廓（派生）", "derived": true, "zones": [], "kinds": [], "ids": [],
+              "combine": ["额头", "颧颊", "下颌", "下巴"],
+              "note": "派生组合项：无自有参数，按权重写额头/颧颊/下颌/下巴" },
+            { "name": "额头", "zones": ["forehead", "foreheadin", "foreheadina", "foreheadinb", "foreheadinskin", "foreheadmid", "foreheadmidskin", "foreheadout", "foreheadouta", "foreheadoutb", "foreheadoutskin", "foreheadskin", "temple"], "kinds": [], "ids": [] },
+            { "name": "颧颊", "zones": ["cheek", "cheekinner", "cheeklower", "cheekouter", "nasolabialbulge", "nasolabialfurrow"], "kinds": [], "ids": [] },
+            { "name": "下颌", "zones": ["jaw", "jawline", "jawbulge", "jawrecess"], "kinds": [], "ids": [] },
+            { "name": "下巴", "zones": ["chin", "chinside", "underchin"], "kinds": [], "ids": [] },
+            { "name": "颅顶与鬓角", "zones": ["scalp", "hair", "haira", "hairb", "hairc", "sideburn"], "kinds": [], "ids": [] }
+          ]
+        },
+        {
+          "name": "眉眼",
+          "camera": "eyes",
+          "items": [
+            { "name": "眉形（待通道）", "zones": [], "kinds": [], "ids": [],
+              "note": "模板里没有任何非表情的眉形参数（眉只被额头区推动），需要新通道" },
+            { "name": "眼型", "zones": ["eye", "eyeparallel", "eyecornerinner", "eyecornerouter"], "kinds": [], "ids": [] },
+            { "name": "眼睑", "zones": ["eyelid_lower", "eyelid_upper", "eyelidlowera", "eyelidlowerb", "eyeliduppera", "eyelidupperb", "eyelidupperfurrow"], "kinds": [], "ids": [] },
+            { "name": "眼周", "zones": ["eyesacklower", "eyesackupper", "eyelash", "eyelashescornerouter", "eyelashesuppera"], "kinds": [], "ids": [] }
+          ]
+        },
+        {
+          "name": "鼻子",
+          "camera": "head",
+          "items": [
+            { "name": "鼻梁", "zones": ["nosebridge", "noseupper", "nose"], "kinds": [], "ids": [] },
+            { "name": "鼻头", "zones": ["nosetip", "noselower", "nose_lower"], "kinds": [], "ids": [] },
+            { "name": "鼻翼", "zones": ["nostril", "nostrilthickness"], "kinds": [], "ids": [] }
+          ]
+        },
+        {
+          "name": "唇部",
+          "camera": "head",
+          "items": [
+            { "name": "上唇", "zones": ["lip_upper", "lipupper", "lipupperouter", "lipupperouterskin", "lipupperskin"], "kinds": [], "ids": [] },
+            { "name": "下唇", "zones": ["lip_lower", "liplower", "liplowerouter", "liplowerouterskin", "liplowerskin", "lowerliprotation"], "kinds": [], "ids": [] },
+            { "name": "嘴角", "zones": ["lipcorner"], "kinds": [], "ids": [] },
+            { "name": "口周", "zones": ["mouthupper", "mouthlower"], "kinds": [], "ids": [] },
+            { "name": "齿与舌", "zones": ["teeth", "teethlower", "teethupper", "tongue", "tongueside", "tonguelower", "tongueupper"], "kinds": [], "ids": [] }
+          ]
+        },
+        {
+          "name": "耳朵",
+          "camera": "head",
+          "items": [
+            { "name": "耳形", "zones": ["ear"], "kinds": [], "ids": [] }
+          ]
+        },
+        {
+          "name": "颈部",
+          "camera": "neck",
+          "items": [
+            { "name": "颈前", "zones": ["neck", "necka", "neckb", "neck1root", "neck2root"], "kinds": [], "ids": [] },
+            { "name": "颈后", "zones": ["neckbacka", "neckbackb"], "kinds": [], "ids": [] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "妆容",
+      "parts": [
+        {
+          "name": "底妆",
+          "camera": "head",
+          "items": [
+            { "name": "肤色", "zones": [], "kinds": ["SkinTone"], "ids": [] },
+            { "name": "质感", "zones": [], "kinds": ["SkinDetail"], "ids": [] }
+          ]
+        },
+        {
+          "name": "眉毛",
+          "camera": "eyes",
+          "items": [
+            { "name": "眉色（待通道）", "zones": [], "kinds": [], "ids": [], "note": "无眉色通道" }
+          ]
+        },
+        {
+          "name": "瞳孔",
+          "camera": "eyes",
+          "items": [
+            { "name": "瞳色与瞳孔", "zones": [], "kinds": ["Eye"], "ids": ["eye.iris_color", "eye.pupil_size"] }
+          ]
+        },
+        {
+          "name": "眼妆",
+          "camera": "eyes",
+          "items": [
+            { "name": "眼妆强度", "zones": [], "kinds": ["Makeup"], "ids": ["makeup.eye", "makeup.eye_tint"] }
+          ]
+        },
+        {
+          "name": "唇妆",
+          "camera": "head",
+          "items": [
+            { "name": "唇色与浓淡", "zones": [], "kinds": ["Makeup"], "ids": ["makeup.lipstick", "makeup.lip_tint"] }
+          ]
+        },
+        {
+          "name": "腮红",
+          "camera": "cheeks",
+          "items": [
+            { "name": "腮红强度", "zones": [], "kinds": ["Makeup"], "ids": ["makeup.blush", "makeup.blush_tint"] }
+          ]
+        },
+        {
+          "name": "胡须",
+          "camera": "jaw",
+          "items": [
+            { "name": "胡茬", "zones": [], "kinds": ["SkinDetail"], "ids": ["skin.stubble"] }
+          ]
+        },
+        {
+          "name": "面部装饰",
+          "camera": "head",
+          "items": [
+            { "name": "贴花（待资产）", "zones": [], "kinds": [], "ids": [], "note": "无贴花资产" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "发型",
+      "parts": [
+        {
+          "name": "发型",
+          "camera": "head",
+          "items": [
+            { "name": "款式", "zones": [], "kinds": ["Hair"], "ids": ["hair.style"] },
+            { "name": "发色与质感", "zones": [], "kinds": ["Hair"], "ids": ["hair.color", "hair.roughness"] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "体态",
+      "parts": [
+        {
+          "name": "身高",
+          "camera": "whole",
+          "items": [
+            { "name": "整体", "zones": [], "kinds": [], "ids": ["body.height", "body.shoulder_height", "body.masculine_feminine"] }
+          ]
+        },
+        {
+          "name": "比例",
+          "camera": "whole",
+          "items": [
+            { "name": "躯干与四肢长度", "zones": [], "kinds": [], "ids": ["body.rise", "body.inseam", "body.neck_to_waist", "body.neck_length", "body.shoulder_to_apex", "body.front_interscye_length", "body.upper_arm_length", "body.lower_arm_length"] }
+          ]
+        },
+        {
+          "name": "躯干",
+          "camera": "torso",
+          "items": [
+            { "name": "胸与腰", "zones": [], "kinds": [], "ids": ["body.bust", "body.bust_span", "body.underbust", "body.waist", "body.fat"] },
+            { "name": "臀胯", "zones": [], "kinds": [], "ids": ["body.hip", "body.high_hip"] },
+            { "name": "肩颈", "zones": [], "kinds": [], "ids": ["body.across_shoulder", "body.neck_base", "body.neck"] },
+            { "name": "体格", "zones": [], "kinds": [], "ids": ["body.muscularity"] }
+          ]
+        },
+        {
+          "name": "四肢",
+          "camera": "limbs",
+          "items": [
+            { "name": "腿部", "zones": [], "kinds": [], "ids": ["body.thigh", "body.knee", "body.calf"] },
+            { "name": "臂部", "zones": [], "kinds": [], "ids": ["body.bicep", "body.elbow", "body.wrist", "body.forearm"] },
+            { "name": "手部", "zones": [], "kinds": [], "ids": ["body.hand_circumference"] }
+          ]
+        }
+      ]
+    }
+  ],
+  "exclude": [
+    {
+      "prefix": "morph.head_",
+      "primary": "（排除）",
+      "part": "表情通道",
+      "item": "表情通道",
+      "reason": "由 MetaHumanExpressionRig 每帧驱动，创角写入会被覆盖"
+    }
+  ],
+  "zones_cn": {
+    "chin": "下巴", "chinside": "下巴内侧", "underchin": "下巴下方",
+    "forehead": "额头", "foreheadin": "额内", "foreheadina": "额内A", "foreheadinb": "额内B",
+    "foreheadinskin": "额内肤", "foreheadmid": "额中", "foreheadmidskin": "额中肤",
+    "foreheadout": "额外", "foreheadouta": "额外A", "foreheadoutb": "额外B",
+    "foreheadoutskin": "额外肤", "foreheadskin": "额肤", "temple": "太阳穴",
+    "jaw": "下颌", "jawline": "下颌线", "jawbulge": "下颌角", "jawrecess": "下颌凹",
+    "cheek": "面頱", "cheekinner": "頱内", "cheeklower": "頱下", "cheekouter": "頱外",
+    "nasolabialbulge": "鼻唇沟隆起", "nasolabialfurrow": "法令纹",
+    "scalp": "颅顶", "hair": "发际", "haira": "发际A", "hairb": "发际B", "hairc": "发际C",
+    "sideburn": "鬓角",
+    "eye": "眼裂", "eyeparallel": "眼平行", "eyecornerinner": "内眼角", "eyecornerouter": "外眼角",
+    "eyelid_lower": "下眼睑", "eyelid_upper": "上眼睑", "eyelidlowera": "下眼睑A",
+    "eyelidlowerb": "下眼睑B", "eyeliduppera": "上眼睑A", "eyelidupperb": "上眼睑B",
+    "eyelidupperfurrow": "上睑褶", "eyesacklower": "下眼袋", "eyesackupper": "上眼袋",
+    "eyelash": "睫毛区", "eyelashescornerouter": "外睫角", "eyelashesuppera": "上睫毛A",
+    "nosebridge": "鼻梁", "noseupper": "鼻上部", "nose": "鼻", "nosetip": "鼻尖",
+    "noselower": "鼻下部", "nose_lower": "鼻下部", "nostril": "鼻翼", "nostrilthickness": "鼻翼厚",
+    "lip_upper": "上唇", "lipupper": "上唇外", "lipupperouter": "上唇外缘",
+    "lipupperouterskin": "上唇外缘肤", "lipupperskin": "上唇肤",
+    "lip_lower": "下唇", "liplower": "下唇外", "liplowerouter": "下唇外缘",
+    "liplowerouterskin": "下唇外缘肤", "liplowerskin": "下唇肤", "lowerliprotation": "下唇翻转",
+    "lipcorner": "嘴角", "mouthupper": "口上", "mouthlower": "口下",
+    "teeth": "牙齿", "teethupper": "上齿", "teethlower": "下齿",
+    "tongue": "舌", "tongueside": "舌侧", "tongueupper": "舌上", "tonguelower": "舌下",
+    "ear": "耳",
+    "neck": "颈", "necka": "颈A", "neckb": "颈侧", "neck1root": "颈根1", "neck2root": "颈根2",
+    "neckbacka": "颈后A", "neckbackb": "颈后B"
+  },
+  "axis_cn": { "tx": "宽", "ty": "高", "tz": "前后" },
+  "side_cn": { "l": "左", "r": "右", "c": "中" },
+  "fallback_prefixes": [
+    { "prefix": "body.", "primary": "体态" },
+    { "prefix": "skin.", "primary": "妆容" },
+    { "prefix": "makeup.", "primary": "妆容" },
+    { "prefix": "eye.", "primary": "妆容" },
+    { "prefix": "hair.", "primary": "发型" }
+  ],
+  "region_fallback": {
+    "Forehead": "脸型", "Cheek": "脸型", "Chin": "脸型", "Jaw": "脸型", "Scalp": "脸型", "Hair": "脸型",
+    "Eye": "眉眼", "Brow": "眉眼",
+    "Nose": "鼻子", "Lip": "唇部", "Ear": "耳朵", "Neck": "颈部"
+  },
+  "region_fallback_default": "脸型",
+  "fallback_item": "进阶"
+}

@@ -65,7 +65,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 Text = "系统菜单",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 22f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.TitleText,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(PanelWidth, 34f),
                 HorizontalAlignment = TextAlignment.Center,

@@ -89,7 +89,8 @@ namespace MetaHuman.Runtime
             int usable;
             CollectNames(assets, out bones, out morphs, out usable);
 
-            MetaHumanBindingReport report = MetaHumanBinding.Bind(template, bones, morphs, usable);
+            MetaHumanBindingReport report = MetaHumanBinding.Bind(template, bones, morphs, usable,
+                                                                  MorphResolver(morphs));
 
             // 具体是哪份资产缺 blendshape 只有这一层知道，点名到资产名才有用
             if (assets != null && template != null && template.RequiresBlendShapeImport && morphs.Count == 0)
@@ -104,6 +105,30 @@ namespace MetaHuman.Runtime
             }
 
             return report;
+        }
+
+        /// <summary>
+        /// 核账用的**跨族形状解析器**：与写回端共用 <see cref="MetaHumanMorphBridge"/> 与三张表
+        /// （.dna 族 morph→GUI、UE 网格族 morph→GUI、warp→形状）。
+        /// <para>
+        /// 为什么必须在核账这一侧也接上：模板的 morph 名录写的是 .dna 形变族名
+        /// （<c>head_wm1_blink_L</c>），资产里是 UE 网格族名（<c>head_lod0_mesh__eye_blink_L</c>），
+        /// 按字面比命中的是 0。写回端本来就走桥，所以"画面上能动"与"核账说命中 0"同时成立——
+        /// 那种假阴性最容易让人误判成"数据没接入"（2026-12-12 复核即此）。
+        /// </para>
+        /// <para>表装载在 <see cref="MetaHumanTemplateStore"/>，所以这个委托只能由 Runtime 这一层造。</para>
+        /// </summary>
+        public static System.Func<string, string> MorphResolver(ICollection<string> assetMorphs)
+        {
+            if (assetMorphs == null || assetMorphs.Count == 0)
+            {
+                return null;
+            }
+
+            return wanted => MetaHumanMorphBridge.ResolveAssetMorph(wanted, assetMorphs,
+                                                                    MetaHuman.Core.MetaHumanTemplateStore.MorphGui,
+                                                                    MetaHuman.Core.MetaHumanTemplateStore.UeMorphGui,
+                                                                    MetaHuman.Core.MetaHumanTemplateStore.WarpShapes);
         }
 
         /// <summary>

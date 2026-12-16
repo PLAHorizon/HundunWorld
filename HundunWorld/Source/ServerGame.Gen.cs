@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 
 [assembly: AssemblyTitle("ServerGame")]
 [assembly: AssemblyDescription("")]
-[assembly: AssemblyConfiguration("Development")]
+[assembly: AssemblyConfiguration("Release")]
 [assembly: AssemblyCompany("My Company")]
 [assembly: AssemblyProduct("FlaxEngine")]
 [assembly: AssemblyCopyright("")]

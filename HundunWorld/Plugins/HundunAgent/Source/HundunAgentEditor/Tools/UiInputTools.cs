@@ -135,7 +135,7 @@ namespace HundunAgent.Tools
             ToolRegistry.Register(new AgentToolDescriptor
             {
                 Name = "sculpt_seal_preview",
-                Description = "仅用于自测：在 PIE 捏脸页直接调用 MetaHumanSculptPanel.OnServerSealedByService()，" +
+                Description = "仅用于自测：在 PIE 捏脸页直接调用 CcSculptPanel.OnServerSealedByService()，" +
                               "把本机会话封存并让滑杆/撤销/步骤条切到封存态（**不写服务端**）。用来目视验收封存 UI。",
                 InputSchemaJson = "{\"type\":\"object\",\"properties\":{}}",
                 Dangerous = true,
@@ -148,17 +148,17 @@ namespace HundunAgent.Tools
             return MainThread.InvokeAsync<object>(() =>
             {
                 UICanvas canvas = ResolveCanvas(null);
-                Control panel = FindByTypeName(canvas.GUI, "MetaHumanSculptPanel");
+                Control panel = FindByTypeName(canvas.GUI, "CcSculptPanel");
                 if (panel == null)
                 {
-                    throw new InvalidOperationException("画布树里没有 MetaHumanSculptPanel（当前不在捏脸页？）");
+                    throw new InvalidOperationException("画布树里没有 CcSculptPanel（当前不在捏脸页？）");
                 }
 
                 MethodInfo method = panel.GetType().GetMethod("OnServerSealedByService",
                     BindingFlags.Instance | BindingFlags.Public);
                 if (method == null)
                 {
-                    throw new InvalidOperationException("MetaHumanSculptPanel 上找不到 OnServerSealedByService()");
+                    throw new InvalidOperationException("CcSculptPanel 上找不到 OnServerSealedByService()");
                 }
 
                 method.Invoke(panel, null);

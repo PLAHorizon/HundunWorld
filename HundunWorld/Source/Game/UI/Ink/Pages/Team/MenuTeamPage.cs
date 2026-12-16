@@ -160,7 +160,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 Width = 100,
                 Height = 36,
                 BackgroundColor = Color.Transparent,
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TextPrimary,
                 Parent = _topHeader
             };
             _backButton.Clicked += OnBackToHud;
@@ -183,7 +183,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Text = "—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TextPrimary,
                 Parent = _topHeader
             };
 
@@ -252,7 +252,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Text = "0/5",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TextPrimary,
                 Parent = _teamHeader
             };
 
@@ -397,7 +397,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Text = "邀请入队",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkFlatTokens.SectionAccent,
                 Parent = _invitePanel
             };
 
@@ -496,7 +496,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                     Width = 50,
                     Height = 28,
                     BackgroundColor = Color.Transparent,
-                    TextColor = InkWashTheme.GoldBright,
+                    TextColor = InkFlatTokens.TextPrimary,
                     Parent = row
                 };
                 inviteBtn.Clicked += () => OnInviteFriendClicked(_friendNames[i]);
@@ -513,7 +513,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Text = "队伍设置",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkFlatTokens.SectionAccent,
                 Parent = _settingsPanel
             };
 
@@ -527,8 +527,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                     Text = teamTypes[i],
                     Width = 60,
                     Height = 28,
-                    BackgroundColor = isActive ? InkWashTheme.GoldPrimary * 0.12f : Color.Transparent,
-                    TextColor = isActive ? InkWashTheme.TextBrand : InkWashTheme.PaperAged,
+                    BackgroundColor = isActive ? InkFlatTokens.AccentWash : Color.Transparent,
+                    TextColor = isActive ? InkFlatTokens.Accent : InkWashTheme.PaperAged,
                     Parent = _settingsPanel
                 };
                 tab.Clicked += () => OnTeamTypeTabClicked(teamTypes[i]);
@@ -556,7 +556,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Width = 16,
                 Height = 16,
-                BackgroundColor = InkWashTheme.GoldPrimary,
+                BackgroundColor = InkFlatTokens.Accent,
                 Parent = _minLevelSlider
             };
             _minLevelSliderThumb.Clicked += OnMinLevelSliderClicked;
@@ -565,7 +565,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Text = $"Lv.{_minLevelValue}",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f),
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkFlatTokens.SectionAccent,
                 Parent = _settingsPanel
             };
 
@@ -579,8 +579,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                     Text = lootTypes[i],
                     Width = 70,
                     Height = 28,
-                    BackgroundColor = isActive ? InkWashTheme.GoldPrimary * 0.12f : Color.Transparent,
-                    TextColor = isActive ? InkWashTheme.TextBrand : InkWashTheme.PaperAged,
+                    BackgroundColor = isActive ? InkFlatTokens.AccentWash : Color.Transparent,
+                    TextColor = isActive ? InkFlatTokens.Accent : InkWashTheme.PaperAged,
                     Parent = _settingsPanel
                 };
                 tab.Clicked += () => OnLootTabClicked(lootTypes[i]);
@@ -915,9 +915,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             foreach (var tab in _teamTypeTabs)
             {
                 bool isActive = tab.Text == type;
-                tab.BackgroundColor = isActive ? InkWashTheme.GoldPrimary * 0.12f : Color.Transparent;
-                tab.TextColor = isActive ? InkWashTheme.TextBrand : InkWashTheme.PaperAged;
-                tab.BorderColor = isActive ? InkWashTheme.GoldPrimary : InkWashTheme.BorderNeutralL1;
+                tab.BackgroundColor = isActive ? InkFlatTokens.AccentWash : Color.Transparent;
+                tab.TextColor = isActive ? InkFlatTokens.Accent : InkWashTheme.PaperAged;
+                tab.BorderColor = isActive ? InkFlatTokens.AccentLine : InkFlatTokens.Hairline;
             }
         }
 
@@ -946,9 +946,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             foreach (var tab in _lootTabs)
             {
                 bool isActive = tab.Text == type;
-                tab.BackgroundColor = isActive ? InkWashTheme.GoldPrimary * 0.12f : Color.Transparent;
-                tab.TextColor = isActive ? InkWashTheme.TextBrand : InkWashTheme.PaperAged;
-                tab.BorderColor = isActive ? InkWashTheme.GoldPrimary : InkWashTheme.BorderNeutralL1;
+                tab.BackgroundColor = isActive ? InkFlatTokens.AccentWash : Color.Transparent;
+                tab.TextColor = isActive ? InkFlatTokens.Accent : InkWashTheme.PaperAged;
+                tab.BorderColor = isActive ? InkFlatTokens.AccentLine : InkFlatTokens.Hairline;
             }
         }
 

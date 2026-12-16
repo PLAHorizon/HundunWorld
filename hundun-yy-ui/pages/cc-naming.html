@@ -203,7 +203,36 @@ body { margin: 0; overflow: hidden; }
   transition: .25s;
 }
 .dice:hover { color: #3c3428; background: rgba(255,255,255,.7); border-color: rgba(140,112,62,.55); }
-.hint { margin-top: 9px; font-size: 10.5px; letter-spacing: .08em; color: #7c7361; line-height: 1.9; }
+.hint { margin-top: 9px; font-size: 10.5px; letter-spacing: .08em; color: #7c7361; line-height: 1.9; min-height: 20px; }
+
+/* 天机赐名：偏好、候选签与释义 */
+.fate { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(90,78,58,.18); }
+.fate__rows { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fate__group { display: flex; align-items: center; gap: 5px; }
+.fate__label { margin-right: 2px; font-size: 10px; letter-spacing: .12em; color: #8a8170; }
+.mini {
+  padding: 4px 8px; cursor: pointer; border-radius: 2px;
+  font-family: var(--ink-font-heading); font-size: 10.5px; color: #756b5a;
+  background: rgba(255,255,255,.28); border: 1px solid rgba(90,78,58,.18);
+}
+.mini:hover { border-color: rgba(140,112,62,.45); color: #4c4233; }
+.mini.on { color: #654b27; background: rgba(196,168,110,.23); border-color: rgba(140,112,62,.6); }
+.candidates { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px; margin-top: 8px; }
+.candidate {
+  min-width: 0; padding: 7px 6px 6px; text-align: center; cursor: pointer;
+  background: rgba(255,255,255,.3); border: 1px solid rgba(90,78,58,.2); border-radius: 2px;
+  transition: .22s;
+}
+.candidate:hover { background: rgba(255,255,255,.58); border-color: rgba(140,112,62,.5); transform: translateY(-1px); }
+.candidate.on { background: rgba(196,168,110,.19); border-color: rgba(140,112,62,.7); box-shadow: inset 0 0 0 1px rgba(140,112,62,.12); }
+.candidate__name { font-family: var(--ink-font-display); font-size: 17px; letter-spacing: .06em; color: #30291f; white-space: nowrap; }
+.candidate__pinyin { margin-top: 3px; font-size: 8.5px; letter-spacing: .02em; color: #8a8170; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fate__meaning { min-height: 30px; margin-top: 7px; font-size: 10px; line-height: 1.55; color: #625846; }
+.fate__source { margin-top: 2px; font-size: 9.5px; line-height: 1.45; color: #8a8170; }
+.fate__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
+.fate__meta { font-size: 9px; letter-spacing: .04em; color: #948a78; }
+.text-btn { padding: 2px 0; cursor: pointer; border: 0; background: none; font-size: 10px; color: #8a6839; }
+.text-btn:hover { color: #5e4320; text-decoration: underline; }
 
 .sex { display: flex; gap: 8px; margin-top: 8px; }
 .sex__opt {
@@ -279,11 +308,40 @@ body { margin: 0; overflow: hidden; }
   .cc-stage { grid-template-columns: minmax(0,1fr) 400px; gap: 16px; }
   .vtitle { font-size: 76px; }
 }
-@media (max-height: 860px) {
+@media (max-height: 900px) {
   .vtitle { font-size: 76px; }
-  .sheet { padding: 22px 24px 18px; }
-  #nameInput { font-size: 26px; }
-  .field { margin-top: 14px; }
+  .sheet { padding: 18px 24px 16px; }
+  .sheet-head { padding-bottom: 8px; }
+  .sheet-head h1 { font-size: 23px; }
+  .sheet-head p { margin-top: 3px; }
+  #nameInput { font-size: 25px; padding-bottom: 5px; }
+  .field { margin-top: 10px; }
+  .name-row { margin-top: 2px; }
+  .hint { margin-top: 4px; line-height: 1.5; min-height: 16px; }
+  .fate { margin-top: 6px; padding-top: 6px; }
+  .candidates { margin-top: 5px; gap: 6px; }
+  .candidate { padding: 4px 5px 5px; }
+  .candidate__name { font-size: 15px; }
+  .candidate__pinyin { margin-top: 1px; font-size: 8px; }
+  .fate__meaning { min-height: 16px; margin-top: 4px; line-height: 1.4; }
+  .fate__source { display: none; }
+  .fate__foot { margin-top: 2px; }
+  .sex { margin-top: 5px; }
+  .sex__opt { height: 34px; }
+  .origin { margin-top: 5px; gap: 6px; }
+  .org { padding: 5px 8px; gap: 7px; }
+  .org__seal { width: 24px; height: 24px; font-size: 12px; }
+  .org__s { margin-top: 0; font-size: 9px; }
+  .sheet-foot { margin-top: 10px; padding-top: 9px; }
+  .go { height: 38px; }
+}
+@media (max-height: 740px) {
+  .cc-top { height: 44px; }
+  .sheet { padding: 14px 22px 12px; }
+  .sheet-head p, .sheet-tag { display: none; }
+  .fate__meta, .sheet-foot .tip { display: none; }
+  .fate__meaning { font-size: 9.5px; }
+  .sheet-foot { justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) {
   .brush g, .blot, .drop, .drop::after, .inkbleed, .vseal, .vpoem, .sheet { animation: none !important; }
@@ -293,6 +351,8 @@ body { margin: 0; overflow: hidden; }
 <!-- 水墨珍阁设计系统 v2（统一注入，勿删） -->
 <link rel="stylesheet" href="../assets/ink-ui.css">
 <script src="../assets/ink-ambient.js" defer></script>
+<script src="../assets/cc-name-data.js" defer></script>
+<script src="../assets/cc-naming.js" defer></script>
 </head>
 <body>
 
@@ -380,7 +440,30 @@ body { margin: 0; overflow: hidden; }
               赐名
             </button>
           </div>
-          <div class="hint" id="hint">汉字二至六字，可为侠客取一个响彻江湖之名</div>
+          <div class="hint" id="hint">汉字二至六字；亦兼容字母与数字，最终名以服务器创建结果为准</div>
+          <div class="fate">
+            <div class="fate__rows">
+              <div class="fate__group" id="styleOptions">
+                <span class="fate__label">气质</span>
+                <button class="mini on" data-style="0">风雅</button>
+                <button class="mini" data-style="1">英武</button>
+                <button class="mini" data-style="2">清远</button>
+              </div>
+              <div class="fate__group" id="lengthOptions">
+                <span class="fate__label">字数</span>
+                <button class="mini on" data-length="0">不限</button>
+                <button class="mini" data-length="1">单名</button>
+                <button class="mini" data-length="2">双名</button>
+              </div>
+            </div>
+            <div class="candidates" id="candidates" aria-live="polite"></div>
+            <div class="fate__meaning" id="fateMeaning">点击候选名落笔；也可直接在题名栏手写</div>
+            <div class="fate__source" id="fateSource"></div>
+            <div class="fate__foot">
+              <span class="fate__meta" id="fateMeta"></span>
+              <button class="text-btn" id="refreshNames">换一批 · R</button>
+            </div>
+          </div>
         </div>
 
         <div class="field">
@@ -397,7 +480,7 @@ body { margin: 0; overflow: hidden; }
             <div class="org on" data-org="江湖散人"><div class="org__seal">散</div><div><div class="org__n">江湖散人</div><div class="org__s">无门无派</div></div></div>
             <div class="org" data-org="少林俗家"><div class="org__seal">少</div><div><div class="org__n">少林俗家</div><div class="org__s">金刚怒目</div></div></div>
             <div class="org" data-org="武当记名"><div class="org__seal">武</div><div><div class="org__n">武当记名</div><div class="org__s">太极归元</div></div></div>
-            <div class="org" data-org="天机赐名"><div class="org__seal">机</div><div><div class="org__n">天机赐名</div><div class="org__s">随机机缘</div></div></div>
+            <div class="org" data-org="随缘散人"><div class="org__seal">缘</div><div><div class="org__n">随缘散人</div><div class="org__s">随机机缘</div></div></div>
           </div>
         </div>
 
@@ -425,36 +508,7 @@ body { margin: 0; overflow: hidden; }
   }
 })();
 
-/* 赐名 */
-const SURNAME = ['沈','苏','谢','裴','顾','江','柳','萧','陆','温','楚','燕'];
-const GIVEN = ['孤鸿','惊鸿','青崖','听雪','照夜','长庚','无咎','怀瑾','知白','澄之','问渠','拂衣','衔月','枕石'];
-const diceBtn = document.getElementById('dice');
-const input = document.getElementById('nameInput');
-const count = document.getElementById('count');
-const hint = document.getElementById('hint');
-const goBtn = document.getElementById('go');
-const DEFAULT_HINT = '汉字二至六字，可为侠客取一个响彻江湖之名';
-
-diceBtn.addEventListener('click', () => {
-  const n = SURNAME[Math.floor(Math.random() * SURNAME.length)] + GIVEN[Math.floor(Math.random() * GIVEN.length)];
-  input.value = n;
-  sync();
-  input.focus();
-  showToast('天机已赐名：' + n);
-});
-
-function sync() {
-  const v = input.value.replace(/\s/g, '');
-  if (input.value !== v) input.value = v;
-  count.textContent = v.length + ' / 6';
-  const ok = v.length >= 2;
-  goBtn.disabled = !ok;
-  if (!v.length) { hint.textContent = DEFAULT_HINT; hint.style.color = '#7c7361'; }
-  else if (!ok) { hint.textContent = '姓名至少二字'; hint.style.color = '#a8443c'; }
-  else { hint.textContent = '此名可用 · 落笔无悔'; hint.style.color = '#5d7d63'; }
-}
-input.addEventListener('input', sync);
-input.addEventListener('keydown', e => { if (e.key === 'Enter' && !goBtn.disabled) goBtn.click(); });
+/* 赐名逻辑见 assets/cc-naming.js；此处只处理性别、出身与原型步骤演示。 */
 
 /* 性别 / 出身 */
 document.getElementById('sex').addEventListener('click', e => {
@@ -470,8 +524,11 @@ document.getElementById('origin').addEventListener('click', e => {
 
 /* 下一步：墨幕晕开 */
 const wipe = document.getElementById('wipe');
+const goBtn = document.getElementById('go');
+const input = document.getElementById('nameInput');
 goBtn.addEventListener('click', () => {
-  const name = input.value;
+  if (!window.CcNaming || !window.CcNaming.validateCurrent().isValid) return;
+  const name = input.value.trim();
   const org = document.querySelector('#origin .org.on').dataset.org;
   const sex = document.querySelector('#sex .sex__opt.on').dataset.sex;
   wipe.classList.add('on');
@@ -497,7 +554,6 @@ function showToast(msg) {
 }
 
 input.focus();
-sync();
 </script>
 </body>
 </html>

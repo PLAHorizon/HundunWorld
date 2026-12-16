@@ -131,7 +131,7 @@ namespace HundunWorld.Game.Services
         /// <summary>
         /// 异步创建角色
         /// </summary>
-        public async Task<CreateCharacterResponse> CreateCharacterAsync(string characterName, Profession profession, int gender, AppearanceInfo appearance)
+        public async Task<CreateCharacterResponse> CreateCharacterAsync(string characterName, Profession profession, int gender, AppearanceInfo appearance, int bodyShape = 0)
         {
             try
             {
@@ -152,6 +152,7 @@ namespace HundunWorld.Game.Services
                     Profession = profession,
                     Gender = gender,
                     Appearance = appearance,
+                    BodyShape = bodyShape,
                 };
 
                 bool sent = await networkManager.SendAsync(request);

@@ -16,6 +16,15 @@ namespace HundunWorld.Game.UI.Ink
         private const int GradientSteps = 32;
 
         /// <summary>
+        /// 扁平模式：画一条纯色细线（默认 <see cref="InkFlatTokens.Hairline"/>），
+        /// 去掉两端渐隐。默认跟随 <see cref="InkFlatTokens.Enabled"/>。
+        /// </summary>
+        public bool Flat { get; set; } = InkFlatTokens.Enabled;
+
+        /// <summary>扁平模式的线色（两端不透、不渐变）。</summary>
+        public Color FlatColor { get; set; } = InkFlatTokens.Hairline;
+
+        /// <summary>
         /// 构造函数：默认高度 1px。
         /// </summary>
         public InkDivider()
@@ -30,6 +39,12 @@ namespace HundunWorld.Game.UI.Ink
         {
             if (!Visible || Width <= 0f || Height <= 0f)
                 return;
+
+            if (Flat)
+            {
+                Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), FlatColor);
+                return;
+            }
 
             int steps = Mathf.Max(2, Mathf.Min(GradientSteps, (int)(Width / 2f)));
             float stripWidth = Width / steps;
@@ -67,6 +82,12 @@ namespace HundunWorld.Game.UI.Ink
     /// </summary>
     public class InkDividerVertical : ContainerControl
     {
+        /// <summary>Flat：默认画纯色发丝线；Legacy 保留两端渐隐。</summary>
+        public bool Flat { get; set; } = InkFlatTokens.Enabled;
+
+        /// <summary>Flat 线色。</summary>
+        public Color FlatColor { get; set; } = InkFlatTokens.Hairline;
+
         /// <summary>渐变分段数</summary>
         private const int GradientSteps = 32;
 
@@ -85,6 +106,12 @@ namespace HundunWorld.Game.UI.Ink
         {
             if (!Visible || Width <= 0f || Height <= 0f)
                 return;
+
+            if (Flat)
+            {
+                Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), FlatColor);
+                return;
+            }
 
             int steps = Mathf.Max(2, Mathf.Min(GradientSteps, (int)(Height / 2f)));
             float stripHeight = Height / steps;

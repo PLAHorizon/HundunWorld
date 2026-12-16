@@ -213,7 +213,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(560f, 16f),
                 Size = new Float2(16f, 20f),
                 Text = "◆",
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.SectionAccent,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
@@ -239,7 +239,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(644f, 18f),
                 Size = new Float2(70f, 16f),
                 Text = "剩余 —",
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.TextSecondary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
@@ -251,7 +251,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(726f, 16f),
                 Size = new Float2(1f, 20f),
-                BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.5f),
+                BackgroundColor = InkFlatTokens.HairlineStrong,
             };
             _topHeader.AddChild(_headerDivider);
 
@@ -329,7 +329,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     Location = new Float2(0f, cursorY),
                     Size = new Float2(_categoryHost.Width, CategoryItemHeight),
                     BackgroundColor = cat.Active
-                        ? new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f)
+                        ? InkFlatTokens.AccentWash
                         : Color.Transparent,
                 };
 
@@ -339,7 +339,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     Location = new Float2(10f, 14f),
                     Size = new Float2(20f, 22f),
                     Text = "◆",
-                    TextColor = cat.Active ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary,
+                    TextColor = cat.Active ? InkFlatTokens.Accent : InkWashTheme.TextTertiary,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 16f),
                     HorizontalAlignment = TextAlignment.Center,
                     VerticalAlignment = TextAlignment.Center,
@@ -352,7 +352,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     Location = new Float2(36f, 6f),
                     Size = new Float2(140f, 20f),
                     Text = cat.Name,
-                    TextColor = cat.Active ? InkWashTheme.GoldPrimary : InkWashTheme.TextSecondary,
+                    TextColor = cat.Active ? InkFlatTokens.Accent : InkWashTheme.TextSecondary,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 13f),
                     HorizontalAlignment = TextAlignment.Near,
                     VerticalAlignment = TextAlignment.Center,
@@ -380,7 +380,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                         Location = new Float2(_categoryHost.Width - 22f, 14f),
                         Size = new Float2(20f, 22f),
                         Text = "›",
-                        TextColor = InkWashTheme.GoldPrimary,
+                        TextColor = InkFlatTokens.Accent,
                         Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 18f),
                         HorizontalAlignment = TextAlignment.Center,
                         VerticalAlignment = TextAlignment.Center,
@@ -661,7 +661,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(0f, 0f),
                 Size = new Float2(_tablePanel.Width, TableHeaderHeight),
-                BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.04f),
+                BackgroundColor = InkFlatTokens.Surface2,
             };
             _tablePanel.AddChild(_tableHeader);
 
@@ -680,7 +680,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(0f, TableHeaderHeight),
                 Size = new Float2(_tablePanel.Width, 1f),
-                BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.3f),
+                BackgroundColor = InkFlatTokens.HairlineStrong,
             };
             _tablePanel.AddChild(headerBorder);
         }
@@ -720,7 +720,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         private void BuildTableRow(RankRowInfo info, float yPos)
         {
             Color rowBg = info.IsMe
-                ? new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.12f)
+                ? InkFlatTokens.AccentWash
                 : Color.Transparent;
 
             var row = new ContainerControl
@@ -753,14 +753,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(72f, (TableRowHeight - 28f) * 0.5f),
                 Size = new Float2(28f, 28f),
-                BackgroundColor = InkWashTheme.BaseElevated,
+                BackgroundColor = InkFlatTokens.Surface3,
             };
             var avatarCharLabel = new Label
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,
                 Text = info.AvatarChar,
-                TextColor = InkWashTheme.TextSecondary,
+                TextColor = InkFlatTokens.Accent,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 12f),
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
@@ -774,7 +774,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(108f, 0f),
                 Size = new Float2(nameW, TableRowHeight),
                 Text = info.Name,
-                TextColor = info.IsMe ? InkWashTheme.GoldBright : InkWashTheme.TextDefault,
+                TextColor = info.IsMe ? InkFlatTokens.TextPrimary : InkWashTheme.TextDefault,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 13f),
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
@@ -892,7 +892,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(ScreenEdge, cursorY),
                 Size = new Float2(cardWidth, 144f),
             };
-            _myRankCard.BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.06f);
+            _myRankCard.BackgroundColor = InkFlatTokens.AccentWash;
             _rightPanel.AddChild(_myRankCard);
 
             _myRankTitleLabel = new Label
@@ -926,14 +926,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(14f, 38f),
                 Size = new Float2(48f, 48f),
-                BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.12f),
+                BackgroundColor = InkFlatTokens.Surface3,
             };
             var myAvatarChar = new Label
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,
                 Text = _myInfo.AvatarChar,
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.Accent,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f),
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
@@ -972,7 +972,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(12f, 94f),
                 Size = new Float2(cardWidth - 24f, 1f),
-                BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.25f),
+                BackgroundColor = InkFlatTokens.Hairline,
             };
             _myRankCard.AddChild(rankDivider);
 
@@ -982,7 +982,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Location = new Float2(14f, 102f),
                 Size = new Float2(cardWidth * 0.5f - 14f, 34f),
                 Text = _myInfo.Rank > 0 ? $"第 {_myInfo.Rank} 名" : "未上榜",
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TitleText,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 22f),
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
@@ -1069,7 +1069,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(cardWidth - 100f, 38f),
                 Size = new Float2(86f, 44f),
-                BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.08f),
+                BackgroundColor = InkFlatTokens.Surface3,
             };
             var gapDescLabel = new Label
             {
@@ -1257,7 +1257,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Color barColor;
                 if (isCurrent)
                 {
-                    barColor = InkWashTheme.GoldBright;
+                    barColor = InkFlatTokens.Accent;
                 }
                 else if (normalizedHeight < 0.4f)
                 {
@@ -1283,7 +1283,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                     Location = new Float2(barX, chartHeight + 2f),
                     Size = new Float2(barWidth, 14f),
                     Text = _weekdayLabels[i],
-                    TextColor = isCurrent ? InkWashTheme.GoldPrimary : InkWashTheme.TextTertiary,
+                    TextColor = isCurrent ? InkFlatTokens.Accent : InkWashTheme.TextTertiary,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 9f),
                     HorizontalAlignment = TextAlignment.Center,
                     VerticalAlignment = TextAlignment.Center,

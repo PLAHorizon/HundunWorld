@@ -78,7 +78,8 @@ namespace MetaHuman
                                                      out HashSet<string> morphs)
         {
             CollectNames(asset, template, out bones, out morphs);
-            return MetaHumanBinding.Bind(template, bones, morphs);
+            // 与编辑器核账、写回端共用同一条跨族桥：不然装载诊断会把"能写的形状"报成"写不出来"。
+            return MetaHumanBinding.Bind(template, bones, morphs, 1, MetaHuman.Runtime.MetaHumanRigBinder.MorphResolver(morphs));
         }
 
         public static MetaHumanBindingReport Measure(SkinnedModel asset, MetaHumanTemplate template)

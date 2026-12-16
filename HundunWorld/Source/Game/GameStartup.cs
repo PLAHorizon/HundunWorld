@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using FlaxEngine;
+using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game
 {
@@ -11,6 +12,13 @@ namespace HundunWorld.Game
         public override void OnStart()
         {
             Debug.Log("GameStartup 初始化开始");
+
+            // 字体必须在任何登录页/弹窗控件创建前就绪：
+            // 此前只在 MainUIManager（进入游戏后）初始化，打包版登录页一直用
+            // 引擎默认 Roboto 画中文，缺字变方块。这里提前加载并把全局 GUI
+            // 样式切到中文字体；失败时 InkWashTheme 会在首次取字体时重试。
+            InkWashTheme.InitializeFonts();
+            InkWashTheme.ApplyGlobalGuiFonts();
 
             // 确认 GameStartup 运行在 RootScene 上
             var currentScene = Actor?.Scene;

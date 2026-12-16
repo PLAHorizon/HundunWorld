@@ -30,5 +30,6 @@
 - **材料名不带品阶**（2026-12-06）：710 段 `item_name` 只留物种词根（`053` 幂等，已落库）；混沌秘籍 `890001` = `混沌一炁玉简`；门禁 `scripts/verify-item-names.py`。改库后必须重导 `client_items.json`（覆盖层热重载只认这个文件）。
 
 ## 其他
+- 登录页动态背景（2026-12-15）：`LoginBackdropLayer` 纯 2D 逐帧绘制（底图 `Content/Textures/Login/login_bg_ink.flax` + 矢量云团/云雾遮罩/灵光/飞鸟/花叶），`LoginBackground3D` 已空壳化；不改登录逻辑。Flax 导入贴图默认 ColorRGB 丢 alpha（BC1），`asset_import` options 对贴图无效；`FillTriangles` 用整个数组长度（复用缓冲须定长）；`Mathf` 无 `Clamp01`；禁用控件不派发 `Update`，动画放 `DrawSelf` 取绝对时间。
 - 文档 `docs/命名简化对照表_2026-12-03.md` 用户手改过 → 增量改勿覆盖。
 - 排障技能：`flax-offscreen-preview-triage`、`flax-client-scene-transition-triage`、`horizon-dotnet-build-error-triage`、`horizon-game-wire-protocol-triage`、`horizon-gateway-concurrency-triage`。

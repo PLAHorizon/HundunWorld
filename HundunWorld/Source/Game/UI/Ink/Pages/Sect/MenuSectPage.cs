@@ -220,7 +220,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 Width = 100,
                 Height = 36,
                 BackgroundColor = Color.Transparent,
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TextPrimary,
                 Parent = _topHeader
             };
             _backButton.Clicked += OnBackToHud;
@@ -228,14 +228,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             _playerAvatar = new ContainerControl
             {
                 Size = new Float2(36, 36),
-                BackgroundColor = InkWashTheme.GoldPrimary * 0.2f,
+                BackgroundColor = InkFlatTokens.AccentWash,
                 Parent = _topHeader
             };
             Label avatarText = new Label
             {
                 Text = "无",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 16f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.Accent,
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 // 头像圈固定 36×36：StretchAll 不跟父尺寸（实测 136×56），字会被裁
@@ -257,7 +257,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             {
                 Text = "—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TextSecondary,
                 Parent = _topHeader
             };
 
@@ -321,21 +321,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             {
                 ContainerControl item = new ContainerControl
                 {
-                    BackgroundColor = _sectJoined[i] ? InkWashTheme.GoldPrimary * 0.1f : Color.Transparent,
+                    BackgroundColor = _sectJoined[i] ? InkFlatTokens.AccentWash : Color.Transparent,
                     Parent = _sectListSection
                 };
 
                 ContainerControl emblemBg = new ContainerControl
                 {
                     Size = new Float2(32, 32),
-                    BackgroundColor = _sectJoined[i] ? InkWashTheme.GoldPrimary * 0.2f : InkWashTheme.BaseTertiary,
+                    BackgroundColor = _sectJoined[i] ? InkFlatTokens.AccentWash : InkFlatTokens.Surface3,
                     Parent = item
                 };
                 Label emblemLabel = new Label
                 {
                     Text = _sectEmblems[i],
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 16f),
-                    TextColor = _sectJoined[i] ? InkWashTheme.GoldBright : InkWashTheme.PaperDark,
+                    TextColor = _sectJoined[i] ? InkFlatTokens.Accent : InkWashTheme.PaperDark,
                     HorizontalAlignment = TextAlignment.Center,
                     VerticalAlignment = TextAlignment.Center,
                     // 徽章框固定 32×32：StretchAll 在这里不会跟着父尺寸走（实测停默认 180×100），
@@ -365,7 +365,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 {
                     Text = _sectJoined[i] ? "已加入" : "未加入",
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                    TextColor = _sectJoined[i] ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary,
+                    TextColor = _sectJoined[i] ? InkFlatTokens.Accent : InkWashTheme.TextTertiary,
                     Parent = item
                 };
 
@@ -389,14 +389,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             _sectEmblem = new ContainerControl
             {
                 Size = new Float2(80, 80),
-                BackgroundColor = InkWashTheme.GoldPrimary * 0.2f,
+                BackgroundColor = InkFlatTokens.AccentWash,
                 Parent = _sectInfoPanel
             };
             Label emblemText = new Label
             {
                 Text = "逍",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 32f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.Accent,
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 // 徽章框固定 80×80：StretchAll 实测仍是 180×100，字被裁成半个
@@ -409,7 +409,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             {
                 Text = "逍遥派",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 24f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TitleText,
                 Parent = _sectInfoPanel
             };
 
@@ -417,7 +417,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
             {
                 Text = "内门弟子",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
                 Parent = _sectInfoPanel
             };
 
@@ -502,7 +502,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 {
                     Text = $"已学 {_skillBranchLearned[branchIdx]} / {_skillBranchTotal[branchIdx]}",
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                    TextColor = InkWashTheme.GoldPrimary,
+                    TextColor = InkFlatTokens.SectionAccent,
                     Parent = branch
                 };
 
@@ -517,7 +517,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                     Panel nodeCircle = new InkSurface
                     {
                         Size = new Float2(24, 24),
-                        BackgroundColor = _skillNodeLearned[branchIdx][nodeIdx] ? InkWashTheme.GoldPrimary : InkWashTheme.BaseElevated,
+                        BackgroundColor = _skillNodeLearned[branchIdx][nodeIdx] ? InkFlatTokens.Accent : InkFlatTokens.Surface3,
                         Parent = node
                     };
 
@@ -533,7 +533,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                     {
                         Text = _skillNodeLevels[branchIdx][nodeIdx],
                         Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f),
-                        TextColor = _skillNodeLearned[branchIdx][nodeIdx] ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary,
+                        TextColor = _skillNodeLearned[branchIdx][nodeIdx] ? InkFlatTokens.Accent : InkWashTheme.TextTertiary,
                         Parent = node
                     };
                 }
@@ -590,7 +590,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 {
                     Text = _dailyTaskStatus[i],
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                    TextColor = _dailyTaskStatus[i] == "进行中" ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary,
+                    TextColor = _dailyTaskStatus[i] == "进行中" ? InkFlatTokens.Accent : InkWashTheme.TextTertiary,
                     Parent = item
                 };
 
@@ -606,7 +606,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Sect
                 {
                     Text = _dailyTaskProgress[i],
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                    TextColor = _dailyTaskStatus[i] == "进行中" ? InkWashTheme.GoldBright : InkWashTheme.PaperDark,
+                    TextColor = _dailyTaskStatus[i] == "进行中" ? InkFlatTokens.Accent : InkWashTheme.PaperDark,
                     Parent = item
                 };
 

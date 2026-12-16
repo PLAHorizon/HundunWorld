@@ -204,7 +204,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
             };
             _canvas.AddChild(_publishPanel);
             _publishPanel.AddChild(MakeLabel("发布挂单", 18f, 12f, 200f, 28f, 16f,
-                InkWashTheme.GoldBright, InkWashTheme.FontRole.Heading));
+                InkFlatTokens.SectionAccent, InkWashTheme.FontRole.Heading));
             _publishItemId = MakePublishInput("物品模板 ID", 18f, 50f);
             _publishQty = MakePublishInput("数量", 18f, 112f);
             _publishPrice = MakePublishInput("单价（两）", 18f, 174f);
@@ -287,8 +287,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
                 BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.9f),
                 BackgroundSelectedColor = new Color(20f / 255f, 22f / 255f, 24f / 255f, 0.95f),
-                BorderColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.32f),
-                BorderSelectedColor = InkWashTheme.GoldPrimary,
+                BorderColor = InkFlatTokens.HairlineStrong,
+                BorderSelectedColor = InkFlatTokens.Accent,
                 AutoFocus = false,
             };
         }
@@ -532,7 +532,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
                 AddChild(MakeLabel(name, 12f, 6f, 250f, 28f, 16f,
                     InkWashTheme.PaperBright, InkWashTheme.FontRole.Body));
                 AddChild(MakeLabel($"{CategoryName(listing.Category)} · {Seller(listing)}", 12f, 34f, 250f, 20f, 11f,
-                    selected ? InkWashTheme.GoldPrimary : InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body));
+                    selected ? InkFlatTokens.Accent : InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body));
                 AddChild(MakeLabel($"{Money(listing.Price)} 两", 268f, 12f, 152f, 30f, 17f,
                     selected ? InkWashTheme.GoldBright : InkWashTheme.JadePrimary,
                     InkWashTheme.FontRole.Number, TextAlignment.Far));
@@ -543,11 +543,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
                 base.DrawSelf();
                 var rect = new Rectangle(0f, 0f, Width, Height);
                 var fill = _selected
-                    ? new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, _hover ? 0.20f : 0.13f)
+                    ? (_hover ? InkFlatTokens.Surface4 : InkFlatTokens.AccentWash)
                     : new Color(12f / 255f, 15f / 255f, 20f / 255f, _hover ? 0.82f : 0.52f);
                 InkRenderHelper.FillRoundedRectangle(rect, 4f, fill);
                 if (_selected)
-                    InkRenderHelper.DrawRoundedRectangle(rect, 4f, InkWashTheme.GoldPrimary, 1.5f);
+                    InkRenderHelper.DrawRoundedRectangle(rect, 4f, InkFlatTokens.AccentLine, 1.5f);
             }
 
             public override void OnMouseEnter(Float2 location)
@@ -616,8 +616,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Trade
                     new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.96f * alpha));
                 Render2D.FillRectangle(new Rectangle(rect.X + 8f, rect.Y + 1f, rect.Width - 16f, 1f),
                     new Color(1f, 1f, 1f, 0.04f));
-                InkRenderHelper.DrawRoundedRectangle(rect, 6f,
-                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.20f), 1f);
+                InkRenderHelper.DrawRoundedRectangle(rect, 6f, InkFlatTokens.Hairline, 1f);
             }
 
             private void DrawSword()

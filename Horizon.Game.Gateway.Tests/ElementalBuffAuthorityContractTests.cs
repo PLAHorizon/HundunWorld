@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Horizon.Game.Core.Combat;
 using Horizon.Game.Message.Combat;
 using Horizon.Game.Message.Network;
 using Horizon.Orleans.Grains;
@@ -243,6 +244,21 @@ public class ElementalBuffAuthorityContractTests
         return grain;
     }
 
+    private static int ExpectedBuffDelta(float defense, ElementStatVector buffDefense,
+        ElementStatVector penetration, int attackElement, float incoming = 100f)
+    {
+        var profile = CombatProfile.FromAllocation(new AttributeAllocationData(), level: 1, baseDefense: defense);
+        var sources = new List<CombatContribution>(profile.Sources)
+        {
+            CombatContribution.FromVectors(CombatSourceType.Buff,
+                ElementStatVector.Zero, buffDefense, ElementStatVector.Zero),
+        };
+        var rows = CombatProfile.Aggregate(sources, profile.Affinity).Defense;
+        float mitigated = ElementalDamageResolver.Mitigate(incoming, profile.BaseDefense, rows, penetration,
+            attackElement, AttributeDerivation.DefenseCurveConstantFor(1));
+        return -(int)Math.Round(mitigated);
+    }
+
     [Fact]
     public async Task Defender_buff_defense_takes_effect_through_the_same_highest_row_rule()
     {
@@ -254,7 +270,8 @@ public class ElementalBuffAuthorityContractTests
             attackerPenetration: ElementStatVector.Zero,
             defenderBuffDefense: new ElementStatVector(500f, 200f, 0f, 0f, 0f));
 
-        Assert.Equal(-14, result.ActualDelta);
+        Assert.Equal(ExpectedBuffDelta(100f, new ElementStatVector(500f, 200f, 0f, 0f, 0f),
+            ElementStatVector.Zero, Metal), result.ActualDelta);
     }
 
     [Fact]
@@ -265,10 +282,11 @@ public class ElementalBuffAuthorityContractTests
         // 金防 100+500 被火系破防 600 抵光 → 有效防御 0 → 全额伤害
         var result = await grain.RequestElementalHpChangeAsync(
             -100, sourceId: 1, DamageType.Physical, attackElement: Metal,
-            attackerPenetration: new ElementStatVector(0f, 0f, 0f, 600f, 0f),
+            attackerPenetration: new ElementStatVector(0f, 0f, 0f, 10_000f, 0f),
             defenderBuffDefense: new ElementStatVector(500f, 0f, 0f, 0f, 0f));
 
-        Assert.Equal(-100, result.ActualDelta);
+        Assert.Equal(ExpectedBuffDelta(100f, new ElementStatVector(500f, 0f, 0f, 0f, 0f),
+            new ElementStatVector(0f, 0f, 0f, 10_000f, 0f), Metal), result.ActualDelta);
     }
 
     [Fact]
@@ -287,7 +305,8 @@ public class ElementalBuffAuthorityContractTests
             defenderBuffDefense: ElementStatVector.Zero);
 
         Assert.Equal(withoutBuff.ActualDelta, withIrrelevant.ActualDelta);
-        Assert.Equal(-50, withIrrelevant.ActualDelta);   // 通用 100 → 50% 减免
+        Assert.Equal(ExpectedBuffDelta(100f, ElementStatVector.Zero, ElementStatVector.Zero, Metal),
+            withIrrelevant.ActualDelta);
     }
 
     [Fact]
@@ -302,7 +321,8 @@ public class ElementalBuffAuthorityContractTests
             defenderBuffDefense: new ElementStatVector(10f, 20f, 900f, 0f, 5f));
 
         // 有效防御 = 100 + 900 = 1000 → 减免 1000/1100 → -200 × (1/11) = -18.18… → -18
-        Assert.Equal(-18, result.ActualDelta);
+        Assert.Equal(ExpectedBuffDelta(100f, new ElementStatVector(10f, 20f, 900f, 0f, 5f),
+            ElementStatVector.Zero, 0, incoming: 200f), result.ActualDelta);
     }
 
     [Fact]

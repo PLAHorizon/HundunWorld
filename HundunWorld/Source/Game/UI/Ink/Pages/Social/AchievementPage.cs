@@ -187,7 +187,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "0%",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.TitleText,
                 HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -285,7 +285,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "成就分类",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 14f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.SectionAccent,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -375,7 +375,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 // 没有"本月新增"数据源，不摆设计稿的 +7；用 ASCII 占位避开小字号缺"——"字形
                 Text = "--",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 13f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.TextPrimary,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -840,7 +840,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "进行中",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 10f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.Accent,
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -877,7 +877,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "完成条件",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 13f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.SectionAccent,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -890,7 +890,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "7 / 10",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.TextSecondary,
                 HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -924,7 +924,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "70%",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.TextSecondary,
                 HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -947,7 +947,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 Text = "奖励预览",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 13f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.SectionAccent,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -1258,7 +1258,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 {
                     Text = "●",
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 5f),
-                    TextColor = InkWashTheme.GoldPrimary,
+                    TextColor = InkFlatTokens.Accent,
                     HorizontalAlignment = TextAlignment.Center,
                     VerticalAlignment = TextAlignment.Center,
                     AnchorPreset = AnchorPresets.TopLeft,
@@ -1271,7 +1271,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 {
                     Text = name,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
-                    TextColor = InkWashTheme.GoldPrimary,
+                    TextColor = InkFlatTokens.TextSecondary,
                     HorizontalAlignment = TextAlignment.Near,
                     VerticalAlignment = TextAlignment.Center,
                     AnchorPreset = AnchorPresets.TopLeft,
@@ -1284,7 +1284,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 {
                     Text = count,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f),
-                    TextColor = InkWashTheme.GoldPrimary,
+                    TextColor = InkFlatTokens.TextTertiary,
                     HorizontalAlignment = TextAlignment.Far,
                     VerticalAlignment = TextAlignment.Center,
                     AnchorPreset = AnchorPresets.TopLeft,
@@ -1531,9 +1531,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
                 Color borderColor = InkWashTheme.BorderFaint;
                 if (_selected)
                 {
-                    borderColor = InkWashTheme.GoldPrimary;
+                    borderColor = InkFlatTokens.Accent;
                     Render2D.DrawRectangle(bounds, borderColor, 1f);
-                    Render2D.FillRectangle(new Rectangle(Width - 10f, 6f, 6f, 6f), InkWashTheme.GoldBright);
+                    Render2D.FillRectangle(new Rectangle(Width - 10f, 6f, 6f, 6f), InkFlatTokens.Accent);
                 }
                 else if (_state == 0 || _state == 1)
                 {

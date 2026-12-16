@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>创角重构原型 · 燕云式三级塑形（HundunWorld）</title>
+<style>
+  /* ============================================================
+     设计基准：1920x1080（同游戏内 InkPageShell 设计空间）
+     配色：宣纸雾白 + 墨色半透明 + 金线 + 朱红
+     本文件是静态原型：3D 预览位为占位，数值不驱动模型。
+     ============================================================ */
+  :root{
+    --paper:#EDE9E1;
+    --paper-deep:#DDD7CC;
+    --ink:#1B1D21;
+    --ink-panel:rgba(26,28,33,.72);
+    --ink-panel-2:rgba(26,28,33,.55);
+    --line:rgba(201,164,92,.28);
+    --line-strong:rgba(201,164,92,.55);
+    --gold:#C9A45C;
+    --gold-hi:#E3C88A;
+    --red:#A6402E;
+    --text:#F1ECE2;
+    --text-2:#B9B3A6;
+    --text-3:#8C8880;
+    --ink-text:#23262B;
+    --ink-text-2:#6B6F76;
+    --font-title:"STKaiti","KaiTi","Noto Serif SC",serif;
+    --font-body:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    --font-num:"DIN Alternate","Consolas",monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:#0d0e10;overflow:hidden;}
+  body{font-family:var(--font-body);color:var(--text);}
+
+  /* 1920x1080 舞台，按窗口等比缩放 */
+  #viewport{position:fixed;inset:0;overflow:hidden;}
+  #stage{
+    width:1920px;height:1080px;position:absolute;left:0;top:0;
+    overflow:hidden;background:var(--paper);
+    transform-origin:0 0;
+  }
+
+  /* ---------- 舞台背景：雾白 + 墨晕 ---------- */
+  .stage-bg{position:absolute;inset:0;
+    background:
+      radial-gradient(120% 90% at 78% 36%, #F6F3EC 0%, #E9E4DA 42%, #D9D3C7 72%, #C9C3B6 100%);
+  }
+  .stage-bg::before,.stage-bg::after{content:"";position:absolute;border-radius:50%;filter:blur(60px);}
+  .stage-bg::before{width:900px;height:520px;left:-180px;top:-120px;background:rgba(120,130,140,.28);}
+  .stage-bg::after{width:1200px;height:680px;right:-260px;bottom:-320px;background:rgba(90,100,110,.22);}
+  .stage-grain{position:absolute;inset:0;opacity:.35;pointer-events:none;
+    background-image:radial-gradient(rgba(40,40,40,.18) 1px, transparent 1px);
+    background-size:3px 3px;mix-blend-mode:multiply;}
+
+  /* ---------- 人物占位 ---------- */
+  .figure{position:absolute;pointer-events:none;}
+  .figure svg{display:block;width:100%;height:100%;overflow:visible;}
+  .figure-note{
+    position:absolute;left:0;top:-26px;
+    font-size:12px;letter-spacing:.16em;color:rgba(60,62,66,.42);white-space:nowrap;
+  }
+  .halo{
+    position:absolute;pointer-events:none;border-radius:50%;
+    background:radial-gradient(closest-side, rgba(255,252,244,.95), rgba(255,252,244,0));
+  }
+
+  /* ---------- 通用件 ---------- */
+  .keycap{
+    display:inline-flex;align-items:center;justify-content:center;
+    min-width:22px;height:22px;padding:0 6px;border-radius:3px;
+    background:rgba(247,244,238,.82);border:1px solid rgba(35,38,43,.22);
+    color:#2A2D33;font-family:var(--font-num);font-size:12px;line-height:1;
+  }
+  .keycap.dark{background:rgba(255,255,255,.10);border-color:rgba(241,236,226,.28);color:var(--text);}
+  .hint{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-2);}
+  .gold-btn{
+    display:flex;align-items:center;gap:10px;height:56px;padding:0 26px;
+    background:linear-gradient(180deg,#D6B372,#B98F47);
+    color:#231D10;font-size:17px;letter-spacing:.08em;
+    box-shadow:0 6px 18px rgba(120,90,30,.28), inset 0 1px 0 rgba(255,255,255,.45);
+    cursor:pointer;user-select:none;border:0;
+  }
+  .gold-btn:hover{filter:brightness(1.06);}
+  .gold-btn .keycap{background:rgba(255,255,255,.55);border-color:rgba(60,40,10,.25);}
+
+  /* ============================================================
+     屏幕 1：性别
+     ============================================================ */
+  .scr{position:absolute;inset:0;display:none;}
+  .scr.active{display:block;}
+
+  #scr-gender .rail{position:absolute;left:80px;top:38%;width:770px;height:130px;}
+  .brush-toggle{display:flex;align-items:center;gap:28px;height:130px;}
+  .brush-half{
+    position:relative;flex:1;height:96px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .brush-half .stroke{
+    position:absolute;left:-6px;right:-6px;top:14px;bottom:14px;
+    background:linear-gradient(90deg,rgba(35,38,43,.10),rgba(35,38,43,.30) 22%,rgba(35,38,43,.34) 62%,rgba(35,38,43,.10) 96%);
+    clip-path:polygon(1% 48%,6% 30%,22% 20%,46% 13%,78% 12%,96% 22%,100% 44%,95% 66%,76% 82%,48% 88%,20% 84%,5% 70%);
+    filter:blur(.4px);
+    transition:background .25s;
+  }
+  .brush-half .glyph{
+    position:relative;font-family:var(--font-title);font-size:44px;color:#5A5E66;
+    transition:color .25s,text-shadow .25s;
+  }
+  .brush-half.sel .stroke{background:linear-gradient(90deg,rgba(166,64,46,.18),rgba(190,104,52,.62) 30%,rgba(201,164,92,.72) 62%,rgba(201,164,92,.16) 97%);}
+  .brush-half.sel .glyph{color:#7A3A22;text-shadow:0 0 22px rgba(201,164,92,.65);}
+  .brush-toggle .vline{width:1px;height:64px;background:linear-gradient(180deg,transparent,rgba(35,38,43,.25),transparent);}
+
+  #scr-gender .stage-id{position:absolute;left:80px;bottom:28px;font-size:12px;letter-spacing:.22em;color:rgba(40,42,46,.4);font-family:var(--font-num);}
+  #scr-gender .confirm{position:absolute;right:0;bottom:45px;}
+
+  /* ============================================================
+     屏幕 2：面容预设
+     ============================================================ */
+  #scr-preset .cat{position:absolute;left:135px;top:130px;display:flex;align-items:center;gap:12px;cursor:pointer;}
+  #scr-preset .cat .t{font-family:var(--font-title);font-size:26px;color:var(--ink-text);letter-spacing:.12em;}
+  #scr-preset .cat .a{font-size:16px;color:var(--ink-text-2);}
+  #scr-preset .cat .rule{position:absolute;left:0;bottom:-10px;width:220px;height:1px;background:rgba(35,38,43,.22);}
+  #scr-preset .cards{position:absolute;left:135px;top:200px;display:flex;gap:20px;}
+  .pcard{
+    width:165px;height:500px;position:relative;cursor:pointer;
+    background:linear-gradient(180deg,rgba(250,248,244,.92),rgba(226,221,212,.72));
+    box-shadow:0 10px 26px rgba(30,32,36,.12);
+    overflow:hidden;
+  }
+  .pcard .face{position:absolute;inset:0;background:linear-gradient(180deg,rgba(252,250,246,.95),rgba(219,214,204,.85));}
+  .pcard .face svg{width:100%;height:100%;opacity:.34;filter:grayscale(1) blur(.3px);}
+  .pcard .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,0) 55%,rgba(238,234,226,.92) 100%);}
+  .pcard .name{position:absolute;left:14px;bottom:14px;font-family:var(--font-title);font-size:18px;color:#3A3D42;}
+  .pcard .seal{
+    position:absolute;right:10px;top:10px;width:26px;height:26px;display:grid;place-items:center;
+    border:1px solid rgba(166,64,46,.85);color:var(--red);font-size:12px;font-family:var(--font-title);
+    opacity:0;transform:rotate(-6deg) scale(.85);transition:.2s;
+  }
+  .pcard.sel{box-shadow:0 12px 30px rgba(30,32,36,.2),0 0 0 1px rgba(201,164,92,.7);}
+  .pcard.sel .seal{opacity:1;transform:rotate(-6deg) scale(1);}
+  #scr-preset .confirm{position:absolute;right:0;bottom:45px;}
+
+  /* ============================================================
+     屏幕 3：塑形（详稿）
+     ============================================================ */
+  #scr-sculpt .topbar{position:absolute;left:80px;top:38px;display:flex;align-items:center;gap:34px;}
+  .tab{position:relative;padding:0 2px 10px;font-family:var(--font-title);font-size:22px;letter-spacing:.1em;color:rgba(35,38,43,.42);cursor:pointer;}
+  .tab.sel{color:var(--ink);}
+  .tab.sel::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--gold),var(--gold-hi));}
+  .topbar .ebadge{margin-left:-16px;}
+
+  .collapse{position:absolute;right:44px;top:40px;font-size:22px;color:rgba(35,38,43,.4);cursor:pointer;}
+  .collapse:hover{color:var(--ink);}
+
+  /* 一级轨道 */
+  .rail{position:absolute;left:80px;top:140px;width:60px;display:flex;flex-direction:column;gap:28px;}
+  .rail-item{display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;}
+  .rail-item .ico{
+    width:40px;height:40px;display:grid;place-items:center;
+    background:rgba(26,28,33,.10);color:#3E4249;transition:.18s;
+  }
+  .rail-item .ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.4;}
+  .rail-item .lb{font-size:12px;letter-spacing:.14em;color:rgba(35,38,43,.5);}
+  .rail-item.sel .ico{background:#FBF9F5;box-shadow:0 4px 14px rgba(20,22,26,.18);color:#1F2227;}
+  .rail-item.sel .lb{color:var(--ink);}
+
+  /* 二级列 */
+  .crumbbar{position:absolute;left:168px;top:136px;display:flex;align-items:center;gap:10px;font-size:15px;color:rgba(35,38,43,.55);letter-spacing:.08em;}
+  .crumbbar .crumb{cursor:pointer;}
+  .crumbbar .crumb:hover{color:var(--ink);}
+  .crumbbar .cur{color:var(--ink);font-size:17px;}
+  .crumbbar .sep{opacity:.4;}
+
+  .parts{position:absolute;left:168px;top:182px;width:236px;display:flex;flex-direction:column;gap:8px;}
+  .part{
+    display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;cursor:pointer;
+    background:var(--ink-panel-2);color:var(--text);
+    border-left:2px solid transparent;
+    transition:background .16s,color .16s;
+  }
+  .part svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.3;opacity:.8;}
+  .part .tx{font-size:17px;letter-spacing:.06em;}
+  .part .arw{margin-left:auto;opacity:.55;font-size:16px;}
+  .part .off{margin-left:auto;font-size:11px;color:rgba(241,236,226,.45);letter-spacing:.06em;}
+  .part:hover{background:rgba(26,28,33,.68);}
+  .part.sel{background:#FBF9F5;color:#1F2227;border-left-color:var(--red);box-shadow:0 6px 16px rgba(20,22,26,.14);}
+  .part.sel svg{color:var(--red);opacity:1;}
+  .part.sel .arw{opacity:.45;}
+  .part.disabled{opacity:.42;cursor:not-allowed;}
+
+  /* 三级面板 */
+  .panel{position:absolute;left:428px;top:140px;width:392px;max-height:812px;overflow:hidden auto;padding-right:4px;}
+  .panel::-webkit-scrollbar{width:3px;}
+  .panel::-webkit-scrollbar-thumb{background:rgba(35,38,43,.25);}
+  .pgroup{margin-bottom:18px;}
+  .pgroup .cap{display:flex;align-items:center;justify-content:space-between;font-size:12px;letter-spacing:.16em;color:rgba(35,38,43,.45);margin-bottom:8px;}
+  .grid{display:grid;grid-template-columns:repeat(4,88px);gap:8px;}
+  .tile{
+    position:relative;height:64px;cursor:pointer;overflow:hidden;
+    background:linear-gradient(180deg,rgba(250,249,246,.92),rgba(226,222,214,.82));
+    box-shadow:inset 0 0 0 1px rgba(35,38,43,.10);
+  }
+  .tile svg{position:absolute;inset:0;width:100%;height:100%;}
+  .tile.none{display:grid;place-items:center;color:rgba(35,38,43,.4);font-size:20px;}
+  .tile:hover{box-shadow:inset 0 0 0 1px rgba(201,164,92,.7);}
+  .tile.sel{box-shadow:inset 0 0 0 2px #FBF9F5, 0 0 0 1px rgba(35,38,43,.35);}
+  .tile.sel::after{
+    content:"✓";position:absolute;right:3px;top:2px;width:16px;height:16px;display:grid;place-items:center;
+    background:var(--gold);color:#231D10;font-size:11px;
+  }
+  .tile .ph{position:absolute;left:0;right:0;bottom:0;height:3px;opacity:.85;}
+
+  .tiers{display:flex;align-items:center;gap:0;margin:10px 0 4px;}
+  .tier{padding:6px 12px;font-size:15px;color:rgba(35,38,43,.45);cursor:pointer;letter-spacing:.1em;}
+  .tier.sel{color:var(--ink);box-shadow:inset 0 -2px 0 var(--gold);}
+  .tiers .keycap{margin:0 2px;}
+
+  .swatches{display:flex;align-items:center;gap:8px;margin:10px 0 2px;}
+  .sw{width:26px;height:26px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(35,38,43,.18);position:relative;}
+  .sw.sel{box-shadow:inset 0 0 0 2px #FBF9F5,0 0 0 1px rgba(35,38,43,.4);}
+  .sw.sel::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.5);}
+  .sw.rainbow{background:conic-gradient(from 210deg,#e4523c,#e8c14a,#5fbf6a,#4aa8d8,#7a6fd0,#d461a8,#e4523c);}
+
+  .adj{margin-top:16px;}
+  .adj .head{display:flex;align-items:center;gap:8px;font-size:15px;color:rgba(35,38,43,.6);letter-spacing:.12em;margin-bottom:10px;cursor:pointer;}
+  .adj .head .tri{font-size:10px;transform:translateY(-1px);}
+  .row{display:flex;align-items:center;gap:10px;height:34px;}
+  .row .lb{width:76px;font-size:13px;color:rgba(35,38,43,.66);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .row input[type=range]{
+    -webkit-appearance:none;appearance:none;flex:1;height:16px;background:transparent;cursor:pointer;
+  }
+  .row input[type=range]::-webkit-slider-runnable-track{height:1px;background:rgba(35,38,43,.28);}
+  .row input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:0;height:0;margin-top:-5px;
+    border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:10px solid #2A2D33;
+  }
+  .row .val{
+    width:44px;height:22px;display:grid;place-items:center;font-family:var(--font-num);font-size:13px;
+    color:#2A2D33;background:rgba(251,249,245,.85);box-shadow:inset 0 0 0 1px rgba(35,38,43,.16);
+  }
+  .row.off{opacity:.45;}
+
+  .mirror{display:flex;align-items:center;gap:8px;margin:4px 0 12px;}
+  .mbtn{padding:5px 10px;font-size:14px;color:rgba(35,38,43,.45);letter-spacing:.08em;cursor:pointer;}
+  .mbtn.sel{color:var(--ink);box-shadow:inset 0 -2px 0 var(--gold);}
+
+  /* 右轨 */
+  .side{position:absolute;right:34px;top:140px;width:56px;display:flex;flex-direction:column;align-items:center;gap:26px;}
+  .side .act{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;color:rgba(35,38,43,.55);}
+  .side .act:hover{color:var(--ink);}
+  .side .act .ic{width:34px;height:34px;display:grid;place-items:center;background:rgba(26,28,33,.10);border-radius:50%;}
+  .side .act.sel .ic{background:#FBF9F5;box-shadow:0 4px 14px rgba(20,22,26,.16);}
+  .side .act svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.4;}
+  .side .act .lb2{font-size:11px;letter-spacing:.1em;}
+  .side .gold{color:#8A6A2E;}
+  .side .gold .ic{background:rgba(201,164,92,.18);}
+  .side .dis{opacity:.38;cursor:not-allowed;}
+
+  /* 底部条 */
+  .bottom{position:absolute;left:80px;right:0;bottom:0;height:104px;display:flex;align-items:flex-end;justify-content:space-between;}
+  .bottom .left{display:flex;align-items:center;gap:26px;padding-bottom:16px;}
+  .bottom .right{display:flex;align-items:center;gap:22px;}
+  .rotate-hint{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2);}
+  .rotate-hint b{font-family:var(--font-num);font-weight:400;color:var(--text);}
+  #scr-sculpt .hint{color:rgba(35,38,43,.62);}
+  #scr-sculpt .hint .keycap{background:rgba(251,249,245,.9);border-color:rgba(35,38,43,.2);}
+
+  /* 历史抽屉 */
+  .history{
+    position:absolute;left:168px;bottom:104px;width:652px;max-height:0;overflow:hidden;
+    background:var(--ink-panel);backdrop-filter:blur(8px);
+    transition:max-height .25s ease;
+  }
+  .history.open{max-height:236px;}
+  .history .h-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;font-size:13px;letter-spacing:.14em;color:var(--text-2);border-bottom:1px solid rgba(241,236,226,.10);}
+  .history .h-body{padding:10px 16px 16px;display:flex;flex-wrap:wrap;gap:6px;}
+  .step{font-size:12px;padding:6px 9px;background:rgba(241,236,226,.07);color:var(--text-2);cursor:pointer;box-shadow:inset 0 0 0 1px rgba(241,236,226,.08);}
+  .step.cur{background:rgba(201,164,92,.9);color:#231D10;}
+
+  /* 智能塑形弹层（页签 2） */
+  .smart{
+    position:absolute;left:428px;top:140px;width:392px;padding:20px;
+    background:var(--ink-panel);backdrop-filter:blur(8px);
+    display:none;
+  }
+  .smart.on{display:block;}
+  .smart h4{margin:0 0 6px;font-family:var(--font-title);font-size:20px;font-weight:400;letter-spacing:.1em;}
+  .smart p{margin:0 0 16px;font-size:12px;line-height:1.7;color:var(--text-3);}
+  .smart .code{width:100%;height:40px;padding:0 12px;font-family:var(--font-num);font-size:12px;color:var(--text);background:rgba(241,236,226,.08);border:1px solid rgba(241,236,226,.16);}
+  .smart .apply{margin-top:10px;height:34px;display:grid;place-items:center;font-size:14px;letter-spacing:.1em;background:rgba(201,164,92,.9);color:#231D10;cursor:pointer;}
+  .smart .na{margin-top:18px;padding:12px;font-size:12px;line-height:1.7;color:var(--text-3);border:1px dashed rgba(241,236,226,.22);}
+
+  /* ============================================================
+     屏幕 4：定妆
+     ============================================================ */
+  #scr-seal .field{position:absolute;left:135px;top:34%;width:420px;}
+  #scr-seal .field .lb{font-size:14px;letter-spacing:.28em;color:rgba(35,38,43,.6);margin-bottom:14px;}
+  #scr-seal .inputline{height:56px;display:flex;align-items:center;padding:0 16px;background:rgba(251,249,245,.72);box-shadow:inset 0 0 0 1px rgba(35,38,43,.14);}
+  #scr-seal .inputline .nm{font-family:var(--font-title);font-size:26px;color:var(--ink-text);letter-spacing:.12em;}
+  #scr-seal .inputline .cnt{margin-left:auto;font-family:var(--font-num);font-size:12px;color:var(--ink-text-2);}
+  #scr-seal .sum{margin-top:26px;display:flex;flex-direction:column;gap:10px;font-size:13px;color:rgba(35,38,43,.62);}
+  #scr-seal .sum i{font-style:normal;color:rgba(35,38,43,.42);letter-spacing:.14em;margin-right:12px;}
+  #scr-seal .confirm{position:absolute;right:0;bottom:45px;}
+
+  /* 显隐界面：只留人物 */
+  #stage.hide-ui .topbar,
+  #stage.hide-ui .rail,
+  #stage.hide-ui .crumbbar,
+  #stage.hide-ui .parts,
+  #stage.hide-ui .panel,
+  #stage.hide-ui .side,
+  #stage.hide-ui .bottom,
+  #stage.hide-ui .history,
+  #stage.hide-ui .smart{display:none;}
+
+  /* ---------- 原型导航（非游戏 UI，放在画布外） ---------- */
+  .devbar{
+    position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:50;
+    display:flex;gap:2px;
+    background:rgba(13,14,16,.6);padding:5px;border-radius:6px;
+  }
+  .devbar button{
+    background:transparent;border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.55);
+    font-family:var(--font-body);font-size:11px;padding:6px 10px;cursor:pointer;
+  }
+  .devbar button.on{background:rgba(201,164,92,.9);color:#1A1509;border-color:transparent;}
+  .devnote{
+    position:absolute;left:50%;transform:translateX(-50%);bottom:46px;z-index:20;
+    font-size:11px;letter-spacing:.08em;color:rgba(35,38,43,.38);
+  }
+</style>
+</head>
+<body>
+<div class="devbar">
+  <button data-go="0" class="on">① 性别</button>
+  <button data-go="1">② 面容预设</button>
+  <button data-go="2">③ 塑形（详稿）</button>
+  <button data-go="3">④ 定妆</button>
+</div>
+<div id="viewport"><div id="stage">
+  <div class="stage-bg"></div>
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <linearGradient id="inkBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4C5058" stop-opacity=".80"/>
+      <stop offset=".45" stop-color="#4C5058" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#4C5058" stop-opacity=".10"/>
+    </linearGradient>
+    <linearGradient id="inkHair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2C2F35" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#2C2F35" stop-opacity=".45"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="3"/></filter>
+    <g id="bust">
+      <ellipse cx="150" cy="96" rx="38" ry="46" fill="url(#inkBody)"/>
+      <path d="M150 52c-28 0-44 13-48 32 8-13 25-20 48-20s40 7 48 20c-4-19-20-32-48-32z" fill="url(#inkHair)"/>
+      <path d="M132 134h36v22h-36z" fill="url(#inkBody)"/>
+      <path d="M150 152c-32 0-54 8-68 26-20 26-28 58-30 174h196c-2-116-10-148-30-174-14-18-36-26-68-26z" fill="url(#inkBody)"/>
+      <path d="M118 104c-2 22 1 40 7 52" stroke="#2C2F35" stroke-opacity=".28" fill="none"/>
+    </g>
+  </defs></svg>
+  <div class="stage-grain"></div>
+
+  <!-- ===================== ① 性别 ===================== -->
+  <section class="scr active" id="scr-gender">
+    <div class="halo" style="right:120px;top:70px;width:820px;height:820px;opacity:.55"></div>
+    <div class="figure" style="right:260px;top:120px;width:500px;height:840px;">
+      <svg viewBox="0 0 300 430" preserveAspectRatio="xMidYMax meet"><use href="#bust"/></svg>
+    </div>
+    <div class="figure-note" style="left:auto;right:246px;top:88px">3D 预览位（原型占位）</div>
+
+    <div class="rail">
+      <div class="brush-toggle">
+        <div class="brush-half sel" data-gender="0">
+          <div class="stroke"></div><div class="glyph">男</div>
+        </div>
+        <div class="vline"></div>
+        <div class="brush-half" data-gender="1">
+          <div class="stroke"></div><div class="glyph">女</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="stage-id">HUNDUN · 创角 01</div>
+    <button class="gold-btn confirm"><span class="keycap">Space</span> 下一步</button>
+  </section>
+
+  <!-- ===================== ② 面容预设 ===================== -->
+  <section class="scr" id="scr-preset">
+    <div class="halo" style="right:40px;top:40px;width:900px;height:900px;opacity:.5"></div>
+    <div class="figure" style="right:280px;top:140px;width:470px;height:660px;">
+      <svg viewBox="0 0 300 430" preserveAspectRatio="xMidYMax meet"><use href="#bust"/></svg>
+    </div>
+    <div class="figure-note" style="left:auto;right:206px;top:58px">3D 预览位（头肩取景，原型占位）</div>
+
+    <div class="cat" id="preset-cat">
+      <span class="t">风雅</span><span class="a">◅</span>
+      <span class="rule"></span>
+    </div>
+    <div class="cards" id="preset-cards"></div>
+    <button class="gold-btn confirm"><span class="keycap">Space</span> 下一步</button>
+  </section>
+
+  <!-- ===================== ③ 塑形 ===================== -->
+  <section class="scr" id="scr-sculpt">
+    <div class="halo" style="right:230px;top:210px;width:700px;height:700px;opacity:.55"></div>
+    <div class="figure" style="right:330px;top:212px;width:470px;height:640px;">
+      <svg viewBox="0 0 300 430" preserveAspectRatio="xMidYMax meet"><use href="#bust"/></svg>
+    </div>
+    <div class="figure-note" style="left:auto;right:352px;top:188px">塑形时镜头推到所选部位（原型不驱动模型）</div>
+
+    <div class="topbar">
+      <div class="tab sel" data-tab="sculpt">塑形</div>
+      <div class="tab" data-tab="smart">智能塑形</div>
+      <span class="keycap ebadge">E</span>
+    </div>
+    <div class="collapse" title="收起界面（Tab）">«</div>
+
+    <div class="rail" id="rail"></div>
+    <div class="crumbbar" id="crumb"></div>
+    <div class="parts" id="parts"></div>
+    <div class="panel" id="panel"></div>
+
+    <div class="smart" id="smart">
+      <h4>捏脸码</h4>
+      <p>粘贴 MHF1-… 复刻码，作为一步历史套用（可撤销）。</p>
+      <input class="code" value="MHF1-AAECgB...（示例）" />
+      <div class="apply" id="smart-apply">套用复刻码</div>
+      <div class="na">照片 / 音色生成：本工程无算法后端，入口保持置灰（不做假入口）。</div>
+    </div>
+
+    <div class="side">
+      <div class="act gold dis"><div class="ic" title="万相集"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 14l3-3 2 2 3-4 2 5"/></svg></div><span class="lb2">万相集</span></div>
+      <div class="act dis"><div class="ic" title="分享"><svg viewBox="0 0 24 24"><path d="M12 16V5m0 0l-4 4m4-4l4 4"/><path d="M5 16v3h14v-3"/></svg></div><span class="lb2">分享</span></div>
+      <div class="act" id="undo"><div class="ic"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h9a6 6 0 010 12"/></svg></div><span class="lb2">撤销</span></div>
+      <div class="act" id="redo"><div class="ic"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"/><path d="M20 12h-9a6 6 0 000 12"/></svg></div><span class="lb2">重做</span></div>
+      <div class="act" id="hideui"><div class="ic"><svg viewBox="0 0 24 24"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.4"/></svg></div><span class="lb2">显隐</span></div>
+      <div class="act" id="shutter"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7l2-3h4l2 3"/></svg></div><span class="lb2">留影</span></div>
+    </div>
+
+    <div class="history" id="history">
+      <div class="h-head"><span>回溯步骤</span><span class="keycap dark">Ctrl+Z / Y</span></div>
+      <div class="h-body" id="history-body"></div>
+    </div>
+
+    <div class="bottom">
+      <div class="left">
+        <span class="hint"><span class="keycap">Esc</span> 返回</span>
+        <span class="hint"><span class="keycap">V</span> 导入捏脸</span>
+        <span class="hint"><span class="keycap">T</span> 随机</span>
+        <span class="hint" id="open-history" style="cursor:pointer"><span class="keycap">H</span> 历史</span>
+        <span class="rotate-hint">拖动旋转 <b>LMB</b> · 缩放 <b>滚轮</b></span>
+      </div>
+      <div class="right">
+        <span class="hint" style="color:rgba(35,38,43,.4)"><span class="keycap">R</span> 上传万相集（未接入）</span>
+        <button class="gold-btn"><span class="keycap">Space</span> 定妆</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== ④ 定妆 ===================== -->
+  <section class="scr" id="scr-seal">
+    <div class="halo" style="right:60px;top:60px;width:900px;height:900px;opacity:.5"></div>
+    <div class="figure" style="right:300px;top:160px;width:460px;height:640px;">
+      <svg viewBox="0 0 300 430" preserveAspectRatio="xMidYMax meet"><use href="#bust"/></svg>
+    </div>
+    <div class="figure-note" style="left:auto;right:216px;top:58px">3D 预览位（定妆全览，原型占位）</div>
+    <div class="field">
+      <div class="lb">姓 名</div>
+      <div class="inputline"><span class="nm" id="seal-name">沈 忘 川</span><span class="cnt">3/6</span></div>
+      <div class="sum">
+        <div><i>性 别</i>男</div>
+        <div><i>面 容</i>风雅 · 第三张（可返回修改）</div>
+        <div><i>妆 容</i>底妆 12 · 唇色 朱砂 · 眼妆 无</div>
+        <div><i>发 型</i>束发 · 第六套</div>
+      </div>
+    </div>
+    <button class="gold-btn confirm"><span class="keycap">Space</span> 踏入江湖</button>
+  </section>
+
+  <div class="devnote">静态原型 · 数值不驱动模型 · 缩略图与立绘均为占位</div>
+</div></div>
+
+<script>
+/* ============================================================
+   目录：一级（面容/妆容/发型/体态）→ 二级部位 → 三级（预设/分档/色板/滑杆）
+   presets:null 表示「无数据，不摆假网格」；只有空态滑杆
+   ============================================================ */
+const CATS = [
+  { id:'face', name:'面容', icon:'face', parts:[
+      { id:'shape', name:'脸型', cam:'head', presets:5, tiers:true, colors:null, sliders:[
+          {label:'面宽',v:50},{label:'面长',v:50},{label:'颧骨',v:48},{label:'下颌',v:52},{label:'下巴',v:50}]},
+      { id:'brow', name:'眉眼', cam:'eyes', presets:4, tiers:true, colors:['#2A2D33','#3B2F26','#4A3A2E'], sliders:[
+          {label:'眉峰',v:50},{label:'眉间距',v:56},{label:'眼距',v:50},{label:'眼型',v:50},{label:'眼皮',v:50}]},
+      { id:'nose', name:'鼻子', cam:'head', presets:4, tiers:true, colors:null, sliders:[
+          {label:'鼻梁高',v:50},{label:'鼻头宽',v:50},{label:'鼻翼',v:50},{label:'鼻孔',v:50}]},
+      { id:'lip', name:'唇部', cam:'head', presets:4, tiers:true, colors:null, sliders:[
+          {label:'唇厚',v:50},{label:'唇宽',v:50},{label:'嘴角',v:50},{label:'唇峰',v:50}]},
+      { id:'ear', name:'耳朵', cam:'head', presets:3, tiers:false, colors:null, sliders:[
+          {label:'耳位',v:50},{label:'耳廓',v:50},{label:'耳垂',v:50}]},
+  ]},
+  { id:'makeup', name:'妆容', icon:'makeup', parts:[
+      { id:'base', name:'底妆', cam:'head', presets:null, tiers:false, colors:['#F3DFD2','#EBD2C2','#DFC2AE','#D2AE98'],
+        sliders:[{label:'冷暖',v:50},{label:'明度',v:50},{label:'通透',v:50},{label:'肌理',v:30}], note:'模板 2 条 SkinnerTone / 3 条 SkinDetail' },
+      { id:'brows', name:'眉毛', cam:'eyes', presets:null, tiers:false, colors:['#2A2D33','#3B2F26','#4A3A2E','#6B4A34'],
+        sliders:[{label:'浓淡',v:70},{label:'上下',v:50},{label:'间距',v:44},{label:'眉层',v:50}], note:'无独立眉毛通道：色板驱动眉毛色，形状走「面容·眉眼」' },
+      { id:'iris', name:'瞳孔', cam:'eyes', presets:null, tiers:false, mirror:true, colors:['#3A2A22','#5B4630','#4C6A55','#46617F','#6B5A8A'],
+        sliders:[{label:'瞳孔大小',v:50},{label:'虹膜大小',v:50},{label:'虹膜上下',v:50},{label:'虹膜左右',v:50}]},
+      { id:'eye', name:'眼妆', cam:'eyes', presets:null, tiers:false, colors:['#7A4437','#8A5A46','#5B4A6B','#3E4A5C'],
+        sliders:[{label:'眼影浓淡',v:24},{label:'眼线',v:18},{label:'睫毛',v:22}]},
+      { id:'lipmakeup', name:'唇妆', cam:'head', presets:null, tiers:false, colors:['#A6402E','#8E2F38','#B4564A','#C4766A','#8A5A4E'],
+        sliders:[{label:'浓淡',v:46},{label:'光泽',v:30}]},
+      { id:'blush', name:'腮红', cam:'cheeks', presets:null, tiers:false, colors:['#C4766A','#C08A6E','#B46E72'],
+        sliders:[{label:'浓淡',v:22},{label:'高度',v:50}]},
+      { id:'deco', name:'面部装饰', cam:'head', disabled:true, note:'待美术资产（贴花）' },
+      { id:'beard', name:'胡须', cam:'jaw', disabled:true, note:'待美术资产' },
+  ]},
+  { id:'hair', name:'发型', icon:'hair', parts:[
+      { id:'style', name:'发型', cam:'head', mode:'hair', colors:['#1E1C1A','#2E2620','#4A3526','#6B5240','#9A8A78'],
+        sliders:[{label:'发长',v:50},{label:'蓬松',v:50},{label:'鬓角',v:50}]},
+  ]},
+  { id:'body', name:'体态', icon:'body', parts:[
+      { id:'height', name:'身长', cam:'whole', presets:3, tiers:false, colors:null, sliders:[
+          {label:'身高',v:50},{label:'头身比',v:50}]},
+      { id:'torso', name:'躯干', cam:'torso', presets:null, tiers:false, colors:null, sliders:[
+          {label:'肩宽',v:50},{label:'胸围',v:50},{label:'腰围',v:50},{label:'胯围',v:50}]},
+      { id:'limbs', name:'四肢', cam:'limbs', presets:null, tiers:false, colors:null, sliders:[
+          {label:'臂长',v:50},{label:'腿长',v:50},{label:'手大小',v:50}]},
+  ]},
+];
+
+const ICONS = {
+  face:'<svg viewBox="0 0 24 24"><path d="M6 6c0-2 2.7-3.5 6-3.5S18 4 18 6c0 5-1.5 9-6 9S6 11 6 6z"/><path d="M9 9h.01M15 9h.01M10 13c1.2.8 2.8.8 4 0"/></svg>',
+  makeup:'<svg viewBox="0 0 24 24"><path d="M4 14c3-1 5.5-3 7.5-6M6 17c4.5-1 8-4 10.5-9"/><circle cx="17" cy="6" r="2"/></svg>',
+  hair:'<svg viewBox="0 0 24 24"><path d="M5 20c0-8 3-14 7-14s7 6 7 14"/><path d="M9 20c0-6 1.2-10 3-10s3 4 3 10"/></svg>',
+  body:'<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><path d="M12 8v6m0 0l-3 6m3-6l3 6M8 11h8"/></svg>',
+};
+const PART_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h8"/></svg>';
+
+let state = { cat:0, part:0, tier:0, mirror:'all', tab:'sculpt', history:['初始 · 中性'], historyAt:0 };
+const $ = (s,r=document)=>r.querySelector(s);
+const $$ = (s,r=document)=>[...r.querySelectorAll(s)];
+
+/* ---------- 渲染一级 ---------- */
+function renderRail(){
+  $('#rail').innerHTML = CATS.map((c,i)=>
+    `<div class="rail-item ${i===state.cat?'sel':''}" data-cat="${i}">
+       <div class="ico">${ICONS[c.icon]}</div><div class="lb">${c.name}</div>
+     </div>`).join('');
+  $$('#rail .rail-item').forEach(el=>el.onclick=()=>{ state.cat=+el.dataset.cat; state.part=0; state.tier=0; renderAll(); });
+}
+
+/* ---------- 渲染面包屑 ---------- */
+function renderCrumb(){
+  const cat = CATS[state.cat], part = cat.parts[state.part];
+  $('#crumb').innerHTML =
+    `<span class="crumb">${cat.name}</span><span class="sep">›</span><span class="cur">${part.name}</span>`;
+}
+
+/* ---------- 渲染二级 ---------- */
+function renderParts(){
+  const cat = CATS[state.cat];
+  $('#parts').innerHTML = cat.parts.map((p,i)=>{
+    const dis = p.disabled ? 'disabled' : '';
+    const tail = p.disabled ? `<span class="off">待资产</span>` : `<span class="arw">›</span>`;
+    return `<div class="part ${i===state.part?'sel':''} ${dis}" data-part="${i}">
+      ${PART_ICON}<span class="tx">${p.name}</span>${tail}</div>`;
+  }).join('');
+  $$('#parts .part').forEach(el=>el.onclick=()=>{
+    const p = cat.parts[+el.dataset.part];
+    if (p.disabled) { toast(`「${p.name}」${p.note}`); return; }
+    state.part=+el.dataset.part; state.tier=0; renderAll();
+  });
+}
+
+/* 抽象部位图形（占位缩略图） */
+function glyph(idx){
+  const variants = [
+    '<path d="M18 30c8-10 26-12 40-4" stroke="#3B3E44" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+    '<path d="M16 32c10-12 30-13 42-2" stroke="#3B3E44" stroke-width="3" fill="none" stroke-linecap="round"/>',
+    '<ellipse cx="36" cy="30" rx="16" ry="8" stroke="#3B3E44" stroke-width="1.8" fill="none"/>',
+    '<path d="M20 34c6-14 24-16 34-4" stroke="#A6402E" stroke-width="2" fill="none" stroke-linecap="round"/>',
+    '<circle cx="36" cy="30" r="10" stroke="#3B3E44" stroke-width="1.6" fill="none"/><circle cx="36" cy="30" r="4" fill="#3B3E44"/>',
+  ];
+  return `<svg viewBox="0 0 72 60">${variants[idx % variants.length]}</svg>`;
+}
+
+/* ---------- 渲染三级 ---------- */
+function renderPanel(){
+  const cat = CATS[state.cat], part = cat.parts[state.part];
+  const p = $('#panel');
+
+  if (state.tab === 'smart') { p.innerHTML=''; return; }
+
+  if (part.disabled) {
+    p.innerHTML = `<div class="pgroup"><div class="cap">未开放</div>
+      <div style="padding:22px;background:var(--ink-panel-2);font-size:13px;line-height:1.9;color:var(--text-2)">
+      「${part.name}」${part.note||'待接入'}。<br>本原型不摆假缩略图与假滑杆。</div></div>`;
+    return;
+  }
+
+  let html = '';
+
+  if (part.mode === 'hair') { html += hairBlock(part); }
+  else if (part.presets) { html += gridBlock(part); }
+
+  if (part.colors) html += swatchBlock(part);
+  if (part.mirror) html += mirrorBlock();
+  if (part.sliders) html += sliderBlock(part);
+  if (part.note) html += `<div class="pgroup"><div class="cap">说明</div>
+      <div style="font-size:12px;line-height:1.8;color:rgba(35,38,43,.5)">${part.note}</div></div>`;
+
+  p.innerHTML = html;
+  wirePanel(part);
+}
+
+function gridBlock(part){
+  const n = part.presets * (part.tiers ? 2 : 1);
+  let tiles = `<div class="tile none" data-tile="-1" title="无（清空该部位）">∅</div>`;
+  for (let i=0;i<n;i++){
+    const strip = part.mirror ? '' : '';
+    tiles += `<div class="tile" data-tile="${i}">${glyph(i)}<div class="ph" style="background:linear-gradient(90deg,#8A6A2E,#C9A45C)"></div>${strip}</div>`;
+  }
+  return `<div class="pgroup">
+      <div class="cap"><span>部位预设</span><span>占位缩略图 · 真实资产待美术</span></div>
+      <div class="grid">${tiles}</div>
+      ${part.tiers ? `<div class="tiers">
+        <span class="keycap">Z</span>
+        <div class="tier ${state.tier===0?'sel':''}" data-tier="0">基础</div>
+        <div class="tier ${state.tier===1?'sel':''}" data-tier="1">进阶</div>
+        <span class="keycap">C</span>
+      </div>` : ''}
+    </div>`;
+}
+
+function hairBlock(part){
+  const names = ['束发','披发','高马尾','双髻','散发','短发'];
+  return `<div class="pgroup"><div class="cap"><span>发型（6 套资产上限）</span><span>竖排单列</span></div>
+    ${names.map((n,i)=>`<div class="tile" data-tile="${i}" style="height:56px;margin-bottom:8px;display:flex;align-items:center;padding-left:14px;font-size:15px;color:#2A2D33">
+      ${n}<span style="margin-left:auto;margin-right:12px;font-size:12px;color:rgba(35,38,43,.4)">hair.style ${i}</span></div>`).join('')}
+  </div>`;
+}
+
+function swatchBlock(part){
+  return `<div class="pgroup"><div class="cap"><span>色板</span><span>归到本行，不再单独占页</span></div>
+    <div class="swatches">
+      ${part.colors.map((c,i)=>`<div class="sw ${i===0?'sel':''}" data-sw="${i}" style="background:${c}"></div>`).join('')}
+      <div class="sw rainbow sw-rainbow" title="自定义（取色盘）"></div>
+    </div></div>`;
+}
+
+function mirrorBlock(){
+  const m = [['left','左侧','Z'],['all','全部',''],['right','右侧','C']];
+  return `<div class="pgroup"><div class="cap"><span>左右联动</span><span>写入按 PairId 成对</span></div>
+    <div class="mirror">
+      ${m.map(([id,lb,k])=>`${k?`<span class="keycap">${k}</span>`:''}
+        <div class="mbtn ${state.mirror===id?'sel':''}" data-mirror="${id}">${lb}</div>`).join('')}
+    </div></div>`;
+}
+
+function sliderBlock(part){
+  return `<div class="adj">
+    <div class="head"><span class="tri">▾</span>调整<span style="margin-left:auto;font-size:11px;color:rgba(35,38,43,.35)">显示 0–100（内部仍为模板值）</span></div>
+    ${part.sliders.map((s,i)=>`<div class="row">
+      <div class="lb">${s.label}</div>
+      <input type="range" min="0" max="100" value="${s.v}" data-row="${i}">
+      <div class="val">${s.v}</div></div>`).join('')}
+  </div>`;
+}
+
+function wirePanel(part){
+  $$('#panel .tile').forEach(el=>{
+    el.onclick=()=>{
+      $$('#panel .tile').forEach(t=>t.classList.remove('sel'));
+      el.classList.add('sel');
+      pushHistory(el.dataset.tile==='-1'?'清空预设':`${part.name} · 预设 ${+el.dataset.tile+1}`);
+      toast('该部位预设已应用（原型：不改模型）');
+    };
+  });
+  $$('#panel .tier').forEach(el=>el.onclick=()=>{ state.tier=+el.dataset.tier; renderPanel(); pushHistory(`${part.name} · ${state.tier?'进阶':'基础'}档`); });
+  $$('#panel .sw').forEach(el=>el.onclick=()=>{ $$('#panel .sw').forEach(s=>s.classList.remove('sel')); el.classList.add('sel'); pushHistory(`${part.name} · 色 ${+el.dataset.sw+1}`); });
+  $$('#panel .mbtn').forEach(el=>el.onclick=()=>{ state.mirror=el.dataset.mirror; renderPanel(); });
+  $$('#panel input[type=range]').forEach(el=>{
+    el.oninput=()=>{
+      const v=el.value; el.parentElement.querySelector('.val').textContent=v;
+      if (+v%10===0) pushHistory(`${part.name} · ${part.sliders[+el.dataset.row].label} ${v}`);
+    };
+  });
+}
+
+/* ---------- 历史 ---------- */
+function pushHistory(label){
+  state.history.push(label);
+  if (state.history.length>40) state.history.shift();
+  renderHistory();
+}
+function renderHistory(){
+  $('#history-body').innerHTML = state.history.map((h,i)=>
+    `<div class="step ${i===state.history.length-1?'cur':''}">${i+1}. ${h}</div>`).join('');
+}
+$('#open-history').onclick=()=>$('#history').classList.toggle('open');
+$('#undo').onclick=()=>{ if(state.history.length>1){state.history.pop();renderHistory();toast('已撤销一步');} };
+$('#redo').onclick=()=>toast('重做（原型无栈）');
+$('#hideui').onclick=()=>{ $('#stage').classList.toggle('hide-ui'); };
+$('#shutter').onclick=()=>toast('留影：原型未接截图');
+
+/* ---------- 页签 ---------- */
+$$('#scr-sculpt .tab').forEach(el=>el.onclick=()=>{
+  state.tab = el.dataset.tab;
+  $$('#scr-sculpt .tab').forEach(t=>t.classList.toggle('sel', t===el));
+  $('#smart').classList.toggle('on', state.tab==='smart');
+  renderPanel();
+});
+$('#smart-apply').onclick=()=>{ pushHistory('导入捏脸码'); toast('复刻码已套用（可撤销）'); };
+
+/* ---------- 提示 ---------- */
+let toastTimer=null;
+function toast(msg){
+  let el=$('#toast');
+  if(!el){ el=document.createElement('div'); el.id='toast';
+    el.style.cssText='position:absolute;left:50%;bottom:150px;transform:translateX(-50%);padding:10px 18px;background:rgba(26,28,33,.86);color:#F1ECE2;font-size:13px;letter-spacing:.06em;opacity:0;transition:.2s;z-index:30;pointer-events:none';
+    $('#stage').appendChild(el); }
+  el.textContent=msg; el.style.opacity=1;
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.style.opacity=0,1600);
+}
+
+/* ---------- 键位（原型内可试） ---------- */
+window.addEventListener('keydown',e=>{
+  if(!$('#scr-sculpt').classList.contains('active')) return;
+  const k=e.key.toLowerCase();
+  if(k==='z'||k==='c'){ state.mirror = k==='z'?'left':'right'; renderPanel(); }
+  if(k==='h'){ $('#history').classList.toggle('open'); }
+  if(k==='e'){ $$('#scr-sculpt .tab')[1].click(); }
+});
+
+/* ---------- 渲染入口 ---------- */
+function renderAll(){ renderRail(); renderCrumb(); renderParts(); renderPanel(); renderHistory(); }
+
+/* ---------- 预设卡 ---------- */
+const PRESETS = [
+  {name:'清水', face:['#D9D2C6','#B9B2A6']},
+  {name:'疏影', face:['#DFD8CC','#C2BAAE']},
+  {name:'霜降', face:['#DED7CB','#BCB4A8']},
+  {name:'孤舟', face:['#D5CEC2','#B2AA9E']},
+];
+function renderPresetCards(){
+  const box=$('#preset-cards');
+  box.innerHTML = PRESETS.map((p,i)=>`
+    <div class="pcard ${i===2?'sel':''}" data-card="${i}">
+      <div class="face" style="background:linear-gradient(180deg,${p.face[0]},${p.face[1]})">
+        <svg viewBox="0 0 300 430" preserveAspectRatio="xMidYMax slice"><use href="#bust"/></svg>
+      </div>
+      <div class="shade"></div>
+      <div class="name">${p.name}</div>
+      <div class="seal">選</div>
+    </div>`).join('');
+  $$('.pcard').forEach(el=>el.onclick=()=>{ $$('.pcard').forEach(c=>c.classList.remove('sel')); el.classList.add('sel'); });
+  $('#preset-cat').onclick=()=>{
+    const t=$('#preset-cat .t'); t.textContent = t.textContent==='风雅' ? '写实' : '风雅';
+  };
+}
+
+/* ---------- 性别 ---------- */
+$$('.brush-half').forEach(el=>el.onclick=()=>{
+  $$('.brush-half').forEach(h=>h.classList.remove('sel')); el.classList.add('sel');
+});
+
+/* ---------- 屏幕切换 ---------- */
+const SCREENS=['#scr-gender','#scr-preset','#scr-sculpt','#scr-seal'];
+function go(i){
+  SCREENS.forEach((s,k)=>$(s).classList.toggle('active', k===i));
+  $$('.devbar button').forEach((b,k)=>b.classList.toggle('on',k===i));
+  if(i===2) renderAll();
+}
+$$('.devbar button').forEach(b=>b.onclick=()=>go(+b.dataset.go));
+document.addEventListener('keydown',e=>{
+  if(e.key>='1'&&e.key<='4' && (e.altKey||e.ctrlKey)) go(+e.key-1);
+});
+
+/* ---------- 等比缩放 ---------- */
+function fit(){
+  const s=Math.min(window.innerWidth/1920, window.innerHeight/1080);
+  const st=$('#stage');
+  st.style.transform=`scale(${s})`;
+  st.style.left=Math.round((window.innerWidth-1920*s)/2)+'px';
+  st.style.top=Math.round((window.innerHeight-1080*s)/2)+'px';
+}
+window.addEventListener('resize',fit);
+
+fit(); renderPresetCards(); renderAll(); go(2);
+</script>
+</body>
+</html>

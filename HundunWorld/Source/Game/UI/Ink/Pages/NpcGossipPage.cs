@@ -64,7 +64,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 Text = string.IsNullOrEmpty(request?.DisplayName) ? "交谈" : request!.DisplayName,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 22f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.TitleText,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(PanelWidth, 34f),
                 HorizontalAlignment = TextAlignment.Center,

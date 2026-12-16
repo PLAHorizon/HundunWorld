@@ -502,6 +502,14 @@ namespace Horizon.Game.Message.Network
         [Id(24)]
         public int Faction { get; set; }
 
+        /// <summary>
+        /// 体型档位（该性别内从 0 起：男 0=甲/1=乙瘦，女 0=甲/1=乙瘦）。
+        /// 服务端权威值来自角色表 body_shape，随角色列表下发给客户端；客户端不再依赖本机 bodyshape.json。
+        /// </summary>
+        [MemoryPackOrder(25)]
+        [Id(25)]
+        public int BodyShape { get; set; }
+
         [MemoryPackOrder(22)]
         [Id(22)]
         public AttributeAllocationData Allocation { get; set; } = new();
@@ -665,6 +673,13 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(3)]
         [Id(3)]
         public int Gender { get; set; }
+
+        /// <summary>
+        /// 体型档位（该性别内从 0 起：0=甲 / 1=乙瘦）。建号时随请求落库，不再只存本机。
+        /// </summary>
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public int BodyShape { get; set; }
 
         /// <summary>
         /// 外观信息

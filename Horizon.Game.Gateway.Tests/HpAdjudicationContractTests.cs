@@ -1,5 +1,7 @@
 using System;
 using System.Threading.Tasks;
+using Horizon.Game.Core.Combat;
+using Horizon.Game.Message.Combat;
 using Horizon.Game.Message.Network;
 using Horizon.Orleans.Grains;
 using Horizon.Orleans.Interface.World;
@@ -54,6 +56,16 @@ public class HpAdjudicationContractTests
         return (grain, info);
     }
 
+    private static int ExpectedPhysicalDelta(float defense, float damageReduction = 0f)
+    {
+        // 未显式给加点时，出生资质仍会派生攻防；与 CharacterGrain 的 GetCombatProfileAsync 同源。
+        var profile = CombatProfile.FromAllocation(new AttributeAllocationData(), level: 1, baseDefense: defense);
+        float mitigation = ElementalDamageResolver.Mitigate(100f, profile.BaseDefense,
+            profile.Defense, ElementStatVector.Zero, 0, AttributeDerivation.DefenseCurveConstantFor(1));
+        if (damageReduction > 0f) mitigation *= 1f - damageReduction;
+        return -(int)Math.Round(mitigation);
+    }
+
     [Fact]
     public async Task PhysicalDamage_AppliesDefenseReduction()
     {
@@ -62,11 +74,12 @@ public class HpAdjudicationContractTests
 
         var result = await grain.RequestHpChangeAsync(-100, sourceId: 1, DamageType.Physical);
 
-        Assert.Equal(-50, result.ActualDelta);
-        Assert.Equal(450, result.CurrentHp);
+        int expectedDelta = ExpectedPhysicalDelta(100f);
+        Assert.Equal(expectedDelta, result.ActualDelta);
+        Assert.Equal(500 + expectedDelta, result.CurrentHp);
         Assert.False(result.IsDead);
         Assert.False(result.IsResisted);
-        Assert.Equal(450f, info.CurrentHealth);
+        Assert.Equal(500f + expectedDelta, info.CurrentHealth);
     }
 
     [Fact]
@@ -104,8 +117,9 @@ public class HpAdjudicationContractTests
 
         var result = await grain.RequestHpChangeAsync(-100, sourceId: 1, DamageType.Physical);
 
-        Assert.Equal(-25, result.ActualDelta);
-        Assert.Equal(475, result.CurrentHp);
+        int expectedDelta = ExpectedPhysicalDelta(100f, 0.5f);
+        Assert.Equal(expectedDelta, result.ActualDelta);
+        Assert.Equal(500 + expectedDelta, result.CurrentHp);
         Assert.False(result.IsDead);
         Assert.False(result.IsResisted);
     }

@@ -79,7 +79,41 @@ namespace HundunWorld.Game.Gasp
             skel.CalfR = skel.Find("calf_r");
             skel.BallL = skel.Find("ball_l");
             skel.BallR = skel.Find("ball_r");
+            skel.SetFrameFix(Matrix.Identity);
+            skel.BuildBoneAxes();
             return skel;
+        }
+
+        /// <summary>逐骨算"骨轴"：取第一个有非零偏移的子骨的绑定位移方向（自身局部空间）。</summary>
+        public void BuildBoneAxes()
+        {
+            BoneAxis = new Vector3[Count];
+            var childCount = new int[Count];
+            var firstChild = new int[Count];
+            for (int i = 0; i < Count; i++)
+                firstChild[i] = -1;
+            for (int i = 0; i < Count; i++)
+            {
+                int p = Parents[i];
+                if (p < 0 || p >= Count)
+                    continue;
+                if (Bind[i].Translation.LengthSquared < 1e-6f)
+                    continue;
+                if (firstChild[p] < 0)
+                    firstChild[p] = i;
+                childCount[p] = childCount[p] + 1;
+            }
+            for (int i = 0; i < Count; i++)
+            {
+                int c = firstChild[i];
+                if (c < 0)
+                    continue;
+                var axis = Bind[c].Translation;
+                if (axis.LengthSquared < 1e-8f)
+                    continue;
+                axis.Normalize();
+                BoneAxis[i] = axis;
+            }
         }
 
         public int Find(string name)
@@ -120,12 +154,58 @@ namespace HundunWorld.Game.Gasp
         public static readonly Matrix ToClip = Matrix.RotationX(Mathf.PiOverTwo);
 
         /// <summary>
-        /// 与 MetaHumanClipFrameFix 完全相同的 Z-up→Y-up 逐节点局部矩阵修正。
+        /// 整具骨架的朝向修正，**右乘**到组件矩阵上（<c>world · FrameFix</c> = 把所有顶点绕模型原点整体转一次）。
+        /// 默认单位矩阵（本工程的身体绑定姿态本身就是 Y-up），由
+        /// <see cref="GaspMotionDatabase.Build"/> 用"头在骨盆上、骨盆在脚上"自动标定一次。
+        /// 千万不要写成逐骨共轭 <c>FrameFix · world · FrameFix⁻¹</c>：那会把每根骨的旋转轴各转一次，
+        /// 关节位置看着还对、网格却被拧成麻花。
         /// </summary>
-        public static Matrix ConjugatedLocal(in Transform t)
+        public Matrix FrameFix = Matrix.Identity;
+        public Matrix FrameFixInv = Matrix.Identity;
+
+        /// <summary>模型空间的"上"(+Y) 在**骨盆父节点局部空间**里的方向（绑定姿态下算出）。</summary>
+        public Vector3 PelvisLocalUp = Vector3.Up;
+
+        /// <summary>
+        /// 每根骨在自身局部空间里的"骨轴"方向（= 第一个子骨偏移方向的单位向量），
+        /// 用于重定向的 swing/twist 分解：只保留让骨轴转向的 swing，丢掉会让网格拧麻花的 roll。
+        /// 没有子骨（叶骨）时为零向量。
+        /// </summary>
+        public Vector3[] BoneAxis;
+
+        /// <summary>
+        /// 重定向时保留多少"绕骨轴自身的扭转"（0=完全不保留，网格不拧；1=原样保留）。
+        /// 旋转重定向的乘法次序修正后，扭转是剪辑本身的语义（前臂旋前等），默认全额保留；
+        /// 只有在确证存在残余 roll 时才调低。
+        /// </summary>
+        public float TwistRetention = 1f;
+
+        /// <summary>设置帧修正，并同步派生量（骨盆局部"上"方向按绑定姿态重算）。</summary>
+        public void SetFrameFix(Matrix fix)
         {
-            var m = Matrix.Transformation(t.Scale, t.Orientation, t.Translation);
-            return ToModel * m * ToClip;
+            FrameFix = fix;
+            FrameFixInv = Matrix.Invert(fix);
+
+            var up = Vector3.Up;
+            if (Pelvis >= 0)
+            {
+                int p = Parents[Pelvis];
+                if (p >= 0)
+                {
+                    // 绑定姿态下骨盆父节点的世界矩阵（本工程约定 world = local * world[parent]）。
+                    Matrix parentWorld = Matrix.Transformation(Bind[p].Scale, Bind[p].Orientation, Bind[p].Translation);
+                    int q = Parents[p];
+                    while (q >= 0)
+                    {
+                        parentWorld = Matrix.Transformation(Bind[q].Scale, Bind[q].Orientation, Bind[q].Translation) * parentWorld;
+                        q = Parents[q];
+                    }
+                    var inv = Quaternion.RotationMatrix(Matrix.Invert(parentWorld));
+                    up = Vector3.Transform(Vector3.Up, inv);
+                }
+            }
+            up.Normalize();
+            PelvisLocalUp = up;
         }
 
         /// <summary>模型空间前向（+Z）偏航角，单位弧度。</summary>

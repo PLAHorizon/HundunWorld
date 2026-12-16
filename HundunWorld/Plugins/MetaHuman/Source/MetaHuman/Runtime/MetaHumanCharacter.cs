@@ -90,6 +90,57 @@ namespace MetaHuman.Runtime
         /// <summary>参与统计的头部参数条数（不含 Body 区域）。</summary>
         public int HeadParameterCount;
 
+        /// <summary>
+        /// 参数 Id → "在几具写回资产里被判定写不出来"。只有**每一具**都写不出来才算无效
+        /// （多网格角色的脸/牙/眼各是一具，一具不带脸骨不代表参数没用）。
+        /// </summary>
+        private readonly Dictionary<string, int> _unservableHits = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        /// <summary>参与过承载量统计的资产具数（判断"全都写不出来"的分母）。</summary>
+        private int _measuredAssetCount;
+
+        /// <summary>
+        /// 这条参数在**当前这些写回目标**上到底有没有落点。
+        /// <para>
+        /// 给创角面板用：没有落点的滑杆拖了也不会变（例如模板里 4 条唇部象限形变在资产上找不到对应形状，
+        /// 或资产没导入 blendshape）。面板据此把这一行标灰并写「无目标」，而不是让玩家以为功能坏了。
+        /// 还没量过（_measuredAssetCount == 0）时一律返回 true：不能因为"没量"就把整页标成无效。
+        /// </para>
+        /// </summary>
+        public bool IsParameterServable(string paramId)
+        {
+            if (string.IsNullOrEmpty(paramId) || _measuredAssetCount <= 0)
+            {
+                return true;
+            }
+
+            int hits;
+            return !_unservableHits.TryGetValue(paramId, out hits) || hits < _measuredAssetCount;
+        }
+
+        /// <summary>当前写回目标里"完全没有落点"的参数条数（面板状态行用）。</summary>
+        public int UnservableParameterCount
+        {
+            get
+            {
+                if (_measuredAssetCount <= 0)
+                {
+                    return 0;
+                }
+
+                int count = 0;
+                foreach (KeyValuePair<string, int> kv in _unservableHits)
+                {
+                    if (kv.Value >= _measuredAssetCount)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
         public event Action<MetaHumanSolution, bool> OnApplied;
 
         private readonly List<MetaHumanAppearanceApplier> _appliers = new List<MetaHumanAppearanceApplier>();
@@ -274,6 +325,8 @@ namespace MetaHuman.Runtime
             HeadCoverageReport = string.Empty;
             ServableHeadParameterCount = 0;
             HeadParameterCount = 0;
+            _unservableHits.Clear();
+            _measuredAssetCount = 0;
 
             MetaHumanTemplate template = Session != null ? Session.Template : null;
             if (template == null || models == null || models.Count == 0)
@@ -296,7 +349,8 @@ namespace MetaHuman.Runtime
                 HashSet<string> bones;
                 HashSet<string> morphs;
                 int aliasHits = MetaHuman.MetaHumanAssetProbe.CollectNames(asset, template, out bones, out morphs);
-                MetaHumanBindingReport report = MetaHumanBinding.Bind(template, bones, morphs);
+                MetaHumanBindingReport report = MetaHumanBinding.Bind(template, bones, morphs, 1,
+                                                                      MetaHumanRigBinder.MorphResolver(morphs));
                 HeadParameterCount = report.HeadParams;
 
                 if (HeadCoverageReport.Length > 0)
@@ -309,6 +363,21 @@ namespace MetaHuman.Runtime
                     + "、写不出来 " + report.UnservableParams.Count
                     + "、只挂材质 " + report.NoTargetParams.Count
                     + "、骨架目标经别名对齐 " + aliasHits;
+
+                // 逐参数记"在哪几具资产里写不出来"：一具都写不了才算对玩家无效（多网格角色常见一具能写一具不能）。
+                _measuredAssetCount++;
+                for (int u = 0; u < report.UnservableParams.Count; u++)
+                {
+                    string id = report.UnservableParams[u];
+                    if (string.IsNullOrEmpty(id))
+                    {
+                        continue;
+                    }
+
+                    int hits;
+                    _unservableHits.TryGetValue(id, out hits);
+                    _unservableHits[id] = hits + 1;
+                }
 
                 if (report.ServableParams > best)
                 {
@@ -810,6 +879,41 @@ namespace MetaHuman.Runtime
             return Session != null && Session.BlendPresets(presetA, presetB, weight, label);
         }
 
+        /// <summary>
+        /// 导出捏脸码（可复制给别的玩家）。不记步、不落盘：只读当前会话。
+        /// </summary>
+        public string ExportFaceCode()
+        {
+            return Session == null ? null : MetaHumanFaceCode.Encode(Session.Capture(), Session.Template);
+        }
+
+        /// <summary>
+        /// 导入捏脸码：先按当前模板校验，再作为一步历史应用。失败时 <paramref name="error"/> 给出原因。
+        /// </summary>
+        public bool ImportFaceCode(string code, string label, out string error)
+        {
+            error = null;
+            if (Session == null)
+            {
+                error = "MetaHuman 会话未装载";
+                return false;
+            }
+
+            MetaHumanLook look;
+            if (!MetaHumanFaceCode.TryDecode(code, Session.Template, out look, out error))
+            {
+                return false;
+            }
+
+            if (!Session.ApplyLook(look, string.IsNullOrEmpty(label) ? "导入捏脸" : label))
+            {
+                error = "会话已封存，不能导入捏脸码";
+                return false;
+            }
+
+            return true;
+        }
+
         public bool CanUndo { get { return Session != null && Session.CanUndo; } }
 
         public bool CanRedo { get { return Session != null && Session.CanRedo; } }
@@ -946,8 +1050,32 @@ namespace MetaHuman.Runtime
             }
         }
 
-        public bool LoadLookJson(string json)
+        /// <summary>
+        /// 把这张脸还原成模板中性脸（写回端立刻重解一次）。
+        /// 给"同一具模型连续展示不同角色"的界面用：目标角色没有自定义外观时必须显式调它，
+        /// 否则模型会保留上一位角色的五官 —— 看起来就是"切换了角色但模型没变"。
+        /// 与编辑链无关：不记历史、不提交、封存后也能调。
+        /// </summary>
+        public bool ResetLook()
         {
+            if (Session == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                Session.ResetToNeutral();
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("MetaHuman 外观重置失败：" + exception.Message);
+                return false;
+            }
+        }
+
+        public bool LoadLookJson(string json)        {
             if (string.IsNullOrEmpty(json))
             {
                 return false;

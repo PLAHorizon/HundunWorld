@@ -81,7 +81,7 @@ namespace HundunWorld.Game.UI.Ink
             {
                 case InkTextStyle.Display:
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 32f);
-                    TextColor = InkWashTheme.TextBrand;
+                    TextColor = InkFlatTokens.Enabled ? InkFlatTokens.TitleText : InkWashTheme.TextBrand;
                     HorizontalAlignment = TextAlignment.Center;
                     break;
 
@@ -105,7 +105,7 @@ namespace HundunWorld.Game.UI.Ink
 
                 case InkTextStyle.Number:
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 14f);
-                    TextColor = InkWashTheme.TextBrand;
+                    TextColor = InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.TextBrand;
                     HorizontalAlignment = TextAlignment.Far;
                     break;
 

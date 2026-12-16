@@ -291,8 +291,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             _topBarLine = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.08f),
+                BackgroundColor = InkFlatTokens.Hairline,
                 AnchorPreset = AnchorPresets.BottomLeft,
                 Parent = _topBar,
             };
@@ -301,13 +300,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             {
                 Radius = InkWashTheme.RadiusMd,
                 BorderThickness = 1f,
-                BorderColor = WithAlpha(InkWashTheme.GoldPrimary, 0.42f),
-                BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.10f),
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface3,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _topBar,
             };
 
-            _avatarLabel = MakeLabel("匠", InkWashTheme.FontRole.Display, 19f, InkWashTheme.GoldBright,
+            _avatarLabel = MakeLabel("匠", InkWashTheme.FontRole.Display, 19f, InkFlatTokens.TextPrimary,
                 TextAlignment.Center, TextAlignment.Center);
             _avatarLabel.Parent = _avatarPanel;
 
@@ -319,13 +318,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             {
                 Radius = 12f,
                 BorderThickness = 1f,
-                BorderColor = WithAlpha(InkWashTheme.GoldPrimary, 0.30f),
-                BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.07f),
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface2,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _topBar,
             };
 
-            _headerCharLevel = MakeLabel("Lv. —", InkWashTheme.FontRole.Body, 13f, InkWashTheme.GoldBright,
+            _headerCharLevel = MakeLabel("Lv. —", InkWashTheme.FontRole.Body, 13f, InkFlatTokens.TextSecondary,
                 TextAlignment.Center, TextAlignment.Center);
             _headerCharLevel.Parent = _levelPill;
 
@@ -333,8 +332,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             {
                 Radius = 15f,
                 BorderThickness = 1f,
-                BorderColor = WithAlpha(InkWashTheme.GoldPrimary, 0.14f),
-                BackgroundColor = new Color(1f, 1f, 1f, 0.025f),
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface2,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Height = 30f,
                 Parent = _topBar,
@@ -364,7 +363,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
 
         private void BuildPageHeader()
         {
-            _titleLabel = MakeLabel("锻造", InkWashTheme.FontRole.Display, 46f, InkWashTheme.GoldBright,
+            _titleLabel = MakeLabel("锻造", InkWashTheme.FontRole.Display, 40f, InkFlatTokens.TitleText,
                 TextAlignment.Near, TextAlignment.Center);
             _titleLabel.Parent = this;
 
@@ -379,7 +378,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 _ruleSegments[i] = new ContainerControl
                 {
                     Height = 1f,
-                    BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.26f - i * 0.08f),
+                    BackgroundColor = InkFlatTokens.Hairline,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = this,
                 };
@@ -388,15 +387,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             _sealPanel = new InkPanel
             {
                 Radius = InkWashTheme.RadiusMd,
-                BorderThickness = 2f,
-                BorderColor = WithAlpha(InkWashTheme.VermilionPrimary, 0.75f),
-                BackgroundColor = WithAlpha(InkWashTheme.VermilionPrimary, 0.10f),
+                BorderThickness = 1f,
+                BorderColor = InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.42f),
+                BackgroundColor = InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.10f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this,
             };
 
             _sealLabel = MakeLabel("锻", InkWashTheme.FontRole.Display, 26f,
-                WithAlpha(InkWashTheme.VermilionBright, 0.92f), TextAlignment.Center, TextAlignment.Center);
+                InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.92f), TextAlignment.Center, TextAlignment.Center);
             _sealLabel.Parent = _sealPanel;
         }
 
@@ -421,14 +420,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 };
 
                 var label = MakeLabel(TabNames[i], InkWashTheme.FontRole.Heading, 19f,
-                    active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary,
+                    active ? InkFlatTokens.TextPrimary : InkFlatTokens.TextSecondary,
                     TextAlignment.Center, TextAlignment.Center);
                 label.Parent = panel;
 
                 var underline = new ContainerControl
                 {
                     Height = 2f,
-                    BackgroundColor = active ? InkWashTheme.GoldPrimary : Color.Transparent,
+                    BackgroundColor = active ? InkFlatTokens.Accent : Color.Transparent,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = panel,
                 };
@@ -444,8 +443,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             {
                 Radius = InkWashTheme.RadiusLg,
                 BorderThickness = 1f,
-                BorderColor = WithAlpha(InkWashTheme.GoldPrimary, 0.14f),
-                BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.55f),
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this,
             };
@@ -462,8 +461,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 {
                     Radius = 15f,
                     BorderThickness = 1f,
-                    BorderColor = InkWashTheme.BorderGoldSubtle,
-                    BackgroundColor = new Color(1f, 1f, 1f, 0.02f),
+                    BorderColor = InkFlatTokens.Hairline,
+                    BackgroundColor = InkFlatTokens.Surface2,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = _filterBar,
                 };
@@ -538,7 +537,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = seal,
                 };
-                var glyph = MakeLabel("—", InkWashTheme.FontRole.Display, 24f, InkWashTheme.GoldBright,
+                var glyph = MakeLabel("—", InkWashTheme.FontRole.Display, 24f, InkFlatTokens.TextPrimary,
                     TextAlignment.Center, TextAlignment.Center);
                 glyph.Parent = seal;
 
@@ -550,7 +549,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     Parent = card,
                 };
                 var badgeGlyph = MakeLabel(string.Empty, InkWashTheme.FontRole.Body, 11.5f,
-                    InkWashTheme.GoldBright, TextAlignment.Center, TextAlignment.Center);
+                    InkFlatTokens.TextSecondary, TextAlignment.Center, TextAlignment.Center);
                 badgeGlyph.Parent = badge;
 
                 var name = MakeLabel("—", InkWashTheme.FontRole.Display, 16f, InkWashTheme.PaperBright,
@@ -561,14 +560,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     TextAlignment.Near, TextAlignment.Center);
                 desc.Parent = card;
 
-                var extra = MakeLabel(string.Empty, InkWashTheme.FontRole.Number, 10.5f, InkWashTheme.JadeBright,
+                var extra = MakeLabel(string.Empty, InkWashTheme.FontRole.Number, 10.5f, InkFlatTokens.TextSecondary,
                     TextAlignment.Near, TextAlignment.Center);
                 extra.Parent = card;
 
                 var divider = new ContainerControl
                 {
                     Height = 1f,
-                    BackgroundColor = new Color(1f, 1f, 1f, 0.14f),
+                    BackgroundColor = InkFlatTokens.Hairline,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = card,
                 };
@@ -608,7 +607,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             _footerRuleLeft = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.10f),
+                BackgroundColor = InkFlatTokens.Hairline,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this,
             };
@@ -616,14 +615,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             _footerRuleRight = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.10f),
+                BackgroundColor = InkFlatTokens.Hairline,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this,
             };
 
             _footerLabel = MakeLabel(
                 "打造需在打造设施旁 · 材料合成与行囊实时对账 · 扣料与成败一律以服务端回执为准",
-                InkWashTheme.FontRole.Body, 13.5f, InkWashTheme.TextDisabled,
+                InkWashTheme.FontRole.Body, 12.5f, InkFlatTokens.TextTertiary,
                 TextAlignment.Center, TextAlignment.Center);
             _footerLabel.Parent = this;
         }
@@ -660,6 +659,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             {
                 Radius = InkWashTheme.RadiusMd,
                 BorderThickness = 1f,
+                BorderColor = InkFlatTokens.AccentLine,
+                BackgroundColor = InkFlatTokens.AccentWash,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _panelForge,
             };
@@ -671,7 +672,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _forgeSeal,
             };
-            _forgeGlyph = MakeLabel("兵", InkWashTheme.FontRole.Display, 30f, InkWashTheme.GoldBright,
+            _forgeGlyph = MakeLabel("兵", InkWashTheme.FontRole.Display, 30f, InkFlatTokens.Accent,
                 TextAlignment.Center, TextAlignment.Center);
             _forgeGlyph.Parent = _forgeSeal;
 
@@ -864,6 +865,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             {
                 Radius = InkWashTheme.RadiusMd,
                 BorderThickness = 1f,
+                BorderColor = InkFlatTokens.AccentLine,
+                BackgroundColor = InkFlatTokens.AccentWash,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _panelRecipes,
             };
@@ -875,7 +878,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _recipeSeal,
             };
-            _recipeGlyph = MakeLabel("配", InkWashTheme.FontRole.Display, 30f, InkWashTheme.GoldBright,
+            _recipeGlyph = MakeLabel("配", InkWashTheme.FontRole.Display, 30f, InkFlatTokens.Accent,
                 TextAlignment.Center, TextAlignment.Center);
             _recipeGlyph.Parent = _recipeSeal;
 
@@ -1195,6 +1198,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 panel.Size = new Float2(w, h);
             }
 
+            _forgeSealInner.Visible = !InkFlatTokens.Enabled;
             LayoutSeal(_forgeSeal, _forgeSealInner, _forgeGlyph, 64f, 24f, 50f);
             _forgeTitle.Location = new Float2(100f, 54f);
             _forgeTitle.Size = new Float2(w - 124f, 34f);
@@ -1258,6 +1262,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             _synthLog.Size = new Float2(w - 48f, h - 578f);
 
             // 配方制造
+            _recipeSealInner.Visible = !InkFlatTokens.Enabled;
             LayoutSeal(_recipeSeal, _recipeSealInner, _recipeGlyph, 64f, 24f, 50f);
             _recipeTitle.Location = new Float2(100f, 54f);
             _recipeTitle.Size = new Float2(w - 124f, 34f);
@@ -1284,6 +1289,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             _recipeLog.Size = new Float2(w - 48f, h - 614f);
 
             // 材料图鉴
+            _codexSealInner.Visible = !InkFlatTokens.Enabled;
             LayoutSeal(_codexSeal, _codexSealInner, _codexGlyph, 64f, 24f, 50f);
             _codexTitle.Location = new Float2(100f, 54f);
             _codexTitle.Size = new Float2(w - 124f, 34f);
@@ -1343,8 +1349,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             for (int i = 0; i < _tabs.Length; i++)
             {
                 bool active = i == _tab;
-                _tabs[i].Label.TextColor = active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary;
-                _tabs[i].Underline.BackgroundColor = active ? InkWashTheme.GoldPrimary : Color.Transparent;
+                _tabs[i].Label.TextColor = active ? InkFlatTokens.TextPrimary : InkFlatTokens.TextSecondary;
+                _tabs[i].Underline.BackgroundColor = active ? InkFlatTokens.Accent : Color.Transparent;
                 _tabs[i].Underline.Visible = active;
             }
 
@@ -1413,12 +1419,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 var chip = _chips[i];
                 if (!chip.Panel.Visible) continue;
                 bool active = i == _chip;
-                chip.Panel.BackgroundColor = active ? InkWashTheme.GoldBright : new Color(1f, 1f, 1f, 0.02f);
-                chip.Panel.BorderColor = active ? InkWashTheme.GoldBright : InkWashTheme.BorderGoldSubtle;
-                chip.Label.TextColor = active ? InkWashTheme.BaseDefault : InkWashTheme.TextSecondary;
+                chip.Panel.BackgroundColor = active ? InkFlatTokens.Accent : InkFlatTokens.Surface2;
+                chip.Panel.BorderColor = active ? InkFlatTokens.Accent : InkFlatTokens.Hairline;
+                chip.Label.TextColor = active ? InkFlatTokens.OnAccent : InkFlatTokens.TextSecondary;
                 chip.Count.TextColor = active
-                    ? WithAlpha(InkWashTheme.BaseDefault, 0.65f)
-                    : InkWashTheme.TextDisabled;
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.OnAccent, 0.65f)
+                    : InkFlatTokens.TextTertiary;
             }
         }
 
@@ -1583,7 +1589,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                         Value = recipe.FeeGold.ToString("N0"),
                         ValueCaption = "工费 · 金",
                         Badge = $"材料 {recipe.MaterialCount}",
-                        Accent = selected ? InkWashTheme.GoldBright : InkWashTheme.GoldPrimary,
+                        Selected = selected,
+                        Currency = true,
+                        Accent = selected ? InkFlatTokens.Accent : InkFlatTokens.Gold,
                         OnClick = () =>
                         {
                             _forge.SelectRecipe(recipeId);
@@ -1615,6 +1623,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     ValueCaption = "可用",
                     Badge = entry.Rare ? "稀材" : $"档 {entry.Grade}",
                     Accent = GradeColor(entry.GlobalGrade),
+                    Selected = chosen > 0,
                     Enabled = left > 0,
                     OnClick = () =>
                     {
@@ -1657,6 +1666,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     ValueCaption = "可用",
                     Badge = entry.Rare ? "稀材" : $"档 {entry.Grade}",
                     Accent = GradeColor(entry.GlobalGrade),
+                    Selected = used > 0,
                     OnClick = () =>
                     {
                         if (_synth.Add(templateId, _held))
@@ -1707,8 +1717,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     ValueCaption = "工费 · 金",
                     Badge = badge,
                     BadgeVermilion = !recipe.Learned && recipe.Taught,
-                    Accent = selected ? InkWashTheme.GoldBright
-                        : (recipe.Learned ? InkWashTheme.JadePrimary : InkWashTheme.GoldPrimary),
+                    Selected = selected,
+                    Currency = true,
+                    Accent = selected ? InkFlatTokens.Accent
+                        : (recipe.Learned ? InkFlatTokens.Accent : InkFlatTokens.Gold),
                     OnClick = () =>
                     {
                         _recipeIndex = index;
@@ -1738,7 +1750,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     Value = entry.TemplateIds.Length.ToString(),
                     ValueCaption = "档位",
                     Badge = entry.Rare ? "稀材" : (entry.IsLine ? "材料线" : (entry.IsLegacy ? "旧材" : "常材")),
-                    Accent = selected ? InkWashTheme.GoldBright : GradeColor(entry.GradeBase),
+                    Selected = selected,
+                    Accent = selected ? InkFlatTokens.Accent : GradeColor(entry.GradeBase),
                     OnClick = () =>
                     {
                         _codexIndex = index;
@@ -1767,31 +1780,50 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
         {
             card.Accent = entry.Accent;
             card.Available = entry.Enabled;
+            card.Selected = entry.Selected;
 
             card.Glyph.Text = entry.Glyph;
-            card.Glyph.TextColor = entry.Accent;
-            card.Seal.BorderColor = WithAlpha(entry.Accent, 0.45f);
-            card.Seal.BackgroundColor = WithAlpha(entry.Accent, 0.12f);
-            card.SealInner.BorderColor = WithAlpha(entry.Accent, 0.22f);
+            card.Glyph.TextColor = entry.Selected ? InkFlatTokens.Accent : entry.Accent;
+            card.Seal.BorderColor = entry.Selected
+                ? InkFlatTokens.AccentLine
+                : WithAlpha(entry.Accent, 0.32f);
+            card.Seal.BackgroundColor = entry.Selected
+                ? InkFlatTokens.AccentWash
+                : WithAlpha(entry.Accent, 0.09f);
+            card.SealInner.BorderColor = InkFlatTokens.Hairline;
+            card.SealInner.Visible = !InkFlatTokens.Enabled;
+            card.Divider.Visible = !InkFlatTokens.Enabled;
 
             bool hasBadge = !string.IsNullOrEmpty(entry.Badge);
             card.Badge.Visible = hasBadge;
             if (hasBadge)
             {
-                Color badgeColor = entry.BadgeVermilion ? InkWashTheme.VermilionBright : entry.Accent;
+                Color badgeColor = entry.BadgeVermilion
+                    ? InkFlatTokens.Blood
+                    : entry.Badge == "已学" ? InkFlatTokens.Accent : InkFlatTokens.TextSecondary;
                 card.BadgeGlyph.Text = entry.Badge;
                 card.BadgeGlyph.TextColor = badgeColor;
-                card.Badge.BorderColor = WithAlpha(badgeColor, 0.45f);
-                card.Badge.BackgroundColor = WithAlpha(badgeColor, 0.12f);
+                card.Badge.BorderColor = entry.BadgeVermilion || entry.Badge == "已学"
+                    ? WithAlpha(badgeColor, 0.38f)
+                    : InkFlatTokens.Hairline;
+                card.Badge.BackgroundColor = entry.BadgeVermilion || entry.Badge == "已学"
+                    ? WithAlpha(badgeColor, 0.10f)
+                    : InkFlatTokens.Surface3;
             }
 
             card.NameLabel.Text = entry.Name;
             card.NameLabel.TextColor = entry.Enabled ? InkWashTheme.PaperBright : InkWashTheme.TextDisabled;
             card.DescLabel.Text = entry.Desc;
             card.DescLabel.TextColor = entry.Enabled ? DescColor : InkWashTheme.TextDisabled;
+            // 卡片创建时 Extra 是空串，字体当时按空串定；这里写入的是「攻1 防2 亲3 生4」
+            // 或「已选 N 件（右键减一）」这类中文，必须同步重算字体，否则打包版中文变方块。
             card.ExtraLabel.Text = entry.Extra;
+            card.ExtraLabel.Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 10.5f, entry.Extra);
+            card.ExtraLabel.TextColor = entry.Selected ? InkFlatTokens.Accent : InkFlatTokens.TextSecondary;
             card.ValueLabel.Text = entry.Value;
-            card.ValueLabel.TextColor = entry.Enabled ? InkWashTheme.PaperAged : InkWashTheme.TextDisabled;
+            card.ValueLabel.TextColor = !entry.Enabled
+                ? InkWashTheme.TextDisabled
+                : entry.Currency ? InkFlatTokens.Gold : InkFlatTokens.TextPrimary;
             card.ValueCaption.Text = entry.ValueCaption;
 
             card.ResetHover();
@@ -1816,6 +1848,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             var recipe = _forge.Recipe;
             var preview = _forge.Preview(_held);
 
+            // 右上角渐变跟着当前成品的品质走；未成形时回落青玉，避免空态也发亮。
+            _detail.Accent = preview.Ok ? GradeColor(preview.Quality + 1) : InkFlatTokens.Accent;
+
             _forgeGlyph.Text = recipe != null ? SlotGlyph(recipe.Slot) : "兵";
             _forgeTitle.Text = preview.Ok ? $"{preview.SetName} · {BranchNames[_forge.Branch]}"
                 : (recipe != null ? recipe.Name : "未成形");
@@ -1826,7 +1861,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     : "在左侧选择部位配方后开始选料");
 
             _forgeValueLabels[0].Text = preview.Ok ? ForgeCore.QualityName(preview.Quality) : "—";
-            _forgeValueLabels[0].TextColor = preview.Ok ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary;
+            _forgeValueLabels[0].TextColor = preview.Ok ? InkFlatTokens.Gold : InkFlatTokens.TextTertiary;
             _forgeValueLabels[1].Text = preview.Ok
                 ? $"等级 {preview.ItemLevel} · 力{preview.RequireStrength} 敏{preview.RequireAgility} 体{preview.RequireConstitution} 智{preview.RequireIntelligence}"
                 : "穿戴由服务端按属性判定，无职业限制";
@@ -1969,6 +2004,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             BuildSynthTargets();
 
             var preview = _synth.Preview();
+
+            // 右上角渐变取产物品阶（升阶/提纯后的材料品质色）。
+            _detail.Accent = preview.Ok ? GradeColor(preview.OutputGrade) : InkFlatTokens.Accent;
+
             bool hasResult = !string.IsNullOrEmpty(_synthResultText);
             _synthOutput.Text = hasResult
                 ? _synthResultText
@@ -1977,7 +2016,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     : "—");
             _synthOutput.TextColor = hasResult
                 ? _synthResultColor
-                : (preview.Ok ? InkWashTheme.GoldBright : InkWashTheme.TextTertiary);
+                : (preview.Ok ? InkFlatTokens.TextPrimary : InkFlatTokens.TextTertiary);
 
             _synthAttr.Text = preview.Ok ? BuildSynthAttributeLine(preview) : "属性未导出或材料不可合成";
             _synthAttr.TextColor = preview.Ok ? InkWashTheme.TextSecondary : InkWashTheme.TextTertiary;
@@ -2107,6 +2146,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
         {
             if (_recipeIndex < 0 || _recipeIndex >= _recipes.Length)
             {
+                _detail.Accent = InkFlatTokens.Accent;
                 _recipeGlyph.Text = "配";
                 _recipeTitle.Text = "未选择配方";
                 _recipeSubtitle.Text = _vendorEntityId == 0
@@ -2127,6 +2167,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             }
 
             var recipe = _recipes[_recipeIndex];
+            // 已学 = 青玉（可用），未学 = 品质金（待解锁），右上角渐变同步。
+            _detail.Accent = recipe.Learned ? InkFlatTokens.Accent : InkFlatTokens.Gold;
             _recipeGlyph.Text = FirstChar(recipe.Name);
             _recipeTitle.Text = string.IsNullOrWhiteSpace(recipe.Name) ? $"配方 #{recipe.RecipeId}" : recipe.Name;
             _recipeSubtitle.Text = recipe.Learned
@@ -2182,22 +2224,23 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     AnchorPreset = AnchorPresets.TopLeft,
                     Location = new Float2(0f, row * 28f),
                     Size = new Float2(_recipeMatHost.Width, 26f),
-                    BackgroundColor = Color.Transparent,
+                    BackgroundColor = row % 2 == 0
+                        ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.30f)
+                        : Color.Transparent,
                 };
                 _recipeMatHost.AddChild(line);
 
-                line.AddChild(MakeLabel(MaterialDisplayName(templateId), InkWashTheme.FontRole.Body, 12f,
-                    InkWashTheme.TextDefault, TextAlignment.Near, TextAlignment.Center, 260f, 26f));
-                line.AddChild(MakeLabel($"{have}/{need}", InkWashTheme.FontRole.Number, 12f,
-                    have >= need ? InkWashTheme.JadeBright : InkWashTheme.BloodBright,
-                    TextAlignment.Far, TextAlignment.Center, 90f, 26f));
-                line.AddChild(new ContainerControl
-                {
-                    AnchorPreset = AnchorPresets.BottomLeft,
-                    Location = new Float2(0f, 25f),
-                    Size = new Float2(line.Width, 1f),
-                    BackgroundColor = new Color(1f, 1f, 1f, 0.06f),
-                });
+                var materialNameLabel = MakeLabel(MaterialDisplayName(templateId), InkWashTheme.FontRole.Body, 12f,
+                    InkWashTheme.TextDefault, TextAlignment.Near, TextAlignment.Center,
+                    Mathf.Max(120f, line.Width - 116f), 26f);
+                materialNameLabel.Location = new Float2(10f, 0f);
+                line.AddChild(materialNameLabel);
+
+                var materialCountLabel = MakeLabel($"{have}/{need}", InkWashTheme.FontRole.Number, 12f,
+                    have >= need ? InkFlatTokens.Accent : InkFlatTokens.Blood,
+                    TextAlignment.Far, TextAlignment.Center, 82f, 26f);
+                materialCountLabel.Location = new Float2(line.Width - 92f, 0f);
+                line.AddChild(materialCountLabel);
 
                 row++;
                 if (row >= 7) break;
@@ -2209,6 +2252,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             EnsureCodex();
             if (_codexIndex < 0 || _codexIndex >= _codexAll.Count)
             {
+                _detail.Accent = InkFlatTokens.Accent;
                 _codexGlyph.Text = "金";
                 _codexTitle.Text = "未选择材料族";
                 _codexSubtitle.Text = "在左侧点选一个材料族";
@@ -2219,10 +2263,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             }
 
             var entry = _codexAll[_codexIndex];
+            // 右上角渐变取材料族的五行色，与左侧卡片、朱印同一语言。
+            _detail.Accent = ElementColor(entry.Element);
             _codexGlyph.Text = ElementChar(entry.Element);
             _codexGlyph.TextColor = ElementColor(entry.Element);
-            _codexSeal.BorderColor = WithAlpha(ElementColor(entry.Element), 0.55f);
-            _codexSeal.BackgroundColor = WithAlpha(ElementColor(entry.Element), 0.12f);
+            _codexSeal.BorderColor = InkFlatTokens.Enabled
+                ? InkFlatTokens.HairlineStrong
+                : WithAlpha(ElementColor(entry.Element), 0.55f);
+            _codexSeal.BackgroundColor = WithAlpha(ElementColor(entry.Element),
+                InkFlatTokens.Enabled ? 0.08f : 0.12f);
             _codexSealInner.BorderColor = WithAlpha(ElementColor(entry.Element), 0.22f);
 
             _codexTitle.Text = entry.Name;
@@ -2248,17 +2297,29 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     AnchorPreset = AnchorPresets.TopLeft,
                     Location = new Float2(0f, i * 28f),
                     Size = new Float2(_codexTierHost.Width, 26f),
-                    BackgroundColor = Color.Transparent,
+                    BackgroundColor = i % 2 == 0
+                        ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.30f)
+                        : Color.Transparent,
                 };
                 _codexTierHost.AddChild(row);
 
-                row.AddChild(MakeLabel($"{i + 1} 档 · #{templateId}", InkWashTheme.FontRole.Body, 12f,
-                    InkWashTheme.TextDefault, TextAlignment.Near, TextAlignment.Center, 220f, 26f));
-                row.AddChild(MakeLabel(MaterialGradeChain.Name(grade), InkWashTheme.FontRole.Number, 12f,
-                    GradeColor(grade), TextAlignment.Far, TextAlignment.Center, 120f, 26f));
-                row.AddChild(MakeLabel(CountHeld(templateId) > 0 ? $"持有 {CountHeld(templateId)}" : string.Empty,
-                    InkWashTheme.FontRole.Number, 11f, InkWashTheme.JadeBright,
-                    TextAlignment.Far, TextAlignment.Center, 140f, 26f));
+                var tierIdLabel = MakeLabel($"{i + 1} 档 · #{templateId}", InkWashTheme.FontRole.Body, 12f,
+                    InkWashTheme.TextDefault, TextAlignment.Near, TextAlignment.Center,
+                    Mathf.Max(150f, row.Width - 226f), 26f);
+                tierIdLabel.Location = new Float2(10f, 0f);
+                row.AddChild(tierIdLabel);
+
+                var tierGradeLabel = MakeLabel(MaterialGradeChain.Name(grade), InkWashTheme.FontRole.Number, 12f,
+                    GradeColor(grade), TextAlignment.Far, TextAlignment.Center, 116f, 26f);
+                tierGradeLabel.Location = new Float2(row.Width - 202f, 0f);
+                row.AddChild(tierGradeLabel);
+
+                int held = CountHeld(templateId);
+                var tierHeldLabel = MakeLabel(held > 0 ? $"持有 {held}" : string.Empty,
+                    InkWashTheme.FontRole.Number, 11f, InkFlatTokens.Accent,
+                    TextAlignment.Far, TextAlignment.Center, 82f, 26f);
+                tierHeldLabel.Location = new Float2(row.Width - 92f, 0f);
+                row.AddChild(tierHeldLabel);
             }
 
             _codexNote.Text = entry.HasSet
@@ -2826,10 +2887,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
         // ==================================================================
         private void AddSectionTitle(ContainerControl parent, string text, float y)
         {
-            var label = MakeLabel(text, InkWashTheme.FontRole.Display, 15f, InkWashTheme.GoldPrimary,
+            parent.AddChild(new ContainerControl
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(24f, y + 6f),
+                Size = new Float2(3f, 14f),
+                BackgroundColor = InkFlatTokens.Accent,
+            });
+            var label = MakeLabel(text, InkWashTheme.FontRole.Display, 15f, InkFlatTokens.SectionAccent,
                 TextAlignment.Near, TextAlignment.Center);
-            label.Location = new Float2(24f, y);
-            label.Size = new Float2(240f, 26f);
+            label.Location = new Float2(36f, y);
+            label.Size = new Float2(228f, 26f);
             label.Parent = parent;
         }
 
@@ -2840,7 +2908,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(24f, y),
                 Size = new Float2(DetailW - 48f, 1f),
-                BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.10f),
+                BackgroundColor = InkFlatTokens.Hairline,
             });
         }
 
@@ -2852,7 +2920,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             keyLabel.Size = new Float2(100f, 26f);
             keyLabel.Parent = parent;
 
-            valueLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 13f, InkWashTheme.PaperAged,
+            valueLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 13f, InkFlatTokens.TextPrimary,
                 TextAlignment.Far, TextAlignment.Center);
             valueLabel.Location = new Float2(124f, y);
             valueLabel.Size = new Float2(DetailW - 148f, 26f);
@@ -2921,6 +2989,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
         // ==================================================================
         private sealed class CardEntry
         {
+            public bool Selected;
+            public bool Currency;
             public string Glyph = "器";
             public string Name = string.Empty;
             public string Desc = string.Empty;
@@ -2992,6 +3062,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
             public Color Accent = Color.White;
             public Float2 Home;
             public bool Available = true;
+            public bool Selected;
+
+            /// <summary>荷塘动效累计时间（悬停才推进）。</summary>
+            private float _fxTime;
 
             public InkPanel Seal;
             public InkPanel SealInner;
@@ -3057,10 +3131,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                     float k = Mathf.Clamp(deltaTime * 16f, 0f, 1f);
                     _pointer = new Float2(Mathf.Lerp(_pointer.X, pointer.X, k),
                                           Mathf.Lerp(_pointer.Y, pointer.Y, k));
+                    _fxTime += deltaTime;
                 }
                 else
                 {
                     _pointer = pointer;
+                    _fxTime = 0f;
                 }
             }
 
@@ -3069,6 +3145,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 float w = Width;
                 float h = Height;
                 if (w <= 0f || h <= 0f) return;
+
+                if (InkFlatTokens.Enabled)
+                {
+                    DrawFlat(w, h);
+                    return;
+                }
 
                 // 1. 纵向墨玻璃底
                 var top = new Color(46f / 255f, 56f / 255f, 72f / 255f, 0.87f + 0.03f * _hoverK);
@@ -3108,11 +3190,70 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 if (!Available)
                     Render2D.FillRectangle(new Rectangle(0f, 0f, w, h), new Color(0f, 0f, 0f, 0.28f));
             }
+
+            private void DrawFlat(float w, float h)
+            {
+                var bounds = new Rectangle(0f, 0f, w, h);
+                float radius = InkFlatTokens.RadiusCard;
+
+                var bg = Selected
+                    ? InkFlatTokens.Surface3
+                    : InkFlatTokens.Lerp(InkFlatTokens.Surface2, InkFlatTokens.Surface3, _hoverK);
+                InkRenderHelper.FillRoundedRectangle(bounds, radius, bg);
+                if (Selected)
+                    InkRenderHelper.FillRoundedRectangle(bounds, radius, InkFlatTokens.AccentWash);
+
+                // 右上角品质色渐变：材料品质在卡面上的色彩层次（悬停时略增强）。
+                if (Accent.A > 0f)
+                {
+                    Render2D.PushClip(bounds);
+                    InkGradientPainter.FillRadialSoft(
+                        new Float2(w, 0f),
+                        Mathf.Max(w, h) * 0.66f,
+                        WithAlpha(Accent, (Selected ? 0.22f : 0.16f) + 0.05f * _hoverK),
+                        sigmaRatio: 0.48f,
+                        rings: 16,
+                        segments: 56);
+                    Render2D.PopClip();
+                }
+
+                var saved = BackgroundColor;
+                BackgroundColor = Color.Transparent;
+                base.Draw();
+                BackgroundColor = saved;
+
+                // 悬停：指针柔光 + 水墨荷塘（涟漪 / 荷叶 / 荷花 / 蜻蜓），与奇珍阁同一套动效。
+                if (_hoverK > 0.01f)
+                {
+                    Render2D.PushClip(bounds);
+                    InkGradientPainter.FillRadialSoft(
+                        _pointer,
+                        Mathf.Max(w, h) * 0.72f,
+                        WithAlpha(InkFlatTokens.Accent, 0.13f * _hoverK),
+                        sigmaRatio: 0.55f,
+                        rings: 16,
+                        segments: 56);
+                    Render2D.PopClip();
+
+                    InkLotusPondFx.Draw(bounds, radius, _hoverK, _fxTime, _pointer, InkFlatTokens.Accent);
+                }
+
+                var border = Selected
+                    ? InkFlatTokens.AccentLine
+                    : InkFlatTokens.Lerp(InkFlatTokens.Hairline, InkFlatTokens.HairlineStrong, _hoverK);
+                InkRenderHelper.DrawRoundedRectangle(bounds, radius, border, 1f);
+
+                if (!Available)
+                    Render2D.FillRectangle(bounds, new Color(0f, 0f, 0f, 0.30f));
+            }
         }
 
-        /// <summary>详情面板底板：竖向墨色渐变 + 顶部图片辉光 + 左侧品阶细边（与奇珍阁抽屉同款）。</summary>
+        /// <summary>详情面板底板：Flat 为纯色表面 + 右上角强调色渐变，Legacy 保留墨色渐变与顶部辉光。</summary>
         private sealed class DetailPanel : ContainerControl
         {
+            /// <summary>右上角渐变的主色：随页签/选中条目切换（品质金、五行色或青玉）。</summary>
+            public Color Accent = InkFlatTokens.Accent;
+
             public DetailPanel()
             {
                 BackgroundColor = Color.Transparent;
@@ -3125,6 +3266,32 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 float w = Width;
                 float h = Height;
                 if (w <= 0f || h <= 0f) return;
+
+                if (InkFlatTokens.Enabled)
+                {
+                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 0f, w, h), 0f,
+                        InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.985f));
+
+                    // 右上角强调色渐变（材料品质/五行色），呼应左侧卡片的品质色。
+                    Render2D.PushClip(new Rectangle(0f, 0f, w, h));
+                    InkGradientPainter.FillRadialSoft(
+                        new Float2(w, 0f),
+                        w * 0.62f,
+                        WithAlpha(Accent, 0.15f),
+                        sigmaRatio: 0.40f,
+                        rings: 18,
+                        segments: 64);
+                    Render2D.PopClip();
+
+                    Render2D.FillRectangle(new Rectangle(0f, 0f, 2f, h),
+                        InkFlatTokens.WithAlpha(Accent.A > 0f ? Accent : InkFlatTokens.Accent, 0.55f));
+
+                    var flatSaved = BackgroundColor;
+                    BackgroundColor = Color.Transparent;
+                    base.Draw();
+                    BackgroundColor = flatSaved;
+                    return;
+                }
 
                 var top = new Color(20f / 255f, 24f / 255f, 30f / 255f, 0.985f);
                 var bottom = new Color(8f / 255f, 10f / 255f, 13f / 255f, 0.995f);
@@ -3157,8 +3324,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
 
             public SlotBox(Color bg, Color border)
             {
-                _bg = bg;
-                _border = border;
+                if (InkFlatTokens.Enabled)
+                {
+                    bool filled = bg.A > 0f;
+                    _bg = filled
+                        ? InkFlatTokens.AccentWash
+                        : InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.56f);
+                    _border = filled ? InkFlatTokens.AccentLine : InkFlatTokens.Hairline;
+                }
+                else
+                {
+                    _bg = bg;
+                    _border = border;
+                }
                 AutoFocus = false;
                 AnchorPreset = AnchorPresets.TopLeft;
                 Location = Float2.Zero;
@@ -3170,8 +3348,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Crafting
                 base.Draw();
                 if (!Visible) return;
                 var rect = new Rectangle(Float2.Zero, Size);
-                if (_bg.A > 0f) InkRenderHelper.FillRoundedRectangle(rect, 2f, _bg);
-                if (_border.A > 0f) InkRenderHelper.DrawRoundedRectangle(rect, 2f, _border, 1f);
+                float radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusControl : 2f;
+                if (_bg.A > 0f) InkRenderHelper.FillRoundedRectangle(rect, radius, _bg);
+                if (_border.A > 0f) InkRenderHelper.DrawRoundedRectangle(rect, radius, _border, 1f);
             }
         }
     }

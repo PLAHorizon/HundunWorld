@@ -280,12 +280,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             Render2D.DrawText(font, text, rect, color, align, TextAlignment.Center, TextWrapping.NoWrap);
         }
 
-        /// <summary>画一枚键帽（深墨底 + 纸白字），供不便实例化子控件的绘制路径复用。</summary>
+        /// <summary>
+        /// 画一枚键帽（原型 .keycap：纸白片 + 墨字 + 一圈细边）。
+        /// 暗舞台上「深底浅字」的键帽和背景糊在一起，所以底色反过来用宣纸白。
+        /// </summary>
         public static void Keycap(string key, float x, float y)
         {
             float w = 14f + MeasureText(key, 12f);
-            InkRenderHelper.FillRoundedRectangle(new Rectangle(x, y, w, 22f), InkWashTheme.RadiusSm, CcPalette.KeycapBg);
-            Text(key, new Rectangle(x, y, w, 22f), InkWashTheme.FontRole.Number, 12f, CcPalette.KeycapText);
+            var rect = new Rectangle(x, y, w, 22f);
+            InkRenderHelper.FillRoundedRectangle(rect, InkWashTheme.RadiusSm,
+                new Color(0.965f, 0.948f, 0.906f, 0.90f));
+            InkRenderHelper.DrawRoundedRectangle(rect, InkWashTheme.RadiusSm,
+                new Color(0.13f, 0.14f, 0.16f, 0.28f), 1f);
+            Text(key, rect, InkWashTheme.FontRole.Number, 12f, new Color(0.13f, 0.14f, 0.16f));
         }
 
         /// <summary>键帽的建议宽度（与 <see cref="Keycap"/> 保持一致）。</summary>
@@ -741,8 +748,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         /// <summary>最多支持的标签数（命中测试数组长度）。</summary>
         private const int MaxTabs = 8;
 
-        private const float TabGap = 44f;
-        private const float FontSize = 18f;
+        private const float TabGap = 40f;
+        private const float FontSize = 20f;
         private const float UnderlineY = 36f;
 
         private string[] _tabs = Array.Empty<string>();

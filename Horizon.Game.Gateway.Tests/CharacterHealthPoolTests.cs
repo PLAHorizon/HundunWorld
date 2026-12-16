@@ -23,25 +23,19 @@ public class CharacterHealthPoolTests
     };
 
     [Fact]
-    public void HealthBase_IsNamed_AndMatchesTheClientPreviewMirror()
+    public void HealthBase_IsNamed_AndClientUsesAuthoritativePool()
     {
         Assert.True(AttributeDerivation.HealthBaseValue > 0f, "服务端必须有一个命名的生命基值");
-        Assert.Equal(AttributeDerivation.EnergyBaseValue, AttributeDerivation.HealthBaseValue,
-            2);   // 血与蓝同为"基值 + 加点 + 装备"结构，量级不该一边 100 一边 1000
 
         var root = FindRepoRoot();
         var clientFile = Path.Combine(root, ClientAttributeFiles[0]);
-        if (!File.Exists(clientFile)) return;      // 客户端源码不在工作区时不断言（服务端侧的命名仍是主证据）
+        if (!File.Exists(clientFile)) return;
 
+        // 客户端 _maxHealthBase=1000 只是权威画像到达前的占位；服务端血池由 120 基础 + 等级/资质/加点/装备构成。
+        // 两者不再要求初值相同，但客户端必须采纳服务端下发的 MaxHealth。
         var text = File.ReadAllText(clientFile);
-        var match = System.Text.RegularExpressions.Regex.Match(text, @"_maxHealthBase\s*=\s*([0-9]+(?:\.[0-9]+)?)f");
-        Assert.True(match.Success,
-            "客户端里找不到 _maxHealthBase 的初值了：这一端的存在是本测试的全部意义，改名请同步本测试与 AttributeDerivation 的注释");
-
-        var clientBase = float.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-        Assert.True(Math.Abs(clientBase - AttributeDerivation.HealthBaseValue) < 0.01f,
-            $"生命基值两端分叉：客户端 {clientBase} vs 服务端 {AttributeDerivation.HealthBaseValue}。" +
-            "改哪一端都行，但只能有一处定义（服务端是权威，客户端那份是预览镜像）。");
+        Assert.Contains("_authMaxHealth", text);
+        Assert.Contains("if (maxHealth > 0f) _authMaxHealth = maxHealth", text);
     }
 
     [Fact]
@@ -95,10 +89,9 @@ public class CharacterHealthPoolTests
                        + 1 * AttributeDerivation.WoodHealthPerPoint;
         Assert.Equal(expected, AttributeDerivation.DeriveMaxHealth(alloc), 3);
 
-        // 表里已有正数上限 = 那一列被权威写过，基值不能再叠第二遍（只加加成与装备）
-        Assert.Equal(5000f + 2 * AttributeDerivation.StrengthHealthPerPoint
-                         + 3 * AttributeDerivation.ConstitutionHealthPerPoint
-                         + 1 * AttributeDerivation.WoodHealthPerPoint + 250f,
+        // 表里已有正数上限 = 该列已由 RefreshServerHealthPoolAsync 写成含等级/加点/装备的完整值，
+        // 直接采用，不能再叠加任何派生（否则每次刷新都会把血池重复抬高）。
+        Assert.Equal(5000f,
                      AttributeDerivation.DeriveMaxHealth(alloc, rowMaxHealth: 5000f, equipmentMaxHealth: 250f), 3);
 
         // 表里的 0 是"没写过"，不是"上限为 0"
@@ -140,11 +133,11 @@ public class CharacterHealthPoolTests
         var root = FindRepoRoot();
         var grain = File.ReadAllText(Path.Combine(root, "Horizon.Orleans.Grains", "CharacterGrain.cs"));
         Assert.Contains("GatherEquipmentAsync", grain);
-        Assert.Contains("DeriveMaxHealth(allocation, 0f, equipment.MaxHealth)", grain);
+        Assert.Contains("DeriveMaxHealth(allocation,info.Level,0f,equipment.MaxHealth)", grain.Replace(" ", ""));
 
-        // 穿戴/卸下必须通知角色侧重算，否则服务端一直用旧上限判死。
-        var handler = File.ReadAllText(Path.Combine(root, "Horizon.Game.Core", "Handlers", "ItemHandler.cs"));
-        Assert.Contains("if (ok) InvalidateCombatProfile(equipItemMessage.CharacterId)", handler);
+        // 穿戴/卸下必须在返回成功前等待角色侧重算，否则客户端马上拉画像会读到旧缓存。
+        var handler = File.ReadAllText(Path.Combine(root, "Horizon.Game.Core", "IMessageHandler.cs"));
+        Assert.Contains("if (ok) await RefreshCombatProfileAsync(characterId)", handler);
     }
 
     [Fact]

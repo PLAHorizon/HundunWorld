@@ -53,7 +53,7 @@ namespace HundunWorld.Game.UI.Ink.Components
                 Location = new Float2(BubbleW - 44f, 2f),
                 Size = new Float2(40f, 24f),
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
-                TextColor = InkWashTheme.TextBrand,
+                TextColor = InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.TextBrand,
                 HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
             };
@@ -141,12 +141,22 @@ namespace HundunWorld.Game.UI.Ink.Components
 
         public override void Draw()
         {
-            var bg = new Color(18f / 255f, 20f / 255f, 26f / 255f, 0.94f);
-            var border = InkWashTheme.BorderGoldSubtle;
+            var bg = InkFlatTokens.Enabled
+                ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.96f)
+                : new Color(18f / 255f, 20f / 255f, 26f / 255f, 0.94f);
+            var border = InkFlatTokens.Enabled ? InkFlatTokens.Hairline : InkWashTheme.BorderGoldSubtle;
 
             var bodyRect = new Rectangle(ArrowW, 0f, BubbleW, BubbleH);
-            Render2D.FillRectangle(bodyRect, bg);
-            Render2D.DrawRectangle(bodyRect, border, 1f);
+            if (InkFlatTokens.Enabled)
+            {
+                InkRenderHelper.FillRoundedRectangle(bodyRect, InkFlatTokens.RadiusCard, bg);
+                InkRenderHelper.DrawRoundedRectangle(bodyRect, InkFlatTokens.RadiusCard, border, 1f);
+            }
+            else
+            {
+                Render2D.FillRectangle(bodyRect, bg);
+                Render2D.DrawRectangle(bodyRect, border, 1f);
+            }
 
             var arrowTip = new Float2(0f, BubbleH * 0.5f);
             var arrowMid = new Float2(ArrowW, BubbleH * 0.5f - ArrowH * 0.5f);
@@ -164,21 +174,25 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 Render2D.FillRectangle(portraitRect, new Color(30f / 255f, 33f / 255f, 42f / 255f, 1f));
             }
-            float pulseAlpha = 0.15f + 0.1f * Mathf.Sin(_pulseTime * 3f);
-            var glowCenter = new Float2(portraitRect.X + portraitRect.Width * 0.5f, portraitRect.Y + portraitRect.Height * 0.5f);
-            InkRenderHelper.FillRadialGradient(glowCenter, PortraitSize * 0.7f,
-                new Color(InkWashTheme.JadeGlow.R, InkWashTheme.JadeGlow.G, InkWashTheme.JadeGlow.B, pulseAlpha),
-                Color.Transparent, 8);
+            if (!InkFlatTokens.Enabled)
+            {
+                float pulseAlpha = 0.15f + 0.1f * Mathf.Sin(_pulseTime * 3f);
+                var glowCenter = new Float2(portraitRect.X + portraitRect.Width * 0.5f, portraitRect.Y + portraitRect.Height * 0.5f);
+                InkRenderHelper.FillRadialGradient(glowCenter, PortraitSize * 0.7f,
+                    new Color(InkWashTheme.JadeGlow.R, InkWashTheme.JadeGlow.G, InkWashTheme.JadeGlow.B, pulseAlpha),
+                    Color.Transparent, 8);
 
-            var sparkAlpha = 0.3f + 0.3f * Mathf.Sin(_pulseTime * 5.7f + 1.2f);
-            var sparkPos = new Float2(
-                portraitRect.X + portraitRect.Width * (0.5f + 0.35f * Mathf.Sin(_pulseTime * 2.3f)),
-                portraitRect.Y + portraitRect.Height * (0.5f + 0.35f * Mathf.Cos(_pulseTime * 3.1f)));
-            InkRenderHelper.FillRadialGradient(sparkPos, 8f,
-                new Color(InkWashTheme.SpringGreenBright.R, InkWashTheme.SpringGreenBright.G, InkWashTheme.SpringGreenBright.B, sparkAlpha),
-                Color.Transparent, 6);
+                var sparkAlpha = 0.3f + 0.3f * Mathf.Sin(_pulseTime * 5.7f + 1.2f);
+                var sparkPos = new Float2(
+                    portraitRect.X + portraitRect.Width * (0.5f + 0.35f * Mathf.Sin(_pulseTime * 2.3f)),
+                    portraitRect.Y + portraitRect.Height * (0.5f + 0.35f * Mathf.Cos(_pulseTime * 3.1f)));
+                InkRenderHelper.FillRadialGradient(sparkPos, 8f,
+                    new Color(InkWashTheme.SpringGreenBright.R, InkWashTheme.SpringGreenBright.G, InkWashTheme.SpringGreenBright.B, sparkAlpha),
+                    Color.Transparent, 6);
+            }
 
-            Render2D.DrawRectangle(portraitRect, InkWashTheme.BorderGold, 1.5f);
+            Render2D.DrawRectangle(portraitRect,
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : InkWashTheme.BorderGold, 1f);
 
             float infoL = ArrowW + 4f;
             Render2D.DrawLine(new Float2(infoL, Seg1H), new Float2(ArrowW + BubbleW, Seg1H), InkWashTheme.BorderFaint);

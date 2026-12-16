@@ -661,6 +661,11 @@ public sealed class DsHostRunner : IAsyncDisposable
                 PlayerProgressApplied++;
             else
                 PlayerProgressMissed++;
+
+            // 加点/换装后的完整属性重拉：等级/经验/幸运通知不携带攻防与五行三行，
+            // 必须走 CharacterGrain → IDsCharacterStatsSource 的同一权威快照。
+            if (progress.RefreshCombatStats)
+                _ = _world.RequestCharacterStatsAsync(progress.CharacterId, (ulong)progress.CharacterId);
         }
 
         // 队伍名册（入队/离队/踢人/解散）：tick 线程写入，同一拍之后的击杀就按新队伍分经验。

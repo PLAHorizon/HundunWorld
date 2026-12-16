@@ -32,6 +32,9 @@ namespace MetaHuman
 
         public bool IsSealed { get { return History.IsSealed; } }
 
+        /// <summary>当前生效的预设 Id（预设页带进来的那张脸）；没选过时为空。界面做混合/显示要用。</summary>
+        public string ActivePresetId { get { return _activePresetId; } }
+
         public int StepCount { get { return History.StepCount; } }
 
         public int Cursor { get { return History.Cursor; } }
@@ -219,8 +222,24 @@ namespace MetaHuman
             return Commit(label ?? "重置");
         }
 
-        public MetaHumanLook Undo()
+        /// <summary>
+        /// 把会话拨回模板中性脸：<b>不记步、不提交、不受封存限制</b>，纯展示用。
+        /// <para>
+        /// 为什么需要它：选角页在同一个头 Actor 上反复换装不同角色的外观。
+        /// 从一个"捏过脸"的角色切到一个"从没捏过"的角色时，如果只是"没东西可套"而不重置，
+        /// 屏幕上就会一直挂着上一位角色的脸 —— 表现为"换了角色但模型没变"。
+        /// 不能复用 <see cref="ResetToBaseline"/>：那是编辑入口，会记一步历史且封存后直接返回 false。
+        /// </para>
+        /// </summary>
+        public void ResetToNeutral()
         {
+            State.Reset();
+            _activePresetId = null;
+            _pendingFull = true;
+            Rebuild();
+        }
+
+        public MetaHumanLook Undo()        {
             MetaHumanLook look = History.Undo();
             if (look != null)
             {
@@ -259,6 +278,41 @@ namespace MetaHuman
             look.RestoreInto(State);
             _pendingFull = true;
             Rebuild();
+        }
+
+        /// <summary>
+        /// 不记步、不改状态：把当前值抓成一份快照（导出捏脸码/分享用）。
+        /// 不能复用 <see cref="Save"/>：那会先 Commit 一步「保存」，玩家只是复制一串码也会多出一条历史。
+        /// </summary>
+        public MetaHumanLook Capture()
+        {
+            MetaHumanLook look = MetaHumanLook.Capture(State, _activePresetId);
+            look.Revision = _revision;
+            return look;
+        }
+
+        /// <summary>
+        /// 把外部快照作为一步历史应用（导入捏脸码）。
+        /// 校验不过或会话已封存时返回 false 且不改状态；成功时可撤销、可回溯。
+        /// </summary>
+        public bool ApplyLook(MetaHumanLook look, string label)
+        {
+            if (look == null || RejectEdit)
+            {
+                return false;
+            }
+
+            List<string> problems = look.ValidateAgainst(Template);
+            if (problems.Count > 0)
+            {
+                return false;
+            }
+
+            _activePresetId = look.SourcePresetId;
+            look.RestoreInto(State);
+            _pendingFull = true;
+            Rebuild();
+            return Commit(label ?? "导入捏脸");
         }
 
         /// <summary>保存：产出一个可写盘/可上传的快照，不结束会话。</summary>

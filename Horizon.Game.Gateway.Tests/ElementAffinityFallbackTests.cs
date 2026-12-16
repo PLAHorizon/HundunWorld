@@ -1,4 +1,3 @@
-using System;
 using Horizon.Game.Core.Combat;
 using Horizon.Game.Message.Combat;
 using Horizon.Game.Message.Network;
@@ -9,43 +8,33 @@ using Xunit;
 namespace Horizon.Game.Gateway.Tests;
 
 /// <summary>
-/// 五行属性值（亲和）→ 三行兜底的口径钉死测试。
-/// <para>
-/// 规则（2026-09-29 定）：兜底行 = 亲和 ÷ <see cref="AttributeDerivation.AffinityPerEquivalentPoint"/>
-/// 个等效点 × 该行每点换算 × <see cref="AttributeDerivation.AffinityFallbackRatio"/>，
-/// 再与已聚合出来的那一行<b>逐行取较高</b>。
-/// 之所以取较高而不是相加：加点已经全额进过三行，而它同时贡献了 10 点/分的亲和；
-/// 若把由同一批点数折出的半额亲和再加一遍，等于给加点角色凭空多付五成五行伤害。
-/// </para>
+/// 五行属性值（亲和）→ 三行兜底的口径测试。
+/// 兜底行 = 亲和 ÷10 个等效点 × 当前每点换算 × 50%，再与聚合结果逐行取较高。
 /// </summary>
 public class ElementAffinityFallbackTests
 {
-    private const int Metal = 1, Wood = 2, Water = 3, Fire = 4, Earth = 5;
-
-    // ── 换算本身 ────────────────────────────────────────────────────
-
     [Fact]
     public void Fallback_is_half_of_the_per_point_allocation_formula()
     {
-        // 金 30 点亲和 = 3 个等效点：攻 3×30×0.5=45、防 3×5×0.5=7.5、破防 3×30×0.5=45。
+        // 金 30 亲和 = 3 个等效点，半额 = 1.5 点：攻 4.5、防 0.75、破防 3。
         var vectors = AttributeDerivation.DeriveAffinityFallback(new ElementStatVector(30, 0, 0, 0, 0));
 
-        Assert.Equal(45f, vectors.Attack.Metal);
-        Assert.Equal(7.5f, vectors.Defense.Metal);
-        Assert.Equal(45f, vectors.Penetration.Metal);
+        Assert.Equal(4.5f, vectors.Attack.Metal);
+        Assert.Equal(0.75f, vectors.Defense.Metal);
+        Assert.Equal(3f, vectors.Penetration.Metal);
     }
 
     [Fact]
-    public void Each_row_uses_its_own_element_conversion_and_fire_gets_no_defense()
+    public void Every_row_uses_the_same_current_conversion_and_fire_has_defense()
     {
-        // 木的每点攻击是 20（其余 30），火的每点防御按规格是 0。
         var vectors = AttributeDerivation.DeriveAffinityFallback(new ElementStatVector(0, 20, 0, 20, 0));
 
-        Assert.Equal(20f, vectors.Attack.Wood);      // 2 点 × 20 × 0.5
-        Assert.Equal(30f, vectors.Attack.Fire);      // 2 点 × 30 × 0.5
-        Assert.Equal(5f, vectors.Defense.Wood);      // 2 × 5 × 0.5
-        Assert.Equal(0f, vectors.Defense.Fire);      // 火系防御换算未给数值，兜底同样不给
-        Assert.Equal(30f, vectors.Penetration.Wood);
+        Assert.Equal(3f, vectors.Attack.Wood);
+        Assert.Equal(3f, vectors.Attack.Fire);
+        Assert.Equal(0.5f, vectors.Defense.Wood);
+        Assert.Equal(0.5f, vectors.Defense.Fire);
+        Assert.Equal(2f, vectors.Penetration.Wood);
+        Assert.Equal(2f, vectors.Penetration.Fire);
     }
 
     [Fact]
@@ -58,13 +47,10 @@ public class ElementAffinityFallbackTests
         Assert.Equal(0f, vectors.Penetration.Total);
     }
 
-    // ── 与聚合结果的合成 ────────────────────────────────────────────
-
     [Fact]
     public void Fallback_never_lowers_an_already_higher_row()
     {
-        // 加点金 10 点：攻 300 / 防 50 / 破防 300，同时贡献 100 点亲和（兜底 150/25/150）。
-        // 取较高之后必须与不兜底逐值相同——半额地板永远压不过全额加点。
+        // 加点与出生资质的全额层高于同一批亲和折出的半额地板。
         var allocation = new AttributeAllocationData { Metal = 10 };
         var sources = new[] { CombatSourceType.Allocation.AsContribution(
             AttributeDerivation.DeriveElementVectors(allocation)) };
@@ -76,73 +62,65 @@ public class ElementAffinityFallbackTests
         Assert.Equal(plain.Attack, withFallback.Attack);
         Assert.Equal(plain.Defense, withFallback.Defense);
         Assert.Equal(plain.Penetration, withFallback.Penetration);
-        Assert.Equal(300f, withFallback.Attack.Metal);
+        Assert.Equal((10 + AttributeBaseline.Metal) * 3f, withFallback.Attack.Metal);
     }
 
     [Fact]
     public void Affinity_that_has_no_row_behind_it_still_produces_a_row()
     {
-        // 一件只给亲和、不给三行的装备（历史上包裹类就是这样）：三行原本恒 0，
-        // 现在按半额地板拿到一份非零值——这正是兜底要解决的"亲和对战斗零贡献"。
-        var sources = Array.Empty<CombatContribution>();
+        var vectors = CombatProfile.Aggregate(
+            System.Array.Empty<CombatContribution>(), new ElementStatVector(40, 0, 0, 0, 0));
 
-        var vectors = CombatProfile.Aggregate(sources, new ElementStatVector(40, 0, 0, 0, 0));
-
-        Assert.Equal(60f, vectors.Attack.Metal);     // 4 点 × 30 × 0.5
-        Assert.Equal(60f, vectors.Penetration.Metal);
+        Assert.Equal(6f, vectors.Attack.Metal);
+        Assert.Equal(4f, vectors.Penetration.Metal);
     }
 
     [Fact]
     public void Fallback_is_applied_row_by_row_not_to_the_highest_row()
     {
-        // 只有木有亲和，金行不该跟着涨。
         var vectors = CombatProfile.Aggregate(
-            Array.Empty<CombatContribution>(), new ElementStatVector(0, 50, 0, 0, 0));
+            System.Array.Empty<CombatContribution>(), new ElementStatVector(0, 50, 0, 0, 0));
 
         Assert.Equal(0f, vectors.Attack.Metal);
-        Assert.Equal(50f, vectors.Attack.Wood);      // 5 点 × 20 × 0.5（木的每点攻击是 20）
+        Assert.Equal(7.5f, vectors.Attack.Wood);
     }
-
-    // ── 来源接线：装备亲和必须真的进到画像里 ────────────────────────
 
     [Fact]
     public void Equipment_affinity_flows_into_the_profile_fallback()
     {
-        // 无加点、只穿一件"金 30 亲和"的装备：兜底攻 45。
-        var parsed = ItemAttributeContract.Parse(@"{""Metal"": 30}");
-        Assert.Equal(30f, parsed.Affinity.Metal);
-        Assert.Equal(0f, parsed.Contribution.Attack.Metal);   // 亲和不进三行本身
+        // 装备只给 300 金亲和，不给三行；高额亲和折出的地板应高过出生资质的全额层。
+        var parsed = ItemAttributeContract.Parse(@"{""Metal"": 300}");
+        Assert.Equal(300f, parsed.Affinity.Metal);
+        Assert.Equal(0f, parsed.Contribution.Attack.Metal);
 
         var profile = CombatAttributeProfiles.Build(
             new AttributeAllocationData(), new CharacterAttributeEntity(),
             extraAffinity: parsed.Affinity,
             extraSources: parsed.Contribution);
 
-        Assert.Equal(45f, profile.Attack.Metal);
-        Assert.Equal(30f, profile.Affinity.Metal);
+        Assert.Equal(49.5f, profile.Attack.Metal);
+        Assert.Equal(330f, profile.Affinity.Metal); // 含出生资质 30 + 装备 300
     }
 
     [Fact]
     public void Allocation_and_equipment_affinity_add_before_the_fallback_is_applied()
     {
-        // 加点金 1 点（10 亲和）+ 装备金 30 亲和 = 40 亲和 → 兜底 60，
-        // 而全额加点行只有 30 → 取较高得 60。装备亲和确实抬高了地板，而不是被加点行盖住。
         var allocation = new AttributeAllocationData { Metal = 1 };
-        var parsed = ItemAttributeContract.Parse(@"{""Metal"": 30}");
+        var parsed = ItemAttributeContract.Parse(@"{""Metal"": 300}");
 
         var profile = CombatAttributeProfiles.Build(
             allocation, new CharacterAttributeEntity(),
             extraAffinity: parsed.Affinity,
             extraSources: parsed.Contribution);
 
-        Assert.Equal(40f, profile.Affinity.Metal);
-        Assert.Equal(60f, profile.Attack.Metal);
+        // 出生资质 3 + 加点 1 = 4 点（40 亲和），再加装备 300 = 340。
+        Assert.Equal(340f, profile.Affinity.Metal);
+        Assert.Equal(51f, profile.Attack.Metal); // 34 等效点 × 3 × 50%
     }
 
     [Fact]
     public void Configured_attack_row_still_wins_over_the_fallback_row()
     {
-        // 属性表配了金攻 100，亲和只折出 45 → 100。兜底是地板，不是天花板。
         var row = new CharacterAttributeEntity { MetalAttack = 100 };
         var parsed = ItemAttributeContract.Parse(@"{""Metal"": 30}");
 
@@ -151,10 +129,9 @@ public class ElementAffinityFallbackTests
             extraAffinity: parsed.Affinity,
             extraSources: parsed.Contribution);
 
-        Assert.Equal(100f, profile.Attack.Metal);
+        // 五行攻击是求和：属性表 100 + 出生资质/加点全额层 9 = 109；亲和地板不会另行相加。
+        Assert.Equal(109f, profile.Attack.Metal);
     }
-
-    // ── 契约：亲和键的识别边界 ──────────────────────────────────────
 
     [Fact]
     public void Bare_element_names_parse_as_affinity_and_not_as_a_row()
@@ -164,7 +141,7 @@ public class ElementAffinityFallbackTests
 
         Assert.Equal(30f, parsed.Affinity.Metal);
         Assert.Equal(10f, parsed.Affinity.Wood);
-        Assert.Equal(30f, parsed.Contribution.Attack.Metal);   // 只有 MetalAttack 进攻行
+        Assert.Equal(30f, parsed.Contribution.Attack.Metal);
         Assert.Equal(0f, parsed.Contribution.Attack.Wood);
         Assert.Equal(4, parsed.RecognizedKeyCount);
     }

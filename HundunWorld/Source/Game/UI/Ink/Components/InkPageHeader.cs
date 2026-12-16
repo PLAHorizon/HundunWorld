@@ -111,7 +111,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 Text = string.Empty,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 46f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TitleText,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Center,
                 AnchorPreset = AnchorPresets.TopLeft,
@@ -144,8 +144,9 @@ namespace HundunWorld.Game.UI.Ink.Components
                 _rules[i] = new ContainerControl
                 {
                     Height = 1f,
-                    BackgroundColor = new Color(
-                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, alpha),
+                    BackgroundColor = InkFlatTokens.Enabled
+                        ? InkFlatTokens.Hairline
+                        : new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, alpha),
                     AnchorPreset = AnchorPresets.TopLeft,
                     AutoFocus = false,
                 };
@@ -154,14 +155,16 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             _seal = new InkPanel
             {
-                Radius = InkWashTheme.RadiusMd,
-                BorderThickness = 2f,
-                BorderColor = new Color(
-                    InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
-                    InkWashTheme.VermilionPrimary.B, 0.72f),
-                BackgroundColor = new Color(
-                    InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
-                    InkWashTheme.VermilionPrimary.B, 0.10f),
+                Radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusChip : InkWashTheme.RadiusMd,
+                BorderThickness = InkFlatTokens.Enabled ? 1f : 2f,
+                BorderColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.42f)
+                    : new Color(InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
+                        InkWashTheme.VermilionPrimary.B, 0.72f),
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.10f)
+                    : new Color(InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
+                        InkWashTheme.VermilionPrimary.B, 0.10f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 AutoFocus = false,
             };

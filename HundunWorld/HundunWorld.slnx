@@ -268,6 +268,45 @@
       <Platform Solution="*|Win64" Project="x64" />
     </Project>
   </Folder>
+  <Folder Name="/Plugins/UEAssetConverter/">
+    <Project Path="Plugins/UEAssetConverter/Source/UEAssetConverter.csproj">
+      <BuildType Solution="Editor.Debug|*" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Editor.Development|*" Project="Editor.Windows.Development" />
+      <BuildType Solution="Editor.Release|*" Project="Editor.Windows.Release" />
+      <BuildType Solution="Game.Debug|ARM64" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Game.Debug|Win64" Project="Game.Windows.Debug" />
+      <BuildType Solution="Game.Development|ARM64" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Game.Development|Win64" Project="Game.Windows.Development" />
+      <BuildType Solution="Game.Release|ARM64" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Game.Release|Win64" Project="Game.Windows.Release" />
+      <Platform Project="x64" />
+      <Build Solution="Editor.Debug|ARM64" Project="false" />
+      <Build Solution="Editor.Development|ARM64" Project="false" />
+      <Build Solution="Editor.Release|ARM64" Project="false" />
+      <Build Solution="Game.Debug|ARM64" Project="false" />
+      <Build Solution="Game.Development|ARM64" Project="false" />
+      <Build Solution="Game.Release|ARM64" Project="false" />
+    </Project>
+    <Project Path="Plugins/UEAssetConverter/Source/UEAssetConverterEditor.csproj">
+      <BuildDependency Project="Plugins/UEAssetConverter/Source/UEAssetConverter.csproj" />
+      <BuildType Solution="Editor.Debug|*" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Editor.Development|*" Project="Editor.Windows.Development" />
+      <BuildType Solution="Editor.Release|*" Project="Editor.Windows.Release" />
+      <BuildType Solution="Game.Debug|ARM64" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Game.Debug|Win64" Project="Game.Windows.Debug" />
+      <BuildType Solution="Game.Development|ARM64" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Game.Development|Win64" Project="Game.Windows.Development" />
+      <BuildType Solution="Game.Release|ARM64" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Game.Release|Win64" Project="Game.Windows.Release" />
+      <Platform Project="x64" />
+      <Build Solution="Editor.Debug|ARM64" Project="false" />
+      <Build Solution="Editor.Development|ARM64" Project="false" />
+      <Build Solution="Editor.Release|ARM64" Project="false" />
+      <Build Solution="Game.Debug|ARM64" Project="false" />
+      <Build Solution="Game.Development|ARM64" Project="false" />
+      <Build Solution="Game.Release|ARM64" Project="false" />
+    </Project>
+  </Folder>
   <Folder Name="/Plugins/Weather/">
     <Project Path="Plugins/Weather/Source/Weather.csproj">
       <BuildType Solution="Editor.Debug|*" Project="Editor.Windows.Debug" />

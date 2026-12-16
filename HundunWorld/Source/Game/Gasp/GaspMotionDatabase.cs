@@ -121,6 +121,9 @@ namespace HundunWorld.Game.Gasp
             for (int ci0 = 0; ci0 < clips; ci0++)
                 skeleton.BindClipChannels(anim.Clips[ci0]);
 
+            // 帧修正标定必须在所有逐帧特征之前：它决定整具骨架的朝向（换身体资产后固定角度会躺倒）。
+            CalibrateFrameFix(anim, skeleton);
+
             // 第一遍：原地剪辑没有骨盆位移，用“支撑脚”速度推断标称移动速度。
             for (int ci = 0; ci < clips; ci++)
             {
@@ -131,33 +134,24 @@ namespace HundunWorld.Game.Gasp
                 ClipNominalSpeed[ci] = ClipNominalVelocity[ci].Length;
             }
 
-            // 用“正向”走/跑/冲刺剪辑的标称速度方向标定模型前向（Ada 实测约 180°）。
-            float sinSum = 0f, cosSum = 0f;
-            int forwardSamples = 0;
-            for (int ci = 0; ci < clips; ci++)
-            {
-                var c = anim.Clips[ci];
-                if (c.Tag != GaspClipTag.Ground || ClipNominalSpeed[ci] < 20f)
-                    continue;
-                if (c.Name.EndsWith("_F", StringComparison.OrdinalIgnoreCase) &&
-                    (c.Name.IndexOf("Walk", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     c.Name.IndexOf("Run", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     c.Name.IndexOf("Sprint", StringComparison.OrdinalIgnoreCase) >= 0))
-                {
-                    var v = ClipNominalVelocity[ci];
-                    float a = Mathf.Atan2(v.X, v.Z);
-                    sinSum += Mathf.Sin(a);
-                    cosSum += Mathf.Cos(a);
-                    forwardSamples++;
-                }
-            }
-            ForwardYaw = forwardSamples > 0 ? Mathf.Atan2(sinSum, cosSum) : 0f;
+            // 模型前向 = **绑定姿态的解剖朝向**（脚尖/髋线），不能从支撑脚滑动方向推断：
+            // 那个符号取决于源骨架约定、且会被"原地剪辑"的摆动相干扰，一旦猜反就是 180° ——
+            // 实机表现是"身体朝前、动画却在倒着走"（脚在身体下方往前滑）。
+            // 存的是"模型前向 → 世界 +Z"所需的偏航（与动画器 world→model 的 RotY(v, -yaw - ForwardYaw) 配对）。
+            var bindForwardDir = MeasureBindForward(skeleton);
+            ForwardYaw = Mathf.Abs(bindForwardDir.X) + Mathf.Abs(bindForwardDir.Z) > 1e-4f
+                ? -Mathf.Atan2(bindForwardDir.X, bindForwardDir.Z)
+                : 0f;
 
             WalkSpeed = FamilyMedianSpeed("Walk");
             RunSpeed = FamilyMedianSpeed("Run");
             SprintSpeed = FamilyMedianSpeed("Sprint");
 
             // 原地剪辑的支撑脚方向对后退/斜向不可靠；方向直接取自剪辑名，速度取族中位数。
+            // 注意 ForwardYaw 是"模型前向 → 世界 +Z"的偏航（旋转方向），模型前向本身是它的反向角：
+            // forward = (sin(-ForwardYaw), 0, cos(-ForwardYaw))。写反会让 *_F 的标称速度指向背后，
+            // 于是向前移动时命中 *_B —— 实机上就是"倒着走"。
+            var forward = new Vector3(-Mathf.Sin(ForwardYaw), 0f, Mathf.Cos(ForwardYaw));
             for (int ci = 0; ci < clips; ci++)
             {
                 var c = anim.Clips[ci];
@@ -167,7 +161,7 @@ namespace HundunWorld.Game.Gasp
                     : c.Name.IndexOf("Run", StringComparison.OrdinalIgnoreCase) >= 0 ? RunSpeed
                     : c.Name.IndexOf("Walk", StringComparison.OrdinalIgnoreCase) >= 0 ? WalkSpeed
                     : 0f;
-                if (familySpeed > 20f && TryNamedDirection(c.Name, out Vector3 dir))
+                if (familySpeed > 20f && TryNamedDirection(c.Name, forward, out Vector3 dir))
                 {
                     ClipNominalVelocity[ci] = dir * familySpeed;
                     ClipNominalSpeed[ci] = familySpeed;
@@ -235,6 +229,151 @@ namespace HundunWorld.Game.Gasp
             return true;
         }
 
+        /// <summary>标定出来的帧修正（整具骨架的整体朝向修正）。缓存命中时必须回灌到骨架，否则两处朝向不一致。</summary>
+        public Matrix FrameFix { get; private set; } = Matrix.Identity;
+        /// <summary>帧修正是否已标定过（未标定的缓存实例必须重建，否则会沿用错误的朝向）。</summary>
+        public bool FrameFixCalibrated { get; private set; }
+        /// <summary>标定摘要（角度/绑定朝向/得分），供动画器 READY 日志使用。</summary>
+        public string FrameFixNote { get; private set; } = "";
+
+        /// <summary>
+        /// 自动标定帧修正（整具骨架的整体朝向）。换身体资产后绑定朝向会变，
+        /// 固定的 Rx(-90) 可能让整具骨架躺倒（实测新身体 bodyShape*of4 会俯冲 90°）。
+        /// 判据用姿态本身：头必须在骨盆之上、骨盆必须在双脚之上，取最"直立"的候选。
+        /// </summary>
+        private void CalibrateFrameFix(GaspAnimationDatabase anim, GaspSkeleton skel)
+        {
+            if (skel.Head < 0 || skel.FootL < 0 || skel.FootR < 0 || skel.Pelvis < 0)
+            {
+                FrameFixCalibrated = true;
+                return;
+            }
+
+            // 取样：待机/行走各一帧，避免单帧误差。
+            var probes = new List<GaspClip>(3);
+            for (int i = 0; i < anim.Clips.Count && probes.Count < 3; i++)
+            {
+                var c = anim.Clips[i];
+                if (c.Tag != GaspClipTag.Ground)
+                    continue;
+                if (c.Name.IndexOf("SecondaryMotion", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    c.Name.IndexOf("Idle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    c.Name.IndexOf("Walk_F", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    c.Name.IndexOf("Run_F", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    probes.Add(c);
+                }
+            }
+            if (probes.Count == 0)
+                return;
+
+            var candidates = new[]
+            {
+                Matrix.RotationX(-Mathf.PiOverTwo),
+                Matrix.RotationX(Mathf.PiOverTwo),
+                Matrix.Identity,
+                Matrix.RotationX(Mathf.Pi),
+            };
+
+            Matrix best = candidates[0];
+            int bestIndex = 0;
+            float bestScore = float.NegativeInfinity;
+            for (int ci = 0; ci < candidates.Length; ci++)
+            {
+                var candidate = candidates[ci];
+                skel.SetFrameFix(candidate);
+                float score = 0f;
+                foreach (var clip in probes)
+                {
+                    GaspPoseUtil.SampleClip(clip, clip.Length * 0.4f, skel, _pose, _scratch);
+                    GaspPoseUtil.ComposeComponent(_pose, skel, _local, _world, true);
+                    float headY = _world[skel.Head].TranslationVector.Y;
+                    float pelvisY = _world[skel.Pelvis].TranslationVector.Y;
+                    float footY = 0.5f * (_world[skel.FootL].TranslationVector.Y + _world[skel.FootR].TranslationVector.Y);
+                    score += headY - footY;
+                    if (headY <= pelvisY || pelvisY <= footY)
+                        score -= 1000f;
+                }
+                if (score > bestScore + 1e-3f)
+                {
+                    bestScore = score;
+                    best = candidate;
+                    bestIndex = ci;
+                }
+            }
+
+            skel.SetFrameFix(best);
+            FrameFix = best;
+            FrameFixCalibrated = true;
+
+            // 朝向不在这里扭：bodyShape* 系列的网格与骨骼绑定姿态本身就是 X 朝前，
+            // 世界侧由 <c>EquipmentDatabase.GetBodyModelYawDegrees</c>（-90°）统一修正。
+            // 若 GASP 再把姿态扭 90°，两边叠加就变成 180°（角色侧对前进方向）。
+            // MM 只关心"模型前向相对 +Z 的偏航"，那个角度写进 ForwardYaw 由查询换算消化。
+            var bindForward = MeasureBindForward(skel);
+            float deg = bestIndex == 0 ? -90f : bestIndex == 1 ? 90f : bestIndex == 2 ? 0f : 180f;
+            // 注意：这里不能调 Debug.Log（离线 harness 没有引擎原生库），标定结果交给动画器打印。
+            FrameFixNote = $"Rx({deg:F0}°)"
+                           + $" bindFwd=({bindForward.X:F2},{bindForward.Y:F2},{bindForward.Z:F2}) score={bestScore:F1}";
+        }
+
+        /// <summary>
+        /// 用绑定姿态量"身体朝向"（模型空间）：髋线（左右）叉乘上方向得到前后轴，
+        /// 再用脚尖方向定符号（没有 ball 骨时退化为 -Z）。结果已含当前帧修正。
+        /// </summary>
+        private Vector3 MeasureBindForward(GaspSkeleton skel)
+        {
+            for (int i = 0; i < skel.Count; i++)
+            {
+                var b = skel.Bind[i];
+                _local[i] = Matrix.Transformation(b.Scale, b.Orientation, b.Translation);
+            }
+            for (int i = 0; i < skel.Count; i++)
+            {
+                int p = skel.Parents[i];
+                _world[i] = p >= 0 ? _local[i] * _world[p] : _local[i];
+            }
+            for (int i = 0; i < skel.Count; i++)
+                _world[i] = _world[i] * skel.FrameFix;
+
+            int leftHip = skel.ThighL >= 0 ? skel.ThighL : skel.FootL;
+            int rightHip = skel.ThighR >= 0 ? skel.ThighR : skel.FootR;
+            if (leftHip < 0 || rightHip < 0)
+                return Vector3.Forward;
+
+            var hips = _world[rightHip].TranslationVector - _world[leftHip].TranslationVector;
+            hips.Y = 0f;
+            if (hips.LengthSquared < 1e-4f)
+                return Vector3.Forward;
+
+            var fwd = Vector3.Cross(Vector3.Up, hips);
+            fwd.Y = 0f;
+            if (fwd.LengthSquared < 1e-4f)
+                return Vector3.Forward;
+            fwd.Normalize();
+
+            // 脚尖方向定正负：ball - foot（左右各取一次求平均）。
+            Vector3 toe = Vector3.Zero;
+            int toes = 0;
+            if (skel.BallL >= 0 && skel.FootL >= 0)
+            {
+                toe += _world[skel.BallL].TranslationVector - _world[skel.FootL].TranslationVector;
+                toes++;
+            }
+            if (skel.BallR >= 0 && skel.FootR >= 0)
+            {
+                toe += _world[skel.BallR].TranslationVector - _world[skel.FootR].TranslationVector;
+                toes++;
+            }
+            if (toes > 0)
+            {
+                toe.Y = 0f;
+                if (Vector3.Dot(fwd, toe) < 0f)
+                    fwd = -fwd;
+            }
+            return fwd;
+        }
+
         /// <summary>
         /// 原地剪辑的“标称移动速度”：取每帧更低的那只脚（支撑脚）的速度，做分量中位数后取反。
         /// 摆动脚速度会正负抵消，支撑脚在整段里持续向后 ⇒ 取反即身体前进方向与速度。
@@ -259,18 +398,27 @@ namespace HundunWorld.Game.Gasp
             return list[list.Count / 2];
         }
 
-        private static bool TryNamedDirection(string clipName, out Vector3 dir)
+        private static bool TryNamedDirection(string clipName, Vector3 forward, out Vector3 dir)
         {
-            // 模型空间：前方 = -Z（Ada+ALS 实测），左 = +X。
+            // 方向按"实测前向"构造（模型空间里前向 = (sin ForwardYaw, 0, cos ForwardYaw)），
+            // 不再硬编码 -Z：帧修正标定后模型的朝向可能与历史 Ada 资产不同。
+            var fwd = forward;
+            fwd.Y = 0f;
+            if (fwd.LengthSquared < 1e-6f)
+                fwd = Vector3.Forward;
+            fwd.Normalize();
+            var left = Vector3.Cross(fwd, Vector3.Up);
+            left.Normalize();
+
             dir = Vector3.Zero;
-            if (clipName.EndsWith("_LF", StringComparison.OrdinalIgnoreCase)) { dir = new Vector3(1, 0, -1); }
-            else if (clipName.EndsWith("_RF", StringComparison.OrdinalIgnoreCase)) { dir = new Vector3(-1, 0, -1); }
-            else if (clipName.EndsWith("_LB", StringComparison.OrdinalIgnoreCase)) { dir = new Vector3(1, 0, 1); }
-            else if (clipName.EndsWith("_RB", StringComparison.OrdinalIgnoreCase)) { dir = new Vector3(-1, 0, 1); }
-            else if (clipName.EndsWith("_F", StringComparison.OrdinalIgnoreCase)) { dir = new Vector3(0, 0, -1); }
-            else if (clipName.EndsWith("_B", StringComparison.OrdinalIgnoreCase)) { dir = new Vector3(0, 0, 1); }
-            else if (clipName.EndsWith("_L", StringComparison.OrdinalIgnoreCase)) { dir = new Vector3(1, 0, 0); }
-            else if (clipName.EndsWith("_R", StringComparison.OrdinalIgnoreCase)) { dir = new Vector3(-1, 0, 0); }
+            if (clipName.EndsWith("_LF", StringComparison.OrdinalIgnoreCase)) { dir = fwd + left; }
+            else if (clipName.EndsWith("_RF", StringComparison.OrdinalIgnoreCase)) { dir = fwd - left; }
+            else if (clipName.EndsWith("_LB", StringComparison.OrdinalIgnoreCase)) { dir = -fwd + left; }
+            else if (clipName.EndsWith("_RB", StringComparison.OrdinalIgnoreCase)) { dir = -fwd - left; }
+            else if (clipName.EndsWith("_F", StringComparison.OrdinalIgnoreCase)) { dir = fwd; }
+            else if (clipName.EndsWith("_B", StringComparison.OrdinalIgnoreCase)) { dir = -fwd; }
+            else if (clipName.EndsWith("_L", StringComparison.OrdinalIgnoreCase)) { dir = left; }
+            else if (clipName.EndsWith("_R", StringComparison.OrdinalIgnoreCase)) { dir = -left; }
             else return false;
             dir.Normalize();
             return true;

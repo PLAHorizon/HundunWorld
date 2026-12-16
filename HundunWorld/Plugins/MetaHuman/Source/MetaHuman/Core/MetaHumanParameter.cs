@@ -12,6 +12,12 @@ namespace MetaHuman
     [Serializable]
     public class MetaHumanEffect
     {
+        /// <summary>浅拷贝即可：效果字段全是值类型与不可变字符串，没有嵌套集合。</summary>
+        public MetaHumanEffect Clone()
+        {
+            return (MetaHumanEffect)MemberwiseClone();
+        }
+
         public MetaHumanEffectKind Kind { get; set; }
 
         /// <summary>blendshape 名 / 骨骼名 / 材质参数名。</summary>
@@ -126,6 +132,27 @@ namespace MetaHuman
         public int Index { get; set; }
 
         public List<MetaHumanEffect> Effects { get; set; }
+
+        /// <summary>
+        /// 深拷贝。合并模板必须持有自己的参数对象：否则合并期回填 <see cref="Index"/>
+        /// 会改到原模板的共享对象上（实测脸模板参数下标被写成 605+），
+        /// 而原模板条目数没变，<see cref="MetaHumanTemplate.EnsureIndexed"/> 不会重建索引，错值就永久留下。
+        /// </summary>
+        public MetaHumanParameter Clone()
+        {
+            MetaHumanParameter copy = (MetaHumanParameter)MemberwiseClone();
+            List<MetaHumanEffect> effects = new List<MetaHumanEffect>(Effects != null ? Effects.Count : 0);
+            if (Effects != null)
+            {
+                for (int i = 0; i < Effects.Count; i++)
+                {
+                    effects.Add(Effects[i] != null ? Effects[i].Clone() : null);
+                }
+            }
+
+            copy.Effects = effects;
+            return copy;
+        }
 
         public MetaHumanParameter()
         {

@@ -2,6 +2,8 @@ using System.Threading.Tasks;
 using Horizon.Core.Abstract;
 using Horizon.Entities;
 using Horizon.Game.Core.Sim.Server;
+using Horizon.Game.Message.Combat;
+using Horizon.Game.Message.Network;
 using Horizon.Model.GameModel;
 using Horizon.Orleans.Grains;
 using Horizon.Orleans.Interface;
@@ -117,6 +119,37 @@ public class OrleansCharacterStatsSourceTests
         Assert.Equal(0.1f, attr.CritRate);   // 业务默认
         Assert.Equal(0.05f, attr.DodgeRate); // 业务默认
         Assert.Equal(5555, attr.Experience);
+    }
+
+    [Fact]
+    public async Task GetCombatAttributes_UsesAllocationForDefenseCritAndElementRows()
+    {
+        var entity = new CharacterEntity
+        {
+            Id = 42, Level = 9, AttackPower = 150f, Defense = 60f, MaxHealth = 1200f, Health = 300f,
+            Experience = 5555, WuxingElement = 1,
+        };
+        var grain = MakeGrain(42UL, entity);
+
+        var state = new CharacterState
+        {
+            CharacterInfo = new CharacterInfo { CharacterId = 42, Level = 9, Defense = 60f },
+            Allocation = new AttributeAllocationData { Agility = 5, Metal = 10 },
+        };
+        var persistent = new Mock<global::Orleans.Runtime.IPersistentState<CharacterState>>();
+        persistent.SetupGet(s => s.State).Returns(state);
+        GrainTestHarness.InjectField(grain, "_characterState", persistent.Object);
+
+        var attr = await grain.GetCombatAttributesAsync();
+
+        Assert.NotNull(attr);
+        Assert.True(attr!.Defense > entity.Defense, "敏捷/等级派生防御必须进入 DS 快照");
+        Assert.True(attr.CritRate > 0.05f, "金行加点必须提高暴击率");
+        Assert.True(attr.ElementAttack.Metal > 0f, "金行加点必须进入 DS 五行攻击");
+        Assert.True(attr.ElementDefense.Metal > 0f, "金行加点必须进入 DS 五行防御");
+        Assert.True(attr.ElementPenetration.Metal > 0f, "金行加点必须进入 DS 五行破防");
+        Assert.Equal(1, attr.Element);
+        Assert.True(attr.DefenseCurveConstant > 100f, "高等级防御曲线必须随等级下发");
     }
 
     [Fact]

@@ -3326,11 +3326,19 @@ namespace HundunWorld.Game
         /// <summary>按项目内路径加载资产：统一转绝对路径再交给 Content（内容库按绝对路径登记，见 MetaHumanAssetUtil.ResolveProjectPath）。</summary>
         public static T LoadAssetAt<T>(string path, float timeoutSeconds = 10000.0f) where T : Asset
         {
+            // 路径为空 = 该资产还没配（2026-12-12 角色资产目录清空后 EquipmentDatabase 里的路径全为空串）：
+            // 直接返回 null，不把空路径送进 Content.Load —— 否则每次进世界都刷一片 "Cannot find asset ''"。
+            if (string.IsNullOrEmpty(path))
+                return null;
+
             return Content.Load<T>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path), timeoutSeconds);
         }
 
         public static T LoadAssetFullyLoaded<T>(Guid guid, string path) where T : Asset
         {
+            if (string.IsNullOrEmpty(path))
+                return null;
+
             // 统一成绝对路径：本工程内容库按绝对路径登记，相对写法会另起一条重复条目并触发 ID 改写（#77）。
             path = MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path);
 
@@ -3562,7 +3570,8 @@ namespace HundunWorld.Game
                     // 本地玩家与远端统一用 Ada 承载 MetaHuman 身体：占位身体（Character_1）挂同一张图时，
                     // 它的 retarget 条目指向已失效骨架 ⇒ 图求值不出姿态（T-pose）。这里换成 Ada；
                     // 内部会先停用旧模型再换，避免运行中直接换 SkinnedModel 的引擎断言（2026-10-25）。
-                    EnsureMetaHumanBody(actor);
+                    // 性别与体型档位必须显式传入：这正是"创角选瘦、进游戏变胖"那条 BUG 的落点。
+                    EnsureMetaHumanBody(actor, ResolveLocalPlayerGender(), ResolveLocalPlayerShapeSlot());
                     animatedModel = FindBodyAnimatedModel(actor) ?? animatedModel;
 
                     // 程序化待机：空动画图（deps=0）下让身体有呼吸/微摆；检测到真实动画会自己让位。
@@ -3960,6 +3969,14 @@ namespace HundunWorld.Game
         /// <returns>已有或新建的 AnimatedModel；root 为空时返回 null</returns>
         public static AnimatedModel EnsureBodyModel(Actor root, int gender = 0)
         {
+            return EnsureBodyModel(root, gender, 0);
+        }
+
+        /// <summary>
+        /// 同上，按"性别 + 体型档位"取身体。档位缺省 0 = 该性别的默认档。
+        /// </summary>
+        public static AnimatedModel EnsureBodyModel(Actor root, int gender, int shapeSlot)
+        {
             if (root == null)
                 return null;
 
@@ -3970,8 +3987,109 @@ namespace HundunWorld.Game
                 model.Name = "AnimatedModel";
             }
 
-            AssignAnimatedModelResources(model, root, EquipmentDatabase.GetBodyModel(gender), null);
+            AssignAnimatedModelResources(model, root, EquipmentDatabase.GetBodyModel(gender, shapeSlot), null);
             return model;
+        }
+
+        /// <summary>路径是否指向一具 MetaHuman 身体（旧 Ada 资产或新 bodyShape 四档）。</summary>
+        private static bool IsMetaHumanBodyModel(string path)        {
+            if (string.IsNullOrEmpty(path))
+                return false;
+
+            return path.IndexOf("Ada_BodyPreview", StringComparison.OrdinalIgnoreCase) >= 0
+                   || path.IndexOf("bodyShape", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// 资产路径归一：Flax 的 <c>Asset.Path</c> 是绝对路径、常量是项目相对路径，直接比会永远不相等。
+        /// 归一后只保留 "Content/..." 这一段并统一分隔符，比较才有意义。
+        /// </summary>
+        private static string NormalizeAssetPath(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return string.Empty;
+
+            string normalized = path.Replace('\\', '/');
+            int index = normalized.IndexOf("/Content/", StringComparison.OrdinalIgnoreCase);
+            if (index >= 0)
+                return normalized.Substring(index + 1);
+
+            return normalized;
+        }
+
+        /// <summary>
+        /// 按资产本身的前向修正身体网格的偏航。
+        /// <para>
+        /// bodyShapeA~D 的模型前向是 +X，Flax 的 Actor 前向是 +Z ⇒ 不修正就整具顺时针偏 90°，
+        /// 玩家看到的是"移动时左肩朝着前进方向"。修正角只有一个来源
+        /// （<see cref="EquipmentDatabase.GetBodyModelYawDegrees"/>），换朝向正确的网格时改常量即可。
+        /// </para>
+        /// 只动 <c>LocalOrientation</c>：骨骼姿态由动画驱动，改 Actor 的局部旋转不会和动画打架。
+        /// </summary>
+        public static void ApplyBodyModelYaw(AnimatedModel model)
+        {
+            if (model == null)
+                return;
+
+            string path = model.SkinnedModel != null ? model.SkinnedModel.Path : null;
+            float degrees = EquipmentDatabase.GetBodyModelYawDegrees(path);
+            Quaternion wanted = Mathf.Abs(degrees) < 0.01f
+                ? Quaternion.Identity
+                : Quaternion.RotationY(degrees * Mathf.DegreesToRadians);
+
+            if (!IsSameRotation(model.LocalOrientation, wanted))
+                model.LocalOrientation = wanted;
+        }
+
+        /// <summary>四元数分量比较（引擎的 == 容差口径不适合用来判"是否已经设过"）。</summary>
+        private static bool IsSameRotation(Quaternion a, Quaternion b)
+        {
+            const float epsilon = 1e-4f;
+            return Mathf.Abs(a.X - b.X) < epsilon
+                   && Mathf.Abs(a.Y - b.Y) < epsilon
+                   && Mathf.Abs(a.Z - b.Z) < epsilon
+                   && Mathf.Abs(a.W - b.W) < epsilon;
+        }
+
+        /// <summary>
+        /// 本地玩家性别（0 男 / 1 女）：取当前选中角色；拿不到就按男（既有默认口径）。
+        /// 创角预览按性别取身体，进世界也必须按同一个性别，否则女性角色会顶一具男体。
+        /// </summary>
+        private static int ResolveLocalPlayerGender()
+        {
+            try
+            {
+                var info = global::Game.UI.Character.CharacterManager.Instance?.SelectedCharacter;
+                if (info != null)
+                    return info.Gender == 1 ? 1 : 0;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[HundunWorldGame] 读取本地玩家性别失败，按男性处理: " + ex.Message);
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// 本地玩家体型档位：以服务端 <see cref="CharacterInfo.BodyShape"/> 为准（角色表 body_shape）。
+        /// 没有选中角色时回默认档，而不是沿用上一次会话的残留值。
+        /// </summary>
+        private static int ResolveLocalPlayerShapeSlot()
+        {
+            try
+            {
+                var info = global::Game.UI.Character.CharacterManager.Instance?.SelectedCharacter;
+                if (info != null && info.CharacterId > 0)
+                    return Services.BodyShapeStore.Resolve((long)info.CharacterId, info.BodyShape);
+
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[HundunWorldGame] 读取本地玩家体型档失败，按默认档处理: " + ex.Message);
+                return 0;
+            }
         }
 
         /// <summary>
@@ -4071,16 +4189,37 @@ namespace HundunWorld.Game
             }
         }
 
+        /// <summary>
+        /// 远端实体用：一律默认档（服务端不下发体型档，不能拿本机玩家的档位去套别人）。
+        /// 本地玩家请用 <see cref="EnsureMetaHumanBody(Actor, int, int)"/> 显式传入自己的性别与档位。
+        /// </summary>
         public static AnimatedModel EnsureMetaHumanBody(Actor root)
+        {
+            return EnsureMetaHumanBody(root, 0, 0);
+        }
+
+        /// <summary>
+        /// 同上，但显式指定性别与体型档位。
+        /// <para>
+        /// 两者都必须由调用方给：本地玩家用创角存下的档位，远端玩家只能按默认档（服务端不下发这一格）。
+        /// 过去这里固定读 <c>TemplateSkinnedBodyModelPath</c>，等于把所有人的身体钉死在第 0 档，
+        /// 创角选第二档的玩家一进世界就"变胖"—— 这就是那条 BUG 的直接落点。
+        /// </para>
+        /// </summary>
+        public static AnimatedModel EnsureMetaHumanBody(Actor root, int gender, int shapeSlot)
         {
             if (root == null)
             {
                 return null;
             }
 
+            string wantedPath = EquipmentDatabase.GetBodyModelPath(gender, shapeSlot);
+
             AnimatedModel existing = FindBodyAnimatedModel(root);
             if (existing != null && existing.SkinnedModel != null
-                && existing.SkinnedModel.Path.IndexOf("Ada_BodyPreview", StringComparison.OrdinalIgnoreCase) >= 0)
+                && IsMetaHumanBodyModel(existing.SkinnedModel.Path)
+                && string.Equals(NormalizeAssetPath(existing.SkinnedModel.Path), NormalizeAssetPath(wantedPath),
+                                 StringComparison.OrdinalIgnoreCase))
             {
                 if (!AttachLocomotionGraphToAda && existing.AnimationGraph != null)
                 {
@@ -4090,6 +4229,9 @@ namespace HundunWorld.Game
                 {
                     HundunWorld.Game.Character.MetaHumanClipFrameFix.Attach(existing);
                 }
+                // 资产已经是对的也重摆一次朝向：常量若从 0 改成非 0（或反向），
+                // 这条早退分支不重设的话，玩家得重启一次世界才看到修正。
+                ApplyBodyModelYaw(existing);
                 EnsureLocomotionDriver(root);
                 return existing;
             }
@@ -4103,11 +4245,11 @@ namespace HundunWorld.Game
                 existing.SkinnedModel = null;
             }
 
-            var ada = LoadAssetFullyLoaded<SkinnedModel>(Guid.Empty, EquipmentDatabase.TemplateSkinnedBodyModelPath);
+            var ada = LoadAssetFullyLoaded<SkinnedModel>(Guid.Empty, wantedPath);
             if (ada == null || !ada.IsLoaded)
             {
-                Debug.LogWarning("[HundunWorldGame] MetaHuman 身体未就绪，远端回退到人形占位身体：" + EquipmentDatabase.TemplateSkinnedBodyModelPath);
-                return EnsureBodyModel(root);
+                Debug.LogWarning("[HundunWorldGame] MetaHuman 身体未就绪，远端回退到人形占位身体：" + wantedPath);
+                return EnsureBodyModel(root, 0, shapeSlot);
             }
 
             var model = FindBodyAnimatedModel(root);
@@ -4155,7 +4297,24 @@ namespace HundunWorld.Game
         }
 
         /// <summary>
-        /// 挂 GASP Motion Matching 运行时。重复调用无副作用；无数据文件时组件会保持未就绪、不接管骨骼。
+        /// 是否给玩家挂 GASP Motion Matching 运行时。
+        /// <para>
+        /// 2026-12-12 曾关掉：动画库 <c>Content/Gasp/gasp_anims.flax</c> 是从 ALS 素材烘的，骨长属于另一副骨架
+        /// （<c>Character_1</c>）；而承载身体是厘米制的 MetaHuman 骨架（Ada 的 <c>spine_01</c> 相对骨盆的绑定间距
+        /// 只有 **2.03cm**，源骨架是 **27.74cm**）。当时 <c>GaspPoseUtil.SampleClip</c>
+        /// 对非根骨直接写 <c>t.Translation = 剪辑值</c>，等于把每根骨按源骨长重新拉开，肩/手/脚成片尖刺。
+        /// </para>
+        /// <para>
+        /// 2026-12-14 重新打开：<c>SampleClip</c> 现在默认走 <see cref="HundunWorld.Game.Gasp.GaspRetargetMode.ToTargetSkeleton"/>
+        /// 重定向 —— 旋转取剪辑、平移取目标骨架绑定值（骨长恒定），只把骨盆的升降按源骨架朝向折算后保留。
+        /// 因此这条通路不再改骨长；验证口径为 PIE 骨骼读数 + 目视（见 docs/GASP_ANIMATION_SYSTEM_DESIGN.md）。
+        /// </para>
+        /// </summary>
+        private const bool AttachGaspToPlayers = true;
+
+        /// <summary>
+        /// 挂 GASP Motion Matching 运行时（MM / 空中状态机 / 翻越 / 脚部贴地IK / 转向扭曲 / 脚步事件）。
+        /// 重复调用无副作用；无数据文件时组件会保持未就绪、不接管骨骼。
         /// </summary>
         public static void EnsureGaspAnimator(Actor actor)
         {
@@ -4169,6 +4328,11 @@ namespace HundunWorld.Game
         {
             if (actor == null)
                 return;
+
+            // 见 AttachGaspToPlayers：本地与远端是同一套身体，必须一起开/一起挡。
+            if (!AttachGaspToPlayers)
+                return;
+
             var gasp = actor.GetScript<HundunWorld.Game.Gasp.GaspAnimator>();
             if (gasp == null)
                 gasp = actor.AddScript<HundunWorld.Game.Gasp.GaspAnimator>();
@@ -4272,6 +4436,9 @@ namespace HundunWorld.Game
 
             // 恢复 AnimationGraph（可能和 original 相同，也可能来自预加载）
             animatedModel.AnimationGraph = targetAnimGraph ?? originalAnimGraph;
+
+            // 网格自带的前向与 Flax 前向不一致时在这里统一摆正（bodyShapeA~D 要 −90°）。
+            ApplyBodyModelYaw(animatedModel);
 
             // 设置 RootMotionTarget
             if (animatedModel.RootMotionTarget == null && rootActor != null)

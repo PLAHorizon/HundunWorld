@@ -54,6 +54,24 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>当前激活页（用于高亮）。别名页传入其规范 id。</summary>
         public string ActiveDomId { get; private set; }
 
+        private bool _flat;
+
+        /// <summary>
+        /// 扁平皮肤：选中项改「青玉左条 + Surface3 底」，悬停改实色 Surface3，去掉金色高亮。
+        /// <see cref="InkFlatTokens.Enabled"/> 全局开启时无需逐页设置。
+        /// </summary>
+        public bool Flat
+        {
+            get => _flat;
+            set
+            {
+                if (_flat == value) return;
+                _flat = value;
+                foreach (var row in _rows)
+                    row.Flat = value;
+            }
+        }
+
         /// <summary>切换激活项（页面复用同一个列表实例时调用）。</summary>
         public void SetActive(string domId)
         {
@@ -111,7 +129,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 溢出时右侧画一条细滚动条（不用引擎 ScrollBar，避免与页脚/侧栏宽度打架）。
             if (_contentHeight <= Height || Height <= 0f) return;
 
-            var gold = InkWashTheme.GoldPrimary;
+            var gold = InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary;
             float trackTop = 4f;
             float trackH = Mathf.Max(1f, Height - 8f);
             InkRenderHelper.FillRoundedRectangle(
@@ -153,6 +171,7 @@ namespace HundunWorld.Game.UI.Ink.Components
                     var row = new SidebarRow(item)
                     {
                         Parent = _content,
+                        Flat = _flat,
                     };
                     row.SetActive(item.DomId == activeDomId);
                     string target = item.DomId;
@@ -175,6 +194,20 @@ namespace HundunWorld.Game.UI.Ink.Components
             private bool _active;
             private bool _hovered;
             private bool _pressed;
+
+            private bool _flat;
+
+            /// <summary>扁平皮肤：选中青玉左条 + Surface3 底；悬停实色底。</summary>
+            public bool Flat
+            {
+                get => _flat;
+                set
+                {
+                    if (_flat == value) return;
+                    _flat = value;
+                    ApplyStyle();
+                }
+            }
 
             public SidebarRow(InkNavItem item)
             {
@@ -226,6 +259,17 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             private void ApplyStyle()
             {
+                bool flat = _flat || InkFlatTokens.Enabled;
+                if (flat)
+                {
+                    _label.TextColor = _active
+                        ? InkFlatTokens.TextPrimary
+                        : InkFlatTokens.TextSecondary;
+                    _label.Font = InkRenderHelper.GetFontRef(
+                        InkWashTheme.FontRole.Body, _active ? 13.5f : 13f);
+                    return;
+                }
+
                 _label.TextColor = _active ? InkWashTheme.TextGold : InkWashTheme.TextSecondary;
                 _label.Font = InkRenderHelper.GetFontRef(
                     InkWashTheme.FontRole.Body, _active ? 14f : 13f);
@@ -233,6 +277,28 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             public override void Draw()
             {
+                bool flat = _flat || InkFlatTokens.Enabled;
+                if (flat)
+                {
+                    var bounds = new Rectangle(Float2.Zero, Size);
+                    if (_active)
+                    {
+                        InkRenderHelper.FillRoundedRectangle(bounds, 8f, InkFlatTokens.Surface3);
+                        InkRenderHelper.FillRoundedRectangle(
+                            new Rectangle(0f, (Height - 16f) * 0.5f, 3f, 16f),
+                            1.5f, InkFlatTokens.Accent);
+                    }
+                    else if (_hovered || _pressed)
+                    {
+                        InkRenderHelper.FillRoundedRectangle(
+                            bounds, 8f,
+                            InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, _pressed ? 1f : 0.8f));
+                    }
+
+                    base.Draw();
+                    return;
+                }
+
                 if (_hovered || _pressed)
                 {
                     var tint = InkWashTheme.BaseTertiary;

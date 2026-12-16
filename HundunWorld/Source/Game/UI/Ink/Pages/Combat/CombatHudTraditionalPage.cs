@@ -193,6 +193,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         /// <summary>坐标条刷新间隔（秒）：比罗盘更高频，保证移动时读数跟手</summary>
         private const float CoordRefreshInterval = 0.25f;
 
+        /// <summary>坐标条占位文案：拿不到位姿时显示，格式与真实坐标一致（(X:,Y:,Z:)）。</summary>
+        private const string MinimapCoordPlaceholder = "(X:-,Y:-,Z:-)";
+
         /// <summary>罗盘带上最多绘制的地图标记数（避免拥挤遮挡八方位标签）。</summary>
         private const int CompassMaxMarkers = 8;
 
@@ -649,13 +652,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     return;
                 }
 
-                // 外辉光（3px 软环）
-                if (GlowColor.A > 0f)
+                // Flat：不画外辉光与叠加高光；Legacy 保留原头像层次。
+                if (!InkFlatTokens.Enabled && GlowColor.A > 0f)
                     InkRenderHelper.DrawCircle(center, r + 1.5f, GlowColor, 3f);
 
                 // 底色 + 叠加高光
                 InkRenderHelper.FillCircle(center, r, FillColor);
-                if (OverlayColor.A > 0f && OverlayRadiusRatio > 0f)
+                if (!InkFlatTokens.Enabled && OverlayColor.A > 0f && OverlayRadiusRatio > 0f)
                     InkRenderHelper.FillCircle(center, r * OverlayRadiusRatio, OverlayColor);
 
                 // 子控件（跳过基类背景绘制）
@@ -878,18 +881,23 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 }
 
                 var rect = new Rectangle(0f, 0f, w, h);
-                if (Fill.A > 0f)
-                    InkRenderHelper.FillRoundedRectangle(rect, Radius, Fill);
+                Color fill = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.94f) : Fill;
+                Color headerFill = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.92f) : HeaderFill;
+                Color border = InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Border;
+                if (fill.A > 0f)
+                    InkRenderHelper.FillRoundedRectangle(rect, Radius, fill);
 
-                if (HeaderHeight > 0f && HeaderFill.A > 0f)
+                if (HeaderHeight > 0f && headerFill.A > 0f)
                 {
                     float bandH = Mathf.Min(HeaderHeight, h);
                     // 顶端两角保留圆角，带子的下沿是直角：先画圆角头，再用矩形补到 bandH。
                     InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 0f, w, Mathf.Max(bandH, Radius * 2f)),
-                        Radius, HeaderFill);
+                        Radius, headerFill);
                     float squareTop = Mathf.Min(Radius, bandH);
                     if (bandH > squareTop)
-                        Render2D.FillRectangle(new Rectangle(0f, squareTop, w, bandH - squareTop), HeaderFill);
+                        Render2D.FillRectangle(new Rectangle(0f, squareTop, w, bandH - squareTop), headerFill);
                 }
 
                 // 子控件（临时清掉自带背景，避免基类再铺一层）
@@ -898,8 +906,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 base.Draw();
                 BackgroundColor = savedBg;
 
-                if (Border.A > 0f)
-                    InkRenderHelper.DrawRoundedRectangle(rect, Radius, Border, 1f);
+                if (border.A > 0f)
+                    InkRenderHelper.DrawRoundedRectangle(rect, Radius, border, 1f);
             }
         }
 
@@ -1124,36 +1132,50 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 float r = h * 0.5f;   // 胶囊圆角（平滑）
                 var rect = new Rectangle(0f, 0f, w, h);
 
-                // 底色：半透明灰
-                InkRenderHelper.FillRoundedRectangle(rect, r, new Color(0.55f, 0.55f, 0.58f, 0.35f));
+                // 底色：Flat 用 Surface4，Legacy 保留半透明灰。
+                InkRenderHelper.FillRoundedRectangle(rect, r, InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface4, 0.72f)
+                    : new Color(0.55f, 0.55f, 0.58f, 0.35f));
 
-                // 渐变填充：分带绘制（+1px 重叠防接缝），只画到 比例 处；两端补半圆使其平滑圆角
+                // 渐变填充：Flat 单色青玉；Legacy 保留跨九锚点的彩虹经验渐变。
                 float fillW = w * Mathf.Saturate(Ratio);
                 if (fillW > 0f)
                 {
-                    const int bands = 64;
-                    float bw = w / bands;
-                    for (int i = 0; i < bands; i++)
+                    if (InkFlatTokens.Enabled)
                     {
-                        float x0 = i * bw;
-                        if (x0 >= fillW) break;
-                        var c = Sample((x0 + bw * 0.5f) / w);
-                        float x1 = Mathf.Min(x0 + bw + 1f, fillW);
-                        Render2D.FillRectangle(new Rectangle(x0, 0f, x1 - x0, h), c);
+                        InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 0f, fillW, h), r,
+                            InkFlatTokens.Accent);
                     }
-                    InkRenderHelper.FillCircle(new Float2(r, r), r, Sample(0f));
-                    InkRenderHelper.FillCircle(new Float2(Mathf.Max(r, fillW - r), r), r, Sample(Mathf.Saturate(fillW / w)));
+                    else
+                    {
+                        const int bands = 64;
+                        float bw = w / bands;
+                        for (int i = 0; i < bands; i++)
+                        {
+                            float x0 = i * bw;
+                            if (x0 >= fillW) break;
+                            var c = Sample((x0 + bw * 0.5f) / w);
+                            float x1 = Mathf.Min(x0 + bw + 1f, fillW);
+                            Render2D.FillRectangle(new Rectangle(x0, 0f, x1 - x0, h), c);
+                        }
+                        InkRenderHelper.FillCircle(new Float2(r, r), r, Sample(0f));
+                        InkRenderHelper.FillCircle(new Float2(Mathf.Max(r, fillW - r), r), r, Sample(Mathf.Saturate(fillW / w)));
+                    }
                 }
 
-                // 9 格竖线（灰）
+                // 9 格竖线：Flat 弱发丝线，Legacy 为浅灰刻度。
                 for (int i = 1; i < ExpBarSegments; i++)
                 {
                     float x = w * i / ExpBarSegments;
-                    Render2D.DrawLine(new Float2(x, 0f), new Float2(x, h), new Color(0.78f, 0.78f, 0.80f, 0.55f), 1f);
+                    Render2D.DrawLine(new Float2(x, 0f), new Float2(x, h),
+                        InkFlatTokens.Enabled
+                            ? new Color(1f, 1f, 1f, 0.10f)
+                            : new Color(0.78f, 0.78f, 0.80f, 0.55f), 1f);
                 }
 
-                // 细描边，增强轮廓（浅色，避免抢眼）
-                InkRenderHelper.DrawRoundedRectangle(rect, r, new Color(1f, 1f, 1f, 0.12f), 1f);
+                // 细描边
+                InkRenderHelper.DrawRoundedRectangle(rect, r,
+                    InkFlatTokens.Enabled ? InkFlatTokens.Hairline : new Color(1f, 1f, 1f, 0.12f), 1f);
 
                 // 数值文本在最上层
                 base.Draw();
@@ -1330,7 +1352,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             {
                 Location = new Float2(x, y),
                 AnchorPreset = AnchorPresets.TopLeft,
-                FillColor = InkWashTheme.Panel,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.88f) : InkWashTheme.Panel,
                 BorderColor = InkWashTheme.BorderGold,
             };
             btn.AddChild(MakeLabel(text, 0f, 0f, TargetActionBtnWidth, TargetActionBtnHeight,
@@ -1461,8 +1484,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             var canInterrupt = HundunWorld.Game.Combat.MonsterCombatActionRules.CanInterrupt(
                 has, isMonster, selectable, casting, interruptible, unattackable);
 
-            _tauntBtn.BorderColor = canTaunt ? InkWashTheme.BorderGold : InkWashTheme.Panel;
-            _interruptBtn.BorderColor = canInterrupt ? InkWashTheme.BorderGold : InkWashTheme.Panel;
+            Color actionEnabledBorder = InkFlatTokens.Enabled
+                ? InkFlatTokens.AccentLine : InkWashTheme.BorderGold;
+            Color actionDisabledBorder = InkFlatTokens.Enabled
+                ? InkFlatTokens.Hairline : InkWashTheme.Panel;
+            _tauntBtn.BorderColor = canTaunt ? actionEnabledBorder : actionDisabledBorder;
+            _interruptBtn.BorderColor = canInterrupt ? actionEnabledBorder : actionDisabledBorder;
 
             // 只念一句：优先念打断的原因（它对状态最敏感，玩家最常撞上的就是"它没在读条"）；
             // 两个都能用时清空，免得一句常驻提示压在目标框上。
@@ -1617,7 +1644,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 // 原来用 0.3 透明度的青金浅色底：在雪地/沙漠这类亮场景里等于没有底，
                 // 浅色方位字完全糊掉。改成深墨底（0.55），与 HUD 其它浮层口径一致。
                 var baseInk = InkWashTheme.BaseDefault;
-                var compassChrome = new Color(baseInk.R, baseInk.G, baseInk.B, 0.55f);
+                var compassChrome = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.78f)
+                    : new Color(baseInk.R, baseInk.G, baseInk.B, 0.55f);
                 Render2D.FillRectangle(rect, compassChrome);
 
                 float cx = Width * 0.5f;
@@ -1643,7 +1672,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     if (Mathf.Abs(d) > half) continue;
                     float x = cx + d * pxPerDeg;
                     float size = dir.Cardinal ? 14f : 11f;
-                    var color = dir.Cardinal ? InkWashTheme.GoldBright : InkWashTheme.PaperAged;
+                    var color = dir.Cardinal
+                        ? (InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright)
+                        : InkWashTheme.PaperAged;
                     var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, size).GetFont();
                     if (font != null)
                         Render2D.DrawText(font, dir.Label, new Rectangle(x - 30f, 13f, 60f, 14f),
@@ -1711,7 +1742,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             // 72 圆形头像（BaseTertiary 底 + BgMist 叠加，2px 金边 + 金辉光）
             _charAvatar = MakeCircle(CharPadding, CharPadding, CharAvatarSize,
-                InkWashTheme.BaseTertiary, InkWashTheme.GoldPrimary, 2f,
+                InkFlatTokens.Enabled ? InkFlatTokens.Surface3 : InkWashTheme.BaseTertiary,
+                InkFlatTokens.Enabled ? InkFlatTokens.HairlineStrong : InkWashTheme.GoldPrimary,
+                InkFlatTokens.Enabled ? 1f : 2f,
                 null, Color.Transparent, 0f, InkWashTheme.FontRole.Display,
                 glow: InkWashTheme.GoldGlow, overlay: InkWashTheme.BgMist, overlayRatio: 1f);
             _charAvatarGlyph = new Label
@@ -1721,7 +1754,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 Size = new Float2(CharAvatarSize, CharAvatarSize),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Text = _playerName.Length > 0 ? _playerName[0].ToString() : "侠",
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldPrimary,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 34f),
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
@@ -1734,8 +1767,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             float badgeX = CharPadding + CharAvatarSize - LevelBadgeSize + 4f;
             float badgeY = CharPadding + CharAvatarSize - LevelBadgeSize + 4f;
             _levelBadge = MakeCircle(badgeX, badgeY, LevelBadgeSize,
-                InkWashTheme.PanelSolid, InkWashTheme.GoldPrimary, 1f,
-                _playerLevel.ToString(), InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Number);
+                InkFlatTokens.Enabled ? InkFlatTokens.Surface2 : InkWashTheme.PanelSolid,
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : InkWashTheme.GoldPrimary, 1f,
+                _playerLevel.ToString(),
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.GoldBright,
+                12f, InkWashTheme.FontRole.Number);
             _charPanel.AddChild(_levelBadge);
 
             // 名称 18px 楷书 + 门派 12px 青亮（门派右对齐到面板右边距，条加长后跟着右移）
@@ -1826,7 +1862,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             // 标题行：users 图标（以"队"字替代）+ 队伍 + 人数
             _partyPanel.AddChild(MakeLabel("队", PartyPadding, PartyPadding, 12f, 14f,
-                InkWashTheme.GoldPrimary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Center));
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary,
+                11f, InkWashTheme.FontRole.Body, TextAlignment.Center));
             _partyPanel.AddChild(MakeLabel("队伍", PartyPadding + 12f + 6f, PartyPadding, 80f, 14f,
                 InkWashTheme.TextSecondary, 11f, InkWashTheme.FontRole.Display));
             _partyCountLabel = MakeLabel("0/5", PartyWidth - PartyPadding - 42f, PartyPadding, 42f, 14f,
@@ -1899,8 +1936,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 string name = string.IsNullOrWhiteSpace(member.CharacterName)
                     ? $"#{member.CharacterId}" : member.CharacterName;
                 if (member.CharacterId == selfId) name += " (我)";
-                var nameColor = member.IsLeader ? InkWashTheme.GoldBright : InkWashTheme.TextDefault;
-                var borderColor = member.IsLeader ? InkWashTheme.GoldPrimary : InkWashTheme.BorderGold;
+                var nameColor = member.IsLeader
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright)
+                    : InkWashTheme.TextDefault;
+                var borderColor = member.IsLeader
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary)
+                    : InkWashTheme.BorderGold;
                 float rowY = PartyPadding + 24f + shown * PartyRowH;
 
                 var row = new ContainerControl
@@ -2211,8 +2252,11 @@ _minimapContainer.AddChild(_minimap);
             foreach (var def in btnDefs)
             {
                 var btn = MakeCircle(def.x, def.y, MinimapBtnSize,
-                    InkWashTheme.PanelSolid, InkWashTheme.BorderGold, 1f,
-                    def.glyph, InkWashTheme.GoldPrimary, 12f, InkWashTheme.FontRole.Body);
+                    InkFlatTokens.Enabled ? InkFlatTokens.Surface2 : InkWashTheme.PanelSolid,
+                    InkWashTheme.BorderGold, 1f,
+                    def.glyph,
+                    InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.GoldPrimary,
+                    12f, InkWashTheme.FontRole.Body);
                 if (def.zoom > 0f)
                 {
                     float factor = def.zoom;
@@ -2238,10 +2282,13 @@ _minimapContainer.AddChild(_minimap);
             };
             // 区域名来自服务端区域名目录（PlanetMapStateClientService）：取不到就显示「—」，
             // 不拿设计稿里的样例地名顶着——那会让人以为已经站在洛阳城。
-            _areaLabel = MakeLabel("—", 10f * MinimapScale, 4f, 100f * MinimapScale, 16f,
-                InkWashTheme.GoldBright, 11f, InkWashTheme.FontRole.Display);
+            _areaLabel = MakeLabel("—", 10f * MinimapScale, 4f, 74f * MinimapScale, 16f,
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright,
+                11f, InkWashTheme.FontRole.Display);
             coordBar.AddChild(_areaLabel);
-            _coordLabel = MakeLabel("--, --", 110f * MinimapScale, 4f, 80f * MinimapScale, 16f,
+            // 坐标按 (X:..,Y:..,Z:..) 三元组显示，比原来的 "X, Z" 多一个 Y，
+            // 因此把标签左移并加宽，右缘仍贴容器右侧（110+80 = 84+106）。
+            _coordLabel = MakeLabel(MinimapCoordPlaceholder, 84f * MinimapScale, 4f, 106f * MinimapScale, 16f,
                 InkWashTheme.TextTertiary, 10f, InkWashTheme.FontRole.Number, TextAlignment.Far);
             coordBar.AddChild(_coordLabel);
             _minimapContainer.AddChild(coordBar);
@@ -2269,9 +2316,11 @@ _minimapContainer.AddChild(_minimap);
 
             // 标题行："任"字图标 + 任务追踪 12px 金亮 + 折叠开关
             _questPanel.AddChild(MakeLabel("任", 10f, 8f, 12f, 14f,
-                InkWashTheme.GoldPrimary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Center));
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary,
+                11f, InkWashTheme.FontRole.Body, TextAlignment.Center));
             _questPanel.AddChild(MakeLabel("任务追踪", 28f, 8f, 120f, 14f,
-                InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Display));
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright,
+                12f, InkWashTheme.FontRole.Display));
 
             _questToggleBtn = new InkNavButton(16f, 14f)
             {
@@ -2281,7 +2330,8 @@ _minimapContainer.AddChild(_minimap);
                 BorderColor = Color.Transparent,
             };
             _questToggleLabel = MakeLabel("-", 0f, 0f, 16f, 14f,
-                InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Body, TextAlignment.Center);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.GoldBright,
+                12f, InkWashTheme.FontRole.Body, TextAlignment.Center);
             _questToggleBtn.AddChild(_questToggleLabel);
             _questToggleBtn.Clicked += _ => ToggleQuestCollapsed();
             _questPanel.AddChild(_questToggleBtn);
@@ -2493,7 +2543,10 @@ _minimapContainer.AddChild(_minimap);
                 WatermarkText = "输入消息...",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 TextColor = InkWashTheme.TextDefault,
-                BackgroundColor = InkWashTheme.Abyss,
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.Surface1 : InkWashTheme.Abyss,
+                BorderColor = InkFlatTokens.ControlBorder,
+                BorderSelectedColor = InkFlatTokens.Accent,
             };
             _chatPanel.AddChild(_chatInput);
 
@@ -2560,7 +2613,8 @@ _minimapContainer.AddChild(_minimap);
                 AnchorPreset = AnchorPresets.TopLeft,
             };
             _chatToggleLabel = MakeLabel("收", 0f, 0f, 22f, 18f,
-                InkWashTheme.GoldBright, 10f, InkWashTheme.FontRole.Body, TextAlignment.Center);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.GoldBright,
+                10f, InkWashTheme.FontRole.Body, TextAlignment.Center);
             _chatToggleBtn.AddChild(_chatToggleLabel);
             _chatToggleBtn.Clicked += _ => ToggleChatCollapsed();
             _hudLayers.AddToLayer(_chatToggleBtn, InkHudLayer.Persistent);
@@ -3078,9 +3132,15 @@ _minimapContainer.AddChild(_minimap);
             foreach (var (button, label, channel) in _chatTabs)
             {
                 bool active = _chatFilterChannel == channel;
-                button.FillColor = active ? InkWashTheme.BaseElevated : Color.Transparent;
-                button.BorderColor = active ? InkWashTheme.BorderGold : Color.Transparent;
-                label.TextColor = active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary;
+                button.FillColor = active
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Surface3 : InkWashTheme.BaseElevated)
+                    : Color.Transparent;
+                button.BorderColor = active
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.AccentLine : InkWashTheme.BorderGold)
+                    : Color.Transparent;
+                label.TextColor = active
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldBright)
+                    : InkWashTheme.TextSecondary;
             }
         }
 
@@ -3147,7 +3207,8 @@ _minimapContainer.AddChild(_minimap);
         private void BuildFunctionButtons()
         {
             _exitGameButton = MakeCircle(0f, 0f, ExitBtnSize,
-                InkWashTheme.PanelSolid, InkWashTheme.BorderGold, 1f,
+                InkFlatTokens.Enabled ? InkFlatTokens.Surface2 : InkWashTheme.PanelSolid,
+                InkWashTheme.BorderGold, 1f,
                 "退", InkWashTheme.BloodBright, 14f, InkWashTheme.FontRole.Body);
             _exitGameButton.Clicked += () => ExitGameToCharacterSelection();
             _hudLayers.AddToLayer(_exitGameButton, InkHudLayer.Context);
@@ -3192,7 +3253,7 @@ _minimapContainer.AddChild(_minimap);
         {
             try
             {
-                if (ParticleSystem == null) return;
+                if (ParticleSystem == null || InkFlatTokens.Enabled) return;
                 var center = new Float2(Width * 0.5f, Height * 0.5f);
                 var screenPos = PointToScreen(center);
                 var localPos = ParticleSystem.PointFromScreen(screenPos);
@@ -3339,7 +3400,7 @@ _minimapContainer.AddChild(_minimap);
                 }
             }
 
-            // 坐标条：显示角色实际世界坐标（X, Z 水平面），与 minimap 同源（插件导航位姿）
+            // 坐标条：显示角色实际世界坐标三元组 (X:,Y:,Z:)，与 minimap 同源（插件导航位姿）
             if (_coordLabel != null)
             {
                 _coordRefreshTimer += deltaTime;
@@ -3347,7 +3408,7 @@ _minimapContainer.AddChild(_minimap);
                 {
                     _coordRefreshTimer = 0f;
                     if (PluginNavigationBridge.TryGetPlayerPose(out var pose, out _))
-                        _coordLabel.Text = $"{Mathf.RoundToInt(pose.X)}, {Mathf.RoundToInt(pose.Z)}";
+                        _coordLabel.Text = $"(X:{Mathf.RoundToInt(pose.X)},Y:{Mathf.RoundToInt(pose.Y)},Z:{Mathf.RoundToInt(pose.Z)})";
 
                     // 区域名：服务端区域名目录（换区时由 PlanetRegionWatches 上报，回执带名字回来）。
                     // 拿不到就显示「—」——不编地名，"第 3 面 · 14 区"那种编号也不往 HUD 上摆。

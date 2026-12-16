@@ -1,7 +1,7 @@
 {
 	"ID": "dc72848f4b0f90ee2df186a728f14858",
 	"TypeName": "FlaxEngine.SceneAsset",
-	"EngineBuild": 6913,
+	"EngineBuild": 7017,
 	"Data": [
 		{
 			"ID": "dc72848f4b0f90ee2df186a728f14858",
@@ -133,6 +133,7 @@
 			"ID": "3eb8b490438e9647f8e69c8cd5ed6173",
 			"TypeName": "FlaxEngine.UIControl",
 			"ParentID": "1be54a824d3264ab6febbebde00223c0",
+			"IsActive": false,
 			"Name": "Image",
 			"Transform": {
 				"Orientation": {
@@ -211,7 +212,7 @@
 	},
 	"BackgroundBrush": null,
 	"Enabled": true,
-	"Visible": true,
+	"Visible": false,
 	"AutoFocus": false
 }
 		},
@@ -428,7 +429,6 @@
 				"00000000000000000000000000000000",
 				"00000000000000000000000000000000"
 			],
-			"Material": "ef37747f47fd4a8dae7bde9e52d41dbf",
 			"LODCount": 6,
 			"ChunkSize": 127,
 			"Patches": [

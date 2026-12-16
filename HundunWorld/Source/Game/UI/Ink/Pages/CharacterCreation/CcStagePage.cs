@@ -91,18 +91,37 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         protected virtual bool NeedsBackHint => true;
 
         /// <summary>
-        /// 是否响应空格推进。命名页要关掉：输入框里的空格属于名字，不该当成「下一步」。
+        /// 是否响应空格推进。命名页要关掉，并在输入框聚焦时自行忽略空格，避免打断文字编辑。
         /// </summary>
         protected virtual bool ConfirmOnSpace => true;
 
         /// <summary>确认块的动作词（默认「下一步」）。</summary>
         protected virtual string ConfirmText => "下一步";
 
+        /// <summary>
+        /// 页面内是否盖着模态弹框（如选角页的删除确认）。
+        /// <para>
+        /// 为 true 时空格 / Esc 一律让给弹框：空格在选角页等于「进入游戏」，
+        /// 不闸住就会"确认删除的同一帧把角色送进世界"，退出来时角色已经没了。
+        /// </para>
+        /// </summary>
+        protected virtual bool IsModalOpen => false;
+
         /// <summary>点击返回 / 按 Esc。</summary>
         public event Action BackRequested;
 
         /// <summary>点击确认 / 按 Space。</summary>
         public event Action ConfirmRequested;
+
+        /// <summary>确认前校验；返回 false 时不向流程宿主发送确认。命名页用于拦截非法姓名。</summary>
+        protected virtual bool CanConfirm() => true;
+
+        /// <summary>执行统一确认（先过 <see cref="CanConfirm"/>，再通知宿主）。</summary>
+        protected void RequestConfirm()
+        {
+            if (CanConfirm())
+                ConfirmRequested?.Invoke();
+        }
 
         protected CcStagePage()
         {
@@ -179,7 +198,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
                 Text = ConfirmText,
                 Parent = this,
             };
-            Confirm.Activated += () => ConfirmRequested?.Invoke();
+            Confirm.Activated += RequestConfirm;
         }
 
         /// <summary>
@@ -200,12 +219,28 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         private string _watermarkText = string.Empty;
 
         /// <summary>
-        /// 把预览绑到指定性别（默认取当前创角会话）。
-        /// 页面是每次导航新建的，所以进入任一步骤都会按当下性别重新取身体模型。
+        /// 把预览绑到指定性别与当前体型档位（默认取当前创角会话）。
+        /// 页面是每次导航新建的，所以进入任一步骤都会按当下性别/档位重新取身体模型。
         /// </summary>
         protected void ApplyPreviewGender(int? gender = null)
         {
-            Preview?.SetBodyGender(gender ?? CcSession.Current.Gender);
+            Preview?.SetBodyGender(gender ?? CcSession.Current.Gender, CcSession.Current.BodyShapeSlot);
+        }
+
+        /// <summary>只换体型档位（性别沿用当前会话），用于性别页/体态页的档位切换。</summary>
+        protected void ApplyPreviewBodyShape(int slot)
+        {
+            CcSession.Current.BodyShapeSlot = slot;
+            Preview?.SetBodyGender(CcSession.Current.Gender, slot);
+        }
+
+        /// <summary>
+        /// 按"某个角色的性别 + 体型档"绑预览身体。
+        /// 选角页必须用这一条：它展示的是**别人的存档**，不能借用创角会话里的档位。
+        /// </summary>
+        protected void ApplyPreviewBody(int gender, int shapeSlot)
+        {
+            Preview?.SetBodyGender(gender, shapeSlot);
         }
 
         /// <summary>
@@ -247,11 +282,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         {
             base.Update(dt);
 
-            if (ConfirmOnSpace && Input.GetKeyDown(KeyboardKeys.Spacebar))
-                ConfirmRequested?.Invoke();
+            if (ConfirmOnSpace && !IsModalOpen && Input.GetKeyDown(KeyboardKeys.Spacebar))
+                RequestConfirm();
 
             // Esc 与右上角「«」、左下「返回」等价；没订阅者的页面自然无操作。
-            if (Input.GetKeyDown(KeyboardKeys.Escape))
+            // 弹框开着时交给弹框自己（选角页实现 IInkEscapeInterceptor 走中央链路关框）。
+            if (!IsModalOpen && Input.GetKeyDown(KeyboardKeys.Escape))
                 BackRequested?.Invoke();
 
             HandleShortcuts();

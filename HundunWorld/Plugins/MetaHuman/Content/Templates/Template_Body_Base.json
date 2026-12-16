@@ -68,7 +68,7 @@
       "Effects": [
         {
           "Kind": "BoneScale",
-          "Target": "root",
+          "Target": "pelvis",
           "Gain": 0.005633802816901409,
           "Axis": {
             "X": 0.0,

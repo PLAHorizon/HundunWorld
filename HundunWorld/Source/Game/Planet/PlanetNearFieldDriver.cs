@@ -387,11 +387,18 @@ namespace HundunWorld.Game.Planet
                 _terrain = created;
                 Say("terrain_created_by_script=1");
             }
-            _terrain.Setup(6, 127);
+            // 只建 1 个 LOD（原来 6 个）：Flax 按 distance/chunkEdge 选 LOD，
+            // 127 m 的 chunk 在 500 m 处就已经落到 LOD3（1/8 分辨率）、1 km 处 LOD5（1/32），
+            // 而近景窗口总共只有 5×5 patch（2.54 km）。于是窗口外的地面被换成粗块，
+            // 相邻 chunk 的 LOD 边界在画面上就是一格一格的暗缝/接缝（2026-12-11 用户反馈的"地形区域间衔接裂缝"）。
+            // 近景本来就是 1 m/顶点的高精度地面，窗内不需要距离 LOD；统一 1 档 = 全窗同一分辨率，
+            // 没有 LOD 边界就没有那条缝。
+            _terrain.Setup(1, 127);
             _terrain.CollisionLOD = CollisionLod;
             _edge = _terrain.HeightmapSize;
             _patchSizeCm = _terrain.PatchSize;
-            Say(string.Format(Inv, "engine edge={0} patch_size_cm={1:0.#}", _edge, _patchSizeCm));
+            Say(string.Format(Inv, "engine edge={0} patch_size_cm={1:0.#} lod_count={2} lod_distribution={3:0.###}",
+                              _edge, _patchSizeCm, _terrain.LODCount, _terrain.LODDistribution));
 
             // 地表材质（§13.81 的遗留）：不设就是引擎默认白板 + 1 m 顶点网格感。
             var terrainMat = PlanetTerrainMaterial.LoadDefault();

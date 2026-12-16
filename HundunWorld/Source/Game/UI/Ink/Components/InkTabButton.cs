@@ -57,7 +57,9 @@ namespace HundunWorld.Game.UI.Ink.Components
         private void ApplyVisualState()
         {
             // ds-tabs §4.5：激活标签文字 --ink-text-primary，非激活 --ink-text-secondary
-            _label.TextColor = _isSelected ? InkWashTheme.TextDefault : InkWashTheme.TextSecondary;
+            _label.TextColor = _isSelected
+                ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.TextDefault)
+                : InkFlatTokens.SecondaryText;
         }
 
         public override void OnMouseEnter(Float2 location)
@@ -65,7 +67,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             _isHovered = true;
             // ds-tabs §4.5：悬停态文字色 --ink-text-primary
             if (!_isSelected)
-                _label.TextColor = InkWashTheme.TextDefault;
+                _label.TextColor = InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.TextDefault;
             base.OnMouseEnter(location);
         }
 
@@ -73,7 +75,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         {
             _isHovered = false;
             if (!_isSelected)
-                _label.TextColor = InkWashTheme.TextSecondary;
+                _label.TextColor = InkFlatTokens.SecondaryText;
             base.OnMouseLeave();
         }
 
@@ -142,7 +144,16 @@ namespace HundunWorld.Game.UI.Ink.Components
             // ds-tabs §4.5：激活态 2px 下划线，颜色 --ink-jade-primary
             if (_isSelected)
             {
-                Render2D.FillRectangle(new Rectangle(0f, Height - 2f, Width, 2f), InkWashTheme.JadePrimary);
+                if (InkFlatTokens.Enabled)
+                {
+                    InkRenderHelper.FillRoundedRectangle(
+                        new Rectangle(9f, Height - 2f, Mathf.Max(0f, Width - 18f), 2f),
+                        1f, InkFlatTokens.Accent);
+                }
+                else
+                {
+                    Render2D.FillRectangle(new Rectangle(0f, Height - 2f, Width, 2f), InkWashTheme.JadePrimary);
+                }
             }
         }
 

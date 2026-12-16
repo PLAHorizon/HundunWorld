@@ -464,7 +464,8 @@ namespace MetaHuman
 
                 for (int i = 0; i < part.Parameters.Count; i++)
                 {
-                    merged.Parameters.Add(part.Parameters[i]);
+                    // 必须拷贝：合并后 EnsureIndexed 会回填 Index，直接引用会把原模板的共享参数改脏。
+                    merged.Parameters.Add(part.Parameters[i].Clone());
                 }
 
                 for (int i = 0; i < part.Presets.Count; i++)

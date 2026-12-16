@@ -610,6 +610,12 @@ namespace Horizon.Entities.Migrations.Games
                         .HasColumnOrder(14)
                         .HasComment("攻击力");
 
+                    b.Property<int>("BodyShape")
+                        .HasColumnType("int")
+                        .HasColumnName("body_shape")
+                        .HasColumnOrder(305)
+                        .HasComment("体型档位");
+
                     b.Property<string>("CharacterName")
                         .IsRequired()
                         .HasColumnType("nvarchar(20)")

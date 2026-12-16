@@ -159,7 +159,8 @@ namespace Game.Character.Attributes
         [Tooltip("金属性亲和度（0-10000，含装备与加点）")]
         public int MetalAffinity
         {
-            get => ClampAffinity(_metalAffinityBase + _equipMetal + _alloc.Metal * WuxingPerPoint);
+            get => AffinityForDisplay(WuxingElement.Metal,
+                ClampAffinity(_metalAffinityBase + _equipMetal + _alloc.Metal * WuxingPerPoint));
             set => _metalAffinityBase = value;
         }
 
@@ -167,7 +168,8 @@ namespace Game.Character.Attributes
         [Tooltip("木属性亲和度（0-10000，含装备与加点）")]
         public int WoodAffinity
         {
-            get => ClampAffinity(_woodAffinityBase + _equipWood + _alloc.Wood * WuxingPerPoint);
+            get => AffinityForDisplay(WuxingElement.Wood,
+                ClampAffinity(_woodAffinityBase + _equipWood + _alloc.Wood * WuxingPerPoint));
             set => _woodAffinityBase = value;
         }
 
@@ -175,7 +177,8 @@ namespace Game.Character.Attributes
         [Tooltip("水属性亲和度（0-10000，含装备与加点）")]
         public int WaterAffinity
         {
-            get => ClampAffinity(_waterAffinityBase + _equipWater + _alloc.Water * WuxingPerPoint);
+            get => AffinityForDisplay(WuxingElement.Water,
+                ClampAffinity(_waterAffinityBase + _equipWater + _alloc.Water * WuxingPerPoint));
             set => _waterAffinityBase = value;
         }
 
@@ -183,7 +186,8 @@ namespace Game.Character.Attributes
         [Tooltip("火属性亲和度（0-10000，含装备与加点）")]
         public int FireAffinity
         {
-            get => ClampAffinity(_fireAffinityBase + _equipFire + _alloc.Fire * WuxingPerPoint);
+            get => AffinityForDisplay(WuxingElement.Fire,
+                ClampAffinity(_fireAffinityBase + _equipFire + _alloc.Fire * WuxingPerPoint));
             set => _fireAffinityBase = value;
         }
 
@@ -191,11 +195,16 @@ namespace Game.Character.Attributes
         [Tooltip("土属性亲和度（0-10000，含装备与加点）")]
         public int EarthAffinity
         {
-            get => ClampAffinity(_earthAffinityBase + _equipEarth + _alloc.Earth * WuxingPerPoint);
+            get => AffinityForDisplay(WuxingElement.Earth,
+                ClampAffinity(_earthAffinityBase + _equipEarth + _alloc.Earth * WuxingPerPoint));
             set => _earthAffinityBase = value;
         }
 
-        private static int ClampAffinity(int v) => v < 0 ? 0 : (v > 10000 ? 10000 : v);
+        private static int ClampAffinity(float v)
+            => v < 0f ? 0 : (v > 10000f ? 10000 : (int)System.Math.Round(v));
+
+        private int AffinityForDisplay(WuxingElement element, int localValue)
+            => _hasAuthoritativeProfile ? ClampAffinity(_authAffinity.Of(element)) : localValue;
 
         #endregion
 
@@ -234,14 +243,14 @@ namespace Game.Character.Attributes
         /// </summary>
         public struct WuxingRows
         {
-            public int Metal;
-            public int Wood;
-            public int Water;
-            public int Fire;
-            public int Earth;
+            public float Metal;
+            public float Wood;
+            public float Water;
+            public float Fire;
+            public float Earth;
 
             /// <summary>取某一行的值；无属性或越界返回 0。</summary>
-            public int Of(WuxingElement element) => element switch
+            public float Of(WuxingElement element) => element switch
             {
                 WuxingElement.Metal => Metal,
                 WuxingElement.Wood => Wood,
@@ -252,7 +261,7 @@ namespace Game.Character.Attributes
             };
 
             /// <summary>把 (元素, 值) 累加进对应行。</summary>
-            public void Add(WuxingElement element, int value)
+            public void Add(WuxingElement element, float value)
             {
                 switch (element)
                 {
@@ -353,59 +362,60 @@ namespace Game.Character.Attributes
         // ── 每点换算（UI 描述与属性公式的单一来源） ──────────────────────
         public const int AllocationPointsPerLevel = 5;
 
-        // 力量：+20 生命上限、+10 攻击力
-        public const int StrengthHealthPerPoint = 20;
-        public const int StrengthAttackPerPoint = 10;
-        // 敏捷：+20 防御、+3 移动速度
-        public const int AgilityDefensePerPoint = 20;
-        public const int AgilityMoveSpeedPerPoint = 3;
-        // 体质：+100 生命上限
-        public const int HealthPerPoint = 100;
-        // 智力：+100 内力上限、+10 精神、+1 智慧、+3 神识、+0.2 幸运
-        //（2026-09-28 由"内力 +10 内力上限/点"改换；精神/智慧/神识/幸运此前没有任何数据支撑，
-        //  现在统一由智力点派生，属纯派生量，不落库）
-        public const int IntelligenceEnergyPerPoint = 100;
+        // 以下为服务端 AttributeDerivation 的降级镜像；权威画像到达后以服务端为准。
+        // 力量：+6 生命上限、+3 攻击力
+        public const float StrengthHealthPerPoint = 6f;
+        public const float StrengthAttackPerPoint = 3f;
+        // 敏捷：+1.2 防御；当前口径没有移动速度加成
+        public const float AgilityDefensePerPoint = 1.2f;
+        public const float AgilityMoveSpeedPerPoint = 0f;
+        // 体质：+12 生命上限
+        public const float HealthPerPoint = 12f;
+        // 智力：+10 内力上限、+10 精神、+1 智慧、+3 神识
+        public const float IntelligenceEnergyPerPoint = 10f;
         public const int IntelligenceSpiritPerPoint = 10;
         public const int IntelligenceWisdomPerPoint = 1;
         public const int IntelligencePerceptionPerPoint = 3;
         public const float IntelligenceLuckPerPoint = 0.2f;
         // 五行共同：+10 对应亲和（雷达图口径）
         public const int WuxingPerPoint = 10;
-        // 金：+50 攻击、+30 金伤、+5 金防、+30 破木防、+0.1% 暴击率、+3% 暴击伤害
-        public const int MetalAttackPerPoint = 50;
-        public const int MetalElementDamagePerPoint = 30;
-        public const int MetalElementDefensePerPoint = 5;
-        public const int MetalPenetrationPerPoint = 30;
-        public const float MetalCritRatePerPoint = 0.1f;
-        public const float MetalCritDamagePerPoint = 3f;
-        // 木：+300 生命上限、+20 木伤、+5 木防、+30 破土防、+15 每秒回血、+0.1% 毒素伤害几率、+0.2% 恢复技能回复率
-        public const int WoodHealthPerPoint = 300;
-        public const int WoodElementDamagePerPoint = 20;
-        public const int WoodElementDefensePerPoint = 5;
-        public const int WoodPenetrationPerPoint = 30;
-        public const int WoodRegenPerPoint = 15;
+        // 五行共同：本行攻+3、防+0.5、破防+2；金另加暴击/暴伤。
+        public const float MetalAttackPerPoint = 0f;
+        public const float MetalElementDamagePerPoint = 3f;
+        public const float MetalElementDefensePerPoint = 0.5f;
+        public const float MetalPenetrationPerPoint = 2f;
+        // 组件展示用百分数：0.0008 比例 = 0.08%。
+        public const float MetalCritRatePerPoint = 0.08f;
+        public const float MetalCritDamagePerPoint = 2f;
+        // 当前口径木行不加通用气血与每秒回血（回血改由体质派生）。
+        public const float WoodHealthPerPoint = 0f;
+        public const float WoodElementDamagePerPoint = 3f;
+        public const float WoodElementDefensePerPoint = 0.5f;
+        public const float WoodPenetrationPerPoint = 2f;
+        public const float WoodRegenPerPoint = 0f;
         public const float WoodPoisonPerPoint = 0.1f;
         public const float WoodHealBonusPerPoint = 0.2f;
-        // 水：+200 内力上限、+30 水伤、+5 水防、+30 破火防、+0.1% 冰冻几率、+0.2% 移动减速（上限 70%）
-        public const int WaterEnergyPerPoint = 200;
-        public const int WaterElementDamagePerPoint = 30;
-        public const int WaterElementDefensePerPoint = 5;
-        public const int WaterPenetrationPerPoint = 30;
+        // 水：当前不加通用内力；本行攻/防/破防与其余四行同值。
+        public const float WaterEnergyPerPoint = 0f;
+        public const float WaterElementDamagePerPoint = 3f;
+        public const float WaterElementDefensePerPoint = 0.5f;
+        public const float WaterPenetrationPerPoint = 2f;
         public const float WaterFreezePerPoint = 0.1f;
         public const float WaterSlowPerPoint = 0.2f;
         public const float SlowCapPercent = 70f;
-        // 火：+2 攻击速度、+30 火伤、+0.1% 极速攻击几率（触发时 3 倍攻速）、+30 破金防、+5 移动速度
-        public const int FireAttackSpeedPerPoint = 2;
-        public const int FireElementDamagePerPoint = 30;
+        // 火：当前不加攻速/移速；本行攻/防/破防与其余四行同值。
+        public const float FireAttackSpeedPerPoint = 0f;
+        public const float FireElementDamagePerPoint = 3f;
+        public const float FireElementDefensePerPoint = 0.5f;
         public const float FireRapidPerPoint = 0.1f;
         public const float RapidAttackSpeedMultiplier = 3f;
-        public const int FirePenetrationPerPoint = 30;
-        public const int FireMoveSpeedPerPoint = 5;
-        // 土：+50 防御、+30 土伤、+5 土防、+30 破水防、+0.1% 反伤几率（反弹目标实际伤害的 10%）
-        public const int EarthDefensePerPoint = 50;
-        public const int EarthElementDamagePerPoint = 30;
-        public const int EarthElementDefensePerPoint = 5;
-        public const int EarthPenetrationPerPoint = 30;
+        public const float FirePenetrationPerPoint = 2f;
+        public const float FireMoveSpeedPerPoint = 0f;
+        // 土：当前不加通用防御；本行攻/防/破防与其余四行同值。
+        public const float EarthDefensePerPoint = 0f;
+        public const float EarthElementDamagePerPoint = 3f;
+        public const float EarthElementDefensePerPoint = 0.5f;
+        public const float EarthPenetrationPerPoint = 2f;
         public const float EarthReflectPerPoint = 0.1f;
         public const float ReflectDamageFactor = 0.10f;
 
@@ -423,6 +433,16 @@ namespace Game.Character.Attributes
         private WuxingRows _authElementPenetration;
         private float _authAttack;
         private float _authDefense;
+
+        // 服务端派生的展示/战斗量。只有收到画像后才启用，避免旧本地公式继续覆盖权威值。
+        private float _authAttackSpeed;
+        private float _authHitRate;
+        private float _authCritRate;
+        private float _authCritDamage;
+        private float _authDodgeRate;
+        private float _authHealthRegen;
+        private float _authLuck;
+        private WuxingRows _authAffinity;
 
         /// <summary>是否已收到服务端权威画像（false 时三行与攻防按本地镜像算）。</summary>
         public bool HasAuthoritativeProfile => _hasAuthoritativeProfile;
@@ -491,11 +511,15 @@ namespace Game.Character.Attributes
             float attackPower, float defense,
             float maxHealth = 0f, float maxEnergy = 0f, float currentHealth = -1f,
             float whiteAttack = 0f, float whiteDefense = 0f, float whiteMaxHealth = 0f, float whiteMaxEnergy = 0f,
-            float currentEnergy = -1f)
+            float currentEnergy = -1f,
+            float attackSpeed = 0f, float hitRate = 0f, float critRate = 0f, float critDamage = 0f,
+            float dodgeRate = 0f, float healthRegen = 0f, float luck = 0f,
+            in WuxingRows affinity = default)
         {
             _authElementAttack = elementAttack;
             _authElementDefense = elementDefense;
             _authElementPenetration = elementPenetration;
+            _authAffinity = affinity;
             _authAttack = attackPower;
             _authDefense = defense;
             if (maxHealth > 0f) _authMaxHealth = maxHealth;
@@ -513,6 +537,17 @@ namespace Game.Character.Attributes
             if (whiteDefense > 0f) WhiteDefense = whiteDefense;
             if (whiteMaxHealth > 0f) WhiteMaxHealth = whiteMaxHealth;
             if (whiteMaxEnergy > 0f) WhiteMaxEnergy = whiteMaxEnergy;
+
+            // 这些派生量都有正数下限。旧服务端/旧协议缺字段时会反序列化成 0，
+            // 不能把它当成“权威值就是 0”并清掉面板；请求失败根本不会进入本方法。
+            if (attackSpeed > 0f) _authAttackSpeed = attackSpeed;
+            if (hitRate > 0f) _authHitRate = hitRate;
+            if (critRate > 0f) _authCritRate = critRate;
+            if (critDamage > 0f) _authCritDamage = critDamage;
+            if (dodgeRate > 0f) _authDodgeRate = dodgeRate;
+            if (healthRegen > 0f) _authHealthRegen = healthRegen;
+            if (luck > 0f) _authLuck = luck;
+
             _hasAuthoritativeProfile = true;
 
             AttributesChanged?.Invoke();
@@ -604,12 +639,24 @@ namespace Game.Character.Attributes
 
         // ── 派生战斗属性（当前仅由加点产生；服务端接入伤害公式前的单一读取口径） ──
 
-        /// <summary>暴击率 %（金）。</summary>
-        public float CritRatePercent => _alloc.Metal * MetalCritRatePerPoint;
-        /// <summary>暴击伤害加成 %（金）。</summary>
-        public float CritDamageBonusPercent => _alloc.Metal * MetalCritDamagePerPoint;
-        /// <summary>每秒回血（木）。</summary>
-        public float HpRegenPerSecond => _alloc.Wood * WoodRegenPerPoint;
+        /// <summary>暴击率 %（权威画像为比例制；未收到时退回旧本地镜像）。</summary>
+        public float CritRatePercent => _authCritRate > 0f
+            ? _authCritRate * 100f
+            : _alloc.Metal * MetalCritRatePerPoint;
+        /// <summary>暴击伤害倍率（1.5 = 150%）；面板自行换算成超出基础倍率的百分比。</summary>
+        public float CritDamageMultiplier => _authCritDamage > 0f ? _authCritDamage : 1.5f + _alloc.Metal * MetalCritDamagePerPoint / 100f;
+        /// <summary>暴击伤害加成 %（相对 150% 基础倍率）。</summary>
+        public float CritDamageBonusPercent => _authCritDamage > 0f
+            ? (_authCritDamage - 1.5f) * 100f
+            : _alloc.Metal * MetalCritDamagePerPoint;
+        /// <summary>命中率 %（权威值；未收到时不编造）。</summary>
+        public float HitRatePercent => _authHitRate > 0f ? _authHitRate * 100f : 0f;
+        /// <summary>闪避率 %（权威值；未收到时不编造）。</summary>
+        public float DodgeRatePercent => _authDodgeRate > 0f ? _authDodgeRate * 100f : 0f;
+        /// <summary>每秒回血（权威画像；未收到时退回旧本地镜像）。</summary>
+        public float HpRegenPerSecond => _authHealthRegen > 0f
+            ? _authHealthRegen
+            : _alloc.Wood * WoodRegenPerPoint;
         /// <summary>毒素伤害几率 %（木）。</summary>
         public float PoisonChancePercent => _alloc.Wood * WoodPoisonPerPoint;
         /// <summary>恢复技能回复率加成 %（木）。</summary>
@@ -618,8 +665,12 @@ namespace Game.Character.Attributes
         public float FreezeChancePercent => _alloc.Water * WaterFreezePerPoint;
         /// <summary>移动速度减缓 %（水，命中后生效，上限 <see cref="SlowCapPercent"/>%）。</summary>
         public float MoveSlowPercent => System.Math.Min(SlowCapPercent, _alloc.Water * WaterSlowPerPoint);
-        /// <summary>攻击速度加成（火，点值）。</summary>
-        public float AttackSpeedBonus => _alloc.Fire * FireAttackSpeedPerPoint;
+        /// <summary>攻击速度（次/秒）。权威画像到达后使用服务端总值；旧本地值仅作降级。</summary>
+        public float AttackSpeed => _authAttackSpeed > 0f
+            ? _authAttackSpeed
+            : 1f + _alloc.Fire * FireAttackSpeedPerPoint;
+        /// <summary>攻击速度加成（相对 1 次/秒，供旧面板调用）。</summary>
+        public float AttackSpeedBonus => AttackSpeed - 1f;
         /// <summary>极速攻击几率 %（火；触发时攻速 ×<see cref="RapidAttackSpeedMultiplier"/>）。</summary>
         public float RapidAttackChancePercent => _alloc.Fire * FireRapidPerPoint;
         /// <summary>反伤几率 %（土；触发时反弹目标实际伤害的 <see cref="ReflectDamageFactor"/>）。</summary>
@@ -641,8 +692,10 @@ namespace Game.Character.Attributes
                              + _alloc.Intelligence * IntelligenceWisdomPerPoint;
         /// <summary>神识（智力×3）。</summary>
         public int Perception => _alloc.Intelligence * IntelligencePerceptionPerPoint;
-        /// <summary>幸运值（智力×0.2）。</summary>
-        public float Luck => _alloc.Intelligence * IntelligenceLuckPerPoint;
+        /// <summary>幸运值（权威画像优先；未收到时保留旧本地镜像）。</summary>
+        public float Luck => _authLuck > 0f
+            ? _authLuck
+            : _alloc.Intelligence * IntelligenceLuckPerPoint;
 
         // 三行的合并口径与服务端 ElementalDamageResolver / CombatProfile 逐字对齐：
         // 攻击力=各来源求和；防御力与破防值="已高者计"，不是相加。
@@ -658,11 +711,11 @@ namespace Game.Character.Attributes
         public const float AffinityFallbackRatio = 0.5f;
 
         /// <summary>某行的兜底值：该五行属性值 ÷10 个等效点 × 每点换算 × 50%（向下取整）。</summary>
-        private int AffinityFallbackRow(WuxingElement element, float perPoint)
-            => (int)(GetWuxingAffinity(element) * (AffinityFallbackRatio / AffinityPerEquivalentPoint) * perPoint);
+        private float AffinityFallbackRow(WuxingElement element, float perPoint)
+            => GetWuxingAffinity(element) * (AffinityFallbackRatio / AffinityPerEquivalentPoint) * perPoint;
 
         /// <summary>该行的每点攻击换算（与上面 GetElementDamage 用的同一组常数）。</summary>
-        private static int ElementAttackPerPointOf(WuxingElement element) => element switch
+        private static float ElementAttackPerPointOf(WuxingElement element) => element switch
         {
             WuxingElement.Metal => MetalElementDamagePerPoint,
             WuxingElement.Wood => WoodElementDamagePerPoint,
@@ -673,18 +726,18 @@ namespace Game.Character.Attributes
         };
 
         /// <summary>该行的每点防御换算（火系规格未给，兜底同样不给）。</summary>
-        private static int ElementDefensePerPointOf(WuxingElement element) => element switch
+        private static float ElementDefensePerPointOf(WuxingElement element) => element switch
         {
             WuxingElement.Metal => MetalElementDefensePerPoint,
             WuxingElement.Wood => WoodElementDefensePerPoint,
             WuxingElement.Water => WaterElementDefensePerPoint,
-            WuxingElement.Fire => 0,
+            WuxingElement.Fire => FireElementDefensePerPoint,
             WuxingElement.Earth => EarthElementDefensePerPoint,
             _ => 0,
         };
 
-        /// <summary>该行的每点破防换算（五行各 30）。</summary>
-        private static int ElementPenetrationPerPointOf(WuxingElement element) => element switch
+        /// <summary>该行的每点破防换算（五行各 2）。</summary>
+        private static float ElementPenetrationPerPointOf(WuxingElement element) => element switch
         {
             WuxingElement.Metal => MetalPenetrationPerPoint,
             WuxingElement.Wood => WoodPenetrationPerPoint,
@@ -697,11 +750,11 @@ namespace Game.Character.Attributes
         /// <summary>
         /// 属性伤害（加点本行 + 装备该行五行攻击，攻击侧求和；再与五行属性值兜底行取较高）。
         /// </summary>
-        public int GetElementDamage(WuxingElement element)
+        public float GetElementDamage(WuxingElement element)
         {
             if (_hasAuthoritativeProfile) return _authElementAttack.Of(element);
 
-            int fromSources = element switch
+            float fromSources = element switch
             {
                 WuxingElement.Metal => _alloc.Metal * MetalElementDamagePerPoint,
                 WuxingElement.Wood => _alloc.Wood * WoodElementDamagePerPoint,
@@ -717,16 +770,16 @@ namespace Game.Character.Attributes
         /// <summary>
         /// 五行防御（加点金/木/水/土各 5/点，火系规格未给；与装备该行防御、五行属性值兜底行取最高者）。
         /// </summary>
-        public int GetElementDefense(WuxingElement element)
+        public float GetElementDefense(WuxingElement element)
         {
             if (_hasAuthoritativeProfile) return _authElementDefense.Of(element);
 
-            int fromAllocation = element switch
+            float fromAllocation = element switch
             {
                 WuxingElement.Metal => _alloc.Metal * MetalElementDefensePerPoint,
                 WuxingElement.Wood => _alloc.Wood * WoodElementDefensePerPoint,
                 WuxingElement.Water => _alloc.Water * WaterElementDefensePerPoint,
-                WuxingElement.Fire => 0,
+                WuxingElement.Fire => _alloc.Fire * FireElementDefensePerPoint,
                 WuxingElement.Earth => _alloc.Earth * EarthElementDefensePerPoint,
                 _ => 0,
             };
@@ -739,11 +792,11 @@ namespace Game.Character.Attributes
         /// 破防（按攻方五行：金破木、木破土、水破火、火破金、土破水，各 30/点；
         /// 与装备该行破防、五行属性值兜底行取最高者）。
         /// </summary>
-        public int GetPenetration(WuxingElement attacker)
+        public float GetPenetration(WuxingElement attacker)
         {
             if (_hasAuthoritativeProfile) return _authElementPenetration.Of(attacker);
 
-            int fromAllocation = attacker switch
+            float fromAllocation = attacker switch
             {
                 WuxingElement.Metal => _alloc.Metal * MetalPenetrationPerPoint,
                 WuxingElement.Wood => _alloc.Wood * WoodPenetrationPerPoint,

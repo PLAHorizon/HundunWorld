@@ -45,7 +45,7 @@ namespace HundunWorld.Game.UI.Ink
             _panel = new InkPanel { Radius = 8f, Visible = false };
             AddChild(_panel);
 
-            _title = MakeLabel(string.Empty, 16f, 10f, PanelWidth - 32f, 24f, InkWashTheme.GoldBright, 14f);
+            _title = MakeLabel(string.Empty, 16f, 10f, PanelWidth - 32f, 24f, InkFlatTokens.TitleText, 14f);
             _panel.AddChild(_title);
             _detail = MakeLabel(string.Empty, 16f, 36f, PanelWidth - 32f, 20f, InkWashTheme.TextSecondary, 12f);
             _panel.AddChild(_detail);

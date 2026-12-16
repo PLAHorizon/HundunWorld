@@ -56,9 +56,13 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 var active = i == _selectedIndex;
                 _chips[i].BackgroundColor = active
-                    ? new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.16f)
+                    ? (InkFlatTokens.Enabled
+                        ? InkFlatTokens.AccentWash
+                        : new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.16f))
                     : Color.Transparent;
-                _chips[i].TextColor = active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary;
+                _chips[i].TextColor = active
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldBright)
+                    : InkFlatTokens.SecondaryText;
             }
 
             if (notify) SelectedChanged?.Invoke(_selectedIndex);

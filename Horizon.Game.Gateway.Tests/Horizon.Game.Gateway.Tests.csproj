@@ -84,6 +84,9 @@
     <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Selection\NpcGossipMenu.cs" Link="Linked\NpcGossipMenu.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Selection\NpcGossipMenu.cs')" />
     <!-- 技能显示名规则：纯 C#，钉住「UI 只显示末段招名，动画查表仍用全名」。 -->
     <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Combat\Skills\SkillDisplayNameRules.cs" Link="Linked\SkillDisplayNameRules.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Combat\Skills\SkillDisplayNameRules.cs')" />
+    <!-- 天机赐名：直接链接客户端同源核心与 7000 字库，避免测试复制一份规则。 -->
+    <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Naming\ChineseNaming.cs" Link="Linked\ChineseNaming.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Naming\ChineseNaming.cs')" />
+    <Compile Include="..\..\HundunWorld\HundunWorld\Source\Game\Naming\CcNameData.g.cs" Link="Linked\CcNameData.g.cs" Condition="Exists('..\..\HundunWorld\HundunWorld\Source\Game\Naming\CcNameData.g.cs')" />
   </ItemGroup>
 
   <!-- 链接客户端的**怪物动作判据**（MonsterCombatActionRules.cs，仅依赖 System，无 FlaxEngine 依赖）：

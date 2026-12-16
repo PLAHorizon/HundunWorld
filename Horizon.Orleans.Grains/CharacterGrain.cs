@@ -169,6 +169,27 @@ namespace Horizon.Orleans.Grains
                         CharacterId);
                     _isOnline = false;
                 }
+
+                // 体型档位：CharacterState 是 Redis 热缓存，可能停留在改库前的旧值（如 body_shape 从 0 改成 1）。
+                // 每次激活用 SQL 权威层校正这一格，否则运维改库后角色一直显示旧体型，只能清缓存才生效。
+                // 只校正这一格而非整份 CharacterInfo：等级/经验等有各自的服务端写入口，不能被库快照回退。
+                try
+                {
+                    var dbCharacter = await _gameCharacterContext.QueryFirstOrDefaultAsync(
+                        c => c.Id == (long)CharacterId);
+                    if (dbCharacter != null && _characterState.State.CharacterInfo.BodyShape != dbCharacter.BodyShape)
+                    {
+                        _logger.LogInformation("CharacterGrain {CharacterId} 体型档位从 {Old} 校正为库值 {New}。",
+                            CharacterId, _characterState.State.CharacterInfo.BodyShape, dbCharacter.BodyShape);
+                        _characterState.State.CharacterInfo.BodyShape = dbCharacter.BodyShape;
+                        await _characterState.WriteStateAsync();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // 库不可用时按缓存值继续，不阻断角色激活。
+                    _logger.LogWarning(ex, "CharacterGrain {CharacterId} 校正体型档位失败，沿用缓存值。", CharacterId);
+                }
             }
 
             // ===== 属性加点：grain 状态为空时从 SQL 权威层回填（Redis 只是热缓存） =====
@@ -1820,25 +1841,47 @@ namespace Horizon.Orleans.Grains
             // 模板上下文缺失（未迁移/服务不可用）时 GatherEquipmentAsync 自身降级为无贡献，不抛。
             var equipment = await GatherEquipmentAsync();
 
-            // 加点 + 等级成长派生的攻击增量：与面板/受击画像同一份 AttributeDerivation.Derive
-            // （AttackBonus 已含等级成长），不在这里另写一套公式。
-            // 读不到 Grain 状态（单测未激活的实例）或加点读取失败时按 0 降级，
-            // 属性下发是战斗的增强而不是前提——不能因为一次加点读取抖动让 DS 拿不到任何数值。
-            float derivedAttackBonus = 0f;
-            if (_characterState != null)
+            float attackPower = entity.AttackPower + equipment.PhysicalAttack;
+            float defense = entity.Defense + equipment.PhysicalDefense;
+            float critRate = 0.1f;
+            float dodgeRate = 0.05f;
+            float critDamage = AttributeDerivation.BaseCritDamage;
+            var elementAttack = ElementStatVector.Zero;
+            var elementDefense = ElementStatVector.Zero;
+            var elementPenetration = ElementStatVector.Zero;
+            int element = entity.WuxingElement;
+            int level = _characterState?.State?.CharacterInfo?.Level ?? entity.Level;
+            if (level <= 0) level = entity.Level;
+            float defenseCurve = AttributeDerivation.DefenseCurveConstantFor(level);
+
+            // 与角色面板、Orleans 战斗共用同一份 CombatProfile：
+            // 力量/智力/等级攻击、体质/敏捷/等级防御、金行暴击、五行三行都不能在 DS 入口另算一套。
+            // 未激活的测试实例没有 CharacterInfo，沿用上面的角色表 + 装备降级值；
+            // 生产实例若画像读取失败也只降级本次增强，不阻断 DS 属性下发。
+            if (_characterState?.State?.CharacterInfo != null)
             {
                 try
                 {
                     await EnsureAllocationLoadedAsync();
-                    // 等级优先取 Grain 状态里的权威值（与画像派生同源），缺失再退角色表。
-                    int level = _characterState.State?.CharacterInfo?.Level ?? 0;
-                    if (level <= 0) level = entity.Level;
-                    derivedAttackBonus = AttributeDerivation.Derive(CurrentAllocation(), level).AttackBonus;
+                    var profile = await GetCombatProfileAsync();
+                    var bonuses = profile.Bonuses;
+
+                    attackPower = profile.BaseAttack;
+                    defense = profile.BaseDefense;
+                    critRate = Math.Clamp(bonuses.CritRate + equipment.CritRate, 0f, 1f);
+                    critDamage = bonuses.CritDamage;
+                    // DS CombatCore 把该字段当作直接闪避概率；DodgeRateVsPeer 是面板对同阶目标的命中抵消口径，
+                    // 不能直接塞进来。沿用既有 DS 默认值，避免本次五行修复顺带改变敏捷平衡。
+                    dodgeRate = 0.05f;
+                    elementAttack = profile.Attack;
+                    elementDefense = profile.Defense;
+                    elementPenetration = profile.Penetration;
                 }
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex,
-                        "CharacterGrain {CharacterId}: 读取加点派生攻击失败，本次按 0 处理。", CharacterId);
+                        "CharacterGrain {CharacterId}: 构建 DS 权威战斗画像失败，本次按角色表与装备降级。",
+                        CharacterId);
                 }
             }
 
@@ -1846,16 +1889,21 @@ namespace Horizon.Orleans.Grains
             {
                 CharacterId = CharacterId,
                 Level = entity.Level,
-                AttackPower = entity.AttackPower + equipment.PhysicalAttack + derivedAttackBonus,
-                Defense = entity.Defense + equipment.PhysicalDefense,
+                AttackPower = attackPower,
+                Defense = defense,
                 // 生命上限**不再叠装备**：血池（含装备 MaxHealth）在 RefreshServerHealthPoolAsync
                 // 已重算并落库到角色表这一格，再叠一次就是双计。
                 MaxHealth = entity.MaxHealth,
                 CurrentHealth = entity.Health,
-                // 角色表暂无独立的暴击/闪避列：取业务默认（与 CombatGrain 对新角色的默认一致）。
-                CritRate = 0.1f,
-                DodgeRate = 0.05f,
+                CritRate = critRate,
+                DodgeRate = dodgeRate,
                 Experience = entity.Experience,
+                CritDamageMultiplier = critDamage,
+                Element = element,
+                ElementAttack = elementAttack,
+                ElementDefense = elementDefense,
+                ElementPenetration = elementPenetration,
+                DefenseCurveConstant = defenseCurve,
             };
         }
 

@@ -1,0 +1,2079 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>墨域 Flat · Flax 客户端 UI 重构预览</title>
+<style>
+/* ============================================================
+   0. 基础
+   ============================================================ */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+html,body{margin:0;padding:0}
+:root{
+  --void:#080A0E;
+  --surf-0:#0C0F14; --surf-1:#11151C; --surf-2:#171C24; --surf-3:#1E242E; --surf-4:#262D39;
+  --hairline:rgba(255,255,255,.07); --hairline-2:rgba(255,255,255,.13);
+  --text-1:#EFECE5; --text-2:#A29D93; --text-3:#6E6A62;
+  --jade:#7EAB9E; --jade-2:#A2D6C4;
+  --gold:#C8A858; --gold-2:#E3CB8A;
+  --blood:#C0554F;
+  --accent:#7EAB9E; --accent-fg:#08110F; --accent-wash:rgba(126,171,158,.14); --accent-line:rgba(126,171,158,.4);
+  --serif:"Source Han Serif SC","Noto Serif SC","Songti SC",SimSun,serif;
+  --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",-apple-system,"Segoe UI",Roboto,sans-serif;
+  --radius-panel:14px; --radius-ctrl:10px;
+}
+body.accent-gold{--accent:#C8A858;--accent-fg:#141008;--accent-wash:rgba(200,168,88,.14);--accent-line:rgba(200,168,88,.45)}
+body{
+  background:var(--void);
+  color:var(--text-1);
+  font-family:var(--sans);
+  font-size:14px; line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(900px 500px at 12% -8%, rgba(126,171,158,.10), transparent 60%),
+    radial-gradient(760px 420px at 88% 4%, rgba(200,168,88,.07), transparent 62%),
+    radial-gradient(1100px 700px at 50% 108%, rgba(126,171,158,.06), transparent 65%);
+}
+h1,h2,h3,h4,p{margin:0}
+a{color:inherit;text-decoration:none}
+button{font-family:inherit}
+.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.i--12{width:12px;height:12px}.i--18{width:18px;height:18px}.i--20{width:20px;height:20px}.i--28{width:28px;height:28px}
+
+/* ============================================================
+   1. 页面骨架
+   ============================================================ */
+.topbar{
+  position:sticky;top:0;z-index:50;
+  display:flex;align-items:center;gap:20px;
+  height:60px;padding:0 28px;
+  background:rgba(9,11,16,.82);
+  backdrop-filter:blur(14px) saturate(140%);
+  border-bottom:1px solid var(--hairline);
+}
+.topbar__brand{display:flex;align-items:center;gap:10px;min-width:0}
+.topbar__mark{
+  width:28px;height:28px;border-radius:9px;display:grid;place-items:center;
+  background:var(--accent);color:var(--accent-fg);
+  font-family:var(--serif);font-size:15px;font-weight:700;
+}
+.topbar__name{font-size:14px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.topbar__name span{color:var(--text-3);font-weight:400;margin-left:8px;font-size:12px}
+.topnav{display:flex;gap:2px;margin-left:16px;overflow:auto;scrollbar-width:none}
+.topnav::-webkit-scrollbar{display:none}
+.topnav a{
+  padding:6px 12px;border-radius:8px;font-size:13px;color:var(--text-2);
+  white-space:nowrap;transition:color .15s,background .15s;
+}
+.topnav a:hover{color:var(--text-1);background:rgba(255,255,255,.04)}
+.toolbar{display:flex;align-items:center;gap:8px;margin-left:auto}
+.seg{display:flex;padding:3px;gap:2px;border-radius:10px;background:var(--surf-2);border:1px solid var(--hairline)}
+.seg button{
+  border:0;background:transparent;color:var(--text-2);font-size:12.5px;
+  padding:5px 12px;border-radius:7px;cursor:pointer;transition:all .16s ease;
+}
+.seg button:hover{color:var(--text-1)}
+.seg button.is-on{background:var(--surf-4);color:var(--text-1);box-shadow:0 1px 0 rgba(255,255,255,.05) inset}
+.seg--accent button.is-on{background:var(--accent);color:var(--accent-fg)}
+main{position:relative;z-index:1}
+.wrap{max-width:1320px;margin:0 auto;padding:0 28px}
+section{padding:72px 0 8px}
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px;flex-wrap:wrap}
+.eyebrow{
+  font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);
+  display:inline-flex;align-items:center;gap:8px;margin-bottom:10px;font-weight:600;
+}
+.eyebrow::before{content:"";width:22px;height:1px;background:var(--accent);opacity:.6}
+h2.sec-title{font-family:var(--serif);font-size:34px;font-weight:600;letter-spacing:.01em;line-height:1.25}
+.sec-desc{color:var(--text-2);font-size:14px;max-width:520px}
+.muted{color:var(--text-3)}
+.hr{height:1px;background:var(--hairline);margin:0}
+
+/* ============================================================
+   2. Hero
+   ============================================================ */
+.hero-sec{padding-top:64px}
+.hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center}
+.hero-title{font-family:var(--serif);font-size:60px;line-height:1.1;font-weight:600;letter-spacing:-.01em}
+.hero-title em{font-style:normal;color:var(--accent)}
+.hero-lead{margin-top:20px;font-size:16px;line-height:1.85;color:var(--text-2);max-width:600px}
+.hero-stats{display:flex;gap:36px;margin-top:34px;flex-wrap:wrap}
+.stat b{display:block;font-size:26px;font-weight:600;letter-spacing:-.01em}
+.stat span{font-size:12px;color:var(--text-3);letter-spacing:.04em}
+.ba-card{
+  border-radius:18px;border:1px solid var(--hairline);background:linear-gradient(160deg,var(--surf-1),var(--surf-0));
+  padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:14px;
+}
+.ba-cell{border-radius:12px;padding:14px 14px 16px;position:relative;overflow:hidden}
+.ba-cell__tag{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin-bottom:12px}
+.ba-demo{height:64px;border-radius:10px;display:grid;place-items:center;font-size:12px;letter-spacing:.1em}
+/* 旧：渐变 + 内高光 + 金线 */
+.ba-cell--old{background:linear-gradient(180deg,#1D2430,#0A0D13);border:1px solid rgba(200,168,88,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 10px 24px rgba(0,0,0,.5)}
+.ba-cell--old .ba-demo{background:linear-gradient(180deg,rgba(224,200,128,.24),rgba(200,168,88,.06));border:1px solid rgba(200,168,88,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 -1px 0 rgba(0,0,0,.5);color:var(--gold)}
+/* 新：纯色 + 细线 */
+.ba-cell--new{background:var(--surf-2);border:1px solid var(--hairline)}
+.ba-cell--new .ba-demo{background:var(--surf-4);border:1px solid var(--hairline-2);color:var(--text-1)}
+
+/* ============================================================
+   3. 原则
+   ============================================================ */
+.cards-4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.card{
+  border-radius:16px;border:1px solid var(--hairline);background:var(--surf-1);
+  padding:22px;transition:border-color .2s,transform .2s,background .2s;
+}
+.card:hover{border-color:var(--hairline-2);transform:translateY(-2px);background:var(--surf-2)}
+.card__num{font-family:var(--serif);font-size:13px;color:var(--accent);letter-spacing:.08em;margin-bottom:14px}
+.card h3{font-size:16px;font-weight:600;margin-bottom:8px;letter-spacing:.01em}
+.card p{font-size:13px;color:var(--text-2);line-height:1.75}
+.card__foot{margin-top:16px;padding-top:14px;border-top:1px solid var(--hairline);font-size:11.5px;color:var(--text-3)}
+
+/* ============================================================
+   4. 令牌表
+   ============================================================ */
+.tok-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.tok-table th{
+  text-align:left;font-weight:500;font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--text-3);padding:0 14px 12px;border-bottom:1px solid var(--hairline);
+}
+.tok-table td{padding:14px;border-bottom:1px solid var(--hairline);vertical-align:middle}
+.tok-table tr:hover td{background:rgba(255,255,255,.02)}
+.tok-name{font-family:var(--mono,Consolas),monospace;font-size:12px;color:var(--text-1)}
+.sw{display:inline-flex;align-items:center;gap:8px}
+.sw__dot{width:22px;height:22px;border-radius:6px;border:1px solid var(--hairline-2);flex:0 0 auto}
+.sw__dot--grad{background:linear-gradient(180deg,#1D2430,#0A0D13);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.old{color:var(--text-3);font-size:12.5px}
+.new{color:var(--text-1);font-size:12.5px}
+.pill-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;border:1px solid var(--hairline-2);color:var(--text-2)}
+.pill-tag--ok{border-color:var(--accent-line);color:var(--accent);background:var(--accent-wash)}
+
+/* ============================================================
+   5. 皮肤变量
+   ============================================================ */
+[data-skin="flat"],.sk--flat{
+  --p-bg:var(--surf-2);
+  --p-border:1px solid var(--hairline);
+  --p-radius:14px;
+  --p-shadow:none;
+  --p-top:transparent;
+  --title-fg:var(--text-1);
+  --title-ls:.02em;
+  --hair:var(--hairline);
+  --btn-bg:var(--surf-3);
+  --btn-bd:1px solid var(--hairline);
+  --btn-fg:var(--text-1);
+  --btn-shadow:none;
+  --btn-primary-bg:var(--accent);
+  --btn-primary-fg:var(--accent-fg);
+  --track-bg:rgba(255,255,255,.07);
+  --fill-solid:var(--accent);
+  --cell-bg:var(--surf-3);
+  --cell-bd:1px solid var(--hairline);
+  --cell-shadow:none;
+  --cell-radius:10px;
+  --tab-fg-active:var(--accent);
+  --divider:var(--hairline);
+  --hover-bg:var(--surf-4);
+  --label-fg:var(--text-3);
+}
+[data-skin="legacy"],.sk--legacy{
+  --p-bg:linear-gradient(180deg,#1D2430 0%,#141821 45%,#0A0D13 100%);
+  --p-border:1px solid rgba(200,168,88,.26);
+  --p-radius:8px;
+  --p-shadow:inset 0 1px 0 rgba(255,255,255,.09),inset 0 -1px 0 rgba(0,0,0,.5),0 12px 30px rgba(0,0,0,.45);
+  --p-top:rgba(255,255,255,.10);
+  --title-fg:var(--gold);
+  --title-ls:.18em;
+  --hair:rgba(200,168,88,.14);
+  --btn-bg:linear-gradient(180deg,rgba(224,200,128,.20),rgba(200,168,88,.06));
+  --btn-bd:1px solid rgba(200,168,88,.42);
+  --btn-fg:var(--gold-2);
+  --btn-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.45),0 4px 12px rgba(0,0,0,.42);
+  --btn-primary-bg:linear-gradient(180deg,#E3CB8A,#C8A858 55%,#8A7438);
+  --btn-primary-fg:#141008;
+  --track-bg:rgba(0,0,0,.55);
+  --fill-solid:linear-gradient(90deg,#8A7438,#E3CB8A 45%,#C8A858);
+  --cell-bg:linear-gradient(180deg,rgba(28,34,43,.9),rgba(10,13,18,.9));
+  --cell-bd:1px solid rgba(200,168,88,.28);
+  --cell-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 -1px 0 rgba(0,0,0,.6),0 4px 10px rgba(0,0,0,.35);
+  --cell-radius:4px;
+  --tab-fg-active:var(--gold);
+  --divider:rgba(200,168,88,.14);
+  --hover-bg:rgba(200,168,88,.10);
+  --label-fg:rgba(200,168,88,.75);
+}
+
+/* 通用面板 */
+.p{background:var(--p-bg);border:var(--p-border);border-radius:var(--p-radius);box-shadow:var(--p-shadow);position:relative}
+.p::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 1px 0 var(--p-top);
+}
+.p__head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--hair)}
+.p__title{font-size:14px;font-weight:600;color:var(--title-fg);letter-spacing:var(--title-ls)}
+.p__body{padding:16px 18px}
+
+/* 按钮 */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:34px;padding:0 16px;border-radius:10px;cursor:pointer;white-space:nowrap;
+  background:var(--btn-bg);border:var(--btn-bd);color:var(--btn-fg);box-shadow:var(--btn-shadow);
+  font-size:13px;font-weight:500;letter-spacing:.02em;
+  transition:transform .16s cubic-bezier(.2,.8,.3,1),box-shadow .16s,background .16s,border-color .16s,filter .16s;
+  position:relative;overflow:hidden;
+}
+[data-skin="flat"] .btn:hover,.sk--flat .btn:hover{transform:translateY(-1px);border-color:var(--hairline-2);background:var(--surf-4)}
+[data-skin="flat"] .btn:active,.sk--flat .btn:active{transform:scale(.97)}
+.btn--primary{background:var(--btn-primary-bg);border-color:transparent;color:var(--btn-primary-fg);font-weight:600}
+[data-skin="flat"] .btn--primary:hover,.sk--flat .btn--primary:hover{background:var(--accent);filter:brightness(1.08)}
+.btn--ghost{background:transparent;border-color:var(--hairline);box-shadow:none;color:var(--text-2)}
+.btn--ghost:hover{color:var(--text-1)}
+.btn--sm{height:28px;padding:0 10px;font-size:12px;border-radius:8px}
+.btn--icon{width:34px;padding:0}
+.btn--icon.btn--sm{width:28px}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.35);transform:scale(0);animation:ripple .55s ease-out forwards;pointer-events:none}
+@keyframes ripple{to{transform:scale(2.6);opacity:0}}
+
+/* 标签页 */
+.tabs{display:flex;gap:4px;position:relative;border-bottom:1px solid var(--hair)}
+.tab{
+  border:0;background:transparent;color:var(--text-2);font-size:13px;font-weight:500;
+  padding:10px 14px;cursor:pointer;position:relative;border-radius:8px 8px 0 0;
+  transition:color .16s,background .16s;
+}
+.tab:hover{color:var(--text-1)}
+.tab.is-active{color:var(--tab-fg-active)}
+.tab.is-active::after{content:"";position:absolute;left:9px;right:9px;bottom:-1px;height:2px;border-radius:2px;background:var(--accent)}
+.demo-tabs .tab.is-active::after,#labTabs .tab.is-active::after{display:none !important}
+.tab__ink{position:absolute;bottom:-1px;height:2px;background:var(--accent);border-radius:2px;transition:left .2s cubic-bezier(.2,.8,.3,1),width .2s cubic-bezier(.2,.8,.3,1)}
+.tab.is-active::after{display:none}
+[data-skin="legacy"] .tab.is-active::after,.sk--legacy .tab.is-active::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--gold);
+}
+
+/* 物品格 */
+.cell{
+  width:56px;height:56px;border-radius:var(--cell-radius);background:var(--cell-bg);
+  border:1px solid color-mix(in srgb,var(--q,#FFFFFF) 13%,transparent);box-shadow:var(--cell-shadow);position:relative;
+  display:grid;place-items:center;color:var(--text-2);cursor:pointer;
+  transition:transform .14s cubic-bezier(.2,.8,.3,1),border-color .14s,background .14s;
+}
+[data-skin="legacy"] .cell,.sk--legacy .cell{border-color:color-mix(in srgb,var(--q,#C8A858) 62%,transparent)}
+.cell:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--q,var(--accent)) 85%,transparent);color:var(--text-1)}
+.cell.is-on{border-color:var(--q,var(--accent-line));background:var(--surf-4)}
+[data-skin="flat"] .cell.is-on,.sk--flat .cell.is-on{box-shadow:0 0 0 2px var(--accent-wash)}
+.cell__q{position:absolute;top:4px;left:5px;font-size:9px;letter-spacing:.04em;color:var(--q)}
+.cell__n{position:absolute;right:5px;bottom:3px;font-size:10.5px;color:var(--text-1)}
+
+/* 进度条 */
+.bar{height:6px;border-radius:999px;background:var(--track-bg);overflow:hidden;position:relative;border:1px solid var(--hairline)}
+.bar--legacy{border-color:rgba(200,168,88,.2);box-shadow:inset 0 1px 2px rgba(0,0,0,.6)}
+.bar__fill{height:100%;border-radius:999px;background:var(--fill-solid);transition:width .42s cubic-bezier(.2,.8,.3,1);position:relative}
+.bar__sheen{position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent);transform:translateX(-100%)}
+.bar.is-charging .bar__sheen{animation:sheen 1.1s cubic-bezier(.3,.7,.3,1)}
+@keyframes sheen{to{transform:translateX(100%)}}
+
+/* 输入 */
+.field{display:flex;flex-direction:column;gap:7px}
+.field label{font-size:11.5px;color:var(--label-fg);letter-spacing:.06em}
+.input{
+  height:34px;border-radius:var(--radius-ctrl);background:var(--surf-3);border:1px solid var(--hairline);
+  color:var(--text-1);padding:0 12px;font-size:13px;font-family:inherit;outline:0;
+  transition:border-color .16s,box-shadow .16s,background .16s;
+}
+[data-skin="legacy"] .input,.sk--legacy .input{background:linear-gradient(180deg,#0B0E13,#151A22);border-color:rgba(200,168,88,.3);box-shadow:inset 0 2px 5px rgba(0,0,0,.6)}
+.input:focus{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-wash)}
+[data-skin="legacy"] .input:focus,.sk--legacy .input:focus{border-color:var(--gold);box-shadow:inset 0 2px 5px rgba(0,0,0,.6),0 0 10px rgba(200,168,88,.35)}
+
+/* 品质标签 */
+.qt{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;font-size:11.5px;color:var(--q);border:1px solid color-mix(in srgb,var(--q) 45%,transparent);background:color-mix(in srgb,var(--q) 12%,transparent)}
+[data-skin="legacy"] .qt,.sk--legacy .qt{background:linear-gradient(180deg,color-mix(in srgb,var(--q) 26%,transparent),color-mix(in srgb,var(--q) 8%,transparent));box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 6px rgba(0,0,0,.35)}
+
+/* Toast */
+.toast{
+  display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;
+  background:var(--surf-3);border:1px solid var(--hairline);color:var(--text-1);font-size:13px;
+  transform:translateX(110%);opacity:0;transition:transform .28s cubic-bezier(.2,.9,.3,1),opacity .28s;
+  max-width:340px;
+}
+.toast.is-in{transform:none;opacity:1}
+[data-skin="legacy"] .toast,.sk--legacy .toast{border-color:rgba(200,168,88,.4);box-shadow:0 8px 22px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+.toast__ic{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;background:var(--accent-wash);color:var(--accent)}
+.toast--win .toast__ic{background:rgba(200,168,88,.16);color:var(--gold)}
+
+/* ============================================================
+   5.5 功能卡 / 商品卡 / 分组
+   ============================================================ */
+.fcard{
+  display:flex;align-items:center;gap:11px;padding:11px 13px;
+  border-radius:var(--p-radius);background:var(--p-bg);border:var(--p-border);box-shadow:var(--p-shadow);
+  position:relative;transition:transform .16s cubic-bezier(.2,.8,.3,1),border-color .16s,background .16s;
+}
+[data-skin="flat"] .fcard:hover,.sk--flat .fcard:hover{transform:translateY(-2px);border-color:var(--accent-line);background:var(--surf-3)}
+.fcard__tile{
+  width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:0 0 auto;
+  font-family:var(--serif);font-size:15px;background:var(--tile-bg);border:var(--tile-bd);
+  color:var(--tile-fg);box-shadow:var(--tile-shadow);
+}
+[data-skin="legacy"] .fcard__tile,.sk--legacy .fcard__tile{
+  --tile-bg:linear-gradient(180deg,#2B3341,#0B0E13);--tile-bd:1px solid rgba(200,168,88,.45);
+  --tile-fg:var(--gold);--tile-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.7),0 2px 6px rgba(0,0,0,.4);
+}
+[data-skin="flat"] .fcard__tile,.sk--flat .fcard__tile{
+  --tile-bg:var(--accent-wash);--tile-bd:0;--tile-fg:var(--accent);--tile-shadow:none;
+}
+.fcard__txt{min-width:0;display:flex;flex-direction:column;gap:1px}
+.fcard__t{display:block;font-size:12.5px;color:var(--fcard-fg,var(--text-1));font-weight:500;line-height:1.4}
+.fcard__s{display:block;font-size:10.5px;color:var(--text-3);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-skin="legacy"] .fcard__t,[data-skin="legacy"] .sk--legacy .fcard__t{color:var(--text-1)}
+[data-skin="legacy"] .fcard__s,.sk--legacy .fcard__s{color:rgba(200,168,88,.55)}
+
+.grp{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--text-2);margin:16px 0 9px}
+.grp::before{content:"";width:2px;height:12px;border-radius:1px;background:var(--accent);flex:0 0 auto}
+[data-skin="legacy"] .grp::before{background:var(--gold);box-shadow:0 0 8px rgba(200,168,88,.6)}
+.grp b{color:var(--text-1);font-weight:600;font-size:12.5px}
+.grp span{font-size:10.5px;color:var(--text-3)}
+[data-skin="legacy"] .grp b{color:var(--gold)}
+
+.gcard{
+  display:flex;flex-direction:column;padding:14px;border-radius:var(--p-radius);
+  background:var(--p-bg);border:var(--p-border);box-shadow:var(--p-shadow);position:relative;
+  transition:transform .18s cubic-bezier(.2,.8,.3,1),border-color .18s;
+}
+[data-skin="flat"] .gcard:hover,.sk--flat .gcard:hover{transform:translateY(-3px);border-color:var(--accent-line)}
+.gcard__top{display:flex;align-items:flex-start;gap:10px}
+.gcard__name{display:block;font-family:var(--serif);font-size:17px;line-height:1.3;color:var(--gname,var(--text-1));margin-top:2px}
+.gcard__sub{display:block;font-size:10.5px;color:var(--text-3);margin-top:5px;letter-spacing:.03em}
+.gcard__price{margin-top:auto;padding-top:11px;border-top:var(--gprice-bd,0);display:flex;align-items:baseline;gap:6px}
+.gcard__art{flex:1;display:grid;place-items:center;min-height:0;color:var(--q,var(--text-3));opacity:.55}
+.gcard__art svg{width:46px;height:46px;stroke-width:1.1}
+.gcard__price b{font-family:var(--serif);font-size:18px;color:var(--gold);font-weight:600}
+.gcard__price span{font-size:10px;color:var(--text-3)}
+[data-skin="legacy"] .gcard__name,.sk--legacy .gcard__name{--gname:var(--gold-2)}
+[data-skin="legacy"] .gcard__price,.sk--legacy .gcard__price{--gprice-bd:1px solid rgba(200,168,88,.16)}
+.gbadge{
+  position:absolute;top:11px;right:11px;font-size:9.5px;letter-spacing:.08em;padding:2px 6px;border-radius:5px;
+  color:var(--blood);background:rgba(192,85,79,.12);border:1px solid rgba(192,85,79,.3);
+}
+[data-skin="flat"] .gbadge,.sk--flat .gbadge{border-color:transparent;background:rgba(192,85,79,.14)}
+.rtile{
+  width:26px;height:26px;border-radius:7px;display:grid;place-items:center;flex:0 0 auto;
+  font-family:var(--serif);font-size:13px;color:var(--q);
+  background:color-mix(in srgb,var(--q) 14%,transparent);border:1px solid color-mix(in srgb,var(--q) 32%,transparent);
+}
+[data-skin="legacy"] .rtile,.sk--legacy .rtile{
+  width:34px;height:34px;border-radius:4px;font-size:17px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--q) 26%,transparent),rgba(0,0,0,.5));
+  border:1px solid color-mix(in srgb,var(--q) 60%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.6);
+}
+
+/* ============================================================
+   6. 组件对照
+   ============================================================ */
+.cmp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.cmp{border-radius:16px;border:1px solid var(--hairline);background:var(--surf-1);overflow:hidden}
+.cmp__head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--hairline);font-size:12px;color:var(--text-3);letter-spacing:.04em}
+.cmp__rows{display:grid}
+.cmp__row{padding:18px;border-bottom:1px solid var(--hairline);position:relative}
+.cmp__row:last-child{border-bottom:0}
+.cmp__tag{position:absolute;top:10px;right:12px;font-size:10px;letter-spacing:.1em;color:var(--text-3)}
+.cmp__row--old{background:rgba(0,0,0,.22)}
+.cmp__row--new{background:rgba(126,171,158,.03)}
+
+
+/* 落地版全部功能（对应 MenuHubPage） */
+#hubNav .nav__item{border-radius:8px}
+#hubNav .nav__item.is-active::before{left:-8px;width:3px;border-radius:0 3px 3px 0}
+.hubgrp{display:flex;align-items:center;gap:9px;height:24px;margin:18px 0 10px}
+.hubgrp__bar{width:3px;height:14px;border-radius:1.5px;background:var(--accent);flex:0 0 auto}
+.hubgrp b{font-size:13.5px;font-weight:600;color:var(--text-1)}
+.hubgrp span{font-size:11px;color:var(--text-3)}
+.hubgrp__line{flex:1;height:1px;background:var(--hairline);margin-left:12px}
+.hubgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+[data-skin="legacy"] .hubgrp__bar{background:var(--gold);box-shadow:0 0 8px rgba(200,168,88,.55)}
+[data-skin="legacy"] .hubgrp b{color:var(--gold)}
+
+
+/* 奇珍阁落地参数（对应 ShopRareItemsPage） */
+[data-screen="shop"] .rtile{width:34px;height:34px;font-size:17px;border-radius:8px}
+[data-screen="shop"] .gcard__name{font-size:18px}
+[data-screen="shop"] .gcard__sub{font-size:11px;color:var(--text-2)}
+.gcard-wm{position:absolute;inset:40% 0 27% 0;display:grid;place-items:center;font-family:var(--serif);
+  font-size:36px;color:var(--q);opacity:.07;pointer-events:none;line-height:1}
+
+/* ============================================================
+   7. 屏幕样机
+   ============================================================ */
+.screens-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.screens{display:grid;gap:20px}
+.screen-frame{border-radius:18px;border:1px solid var(--hairline);background:var(--surf-0);overflow:hidden}
+.screen-frame__bar{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--hairline);font-size:12px;color:var(--text-2)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--surf-4)}
+.screen-frame__bar b{color:var(--text-1);font-weight:500}
+.skin-badge{margin-left:auto;font-size:10.5px;letter-spacing:.1em;padding:3px 8px;border-radius:999px;border:1px solid var(--hairline-2);color:var(--text-2)}
+.skin-badge[data-mode="flat"]{color:var(--accent);border-color:var(--accent-line);background:var(--accent-wash)}
+.screen-fit{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden}
+.screen{position:absolute;top:0;left:0;width:1600px;height:900px;transform-origin:0 0;overflow:hidden;font-size:14px}
+
+/* —— 屏内通用 —— */
+.scr-bg{position:absolute;inset:0;background:
+  radial-gradient(900px 480px at 18% 8%,rgba(126,171,158,.10),transparent 62%),
+  radial-gradient(760px 420px at 86% 0%,rgba(200,168,88,.08),transparent 60%),
+  radial-gradient(1200px 700px at 50% 120%,rgba(10,13,18,.9),transparent 70%),
+  var(--surf-0);}
+.scr-bg svg{position:absolute;inset:0;width:100%;height:100%;opacity:.5}
+.scr-noise{position:absolute;inset:0;opacity:.035;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='140' height='140' filter='url(%23n)'/></svg>")}
+
+.nav{position:absolute;left:0;top:0;bottom:0;width:212px;padding:24px 14px;display:flex;flex-direction:column;gap:6px;z-index:2;
+  background:rgba(10,13,18,.55);border-right:1px solid var(--hair)}
+[data-skin="legacy"] .nav{background:linear-gradient(180deg,rgba(29,36,48,.85),rgba(8,10,14,.9));border-right-color:rgba(200,168,88,.18)}
+.nav__brand{display:flex;align-items:center;gap:10px;padding:4px 8px 20px}
+.nav__mark{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--accent);color:var(--accent-fg);font-family:var(--serif);font-size:17px;font-weight:700}
+.nav__brand b{display:block;font-size:14px;letter-spacing:.04em}
+.nav__brand i{display:block;font-style:normal;font-size:9px;letter-spacing:.22em;color:var(--text-3)}
+.nav__label{font-size:10px;letter-spacing:.18em;color:var(--text-3);padding:14px 10px 6px;text-transform:uppercase}
+.nav__item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;color:var(--text-2);font-size:13px;position:relative;transition:all .16s}
+.nav__item:hover{background:rgba(255,255,255,.04);color:var(--text-1)}
+.nav__item.is-active{background:var(--surf-3);color:var(--text-1)}
+.nav__item.is-active::before{content:"";position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--accent)}
+[data-skin="legacy"] .nav__item.is-active{background:linear-gradient(90deg,rgba(200,168,88,.2),rgba(200,168,88,.03));color:var(--gold)}
+[data-skin="legacy"] .nav__item.is-active::before{background:var(--gold)}
+.nav__badge{margin-left:auto;font-size:9px;padding:1px 5px;border-radius:4px;background:var(--accent-wash);color:var(--accent)}
+.nav__foot{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--hair);font-size:11px;color:var(--text-3);display:flex;align-items:center;gap:8px}
+
+.scr-main{position:absolute;left:212px;right:0;top:0;bottom:0;padding:24px 30px;display:flex;flex-direction:column;gap:18px;z-index:2;min-width:0}
+.scr-top{display:flex;align-items:center;gap:16px;height:40px;flex:0 0 auto}
+.scr-crumb{font-size:12px;color:var(--text-3);letter-spacing:.06em}
+.scr-crumb b{color:var(--text-1);font-weight:500}
+.scr-chips{margin-left:auto;display:flex;align-items:center;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--hairline);background:var(--surf-2);font-size:12px;color:var(--text-1)}
+.chip i{font-style:normal;color:var(--text-3);font-size:10.5px}
+.chip b{font-weight:600;font-variant-numeric:tabular-nums}
+.chip--gold{color:var(--gold)}
+.chip--jade{color:var(--jade-2)}
+.avatar{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--surf-4);border:1px solid var(--hairline-2);font-size:12px;font-family:var(--serif)}
+
+/* hero banner */
+.hero-b{position:relative;flex:0 0 auto;height:268px;border-radius:var(--p-radius);overflow:hidden;
+  background:linear-gradient(100deg,rgba(23,28,36,.96),rgba(18,22,29,.82)),var(--p-bg);
+  border:var(--p-border);box-shadow:var(--p-shadow)}
+[data-skin="legacy"] .hero-b{background:linear-gradient(100deg,rgba(30,38,50,.95),rgba(10,13,18,.92)),var(--p-bg)}
+.hero-b__art{position:absolute;right:0;top:0;bottom:0;width:52%;opacity:.85;
+  background:radial-gradient(260px 170px at 64% 38%,rgba(200,168,88,.13),transparent 72%),radial-gradient(380px 240px at 82% 74%,rgba(126,171,158,.10),transparent 74%)}
+.hero-b__art svg{position:absolute;inset:0;width:100%;height:100%;opacity:.55}
+.hero-b__body{position:relative;padding:30px 38px;max-width:640px}
+.hero-b__eyebrow{font-size:11px;letter-spacing:.2em;color:var(--accent);font-weight:600;margin-bottom:8px}
+[data-skin="legacy"] .hero-b__eyebrow{color:var(--gold);opacity:.85}
+.hero-b__title{font-family:var(--serif);font-size:42px;font-weight:600;line-height:1.12;color:var(--title-fg);letter-spacing:var(--title-ls)}
+[data-skin="flat"] .hero-b__title{color:var(--text-1)}
+.hero-b__desc{margin-top:10px;font-size:13px;color:var(--text-2);line-height:1.8}
+.hero-b__actions{display:flex;gap:10px;margin-top:18px}
+.hero-b__meta{position:absolute;right:26px;top:24px;font-size:11px;color:var(--text-3);letter-spacing:.08em}
+
+/* quick cards */
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;flex:0 0 auto}
+.qcard{background:var(--p-bg);border:var(--p-border);border-radius:var(--p-radius);box-shadow:var(--p-shadow);
+  padding:16px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden;
+  transition:transform .18s cubic-bezier(.2,.8,.3,1),border-color .18s,background .18s}
+.qcard:hover{transform:translateY(-3px);border-color:var(--hairline-2)}
+.qcard__ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--accent-wash);color:var(--accent)}
+[data-skin="legacy"] .qcard__ic{background:linear-gradient(180deg,rgba(224,200,128,.22),rgba(200,168,88,.05));color:var(--gold);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.qcard__t{font-size:14px;font-weight:600}
+.qcard__s{font-size:11.5px;color:var(--text-3)}
+.qcard__go{position:absolute;right:14px;bottom:14px;color:var(--text-3)}
+
+/* 两列底部 */
+.scr-cols{flex:1 1 auto;display:grid;grid-template-columns:1.4fr 1fr;gap:14px;min-height:0}
+.qrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--hair)}
+.qrow:last-child{border-bottom:0}
+.qrow__box{width:26px;height:26px;border-radius:8px;border:1px solid var(--hairline-2);display:grid;place-items:center;color:var(--text-3);flex:0 0 auto}
+.qrow__main{flex:1;min-width:0}
+.qrow__t{font-size:12.5px;display:flex;gap:8px;align-items:center}
+.qrow__t small{color:var(--text-3);font-size:10.5px}
+.qrow__bar{margin-top:7px;display:flex;align-items:center;gap:8px}
+.qrow__bar .bar{flex:1;height:4px}
+.qrow__n{font-size:10.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.arow{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--hair)}
+.arow:last-child{border-bottom:0}
+.adot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:0 0 auto}
+.adot--gold{background:var(--gold)}
+.adot--dim{background:var(--text-3)}
+.arow__t{font-size:12.5px;flex:1}
+.arow__time{font-size:10.5px;color:var(--text-3)}
+
+/* —— 角色屏 —— */
+.chr-grid{flex:1;display:grid;grid-template-columns:460px 1fr;gap:16px;min-height:0}
+.equip-wrap{position:relative;display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:14px;align-items:center;padding:10px 4px}
+.equip-col{display:flex;flex-direction:column;gap:14px}
+.eslot{height:56px;border-radius:12px;background:var(--cell-bg);border:var(--cell-bd);box-shadow:var(--cell-shadow);
+  display:flex;align-items:center;gap:9px;padding:0 9px;position:relative;min-width:0}
+[data-skin="legacy"] .eslot{border-radius:6px}
+.eslot__ic{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;background:var(--surf-0);color:var(--q,var(--text-2));border:1px solid var(--hairline);flex:0 0 auto}
+.eslot__t{font-size:10.5px;color:var(--text-2);line-height:1.35;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eslot__t b{display:block;font-size:11.5px;color:var(--q,var(--text-1));font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eslot--empty .eslot__t{color:var(--text-3)}
+.doll{align-self:stretch;display:grid;place-items:center;position:relative}
+.doll__ring{position:absolute;width:230px;height:230px;border-radius:50%;border:1px solid var(--accent-line);opacity:.35}
+[data-skin="legacy"] .doll__ring{border-color:rgba(200,168,88,.4);box-shadow:0 0 40px rgba(200,168,88,.18) inset}
+.doll svg{width:150px;height:200px;max-height:100%;color:var(--text-2);opacity:.9}
+.power{display:flex;align-items:baseline;gap:10px;justify-content:center;margin-top:6px}
+.power b{font-family:var(--serif);font-size:30px;color:var(--accent)}
+[data-skin="legacy"] .power b{color:var(--gold);text-shadow:0 0 18px rgba(200,168,88,.45)}
+.power span{font-size:10.5px;color:var(--text-3);letter-spacing:.12em}
+.attr-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
+.attr{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--hair);font-size:12.5px}
+.attr__k{color:var(--text-3);width:52px;flex:0 0 auto}
+.attr__v{margin-left:auto;font-weight:500}
+.attr__d{font-size:11px;color:var(--jade-2);width:44px;text-align:right}
+[data-skin="legacy"] .attr__d{color:var(--gold-2)}
+
+/* —— 行囊屏 —— */
+.inv-grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:8px}
+.inv-grid .cell{width:auto;height:auto;aspect-ratio:1}
+.inv-detail{display:flex;flex-direction:column;gap:14px}
+.item-card{border-radius:12px;border:1px solid var(--q,var(--hairline));padding:16px;background:var(--surf-3);position:relative;overflow:hidden}
+[data-skin="legacy"] .item-card{background:linear-gradient(180deg,rgba(32,40,52,.95),rgba(10,13,18,.95));box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 20px rgba(0,0,0,.4)}
+.item-card__name{font-family:var(--serif);font-size:20px;color:var(--q);margin-top:10px}
+.item-card__sub{font-size:11px;color:var(--text-3);margin-top:4px;letter-spacing:.06em}
+.item-card__stats{margin-top:14px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.item-card__stats div{display:flex;justify-content:space-between;color:var(--text-2)}
+.item-card__stats b{color:var(--accent);font-weight:600}
+[data-skin="legacy"] .item-card__stats b{color:var(--gold-2)}
+
+/* —— 战斗 HUD —— */
+.hud-top{position:absolute;left:0;right:0;top:0;height:150px;display:flex;align-items:flex-start;justify-content:center;padding:18px 22px;z-index:3}
+.hud-player{position:absolute;left:22px;top:18px;display:flex;gap:10px;align-items:center}
+.hud-portrait{width:54px;height:54px;border-radius:14px;background:var(--surf-3);border:1px solid var(--hairline-2);display:grid;place-items:center;color:var(--text-2)}
+[data-skin="legacy"] .hud-portrait{border-radius:50%;border-color:rgba(200,168,88,.5);background:linear-gradient(180deg,#222A36,#0A0D13);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 3px rgba(200,168,88,.12)}
+.hud-bars{width:230px;display:flex;flex-direction:column;gap:5px}
+.hud-bars .bar{height:9px}
+.hud-bars .bar--hp .bar__fill{background:linear-gradient(90deg,#8A3E3A,#C0554F)}
+[data-skin="flat"] .hud-bars .bar--hp .bar__fill{background:#C0554F}
+.hud-bars .bar--mp .bar__fill{background:linear-gradient(90deg,#4A6E8A,#7EAB9E)}
+[data-skin="flat"] .hud-bars .bar--mp .bar__fill{background:#7EAB9E}
+.hud-name{display:flex;align-items:center;gap:8px;font-size:12px}
+.hud-name b{font-weight:600}
+.hud-name span{font-size:10px;color:var(--text-3)}
+.hud-boss{position:absolute;left:50%;transform:translateX(-50%);top:22px;width:520px;text-align:center}
+.hud-boss__t{font-family:var(--serif);font-size:15px;letter-spacing:.08em;color:var(--text-1);margin-bottom:7px}
+.hud-boss .bar{height:10px}
+.hud-boss .bar__fill{background:linear-gradient(90deg,#8A3E3A,#C0554F)}
+[data-skin="flat"] .hud-boss .bar__fill{background:#C0554F}
+.hud-map{position:absolute;right:22px;top:18px;width:130px;height:130px;border-radius:50%;border:1px solid var(--hairline-2);background:rgba(12,15,20,.6);overflow:hidden}
+[data-skin="legacy"] .hud-map{border-color:rgba(200,168,88,.45);box-shadow:0 0 24px rgba(200,168,88,.2),inset 0 0 30px rgba(0,0,0,.7)}
+.hud-map svg{position:absolute;inset:0;width:100%;height:100%;opacity:.75}
+.hud-skillbar{position:absolute;left:50%;transform:translateX(-50%);bottom:26px;display:flex;gap:10px;z-index:4}
+.slot{width:58px;height:58px;border-radius:12px;background:var(--cell-bg);border:var(--cell-bd);box-shadow:var(--cell-shadow);position:relative;display:grid;place-items:center;color:var(--text-2)}
+[data-skin="legacy"] .slot{border-radius:8px}
+.slot__key{position:absolute;top:-7px;left:50%;transform:translateX(-50%);font-size:9px;padding:1px 5px;border-radius:4px;background:var(--surf-1);border:1px solid var(--hairline);color:var(--text-3)}
+.slot__cd{position:absolute;inset:0;border-radius:inherit;background:conic-gradient(rgba(0,0,0,.72) 0 62%,transparent 62% 100%)}
+.slot__t{position:absolute;bottom:3px;right:6px;font-size:11px;color:var(--text-1)}
+.hud-obj{position:absolute;right:22px;top:170px;width:220px;padding:12px 14px;border-radius:12px;background:rgba(12,15,20,.62);border:1px solid var(--hairline);z-index:3}
+[data-skin="legacy"] .hud-obj{background:linear-gradient(180deg,rgba(24,30,40,.9),rgba(8,10,14,.9));border-color:rgba(200,168,88,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.hud-obj__t{font-size:11px;letter-spacing:.14em;color:var(--text-3);margin-bottom:8px}
+.hud-obj__r{font-size:12px;display:flex;gap:8px;padding:4px 0;color:var(--text-2)}
+.hud-obj__r b{color:var(--text-1);font-weight:500}
+.hud-combo{position:absolute;right:26px;bottom:120px;text-align:right;z-index:3}
+.hud-combo b{font-family:var(--serif);font-size:40px;color:var(--accent);line-height:1}
+[data-skin="legacy"] .hud-combo b{color:var(--gold);text-shadow:0 0 20px rgba(200,168,88,.6)}
+.hud-combo span{font-size:10px;letter-spacing:.2em;color:var(--text-3)}
+
+/* ============================================================
+   8. 动效实验室
+   ============================================================ */
+.lab{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.lab-card{border-radius:16px;border:1px solid var(--hairline);background:var(--surf-1);padding:18px;display:flex;flex-direction:column;gap:14px;min-height:190px}
+.lab-card__h{display:flex;align-items:center;justify-content:space-between}
+.lab-card__h b{font-size:13.5px;font-weight:600}
+.lab-card__h span{font-size:10px;color:var(--text-3);font-family:Consolas,monospace}
+.lab-stage{flex:1;display:grid;place-items:center;background:rgba(0,0,0,.2);border-radius:12px;border:1px dashed var(--hairline);position:relative;overflow:hidden;min-height:86px}
+.lab-note{font-size:11px;color:var(--text-3);line-height:1.6}
+.lift-demo{width:140px;padding:14px;border-radius:12px;background:var(--surf-2);border:1px solid var(--hairline);text-align:center;font-size:12px;transition:transform .2s cubic-bezier(.2,.8,.3,1),border-color .2s,background .2s}
+.lift-demo:hover{transform:translateY(-4px);border-color:var(--accent-line);background:var(--surf-3)}
+.stagger{display:grid;grid-template-columns:repeat(4,36px);gap:6px}
+.stagger i{height:36px;border-radius:8px;background:var(--surf-3);border:1px solid var(--hairline);opacity:0;transform:translateY(8px)}
+.stagger.play i{animation:stg .34s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes stg{to{opacity:1;transform:none}}
+.count{font-family:var(--serif);font-size:30px;color:var(--accent)}
+.lab-tabs{position:relative;display:flex;gap:2px}
+.lab-tabs .tab{padding:8px 12px;font-size:12px}
+.toast-stage{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.cf{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.cf__p{position:absolute;width:70%;height:70%;border-radius:12px;display:grid;place-items:center;font-size:12px;
+  background:var(--surf-2);border:1px solid var(--hairline);transition:opacity .22s,transform .22s}
+.cf__p.out{opacity:0;transform:translateX(-14px)}
+.cf__p.in{opacity:0;transform:translateX(14px)}
+.cf__p.show{opacity:1;transform:none}
+
+/* ============================================================
+   9. 落地映射
+   ============================================================ */
+.map-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.map-table th{text-align:left;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);padding:0 14px 12px;border-bottom:1px solid var(--hairline);font-weight:500}
+.map-table td{padding:12px 14px;border-bottom:1px solid var(--hairline);vertical-align:top}
+.map-table tr:hover td{background:rgba(255,255,255,.02)}
+.code{font-family:Consolas,"JetBrains Mono",monospace;font-size:11.5px;color:var(--accent);background:var(--accent-wash);padding:1px 6px;border-radius:5px}
+.code--dim{color:var(--text-2);background:rgba(255,255,255,.05)}
+.phase{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--hairline-2);color:var(--text-2)}
+.phase--p0{border-color:var(--accent-line);color:var(--accent);background:var(--accent-wash)}
+
+/* footer */
+footer{margin-top:80px;padding:36px 0 60px;border-top:1px solid var(--hairline);color:var(--text-3);font-size:12px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+/* 响应 */
+@media (max-width:1180px){
+  .hero-grid{grid-template-columns:1fr;gap:32px}
+  .cards-4{grid-template-columns:repeat(2,1fr)}
+  .cmp-grid,.lab{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:760px){
+  .topnav{display:none}
+  .hero-title{font-size:40px}
+  .cards-4,.cmp-grid,.lab{grid-template-columns:1fr}
+  .wrap{padding:0 18px}
+}
+</style>
+</head>
+<body>
+
+<!-- 图标精灵 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-sword" viewBox="0 0 24 24"><path d="M14.5 4.5 20 3l-1.5 5.5-9 9L5 21l3.5-4.5z"/><path d="M4 20l3-3"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M8 7h8"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 5.5a3 3 0 0 1 0 5.8M17 15c2.4.4 4 2.3 4 5"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v14L9 18l6 2.5 6-2.5v-14L15 6.5z"/><path d="M9 4v14M15 6.5v14"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 17l-5.3 2.7 1.1-5.9L3.5 9.7l5.9-.8z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19 7"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 14h5l-1 7 8-11h-5z"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c4 4 6 6.5 6 9.5A6 6 0 0 1 6 12.5C6 9 8 6.5 12 3z"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="topbar__brand">
+    <span class="topbar__mark">混</span>
+    <span class="topbar__name">墨域 Flat<span>Flax 客户端 UI 重构预览</span></span>
+  </div>
+  <nav class="topnav">
+    <a href="#principles">原则</a>
+    <a href="#diagnose">病灶</a>
+    <a href="#tokens">令牌</a>
+    <a href="#components">组件</a>
+    <a href="#screens">样机</a>
+    <a href="#motion">动效</a>
+    <a href="#mapping">落地</a>
+  </nav>
+  <div class="toolbar">
+    <div class="seg" id="skinSeg">
+      <button data-set="legacy">旧版</button>
+      <button data-set="flat" class="is-on">新版</button>
+    </div>
+    <div class="seg seg--accent" id="accentSeg">
+      <button data-accent="jade" class="is-on">青玉</button>
+      <button data-accent="gold">鎏金</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ HERO ============ -->
+  <section class="hero-sec wrap">
+    <div class="hero-grid">
+      <div>
+        <p class="eyebrow">Flax Client · UI Refactor</p>
+        <h1 class="hero-title">从「装裱」<br>到<em>「界面」</em></h1>
+        <p class="hero-lead">
+          保留水墨的骨与色，去掉浮雕的壳。以纯色分层代替纵向渐变，以细线代替多层描边与内阴影，
+          用 120–240ms 的动静反馈让界面「活」起来 —— 现有 77 个页面不必重画布局，只换材质与节奏。
+        </p>
+        <div class="hero-stats">
+          <div class="stat"><b>77</b><span>页面沿用结构</span></div>
+          <div class="stat"><b>517</b><span>处 InkPanel 统一换材质</span></div>
+          <div class="stat"><b>-40%</b><span>预估面板绘制调用</span></div>
+          <div class="stat"><b>0</b><span>新增美术资源</span></div>
+        </div>
+      </div>
+      <div class="ba-card">
+        <div class="ba-cell ba-cell--old">
+          <div class="ba-cell__tag">现状 · 拟物</div>
+          <div class="ba-demo">渐变 + 高光 + 金线</div>
+        </div>
+        <div class="ba-cell ba-cell--new">
+          <div class="ba-cell__tag">重构 · 扁平</div>
+          <div class="ba-demo">纯色 + 细线</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 原则 ============ -->
+  <section id="principles" class="wrap">
+    <div class="sec-head">
+      <div>
+        <p class="eyebrow">Design Principles</p>
+        <h2 class="sec-title">四条原则</h2>
+      </div>
+      <p class="sec-desc">判断一个改动是否正确，只用这四条来量。凡是让表面「更立体」的，都算回退。</p>
+    </div>
+    <div class="cards-4">
+      <div class="card">
+        <div class="card__num">01 / 去凹凸</div>
+        <h3>表面只留一种材质</h3>
+        <p>删掉纵向玻璃渐变、顶部 1px 冷白高光、内阴影、双层金属描边。所有面板/按钮/格子回到「纯色 + 细线」。</p>
+        <div class="card__foot">影响：InkPanel · InkSurface · FrostedGlassPanel · EquipmentSlotView</div>
+      </div>
+      <div class="card">
+        <div class="card__num">02 / 分层替影</div>
+        <h3>用明度表达层级</h3>
+        <p>底 / 面 / 抬升 / 悬停四级表面色取代投影。阴影只在弹层、拖拽、悬浮元素上出现，且不超过一档。</p>
+        <div class="card__foot">新增：surface-1…4 · hairline · elevation-1</div>
+      </div>
+      <div class="card">
+        <div class="card__num">03 / 主色收敛</div>
+        <h3>青玉做交互，鎏金做点缀</h3>
+        <p>现在金色同时承担边框、标题、页签、按钮，界面显得旧。交互交给青玉，金色退回货币 / 稀有 / 成就。</p>
+        <div class="card__foot">可在右上切换青主 / 金主两套强调色对比</div>
+      </div>
+      <div class="card">
+        <div class="card__num">04 / 动效即状态</div>
+        <h3>每个反馈都有时长</h3>
+        <p>悬停 160ms、按下 100ms、切页 180ms、数据变化 420ms。只用位移、缩放、透明度、颜色四种手段，不用发光滤镜。</p>
+        <div class="card__foot">扩展：UIAnimationSystem 增加颜色补间与编排</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 病灶 ============ -->
+  <section id="diagnose" class="wrap">
+    <div class="sec-head">
+      <div>
+        <p class="eyebrow">Diagnosis</p>
+        <h2 class="sec-title">病灶解剖</h2>
+      </div>
+      <p class="sec-desc">对照实机截图里最扎眼的三处：功能入口卡、商品卡、分组与筛选行。粗糙不是配色问题，是「每层都加了一道边」。</p>
+    </div>
+
+    <div class="cmp-grid" style="grid-template-columns:repeat(3,1fr)">
+
+      <!-- 功能卡 -->
+      <div class="cmp">
+        <div class="cmp__head"><span>功能入口卡</span><span>3 层描边</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">实机</span>
+            <div class="fcard" style="margin-top:8px">
+              <span class="fcard__tile">卷</span>
+              <span class="fcard__txt"><span class="fcard__t">任务</span><span class="fcard__s">主线 · 支线</span></span>
+            </div>
+            <div class="fcard" style="margin-top:8px">
+              <span class="fcard__tile">图</span>
+              <span class="fcard__txt"><span class="fcard__t">世界地图</span><span class="fcard__s">测图 · 传送</span></span>
+            </div>
+            <p class="lab-note" style="margin:10px 0 0">卡金边 + 字砖金边 + 字砖里还有亮顶边和暗底边，等于三层装裱；字砖比文字更亮，视线先落在「卷」上。</p>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div class="fcard" style="margin-top:8px">
+              <span class="fcard__tile">卷</span>
+              <span class="fcard__txt"><span class="fcard__t">任务</span><span class="fcard__s">主线 · 支线</span></span>
+            </div>
+            <div class="fcard" style="margin-top:8px">
+              <span class="fcard__tile">图</span>
+              <span class="fcard__txt"><span class="fcard__t">世界地图</span><span class="fcard__s">测图 · 传送</span></span>
+            </div>
+            <p class="lab-note" style="margin:10px 0 0">字砖降为「青玉薄色块」，无边框无渐变；卡片只留一层细线，悬停才出现强调色描边。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 商品卡 -->
+      <div class="cmp">
+        <div class="cmp__head"><span>商品卡</span><span>留白失衡</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">实机</span>
+            <div class="gcard" style="margin-top:8px;height:148px">
+              <div class="gcard__top"><span class="rtile" style="--q:#8B5E9E">紫</span><span><span class="gcard__name">紫霞秘籍</span><span class="gcard__sub">紫霞派不传之秘</span></span></div>
+              <span class="gbadge">限时</span>
+              <div class="gcard__price"><b>3,280</b><span>元宝</span></div>
+            </div>
+            <p class="lab-note" style="margin:10px 0 0">内容挤在上半部，中间一段死白；价格与正文之间又切一条金线，整张卡被横切成「标题 / 空白 / 表格」。</p>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div class="gcard" style="margin-top:8px;height:148px">
+              <div class="gcard__top"><span class="rtile" style="--q:#8B5E9E">紫</span><span><span class="gcard__name">紫霞秘籍</span><span class="gcard__sub">紫霞派不传之秘</span></span></div>
+              <span class="gbadge">限时</span>
+              <div class="gcard__price"><b>3,280</b><span>元宝</span></div>
+            </div>
+            <p class="lab-note" style="margin:10px 0 0">去掉价格分隔线，改「底部对齐 + 上游留白」，卡片高度收到 132；名字回归宣纸白，只有数字保留金色。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分组 / 筛选 -->
+      <div class="cmp">
+        <div class="cmp__head"><span>分组与筛选</span><span>金色泛滥</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">实机</span>
+            <div class="grp" style="margin:8px 0"><b>世界</b><span>10 项</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="chip" style="height:24px;font-size:11px;background:linear-gradient(180deg,#E3CB8A,#8A7438);color:#141008;border-color:transparent">全部</span>
+              <span class="chip" style="height:24px;font-size:11px;color:var(--gold-2)">传世 1</span>
+              <span class="chip" style="height:24px;font-size:11px;color:var(--gold-2)">史诗 1</span>
+              <span class="chip" style="height:24px;font-size:11px;color:var(--blood);border-color:rgba(192,85,79,.45)">刷新 05:02:42</span>
+            </div>
+            <p class="lab-note" style="margin:10px 0 0">分组条、筛选、计时器、卡片边框、标题、价格全是金色系；红框计时器再插一脚，红色失去「危险」语义。</p>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div class="grp" style="margin:8px 0"><b>世界</b><span>10 项</span></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <span class="chip" style="height:24px;font-size:11px;background:var(--accent);color:var(--accent-fg);border-color:transparent">全部</span>
+              <span class="chip" style="height:24px;font-size:11px;color:var(--text-2)">传世 1</span>
+              <span class="chip" style="height:24px;font-size:11px;color:var(--text-2)">史诗 1</span>
+              <span class="chip" style="height:24px;font-size:11px;color:var(--text-3);border-color:var(--hairline)">刷新 05:02:42</span>
+            </div>
+            <p class="lab-note" style="margin:10px 0 0">强调色只给「当前选中」；倒计时回到弱文本，红色只留给真正危险的操作。</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 令牌 ============ -->
+  <section id="tokens" class="wrap">
+    <div class="sec-head">
+      <div>
+        <p class="eyebrow">Tokens v2</p>
+        <h2 class="sec-title">令牌对照</h2>
+      </div>
+      <p class="sec-desc">旧令牌描述「质感」，新令牌描述「层级」。同一套水墨配色，换一套组织方式。</p>
+    </div>
+    <table class="tok-table">
+      <thead>
+        <tr><th style="width:22%">用途</th><th style="width:12%">令牌</th><th style="width:33%">现状</th><th style="width:33%">重构后</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>页面底</td><td class="tok-name">bg-base</td>
+          <td class="old"><span class="sw"><span class="sw__dot" style="background:linear-gradient(180deg,#0E1016,#0A0B10)"></span>#0E1016 → #0A0B10 渐变</span></td>
+          <td class="new"><span class="sw"><span class="sw__dot" style="background:#0C0F14"></span>#0C0F14 纯色</span></td>
+        </tr>
+        <tr>
+          <td>面板 / 卡片</td><td class="tok-name">surface-2</td>
+          <td class="old"><span class="sw"><span class="sw__dot sw__dot--grad"></span>#1C222D → #07090D</span></td>
+          <td class="new"><span class="sw"><span class="sw__dot" style="background:#171C24"></span>#171C24 纯色</span></td>
+        </tr>
+        <tr>
+          <td>抬升 / 输入 / 悬停</td><td class="tok-name">surface-3 / 4</td>
+          <td class="old">靠 inset 阴影与高光线区分</td>
+          <td class="new"><span class="sw"><span class="sw__dot" style="background:#1E242E"></span><span class="sw__dot" style="background:#262D39"></span>#1E242E / #262D39</span></td>
+        </tr>
+        <tr>
+          <td>描边</td><td class="tok-name">hairline</td>
+          <td class="old">rgba(200,168,88,.25) 金线 + 内高光双层</td>
+          <td class="new">rgba(255,255,255,.07) 单层，选中时才上强调色</td>
+        </tr>
+        <tr>
+          <td>主操作</td><td class="tok-name">accent</td>
+          <td class="old"><span class="sw"><span class="sw__dot" style="background:linear-gradient(180deg,#E3CB8A,#8A7438)"></span>金色三段渐变 + 浮雕</span></td>
+          <td class="new"><span class="sw"><span class="sw__dot" style="background:#7EAB9E"></span>青玉实色 #7EAB9E</span> <span class="pill-tag pill-tag--ok">可切金</span></td>
+        </tr>
+        <tr>
+          <td>进度条</td><td class="tok-name">fill / track</td>
+          <td class="old">24 段渐变填充 + 凹槽 + 描边</td>
+          <td class="new">实色填充 + 半透明轨道 + 完成时单次流光</td>
+        </tr>
+        <tr>
+          <td>圆角</td><td class="tok-name">radius</td>
+          <td class="old">面板 8 · 格子 4 · 按钮 8</td>
+          <td class="new">面板 14 · 格子 10 · 按钮 10 / CTA 全圆</td>
+        </tr>
+        <tr>
+          <td>标题</td><td class="tok-name">title</td>
+          <td class="old">鎏金 + 6px 字距（装裱感）</td>
+          <td class="new">宣纸白 + 0.5px 字距，金色只保留在小标签</td>
+        </tr>
+        <tr>
+          <td>动效</td><td class="tok-name">motion</td>
+          <td class="old">300–400ms 普遍偏慢，无颜色补间</td>
+          <td class="new">100 / 160 / 240 / 420ms 四档 + 统一缓动 cubic-bezier(.2,.8,.3,1)</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============ 组件对照 ============ -->
+  <section id="components" class="wrap">
+    <div class="sec-head">
+      <div>
+        <p class="eyebrow">Before / After</p>
+        <h2 class="sec-title">组件对照</h2>
+      </div>
+      <p class="sec-desc">每张卡上半是现状、下半是重构后。注意看边缘：凹凸都来自「亮线 + 暗线」这对组合。</p>
+    </div>
+    <div class="cmp-grid">
+
+      <!-- 1 主按钮 -->
+      <div class="cmp">
+        <div class="cmp__head"><span>主按钮 Primary</span><span>h 34</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">现状</span>
+            <div class="p" style="border-radius:8px;padding:16px;background:transparent;box-shadow:none;border:0">
+              <button class="btn btn--primary">继续历程</button>
+            </div>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div style="padding:16px 0">
+              <button class="btn btn--primary">继续历程</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2 标签页 -->
+      <div class="cmp">
+        <div class="cmp__head"><span>标签页 Tabs</span><span>slide 200ms</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">现状</span>
+            <div class="tabs" style="margin:6px 0 0">
+              <button class="tab is-active">主背包</button>
+              <button class="tab">材料</button>
+              <button class="tab">任务</button>
+            </div>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div class="tabs demo-tabs" style="margin:6px 0 0">
+              <button class="tab is-active">主背包</button>
+              <button class="tab">材料</button>
+              <button class="tab">任务</button>
+              <span class="tab__ink" style="left:0;width:0"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 物品格 -->
+      <div class="cmp">
+        <div class="cmp__head"><span>物品格 Cell</span><span>56 × 56</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">现状</span>
+            <div style="display:flex;gap:10px;margin-top:6px">
+              <div class="cell" style="--q:#E6CC80"><svg class="i i--20"><use href="#i-sword"/></svg><span class="cell__n">1</span></div>
+              <div class="cell" style="--q:#8B5E9E"><svg class="i i--20"><use href="#i-bolt"/></svg><span class="cell__n">12</span></div>
+              <div class="cell is-on" style="--q:#E6CC80"><svg class="i i--20"><use href="#i-star"/></svg></div>
+            </div>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div style="display:flex;gap:10px;margin-top:6px">
+              <div class="cell" style="--q:#E6CC80"><span class="cell__q">金</span><svg class="i i--20"><use href="#i-sword"/></svg><span class="cell__n">1</span></div>
+              <div class="cell" style="--q:#8B5E9E"><span class="cell__q">紫</span><svg class="i i--20"><use href="#i-bolt"/></svg><span class="cell__n">12</span></div>
+              <div class="cell is-on" style="--q:#E6CC80"><span class="cell__q">金</span><svg class="i i--20"><use href="#i-star"/></svg></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 进度条 -->
+      <div class="cmp">
+        <div class="cmp__head"><span>进度条 Progress</span><span>420ms</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">现状</span>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:6px">
+              <div class="bar bar--legacy" style="height:8px"><div class="bar__fill" style="width:62%"></div></div>
+              <div class="bar bar--legacy" style="height:8px"><div class="bar__fill" style="width:28%"></div></div>
+            </div>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div style="display:flex;flex-direction:column;gap:10px;margin-top:6px">
+              <div class="bar" style="height:8px"><div class="bar__fill" style="width:62%"></div></div>
+              <div class="bar" style="height:8px"><div class="bar__fill" style="width:28%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5 输入框 -->
+      <div class="cmp">
+        <div class="cmp__head"><span>输入框 Input</span><span>focus ring 3px</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">现状</span>
+            <div class="field" style="margin-top:6px">
+              <label>搜索江湖名录</label>
+              <input class="input" placeholder="输入名号或门派">
+            </div>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div class="field" style="margin-top:6px">
+              <label>搜索江湖名录</label>
+              <input class="input" placeholder="输入名号或门派">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6 品质标签 + Toast -->
+      <div class="cmp">
+        <div class="cmp__head"><span>品质 / 提示</span><span>flat chip</span></div>
+        <div class="cmp__rows">
+          <div class="cmp__row cmp__row--old sk--legacy">
+            <span class="cmp__tag">现状</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+              <span class="qt" style="--q:#E6CC80">传世</span>
+              <span class="qt" style="--q:#8B5E9E">史诗</span>
+              <div class="toast is-in" style="margin-top:12px"><span class="toast__ic"><svg class="i i--12"><use href="#i-check"/></svg></span>获得「寒山剑谱 · 残页」</div>
+            </div>
+          </div>
+          <div class="cmp__row cmp__row--new sk--flat">
+            <span class="cmp__tag">重构</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+              <span class="qt" style="--q:#E6CC80">传世</span>
+              <span class="qt" style="--q:#8B5E9E">史诗</span>
+              <div class="toast is-in" style="margin-top:12px"><span class="toast__ic"><svg class="i i--12"><use href="#i-check"/></svg></span>获得「寒山剑谱 · 残页」</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 屏幕样机 ============ -->
+  <section id="screens" class="wrap">
+    <div class="sec-head">
+      <div>
+        <p class="eyebrow">Screen Mockups · 1600×900</p>
+        <h2 class="sec-title">六屏样机</h2>
+      </div>
+      <div class="screens-head" style="margin:0">
+        <p class="sec-desc" style="margin:0">用右上角「旧版 / 新版」切换同一套 DOM 的两种材质，对比结构是否经得起扁平化。</p>
+      </div>
+    </div>
+
+    <div class="screens">
+
+      <!-- 屏 1 主菜单 -->
+      <div class="screen-frame">
+        <div class="screen-frame__bar"><span class="dot"></span><b>主菜单 · 江湖志</b><span>Hub</span><span class="skin-badge" data-mode="flat">新版</span></div>
+        <div class="screen-fit">
+          <div class="screen" data-skin="flat">
+            <div class="scr-bg">
+              <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+                <path d="M0 640 L240 520 L420 600 L640 470 L860 580 L1080 500 L1320 590 L1600 520 L1600 900 L0 900Z" fill="#0F141B" opacity=".9"/>
+                <path d="M0 720 L300 630 L520 700 L760 600 L1000 690 L1240 620 L1600 700 L1600 900 L0 900Z" fill="#0A0D12" opacity=".95"/>
+                <circle cx="1180" cy="210" r="78" fill="none" stroke="#C8A858" stroke-opacity=".22"/>
+              </svg>
+              <div class="scr-noise"></div>
+            </div>
+            <aside class="nav">
+              <div class="nav__brand"><span class="nav__mark">混</span><div><b>混沌世界</b><i>HUNDUN WORLD</i></div></div>
+              <p class="nav__label">江湖</p>
+              <a class="nav__item is-active"><svg class="i"><use href="#i-map"/></svg><span>江湖志</span></a>
+              <a class="nav__item"><svg class="i"><use href="#i-sword"/></svg><span>武学</span></a>
+              <a class="nav__item"><svg class="i"><use href="#i-bag"/></svg><span>行囊</span></a>
+              <a class="nav__item"><svg class="i"><use href="#i-book"/></svg><span>任务</span></a>
+              <p class="nav__label">往来</p>
+              <a class="nav__item"><svg class="i"><use href="#i-users"/></svg><span>帮派</span><span class="nav__badge">3</span></a>
+              <a class="nav__item"><svg class="i"><use href="#i-star"/></svg><span>竞技</span></a>
+              <a class="nav__item"><svg class="i"><use href="#i-gear"/></svg><span>设置</span></a>
+              <div class="nav__foot"><span class="adot"></span>第九赛季 · 白露</div>
+            </aside>
+            <div class="scr-main">
+              <header class="scr-top">
+                <div class="scr-crumb">江湖 <span>/</span> <b>洛阳 · 主城</b></div>
+                <div class="scr-chips">
+                  <span class="chip"><i>修为</i><b>炼气 · 七层</b></span>
+                  <span class="chip chip--gold"><svg class="i i--12"><use href="#i-star"/></svg><b>12,846</b></span>
+                  <span class="chip chip--jade"><svg class="i i--12"><use href="#i-flame"/></svg><b>320</b></span>
+                  <span class="avatar">白</span>
+                </div>
+              </header>
+              <section class="hero-b">
+                <div class="hero-b__art">
+                  <svg viewBox="0 0 600 250" preserveAspectRatio="xMidYMid slice">
+                    <path d="M0 210 Q140 120 280 190 T600 160 L600 250 L0 250Z" fill="#0A0D12" opacity=".8"/>
+                    <path d="M0 235 Q170 170 330 220 T600 205 L600 250 L0 250Z" fill="#07090D" opacity=".9"/>
+                    <circle cx="430" cy="86" r="42" fill="#E3CB8A" opacity=".10"/>
+                  </svg>
+                </div>
+                <div class="hero-b__body">
+                  <p class="hero-b__eyebrow">第九赛季 · 白露为霜</p>
+                  <h3 class="hero-b__title">寒山问剑</h3>
+                  <p class="hero-b__desc">霜降之后，寒山剑冢开启。携三件信物入冢，可换取当季剑谱残页。</p>
+                  <div class="hero-b__actions">
+                    <button class="btn btn--primary">继续历程</button>
+                    <button class="btn btn--ghost">查看章节</button>
+                  </div>
+                </div>
+                <div class="hero-b__meta">剩余 12 天 04:31</div>
+              </section>
+              <div class="quick">
+                <div class="qcard"><div class="qcard__ic"><svg class="i i--18"><use href="#i-check"/></svg></div><div class="qcard__t">每日必修</div><div class="qcard__s">还剩 2 项 · 奖励已就绪</div><svg class="i qcard__go"><use href="#i-chev"/></svg></div>
+                <div class="qcard"><div class="qcard__ic"><svg class="i i--18"><use href="#i-flame"/></svg></div><div class="qcard__t">秘境探幽</div><div class="qcard__s">寒山剑冢 · 推荐 32 层</div><svg class="i qcard__go"><use href="#i-chev"/></svg></div>
+                <div class="qcard"><div class="qcard__ic"><svg class="i i--18"><use href="#i-sword"/></svg></div><div class="qcard__t">天梯竞技</div><div class="qcard__s">当前 玄字辈 · 第 47 名</div><svg class="i qcard__go"><use href="#i-chev"/></svg></div>
+                <div class="qcard"><div class="qcard__ic"><svg class="i i--18"><use href="#i-map"/></svg></div><div class="qcard__t">奇遇江湖</div><div class="qcard__s">洛阳城内 3 处传闻</div><svg class="i qcard__go"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="scr-cols">
+                <section class="p">
+                  <div class="p__head"><span class="p__title">任务追踪</span><span class="pill-tag" style="margin-left:auto">3 进行中</span></div>
+                  <div class="p__body" style="padding-top:6px;padding-bottom:8px">
+                    <div class="qrow"><span class="qrow__box"><svg class="i i--12"><use href="#i-book"/></svg></span><div class="qrow__main"><div class="qrow__t">寒山剑冢 · 拾取信物 <small>主线</small></div><div class="qrow__bar"><div class="bar"><div class="bar__fill" style="width:66%"></div></div><span class="qrow__n">2/3</span></div></div></div>
+                    <div class="qrow"><span class="qrow__box"><svg class="i i--12"><use href="#i-flame"/></svg></span><div class="qrow__main"><div class="qrow__t">霜叶酿 · 采集霜叶 <small>日常</small></div><div class="qrow__bar"><div class="bar"><div class="bar__fill" style="width:40%"></div></div><span class="qrow__n">8/20</span></div></div></div>
+                    <div class="qrow"><span class="qrow__box"><svg class="i i--12"><use href="#i-users"/></svg></span><div class="qrow__main"><div class="qrow__t">帮派 · 护送商队 <small>帮派</small></div><div class="qrow__bar"><div class="bar"><div class="bar__fill" style="width:15%"></div></div><span class="qrow__n">未开始</span></div></div></div>
+                  </div>
+                </section>
+                <section class="p">
+                  <div class="p__head"><span class="p__title">今日活动</span></div>
+                  <div class="p__body" style="padding-top:4px">
+                    <div class="arow"><span class="adot"></span><span class="arow__t">门派论剑</span><span class="arow__time">19:30</span></div>
+                    <div class="arow"><span class="adot adot--gold"></span><span class="arow__t">寒山剑冢 · 双倍</span><span class="arow__time">21:00</span></div>
+                    <div class="arow"><span class="adot adot--dim"></span><span class="arow__t">行商到访</span><span class="arow__time">明日</span></div>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 屏 2 角色 -->
+      <div class="screen-frame">
+        <div class="screen-frame__bar"><span class="dot"></span><b>角色 · 属性</b><span>Character</span><span class="skin-badge" data-mode="flat">新版</span></div>
+        <div class="screen-fit">
+          <div class="screen" data-skin="flat">
+            <div class="scr-bg"><div class="scr-noise"></div></div>
+            <div class="scr-main" style="left:0">
+              <header class="scr-top">
+                <div class="scr-crumb">角色 <span>/</span> <b>白无咎</b></div>
+                <div class="scr-chips">
+                  <div class="tabs" style="border:0">
+                    <button class="tab is-active">属性</button>
+                    <button class="tab">武学</button>
+                    <button class="tab">经脉</button>
+                    <button class="tab">外观</button>
+                  </div>
+                  <span class="chip chip--gold"><b>战力 48,260</b></span>
+                  <button class="btn btn--icon btn--sm btn--ghost"><svg class="i i--12"><use href="#i-x"/></svg></button>
+                </div>
+              </header>
+              <div class="chr-grid">
+                <section class="p" style="display:flex;flex-direction:column">
+                  <div class="p__head"><span class="p__title">装备</span><span class="pill-tag" style="margin-left:auto">6 / 8</span></div>
+                  <div class="p__body" style="flex:1;display:flex;flex-direction:column;gap:14px;min-height:0">
+                    <div class="doll" style="flex:1;min-height:0">
+                      <span class="doll__ring"></span>
+                      <svg viewBox="0 0 120 190" fill="currentColor" opacity=".22">
+                        <circle cx="60" cy="26" r="15"/>
+                        <path d="M60 46c-15 0-24 11-28 22l-9 50 13 4 5-30v90h38v-90l5 30 13-4-9-50c-4-11-13-22-28-22z"/>
+                      </svg>
+                    </div>
+                    <div class="power" style="margin:0"><b>48,260</b><span>战力</span></div>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                      <div class="eslot" style="--q:#E6CC80"><span class="eslot__ic"><svg class="i i--18"><use href="#i-sword"/></svg></span><span class="eslot__t"><b>寒山·断岳</b>武器 · 传世</span></div>
+                      <div class="eslot" style="--q:#C8A858"><span class="eslot__ic"><svg class="i i--18"><use href="#i-bolt"/></svg></span><span class="eslot__t"><b>霜降·灵佩</b>饰品 · 传说</span></div>
+                      <div class="eslot" style="--q:#8B5E9E"><span class="eslot__ic"><svg class="i i--18"><use href="#i-star"/></svg></span><span class="eslot__t"><b>玄铁护心</b>胸甲 · 史诗</span></div>
+                      <div class="eslot" style="--q:#6B8E5A"><span class="eslot__ic"><svg class="i i--18"><use href="#i-flame"/></svg></span><span class="eslot__t"><b>青竹履</b>鞋履 · 优秀</span></div>
+                      <div class="eslot" style="--q:#4A7EA8"><span class="eslot__ic"><svg class="i i--18"><use href="#i-bag"/></svg></span><span class="eslot__t"><b>云纹护腕</b>护腕 · 稀有</span></div>
+                      <div class="eslot eslot--empty"><span class="eslot__ic"><svg class="i i--18"><use href="#i-bag"/></svg></span><span class="eslot__t">空 · 未装备</span></div>
+                    </div>
+                  </div>
+                </section>
+                <section class="p" style="display:flex;flex-direction:column">
+                  <div class="p__head"><span class="p__title">属性</span><span class="pill-tag" style="margin-left:auto">含装备加成</span></div>
+                  <div class="p__body" style="flex:1;display:grid;grid-template-columns:1fr 300px;gap:24px;align-content:start">
+                    <div class="attr-grid">
+                      <div class="attr"><span class="attr__k">攻击</span><span class="attr__v">1,284</span><span class="attr__d">+96</span></div>
+                      <div class="attr"><span class="attr__k">防御</span><span class="attr__v">962</span><span class="attr__d">+48</span></div>
+                      <div class="attr"><span class="attr__k">气血</span><span class="attr__v">8,460</span><span class="attr__d">+320</span></div>
+                      <div class="attr"><span class="attr__k">内力</span><span class="attr__v">3,120</span><span class="attr__d">+120</span></div>
+                      <div class="attr"><span class="attr__k">暴击</span><span class="attr__v">18.4%</span><span class="attr__d">+2.1%</span></div>
+                      <div class="attr"><span class="attr__k">破防</span><span class="attr__v">642</span><span class="attr__d">+37</span></div>
+                      <div class="attr"><span class="attr__k">身法</span><span class="attr__v">214</span><span class="attr__d">+9</span></div>
+                      <div class="attr"><span class="attr__k">韧性</span><span class="attr__v">96</span><span class="attr__d">+4</span></div>
+                      <div class="attr"><span class="attr__k">金</span><span class="attr__v">142</span><span class="attr__d">+12</span></div>
+                      <div class="attr"><span class="attr__k">木</span><span class="attr__v">88</span><span class="attr__d">+3</span></div>
+                      <div class="attr"><span class="attr__k">水</span><span class="attr__v">76</span><span class="attr__d">+5</span></div>
+                      <div class="attr"><span class="attr__k">火</span><span class="attr__v">112</span><span class="attr__d">+8</span></div>
+                      <div class="attr"><span class="attr__k">土</span><span class="attr__v">94</span><span class="attr__d">+6</span></div>
+                      <div class="attr"><span class="attr__k">命中</span><span class="attr__v">96.2%</span><span class="attr__d">+1.4%</span></div>
+                      <div class="attr"><span class="attr__k">闪避</span><span class="attr__v">12.6%</span><span class="attr__d">+0.8%</span></div>
+                      <div class="attr"><span class="attr__k">暴伤</span><span class="attr__v">168%</span><span class="attr__d">+22%</span></div>
+                    </div>
+                    <div style="display:grid;place-items:center">
+                      <svg viewBox="0 0 240 240" style="width:100%;max-width:260px">
+                        <g stroke="#7EAB9E" fill="none">
+                          <polygon points="120,20 200,70 200,170 120,220 40,170 40,70" stroke-opacity=".45"/>
+                          <polygon points="120,62 168,92 168,148 120,178 72,148 72,92" stroke-opacity=".2"/>
+                        </g>
+                        <polygon points="120,32 190,78 176,158 120,204 56,164 60,84" fill="rgba(126,171,158,.16)" stroke="#7EAB9E" stroke-width="1.5"/>
+                        <g fill="#A2D6C4">
+                          <circle cx="120" cy="32" r="3"/><circle cx="190" cy="78" r="3"/><circle cx="176" cy="158" r="3"/>
+                          <circle cx="120" cy="204" r="3"/><circle cx="56" cy="164" r="3"/><circle cx="60" cy="84" r="3"/>
+                        </g>
+                      </svg>
+                    </div>
+                  </div>
+                  <div style="padding:0 18px 18px">
+                    <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-3);margin-bottom:7px"><span>境界 · 炼气七层</span><span>修为 62%</span></div>
+                    <div class="bar"><div class="bar__fill" style="width:62%"></div></div>
+                  </div>
+                </section>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 屏 3 行囊 -->
+      <div class="screen-frame">
+        <div class="screen-frame__bar"><span class="dot"></span><b>行囊 · 四时藏珍</b><span>Inventory</span><span class="skin-badge" data-mode="flat">新版</span></div>
+        <div class="screen-fit">
+          <div class="screen" data-skin="flat">
+            <div class="scr-bg"><div class="scr-noise"></div></div>
+            <div class="scr-main" style="left:0;gap:0;padding:22px 26px">
+              <div class="p" style="flex:1;display:flex;flex-direction:column;overflow:hidden">
+                <header style="display:flex;align-items:center;gap:20px;padding:12px 20px;border-bottom:1px solid var(--hair)">
+                  <h3 style="font-family:var(--serif);font-size:22px;color:var(--title-fg);letter-spacing:var(--title-ls)">行囊</h3>
+                  <div class="tabs" style="border:0;margin-left:8px">
+                    <button class="tab is-active">主背包</button>
+                    <button class="tab">材料</button>
+                    <button class="tab">任务</button>
+                    <button class="tab">时装</button>
+                  </div>
+                  <div style="margin-left:auto;display:flex;gap:8px">
+                    <button class="btn btn--sm">整理</button>
+                    <button class="btn btn--sm">仓库</button>
+                    <button class="btn btn--sm btn--icon btn--ghost"><svg class="i i--12"><use href="#i-x"/></svg></button>
+                  </div>
+                </header>
+                <div style="flex:1;display:grid;grid-template-columns:1fr 380px;gap:20px;padding:20px;min-height:0">
+                  <div style="display:flex;flex-direction:column;gap:12px">
+                    <div style="display:flex;gap:8px;align-items:center">
+                      <span class="chip" style="height:26px;font-size:11.5px">全部</span>
+                      <span class="chip" style="height:26px;font-size:11.5px;color:var(--text-3)">武器</span>
+                      <span class="chip" style="height:26px;font-size:11.5px;color:var(--text-3)">防具</span>
+                      <span class="chip" style="height:26px;font-size:11.5px;color:var(--text-3)">丹药</span>
+                      <span style="margin-left:auto;font-size:11.5px;color:var(--text-3)">58 / 90</span>
+                    </div>
+                    <div class="inv-grid">
+                      <div class="cell is-on" style="--q:#E6CC80"><span class="cell__q">金</span><svg class="i i--20"><use href="#i-sword"/></svg><span class="cell__n">1</span></div>
+                      <div class="cell" style="--q:#8B5E9E"><span class="cell__q">紫</span><svg class="i i--20"><use href="#i-star"/></svg><span class="cell__n">2</span></div>
+                      <div class="cell" style="--q:#4A7EA8"><span class="cell__q">蓝</span><svg class="i i--20"><use href="#i-bag"/></svg><span class="cell__n">12</span></div>
+                      <div class="cell" style="--q:#6B8E5A"><span class="cell__q">绿</span><svg class="i i--20"><use href="#i-flame"/></svg><span class="cell__n">34</span></div>
+                      <div class="cell" style="--q:#8A8275"><svg class="i i--20"><use href="#i-book"/></svg><span class="cell__n">9</span></div>
+                      <div class="cell" style="--q:#C8A858"><svg class="i i--20"><use href="#i-bolt"/></svg><span class="cell__n">3</span></div>
+                      <div class="cell" style="--q:#4A7EA8"><svg class="i i--20"><use href="#i-bag"/></svg><span class="cell__n">5</span></div>
+                      <div class="cell" style="--q:#6B8E5A"><svg class="i i--20"><use href="#i-flame"/></svg><span class="cell__n">7</span></div>
+                      <div class="cell" style="--q:#8B5E9E"><svg class="i i--20"><use href="#i-star"/></svg><span class="cell__n">1</span></div>
+                      <div class="cell" style="--q:#8A8275"><svg class="i i--20"><use href="#i-book"/></svg></div>
+                      <div class="cell" style="--q:#6B8E5A"><svg class="i i--20"><use href="#i-bag"/></svg><span class="cell__n">18</span></div>
+                      <div class="cell" style="--q:#8A8275"><svg class="i i--20"><use href="#i-flame"/></svg><span class="cell__n">2</span></div>
+                      <div class="cell" style="--q:#4A7EA8"><svg class="i i--20"><use href="#i-sword"/></svg></div>
+                      <div class="cell" style="--q:#8A8275"><svg class="i i--20"><use href="#i-bag"/></svg></div>
+                      <div class="cell" style="--q:#6B8E5A"><svg class="i i--20"><use href="#i-star"/></svg><span class="cell__n">4</span></div>
+                      <div class="cell" style="--q:#8A8275"><svg class="i i--20"><use href="#i-book"/></svg></div>
+                      <div class="cell" style="--q:#C8A858"><svg class="i i--20"><use href="#i-bolt"/></svg></div>
+                      <div class="cell" style="--q:#8A8275"><svg class="i i--20"><use href="#i-flame"/></svg></div>
+                    </div>
+                  </div>
+                  <div class="inv-detail">
+                    <div class="item-card" style="--q:#E6CC80">
+                      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                        <span class="qt" style="--q:#E6CC80">传世</span>
+                        <span style="font-size:11px;color:var(--text-3)">强化 +12</span>
+                      </div>
+                      <div class="item-card__name">寒山 · 断岳</div>
+                      <div class="item-card__sub">长兵 / 剑 · 绑定 · 不可交易</div>
+                      <div class="item-card__stats">
+                        <div><span>攻击</span><b>+284</b></div>
+                        <div><span>破防</span><b>+96</b></div>
+                        <div><span>暴击</span><b>+4.2%</b></div>
+                        <div><span>金 · 亲和</span><b>+42</b></div>
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:8px"><button class="btn btn--primary" style="flex:1">装备</button><button class="btn" style="flex:1">分解</button></div>
+                    <div style="border:1px solid var(--hairline);border-radius:12px;padding:12px 14px">
+                      <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:8px"><span style="color:var(--text-2)">套装 · 寒山四件</span><span style="color:var(--accent)">2 / 4</span></div>
+                      <div style="font-size:11px;color:var(--text-3);line-height:1.9">2 件：破防 +6%<br><span style="color:var(--text-3);opacity:.6">4 件：剑意伤害 +12%（未激活）</span></div>
+                    </div>
+                    <p style="font-size:11px;color:var(--text-3);line-height:1.7">「霜降之后，山骨如刃。此剑取寒山玄铁，淬以白露。」</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 屏 4 战斗 HUD -->
+      <div class="screen-frame">
+        <div class="screen-frame__bar"><span class="dot"></span><b>战斗 HUD</b><span>Combat</span><span class="skin-badge" data-mode="flat">新版</span></div>
+        <div class="screen-fit">
+          <div class="screen" data-skin="flat">
+            <div class="scr-bg">
+              <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+                <path d="M0 560 L320 470 L560 540 L820 440 L1120 520 L1400 460 L1600 520 L1600 900 L0 900Z" fill="#0E131A" opacity=".95"/>
+                <path d="M0 700 L360 640 L700 710 L980 630 L1300 700 L1600 650 L1600 900 L0 900Z" fill="#080B10"/>
+              </svg>
+              <div class="scr-noise"></div>
+            </div>
+            <div class="hud-player">
+              <div class="hud-portrait"><svg class="i i--28"><use href="#i-users"/></svg></div>
+              <div class="hud-bars">
+                <div class="hud-name"><b>白无咎</b><span>炼气 · 七层</span></div>
+                <div class="bar bar--hp"><div class="bar__fill" style="width:78%"></div></div>
+                <div class="bar bar--mp"><div class="bar__fill" style="width:46%"></div></div>
+              </div>
+            </div>
+            <div class="hud-boss">
+              <div class="hud-boss__t">剑冢守灵 · 寒山客</div>
+              <div class="bar"><div class="bar__fill" style="width:58%"></div></div>
+            </div>
+            <div class="hud-map">
+              <svg viewBox="0 0 130 130">
+                <circle cx="65" cy="65" r="52" fill="none" stroke="rgba(126,171,158,.35)"/>
+                <circle cx="65" cy="65" r="26" fill="none" stroke="rgba(255,255,255,.10)"/>
+                <path d="M65 65 L92 40" stroke="#7EAB9E" stroke-width="1.5"/>
+                <circle cx="65" cy="65" r="3.5" fill="#7EAB9E"/>
+                <circle cx="98" cy="52" r="2.5" fill="#C8A858"/>
+                <path d="M18 90 q22 -10 40 4 t52 0" fill="none" stroke="rgba(255,255,255,.12)"/>
+              </svg>
+            </div>
+            <div class="hud-obj">
+              <div class="hud-obj__t">当前目标</div>
+              <div class="hud-obj__r"><b>01</b><span>击破剑冢结界</span></div>
+              <div class="hud-obj__r"><b>02</b><span>拾取寒山信物 2/3</span></div>
+              <div class="hud-obj__r"><b>03</b><span>击败守灵</span></div>
+            </div>
+            <div class="hud-combo"><b>×12</b><br><span>连斩</span></div>
+            <div class="hud-skillbar">
+              <div class="slot"><span class="slot__key">1</span><svg class="i i--20"><use href="#i-sword"/></svg></div>
+              <div class="slot"><span class="slot__key">2</span><svg class="i i--20"><use href="#i-bolt"/></svg></div>
+              <div class="slot"><span class="slot__key">3</span><svg class="i i--20"><use href="#i-flame"/></svg><span class="slot__cd"></span><span class="slot__t">4</span></div>
+              <div class="slot"><span class="slot__key">4</span><svg class="i i--20"><use href="#i-star"/></svg></div>
+              <div class="slot"><span class="slot__key">Q</span><svg class="i i--20"><use href="#i-bag"/></svg></div>
+              <div class="slot"><span class="slot__key">E</span><svg class="i i--20"><use href="#i-users"/></svg></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 屏 5 全部功能（按 MenuHubPage 落地参数 1:1 复刻） -->
+      <div class="screen-frame">
+        <div class="screen-frame__bar"><span class="dot"></span><b>全部功能 · 落地版</b><span>HubRoot · B 键</span><span class="skin-badge" data-mode="flat">新版</span></div>
+        <div class="screen-fit">
+          <div class="screen" data-skin="flat" data-screen="hub" data-w="1920" data-h="1080" style="width:1920px;height:1080px">
+            <div class="scr-bg">
+              <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+                <path d="M0 700 L280 640 L560 700 L900 610 L1240 690 L1600 640 L1600 900 L0 900Z" fill="#0B0E14" opacity=".9"/>
+                <path d="M1180 60 q90 90 30 240 q-40 90 -10 180" stroke="#C8A858" stroke-opacity=".10" fill="none"/>
+              </svg>
+              <div class="scr-noise"></div>
+            </div>
+
+            <!-- 侧栏 240，品牌区 72 -->
+            <aside class="nav" style="width:240px;padding:0">
+              <div class="nav__brand" style="height:72px;padding:0 18px;gap:10px;border-bottom:1px solid var(--hairline);flex:0 0 auto">
+                <span class="nav__mark" style="width:34px;height:34px;border-radius:8px;font-size:17px">混</span>
+                <b style="font-size:19px;font-weight:600;letter-spacing:.02em;color:var(--text-1)">混沌世界</b>
+              </div>
+              <div id="hubNav" style="flex:1;overflow:hidden;padding:6px 8px 0"></div>
+              <div style="height:56px;border-top:1px solid var(--hairline);display:flex;align-items:center;padding:0 18px;font-size:13px;color:var(--text-2);flex:0 0 auto">设置</div>
+            </aside>
+
+            <div class="scr-main" style="left:240px;padding:0;gap:0">
+              <!-- 顶栏 72 -->
+              <header style="height:72px;flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:0 24px;background:rgba(12,15,20,.86);border-bottom:1px solid var(--hairline)">
+                <button class="btn btn--sm btn--ghost" style="width:108px;height:30px">← 返回战场</button>
+                <span class="avatar" style="width:40px;height:40px;border-radius:8px;background:var(--surf-3);border-color:var(--hairline);font-size:16px;color:var(--text-1)">侠</span>
+                <b style="font-size:18px;font-weight:600;color:var(--text-1)">孙渡</b>
+                <span class="chip" style="width:84px;height:26px;justify-content:center;font-size:12px;color:var(--text-2)">Lv. 3</span>
+                <span style="font-size:12px;color:var(--text-3)">无门派</span>
+                <div style="margin-left:auto;display:flex;gap:10px">
+                  <span class="chip" style="width:150px;height:30px"><i style="font-size:12px">◎</i><b>12</b><i>铜钱</i></span>
+                  <span class="chip chip--gold" style="width:150px;height:30px"><i style="font-size:12px">◆</i><b>0</b><i>银两</i></span>
+                </div>
+              </header>
+
+              <!-- 内容 -->
+              <div style="flex:1;min-height:0;overflow:hidden;padding:28px">
+                <div style="position:relative;height:96px">
+                  <h3 style="font-family:var(--serif);font-size:40px;line-height:50px;color:var(--text-1);letter-spacing:.5px">全部功能</h3>
+                  <p style="font-size:12px;color:var(--text-3);line-height:18px;margin-top:0">混沌世界 · 江湖界面 · 共 33 项</p>
+                  <span style="position:absolute;right:0;top:2px;width:42px;height:42px;border-radius:8px;display:grid;place-items:center;font-family:var(--serif);font-size:20px;color:rgba(217,80,74,.82);background:rgba(192,57,43,.10);border:1px solid rgba(192,57,43,.35)">总</span>
+                  <span style="position:absolute;right:66px;top:52px;font-size:12px;color:var(--text-3)">共 4 类 · 33 项功能</span>
+                  <span style="position:absolute;left:372px;right:66px;top:82px;height:1px;background:var(--hairline)"></span>
+                </div>
+                <div id="hubGroups"></div>
+              </div>
+
+              <!-- 页脚 48 -->
+              <footer style="height:48px;flex:0 0 auto;border-top:1px solid var(--hairline);display:flex;align-items:center;justify-content:space-between;padding:0 28px;font-size:11px;color:var(--text-3)">
+                <span>混沌世界 · v1.2.0</span><span>功能导航 · 仅供参考</span>
+              </footer>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 屏 6 奇珍阁 -->
+      <div class="screen-frame">
+        <div class="screen-frame__bar"><span class="dot"></span><b>奇珍阁 · 限时珍品</b><span>Shop</span><span class="skin-badge" data-mode="flat">新版</span></div>
+        <div class="screen-fit">
+          <div class="screen" data-skin="flat" data-screen="shop">
+            <div class="scr-bg">
+              <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+                <path d="M1290 40 q70 90 20 210 q-34 78 -6 150" stroke="#C8A858" stroke-opacity=".12" fill="none" stroke-width="2"/>
+                <path d="M1380 130 q54 70 12 160" stroke="#7EAB9E" stroke-opacity=".12" fill="none"/>
+              </svg>
+              <div class="scr-noise"></div>
+            </div>
+            <div class="scr-main" style="left:0;padding:20px 30px;gap:0">
+              <header class="scr-top" style="height:34px">
+                <span class="chip" style="height:24px;font-size:11px;color:var(--text-3)">← 返回战场</span>
+                <span class="chip" style="height:24px;font-size:11px;color:var(--text-3)">侠 · 孙渡</span>
+                <span class="chip" style="height:24px;font-size:11px;color:var(--text-3)">Lv.3</span>
+                <div class="scr-chips">
+                  <span class="chip"><svg class="i i--12"><use href="#i-star"/></svg><b>12</b><i>铜钱</i></span>
+                  <span class="chip chip--gold"><svg class="i i--12"><use href="#i-flame"/></svg><b>0</b><i>银两</i></span>
+                  <button class="btn btn--icon btn--sm btn--ghost"><svg class="i i--12"><use href="#i-x"/></svg></button>
+                </div>
+              </header>
+              <div style="position:relative;padding:12px 2px 0">
+                <h3 style="font-family:var(--serif);font-size:38px;color:var(--title-fg);letter-spacing:var(--title-ls);line-height:1.15">奇珍阁</h3>
+                <p style="font-size:11px;color:var(--text-3);letter-spacing:.18em;margin-top:5px">江湖异宝 · 限时珍品</p>
+                <span style="position:absolute;right:0;top:14px;width:36px;height:36px;border-radius:6px;display:grid;place-items:center;font-family:var(--serif);font-size:18px;color:var(--blood);background:rgba(192,85,79,.10);border:1px solid rgba(192,85,79,.35)">珍</span>
+              </div>
+              <div class="tabs" style="margin-top:12px">
+                <button class="tab is-active">全部珍品</button>
+                <button class="tab">限时珍品</button>
+                <button class="tab">常驻珍品</button>
+                <button class="tab">兑换区</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;padding:12px 0 14px">
+                <span style="font-size:10.5px;color:var(--text-3);margin-right:4px">品质筛选</span>
+                <span class="chip" style="height:24px;font-size:11px;background:var(--accent);color:var(--accent-fg);border-color:transparent">全部</span>
+                <span class="chip" style="height:24px;font-size:11px;color:var(--text-2)">传世 1</span>
+                <span class="chip" style="height:24px;font-size:11px;color:var(--text-2)">史诗 1</span>
+                <span class="chip" style="height:24px;font-size:11px;color:var(--text-2)">珍品 5</span>
+                <span class="chip" style="height:24px;font-size:11px;color:var(--text-2)">良品 2</span>
+                <span style="margin-left:auto;font-size:10.5px;color:var(--text-3)">刷新 05:02:42</span>
+                <span style="font-size:10.5px;color:var(--text-3)">共 9 件珍品</span>
+              </div>
+              <div style="flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:14px;min-height:0">
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#4A7EA8">青</span><span><span class="gcard__name">青锋剑 · 绝世</span><span class="gcard__sub">上古名剑，锋锐无双</span></span></div><span class="gbadge">限时</span><div class="gcard__price"><b>6,480</b><span>元宝</span></div></div>
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#8B5E9E">紫</span><span><span class="gcard__name">紫霞秘籍</span><span class="gcard__sub">紫霞派不传之秘</span></span></div><span class="gbadge">热销</span><div class="gcard__price"><b>3,280</b><span>元宝</span></div></div>
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#6B8E5A">龙</span><span><span class="gcard__name">龙纹玉佩</span><span class="gcard__sub">龙纹环绕，护身辟邪</span></span></div><span class="gbadge">藏品</span><div class="gcard__price"><b>2,680</b><span>元宝</span></div></div>
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#C8A858">玄</span><span><span class="gcard__name">玄铁重甲</span><span class="gcard__sub">玄铁锻造，坚不可摧</span></span></div><div class="gcard__price"><b>1,280</b><span>元宝</span></div></div>
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#4A7EA8">凌</span><span><span class="gcard__name">凌波残卷</span><span class="gcard__sub">凌波微步残篇</span></span></div><span class="gbadge">限购 3 件</span><div class="gcard__price"><b>1,880</b><span>元宝</span></div></div>
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#6B8E5A">莲</span><span><span class="gcard__name">天山雪莲</span><span class="gcard__sub">天山特产，疗伤圣药</span></span></div><div class="gcard__price"><b>880</b><span>元宝</span></div></div>
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#C8A858">金</span><span><span class="gcard__name">金丝软甲</span><span class="gcard__sub">金丝编织，轻便护体</span></span></div><div class="gcard__price"><b>1,080</b><span>元宝</span></div></div>
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#8B5E9E">魂</span><span><span class="gcard__name">还魂丹</span><span class="gcard__sub">起死回生，满血复活</span></span></div><div class="gcard__price"><b>480</b><span>元宝</span></div></div>
+                <div class="gcard"><div class="gcard__top"><span class="rtile" style="--q:#8A8275">参</span><span><span class="gcard__name">百年人参</span><span class="gcard__sub">百年药龄，大补之珍</span></span></div><div class="gcard__price"><b>5,000</b><span>铜钱</span></div></div>
+              </div>
+              <p style="text-align:center;font-size:10.5px;color:var(--text-3);margin-top:12px">珍品阁的货架与刷新计划尚未接入服务器，当前展示为目录样例</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 动效实验室 ============ -->
+  <section id="motion" class="wrap">
+    <div class="sec-head">
+      <div>
+        <p class="eyebrow">Motion Lab</p>
+        <h2 class="sec-title">动效实验室</h2>
+      </div>
+      <p class="sec-desc">下面每个都是真在跑的。点一下就看：这些都是纯绘制层动画，Flax 里用 <span class="code">Update</span> + 缓动即可复刻，不需要美术资源。</p>
+    </div>
+    <div class="lab">
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>悬浮抬升</b><span>160ms</span></div>
+        <div class="lab-stage"><div class="lift-demo">把鼠标放上来</div></div>
+        <div class="lab-note">位移 -2~4px + 表面提亮一档；不做发光，不做缩放模糊。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>点击涟漪</b><span>550ms</span></div>
+        <div class="lab-stage"><button class="btn btn--primary" id="rippleBtn">按住看看</button></div>
+        <div class="lab-note">以点击点为圆心的扩散，透明度 0.35 → 0；仅主按钮启用。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>入场编排</b><span>24ms / 项</span></div>
+        <div class="lab-stage" style="grid-template-rows:auto auto;gap:10px">
+          <div class="stagger" id="staggerBox"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <button class="btn btn--sm" id="staggerBtn">重播</button>
+        </div>
+        <div class="lab-note">列表与网格逐项错峰淡入，首屏感知更快，避免整块「啪」地出现。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>标签滑动</b><span>200ms</span></div>
+        <div class="lab-stage">
+          <div class="tabs lab-tabs" id="labTabs" style="border:0">
+            <button class="tab is-active">属性</button>
+            <button class="tab">武学</button>
+            <button class="tab">经脉</button>
+            <span class="tab__ink"></span>
+          </div>
+        </div>
+        <div class="lab-note">指示条在页签间滑动而非闪烁切换；键盘左右键也能触发。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>进度流光</b><span>420ms + 1.1s</span></div>
+        <div class="lab-stage" style="flex-direction:column;gap:12px">
+          <div class="bar" id="chargeBar" style="width:80%;height:8px"><div class="bar__fill" style="width:20%"></div><div class="bar__sheen"></div></div>
+          <button class="btn btn--sm" id="chargeBtn">充能</button>
+        </div>
+        <div class="lab-note">数值变化只补间填充宽度；完成瞬间叠一次流光，作为「达成」信号。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>数值滚动</b><span>800ms</span></div>
+        <div class="lab-stage"><div class="count" id="countNum">0</div></div>
+        <div class="lab-note">战力/货币这类大数字用滚动而非跳变，配 tabular-nums 防止抖动。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>提示堆叠</b><span>280ms</span></div>
+        <div class="lab-stage" style="place-items:stretch">
+          <div style="position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:11.5px;color:var(--text-3)" id="toastHint">点「来一条」看堆叠</div>
+          <div class="toast-stage" id="toastStage"></div>
+          <button class="btn btn--sm" id="toastBtn" style="position:absolute;left:12px;bottom:12px">来一条</button>
+        </div>
+        <div class="lab-note">从右下滑入，最多 3 条，超出顶掉最旧；同类合并计数。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>荷塘底色 · 悬停/选中</b><span>60fps</span></div>
+        <div class="lab-stage" style="padding:0;display:block">
+          <canvas id="lotusCv" width="320" height="140" style="width:100%;height:118px;display:block;border-radius:12px"></canvas>
+        </div>
+        <div class="lab-note">指针作水眼荡开三圈涟漪；右下荷花随呼吸开合；蜻蜓绕指针飞、翅膀高频轻颤。只画在底色，不压内容。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>面板切场</b><span>220ms</span></div>
+        <div class="lab-stage">
+          <div class="cf" id="cf"><div class="cf__p show" data-i="0">主菜单</div><div class="cf__p in" data-i="1">角色</div></div>
+        </div>
+        <div class="lab-note">旧屏左移淡出、新屏右移淡入，位移 14px，不做整屏缩放。</div>
+      </div>
+
+      <div class="lab-card">
+        <div class="lab-card__h"><b>焦点环</b><span>即時</span></div>
+        <div class="lab-stage" style="flex-direction:column;gap:10px">
+          <input class="input" placeholder="Tab 键聚焦我" style="width:80%">
+          <button class="btn btn--sm">再 Tab 一下</button>
+        </div>
+        <div class="lab-note">键盘可达性：2px 强调色环 + 3px 外扩，不与 hover 共用同一套视觉。</div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 落地映射 ============ -->
+  <section id="mapping" class="wrap">
+    <div class="sec-head">
+      <div>
+        <p class="eyebrow">Implementation</p>
+        <h2 class="sec-title">落地映射</h2>
+      </div>
+      <p class="sec-desc">不动 77 个页面的布局代码，改基元 + 外壳 + 已定位的 11 个质感点位，页面自动继承。</p>
+    </div>
+    <table class="map-table">
+      <thead>
+        <tr><th style="width:23%">现状</th><th style="width:38%">重构做法</th><th style="width:26%">文件</th><th style="width:13%">阶段</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>面板纵向玻璃渐变 + 顶部 1px 高光</td>
+          <td><span class="code">InkPanel.Draw</span> 去掉渐变分支与高光线，改纯色填 + 单层细线；<span class="code">GlassGradient</span> 默认 false</td>
+          <td>Ink/InkPanels.cs</td><td><span class="phase phase--p0">P0</span></td>
+        </tr>
+        <tr>
+          <td><span class="code">InkSurface</span> 大面渐变、<span class="code">InkGradientPainter</span> 24 段插值</td>
+          <td>删除渐变路径，保留圆角与描边；渐变绘制器降级为仅用于氛围背景</td>
+          <td>Ink/InkPanels.cs · Ink/Components/InkGradientPainter.cs</td><td><span class="phase phase--p0">P0</span></td>
+        </tr>
+        <tr>
+          <td>按钮双态配色 + 内高光阴影</td>
+          <td><span class="code">InkButton</span> 改实色/细线，悬停抬升与按压缩放交给动效层</td>
+          <td>Ink/InkButtons.cs · UIAnimationSystem.cs</td><td><span class="phase">P1</span></td>
+        </tr>
+        <tr>
+          <td>格子金色内发光 + 4px 圆角</td>
+          <td>改为品质色单线描边 + 10px 圆角；选中用 2px 外环代替辉光</td>
+          <td>Ink/InkCells.cs · Ink/InkBackpackGrid.cs</td><td><span class="phase">P1</span></td>
+        </tr>
+        <tr>
+          <td>进度条 24 段渐变 + 凹槽描边</td>
+          <td>实色填充 + 半透明轨道；保留 400ms 补间，新增完成流光</td>
+          <td>Ink/InkBars.cs</td><td><span class="phase">P1</span></td>
+        </tr>
+        <tr>
+          <td>毛玻璃板内发光 + 高光条</td>
+          <td>整类下线，改用普通面板；如需毛玻璃仅保留背景模糊</td>
+          <td>Components/FrostedGlassPanel.cs</td><td><span class="phase">P2</span></td>
+        </tr>
+        <tr>
+          <td>装备槽双层金属描边 + 内嵌暗面</td>
+          <td>单层细线 + 品质色，空槽降到 surface-1</td>
+          <td>Components/EquipmentSlotView.cs</td><td><span class="phase">P2</span></td>
+        </tr>
+        <tr>
+          <td>Tooltip 四角 L 型金线、直角</td>
+          <td>去角线，改 12px 圆角；标题区用一条 hairline 分隔</td>
+          <td>Ink/Components/InkAttributeTooltip.cs</td><td><span class="phase">P2</span></td>
+        </tr>
+        <tr>
+          <td>技能栏槽位凹凸 + 圆角 8</td>
+          <td>与物品格统一为同一套槽位绘制</td>
+          <td>Ink/ActionBar/InkActionBarControl.cs</td><td><span class="phase">P2</span></td>
+        </tr>
+        <tr>
+          <td>页头鎏金大标题 + 6px 字距 + 朱印</td>
+          <td>标题改主文本白，字距 0.5px；朱印保留为品牌符号，尺寸降一档</td>
+          <td>Ink/Components/InkPageHeader.cs · Ink/InkSidebarNav.cs</td><td><span class="phase">P2</span></td>
+        </tr>
+        <tr>
+          <td>动效只有位移/缩放/透明度，无颜色补间</td>
+          <td>新增 <span class="code">TweenColor</span>、<span class="code">Stagger</span>、<span class="code">Spring</span>、<span class="code">Motion</span> 时长常量</td>
+          <td>UIAnimationSystem.cs · 新增 InkMotion.cs</td><td><span class="phase">P3</span></td>
+        </tr>
+        <tr>
+          <td>页面切换硬切</td>
+          <td>Router 统一 180ms 交叉淡入 + 12px 位移</td>
+          <td>Ink/InkPageRouter.cs · Ink/InkPageShell.cs</td><td><span class="phase">P3</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="cards-4" style="margin-top:28px">
+      <div class="card"><div class="card__num">P0 · 1 天</div><h3>令牌 + 面板</h3><p>新增 <span class="code">InkFlatTokens</span>，改 <span class="code">InkPanel/InkSurface.Draw</span>，加全局皮肤开关。</p></div>
+      <div class="card"><div class="card__num">P1 · 1–2 天</div><h3>交互基元</h3><p>按钮 / 格子 / 进度 / 页签 / 输入 / Toast 六件套统一样式与交互态。</p></div>
+      <div class="card"><div class="card__num">P2 · 2–3 天</div><h3>残留质感点位</h3><p>毛玻璃板、装备槽、Tooltip 角线、技能栏、页头共 5 类，逐页扫。</p></div>
+      <div class="card"><div class="card__num">P3 · 1–2 天</div><h3>动效与切场</h3><p>颜色补间、错峰入场、页面过渡、焦点环；最后做一次全站走查。</p></div>
+    </div>
+  </section>
+
+  <footer class="wrap">
+    <span>墨域 Flat · Flax 客户端 UI 重构预览（方案稿，未落地）</span>
+    <span>对照实现：HundunWorld/Source/Game/UI · 77 页面 / 517 处 InkPanel / 1584 处硬编码色</span>
+  </footer>
+</main>
+
+<script>
+(function(){
+
+  /* ---------- 全部功能：按 MenuHubPage.Groups 1:1 渲染 ---------- */
+  var hubGroups = [
+    {t:'世界', items:[
+      ['任务','卷','主线 · 支线'],['世界地图','图','舆图 · 传送'],['罗盘','盘','方位 · 去向'],
+      ['秘境','境','副本 · 挑战'],['博物志','志','异兽 · 图鉴'],['武林录','录','武学 · 履历'],
+      ['营生','营','采集 · 制作'],['时辰','时','天时 · 节气'],['多人','众','同游 · 房间'],
+      ['战前备战','备','装备 · 阵法']]},
+    {t:'成长', items:[
+      ['技能树','技','招式 · 经脉'],['装备强化','强','精炼 · 镶嵌'],['锻造','锻','兵刃 · 甲胄'],
+      ['炼丹','丹','丹药 · 配方'],['坐骑宠物','骑','骑乘 · 灵宠'],['外观','衣','时装 · 染色']]},
+    {t:'社交', items:[
+      ['组队','队','队伍 · 匹配'],['同游','游','好友 · 私聊 · 结伴'],['门派','门','归属 · 贡献'],
+      ['师徒','师','拜师 · 传功'],['排行榜','榜','名次 · 战绩'],['成就','勋','称号 · 奖励'],
+      ['邮箱','邮','信件 · 附件']]},
+    {t:'系统', items:[
+      ['商店','商','货架 · 购买'],['交易行','易','挂售 · 竞拍'],['活动','活','限时 · 福利'],
+      ['珍品阁','珍','稀世 · 藏品'],['战令','令','赛季 · 任务','热'],['祈愿','愿','抽取 · 心愿'],
+      ['休闲模式','闲','钓鱼 · 弈棋'],['个人信息','我','档案 · 战绩'],['设置','设','画面 · 操作'],
+      ['音频设置','音','音效 · 音量']]}
+  ];
+
+  var hubNav = document.getElementById('hubNav');
+  var hubGroupsEl = document.getElementById('hubGroups');
+  if(hubNav && hubGroupsEl){
+    hubGroups.forEach(function(g){
+      var lb = document.createElement('div');
+      lb.textContent = g.t;
+      lb.style.cssText = 'font-size:10px;letter-spacing:.18em;color:var(--text-3);padding:14px 10px 6px';
+      hubNav.appendChild(lb);
+
+      g.items.forEach(function(it, i){
+        var a = document.createElement('div');
+        var active = (g.t === '世界' && i === 0);
+        a.className = 'nav__item' + (active ? ' is-active' : '');
+        a.style.cssText = 'height:34px;font-size:13px;padding:0 10px';
+        a.innerHTML = '<span>' + it[0] + '</span>' + (it[3] ? '<span class="nav__badge">' + it[3] + '</span>' : '');
+        hubNav.appendChild(a);
+      });
+
+      var h = document.createElement('div');
+      h.className = 'hubgrp';
+      h.innerHTML = '<span class="hubgrp__bar"></span><b>' + g.t + '</b><span>' + g.items.length + ' 项</span><span class="hubgrp__line"></span>';
+      hubGroupsEl.appendChild(h);
+
+      var grid = document.createElement('div');
+      grid.className = 'hubgrid';
+      var html = '';
+      g.items.forEach(function(it){
+        html += '<div class="fcard" style="height:72px;position:relative">'
+              +   '<span class="fcard__tile" style="width:32px;height:32px;font-size:15px">' + it[1] + '</span>'
+              +   '<span class="fcard__txt"><span class="fcard__t">' + it[0] + '</span>'
+              +   '<span class="fcard__s">' + it[2] + '</span></span>'
+              +   (it[3] ? '<span style="position:absolute;top:8px;right:8px;font-size:9px;padding:1px 4px;border-radius:4px;color:var(--blood);background:rgba(192,85,79,.14)">' + it[3] + '</span>' : '')
+              + '</div>';
+      });
+      grid.innerHTML = html;
+      hubGroupsEl.appendChild(grid);
+    });
+  }
+
+  /* ---------- 行囊空格填充 ---------- */
+  var invGrid = document.querySelector('.inv-grid');
+  if(invGrid){
+    for(var i = invGrid.children.length; i < 72; i++){
+      var d = document.createElement('div');
+      d.className = 'cell';
+      invGrid.appendChild(d);
+    }
+  }
+
+  /* ---------- 奇珍阁商品图 ---------- */
+  var shop = document.querySelector('[data-screen="shop"]');
+  if(shop){
+    var artIcons = ['i-sword','i-book','i-flame','i-star','i-bag','i-bolt','i-gear','i-users','i-check'];
+    shop.querySelectorAll('.gcard').forEach(function(c, i){
+      var rt = c.querySelector('.rtile');
+      if(rt && rt.style.getPropertyValue('--q')) c.style.setProperty('--q', rt.style.getPropertyValue('--q'));
+      var art = document.createElement('div');
+      art.className = 'gcard__art';
+      art.innerHTML = '<svg class="i"><use href="#' + artIcons[i % artIcons.length] + '"/></svg>';
+      var price = c.querySelector('.gcard__price');
+      if(price) c.insertBefore(art, price);
+
+      var wm = document.createElement('span');
+      wm.className = 'gcard-wm';
+      wm.textContent = rt ? rt.textContent : '';
+      c.appendChild(wm);
+    });
+  }
+
+  /* ---------- 皮肤切换 ---------- */
+  var screens = document.querySelectorAll('.screen[data-skin]');
+  var badges = document.querySelectorAll('.skin-badge');
+  function setSkin(mode){
+    screens.forEach(function(s){ s.setAttribute('data-skin', mode); });
+    badges.forEach(function(b){
+      b.setAttribute('data-mode', mode);
+      b.textContent = mode === 'flat' ? '新版' : '旧版';
+    });
+    document.querySelectorAll('#skinSeg button').forEach(function(b){
+      b.classList.toggle('is-on', b.dataset.set === mode);
+    });
+  }
+  document.querySelectorAll('#skinSeg button').forEach(function(b){
+    b.addEventListener('click', function(){ setSkin(b.dataset.set); });
+  });
+  if(location.hash.indexOf('legacy') >= 0) setSkin('legacy');
+
+  /* ---------- 强调色 ---------- */
+  document.querySelectorAll('#accentSeg button').forEach(function(b){
+    b.addEventListener('click', function(){
+      var gold = b.dataset.accent === 'gold';
+      document.body.classList.toggle('accent-gold', gold);
+      document.querySelectorAll('#accentSeg button').forEach(function(x){
+        x.classList.toggle('is-on', x === b);
+      });
+    });
+  });
+
+  /* ---------- 屏幕缩放 ---------- */
+  function fit(){
+    document.querySelectorAll('.screen-fit').forEach(function(fitEl){
+      var s = fitEl.querySelector('.screen');
+      if(!s) return;
+      var w = parseFloat(s.dataset.w) || 1600;
+      var h = parseFloat(s.dataset.h) || 900;
+      var k = fitEl.clientWidth / w;
+      s.style.transform = 'scale(' + k + ')';
+      fitEl.style.height = (h * k) + 'px';
+    });
+  }
+  window.addEventListener('resize', fit);
+  document.fonts && document.fonts.ready.then(fit);
+  fit();
+
+  /* ---------- 页签指示条 ---------- */
+  function initTabs(root){
+    var ink = root.querySelector('.tab__ink');
+    var tabs = Array.prototype.slice.call(root.querySelectorAll('.tab'));
+    function move(tab, animate){
+      if(!ink || !tab) return;
+      if(!animate) ink.style.transition = 'none';
+      ink.style.left = tab.offsetLeft + 'px';
+      ink.style.width = tab.offsetWidth + 'px';
+      if(!animate){ void ink.offsetWidth; ink.style.transition = ''; }
+    }
+    tabs.forEach(function(t){
+      t.addEventListener('click', function(){
+        tabs.forEach(function(x){ x.classList.toggle('is-active', x === t); });
+        move(t, true);
+      });
+    });
+    var first = root.querySelector('.tab.is-active') || tabs[0];
+    if(first){ requestAnimationFrame(function(){ move(first, false); }); }
+    return { move: move };
+  }
+  document.querySelectorAll('.tabs').forEach(function(t){ initTabs(t); });
+  var labTabs = document.getElementById('labTabs');
+  if(labTabs) initTabs(labTabs);
+
+  /* ---------- 涟漪 ---------- */
+  function addRipple(e){
+    var el = e.currentTarget;
+    var r = el.getBoundingClientRect();
+    var size = Math.max(r.width, r.height);
+    var span = document.createElement('span');
+    span.className = 'ripple';
+    span.style.width = span.style.height = size + 'px';
+    span.style.left = (e.clientX - r.left - size/2) + 'px';
+    span.style.top = (e.clientY - r.top - size/2) + 'px';
+    el.appendChild(span);
+    setTimeout(function(){ span.remove(); }, 600);
+  }
+  document.querySelectorAll('.btn').forEach(function(b){ b.addEventListener('click', addRipple); });
+
+  /* ---------- 错峰入场 ---------- */
+  var stg = document.getElementById('staggerBox');
+  function playStagger(){
+    if(!stg) return;
+    stg.classList.remove('play');
+    var items = stg.querySelectorAll('i');
+    items.forEach(function(it, i){
+      it.style.animation = 'none';
+      it.style.opacity = '0';
+      it.style.transform = 'translateY(8px)';
+      void it.offsetWidth;
+      it.style.animation = '';
+      it.style.animationDelay = (i * 24) + 'ms';
+    });
+    stg.classList.add('play');
+  }
+  stg && document.getElementById('staggerBtn').addEventListener('click', playStagger);
+  stg && playStagger();
+
+  /* ---------- 进度充能 ---------- */
+  var chargeBar = document.getElementById('chargeBar');
+  var chargeBtn = document.getElementById('chargeBtn');
+  var chargeState = 20;
+  chargeBtn && chargeBtn.addEventListener('click', function(){
+    chargeState = chargeState >= 100 ? 30 : chargeState + 22;
+    var fill = chargeBar.querySelector('.bar__fill');
+    fill.style.width = chargeState + '%';
+    chargeBar.classList.remove('is-charging');
+    void chargeBar.offsetWidth;
+    chargeBar.classList.add('is-charging');
+  });
+
+  /* ---------- 数值滚动 ---------- */
+  var countEl = document.getElementById('countNum');
+  var countStarted = false;
+  function runCount(){
+    if(!countEl || countStarted) return;
+    countStarted = true;
+    var from = 0, to = 12846, t0 = performance.now(), dur = 800;
+    function step(t){
+      var p = Math.min(1, (t - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      countEl.textContent = Math.round(from + (to - from) * e).toLocaleString('en-US');
+      if(p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  if(countEl){
+    if('IntersectionObserver' in window){
+      var io = new IntersectionObserver(function(es){
+        es.forEach(function(en){ if(en.isIntersecting) runCount(); });
+      }, {threshold:.4});
+      io.observe(countEl);
+    } else { runCount(); }
+  }
+
+  /* ---------- Toast ---------- */
+  var toastStage = document.getElementById('toastStage');
+  var toastBtn = document.getElementById('toastBtn');
+  var toastMsgs = ['获得「寒山剑谱 · 残页」', '修为 +1,200', '帮派商队已抵达'];
+  var ti = 0;
+  toastBtn && toastBtn.addEventListener('click', function(){
+    var el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = '<span class="toast__ic"><svg class="i i--12"><use href="#i-check"/></svg></span>' + toastMsgs[ti++ % toastMsgs.length];
+    var hint = document.getElementById('toastHint');
+    if(hint) hint.style.display = 'none';
+    toastStage.appendChild(el);
+    requestAnimationFrame(function(){ el.classList.add('is-in'); });
+    var all = toastStage.querySelectorAll('.toast');
+    if(all.length > 3){ all[0].remove(); }
+    setTimeout(function(){
+      el.classList.remove('is-in');
+      setTimeout(function(){ el.remove(); }, 300);
+    }, 2600);
+  });
+
+
+  /* ---------- 荷塘底色动效演示 ---------- */
+  (function(){
+    var cv = document.getElementById('lotusCv');
+    if(!cv || !cv.getContext) return;
+    var ctx = cv.getContext('2d');
+    var W = cv.width, H = cv.height;
+    var ptr = {x: W * 0.42, y: H * 0.58};
+    var target = {x: ptr.x, y: ptr.y};
+    var box = cv.parentElement;
+    box.addEventListener('mousemove', function(e){
+      var r = cv.getBoundingClientRect();
+      target.x = (e.clientX - r.left) / r.width * W;
+      target.y = (e.clientY - r.top) / r.height * H;
+    });
+
+    function petal(cx, cy, ang, len, color){
+      var c = Math.cos(ang), s = Math.sin(ang);
+      var tipx = cx + c * len, tipy = cy + s * len;
+      var mx = cx + c * len * 0.52, my = cy + s * len * 0.52;
+      var ax = mx - s * len * 0.48, ay = my + c * len * 0.48;
+      var bx = mx + s * len * 0.48, by = my - c * len * 0.48;
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ax, ay); ctx.lineTo(tipx, tipy); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tipx, tipy); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx, my, len * 0.30, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function draw(t){
+      ptr.x += (target.x - ptr.x) * 0.18;
+      ptr.y += (target.y - ptr.y) * 0.18;
+      ctx.clearRect(0, 0, W, H);
+
+      // 柔光
+      var g = ctx.createRadialGradient(ptr.x, ptr.y, 0, ptr.x, ptr.y, Math.max(W, H) * 0.7);
+      g.addColorStop(0, 'rgba(126,171,158,.24)');
+      g.addColorStop(1, 'rgba(126,171,158,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+      // 涟漪
+      for(var i = 0; i < 3; i++){
+        var ph = (t * 0.33 + i / 3) % 1;
+        var r = 3 + (Math.min(W, H) * 0.55 - 3) * ph;
+        ctx.strokeStyle = 'rgba(126,171,158,' + ((1 - ph) * (1 - ph) * 0.55) + ')';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(ptr.x, ptr.y, r, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // 荷叶 ×3
+      function leaf(cx, cy, rx, ry, rot, color){
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, rot, 0.55, Math.PI * 2 - 0.15);
+        ctx.closePath();
+        ctx.fill();
+      }
+      leaf(W - 46, H - 11, 22, 9, 0.12, 'rgba(126,171,158,.26)');
+      leaf(W - 82, H - 16, 30, 12, -0.06, 'rgba(126,171,158,.20)');
+      leaf(W - 114, H - 8, 19, 8, 0.2, 'rgba(138,180,156,.18)');
+
+      // 出水荷花：茎 + 花
+      var sway = Math.sin(t * 0.85) * 4;
+      var sx = W - 64, sy = H - 6, tx = sx + sway, ty = sy - 52;
+      ctx.strokeStyle = 'rgba(140,183,158,.55)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(sx + sway * 0.3, sy - 26, tx, ty); ctx.stroke();
+      var brT = 0.80 + 0.20 * Math.sin(t * 0.75 + 0.6);
+      for(var kt = 0; kt < 6; kt++)
+        petal(tx, ty, kt / 6 * Math.PI * 2 - Math.PI / 2 + Math.sin(t * 0.3) * 0.14, (kt % 2 ? 15 : 19) * brT, 'rgba(242,194,199,.55)');
+      for(var ki = 0; ki < 3; ki++)
+        petal(tx, ty, ki / 3 * Math.PI * 2 - Math.PI / 2, 11 * brT, 'rgba(252,226,196,.6)');
+      ctx.fillStyle = 'rgba(252,230,178,.55)';
+      ctx.beginPath(); ctx.arc(tx, ty, 3, 0, Math.PI * 2); ctx.fill();
+
+      // 浮水荷花
+      var cx = W - 22, cy = H - 13;
+      var br = 0.82 + 0.18 * Math.sin(t * 0.9);
+      var spin = Math.sin(t * 0.35) * 0.10;
+      for(var k = 0; k < 7; k++)
+        petal(cx, cy, k / 7 * Math.PI * 2 - Math.PI / 2 + spin, (k % 2 ? 10 : 13) * br, 'rgba(244,198,203,.5)');
+      for(var k2 = 0; k2 < 4; k2++)
+        petal(cx, cy, k2 / 4 * Math.PI * 2 - Math.PI / 2 - spin, 7.5 * br, 'rgba(252,226,196,.55)');
+      ctx.fillStyle = 'rgba(252,230,178,.5)';
+      ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+
+      // 蜻蜓
+      var px = ptr.x + Math.cos(t * 0.85) * 46;
+      var py = ptr.y + Math.sin(t * 1.45 + 0.6) * 20;
+      px = Math.max(16, Math.min(W - 16, px));
+      py = Math.max(16, Math.min(H - 16, py));
+      var hd = Math.atan2(Math.cos(t * 1.45 + 0.6) * 20 * 1.45, -Math.sin(t * 0.85) * 46);
+      var dx = Math.cos(hd), dy = Math.sin(hd);
+      var flap = 0.35 + 0.65 * Math.abs(Math.sin(t * 17));
+      ctx.strokeStyle = 'rgba(232,240,234,.62)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(px - dx * 9, py - dy * 9); ctx.lineTo(px + dx * 3, py + dy * 3); ctx.stroke();
+      ctx.fillStyle = 'rgba(160,205,190,.55)';
+      ctx.beginPath(); ctx.arc(px - dy * 6 * flap, py + dx * 6 * flap, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(px + dy * 6 * flap, py - dx * 6 * flap, 3, 0, Math.PI * 2); ctx.fill();
+    }
+
+    var t0 = performance.now();
+    // 先静态画一帧：保证首屏/截图立即有水花，不依赖 rAF 是否被节流。
+    draw(1.6);
+    function frame(now){
+      draw((now - t0) / 1000 + 1.6);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  })();
+
+  /* ---------- 面板切场 ---------- */
+  var cf = document.getElementById('cf');
+  if(cf){
+    var cur = 0;
+    var panels = cf.querySelectorAll('.cf__p');
+    setInterval(function(){
+      var next = (cur + 1) % panels.length;
+      panels[cur].classList.remove('show');
+      panels[cur].classList.add('out');
+      panels[next].classList.remove('in');
+      panels[next].classList.add('show');
+      var old = panels[cur];
+      cur = next;
+      setTimeout(function(){ old.classList.remove('out'); old.classList.add('in'); }, 240);
+    }, 2400);
+  }
+})();
+</script>
+</body>
+</html>

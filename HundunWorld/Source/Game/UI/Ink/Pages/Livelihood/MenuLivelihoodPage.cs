@@ -169,7 +169,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
                         break;
 
                     default: // Default
-                        BackgroundColor = Tint(InkWashTheme.GoldPrimary, 0.08f);
+                        BackgroundColor = InkFlatTokens.Surface3;
                         OutlineColor = InkWashTheme.BorderNeutralL2;
                         TextColor = InkWashTheme.TextSecondary;
                         break;
@@ -562,14 +562,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
 
             _avatar = new InkSurface
             {
-                BackgroundColor = InkWashTheme.GoldDeep,
+                BackgroundColor = InkFlatTokens.Surface3,
                 Parent = _topBar
             };
             var avatarGlyph = new Label
             {
                 Text = "侠",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 15f),
-                TextColor = InkWashTheme.BaseDefault,
+                TextColor = InkFlatTokens.Accent,
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 // 头像框 36×36：StretchAll 不跟父尺寸（实测 136×56），字会被裁
@@ -694,7 +694,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             view.Root = new ClickablePanel
             {
                 NormalBackground = Color.Transparent,
-                HoverBackground = Tint(InkWashTheme.GoldPrimary, 0.05f),
+                HoverBackground = InkFlatTokens.Surface3,
                 Parent = _skillPanel
             };
             view.Root.Clicked += () => SelectSkill(idx);
@@ -880,7 +880,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             {
                 Text = "锄",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 13f),
-                TextColor = InkWashTheme.GoldPrimary,
+                TextColor = InkFlatTokens.SectionAccent,
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 Location = Float2.Zero,
@@ -1022,8 +1022,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
                 view.Exp.Text = $"{skill.ExpCur}/{skill.ExpMax}";
                 view.Bar.Value = skill.ExpMax > 0 ? skill.ExpCur / (float)skill.ExpMax : 0f;
 
-                view.Root.NormalBackground = on ? Tint(InkWashTheme.GoldPrimary, 0.08f) : Color.Transparent;
-                view.Root.HoverBackground = on ? Tint(InkWashTheme.GoldPrimary, 0.1f) : Tint(InkWashTheme.GoldPrimary, 0.05f);
+                view.Root.NormalBackground = on ? InkFlatTokens.AccentWash : Color.Transparent;
+                view.Root.HoverBackground = on ? InkFlatTokens.Surface4 : InkFlatTokens.Surface3;
                 view.Root.ApplyNormal();
 
                 view.Name.TextColor = InkWashTheme.TextDefault;
@@ -1094,7 +1094,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Livelihood
             view.Root = new ClickablePanel
             {
                 NormalBackground = Color.Transparent,
-                HoverBackground = Tint(InkWashTheme.GoldPrimary, 0.04f),
+                HoverBackground = InkFlatTokens.Surface3,
                 Parent = _recipeList
             };
             view.Root.Clicked += () => OnRecipeClicked(view);

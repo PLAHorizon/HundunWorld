@@ -143,8 +143,10 @@ namespace HundunWorld.Game.UI.Components
                 AnchorPreset = AnchorPresets.MiddleCenter,
                 Pivot = new Float2(0.5f, 0.5f),
                 Location = Float2.Zero,
-                BackgroundColor = UIStyleTokens.BgInk, // 对话框背景 墨水深背景（ds-dialog §4.7 --ink-bg-ink）
-                CornerRadius = UIStyleTokens.RadiusCard // 12px 圆角（ds-dialog §4.7）
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.Surface2
+                    : UIStyleTokens.BgInk,
+                CornerRadius = InkFlatTokens.Enabled ? 16f : UIStyleTokens.RadiusCard
             };
             
             FlaxEngine.Debug.Log($"对话框面板创建完成 - Size: {_dialogPanel.Size}, AnchorPreset: {_dialogPanel.AnchorPreset}");
@@ -152,11 +154,13 @@ namespace HundunWorld.Game.UI.Components
             // 添加上边框 - 使用UIHelper创建渐变边框
             _topBorder = UIHelper.CreateGradientBorder(new Float2(_dialogPanel.Width, 3), true);
             _topBorder.Location = new Float2(0, 0);
+            _topBorder.Visible = !InkFlatTokens.Enabled;
             _dialogPanel.AddChild(_topBorder);
 
             // 添加下边框 - 使用UIHelper创建渐变边框
             _bottomBorder = UIHelper.CreateGradientBorder(new Float2(_dialogPanel.Width, 3), false);
             _bottomBorder.Location = new Float2(0, _dialogPanel.Height - 3);
+            _bottomBorder.Visible = !InkFlatTokens.Enabled;
             _dialogPanel.AddChild(_bottomBorder);
 
             // 标题区域 - 使用ChineseClassicalTheme样式
@@ -202,10 +206,12 @@ namespace HundunWorld.Game.UI.Components
             {
                 Size = new Float2(_dialogPanel.Width, 55),
                 Location = new Float2(0, _dialogPanel.Height - 55),
-                BackgroundColor = UIStyleTokens.BgOverlay3, // 按钮区淡金叠层（--bg-overlay-l3）
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? Color.Transparent
+                    : UIStyleTokens.BgOverlay3,
                 Visible = true,
                 Enabled = true,
-                CornerRadius = UIStyleTokens.RadiusCard
+                CornerRadius = InkFlatTokens.Enabled ? 14f : UIStyleTokens.RadiusCard
             };
 
             // 创建按钮 - 居中排列
@@ -238,8 +244,9 @@ namespace HundunWorld.Game.UI.Components
             FlaxEngine.Debug.Log($"按钮面板创建完成 - 位置: {buttonPanel.Location}, 尺寸: {buttonPanel.Size}");
             FlaxEngine.Debug.Log($"对话框尺寸: {_dialogPanel.Size}, 按钮区域位置: {buttonPanel.Location}");
 
-            // 创建星空粒子效果
-            CreateStarParticleEffect();
+            // Legacy 保留星空粒子；Flat 弹窗只留纯色表面与内容，不追加装饰层。
+            if (!InkFlatTokens.Enabled)
+                CreateStarParticleEffect();
 
             _overlay.AddChild(_dialogPanel);
             

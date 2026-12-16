@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using Horizon.Game.Message.Combat;
 
 namespace Horizon.Game.Sim;
 
@@ -56,6 +57,18 @@ public struct CombatantStats
 
     /// <summary>五行属性（0=无, 1=金, 2=木, 3=水, 4=火, 5=土）。</summary>
     public int Element;
+
+    /// <summary>五行攻击；全零的旧调用方保持原通用攻击公式。</summary>
+    public ElementStatVector ElementAttack;
+
+    /// <summary>五行防御（不含 <see cref="Defense"/> 通用防御）。</summary>
+    public ElementStatVector ElementDefense;
+
+    /// <summary>五行破防；按克制关系抵免实际承伤行。</summary>
+    public ElementStatVector ElementPenetration;
+
+    /// <summary>防御曲线常数；&lt;=0 时使用 <see cref="DefenseBaseline"/>。</summary>
+    public float DefenseCurveConstant;
 
     /// <summary>闪避率 [0,1]。</summary>
     public float DodgeRate;
@@ -174,6 +187,8 @@ public static class CombatCore
     /// <para>v1：首版——确定性掷骰 + 范围/扇区判定 + 防御/五行减免 + 暴击 + 闪避。</para>
     /// <para>v19 协议追加的 <see cref="CombatRequest.SkillMultiplier"/> 不升版本：缺省（0）按 1.0 结算，
     /// 既有请求（含金轨迹回放）逐值不变；只有显式带倍率的新请求才走"攻击力 × 0.5 × 倍率"。</para>
+    /// <para>五行三行为可选输入：未携带这些字段的旧调用方（怪物、金轨迹）仍走 v1 分支，
+    /// 既有回放逐值不变，因此不递增版本；只有显式传入权威五行向量的玩家才启用扩展结算。</para>
     /// </summary>
     public const int Version = 1;
 
@@ -268,8 +283,39 @@ public static class CombatCore
         var baseDamage = attacker.AttackPower * 0.5f * skillMultiplier
                          + (request.SkillRawDamage > 0f ? request.SkillRawDamage : 0f);
         var wuxing = GetWuxingMultiplier(attacker.Element, target.Element);
-        var defenseReduction = CalculateDefenseReduction(target.Defense);
-        var damage = baseDamage * wuxing * (1f - defenseReduction);
+
+        float damage;
+        bool hasElementRows = attacker.ElementAttack.Total > 0f
+                              || attacker.ElementPenetration.Total > 0f
+                              || target.ElementDefense.Total > 0f
+                              || target.DefenseCurveConstant > 0f;
+        if (!hasElementRows)
+        {
+            // 老调用方/怪物没有五行三行：逐值保持原公式与金轨迹。
+            var defenseReduction = CalculateDefenseReduction(target.Defense);
+            damage = baseDamage * wuxing * (1f - defenseReduction);
+        }
+        else
+        {
+            // 与 Orleans CombatGrain.CalculateDamage + CharacterGrain 受击裁决同构：
+            // 通用伤害与本行五行攻击相加后吃克制；通用防御 + 本行五行防御，再被克制该行的破防抵免。
+            int attackElement = attacker.Element;
+            float elementAttack = attackElement == 0
+                ? attacker.ElementAttack.Max
+                : attacker.ElementAttack.At(attackElement);
+            int defenseElement = attackElement == 0
+                ? HighestDefenseRow(target.ElementDefense)
+                : attackElement;
+            int penetrationElement = OvercomeBy(defenseElement);
+            float effectiveDefense = Math.Max(0f,
+                target.Defense + target.ElementDefense.At(defenseElement)
+                - attacker.ElementPenetration.At(penetrationElement));
+            float curve = target.DefenseCurveConstant > 0f
+                ? target.DefenseCurveConstant
+                : DefenseBaseline;
+            float defenseReduction = effectiveDefense / (effectiveDefense + curve);
+            damage = (baseDamage + elementAttack) * wuxing * (1f - defenseReduction);
+        }
 
         // --- 暴击（确定性掷骰）---
         var critRate = Clamp01(attacker.CritRate);
@@ -281,6 +327,7 @@ public static class CombatCore
             {
                 isCritical = true;
                 var mult = attacker.CritMultiplier > 0f ? attacker.CritMultiplier : DefaultCritMultiplier;
+                // CritMultiplier 约定就是最终倍率（1.5 = 150%），不再额外加 1。
                 damage *= mult;
             }
         }
@@ -298,6 +345,34 @@ public static class CombatCore
         result.TargetRemainingHp = remaining;
         result.TargetDied = remaining <= 0;
         return result;
+    }
+
+    /// <summary>克制指定防御行的攻方行（1=金克木、2=木克土、3=水克火、4=火克金、5=土克水）。</summary>
+    private static int OvercomeBy(int defenseElement) => defenseElement switch
+    {
+        1 => 4, // 金防由火行破防抵免
+        2 => 1, // 木防由金行破防抵免
+        3 => 5, // 水防由土行破防抵免
+        4 => 3, // 火防由水行破防抵免
+        5 => 2, // 土防由木行破防抵免
+        _ => 0,
+    };
+
+    /// <summary>无属性攻击时选择守方最高的五行防御行。</summary>
+    private static int HighestDefenseRow(in ElementStatVector defense)
+    {
+        int best = 0;
+        float bestValue = 0f;
+        for (int row = 1; row <= 5; row++)
+        {
+            float value = defense.At(row);
+            if (value > bestValue)
+            {
+                bestValue = value;
+                best = row;
+            }
+        }
+        return best;
     }
 
     /// <summary>

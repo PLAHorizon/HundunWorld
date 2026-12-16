@@ -211,8 +211,20 @@ namespace HundunWorld.Game.UI
         /// </summary>
         public static Button CreatePrimaryButton(string text)
         {
-            var button = CreateButton(text, UIStyleTokens.GoldPrimary, UIStyleTokens.TextInverse);
+            var button = CreateButton(text,
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : UIStyleTokens.GoldPrimary,
+                InkFlatTokens.Enabled ? InkFlatTokens.OnAccent : UIStyleTokens.TextInverse);
             ChineseClassicalTheme.ApplyVisualHierarchy(button, VisualHierarchy.Primary);
+            if (InkFlatTokens.Enabled)
+            {
+                button.BackgroundColor = InkFlatTokens.Accent;
+                button.BorderColor = InkFlatTokens.Accent;
+                button.BackgroundColorHighlighted = InkFlatTokens.AccentBright;
+                button.BorderColorHighlighted = InkFlatTokens.AccentBright;
+                button.BackgroundColorSelected = InkFlatTokens.Accent;
+                button.BorderColorSelected = InkFlatTokens.Accent;
+                button.TextColor = InkFlatTokens.OnAccent;
+            }
             return button;
         }
 
@@ -221,8 +233,20 @@ namespace HundunWorld.Game.UI
         /// </summary>
         public static Button CreateSecondaryButton(string text)
         {
-            var button = CreateButton(text, UIStyleTokens.BgMist, UIStyleTokens.TextPrimary);
+            var button = CreateButton(text,
+                InkFlatTokens.Enabled ? InkFlatTokens.Surface3 : UIStyleTokens.BgMist,
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : UIStyleTokens.TextPrimary);
             ChineseClassicalTheme.ApplyVisualHierarchy(button, VisualHierarchy.Secondary);
+            if (InkFlatTokens.Enabled)
+            {
+                button.BackgroundColor = InkFlatTokens.Surface3;
+                button.BorderColor = InkFlatTokens.Hairline;
+                button.BackgroundColorHighlighted = InkFlatTokens.Surface4;
+                button.BorderColorHighlighted = InkFlatTokens.HairlineStrong;
+                button.BackgroundColorSelected = InkFlatTokens.Surface4;
+                button.BorderColorSelected = InkFlatTokens.AccentLine;
+                button.TextColor = InkFlatTokens.TextPrimary;
+            }
             return button;
         }
 

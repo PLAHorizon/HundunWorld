@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Sim.Items;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
@@ -78,25 +79,22 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         private const float Pad = 56f;
         private const float TopBarH = 72f;
-        private const float HeaderTitleY = 90f;
-        private const float HeaderSubtitleY = 150f;
-        private const float HeaderRuleY = 184f;
-        private const float TabsY = 200f;
+        private const float HeaderTitleY = 92f;
+        private const float HeaderSubtitleY = 152f;
+        private const float HeaderRuleY = 186f;
+        private const float TabsY = 202f;
         private const float TabH = 54f;
-        private const float FilterY = 262f;
+        private const float FilterY = 264f;
         private const float FilterH = 62f;
         private const float GridTop = 340f;
-        private const float GridFooterReserve = 78f;
-        private const float CardH = 200f;
+        private const float GridFooterReserve = 42f;
+        private const float CardH = 216f;
         private const float ColGap = 20f;
-        private const float RowGap = 18f;
+        private const float RowGap = 20f;
         private const int Columns = 3;
         private const float ScrollbarReserve = 18f;
         private const float FooterY = 1046f;
         private const float DrawerW = 620f;
-
-        /// <summary>卡片描述色：比 TextTertiary 亮一档，深色卡面上才读得清。</summary>
-        private static readonly Color DescColor = new Color(168f / 255f, 163f / 255f, 152f / 255f);
 
         /// <summary>页签：推荐 / 装备 / 消耗品 / 材料 / 外观 / 礼包。</summary>
         private static readonly string[] TabNames = { "推荐", "装备", "消耗品", "材料", "外观", "礼包" };
@@ -349,7 +347,8 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 Radius = 0f,
                 BorderThickness = 0f,
-                BackgroundColor = new Color(9f / 255f, 11f / 255f, 15f / 255f, 0.55f),
+                GlassGradient = false,
+                BackgroundColor = InkFlatTokens.WithAlpha(InkFlatTokens.SurfaceBase, 0.86f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
@@ -357,30 +356,28 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _topBarLine = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.08f),
+                BackgroundColor = InkFlatTokens.Hairline,
                 AnchorPreset = AnchorPresets.BottomLeft,
                 Parent = _topBar
             };
 
-            // 身份印：金细框 + 中央「侠」字
+            // 身份印：细边方印 + 中央「侠」字
             _avatarPanel = new InkPanel
             {
-                Radius = InkWashTheme.RadiusMd,
+                Radius = InkFlatTokens.RadiusChip,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.42f),
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                GlassGradient = false,
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface3,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _topBar
             };
 
-            _avatarLabel = MakeLabel("侠", InkWashTheme.FontRole.Display, 19f, InkWashTheme.GoldBright,
+            _avatarLabel = MakeLabel("侠", InkWashTheme.FontRole.Display, 16f, InkFlatTokens.TextPrimary,
                 TextAlignment.Center, TextAlignment.Center);
             _avatarLabel.Parent = _avatarPanel;
 
-            _headerCharName = MakeLabel("—", InkWashTheme.FontRole.Heading, 19f, InkWashTheme.PaperBright,
+            _headerCharName = MakeLabel("—", InkWashTheme.FontRole.Heading, 18f, InkFlatTokens.TextPrimary,
                 TextAlignment.Near, TextAlignment.Center);
             _headerCharName.Parent = _topBar;
 
@@ -388,19 +385,18 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 Radius = 12f,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.30f),
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.07f),
+                GlassGradient = false,
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface3,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _topBar
             };
 
-            _headerCharLevel = MakeLabel("Lv. —", InkWashTheme.FontRole.Body, 13f, InkWashTheme.GoldBright,
+            _headerCharLevel = MakeLabel("Lv. —", InkWashTheme.FontRole.Body, 12f, InkFlatTokens.TextSecondary,
                 TextAlignment.Center, TextAlignment.Center);
             _headerCharLevel.Parent = _levelPill;
 
-            _headerSect = MakeLabel("—", InkWashTheme.FontRole.Body, 13f, InkWashTheme.GoldPrimary,
+            _headerSect = MakeLabel("—", InkWashTheme.FontRole.Body, 13f, InkFlatTokens.TextTertiary,
                 TextAlignment.Near, TextAlignment.Center);
             _headerSect.Parent = _topBar;
 
@@ -418,6 +414,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Height = 38f,
                 Text = "×",
                 Variant = InkButtonVariant.Ghost,
+                FlatStyle = true,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _topBar
             };
@@ -431,15 +428,15 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 Radius = 15f,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.14f),
-                BackgroundColor = new Color(1f, 1f, 1f, 0.025f),
+                GlassGradient = false,
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface2,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Height = 30f,
                 Parent = null
             };
 
-            value = MakeLabel(valueText, InkWashTheme.FontRole.Number, 15f, InkWashTheme.PaperAged,
+            value = MakeLabel(valueText, InkWashTheme.FontRole.Number, 15f, InkFlatTokens.TextPrimary,
                 TextAlignment.Near, TextAlignment.Center);
             value.Parent = pill;
 
@@ -454,38 +451,37 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         private void BuildPageHeader()
         {
-            _titleLabel = MakeLabel("商店", InkWashTheme.FontRole.Display, 46f, InkWashTheme.GoldBright,
+            _titleLabel = MakeLabel("商店", InkWashTheme.FontRole.Display, 40f, InkFlatTokens.TextPrimary,
                 TextAlignment.Near, TextAlignment.Center);
             _titleLabel.Parent = this;
 
             // 疏排副标题：全角空格还原设计稿 letter-spacing
-            _subtitleLabel = MakeLabel("江 湖 市 集 · 童 叟 无 欺", InkWashTheme.FontRole.Body, 14f,
-                InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
+            _subtitleLabel = MakeLabel("江 湖 市 集 · 童 叟 无 欺", InkWashTheme.FontRole.Body, 12f,
+                InkFlatTokens.TextTertiary, TextAlignment.Near, TextAlignment.Center);
             _subtitleLabel.Parent = this;
 
-            // 标题右侧的分隔金线：三段递减透明度，模拟渐变淡出
+            // 标题右侧的分隔线：Flat 后使用连续 hairline，不再做三段金色渐隐。
             _ruleSegments = new ContainerControl[3];
             for (int i = 0; i < _ruleSegments.Length; i++)
             {
-                float alpha = 0.26f - i * 0.08f;
                 _ruleSegments[i] = new ContainerControl
                 {
                     Height = 1f,
-                    BackgroundColor = new Color(
-                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, alpha),
+                    BackgroundColor = InkFlatTokens.Hairline,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = this
                 };
             }
 
-            // 朱红「商」印
+            // 朱红「商」印：与奇珍阁「珍」印相同的单层细边。
             _sealPanel = new InkPanel
             {
-                Radius = InkWashTheme.RadiusMd,
-                BorderThickness = 2f,
+                Radius = InkFlatTokens.RadiusChip,
+                BorderThickness = 1f,
+                GlassGradient = false,
                 BorderColor = new Color(
                     InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
-                    InkWashTheme.VermilionPrimary.B, 0.75f),
+                    InkWashTheme.VermilionPrimary.B, 0.35f),
                 BackgroundColor = new Color(
                     InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
                     InkWashTheme.VermilionPrimary.B, 0.10f),
@@ -493,9 +489,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Parent = this
             };
 
-            _sealLabel = MakeLabel("商", InkWashTheme.FontRole.Display, 26f,
+            _sealLabel = MakeLabel("商", InkWashTheme.FontRole.Display, 20f,
                 new Color(InkWashTheme.VermilionBright.R, InkWashTheme.VermilionBright.G,
-                    InkWashTheme.VermilionBright.B, 0.92f),
+                    InkWashTheme.VermilionBright.B, 0.82f),
                 TextAlignment.Center, TextAlignment.Center);
             _sealLabel.Parent = _sealPanel;
         }
@@ -519,15 +515,15 @@ namespace HundunWorld.Game.UI.Ink.Pages
                     Parent = this
                 };
 
-                var label = MakeLabel(TabNames[i], InkWashTheme.FontRole.Heading, 19f,
-                    active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary,
+                var label = MakeLabel(TabNames[i], InkWashTheme.FontRole.Heading, 15f,
+                    active ? InkFlatTokens.TextPrimary : InkFlatTokens.TextSecondary,
                     TextAlignment.Center, TextAlignment.Center);
                 label.Parent = panel;
 
                 var underline = new ContainerControl
                 {
                     Height = 2f,
-                    BackgroundColor = active ? InkWashTheme.GoldPrimary : Color.Transparent,
+                    BackgroundColor = active ? InkFlatTokens.Accent : Color.Transparent,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = panel
                 };
@@ -549,16 +545,16 @@ namespace HundunWorld.Game.UI.Ink.Pages
         {
             _infoBar = new InkPanel
             {
-                Radius = InkWashTheme.RadiusLg,
+                Radius = InkFlatTokens.RadiusCard,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.14f),
-                BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.55f),
+                GlassGradient = false,
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
 
-            _infoCaption = MakeLabel("货源", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary,
+            _infoCaption = MakeLabel("货源", InkWashTheme.FontRole.Body, 13f, InkFlatTokens.TextTertiary,
                 TextAlignment.Near, TextAlignment.Center);
             _infoCaption.Parent = _infoBar;
 
@@ -567,40 +563,38 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 Radius = 15f,
                 BorderThickness = 1f,
-                BorderColor = InkWashTheme.BorderGoldSubtle,
-                BackgroundColor = new Color(1f, 1f, 1f, 0.02f),
+                GlassGradient = false,
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface2,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _infoBar
             };
 
             _vendorLabel = MakeLabel("未与商人交谈 · 示例货架", InkWashTheme.FontRole.Heading, 13f,
-                InkWashTheme.TextSecondary, TextAlignment.Center, TextAlignment.Center);
+                InkFlatTokens.TextSecondary, TextAlignment.Center, TextAlignment.Center);
             _vendorLabel.Parent = _vendorPill;
 
             // 刷新时间：刷新计划未下发时保持「—」，不编倒计时
             _refreshPill = new InkPanel
             {
-                Radius = InkWashTheme.RadiusSm,
+                Radius = InkFlatTokens.RadiusChip,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
-                    InkWashTheme.VermilionPrimary.B, 0.38f),
-                BackgroundColor = new Color(
-                    InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G,
-                    InkWashTheme.VermilionPrimary.B, 0.08f),
+                GlassGradient = false,
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface2,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _infoBar
             };
 
-            _refreshCaption = MakeLabel("刷新时间", InkWashTheme.FontRole.Body, 12f, InkWashTheme.VermilionBright,
+            _refreshCaption = MakeLabel("刷新时间", InkWashTheme.FontRole.Body, 12f, InkFlatTokens.TextTertiary,
                 TextAlignment.Near, TextAlignment.Center);
             _refreshCaption.Parent = _refreshPill;
 
-            _refreshValue = MakeLabel("—", InkWashTheme.FontRole.Body, 13f, InkWashTheme.VermilionBright,
+            _refreshValue = MakeLabel("—", InkWashTheme.FontRole.Body, 13f, InkFlatTokens.TextSecondary,
                 TextAlignment.Near, TextAlignment.Center);
             _refreshValue.Parent = _refreshPill;
 
-            _itemCountLabel = MakeLabel("共 0 件", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextSecondary,
+            _itemCountLabel = MakeLabel("共 0 件", InkWashTheme.FontRole.Body, 12f, InkFlatTokens.TextTertiary,
                 TextAlignment.Far, TextAlignment.Center);
             _itemCountLabel.Parent = _infoBar;
         }
@@ -640,8 +634,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _footerRuleLeft = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                BackgroundColor = InkFlatTokens.Hairline,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
@@ -649,14 +642,13 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _footerRuleRight = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                BackgroundColor = InkFlatTokens.Hairline,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
 
             _footerLabel = MakeLabel("货架与价格由商人服务端裁定 · 未与商人交谈时展示目录样例",
-                InkWashTheme.FontRole.Body, 13.5f, InkWashTheme.TextDisabled,
+                InkWashTheme.FontRole.Body, 12f, InkFlatTokens.TextTertiary,
                 TextAlignment.Center, TextAlignment.Center);
             _footerLabel.Parent = this;
         }
@@ -687,6 +679,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Height = 34f,
                 Text = "×",
                 Variant = InkButtonVariant.Ghost,
+                FlatStyle = true,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
@@ -694,50 +687,54 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
             _drawerSeal = new InkPanel
             {
-                Radius = InkWashTheme.RadiusMd,
-                BorderThickness = 1f,
+                Radius = InkFlatTokens.RadiusChip,
+                BorderThickness = 0f,
+                GlassGradient = false,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
 
             _drawerSealInner = new InkPanel
             {
-                Radius = InkWashTheme.RadiusSm,
+                Radius = InkFlatTokens.RadiusChip,
                 BorderThickness = 1f,
                 BackgroundColor = Color.Transparent,
+                Visible = false,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawerSeal
             };
 
-            _drawerGlyph = MakeLabel("—", InkWashTheme.FontRole.Display, 40f, InkWashTheme.GoldBright,
+            _drawerGlyph = MakeLabel("—", InkWashTheme.FontRole.Display, 44f, InkFlatTokens.Gold,
                 TextAlignment.Center, TextAlignment.Center);
             _drawerGlyph.Parent = _drawerSeal;
 
-            _drawerName = MakeLabel("—", InkWashTheme.FontRole.Display, 28f, InkWashTheme.PaperBright,
+            _drawerName = MakeLabel("—", InkWashTheme.FontRole.Display, 30f, InkFlatTokens.TextPrimary,
                 TextAlignment.Near, TextAlignment.Center);
             _drawerName.Parent = _drawer;
 
             _drawerQualityBadge = new InkPanel
             {
-                Radius = InkWashTheme.RadiusSm,
+                Radius = InkFlatTokens.RadiusChip,
                 BorderThickness = 1f,
+                GlassGradient = false,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
 
-            _drawerQualityLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 12f, InkWashTheme.GoldBright,
+            _drawerQualityLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 12f, InkFlatTokens.Gold,
                 TextAlignment.Center, TextAlignment.Center);
             _drawerQualityLabel.Parent = _drawerQualityBadge;
 
             _drawerCategoryBadge = new InkPanel
             {
-                Radius = InkWashTheme.RadiusSm,
+                Radius = InkFlatTokens.RadiusChip,
                 BorderThickness = 1f,
+                GlassGradient = false,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
 
-            _drawerCategoryLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 12f, InkWashTheme.GoldBright,
+            _drawerCategoryLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 12f, InkFlatTokens.TextSecondary,
                 TextAlignment.Center, TextAlignment.Center);
             _drawerCategoryLabel.Parent = _drawerCategoryBadge;
 
@@ -749,7 +746,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _drawerDivider = new InkDivider { Parent = _drawer };
 
             _drawerRowsTitle = MakeLabel("礼包内容", InkWashTheme.FontRole.Heading, 16f,
-                InkWashTheme.GoldPrimary, TextAlignment.Near, TextAlignment.Center);
+                InkFlatTokens.SectionAccent, TextAlignment.Near, TextAlignment.Center);
             _drawerRowsTitle.Parent = _drawer;
 
             _drawerRows = new List<DetailRowView>();
@@ -766,7 +763,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 TextAlignment.Near, TextAlignment.Center);
             _unitPriceTitle.Parent = _drawer;
 
-            _unitPriceValue = MakeLabel("—", InkWashTheme.FontRole.Number, 15f, InkWashTheme.PaperAged,
+            _unitPriceValue = MakeLabel("—", InkWashTheme.FontRole.Number, 15f, InkFlatTokens.TextPrimary,
                 TextAlignment.Far, TextAlignment.Center);
             _unitPriceValue.Parent = _drawer;
 
@@ -781,29 +778,30 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _qtyMinus = new QtyButton("−") { Parent = _drawer };
             _qtyMinus.Clicked += () => OnQtyChanged(-1);
 
-            _qtyValue = MakeLabel("1", InkWashTheme.FontRole.Number, 15f, InkWashTheme.PaperBright,
+            _qtyValue = MakeLabel("1", InkWashTheme.FontRole.Number, 15f, InkFlatTokens.TextPrimary,
                 TextAlignment.Center, TextAlignment.Center);
             _qtyValue.Parent = _drawer;
 
             _qtyPlus = new QtyButton("+") { Parent = _drawer };
             _qtyPlus.Clicked += () => OnQtyChanged(1);
 
-            // 总价高亮条
+            // 总价条：Surface3 + hairline，金色只承担金额语义。
             _totalBox = new InkPanel
             {
-                Radius = InkWashTheme.RadiusMd,
+                Radius = InkFlatTokens.RadiusControl,
                 BorderThickness = 1f,
-                BorderColor = WithAlpha(InkWashTheme.VermilionPrimary, 0.32f),
-                BackgroundColor = WithAlpha(InkWashTheme.VermilionPrimary, 0.08f),
+                GlassGradient = false,
+                BorderColor = InkFlatTokens.Hairline,
+                BackgroundColor = InkFlatTokens.Surface3,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
 
-            _totalTitle = MakeLabel("总价", InkWashTheme.FontRole.Body, 13f, InkWashTheme.VermilionBright,
+            _totalTitle = MakeLabel("总价", InkWashTheme.FontRole.Body, 13f, InkFlatTokens.TextSecondary,
                 TextAlignment.Near, TextAlignment.Center);
             _totalTitle.Parent = _totalBox;
 
-            _totalValue = MakeLabel("—", InkWashTheme.FontRole.Number, 24f, InkWashTheme.VermilionBright,
+            _totalValue = MakeLabel("—", InkWashTheme.FontRole.Number, 24f, InkFlatTokens.Gold,
                 TextAlignment.Far, TextAlignment.Center);
             _totalValue.Parent = _totalBox;
 
@@ -815,7 +813,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 TextAlignment.Near, TextAlignment.Center);
             _balanceTitle.Parent = _drawer;
 
-            _balanceValue = MakeLabel("—", InkWashTheme.FontRole.Number, 13f, InkWashTheme.PaperAged,
+            _balanceValue = MakeLabel("—", InkWashTheme.FontRole.Number, 13f, InkFlatTokens.TextPrimary,
                 TextAlignment.Far, TextAlignment.Center);
             _balanceValue.Parent = _drawer;
 
@@ -828,6 +826,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Height = 50f,
                 Text = "确 认 购 买",
                 Variant = InkButtonVariant.Primary,
+                FlatStyle = true,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
@@ -838,6 +837,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Height = 50f,
                 Text = "取 消",
                 Variant = InkButtonVariant.Ghost,
+                FlatStyle = true,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
@@ -857,8 +857,8 @@ namespace HundunWorld.Game.UI.Ink.Pages
             for (int i = 0; i < _tabs.Length; i++)
             {
                 bool active = i == _selectedTab;
-                _tabs[i].Label.TextColor = active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary;
-                _tabs[i].Underline.BackgroundColor = active ? InkWashTheme.GoldPrimary : Color.Transparent;
+                _tabs[i].Label.TextColor = active ? InkFlatTokens.TextPrimary : InkFlatTokens.TextSecondary;
+                _tabs[i].Underline.BackgroundColor = active ? InkFlatTokens.Accent : Color.Transparent;
                 _tabs[i].Underline.Visible = active;
             }
 
@@ -954,21 +954,21 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _drawerGlyph.Text = product.Icon;
             _drawerGlyph.TextColor = accent;
 
-            _drawerSeal.BorderColor = WithAlpha(accent, 0.55f);
-            _drawerSeal.BackgroundColor = WithAlpha(accent, 0.12f);
+            _drawerSeal.BorderColor = Color.Transparent;
+            _drawerSeal.BackgroundColor = WithAlpha(accent, 0.14f);
             _drawerSealInner.BorderColor = WithAlpha(accent, 0.22f);
 
             _drawerName.Text = string.IsNullOrEmpty(product.Name) ? "—" : product.Name;
 
             _drawerQualityLabel.Text = product.QualityLabel;
             _drawerQualityLabel.TextColor = accent;
-            _drawerQualityBadge.BorderColor = WithAlpha(accent, 0.45f);
-            _drawerQualityBadge.BackgroundColor = WithAlpha(accent, 0.12f);
+            _drawerQualityBadge.BorderColor = Color.Transparent;
+            _drawerQualityBadge.BackgroundColor = WithAlpha(accent, 0.14f);
 
             _drawerCategoryLabel.Text = string.IsNullOrEmpty(product.Category) ? "货物" : product.Category;
-            _drawerCategoryLabel.TextColor = InkWashTheme.GoldBright;
-            _drawerCategoryBadge.BorderColor = WithAlpha(InkWashTheme.GoldPrimary, 0.40f);
-            _drawerCategoryBadge.BackgroundColor = WithAlpha(InkWashTheme.GoldPrimary, 0.10f);
+            _drawerCategoryLabel.TextColor = InkFlatTokens.SecondaryText;
+            _drawerCategoryBadge.BorderColor = InkFlatTokens.Hairline;
+            _drawerCategoryBadge.BackgroundColor = InkFlatTokens.Surface3;
 
             _drawerDesc.Text = string.IsNullOrEmpty(product.Desc) ? "—" : product.Desc;
 
@@ -983,7 +983,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             if (hasContents)
             {
                 foreach (var item in product.Contents)
-                    _drawerRows.Add(new DetailRowView(item, InkWashTheme.PaperBright) { Parent = _drawer });
+                    _drawerRows.Add(new DetailRowView(item, InkFlatTokens.TextPrimary) { Parent = _drawer });
             }
             else
             {
@@ -991,7 +991,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                     new DetailRow("品质", product.QualityLabel), accent) { Parent = _drawer });
                 _drawerRows.Add(new DetailRowView(
                     new DetailRow("来源", product.Slot >= 0 ? "商人货架" : "目录样例"),
-                    InkWashTheme.PaperBright) { Parent = _drawer });
+                    InkFlatTokens.TextPrimary) { Parent = _drawer });
                 _drawerRows.Add(new DetailRowView(
                     new DetailRow("编号", product.Slot >= 0 ? "格子 " + product.Slot : "—"),
                     InkWashTheme.TextSecondary) { Parent = _drawer });
@@ -1110,16 +1110,16 @@ namespace HundunWorld.Game.UI.Ink.Pages
             {
                 _vendorLabel.Text = "未与商人交谈 · 示例货架";
                 _vendorLabel.TextColor = InkWashTheme.TextSecondary;
-                _vendorPill.BorderColor = InkWashTheme.BorderGoldSubtle;
+                _vendorPill.BorderColor = InkFlatTokens.Hairline;
                 _vendorPill.BackgroundColor = new Color(1f, 1f, 1f, 0.02f);
                 return;
             }
 
             var service = HundunWorld.Game.Network.ShopClientService.Instance;
             _vendorLabel.Text = service.NpcId > 0 ? "商人 #" + service.NpcId : "商人货架";
-            _vendorLabel.TextColor = InkWashTheme.GoldBright;
-            _vendorPill.BorderColor = WithAlpha(InkWashTheme.GoldBright, 0.5f);
-            _vendorPill.BackgroundColor = WithAlpha(InkWashTheme.GoldBright, 0.10f);
+            _vendorLabel.TextColor = InkFlatTokens.TextPrimary;
+            _vendorPill.BorderColor = InkFlatTokens.Hairline;
+            _vendorPill.BackgroundColor = InkFlatTokens.Surface3;
         }
 
         /// <summary>
@@ -1139,9 +1139,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                         continue;
 
                     var def = HundunWorld.Game.Inventory.ItemCatalog.Resolve(item.ItemId);
-                    var quality = def != null && def.Quality >= 0 && def.Quality <= 4
-                        ? (InkWashTheme.InkQuality)def.Quality
-                        : InkWashTheme.InkQuality.Common;
+                    var quality = (InkWashTheme.InkQuality)(def != null
+                        ? ItemQualityChain.Clamp(def.Quality)
+                        : ItemQualityChain.MinQuality);
 
                     _products.Add(new ShopProduct
                     {
@@ -1149,7 +1149,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                         // 商人货架不分类：放"推荐"（0 号页本来就展示全部）
                         Category = TabNames[0],
                         Quality = quality,
-                        QualityLabel = QualityNameOf(quality),
+                        QualityLabel = ItemQualityChain.Display((int)quality),
                         Price = (int)Math.Min(int.MaxValue, Math.Max(0L, item.BuyPrice)),
                         Currency = "铜钱",
                         Icon = def != null ? def.Glyph : "货",
@@ -1473,24 +1473,24 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 _subtitleLabel.Size = new Float2(460f, 22f);
             }
 
-            const float sealSize = 56f;
+            const float sealSize = 42f;
             if (_sealPanel != null)
             {
                 _sealPanel.Size = new Float2(sealSize, sealSize);
-                _sealPanel.Location = new Float2(w - Pad - sealSize, 94f);
+                _sealPanel.Location = new Float2(w - Pad - sealSize, 96f);
                 PlaceFill(_sealLabel, _sealPanel);
             }
 
             if (_ruleSegments != null)
             {
-                float startX = Pad + 300f;
+                float startX = Pad + 372f;
                 float endX = w - Pad - sealSize - 24f;
                 float total = Mathf.Max(0f, endX - startX);
                 float segW = total / _ruleSegments.Length;
                 for (int i = 0; i < _ruleSegments.Length; i++)
                 {
                     _ruleSegments[i].Location = new Float2(startX + i * segW, HeaderRuleY);
-                    _ruleSegments[i].Size = new Float2(Mathf.Max(0f, segW - 2f), 1f);
+                    _ruleSegments[i].Size = new Float2(Mathf.Max(0f, segW), 1f);
                 }
             }
 
@@ -1500,7 +1500,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 float x = Pad;
                 for (int i = 0; i < _tabs.Length; i++)
                 {
-                    const float tabW = 132f;
+                    const float tabW = 136f;
                     var tab = _tabs[i];
                     if (tab.Panel != null)
                     {
@@ -1682,10 +1682,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 _drawerCloseButton.Size = new Float2(34f, 34f);
             }
 
-            const float sealSize = 88f;
+            const float sealSize = 96f;
             if (_drawerSeal != null)
             {
-                _drawerSeal.Location = new Float2(inset, 66f);
+                _drawerSeal.Location = new Float2(inset, 76f);
                 _drawerSeal.Size = new Float2(sealSize, sealSize);
                 if (_drawerSealInner != null)
                 {
@@ -1699,28 +1699,28 @@ namespace HundunWorld.Game.UI.Ink.Pages
             float textX = inset + sealSize + 24f;
             if (_drawerName != null)
             {
-                _drawerName.Location = new Float2(textX, 66f);
+                _drawerName.Location = new Float2(textX, 82f);
                 _drawerName.Size = new Float2(innerW - sealSize - 24f, 40f);
             }
 
             if (_drawerQualityBadge != null)
             {
-                _drawerQualityBadge.Location = new Float2(textX, 112f);
+                _drawerQualityBadge.Location = new Float2(textX, 128f);
                 _drawerQualityBadge.Size = new Float2(84f, 26f);
                 PlaceFill(_drawerQualityLabel, _drawerQualityBadge);
             }
 
             if (_drawerCategoryBadge != null)
             {
-                _drawerCategoryBadge.Location = new Float2(textX + 92f, 112f);
+                _drawerCategoryBadge.Location = new Float2(textX + 92f, 128f);
                 _drawerCategoryBadge.Size = new Float2(84f, 26f);
                 PlaceFill(_drawerCategoryLabel, _drawerCategoryBadge);
             }
 
             if (_drawerDesc != null)
             {
-                _drawerDesc.Location = new Float2(inset, 164f);
-                _drawerDesc.Size = new Float2(innerW, 44f);
+                _drawerDesc.Location = new Float2(textX, 166f);
+                _drawerDesc.Size = new Float2(innerW - sealSize - 24f, 44f);
             }
 
             if (_drawerDivider != null)
@@ -1905,7 +1905,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             return new Color(color.R, color.G, color.B, alpha);
         }
 
-        /// <summary>品质文字（与奇珍阁同一套五档）。</summary>
+        /// <summary>目录样例沿用设计稿的五档文案；真实货架在映射处使用九档物品品质名。</summary>
         private static string QualityNameOf(InkWashTheme.InkQuality quality) => quality switch
         {
             InkWashTheme.InkQuality.Legendary => "传世",
@@ -1978,7 +1978,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         }
 
         /// <summary>
-        /// 商品卡：自绘「上透下沉」的墨玻璃底 + 品质色斜向渐变 + 悬停品质色柔光 + 底部品质色条。
+        /// 商品卡：Surface2/3 纯色底 + 品级水印 + 悬停青玉柔光与荷塘动效 + 细边。
         /// 子控件（品级印、品质徽标、名称、说明、价格）由页面统一摆放。
         /// </summary>
         private sealed class ShopProductCard : ClickablePanel
@@ -2001,9 +2001,16 @@ namespace HundunWorld.Game.UI.Ink.Pages
             public Label CurrencyLabel;
             public Label GoLabel;
 
+            /// <summary>品名旁的大字水印，填补卡片中段空白，不参与交互。</summary>
+            public string Watermark;
+
+            private Font _watermarkFont;
             private float _hoverK;
             private float _selectedK;
             private bool _selected;
+
+            /// <summary>荷塘动效累计时间；指针离开后归零。</summary>
+            private float _fxTime;
 
             /// <summary>指针在本卡片局部坐标里的位置（光晕跟随用，指数逼近以免抖动）。</summary>
             private Float2 _pointer;
@@ -2011,43 +2018,46 @@ namespace HundunWorld.Game.UI.Ink.Pages
             public ShopProductCard(ShopProduct product)
             {
                 Product = product;
-                Radius = InkWashTheme.RadiusLg;
-                // InkPanel.Draw 会按这两个属性画描边；卡片改用渐变底 + 底部色条界定，这里彻底关掉。
+                Radius = InkFlatTokens.RadiusCard;
                 BorderThickness = 0f;
                 BorderColor = Color.Transparent;
 
                 Accent = InkWashTheme.QualityColor(product.Quality);
+                Watermark = product.Icon;
+                _watermarkFont = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 72f).GetFont();
 
                 Seal = new InkPanel
                 {
-                    Radius = InkWashTheme.RadiusMd,
-                    BorderThickness = 1f,
-                    BorderColor = WithAlpha(Accent, 0.45f),
-                    BackgroundColor = WithAlpha(Accent, 0.12f),
+                    Radius = InkFlatTokens.RadiusChip,
+                    BorderThickness = 0f,
+                    GlassGradient = false,
+                    BackgroundColor = WithAlpha(Accent, 0.14f),
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = this
                 };
 
+                // 旧版双线字砖的内框不再使用，保留引用仅为兼容现有布局代码。
                 SealInner = new InkPanel
                 {
-                    Radius = InkWashTheme.RadiusSm,
+                    Radius = InkFlatTokens.RadiusChip,
                     BorderThickness = 1f,
                     BorderColor = WithAlpha(Accent, 0.20f),
                     BackgroundColor = Color.Transparent,
+                    Visible = false,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = Seal
                 };
 
-                Glyph = MakeLabel(product.Icon, InkWashTheme.FontRole.Display, 26f, Accent,
+                Glyph = MakeLabel(product.Icon, InkWashTheme.FontRole.Display, 17f, Accent,
                     TextAlignment.Center, TextAlignment.Center);
                 Glyph.Parent = Seal;
 
                 Badge = new InkPanel
                 {
-                    Radius = InkWashTheme.RadiusSm,
-                    BorderThickness = 1f,
-                    BorderColor = WithAlpha(Accent, 0.45f),
-                    BackgroundColor = WithAlpha(Accent, 0.10f),
+                    Radius = InkFlatTokens.RadiusChip,
+                    BorderThickness = 0f,
+                    GlassGradient = false,
+                    BackgroundColor = WithAlpha(Accent, 0.14f),
                     AnchorPreset = AnchorPresets.TopRight,
                     Parent = this
                 };
@@ -2057,31 +2067,32 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 BadgeLabel.Parent = Badge;
                 BadgeText = product.QualityLabel;
 
-                NameLabel = MakeLabel(product.Name, InkWashTheme.FontRole.Display, 19f, InkWashTheme.PaperBright,
+                NameLabel = MakeLabel(product.Name, InkWashTheme.FontRole.Display, 18f, InkFlatTokens.TextPrimary,
                     TextAlignment.Near, TextAlignment.Center);
                 NameLabel.Parent = this;
 
-                DescLabel = MakeLabel(product.Desc, InkWashTheme.FontRole.Body, 11.5f, DescColor,
+                DescLabel = MakeLabel(product.Desc, InkWashTheme.FontRole.Body, 11f, InkFlatTokens.TextSecondary,
                     TextAlignment.Near, TextAlignment.Center);
                 DescLabel.Parent = this;
 
                 Divider = new ContainerControl
                 {
                     Height = 0.4f,
-                    BackgroundColor = new Color(1f, 1f, 1f, 0.2f),
+                    BackgroundColor = InkFlatTokens.Hairline,
+                    Visible = false,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = this
                 };
 
-                PriceLabel = MakeLabel(product.Price.ToString("N0"), InkWashTheme.FontRole.Number, 23f,
-                    InkWashTheme.PaperAged, TextAlignment.Near, TextAlignment.Center);
+                PriceLabel = MakeLabel(product.Price.ToString("N0"), InkWashTheme.FontRole.Number, 20f,
+                    InkFlatTokens.Gold, TextAlignment.Near, TextAlignment.Center);
                 PriceLabel.Parent = this;
 
-                CurrencyLabel = MakeLabel(product.Currency, InkWashTheme.FontRole.Body, 12.5f,
+                CurrencyLabel = MakeLabel(product.Currency, InkWashTheme.FontRole.Body, 11f,
                     InkWashTheme.TextTertiary, TextAlignment.Near, TextAlignment.Center);
                 CurrencyLabel.Parent = this;
 
-                GoLabel = MakeLabel("购买 ›", InkWashTheme.FontRole.Body, 12.5f, WithAlpha(Accent, 0f),
+                GoLabel = MakeLabel("购买 ›", InkWashTheme.FontRole.Body, 12f, WithAlpha(Accent, 0f),
                     TextAlignment.Far, TextAlignment.Center);
                 GoLabel.Visible = false;
                 GoLabel.Parent = this;
@@ -2091,7 +2102,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             public void SetSelected(bool selected)
             {
                 _selected = selected;
-                NameLabel.TextColor = selected ? InkWashTheme.GoldBright : InkWashTheme.PaperBright;
+                NameLabel.TextColor = selected ? InkFlatTokens.Accent : InkFlatTokens.TextPrimary;
             }
 
             /// <summary>被筛掉时调用：清掉悬停缓动，避免重新出现时还停在抬升状态。</summary>
@@ -2102,7 +2113,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = Home;
             }
 
-            /// <summary>卡片内部排布：品级印 → 品质徽标 → 名称 → 说明 → 分隔线 → 价格。</summary>
+            /// <summary>卡片内部排布：34px 字砖 + 右侧名称/说明，价格统一沉底。</summary>
             public void LayoutContent()
             {
                 float w = Width;
@@ -2110,18 +2121,13 @@ namespace HundunWorld.Game.UI.Ink.Pages
                     return;
 
                 const float inner = 22f;
-                const float sealSize = 56f;
+                const float sealSize = 34f;
+                const float textX = inner + sealSize + 12f;
 
                 if (Seal != null)
                 {
-                    Seal.Location = new Float2(inner, 20f);
+                    Seal.Location = new Float2(inner, 18f);
                     Seal.Size = new Float2(sealSize, sealSize);
-                    if (SealInner != null)
-                    {
-                        SealInner.Location = new Float2(5f, 5f);
-                        SealInner.Size = new Float2(sealSize - 10f, sealSize - 10f);
-                    }
-
                     PlaceFill(Glyph, Seal);
                 }
 
@@ -2135,37 +2141,36 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
                 if (NameLabel != null)
                 {
-                    NameLabel.Location = new Float2(inner, 84f);
-                    NameLabel.Size = new Float2(w - inner * 2f, 26f);
+                    float badgeReserve = Badge != null ? Badge.Width + 12f : 0f;
+                    NameLabel.Location = new Float2(textX, 17f);
+                    NameLabel.Size = new Float2(w - textX - inner - badgeReserve, 26f);
                 }
 
                 if (DescLabel != null)
                 {
-                    DescLabel.Location = new Float2(inner, 112f);
-                    DescLabel.Size = new Float2(w - inner * 2f, 20f);
+                    DescLabel.Location = new Float2(textX, 45f);
+                    DescLabel.Size = new Float2(w - textX - inner, 18f);
                 }
 
                 if (Divider != null)
-                {
-                    Divider.Location = new Float2(inner, 146f);
-                    Divider.Size = new Float2(w - inner * 2f, DividerThickness(this));
-                }
+                    Divider.Visible = false;
 
+                float priceY = Mathf.Max(96f, Height - 48f);
                 if (PriceLabel != null)
                 {
-                    PriceLabel.Location = new Float2(inner, 152f);
-                    PriceLabel.Size = new Float2(110f, 34f);
+                    PriceLabel.Location = new Float2(inner, priceY);
+                    PriceLabel.Size = new Float2(150f, 30f);
                 }
 
                 if (CurrencyLabel != null)
                 {
-                    CurrencyLabel.Location = new Float2(inner + 96f, 158f);
-                    CurrencyLabel.Size = new Float2(70f, 22f);
+                    CurrencyLabel.Location = new Float2(inner + 96f, priceY + 7f);
+                    CurrencyLabel.Size = new Float2(80f, 20f);
                 }
 
                 if (GoLabel != null)
                 {
-                    GoLabel.Location = new Float2(w - inner - 76f, 158f);
+                    GoLabel.Location = new Float2(w - inner - 76f, priceY + 6f);
                     GoLabel.Size = new Float2(76f, 22f);
                 }
             }
@@ -2203,8 +2208,8 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 float target = inside ? 1f : 0f;
                 if (Mathf.Abs(target - _hoverK) > 0.001f)
                 {
-                    _hoverK += Mathf.Clamp(target - _hoverK, -deltaTime * 7f, deltaTime * 7f);
-                    Location = new Float2(Home.X, Home.Y - 4f * _hoverK);
+                    _hoverK += Mathf.Clamp(target - _hoverK, -deltaTime * 9f, deltaTime * 9f);
+                    Location = new Float2(Home.X, Home.Y - 2f * _hoverK);
                 }
 
                 _selectedK = Mathf.MoveTowards(_selectedK, _selected ? 1f : 0f, deltaTime * 6f);
@@ -2223,10 +2228,12 @@ namespace HundunWorld.Game.UI.Ink.Pages
                     float k = Mathf.Clamp(deltaTime * 16f, 0f, 1f);
                     _pointer = new Float2(Mathf.Lerp(_pointer.X, pointer.X, k),
                                           Mathf.Lerp(_pointer.Y, pointer.Y, k));
+                    _fxTime += deltaTime;
                 }
                 else
                 {
                     _pointer = pointer;
+                    _fxTime = 0f;
                 }
             }
 
@@ -2237,17 +2244,22 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 if (w <= 0f || h <= 0f)
                     return;
 
-                // 1. 纵向渐变底
-                var top = new Color(46f / 255f, 56f / 255f, 72f / 255f, 0.87f + 0.03f * _hoverK);
-                var bottom = new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.97f);
-                InkGradientPainter.FillVerticalCurved(new Rectangle(0f, 0f, w, h), top, bottom, 1.15f, 8);
+                // 1. 纯色表面：悬停 / 选中只提亮一阶，不铺纵向或斜向渐变。
+                var bg = InkFlatTokens.Lerp(
+                    InkFlatTokens.Surface2, InkFlatTokens.Surface3,
+                    Mathf.Max(_hoverK, _selectedK * 0.65f));
+                InkRenderHelper.FillRoundedRectangle(
+                    new Rectangle(0f, 0f, w, h), InkFlatTokens.RadiusCard, bg);
 
-                // 2. 品质色斜向渐变（左上 → 右下）
-                InkGradientPainter.FillLinear(
-                    new Rectangle(0f, 0f, w, h),
-                    new Float2(-1f, -0.62f),
-                    WithAlpha(Accent, 0.09f + 0.02f * _hoverK + 0.05f * _selectedK),
-                    WithAlpha(Accent, 0f));
+                // 2. 品级水印：大字压在中段，与奇珍阁卡片同一处理。
+                if (!string.IsNullOrEmpty(Watermark) && _watermarkFont != null)
+                {
+                    Render2D.DrawText(
+                        _watermarkFont, Watermark,
+                        new Rectangle(0f, h * 0.32f, w, h * 0.40f),
+                        new Color(Accent.R, Accent.G, Accent.B, 0.06f + 0.03f * _hoverK),
+                        TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                }
 
                 // 3. 子控件
                 var saved = BackgroundColor;
@@ -2255,23 +2267,27 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 base.Draw();
                 BackgroundColor = saved;
 
-                // 4. 跟随指针的柔光（高斯径向）
+                // 4. 跟随指针的青玉柔光 + 荷塘涟漪 / 荷叶 / 荷花 / 蜻蜓。
                 if (_hoverK > 0.01f)
                 {
-                    Render2D.PushClip(new Rectangle(0f, 0f, w, h));
                     InkGradientPainter.FillRadialSoft(
                         _pointer,
-                        Mathf.Max(w, h) * 0.68f,
-                        WithAlpha(Accent, 0.24f * _hoverK),
-                        sigmaRatio: 0.45f,
-                        rings: 20,
-                        segments: 72);
-                    Render2D.PopClip();
+                        Mathf.Max(w, h) * 0.72f,
+                        WithAlpha(InkFlatTokens.Accent, 0.15f * _hoverK),
+                        sigmaRatio: 0.55f,
+                        rings: 16,
+                        segments: 56);
+
+                    InkLotusPondFx.Draw(
+                        new Rectangle(0f, 0f, w, h), InkFlatTokens.RadiusCard,
+                        _hoverK, _fxTime, _pointer, InkFlatTokens.Accent);
                 }
 
-                // 5. 底部品质色条（选中时更亮）
-                Render2D.FillRectangle(new Rectangle(0f, h - 2f, w, 2f),
-                    WithAlpha(Accent, 0.22f + 0.3f * _hoverK + 0.28f * _selectedK));
+                // 5. hairline → 青玉描边；选中态保持一圈细边，不再画底部品质色条。
+                float borderK = Mathf.Max(_hoverK, _selectedK);
+                var border = InkFlatTokens.Lerp(InkFlatTokens.Hairline, InkFlatTokens.AccentLine, borderK);
+                InkRenderHelper.DrawRoundedRectangle(
+                    new Rectangle(0f, 0f, w, h), InkFlatTokens.RadiusCard, border, 1f);
             }
         }
 
@@ -2318,13 +2334,14 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
             public QtyButton(string text)
             {
-                Radius = InkWashTheme.RadiusSm;
+                Radius = InkFlatTokens.RadiusControl;
                 BorderThickness = 1f;
-                BorderColor = new Color(1f, 1f, 1f, 0.18f);
-                BackgroundColor = new Color(1f, 1f, 1f, 0.05f);
+                GlassGradient = false;
+                BorderColor = InkFlatTokens.Hairline;
+                BackgroundColor = InkFlatTokens.Surface3;
                 AutoFocus = false;
 
-                _label = MakeLabel(text, InkWashTheme.FontRole.Heading, 17f, InkWashTheme.PaperBright,
+                _label = MakeLabel(text, InkWashTheme.FontRole.Heading, 17f, InkFlatTokens.TextPrimary,
                     TextAlignment.Center, TextAlignment.Center);
                 _label.Parent = this;
             }
@@ -2337,19 +2354,19 @@ namespace HundunWorld.Game.UI.Ink.Pages
             public override void OnMouseEnter(Float2 location)
             {
                 base.OnMouseEnter(location);
-                BorderColor = WithAlpha(InkWashTheme.GoldBright, 0.55f);
-                BackgroundColor = new Color(1f, 1f, 1f, 0.10f);
+                BorderColor = InkFlatTokens.AccentLine;
+                BackgroundColor = InkFlatTokens.Surface4;
                 if (_label != null)
-                    _label.TextColor = InkWashTheme.GoldBright;
+                    _label.TextColor = InkFlatTokens.TextPrimary;
             }
 
             public override void OnMouseLeave()
             {
                 base.OnMouseLeave();
-                BorderColor = new Color(1f, 1f, 1f, 0.18f);
-                BackgroundColor = new Color(1f, 1f, 1f, 0.05f);
+                BorderColor = InkFlatTokens.Hairline;
+                BackgroundColor = InkFlatTokens.Surface3;
                 if (_label != null)
-                    _label.TextColor = InkWashTheme.PaperBright;
+                    _label.TextColor = InkFlatTokens.TextPrimary;
             }
 
             public override bool OnMouseDown(Float2 location, MouseButton button)
@@ -2364,7 +2381,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             }
         }
 
-        /// <summary>详情抽屉底板：竖向墨色渐变 + 左侧品质色细边 + 右上角柔光。</summary>
+        /// <summary>详情抽屉底板：纯色表面 + 左侧品质色细边 + 右上角品质色柔光。</summary>
         private sealed class DrawerPanel : ContainerControl
         {
             public Color SealAccent = Color.White;
@@ -2383,9 +2400,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 if (w <= 0f || h <= 0f)
                     return;
 
-                var top = new Color(20f / 255f, 24f / 255f, 30f / 255f, 0.985f);
-                var bottom = new Color(8f / 255f, 10f / 255f, 13f / 255f, 0.995f);
-                InkGradientPainter.FillVertical(new Rectangle(0f, 0f, w, h), top, bottom);
+                InkRenderHelper.FillRoundedRectangle(
+                    new Rectangle(0f, 0f, w, h), 0f,
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.985f));
 
                 Render2D.PushClip(new Rectangle(0f, 0f, w, h));
                 InkGradientPainter.FillRadialSoft(
@@ -2397,7 +2414,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                     segments: 72);
                 Render2D.PopClip();
 
-                Render2D.FillRectangle(new Rectangle(0f, 0f, 2f, h), WithAlpha(SealAccent, 0.45f));
+                Render2D.FillRectangle(new Rectangle(0f, 0f, 2f, h), WithAlpha(SealAccent, 0.55f));
 
                 var saved = BackgroundColor;
                 BackgroundColor = Color.Transparent;

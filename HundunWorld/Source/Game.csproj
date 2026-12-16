@@ -474,19 +474,19 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="..\Plugins\NarrativePro\Source\NarrativePro.csproj">
-      <Project>{976F483F-A8D3-4525-A843-789E3E90BCBE}</Project>
+      <Project>{E70E3254-4EC1-4539-A86D-CC6FA86DC0A0}</Project>
       <Name>NarrativePro</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\PCG\Source\PCG.csproj">
-      <Project>{14037DFA-4D23-4FB7-B693-EF650B014357}</Project>
+      <Project>{625E2498-D0D5-4CE8-974E-A31F8B470D58}</Project>
       <Name>PCG</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\MetaHuman\Source\MetaHuman.csproj">
-      <Project>{59840618-62CD-4C86-8ECC-6A05038F21B5}</Project>
+      <Project>{6EAA8ED7-3ED2-495D-9B71-A3D346475417}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\Weather\Source\Weather.csproj">
-      <Project>{13A59D08-31D2-4D97-92D0-34CE23E20A09}</Project>
+      <Project>{A0FC720C-BFE2-42FD-B281-15010E464F06}</Project>
       <Name>Weather</Name>
     </ProjectReference>
   </ItemGroup>
@@ -653,6 +653,8 @@
     <Compile Include="Game\Modules\ModuleManager.cs" />
     <Compile Include="Game\Modules\ResourceManagerHelper.cs" />
     <Compile Include="Game\Modules\SampleGameModule.cs" />
+    <Compile Include="Game\Naming\CcNameData.g.cs" />
+    <Compile Include="Game\Naming\ChineseNaming.cs" />
     <Compile Include="Game\Network\AchievementClientService.cs" />
     <Compile Include="Game\Network\Adapters\HorizonMessageAdapter.cs" />
     <Compile Include="Game\Network\Adapters\NarrativeProNetworkAdapter.cs" />
@@ -827,6 +829,7 @@
     <Compile Include="Game\Selection\SelectionCandidateList.cs" />
     <Compile Include="Game\Selection\WorldSelectionService.cs" />
     <Compile Include="Game\Services\AttributeAllocationService.cs" />
+    <Compile Include="Game\Services\BodyShapeStore.cs" />
     <Compile Include="Game\Services\CharacterPersistenceService.cs" />
     <Compile Include="Game\Services\CharacterService.cs" />
     <Compile Include="Game\Services\ErrorHandlingManager.cs" />
@@ -856,6 +859,7 @@
     <Compile Include="Game\UI\Authentication\AuthenticationController.cs" />
     <Compile Include="Game\UI\Authentication\AuthenticationManager.cs" />
     <Compile Include="Game\UI\Authentication\AuthenticationUI.cs" />
+    <Compile Include="Game\UI\Authentication\LoginBackground3D.cs" />
     <Compile Include="Game\UI\Authentication\LoginPanel.cs" />
     <Compile Include="Game\UI\Authentication\LoginVisuals.cs" />
     <Compile Include="Game\UI\Authentication\RegisterPanel.cs" />
@@ -955,6 +959,7 @@
     <Compile Include="Game\UI\Ink\Components\InkGradientPainter.cs" />
     <Compile Include="Game\UI\Ink\Components\InkHudLayerHost.cs" />
     <Compile Include="Game\UI\Ink\Components\InkLivingBackdrop.cs" />
+    <Compile Include="Game\UI\Ink\Components\InkLotusPondFx.cs" />
     <Compile Include="Game\UI\Ink\Components\InkMeridianDiagram.cs" />
     <Compile Include="Game\UI\Ink\Components\InkMinimap.cs" />
     <Compile Include="Game\UI\Ink\Components\InkNavPathPainter.cs" />
@@ -1000,13 +1005,18 @@
     <Compile Include="Game\UI\Ink\Pages\Character\CharacterPanelPage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Character\MenuEquipmentPage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Character\SkillTreePage.cs" />
+    <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcConfirmDialog.cs" />
     <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcControls.cs" />
     <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcCreationPages.cs" />
     <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcFacePresets.cs" />
+    <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcNamingControls.cs" />
     <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcRoleListPage.cs" />
+    <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcSculptCatalog.cs" />
+    <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcSculptCatalog.Data.cs" />
+    <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcSculptPanel.cs" />
+    <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcSculptWidgets.cs" />
     <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcSession.cs" />
     <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcStagePage.cs" />
-    <Compile Include="Game\UI\Ink\Pages\CharacterCreation\MetaHumanSculptPanel.cs" />
     <Compile Include="Game\UI\Ink\Pages\Combat\AcupointPage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Combat\CombatHudTraditionalPage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Combat\CombatHudV2Page.cs" />
@@ -1089,6 +1099,7 @@
     <Compile Include="Game\UI\States\UIState.cs" />
     <Compile Include="Game\UI\StateValidation\SceneTransitionValidator.cs" />
     <Compile Include="Game\UI\StyleSystem\ChineseClassicalTheme.cs" />
+    <Compile Include="Game\UI\StyleSystem\InkFlatTokens.cs" />
     <Compile Include="Game\UI\StyleSystem\InkWashTheme.cs" />
     <Compile Include="Game\UI\StyleSystem\KungfuTheme.cs" />
     <Compile Include="Game\UI\StyleSystem\LoginInkTokens.cs" />

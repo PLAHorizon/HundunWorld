@@ -62,6 +62,11 @@ public class AuthenticationController : Script
 
         InitializeManagers();
 
+        if (Actor.GetScript<LoginBackground3D>() == null)
+        {
+            Actor.AddScript<LoginBackground3D>();
+        }
+
         SubscribeEvents();
 
         if (!_loginPagePrepared)
@@ -152,6 +157,19 @@ public class AuthenticationController : Script
     {
         _authScaler = Actor.Parent.Parent.As<UICanvas>().GUI.Children[0] as CanvasScaler;
         var cons = _authScaler.Children;
+
+        // 登录面板的底色是场景资产里的深色半透明（#37414BE6），会把 3D 山景压成一片深灰；
+        // 这里改回透明，山峦才能透出来。要恢复就删这两行。
+        cons[1].BackgroundColor = Color.Transparent;
+
+
+        // 背景图会让位给 3D 背景：滚动式水墨图一直是纯 UI，始终盖住 3D，
+        // 先藏掉它，让 LoginBackground3D 的山峦露出来。要恢复就把这行删掉。
+        if (cons[0] != null)
+        {
+            cons[0].Visible = false;
+        }
+
         _loginPanel = cons[1] as LoginPanel;
         _registerPanel = cons[2] as RegisterPanel;
         _stateManager = HundunWorld.Game.UI.UIStateManager.Instance;

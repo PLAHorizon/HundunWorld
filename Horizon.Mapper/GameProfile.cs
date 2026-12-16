@@ -32,8 +32,10 @@ namespace Horizon.Mapper
                 .ForMember(dest => dest.HairColor, opt => opt.MapFrom(src => src.Appearance.HairColor))
                 .ForMember(dest => dest.FaceModel, opt => opt.MapFrom(src => src.Appearance.FaceModel))
                 .ForMember(dest => dest.SkinColor, opt => opt.MapFrom(src => src.Appearance.SkinColor))
-                .ForMember(dest => dest.EyeColor, opt => opt.MapFrom(src => src.Appearance.EyeColor));
-                
+                .ForMember(dest => dest.EyeColor, opt => opt.MapFrom(src => src.Appearance.EyeColor))
+                // 体型档位从建号请求落到角色表（该性别内 0=甲 / 1=乙瘦）。
+                .ForMember(dest => dest.BodyShape, opt => opt.MapFrom(src => src.BodyShape));
+
             CreateMap<CharacterEntity, CharacterInfo>()
                 .BeforeMap((c1, c2) => c2.CharacterId = (ulong)c1.Id)
                 .ForMember(dest => dest.CurrentHealth, opt => opt.MapFrom(src => src.Health))
@@ -53,6 +55,8 @@ namespace Horizon.Mapper
                     Clothing = 0 // 默认值
                 }))
                 .ForMember(dest => dest.Profession, opt => opt.MapFrom(src => (Profession)src.Profession))
+                // 体型档位随角色列表下发：客户端据此选身体网格，不再读本机 bodyshape.json。
+                .ForMember(dest => dest.BodyShape, opt => opt.MapFrom(src => src.BodyShape))
                 .ForMember(dest => dest.LastLoginTime, opt => opt.MapFrom(src => src.LastLoginTime.HasValue ? src.LastLoginTime.Value : DateTime.MinValue))
                 // 库里存的是原始 blob，目标是负载对象：按名自动匹配会因为类型不同而抛 Missing type map，必须显式组装。
                 // 口径与 CharacterGrain.GetAppearanceAsync 的 SQL 补水一致；blob 为空表示从未自定义过，留 null 让客户端回落模板默认脸。

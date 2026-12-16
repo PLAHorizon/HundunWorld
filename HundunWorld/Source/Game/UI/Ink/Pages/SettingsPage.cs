@@ -156,7 +156,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private void BuildHeader()
         {
             // 设计稿顶栏：返回「总览」 + 面包屑 + 关闭
-            AddLine(_root, 48f, 52f, 1824f, InkWashTheme.BorderNeutralL1);
+            AddLine(_root, 48f, 52f, 1824f, InkFlatTokens.Hairline);
             var back = new InkBackButton
             {
                 Parent = _root,
@@ -187,7 +187,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             close.Clicked += () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel);
 
             // 页头标题 / 副标题 / 细线 / 朱印
-            var title = CreateLabel("设置 · 系统", InkWashTheme.FontRole.Display, 32f, InkWashTheme.PaperBright);
+            var title = CreateLabel("设置 · 系统", InkWashTheme.FontRole.Display, 32f, InkFlatTokens.TitleText);
             title.Parent = _root;
             title.Location = new Float2(48f, 64f);
             title.Size = new Float2(420f, 44f);
@@ -204,7 +204,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2(1270f, 74f),
                 Size = new Float2(300f, 34f),
                 BackgroundColor = InkWashTheme.BaseTertiary,
-                Radius = InkWashTheme.RadiusMd,
+                Radius = InkFlatTokens.RadiusControl,
             };
             _settingsSearch = new TextBox
             {
@@ -234,19 +234,19 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Parent = _root,
                 Location = new Float2(1842f, 70f),
                 Size = new Float2(44f, 44f),
-                BackgroundColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.1f),
-                BorderColor = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.45f),
+                BackgroundColor = InkFlatTokens.AccentWash,
+                BorderColor = InkFlatTokens.AccentLine,
                 BorderThickness = 1f,
                 Radius = InkWashTheme.RadiusSm,
             };
-            var sealText = CreateLabel("设", InkWashTheme.FontRole.Display, 20f, InkWashTheme.GoldBright);
+            var sealText = CreateLabel("设", InkWashTheme.FontRole.Display, 20f, InkFlatTokens.Accent);
             sealText.Parent = seal;
             sealText.AnchorPreset = AnchorPresets.StretchAll;
             sealText.Offsets = Margin.Zero;
             sealText.HorizontalAlignment = TextAlignment.Center;
             sealText.VerticalAlignment = TextAlignment.Center;
 
-            AddLine(_root, 48f, 132f, 1824f, InkWashTheme.BorderNeutralL1);
+            AddLine(_root, 48f, 132f, 1824f, InkFlatTokens.Hairline);
         }
 
         private void BuildLeftPanel()
@@ -257,7 +257,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2(40f, 160f),
                 Size = new Float2(240f, 800f),
                 BackgroundColor = InkWashTheme.PanelSolid,
-                Radius = InkWashTheme.RadiusLg,
+                Radius = InkFlatTokens.RadiusPanel,
             };
 
             var title = CreateLabel("系 统 设 置", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
@@ -265,7 +265,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             title.Location = new Float2(24f, 24f);
             title.Size = new Float2(192f, 28f);
             title.HorizontalAlignment = TextAlignment.Center;
-            AddLine(_leftPanel, 24f, 66f, 192f, InkWashTheme.BorderNeutralL1);
+            AddLine(_leftPanel, 24f, 66f, 192f, InkFlatTokens.Hairline);
 
             for (int i = 0; i < CategoryNames.Length; i++)
             {
@@ -295,10 +295,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2(MainPanelX, 160f),
                 Size = new Float2(MainPanelWidth, 800f),
                 BackgroundColor = InkWashTheme.PanelSolid,
-                Radius = InkWashTheme.RadiusLg,
+                Radius = InkFlatTokens.RadiusPanel,
             };
 
-            _mainTitle = CreateLabel("画面显示", InkWashTheme.FontRole.Display, 26f, InkWashTheme.PaperBright);
+            _mainTitle = CreateLabel("画面显示", InkWashTheme.FontRole.Display, 26f, InkFlatTokens.TitleText);
             _mainTitle.Parent = _mainPanel;
             _mainTitle.Location = new Float2(32f, 14f);
             _mainTitle.Size = new Float2(MainInnerWidth, 38f);
@@ -316,7 +316,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _mainCount.Size = new Float2(88f, 20f);
             _mainCount.HorizontalAlignment = TextAlignment.Far;
 
-            AddLine(_mainPanel, 32f, 80f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+            AddLine(_mainPanel, 32f, 80f, MainInnerWidth, InkFlatTokens.Hairline);
 
             _searchEmptyHint = CreateLabel("没有匹配的设置项", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary);
             _searchEmptyHint.Parent = _mainPanel;
@@ -333,7 +333,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2(AccountPanelX, 160f),
                 Size = new Float2(AccountPanelWidth, 800f),
                 BackgroundColor = InkWashTheme.PanelSolid,
-                Radius = InkWashTheme.RadiusLg,
+                Radius = InkFlatTokens.RadiusPanel,
             };
 
             var title = CreateLabel("角色信息", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.PaperBright);
@@ -347,10 +347,12 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Parent = _accountPanel,
                 Location = new Float2(24f, 78f),
                 Size = new Float2(64f, 64f),
-                BackgroundColor = InkWashTheme.BaseTertiary,
-                Radius = InkWashTheme.RadiusMd,
+                BackgroundColor = InkFlatTokens.Surface3,
+                BorderColor = InkFlatTokens.Hairline,
+                BorderThickness = 1f,
+                Radius = InkFlatTokens.RadiusChip,
             };
-            _avatarLabel = CreateLabel("侠", InkWashTheme.FontRole.Display, 28f, InkWashTheme.GoldBright);
+            _avatarLabel = CreateLabel("侠", InkWashTheme.FontRole.Display, 28f, InkFlatTokens.Accent);
             _avatarLabel.Parent = avatar;
             _avatarLabel.AnchorPreset = AnchorPresets.StretchAll;
             _avatarLabel.Offsets = Margin.Zero;
@@ -371,7 +373,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             _accountServer.Parent = _accountPanel;
             _accountServer.Location = new Float2(24f, 160f);
             _accountServer.Size = new Float2(AccountInnerWidth, 22f);
-            AddLine(_accountPanel, 24f, 202f, AccountInnerWidth, InkWashTheme.BorderNeutralL1);
+            AddLine(_accountPanel, 24f, 202f, AccountInnerWidth, InkFlatTokens.Hairline);
 
             var bindingTitle = CreateLabel("通行证", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.PaperBright);
             bindingTitle.Parent = _accountPanel;
@@ -436,7 +438,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         private void BuildFooter()
         {
-            AddLine(_root, 48f, 992f, 1824f, InkWashTheme.BorderNeutralL1);
+            AddLine(_root, 48f, 992f, 1824f, InkFlatTokens.Hairline);
             _footerLabel = CreateLabel("设置已同步 · Esc 返回游戏 · 部分画质变更将在下次进入场景后生效",
                 InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary);
             _footerLabel.Parent = _root;
@@ -489,7 +491,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2(0f, y),
                 Size = new Float2(MainInnerWidth, 92f),
                 BackgroundColor = InkWashTheme.BaseTertiary,
-                Radius = InkWashTheme.RadiusMd,
+                Radius = InkFlatTokens.RadiusControl,
             };
             var mark = CreateLabel("「", InkWashTheme.FontRole.Display, 20f, InkWashTheme.GoldPrimary);
             mark.Parent = quote;
@@ -555,10 +557,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 Location = new Float2(0f, 376f),
                 Size = new Float2(MainInnerWidth, 118f),
                 BackgroundColor = InkWashTheme.BaseTertiary,
-                BorderColor = InkWashTheme.BorderNeutralL2,
-                Radius = InkWashTheme.RadiusMd,
+                BorderColor = InkFlatTokens.Hairline,
+                Radius = InkFlatTokens.RadiusControl,
             };
-            _performanceTitle = CreateLabel("当前配置预估 · 性能流畅", InkWashTheme.FontRole.Heading, 14f, InkWashTheme.GoldBright);
+            _performanceTitle = CreateLabel("当前配置预估 · 性能流畅", InkWashTheme.FontRole.Heading, 14f, InkFlatTokens.SectionAccent);
             _performanceTitle.Parent = performance;
             _performanceTitle.Location = new Float2(20f, 16f);
             _performanceTitle.Size = new Float2(650f, 22f);
@@ -591,7 +593,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 GameStateManager.Instance.Settings.VoiceVolume, "voiceVolume", value => GameStateManager.Instance.Settings.VoiceVolume = value);
             AddSliderRow(page, 288f, "环境音", "风声、水声等环境氛围音量", 0f, 1f,
                 GameStateManager.Instance.Settings.AmbientVolume, "ambientVolume", value => GameStateManager.Instance.Settings.AmbientVolume = value);
-            AddLine(page, 0f, 366f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+            AddLine(page, 0f, 366f, MainInnerWidth, InkFlatTokens.Hairline);
             _toggles["uiSfx"] = AddToggleRow(page, 382f, "UI 音效", "按钮、翻页与界面提示音",
                 GameStateManager.Instance.Settings.UISfxEnabled, "uiSfx");
             _toggles["voiceChat"] = AddToggleRow(page, 454f, "语音聊天", "保留语音聊天偏好；当前版本未接入语音链路",
@@ -607,7 +609,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 GameStateManager.Instance.Settings.InvertYAxis, "invertY");
             AddSliderRow(page, 144f, "相机距离", "第三人称相机与角色的距离", 3f, 20f,
                 GameStateManager.Instance.Settings.CameraDistance, "cameraDistance", value => GameStateManager.Instance.Settings.CameraDistance = value);
-            AddLine(page, 0f, 222f, MainInnerWidth, InkWashTheme.BorderNeutralL1);
+            AddLine(page, 0f, 222f, MainInnerWidth, InkFlatTokens.Hairline);
             _toggles["damageNumbers"] = AddToggleRow(page, 238f, "伤害数字", "在角色头顶显示伤害与治疗数字",
                 GameStateManager.Instance.Settings.ShowDamageNumbers, "damageNumbers");
             _toggles["otherEffects"] = AddToggleRow(page, 310f, "其他玩家特效", "显示其他玩家的技能与状态特效",
@@ -731,7 +733,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             desc.Parent = row;
             desc.Location = new Float2(0f, 36f);
             desc.Size = new Float2(Mathf.Max(120f, width - 256f), 20f);
-            AddLine(row, 0f, 70f, width, InkWashTheme.BorderNeutralL1);
+            AddLine(row, 0f, 70f, width, InkFlatTokens.Hairline);
 
             if (!_pageRows.TryGetValue(page, out var rows))
             {

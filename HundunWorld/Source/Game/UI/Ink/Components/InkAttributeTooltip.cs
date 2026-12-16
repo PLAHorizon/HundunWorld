@@ -178,9 +178,15 @@ namespace HundunWorld.Game.UI.Ink.Components
         }
         private bool _darkTheme;
 
-        private Color NameTextColor => _darkTheme ? InkWashTheme.GoldBright : InkWashTheme.TextOnPaper;
-        private Color CoreTextColor => _darkTheme ? InkWashTheme.PaperBright : InkWashTheme.TextOnPaper;
-        private Color AdditionalTextColor => _darkTheme ? InkWashTheme.TextSecondary : InkWashTheme.PaperDark;
+        private Color NameTextColor => _darkTheme
+            ? (InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright)
+            : InkWashTheme.TextOnPaper;
+        private Color CoreTextColor => _darkTheme
+            ? (InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperBright)
+            : InkWashTheme.TextOnPaper;
+        private Color AdditionalTextColor => _darkTheme
+            ? (InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.TextSecondary)
+            : InkWashTheme.PaperDark;
 
         /// <summary>把当前主题的配色应用到全部已建 Label（构造后切换 DarkTheme 时由 setter 调用）。</summary>
         private void ApplyThemeColors()
@@ -685,13 +691,24 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             var bounds = new Rectangle(0, 0, Width, Height);
 
-            // 1. 外阴影（右下偏移 4px；深墨主题加深，让浮窗从暗底页面中"浮"出来）
-            Render2D.FillRectangle(
-                new Rectangle(ShadowOffset, ShadowOffset, Width, Height),
-                _darkTheme ? new Color(0f, 0f, 0f, 0.45f) : ShadowColor);
+            float radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusCard : 0f;
 
-            // 2. 面板背景：深墨主题 = BaseSecondary→BaseTertiary 纵向微渐变；否则纸色面板
-            if (_darkTheme)
+            // 1. 外阴影：Flat 不画——右下偏移的实心投影会被看成"第二层边框"；
+            //    Legacy 保留原投影，让纸色/深墨浮窗从页面里"浮"出来。
+            if (!InkFlatTokens.Enabled)
+            {
+                Render2D.FillRectangle(
+                    new Rectangle(ShadowOffset, ShadowOffset, Width, Height),
+                    _darkTheme ? new Color(0f, 0f, 0f, 0.45f) : ShadowColor);
+            }
+
+            // 2. 面板背景：Flat = 纯色表面；Legacy = 纵向微渐变 / 纸色面板
+            if (_darkTheme && InkFlatTokens.Enabled)
+            {
+                InkRenderHelper.FillRoundedRectangle(bounds, radius,
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.98f));
+            }
+            else if (_darkTheme)
             {
                 var top = InkWashTheme.BaseTertiary;
                 var bot = InkWashTheme.BaseSecondary;
@@ -713,42 +730,56 @@ namespace HundunWorld.Game.UI.Ink.Components
                 Render2D.FillRectangle(bounds, InkWashTheme.PaperPanelBg);
             }
 
-            // 3. 质感层：纸色主题叠纸纹；深墨主题画顶部微高光 + 左侧金色饰带
+            // 3. 质感层：纸色主题叠纸纹；深墨主题保留动效水墨背景。
             if (!_darkTheme)
             {
                 DrawPaperTexture();
             }
             else
             {
-                Render2D.FillRectangle(new Rectangle(0, 0, Width, 2f),
-                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.18f));
-                Render2D.FillRectangle(new Rectangle(0, HeaderHeight, 2f, Height - HeaderHeight),
-                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.28f));
+                // 顶部高光与左侧金饰带属于"装裱"，Flat 下不画；水墨动效保留。
+                if (!InkFlatTokens.Enabled)
+                {
+                    Render2D.FillRectangle(new Rectangle(0, 0, Width, 2f),
+                        new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.18f));
+                    Render2D.FillRectangle(new Rectangle(0, HeaderHeight, 2f, Height - HeaderHeight),
+                        new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.28f));
+                }
 
                 // 3b. 水墨动画层（深墨主题专属）：淡墨晕染 + 小墨竹 + 飘墨点。
                 //     画在背景之上、文字/边框之下，全程裁剪在浮窗内，不干扰信息可读性。
                 DrawInkWashAnimation();
             }
 
-            // 4. 内描边高亮（距外边框 1px，1px；深墨主题降亮度避免过闪）
-            Render2D.DrawRectangle(
-                new Rectangle(InnerBorderInset, InnerBorderInset,
-                    Width - InnerBorderInset * 2f, Height - InnerBorderInset * 2f),
-                _darkTheme ? InkWashTheme.BorderGoldSubtle : InkWashTheme.GoldBright,
-                InnerBorderThickness);
+            // 4/5. Flat 只留一层品质细线；Legacy 保留内高亮与外金边。
+            Color borderColor = _qualityBorderColor
+                ?? (InkFlatTokens.Enabled ? InkFlatTokens.Hairline : InkWashTheme.BorderGold);
+            if (InkFlatTokens.Enabled && _darkTheme)
+            {
+                InkRenderHelper.DrawRoundedRectangle(bounds, radius,
+                    _qualityBorderColor.HasValue
+                        ? InkFlatTokens.WithAlpha(borderColor, 0.45f)
+                        : borderColor, 1f);
+            }
+            else
+            {
+                Render2D.DrawRectangle(
+                    new Rectangle(InnerBorderInset, InnerBorderInset,
+                        Width - InnerBorderInset * 2f, Height - InnerBorderInset * 2f),
+                    _darkTheme ? InkWashTheme.BorderGoldSubtle : InkWashTheme.GoldBright,
+                    InnerBorderThickness);
+                Render2D.DrawRectangle(bounds, borderColor, BorderThickness);
+            }
 
-            // 5. 外边框（品质色优先，否则默认金色，2px）
-            Color borderColor = _qualityBorderColor ?? InkWashTheme.BorderGold;
-            Render2D.DrawRectangle(bounds, borderColor, BorderThickness);
-
-            // 6. 四角金色 L 型装饰（参考 popup-verification.html 的 corner-ornament）
-            DrawCornerOrnaments();
+            // 6. 四角金色 L 型装饰：Flat 下线。
+            if (!InkFlatTokens.Enabled)
+                DrawCornerOrnaments();
 
             // 7. 顶部装饰带（仅纸色主题；深墨主题该位置让给头部金线，避免横穿属性名）
             if (!_darkTheme)
                 DrawTopBand();
 
-            // 8. 头部图标 / 元素色圆点占位
+            // 8. 头部图标：有图标贴图标；否则画一尾游动的小红鱼（透明度 0.8）。
             float iconY = (HeaderHeight - IconSize) * 0.5f;
             var iconRect = new Rectangle(Padding, iconY, IconSize, IconSize);
             if (_icon != null)
@@ -757,9 +788,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             }
             else
             {
-                var dotCenter = new Float2(Padding + IconSize * 0.5f, HeaderHeight * 0.5f);
-                InkRenderHelper.FillCircle(dotCenter, IconSize * 0.35f,
-                    _qualityBorderColor ?? InkWashTheme.GoldPrimary);
+                DrawSwimmingFish(iconRect, Time.GameTime);
             }
 
             // 9. 头部底部分隔线（金色渐变 1px，参考 ink-divider-short）
@@ -768,8 +797,9 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 10. 子控件（各 Label）
             base.Draw();
 
-            // 11. 底部装饰带（参考 modal-bottom-band：金线 + 圆点 + 金线）
-            DrawBottomBand();
+            // 11. 底部装饰带：Flat 下线，保留底部安全留白。
+            if (!InkFlatTokens.Enabled)
+                DrawBottomBand();
         }
 
         /// <summary>
@@ -789,7 +819,10 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             float t = Time.GameTime;
 
-            Render2D.PushClip(new Rectangle(0f, 0f, w, h));
+            // Flat 面板是圆角，水墨动效的裁剪框向内收几像素，避免墨竹从圆角处探出。
+            float inset = InkFlatTokens.Enabled ? 4f : 0f;
+            Render2D.PushClip(new Rectangle(inset, inset,
+                Mathf.Max(0f, w - inset * 2f), Mathf.Max(0f, h - inset * 2f)));
 
             // 1. 淡墨晕染：一团冷雾，随 24s 周期极慢横漂，呼吸式明暗。
             float drift = Mathf.Sin(t * Mathf.TwoPi / WashDriftPeriod) * 0.5f + 0.5f;
@@ -819,6 +852,100 @@ namespace HundunWorld.Game.UI.Ink.Components
             }
 
             Render2D.PopClip();
+        }
+
+        // ------------------------------------------------------------------
+        // 头部图标：游动的小红鱼
+        // ------------------------------------------------------------------
+
+        /// <summary>小鱼身体椭圆的分段数（每段一个三角形，构成扇形填充）。</summary>
+        private const int FishBodySegments = 18;
+
+        /// <summary>小鱼身体扇形的顶点缓冲（每段 3 顶点，复用以避免每帧分配）。</summary>
+        private static readonly Float2[] FishBodyTris = new Float2[FishBodySegments * 3];
+
+        /// <summary>尾鳍 / 背鳍的三角形缓冲（三角形列表必须正好 3 个顶点）。</summary>
+        private static readonly Float2[] FishFinTri = new Float2[3];
+
+        /// <summary>小鱼巡游速度（弧度/秒）：越小游得越慢。</summary>
+        private const float FishSwimSpeed = 0.85f;
+
+        /// <summary>小鱼摆尾速度（弧度/秒）。</summary>
+        private const float FishTailWagSpeed = 5.2f;
+
+        /// <summary>
+        /// 头部没有真实图标时画一尾游动的红色小鱼（整体透明度 0.8）。
+        /// <para>
+        /// 纯几何绘制（椭圆身 + 摆尾 + 背鳍 + 眼点），不依赖贴图；在图标框内缓慢来回巡游，
+        /// 折返时掉头，尾巴按节奏左右摆动。时间源与水墨背景一致，都用 <see cref="Time.GameTime"/>。
+        /// </para>
+        /// </summary>
+        private static void DrawSwimmingFish(Rectangle iconRect, float t)
+        {
+            float w = iconRect.Width;
+            float h = iconRect.Height;
+            if (w <= 0f || h <= 0f)
+                return;
+
+            const float alpha = 0.8f;
+
+            // 巡游：水平来回 + 上下轻浮；折返时用横向压缩平滑转身，而不是瞬间翻转。
+            float phase = t * FishSwimSpeed;
+            float cx = iconRect.X + w * (0.5f + 0.12f * Mathf.Sin(phase));
+            float cy = iconRect.Y + h * 0.5f + h * 0.07f * Mathf.Sin(t * 1.6f + 0.7f);
+            float facing = Mathf.Cos(phase);
+            float dir = facing >= 0f
+                ? Mathf.Clamp(facing * 3.2f, 0.18f, 1f)
+                : Mathf.Clamp(facing * 3.2f, -1f, -0.18f);
+
+            float halfLen = w * 0.29f;      // 身体半长
+            float halfH = h * 0.16f;        // 身体半高
+            float wag = Mathf.Sin(t * FishTailWagSpeed) * 0.5f;
+
+            var bodyColor = new Color(InkFlatTokens.Blood.R, InkFlatTokens.Blood.G,
+                InkFlatTokens.Blood.B, alpha);
+            var finColor = new Color(InkFlatTokens.Blood.R, InkFlatTokens.Blood.G,
+                InkFlatTokens.Blood.B, alpha * 0.72f);
+
+            // 1. 尾鳍：尾根贴在身体后端，上下两片随 wag 张合。
+            float tailX = cx - dir * halfLen * 0.86f;
+            float tailLen = w * 0.17f;
+            float tailSpread = h * 0.21f;
+            FishFinTri[0] = new Float2(tailX, cy);
+            FishFinTri[1] = new Float2(tailX - dir * tailLen, cy - tailSpread * (0.7f + wag * 0.5f));
+            FishFinTri[2] = new Float2(tailX - dir * tailLen, cy + tailSpread * (0.7f - wag * 0.5f));
+            Render2D.FillTriangles(FishFinTri, finColor);
+
+            // 2. 背鳍：身体上方一个细长三角，随摆尾轻微倾斜。
+            FishFinTri[0] = new Float2(cx - dir * halfLen * 0.18f, cy - halfH * 0.72f);
+            FishFinTri[1] = new Float2(cx + dir * halfLen * 0.22f, cy - halfH * 0.62f);
+            FishFinTri[2] = new Float2(cx - dir * halfLen * 0.02f, cy - halfH * (1.85f + wag * 0.25f));
+            Render2D.FillTriangles(FishFinTri, finColor);
+
+            // 3. 身体：椭圆分段扇形填充；头部略鼓、尾端收窄，像一尾侧身的小鱼。
+            for (int i = 0; i < FishBodySegments; i++)
+            {
+                float a0 = Mathf.TwoPi * i / FishBodySegments;
+                float a1 = Mathf.TwoPi * (i + 1) / FishBodySegments;
+                FishBodyTris[i * 3] = new Float2(cx, cy);
+                FishBodyTris[i * 3 + 1] = FishOutlinePoint(cx, cy, halfLen, halfH, dir, a0);
+                FishBodyTris[i * 3 + 2] = FishOutlinePoint(cx, cy, halfLen, halfH, dir, a1);
+            }
+            Render2D.FillTriangles(FishBodyTris, bodyColor);
+
+            // 4. 眼点：靠近头部，用更深的墨色压出焦点。
+            var eyeCenter = new Float2(cx + dir * halfLen * 0.52f, cy - halfH * 0.28f);
+            InkRenderHelper.FillCircle(eyeCenter, Mathf.Max(0.9f, h * 0.035f),
+                new Color(0.05f, 0.05f, 0.07f, alpha));
+        }
+
+        /// <summary>小鱼身体椭圆上的一点：头部稍鼓（cos 正向放大），尾端收窄。</summary>
+        private static Float2 FishOutlinePoint(float cx, float cy, float halfLen, float halfH, float dir, float angle)
+        {
+            float bulge = 1f + 0.12f * Mathf.Cos(angle);
+            return new Float2(
+                cx + Mathf.Cos(angle) * halfLen * dir * bulge,
+                cy + Mathf.Sin(angle) * halfH);
         }
 
         /// <summary>
@@ -1027,6 +1154,15 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// </summary>
         private void DrawHeaderDivider()
         {
+            if (InkFlatTokens.Enabled && _darkTheme)
+            {
+                float flatY = HeaderHeight - 1f;
+                Render2D.FillRectangle(
+                    new Rectangle(Padding, flatY, Mathf.Max(0f, Width - Padding * 2f), 1f),
+                    InkFlatTokens.Hairline);
+                return;
+            }
+
             float y = HeaderHeight - 1f;
             float x = Padding;
             float w = Width - Padding * 2f;

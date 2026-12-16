@@ -21,16 +21,43 @@ public sealed class WeatherEffectBinding
     public bool SharedParticle;
 }
 
-/// <summary>当前区域降水与环境声。所有运行时 Actor 都挂在导演节点下，销毁时随宿主清理。</summary>
+/// <summary>
+/// 当前区域降水与环境声。降水粒子按世界格点重锚，闪电在触发瞬间落到世界坐标后不再跟随镜头；
+/// 只有覆盖窗口的选取参考相机，视觉对象本身不挂在相机变换下。
+/// </summary>
 public sealed class WeatherEffects : Script
 {
     [Serialize] public WeatherEffectBinding[] Bindings = Array.Empty<WeatherEffectBinding>();
+    /// <summary>旧相机跟随距离，仅为场景序列化兼容保留；当前实现已不再跟随相机。</summary>
     [Serialize] public float FollowDistanceCm = 1800;
     [Serialize] public float LightningMinIntervalSeconds = 7;
     [Serialize] public float LightningMaxIntervalSeconds = 18;
     [Serialize] public float MasterVolume = .35f;
     [Serialize] public int MaxActiveParticles = 4000;
     [Serialize] public bool EnableLightning = true;
+
+    /// <summary>闪电在观察者周围的水平落点范围（米）。只用于触发瞬间选点。</summary>
+    [Serialize] public float LightningMinDistanceMeters = 55f;
+    [Serialize] public float LightningMaxDistanceMeters = 140f;
+    /// <summary>闪电光源相对相机高度（米）；它是世界高度，不随镜头旋转改变。</summary>
+    [Serialize] public float LightningHeightAboveCameraMeters = 35f;
+    [Serialize] public float LightningBoltLengthMeters = 90f;
+    [Serialize] public float LightningBoltJitterMeters = 8f;
+    [Serialize] public float LightningRadiusMeters = 120f;
+    [Serialize] public float LightningBrightness = 8f;
+    [Serialize] public float LightningFlashSeconds = .18f;
+    /// <summary>闪电粒子系统；留空则按 LightningParticleContentPath 自动加载，最终回退到共享天气粒子。</summary>
+    [Serialize] public ParticleSystem? LightningParticleSystem;
+    [Serialize] public string LightningParticleContentPath = "Content/Materials/Particle System.flax";
+    /// <summary>每个折线节点瞬时喷出的粒子数；只在闪击触发瞬间生成，不持续发射。</summary>
+    [Serialize] public int LightningParticlesPerNode = 6;
+    /// <summary>闪电粒子播放速度，越大衰减越快。</summary>
+    [Serialize] public float LightningParticleSimulationSpeed = 3.5f;
+
+    /// <summary>降水粒子发射器的世界锚点重基参数：只在玩家离开当前覆盖块时才整体迁移。</summary>
+    [Serialize] public float ParticleAnchorHeightOffsetCm = 600f;
+    [Serialize] public float ParticleAnchorCellMeters = 15f;
+    [Serialize] public float ParticleAnchorVerticalRebaseMeters = 18f;
 
     /// <summary>按约定路径自动加载粒子/音频，显式 Bindings 优先。</summary>
     [Serialize] public bool AutoBindFromContent = true;
@@ -101,6 +128,19 @@ public sealed class WeatherEffects : Script
     private float _budgetTimer;
     private bool _particleSpawnSuspended;
 
+    // 降水粒子只在跨越覆盖块时重锚：格点内部粒子永远停在世界里，不会被相机拖着走。
+    private Vector3 _particleAnchor;
+    private Vector3 _lastAnchorObserver;
+    private bool _hasParticleAnchor;
+    // 闪电的落点与粒子节点在触发时一次性生成，闪光期间固定在世界中。
+    private const int LightningBoltSegments = 10;
+    private readonly Vector3[] _lightningBolt = new Vector3[LightningBoltSegments + 1];
+    private readonly List<ParticleEffect> _lightningBoltParticles = new();
+    private ParticleSystem? _lightningParticleSystem;
+    private int _flashSerial;
+    private Vector3 _lightningStrikePoint;
+    private int _lastLightningParticleCount;
+
     // 覆盖中心的前瞻速度（cm/s，只取水平分量）。相机瞬移时不参与估计。
     private Vector3 _lastCameraPosition;
     private Vector3 _cameraVelocity;
@@ -115,7 +155,15 @@ public sealed class WeatherEffects : Script
     {
         _ambient = new AudioSource { Name = "WeatherAmbient", Parent = Actor, IsLooping = true, Volume = 0 };
         _thunder = new AudioSource { Name = "WeatherThunder", Parent = Actor, IsLooping = false, Volume = 0 };
-        _flashLight = new PointLight { Name = "WeatherLightning", Parent = Actor, Color = new Color(.9f, .95f, 1f), Brightness = 0 };
+        // 闪电光源必须是世界 Actor，不能作为天气宿主的子节点：宿主重锚时闪击不应被一起拖走。
+        _flashLight = new PointLight
+        {
+            Name = "WeatherLightning",
+            Parent = null,
+            Color = new Color(.9f, .95f, 1f),
+            Brightness = 0,
+            Radius = Mathf.Max(100f, LightningRadiusMeters) * 100f,
+        };
         AutoBindBindings();
         if (WeatherDirector.Instance != null)
             WeatherDirector.Instance.EnvironmentChanged += OnEnvironment;
@@ -124,10 +172,13 @@ public sealed class WeatherEffects : Script
     public override void OnUpdate()
     {
         UpdateFlash();
-        if (!UseProceduralPrecipitation) return;
 
         var camera = Camera.MainCamera;
         if (camera == null) return;
+
+        // 粒子发射器跟世界块走，不跟相机逐帧走；程序化雨雪继续使用相机处的覆盖窗口。
+        UpdateParticleAnchor(camera);
+        if (!UseProceduralPrecipitation) return;
 
         var kind = _state.Kind;
         if (_state.Precipitation <= 0.02 || !IsPrecipitation(kind))
@@ -159,6 +210,36 @@ public sealed class WeatherEffects : Script
 
         AdvanceWeatherField(dt);
         _lastDrawnDrops = DrawPrecipitation(kind, center, radius, ceiling);
+    }
+
+    /// <summary>
+    /// 把粒子发射器锚在世界格点上。相机在块内移动时发射器完全静止；只有离开当前覆盖块
+    /// （或相机高度变化过大）才整体重基，且新锚点仍吸附格点，避免逐帧跟镜头平移。
+    /// </summary>
+    private void UpdateParticleAnchor(Camera camera)
+    {
+        if (_particles.Count == 0 || Actor == null) return;
+
+        Vector3 observer = camera.Position;
+        float radiusCm = ResolveCoverageRadius(camera);
+        float rebaseCm = Mathf.Clamp(radiusCm * .45f, 1500f, 6000f);
+        float cellCm = Mathf.Max(100f, ParticleAnchorCellMeters * 100f);
+        float verticalRebaseCm = Mathf.Max(1f, ParticleAnchorVerticalRebaseMeters) * 100f;
+
+        Vector3 horizontalDelta = observer - _lastAnchorObserver;
+        horizontalDelta.Y = 0f;
+        bool moved = !_hasParticleAnchor
+                     || horizontalDelta.LengthSquared > rebaseCm * rebaseCm
+                     || Mathf.Abs(observer.Y - _lastAnchorObserver.Y) > verticalRebaseCm;
+        if (!moved) return;
+
+        _lastAnchorObserver = observer;
+        _particleAnchor = new Vector3(
+            SnapTo(observer.X, cellCm),
+            observer.Y + ParticleAnchorHeightOffsetCm,
+            SnapTo(observer.Z, cellCm));
+        Actor.Position = _particleAnchor;
+        _hasParticleAnchor = true;
     }
 
     /// <summary>相机速度的平滑估计；瞬移（一帧超过 200m）不参与，否则前瞻会把整片雨幕甩飞。</summary>
@@ -431,9 +512,98 @@ public sealed class WeatherEffects : Script
     private void UpdateFlash()
     {
         if (_flashRemaining <= 0 || _flashLight == null) return;
+
         _flashRemaining -= Time.DeltaTime;
-        _flashLight.Brightness = Mathf.Max(0f, _flashLight.Brightness - Time.DeltaTime * 55f);
-        if (_flashRemaining <= 0) _flashLight.Brightness = 0;
+        float decay = Mathf.Max(1f, LightningBrightness) / Mathf.Max(.05f, LightningFlashSeconds);
+        _flashLight.Brightness = Mathf.Max(0f, _flashLight.Brightness - Time.DeltaTime * decay);
+        if (_flashRemaining > 0) return;
+
+        _flashLight.Brightness = 0;
+        StopLightningParticles();
+    }
+
+    /// <summary>确保每个折线节点都有一个真实粒子发射器；发射器是世界 Actor，不挂在相机或天气宿主体下。</summary>
+    private void EnsureLightningParticles()
+    {
+        if (_lightningParticleSystem == null) return;
+
+        int count = LightningBoltSegments + 1;
+        for (int i = _lightningBoltParticles.Count; i < count; i++)
+        {
+            var effect = new ParticleEffect
+            {
+                Name = $"WeatherLightningParticle_{i}",
+                Parent = null,
+                ParticleSystem = _lightningParticleSystem,
+                IsLooping = false,
+                PlayOnStart = false,
+                UpdateWhenOffscreen = true,
+                SimulationSpeed = Mathf.Max(.1f, LightningParticleSimulationSpeed),
+                CanSpawn = false,
+                SortOrder = 20,
+            };
+            _lightningBoltParticles.Add(effect);
+        }
+
+        foreach (var effect in _lightningBoltParticles)
+            if (effect != null) effect.ParticleSystem = _lightningParticleSystem;
+    }
+
+    /// <summary>闪击结束后停掉粒子模拟，避免残留发射器继续更新。</summary>
+    private void StopLightningParticles()
+    {
+        foreach (var effect in _lightningBoltParticles)
+            if (effect != null) effect.Stop();
+    }
+
+    /// <summary>把已经固定的世界折线一次性喷成真实粒子；不重新计算节点，也不会跟随镜头。</summary>
+    private void PlayLightningParticles()
+    {
+        EnsureLightningParticles();
+        if (_lightningBoltParticles.Count == 0) return;
+
+        int burst = Mathf.Clamp(LightningParticlesPerNode, 1, 64);
+        int last = _lightningBolt.Length - 1;
+        _lastLightningParticleCount = 0;
+
+        for (int i = 0; i <= last; i++)
+        {
+            var effect = _lightningBoltParticles[i];
+            if (effect == null) continue;
+
+            Vector3 direction = i < last
+                ? _lightningBolt[i + 1] - _lightningBolt[i]
+                : _lightningBolt[i] - _lightningBolt[i - 1];
+            if (direction.LengthSquared < 1f) direction = Vector3.Down;
+
+            effect.Position = _lightningBolt[i];
+            effect.Orientation = Quaternion.LookRotation(direction, Vector3.Up);
+            effect.SimulationSpeed = Mathf.Max(.1f, LightningParticleSimulationSpeed);
+            effect.ResetSimulation();
+            effect.CanSpawn = true;
+            effect.Play();
+            effect.SpawnParticles(burst);
+            effect.CanSpawn = false;
+            _lastLightningParticleCount += burst;
+        }
+    }
+
+    /// <summary>在闪击点上方生成一条折线；所有点一次性写入世界坐标，闪光期间不再改变。</summary>
+    private void BuildLightningBolt(int serial)
+    {
+        float halfLength = Mathf.Max(10f, LightningBoltLengthMeters) * 50f;
+        float jitter = Mathf.Max(0f, LightningBoltJitterMeters) * 100f;
+        int last = _lightningBolt.Length - 1;
+
+        for (int i = 0; i <= last; i++)
+        {
+            float t = i / (float)last;
+            float taper = Mathf.Sin(t * Mathf.Pi);
+            float jx = (Hash01(serial + i, 17, 61) - .5f) * jitter * taper;
+            float jz = (Hash01(serial + i, 29, 97) - .5f) * jitter * taper;
+            _lightningBolt[i] = _lightningStrikePoint
+                                + new Vector3(jx, halfLength - t * halfLength * 2f, jz);
+        }
     }
 
     /// <summary>运行时注入/替换某天气的粒子与音频；优先于序列化 Bindings。</summary>
@@ -508,6 +678,10 @@ public sealed class WeatherEffects : Script
             }
         }
 
+        _lightningParticleSystem = LightningParticleSystem
+                                   ?? TryLoadAsset<ParticleSystem>(LightningParticleContentPath)
+                                   ?? _sharedParticles;
+
         if (bound > 0 || sharedBound > 0)
             Debug.Log($"[WorldWeather] 自动绑定天气资源：专属 {bound} 组，共享粒子 {sharedBound} 组。");
         else
@@ -569,9 +743,8 @@ public sealed class WeatherEffects : Script
     public void UpdateWeather(WeatherState state)
     {
         _state = state;
-        var listener = Camera.MainCamera;
-        if (listener != null && Actor != null)
-            Actor.Position = listener.Position + new Vector3(0, 600, 0);
+        // 注意：这里刻意不再把 Actor 放到相机上。天气宿主的位置只由 UpdateParticleAnchor
+        // 的世界格点重基决定，否则其子粒子与闪光灯都会跟着第三人称镜头漂移。
 
         if (_activeKind != state.Kind)
         {
@@ -683,6 +856,12 @@ public sealed class WeatherEffects : Script
         lines.Add($"[效果] 显式绑定={Bindings?.Length ?? 0} 运行时={_runtimeBindings.Count} 程序化降水={(UseProceduralPrecipitation ? "开" : "关")} 粒子上限={MaxActiveParticles} 音量={MasterVolume:F2}");
         lines.Add($"[效果] 降水覆盖半径={_lastCoverageRadiusMeters:0.#}m 本帧雨滴={_lastDrawnDrops}/{ProceduralMaxDrops} 前瞻={MotionLookAheadSeconds:F2}s 速度={_cameraVelocity.Length / 100f:F1}m/s 空间推演={(SpatialWeatherVariation ? "开" : "关")}");
         lines.Add($"[效果] 共享粒子={(_sharedParticles != null ? "已加载" : "未找到")} 路径={SharedParticleContentPath}");
+        lines.Add($"[效果] 粒子世界锚={(_hasParticleAnchor ? _particleAnchor.ToString() : "未初始化")} " +
+                  $"相机跟随=关 重基块={ParticleAnchorCellMeters:0.#}m");
+        lines.Add($"[效果] 闪击世界点={(_flashRemaining > 0 ? _lightningStrikePoint.ToString() : "无")} " +
+                  $"距离={LightningMinDistanceMeters:0}~{LightningMaxDistanceMeters:0}m " +
+                  $"粒子系统={(_lightningParticleSystem != null ? "已加载" : "缺")} " +
+                  $"节点={_lightningBoltParticles.Count} 瞬时粒子={_lastLightningParticleCount}");
 
         foreach (WeatherKind kind in Enum.GetValues(typeof(WeatherKind)))
         {
@@ -727,14 +906,32 @@ public sealed class WeatherEffects : Script
 
     private void FlashAndThunder()
     {
-        // 用独立点光源做瞬时闪电，避免反复叠加并污染太阳亮度。
-        if (_flashLight != null)
+        // 落点只在触发瞬间参考相机位置，之后完全留在世界坐标里。
+        // 旧实现每帧把宿主放到相机上，光源和粒子因此跟着镜头跑，天空闪击失去意义。
+        var camera = Camera.MainCamera;
+        if (camera != null)
         {
-            var camera = Camera.MainCamera;
-            if (camera != null)
-                _flashLight.Position = camera.Position + Vector3.Up * 800f + camera.Direction * 400f;
-            _flashLight.Brightness = 8f;
-            _flashRemaining = .16f;
+            int serial = ++_flashSerial;
+            double angle = Hash01(serial, 17, 137) * Mathf.TwoPi;
+            float minDistance = Mathf.Max(5f, LightningMinDistanceMeters);
+            float maxDistance = Mathf.Max(minDistance, LightningMaxDistanceMeters);
+            float distance = Mathf.Lerp(minDistance, maxDistance, Hash01(serial, 29, 211)) * 100f;
+            Vector3 observer = camera.Position;
+
+            _lightningStrikePoint = new Vector3(
+                observer.X + (float)Math.Cos(angle) * distance,
+                observer.Y + Mathf.Max(-20f, LightningHeightAboveCameraMeters) * 100f,
+                observer.Z + (float)Math.Sin(angle) * distance);
+
+            if (_flashLight != null)
+            {
+                _flashLight.Position = _lightningStrikePoint;
+                _flashLight.Radius = Mathf.Max(100f, LightningRadiusMeters) * 100f;
+                _flashLight.Brightness = Mathf.Max(1f, LightningBrightness);
+            }
+            _flashRemaining = Mathf.Max(.05f, LightningFlashSeconds);
+            BuildLightningBolt(serial);
+            PlayLightningParticles();
         }
 
         var binding = Find(_activeKind);
@@ -761,7 +958,15 @@ public sealed class WeatherEffects : Script
         _particles.Clear();
         if (_ambient != null) { _ambient.Stop(); Actor.Destroy(_ambient); _ambient = null; }
         if (_thunder != null) { _thunder.Stop(); Actor.Destroy(_thunder); _thunder = null; }
-        if (_flashLight != null) { Actor.Destroy(_flashLight); _flashLight = null; }
+        if (_flashLight != null) { FlaxEngine.Object.Destroy(_flashLight); _flashLight = null; }
+        foreach (var effect in _lightningBoltParticles)
+        {
+            if (effect != null) { effect.Stop(); FlaxEngine.Object.Destroy(effect); }
+        }
+        _lightningBoltParticles.Clear();
+        _flashRemaining = 0;
+        _lastLightningParticleCount = 0;
+        _hasParticleAnchor = false;
         _runtimeBindings.Clear();
         base.OnDestroy();
     }

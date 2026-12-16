@@ -171,7 +171,13 @@ namespace NarrativePro.CommonUI
             _subtitleText = new NarrativeCommonTextBlock
             {
                 AnchorPreset = AnchorPresets.TopLeft,
-                Font = new FontReference(null, SubtitleFontSize),
+                // 不写死 null 字体：打包版会退回 Roboto 导致中文缺字。
+                // 游戏启动时已把全局 Style 切到中文字体，这里直接沿用其资产。
+                Font = new FontReference(
+                    Style.Current != null && Style.Current.FontMedium != null
+                        ? Style.Current.FontMedium.Asset
+                        : null,
+                    SubtitleFontSize),
                 TextColor = Color.White,
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,

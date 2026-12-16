@@ -184,7 +184,7 @@ namespace HundunWorld.Game.UI.Ink
             };
 
             // 宋体标题：申请者姓名 + 来意
-            _title = MakeLabel(string.Empty, InkWashTheme.FontRole.Display, 21f, InkWashTheme.GoldBright,
+            _title = MakeLabel(string.Empty, InkWashTheme.FontRole.Display, 21f, InkFlatTokens.TitleText,
                 TextAlignment.Near, TextAlignment.Center);
             _title.Location = new Float2(TextLeft, TitleY);
             _title.Size = new Float2(PanelWidth - TextLeft - Pad, TitleH);
@@ -201,9 +201,11 @@ namespace HundunWorld.Game.UI.Ink
             _divider = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
-                    InkWashTheme.GoldPrimary.B, 0.10f),
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.Hairline
+                    : new Color(
+                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.10f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2(Pad, DividerY),
                 Size = new Float2(PanelWidth - Pad * 2f, 1f),
@@ -213,9 +215,11 @@ namespace HundunWorld.Game.UI.Ink
             _dividerAccent = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
-                    InkWashTheme.GoldPrimary.B, 0.32f),
+                BackgroundColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.HairlineStrong
+                    : new Color(
+                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.32f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = Float2.Zero,
                 Size = new Float2(88f, 1f),
@@ -459,9 +463,11 @@ namespace HundunWorld.Game.UI.Ink
             {
                 Radius = InkWashTheme.RadiusXl;
                 BorderThickness = 1f;
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
-                    InkWashTheme.GoldPrimary.B, 0.20f);
+                BorderColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.Hairline
+                    : new Color(
+                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.20f);
                 // 深中性底：交给 InkPanel 的玻璃渐变分支绘制墨青→近黑
                 BackgroundColor = InkWashTheme.Panel;
                 ClipChildren = true;
@@ -493,6 +499,9 @@ namespace HundunWorld.Game.UI.Ink
                     new Rectangle(-4f, -1f, w + 8f, h + 9f), Radius + 4f, new Color(0f, 0f, 0f, 0.16f));
 
                 base.Draw();
+
+                if (InkFlatTokens.Enabled)
+                    return;
 
                 // 四角包角：透明度做极缓的呼吸，静止时不留死线
                 float breath = 0.5f + 0.5f * Mathf.Sin(_t * Mathf.TwoPi / 5.2f);
@@ -584,6 +593,9 @@ namespace HundunWorld.Game.UI.Ink
             public override void DrawSelf()
             {
                 base.DrawSelf();
+
+                if (InkFlatTokens.Enabled)
+                    return;
 
                 float w = Width;
                 float h = Height;

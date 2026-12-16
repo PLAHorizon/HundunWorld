@@ -139,7 +139,8 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
     /// 客户端经验条永远停在登录值。</para>
     /// </summary>
     /// <param name="luck">幸运值（&lt; 0 = 不下发）。加点会改它，掉落掷骰读的就是这一格。</param>
-    public bool NotifyPlayerProgress(long shardId, long characterId, int level, long exp, float luck = -1f)
+    public bool NotifyPlayerProgress(long shardId, long characterId, int level, long exp, float luck = -1f,
+        bool refreshCombatStats = false)
     {
         if (characterId <= 0) return false;
 
@@ -164,6 +165,7 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
                     Level = level,
                     Exp = exp,
                     Luck = luck,
+                    RefreshCombatStats = refreshCombatStats,
                 });
 
             _ = client.SendAsync(frame).ContinueWith(

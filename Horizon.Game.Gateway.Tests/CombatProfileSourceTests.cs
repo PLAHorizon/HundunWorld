@@ -61,19 +61,27 @@ public class CombatProfileSourceTests
     [Fact]
     public void Build_adds_base_row_attack_to_allocation_attack_but_keeps_the_highest_defense()
     {
-        // 基础属性给金攻 100 / 金防 900；加点金 10 → 金攻 300、金防 50。
+        // 基础属性给金攻 100 / 金防 900；加点与出生资质的全额层为金攻 39、金防 6.5、破防 26。
         var row = new CharacterAttributeEntity { MetalAttack = 100, MetalResistance = 900 };
         var allocation = new AttributeAllocationData { Metal = 10 };
 
         var profile = CombatAttributeProfiles.Build(allocation, row, baseDefense: 0f, baseAttack: 0f, element: Metal);
 
-        Assert.Equal(400f, profile.Attack.Metal);   // 100 + 300：攻击求和
-        Assert.Equal(900f, profile.Defense.Metal);  // max(900, 50)：防御已高者计
-        Assert.Equal(300f, profile.Penetration.Metal); // max(0, 300)
+        Assert.Equal(139f, profile.Attack.Metal);   // 100 + 39：攻击求和
+        Assert.Equal(900f, profile.Defense.Metal);  // max(900, 6.5)：防御已高者计
+        Assert.Equal(26f, profile.Penetration.Metal);
         Assert.Equal(2, profile.Sources.Count);
     }
 
     // ── 受击裁决：来源真的进入减免 ─────────────────────────────────
+
+    private static int ExpectedMitigated(float baseDefense, in ElementStatVector defense,
+        in ElementStatVector penetration, int attackElement, int level = 1)
+    {
+        float damage = ElementalDamageResolver.Mitigate(100f, baseDefense, defense, penetration, attackElement,
+            AttributeDerivation.DefenseCurveConstantFor(level));
+        return (int)Math.Round(damage);
+    }
 
     private static CharacterGrain CreateCharacterGrain(float defense, AttributeAllocationData? allocation)
     {
@@ -102,46 +110,53 @@ public class CombatProfileSourceTests
     [Fact]
     public async Task Allocation_element_defense_reduces_the_matching_attack_row()
     {
-        // 通用防御 100 + 金 10 点（每点 5 金防）= 150 → 减免 150/250 = 60% → -100 变 -40。
-        // 用金点而不是土点做这条断言：土点还会另给 50 通用防御/点，会把两层混成一笔账。
-        var grain = CreateCharacterGrain(100f, new AttributeAllocationData { Metal = 10 });
+        var allocation = new AttributeAllocationData { Metal = 10 };
+        var grain = CreateCharacterGrain(100f, allocation);
+        var profile = CombatProfile.FromAllocation(allocation, level: 1, baseDefense: 100f);
 
         var result = await grain.RequestElementalHpChangeAsync(
             -100, sourceId: 1, DamageType.Physical, attackElement: Metal,
             attackerPenetration: ElementStatVector.Zero, defenderBuffDefense: ElementStatVector.Zero);
 
-        Assert.Equal(-40, result.ActualDelta);
+        Assert.Equal(-ExpectedMitigated(profile.BaseDefense, profile.Defense, ElementStatVector.Zero, Metal),
+            result.ActualDelta);
     }
 
     [Fact]
     public async Task Allocation_element_defense_does_not_leak_into_other_rows()
     {
-        // 同一份金点分配，攻击走土行 → 土防 0，减免只来自通用 100
-        var grain = CreateCharacterGrain(100f, new AttributeAllocationData { Metal = 10 });
+        // 同一份金点分配，攻击走土行：土行不得取到金行防御。
+        var allocation = new AttributeAllocationData { Metal = 10 };
+        var grain = CreateCharacterGrain(100f, allocation);
+        var profile = CombatProfile.FromAllocation(allocation, level: 1, baseDefense: 100f);
 
         var result = await grain.RequestElementalHpChangeAsync(
             -100, sourceId: 1, DamageType.Physical, attackElement: Earth,
             attackerPenetration: ElementStatVector.Zero, defenderBuffDefense: ElementStatVector.Zero);
 
-        Assert.Equal(-50, result.ActualDelta);
+        Assert.Equal(-ExpectedMitigated(profile.BaseDefense, profile.Defense, ElementStatVector.Zero, Earth),
+            result.ActualDelta);
     }
 
     [Fact]
     public async Task Allocation_penetration_from_the_attacker_offsets_the_defenders_element_row()
     {
-        // 守方通用防御 0，金 40 点 → 金防 200；攻方火破防 300 抵免金行（火克金）
-        var grain = CreateCharacterGrain(0f, new AttributeAllocationData { Metal = 40 });
+        // 攻方火破防抵免金行（火克金）；用足够大的破防把通用 + 五行防御抵到 0。
+        var allocation = new AttributeAllocationData { Metal = 40 };
+        var grain = CreateCharacterGrain(0f, allocation);
+        var profile = CombatProfile.FromAllocation(allocation, level: 1, baseDefense: 0f);
+        var penetration = new ElementStatVector(0f, 0f, 0f, 10_000f, 0f);
 
         var noPen = await grain.RequestElementalHpChangeAsync(
             -100, sourceId: 1, DamageType.Physical, attackElement: Metal,
             attackerPenetration: ElementStatVector.Zero, defenderBuffDefense: ElementStatVector.Zero);
-        Assert.Equal(-33, noPen.ActualDelta);   // 200/(200+100) = 2/3 减免 → -33.33 取整
+        Assert.Equal(-ExpectedMitigated(profile.BaseDefense, profile.Defense, ElementStatVector.Zero, Metal),
+            noPen.ActualDelta);
 
         var withPen = await grain.RequestElementalHpChangeAsync(
             -100, sourceId: 1, DamageType.Physical, attackElement: Metal,
-            attackerPenetration: new ElementStatVector(0f, 0f, 0f, 300f, 0f),
-            defenderBuffDefense: ElementStatVector.Zero);
-        Assert.Equal(-100, withPen.ActualDelta); // 破防抵光 → 全额
+            attackerPenetration: penetration, defenderBuffDefense: ElementStatVector.Zero);
+        Assert.Equal(-100, withPen.ActualDelta);
     }
 
     [Fact]
@@ -150,15 +165,19 @@ public class CombatProfileSourceTests
         var allocation = new AttributeAllocationData { Metal = 10 };
         var grain = CreateCharacterGrain(100f, allocation);
 
-        Assert.Equal(-40, (await grain.RequestElementalHpChangeAsync(
+        var before = CombatProfile.FromAllocation(allocation, level: 1, baseDefense: 100f);
+        Assert.Equal(-ExpectedMitigated(before.BaseDefense, before.Defense, ElementStatVector.Zero, Metal),
+            (await grain.RequestElementalHpChangeAsync(
             -100, 1, DamageType.Physical, Metal, ElementStatVector.Zero, ElementStatVector.Zero)).ActualDelta);
 
         // 玩家在别的请求里把金点加到 40（画像此时已被缓存）
         allocation.Metal = 40;
         await grain.RefreshCombatProfileAsync();
 
-        // 通用 100 + 金防 200 = 300 → 减免 3/4 → -25
-        Assert.Equal(-25, (await grain.RequestElementalHpChangeAsync(
+        var after = CombatProfile.FromAllocation(allocation, level: 1, baseDefense: 100f);
+        Assert.True(after.Defense.Metal > before.Defense.Metal);
+        Assert.Equal(-ExpectedMitigated(after.BaseDefense, after.Defense, ElementStatVector.Zero, Metal),
+            (await grain.RequestElementalHpChangeAsync(
             -100, 1, DamageType.Physical, Metal, ElementStatVector.Zero, ElementStatVector.Zero)).ActualDelta);
     }
 
@@ -172,6 +191,8 @@ public class CombatProfileSourceTests
             -100, 1, DamageType.Physical, 0, ElementStatVector.Zero, ElementStatVector.Zero);
 
         Assert.Equal(elemental.ActualDelta, legacy.ActualDelta);
-        Assert.Equal(-50, legacy.ActualDelta);
+        var profile = CombatProfile.FromAllocation(new AttributeAllocationData(), level: 1, baseDefense: 100f);
+        Assert.Equal(-ExpectedMitigated(profile.BaseDefense, profile.Defense, ElementStatVector.Zero, 0),
+            legacy.ActualDelta);
     }
 }

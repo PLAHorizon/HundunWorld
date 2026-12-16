@@ -761,6 +761,15 @@ namespace Horizon.Game.Core.Handlers
                 var grain = _clusterClient.GetGrain<ICharacterGrain>((long)request.CharacterId);
                 var result = await grain.AllocateAttributeAsync(request.CharacterId, request.Allocation);
                 PushLuckToDs(result);
+                if (result is { Success: true } && _playerProgress != null)
+                {
+                    try { _playerProgress.NotifyCombatStatsChanged((long)result.CharacterId); }
+                    catch (Exception ex)
+                    {
+                        Logger.LogWarning(ex, "加点后通知 DS 刷新战斗属性失败（加点已生效）。CharacterId={CharacterId}",
+                            result.CharacterId);
+                    }
+                }
                 return (true, CreateHorizonMessage(result));
             }
             catch (Exception ex)
@@ -789,6 +798,8 @@ namespace Horizon.Game.Core.Handlers
 
             try
             {
+                // 幸运只吃智力/木/水总值与角色固定先天值，与等级无关；
+                // 等级参数仅用于填充同一份 DerivedBonuses，不参与 LuckFromSum。
                 var luck = Horizon.Game.Core.Combat.AttributeDerivation.Derive(
                     result.Allocation, 1,
                     Horizon.Game.Core.Combat.AttributeDerivation.LuckFate(result.CharacterId)).Luck;

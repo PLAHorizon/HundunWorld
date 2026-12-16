@@ -6,16 +6,33 @@ using Horizon.Game.GengDi.Models;
 
 namespace Horizon.Game.GengDi.Core.Services
 {
+    /// <summary>实时刷新结果（供页面展示更新状态）。</summary>
+    public sealed class LiveNewsRefreshResult
+    {
+        public bool Skipped { get; set; }
+
+        public DateTime FetchedAt { get; set; }
+
+        public int ArticleCount { get; set; }
+
+        public int CandidateCount { get; set; }
+
+        public string Error { get; set; } = string.Empty;
+    }
+
     /// <summary>
     /// 「新闻」模块数据门面：
-    /// 目录内容来自 <see cref="OfficialNewsCatalog"/>（离线转载库，六家权威媒体、完整正文），
+    /// 目录内容来自 <see cref="OfficialNewsCatalog"/>（离线转载库 + 权威媒体公开页面实时抓取），
     /// 阅读行为来自 <see cref="NewsInteractionRepository"/>（本机 LiteDB），
     /// 「资讯」排序来自 <see cref="NewsRecommendationService"/>。
     /// </summary>
     public class NewsService
     {
+        private static readonly TimeSpan LiveCacheTtl = TimeSpan.FromMinutes(10);
+
         private readonly NewsInteractionRepository _interactions;
         private readonly NewsRecommendationService _recommendation;
+        private readonly LiveNewsFeedService _liveFeed = new LiveNewsFeedService();
         private readonly OfficialNewsCatalog _catalog = OfficialNewsCatalog.Instance;
 
         public NewsService()
@@ -41,6 +58,67 @@ namespace Horizon.Game.GengDi.Core.Services
         public IReadOnlyList<string> Categories => _catalog.Categories;
 
         public News GetById(string id) => _catalog.GetById(id);
+
+        public DateTime LiveFetchedAt => _catalog.LiveFetchedAt;
+
+        public int LiveArticleCount => _catalog.LiveCount;
+
+        public string LiveError => _catalog.LiveError;
+
+        /// <summary>
+        /// 拉取权威媒体公开页面的最新篇目并合并进目录。
+        /// 非强制刷新在 10 分钟内复用上次结果；失败时保留缓存，页面继续可读。
+        /// </summary>
+        public async Task<LiveNewsRefreshResult> RefreshLiveAsync(bool force)
+        {
+            var last = _catalog.LiveFetchedAt;
+            if (!force &&
+                _catalog.HasLiveData &&
+                last != default &&
+                DateTime.Now - last < LiveCacheTtl)
+            {
+                return new LiveNewsRefreshResult
+                {
+                    Skipped = true,
+                    FetchedAt = last,
+                    ArticleCount = _catalog.LiveCount
+                };
+            }
+
+            LiveNewsFetchResult fetched;
+            try
+            {
+                fetched = await _liveFeed.FetchAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Log($"[NewsService] 实时抓取异常：{ex.Message}");
+                _catalog.SetLiveError(ex.Message);
+                return new LiveNewsRefreshResult
+                {
+                    FetchedAt = DateTime.Now,
+                    ArticleCount = _catalog.LiveCount,
+                    Error = ex.Message
+                };
+            }
+
+            if (fetched.HasArticles)
+            {
+                _catalog.SetLiveArticles(fetched.Articles, fetched.FetchedAt, fetched.Error);
+            }
+            else
+            {
+                _catalog.SetLiveError(fetched.Error);
+            }
+
+            return new LiveNewsRefreshResult
+            {
+                FetchedAt = fetched.FetchedAt,
+                ArticleCount = _catalog.LiveCount,
+                CandidateCount = fetched.ListingCandidates,
+                Error = fetched.Error
+            };
+        }
 
         /// <summary>按来源 / 栏目 / 关键词查询篇目（时间倒序）。</summary>
         public Task<List<News>> QueryAsync(string sourceCode, string category, string keyword)

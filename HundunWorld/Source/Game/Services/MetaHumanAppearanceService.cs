@@ -237,11 +237,13 @@ namespace HundunWorld.Game.Services
         }
 
         /// <summary>
-        /// 服务端没有该角色外观、本机有快照时补传一次（每会话每角色一次）。
+        /// 本机有快照时补传到服务端（每会话每角色一次）。
+        /// 默认仅在服务端没有外观时补；<paramref name="force"/> 用于仲裁判定"本机 revision 更新"的场景——
+        /// 此时服务端有一份更旧的脸，也必须覆盖，否则创角后改的脸永远传不上去（跨机器拿到旧脸）。
         /// 为什么单独暴露：创角时的提交可能发生在网络/时序不稳的时刻，而"采纳服务端"这条旧通道
         /// 在当前 Ink 登录流程里并不一定被调用（2026-10-22 实测：登录进世界后 SQL 仍 NULL、且无采纳轨迹）。
         /// </summary>
-        public void HealServerFromLocal(long characterId)
+        public void HealServerFromLocal(long characterId, bool force = false)
         {
             if (characterId <= 0L)
             {
@@ -263,13 +265,14 @@ namespace HundunWorld.Game.Services
                 return;
             }
 
-            if (!_healSent.Add(characterId))
+            if (_healSent.Contains(characterId))
             {
                 return;
             }
 
-            // 服务端已经存过外观就不用再补传：否则每次登录都把修订号 +1，仲裁永远判不出"一致"。
-            if (ServerHasLook(characterId))
+            // 服务端已经存过外观时默认不补传：否则每次登录都把修订号 +1，仲裁永远判不出"一致"。
+            // force 例外：仲裁已确认本机 revision 更高，这份旧服务端副本正是要覆盖的目标。
+            if (!force && ServerHasLook(characterId))
             {
                 Trace("heal-skip char=" + characterId + " reason=server-has-look");
                 return;
@@ -286,8 +289,14 @@ namespace HundunWorld.Game.Services
             bool queued = TrySendLook(characterId, local, local.TemplateId,
                 local.TemplateVersion ?? string.Empty, local.TemplateParamCount,
                 local.Values?.Count ?? 0);
+            // 只有真正发出后才记"本会话已补传"：跳过/无本地快照都不能留下的去重标记，
+            // 否则仲裁随后判"本机更新、force 补传"时会被这个标记挡住。
+            if (queued)
+            {
+                _healSent.Add(characterId);
+            }
             Debug.Log(queued
-                ? $"[MetaHumanAppearance] 服务端无外观，已补传本地快照：角色 {characterId} rev={local.Revision}"
+                ? $"[MetaHumanAppearance] 已补传本地快照到服务端：角色 {characterId} rev={local.Revision} force={force}"
                 : $"[MetaHumanAppearance] 本地快照补传未发出：角色 {characterId} 原因={LastErrorCode}");
         }
 
@@ -484,57 +493,74 @@ namespace HundunWorld.Game.Services
             }
 
             string id = characterId.ToString();
-            if (MetaHuman.Runtime.MetaHumanLookStore.HasPublished(id))
+
+            // 修订号仲裁对所有角色生效，不再只限「本机已发布」那份。
+            // 为什么要扩展：创角后继续捏的脸只落本机 .mhl（revision 一路涨），服务端还停在建号那一版。
+            // 旧逻辑在「本机未发布」时直接把服务端旧脸 SaveRawBytes 覆盖本机新脸 ——
+            // 玩家精心捏的脸被静默退回，换机器登录更是只能拿到服务端那份旧脸。
+            // 现在统一口径：revision 大者胜；本机胜出要主动补传服务端，服务端胜出才落地本机。
+            uint serverSum = look.BlobChecksum;
+            MetaHuman.MetaHumanLook local = MetaHuman.Runtime.MetaHumanLookStore.LoadLatest(id);
+            uint localSum = local == null ? 0u : local.Checksum;
+            long localRev = local == null ? 0L : local.SavedAtUtcTicks;
+            long serverRev = look.SavedAtUtcTicks;
+            bool localPublished = MetaHuman.Runtime.MetaHumanLookStore.HasPublished(id);
+
+            // 修订号放在外观 blob 里（v2 追加，v1 读成 0），服务端当不透明数据存，
+            // 因此这里解码随包 blob 就能拿到服务端那份的修订号，不需要动传输契约。
+            long serverRevision = 0L;
+            try
             {
-                // 用户拍板口径：比修订号（当前用 blob 自带的保存时刻作为单调序）。
-                uint serverSum = look.BlobChecksum;
-                MetaHuman.MetaHumanLook local = MetaHuman.Runtime.MetaHumanLookStore.LoadLatest(id);
-                uint localSum = local == null ? 0u : local.Checksum;
-                long localRev = local == null ? 0L : local.SavedAtUtcTicks;
-                long serverRev = look.SavedAtUtcTicks;
+                serverRevision = MetaHumanLook.FromBytes(look.Blob).Revision;
+            }
+            catch
+            {
+                serverRevision = 0L;
+            }
 
-                // 修订号放在外观 blob 里（v2 追加，v1 读成 0），服务端当不透明数据存，
-                // 因此这里解码随包 blob 就能拿到服务端那份的修订号，不需要动传输契约。
-                long serverRevision = 0L;
-                try
+            string revBasis;
+            MetaHuman.Core.AppearanceArbitration decision =
+                MetaHuman.Core.MetaHumanAppearanceArbitration.ChooseLooks(
+                    local != null ? local.Revision : 0L, localRev, localSum,
+                    serverRevision, serverRev, serverSum,
+                    out revBasis);
+
+            if (revBasis == "修订号")
+            {
+                localRev = local != null ? local.Revision : 0L;
+                serverRev = serverRevision;
+            }
+
+            if (decision == MetaHuman.Core.AppearanceArbitration.Identical)
+            {
+                LastErrorCode = "本机与服务端存档一致（无冲突）";
+                return;
+            }
+
+            if (decision == MetaHuman.Core.AppearanceArbitration.UseLocal)
+            {
+                // 本机更新（或未发布但需要以本机为准）：把本机这份补传到服务端，让它成为跨机器权威。
+                // 已发布角色沿用旧口径——服务端封存后拒改，保留本机但不上传（上传也只会被拒）。
+                if (local != null && !localPublished)
                 {
-                    serverRevision = MetaHumanLook.FromBytes(look.Blob).Revision;
+                    Trace("adopt-local-newer char=" + id + " rev=" + localRev
+                          + " serverRev=" + serverRev + " -> heal-to-server");
+                    LastErrorCode = "本机外观更新（" + revBasis + " " + localRev + " > 服务端 " + serverRev
+                        + "），正在补传服务端";
+                    Debug.Log($"[MetaHuman] 角色 {id} 本机外观更新，补传服务端：{LastErrorCode}");
+                    HealServerFromLocal(characterId, force: true);
                 }
-                catch
+                else
                 {
-                    serverRevision = 0L;
-                }
-
-                string revBasis;
-                MetaHuman.Core.AppearanceArbitration decision =
-                    MetaHuman.Core.MetaHumanAppearanceArbitration.ChooseLooks(
-                        local != null ? local.Revision : 0L, localRev, localSum,
-                        serverRevision, serverRev, serverSum,
-                        out revBasis);
-
-                if (revBasis == "修订号")
-                {
-                    localRev = local != null ? local.Revision : 0L;
-                    serverRev = serverRevision;
-                }
-
-                if (decision == MetaHuman.Core.AppearanceArbitration.Identical)
-                {
-                    LastErrorCode = "本机与服务端已发布存档一致（无冲突）";
-                    return;
-                }
-
-                if (decision == MetaHuman.Core.AppearanceArbitration.UseLocal)
-                {
-                    LastErrorCode = "本机与服务端各有一份已发布外观：本机" + revBasis + " " + localRev
+                    LastErrorCode = "本机与服务端各有一份外观：本机" + revBasis + " " + localRev
                         + " ≥ 服务端 " + serverRev + "，保留本机（本机自述 " + localSum.ToString("X8")
                         + "，服务端随包 " + serverSum.ToString("X8") + "）";
-                    Debug.LogWarning($"[MetaHuman] 角色 {id} 两份已发布外观，保留本机：{LastErrorCode}");
-                    return;
+                    Debug.LogWarning($"[MetaHuman] 角色 {id} 保留本机外观：{LastErrorCode}");
                 }
-
-                Debug.Log($"[MetaHuman] 角色 {id} 服务端外观更新（{revBasis} {serverRev} > {localRev}），准备采纳");
+                return;
             }
+
+            Debug.Log($"[MetaHuman] 角色 {id} 服务端外观更新（{revBasis} {serverRev} > {localRev}），准备采纳");
 
             // 先验传输完整性：服务端下发的 blob 与它自述的校验和必须自洽，
             // 否则就是把一次截断的下载固化成本地存档。

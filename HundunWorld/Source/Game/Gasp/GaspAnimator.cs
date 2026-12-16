@@ -24,6 +24,9 @@ namespace HundunWorld.Game.Gasp
         [Tooltip("激活时停用旧 LocomotionGraphDriver，避免它继续写图参数")]
         public bool DisableLegacyLocomotion = true;
 
+        [Tooltip("诊断：0=正常；1=只写绑定姿态（不经剪辑/混合）；2=绑定姿态且不做 Z-up→Y-up 修正")]
+        public int DebugPoseMode;
+
         [Header("检索")]
         public float ContinuationBias = 150f;
         public float SwitchThreshold = 150f;
@@ -32,6 +35,8 @@ namespace HundunWorld.Game.Gasp
 
         [Tooltip("把游戏速度换算成动画库标称速度（原地剪辑没有根运动，必须校准）")]
         public bool UseGaitCalibration = true;
+        [Tooltip("重定向时保留多少绕骨轴自身的扭转（0=不保留，肢体网格不会被拧；1=原样保留剪辑的扭转）")]
+        public float TwistRetention = 1f;
         [Tooltip("没有 PlayerController 时的步态基准速度（厘米/秒，对应 MoveSpeed=500）")]
         public float GaitReferenceSpeed = 500f;
         public float PlayRateMin = 0.6f;
@@ -78,6 +83,8 @@ namespace HundunWorld.Game.Gasp
         private bool _inside;
         private bool _ready;
         private bool _subscribed;
+        /// <summary>模型是否带可用动画图；没有图时以绑定姿态为底，由 OnUpdate 直接写骨骼。</summary>
+        private bool _hasGraph;
         private bool _traversalActive;
         private int _applyCount;
         private float _logTimer;
@@ -158,7 +165,7 @@ namespace HundunWorld.Game.Gasp
             if (!EnableGasp)
                 return;
             if (_ready && (_model == null || !_model || _model.SkinnedModel != _asset ||
-                           _model.AnimationGraph == null || !_model.AnimationGraph.IsLoaded))
+                           _hasGraph != (_model.AnimationGraph != null && _model.AnimationGraph.IsLoaded)))
             {
                 // 换装/重建身体会把 AnimatedModel 换掉或清空图；停掉旧连接，下一帧重新初始化。
                 ShutdownRuntime();
@@ -175,12 +182,17 @@ namespace HundunWorld.Game.Gasp
             if (!_ready)
                 return;
 
+            // 允许运行期调扭转保留量（实机 A/B：网格拧麻花时先调这个）。
+            _skel.TwistRetention = Mathf.Clamp(TwistRetention, 0f, 1f);
+
             float dt = Mathf.Max(Time.DeltaTime, 0.0001f);
             if (_traversalActive)
             {
                 // 翻越期间由 Traversal 控制器独占姿态，不跑 MM/空中状态机/脚部 IK。
                 _steerTarget = 0f;
                 _blend.Update(dt, _db);
+                if (!_hasGraph)
+                    ApplyPose();
                 return;
             }
 
@@ -218,6 +230,8 @@ namespace HundunWorld.Game.Gasp
 
             _blend.Update(dt, _db);
             TickFootsteps();
+            if (!_hasGraph)
+                ApplyPose();
 
             if (DebugLog)
             {
@@ -287,8 +301,11 @@ namespace HundunWorld.Game.Gasp
                 return true; // 等待身体装配完成
             if (_model.SkinnedModel == null || !_model.SkinnedModel.IsLoaded)
                 return true;
-            if (_model.AnimationGraph == null || !_model.AnimationGraph.IsLoaded)
-                return true;
+
+            // 动画图是可选的：现役角色模型（bodyShape*of4_CombinedSkelMesh，288 骨）没有配套的图，
+            // 此时 GASP 以**绑定姿态**为底每帧直接写骨骼（见 ApplyPose 的 !_hasGraph 分支），
+            // 不再像以前那样一直等图就位、永远不接管。
+            _hasGraph = _model.AnimationGraph != null && _model.AnimationGraph.IsLoaded;
 
             _asset = _model.SkinnedModel;
             // Ada 282 根骨时 PerBoneMotionBlur 会触发引擎首块缓冲断言，必须关闭。
@@ -330,6 +347,9 @@ namespace HundunWorld.Game.Gasp
                 Debug.LogWarning("[GaspAnimator] " + LastError);
                 return true;
             }
+            // 帧修正跟着特征库一起缓存：命中缓存时把标定结果回灌到本实例的骨架。
+            _skel.SetFrameFix(_motionDb.FrameFix);
+            _skel.TwistRetention = Mathf.Clamp(TwistRetention, 0f, 1f);
 
             _restIdleClip = -1;
             for (int i = 0; i < _db.Clips.Count; i++)
@@ -401,13 +421,19 @@ namespace HundunWorld.Game.Gasp
                     _legacy.Enabled = false;
             }
 
+            // 无论有没有图都由 GASP 接管骨骼：图姿态修正（MetaHumanClipFrameFix）必须摘掉，避免两套共轭叠加。
             MetaHumanClipFrameFix.Detach(_model);
-            _model.AnimationUpdated += OnAnimationUpdated;
-            _subscribed = true;
+            if (_hasGraph)
+            {
+                // 有图：图的姿态是"底"，GASP 在 AnimationUpdated 之后覆盖被库覆盖的骨骼。
+                _model.AnimationUpdated += OnAnimationUpdated;
+                _subscribed = true;
+            }
 
             _ready = true;
             Debug.Log($"[GaspAnimator:{Actor.Name}] READY clips={_db.Clips.Count} poses={_motionDb.Poses.Count}"
                       + $" skeleton={_skel.Count} mappedChannels={MappedChannelCount} buildMs={_motionDb.BuildMilliseconds:F1}"
+                      + $" graph={(_hasGraph ? "anim" : "bind")} frameFix={_motionDb.FrameFixNote}"
                       + $" db={_db.SourcePath} cache={GaspRuntimeCache.Summary}");
 
             GaspSelfTest.TryRun(this);
@@ -828,6 +854,17 @@ namespace HundunWorld.Game.Gasp
 
         private void OnAnimationUpdated()
         {
+            if (!_hasGraph)
+                return;
+            ApplyPose();
+        }
+
+        /// <summary>
+        /// 把 GASP 混合出的姿态写回模型。有图时由 <c>AnimationUpdated</c> 触发（图先求值、我们再覆盖），
+        /// 无图时由 <c>OnUpdate</c> 每帧直接调用，底姿态用绑定姿态。
+        /// </summary>
+        private void ApplyPose()
+        {
             if (_inside || !_ready)
                 return;
             _inside = true;
@@ -837,20 +874,37 @@ namespace HundunWorld.Game.Gasp
                     UpdateLanding(Mathf.Max(Time.DeltaTime, 0.0001f));
 
                 int count = _skel.Count;
-                if (_rawPose == null || _rawPose.Length != count)
-                    _rawPose = new Matrix[count];
-                _model.GetCurrentPose(out _rawPose, false);
-                if (_rawPose == null || _rawPose.Length != count)
-                    return;
-
-                // 图的组件矩阵反解成相对父节点的局部矩阵，供权重<1时的回混使用。
-                for (int i = 0; i < count; i++)
+                if (_hasGraph)
                 {
-                    int p = _skel.Parents[i];
-                    _graphLocal[i] = p >= 0 ? _rawPose[i] * Matrix.Invert(_rawPose[p]) : _rawPose[i];
+                    if (_rawPose == null || _rawPose.Length != count)
+                        _rawPose = new Matrix[count];
+                    _model.GetCurrentPose(out _rawPose, false);
+                    if (_rawPose == null || _rawPose.Length != count)
+                        return;
+
+                    // 图的组件矩阵反解成相对父节点的局部矩阵，供权重<1时的回混使用。
+                    for (int i = 0; i < count; i++)
+                    {
+                        int p = _skel.Parents[i];
+                        _graphLocal[i] = p >= 0 ? _rawPose[i] * Matrix.Invert(_rawPose[p]) : _rawPose[i];
+                    }
+                }
+                else
+                {
+                    // 无图：底姿态就是绑定姿态（模型没有别的动画来源）。
+                    for (int i = 0; i < count; i++)
+                    {
+                        var b = _skel.Bind[i];
+                        _graphLocal[i] = Matrix.Transformation(b.Scale, b.Orientation, b.Translation);
+                    }
                 }
 
                 _blend.Evaluate(_db, _graphLocal, _blended);
+
+                // 诊断：绕开剪辑数据，只写绑定姿态。用于判定"网格拧成麻花"是写回/合成路径的错，
+                // 还是剪辑旋转（重定向）的错 —— 纯绑定姿态必须渲染成干净的 A 姿。
+                if (DebugPoseMode == 1 || DebugPoseMode == 2)
+                    _blended.ResetFromBind(_skel);
 
                 // 翻越收尾兜底：驱动若错过 finish（实机出现过），动画层也必须自己退出，
                 // 否则会一直停在 Mantle 末帧。主剪辑播到末尾 = 该退出。
@@ -905,16 +959,20 @@ namespace HundunWorld.Game.Gasp
                     LogPoseCompare("foot_l", _skel.FootL);
                     LogPoseCompare("hand_l", _skel.HandL);
                 }
-                for (int i = 0; i < count; i++)
-                    _componentPose[i] = GaspSkeleton.ToModel * _componentPose[i] * GaspSkeleton.ToClip;
-
+                if (DebugPoseMode != 2 && DebugPoseMode != 3)
+                {
+                    // 整体转到目标朝向（右乘）。逐骨共轭会把每根骨的旋转轴各转一次，网格被拧成麻花。
+                    for (int i = 0; i < count; i++)
+                        _componentPose[i] = _componentPose[i] * _skel.FrameFix;
+                }
                 // 转向扭曲：绕骨盆竖轴把整套姿态扭向实际移动方向（IK 之前，脚部对齐随后纠正）。
-                _steerApplied = GaspPoseWarp.Approach(_steerApplied, _traversalActive ? 0f : _steerTarget,
+                _steerApplied = GaspPoseWarp.Approach(_steerApplied,
+                    (_traversalActive || DebugPoseMode != 0) ? 0f : _steerTarget,
                     SteerRateDegreesPerSecond, Mathf.Max(Time.DeltaTime, 0.0001f));
                 if (Mathf.Abs(_steerApplied) > 1e-4f)
                     GaspPoseWarp.RotateYAbout(_componentPose, _skel.Pelvis, _steerApplied);
 
-                if (EnableFootPlacement && !_traversalActive && _phase == AirPhase.Ground)
+                if (EnableFootPlacement && DebugPoseMode == 0 && !_traversalActive && _phase == AirPhase.Ground)
                     ApplyFootPlacement();
 
                 _model.SetCurrentPose(_componentPose, false);
@@ -948,6 +1006,7 @@ namespace HundunWorld.Game.Gasp
             }
             _subscribed = false;
             _ready = false;
+            _hasGraph = false;
             _asset = null;
             _model = null;
             _matcher = null;

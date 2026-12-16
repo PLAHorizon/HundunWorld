@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using Horizon.Game.Message.Combat;
 using Horizon.Orleans.Interface;
 using Orleans;
 
@@ -44,8 +45,26 @@ public struct DsCharacterStats
     /// <summary>暴击率 [0,1]。</summary>
     public float CritRate;
 
+    /// <summary>暴击伤害倍率（1.5 = 150%）；&lt;=0 时由战斗内核取默认 1.5。</summary>
+    public float CritDamageMultiplier;
+
     /// <summary>闪避率 [0,1]。</summary>
     public float DodgeRate;
+
+    /// <summary>自身命行（0 = 无属性，1..5 = 金木水火土）。</summary>
+    public int Element;
+
+    /// <summary>五行攻击（权威聚合值；全零时保持旧战斗公式）。</summary>
+    public ElementStatVector ElementAttack;
+
+    /// <summary>五行防御（权威聚合值，不含通用防御）。</summary>
+    public ElementStatVector ElementDefense;
+
+    /// <summary>五行破防（克制关系决定抵免哪一行防御）。</summary>
+    public ElementStatVector ElementPenetration;
+
+    /// <summary>防御减伤曲线常数；&lt;=0 时沿用战斗内核默认 100。</summary>
+    public float DefenseCurveConstant;
 
     /// <summary>普攻距离（米；&lt;=0 = 沿用会话默认）。</summary>
     public float AttackRange;
@@ -100,7 +119,13 @@ public sealed class OrleansCharacterStatsSource : IDsCharacterStatsSource
             AttackPower = attrs.AttackPower,
             Defense = attrs.Defense,
             CritRate = attrs.CritRate,
+            CritDamageMultiplier = attrs.CritDamageMultiplier,
             DodgeRate = attrs.DodgeRate,
+            Element = attrs.Element,
+            ElementAttack = attrs.ElementAttack,
+            ElementDefense = attrs.ElementDefense,
+            ElementPenetration = attrs.ElementPenetration,
+            DefenseCurveConstant = attrs.DefenseCurveConstant,
             // 射程/扇区不是角色表的东西：传 0 让 DS 沿用会话默认。
             AttackRange = 0f,
             FacingCosThreshold = 0f,

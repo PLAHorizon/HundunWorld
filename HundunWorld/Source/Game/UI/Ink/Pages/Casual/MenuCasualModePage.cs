@@ -260,7 +260,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             _avatarBox = new ContainerControl
             {
                 Size = new Float2(36f, 36f),
-                BackgroundColor = InkWashTheme.BaseElevated,
+                BackgroundColor = InkFlatTokens.Surface3,
                 Parent = _topBar
             };
 
@@ -276,7 +276,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             {
                 Text = "Lv.—",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TextSecondary,
                 Parent = _topBar
             };
 
@@ -299,7 +299,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             {
                 Text = "0/0",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TextPrimary,
                 Parent = _topBar
             };
 
@@ -401,7 +401,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             var summaryIcon = new ContainerControl
             {
                 Size = new Float2(48f, 48f),
-                BackgroundColor = InkWashTheme.GoldPrimary * 0.12f,
+                BackgroundColor = InkFlatTokens.Surface3,
                 Parent = _dailySummaryPanel
             };
             _summaryIcon = summaryIcon;
@@ -418,7 +418,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             {
                 Text = "0 / 500",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 18f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.TitleText,
                 Parent = _dailySummaryPanel
             };
 
@@ -482,12 +482,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
                     Height = 40f,
                     Text = tabNames[i],
                     Variant = InkButtonVariant.Ghost,
-                    TextColor = i == 0 ? InkWashTheme.GoldBright : InkWashTheme.TextDisabled,
+                    TextColor = i == 0 ? InkFlatTokens.Accent : InkWashTheme.TextDisabled,
                     Parent = _contentArea
                 };
                 if (i == 0)
                 {
-                    _tabButtons[i].BackgroundColor = InkWashTheme.GoldPrimary * 0.1f;
+                    _tabButtons[i].BackgroundColor = InkFlatTokens.AccentWash;
                 }
             }
 
@@ -623,7 +623,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
                 _illustration = new InkSurface
                 {
                     Size = new Float2(IllustrationSize, IllustrationSize),
-                    BackgroundColor = InkWashTheme.GoldPrimary * 0.08f,
+                    BackgroundColor = InkFlatTokens.Surface3,
                     Parent = this
                 };
 
@@ -631,7 +631,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
                 {
                     Text = spec.Illustration,
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 28f),
-                    TextColor = InkWashTheme.GoldBright,
+                    TextColor = InkFlatTokens.Accent,
                     HorizontalAlignment = TextAlignment.Center,
                     VerticalAlignment = TextAlignment.Center,
                     // 插画块 64×64：StretchAll 会被撑成 164×84，字偏出框外
@@ -926,7 +926,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Casual
             {
                 Text = "今日奖励总览",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f),
-                TextColor = InkWashTheme.GoldBright,
+                TextColor = InkFlatTokens.SectionAccent,
                 Parent = _rewardPreviewBar
             };
 

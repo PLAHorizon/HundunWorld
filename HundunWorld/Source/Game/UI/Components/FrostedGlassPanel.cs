@@ -1,5 +1,6 @@
 ﻿using FlaxEngine;
 using FlaxEngine.GUI;
+using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.UI.Components
 {
@@ -23,7 +24,7 @@ namespace HundunWorld.Game.UI.Components
         /// <summary>
         /// 边框颜色（默认金色描边，出处：--ink-border-gold）
         /// </summary>
-        public Color BorderColor { get; set; } = UIStyleTokens.BorderGold;
+        public Color BorderColor { get; set; } = InkFlatTokens.PanelBorder;
 
         /// <summary>
         /// 边框厚度
@@ -48,7 +49,9 @@ namespace HundunWorld.Game.UI.Components
         public FrostedGlassPanel()
         {
             // 设置半透明墨黑背景（出处：--ink-bg-panel 墨水深背景 + 面板透明度）
-            BackgroundColor = UIStyleTokens.WithAlpha(UIStyleTokens.BgInk, BackgroundOpacity);
+            BackgroundColor = InkFlatTokens.Enabled
+                ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, BackgroundOpacity)
+                : UIStyleTokens.WithAlpha(UIStyleTokens.BgInk, BackgroundOpacity);
         }
 
         /// <inheritdoc />
@@ -58,6 +61,14 @@ namespace HundunWorld.Game.UI.Components
             base.DrawSelf();
 
             var rect = new Rectangle(Float2.Zero, Size);
+
+            // Flat：移除内发光与顶部高光条，只保留纯色表面和单层细线。
+            if (InkFlatTokens.Enabled)
+            {
+                if (BorderThickness > 0f && BorderColor.A > 0f)
+                    Render2D.DrawRectangle(rect, InkFlatTokens.NormalizePanelBorder(BorderColor), BorderThickness);
+                return;
+            }
 
             // 2. 绘制内发光叠加层（模拟毛玻璃光泽）
             if (_frostedEffectAvailable && InnerGlowColor.A > 0.0f && InnerGlowSize > 0.0f)

@@ -108,10 +108,112 @@ namespace HundunWorld.Game.Equipment
         /// ⇒ 纪律：**GUID 是易碎快照，不是标识**；要现读就用工具现读，别落成常量。见任务 #56 与方案 §171.9。
         /// </para>
         /// </summary>
-        public const string MaleBodyModelPath = "Content/Character/Models/Character_1.flax";
+        // ============================================================================
+        // 2026-12-12：角色资产目录被整体清空（Content/Character 已按用户要求删除，待重新导入）。
+        // 下面这一组路径现在都指向不存在的资产，所以**统一清成空串**：
+        // 消费方一律把空串当成"还没有资产"，直接跳过加载，而不是把空路径送进 Content.Load
+        // （否则每次进世界 / 开创角预览都会刷一片 "Cannot find asset ''"）。
+        // 重新导入后把这些常量逐个填回新路径即可，调用方一行都不用改。
+        // ============================================================================
+        // ============================================================================
+        // 2026-12-14：出厂身体换成 bodyShapeA~D 四具**同源骨架**的体型网格。
+        // 四具的骨名集合逐根相同（288 骨 / 344 节点，含 ankle_* / clavicle_out / *_side_* 等矫正骨），
+        // 差别只在网格：身高 A 168.49 / B 175.19 / C 167.71 / D 176.47 cm，三角面数一致（95,330）。
+        // 因为同源，切换档位不会丢骨骼参数，创角里"两档体型 + 滑杆微调"才能成立。
+        // 注意：这四具的 morph 通道数为 0（面部形状在被另行导入的头上），
+        // 所以身体只能靠骨骼缩放/位移驱动，不要指望 body 模板有 morph 落点。
+        // ============================================================================
+        public const string BodyShapeModelPathA = "Content/Models/Characters/bodyShapeAof4_CombinedSkelMesh.flax";
+        public const string BodyShapeModelPathB = "Content/Models/Characters/bodyShapeBof4_CombinedSkelMesh.flax";
+        public const string BodyShapeModelPathC = "Content/Models/Characters/bodyShapeCof4_CombinedSkelMesh.flax";
+        public const string BodyShapeModelPathD = "Content/Models/Characters/bodyShapeDof4_CombinedSkelMesh.flax";
 
-        /// <summary>女性身体模型资产路径（同上：只认路径）</summary>
-        public const string FemaleBodyModelPath = "Content/Character/Models/Character_2.flax";
+        /// <summary>四档体型的路径表，下标即 <see cref="GetBodyShapeModelPath"/> 的档位号。</summary>
+        public static readonly string[] BodyShapeModelPaths =
+        {
+            BodyShapeModelPathA,
+            BodyShapeModelPathB,
+            BodyShapeModelPathC,
+            BodyShapeModelPathD,
+        };
+
+        /// <summary>
+        /// 男 / 女各两档：按实测身高分组（男取较高的 B、D；女取较矮的 A、C）。
+        /// <para>
+        /// 分组只影响"界面上这两档属于哪个性别"，不改资产本身；要换分组就改这两个数组，
+        /// 别去散着改调用方 —— 创角页、预览、世界角色生成都从这里取。
+        /// </para>
+        /// </summary>
+        public static readonly int[] MaleBodyShapeSlots = { 1, 3 };
+
+        /// <summary>女性可选的两档（见 <see cref="MaleBodyShapeSlots"/>）。</summary>
+        public static readonly int[] FemaleBodyShapeSlots = { 0, 2 };
+
+        /// <summary>每个性别的体型档数（男/女各两档）。</summary>
+        public const int BodyShapeSlotsPerGender = 2;
+
+        /// <summary>
+        /// 体型网格的**朝向修正角（度）**。
+        /// <para>
+        /// bodyShapeA~D 这四具网格的模型前向是 **+X**（包围盒实测：左右沿 Z 对称 ±50.94cm，
+        /// 前后沿 X 不对称 −13.55/+26.46cm ⇒ 朝向落在 X 轴上），而 Flax 的 Actor 前向是 **+Z**。
+        /// 不做修正直接挂上去，整具角色会顺时针偏 90°，表现就是"移动时左肩朝着前进方向"。
+        /// </para>
+        /// <para>
+        /// 只在挂载点应用（世界 / 预览 / 换装三条入口共用 <see cref="GetBodyModelYawDegrees"/>），
+        /// 以后换成朝向正确的网格时把这里改成 0 即可，不需要去改三个调用点。
+        /// </para>
+        /// </summary>
+        public const float BodyShapeModelYawDegrees = -90f;
+
+        /// <summary>该路径是否属于 bodyShape 系列（需要朝向修正的那一族资产）。</summary>
+        public static bool IsBodyShapeModelPath(string path)
+        {
+            return !string.IsNullOrEmpty(path)
+                   && path.IndexOf("bodyShape", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>按资产路径给出朝向修正角（度）；非 bodyShape 资产返回 0（保持原样）。</summary>
+        public static float GetBodyModelYawDegrees(string path)
+        {
+            return IsBodyShapeModelPath(path) ? BodyShapeModelYawDegrees : 0f;
+        }
+
+        /// <summary>取某性别可选的两档体型档位号（0..3）。</summary>
+        public static int[] GetBodyShapeSlots(int gender)
+        {
+            return gender == 1 ? FemaleBodyShapeSlots : MaleBodyShapeSlots;
+        }
+
+        /// <summary>按档位号（0..3）取体型网格路径；越界返回空串（调用方按"缺资产"跳过加载）。</summary>
+        public static string GetBodyShapeModelPath(int shapeSlot)
+        {
+            if (shapeSlot < 0 || shapeSlot >= BodyShapeModelPaths.Length)
+                return string.Empty;
+
+            return BodyShapeModelPaths[shapeSlot];
+        }
+
+        /// <summary>
+        /// 按"性别 + 该性别内的第几档"取身体路径。
+        /// <para>
+        /// 这是创角与预览的推荐入口：它把"档位"翻译成真实资产，调用方不用记 A/B/C/D 与性别的对应关系。
+        /// 档位越界时夹到该性别的第 0 档，而不是返回空串 —— 空串会让预览直接没有身体，
+        /// 而"夹到默认档"至少还是个人，问题在界面上看得出来。
+        /// </para>
+        /// </summary>
+        public static string GetBodyModelPath(int gender, int slotInGender)
+        {
+            int[] slots = GetBodyShapeSlots(gender);
+            int index = slotInGender < 0 || slotInGender >= slots.Length ? 0 : slotInGender;
+            return GetBodyShapeModelPath(slots[index]);
+        }
+
+        /// <summary>男性默认体型（男·第 1 档）。</summary>
+        public const string MaleBodyModelPath = BodyShapeModelPathB;
+
+        /// <summary>女性默认体型（女·第 1 档）。</summary>
+        public const string FemaleBodyModelPath = BodyShapeModelPathA;
 
         /// <summary>
         /// MetaHuman 头部模型资产路径（创角捏脸预览用）。
@@ -151,14 +253,14 @@ namespace HundunWorld.Game.Equipment
         /// morph 821 条全部保留。回退：把这一行改回 <c>conformhead.flax</c> 即可。
         /// </para>
         /// </summary>
-        public const string HeadModelPath = "Content/Character/Models/head_mh2/Ada_FaceMesh_conformhead4.flax";
+        public const string HeadModelPath = "";
 
         /// <summary>
         /// 世界角色头发：UE 毛发卡片（Hair_S_Coil_Cards）以 Scale=100 静态导入（米→厘米），
         /// 几何包围盒与头资产同空间（y 142..163cm），直接挂到头 Actor 下、本地零变换即可对齐。
         /// 材质 MH_Hair：Mask=RootUVSeedCoverage.a（Flax 无 Masked 混合模式，走 Opaque+Mask）。
         /// </summary>
-        public const string HairCardsModelPath = "Content/Character/Models/mhhair/Hair_S_Coil_Cards.flax";
+        public const string HairCardsModelPath = "";
 
         /// <summary>
         /// MetaHuman 基础模板**身体**（2026-10-16 导入的 conform topology v130）。
@@ -179,7 +281,7 @@ namespace HundunWorld.Game.Equipment
         /// 回退：改回 <c>body.flax</c> 即可。
         /// </para>
         /// </summary>
-        public const string TemplateBodyModelPath = "Content/Character/MetaHuman_Conform_Topology/TemplateBody4.flax";
+        public const string TemplateBodyModelPath = "";
 
         /// <summary>
         /// MetaHuman 基础模板**头部**（与 <see cref="TemplateBodyModelPath"/> 同代、同度量系）。
@@ -200,7 +302,7 @@ namespace HundunWorld.Game.Equipment
         /// <see cref="AdaToTemplateOffset"/> 平移（残差中位 0.125cm）。
         /// </para>
         /// </summary>
-        public const string TemplateHeadModelPath = "Content/Character/MetaHuman_Conform_Topology/head.flax";
+        public const string TemplateHeadModelPath = "";
 
         /// <summary>
         /// MetaHuman 身体的**蒙皮版**（Ada_BodyPreview4：32,334 顶点、130.8cm 到颈、躯干齐全）。
@@ -212,7 +314,12 @@ namespace HundunWorld.Game.Equipment
         /// 骨骼名是 MetaHuman 的 <c>pelvis/spine_01..05/neck_01..02/clavicle_l...</c>，正是身体参数的目标骨。
         /// </para>
         /// </summary>
-        public const string TemplateSkinnedBodyModelPath = "Content/Character/MetaHuman_Conform_Topology/Ada_BodyPreview4.flax";
+        // 2026-12-14：改指 bodyShape 系列的默认档（男 B）。
+        // 它只作为"没有指定体型档位时"的兜底（世界角色生成、远端占位身体）。
+        // 创角预览必须走 GetBodyModelPath(gender, slot)，否则男女会共用一具男体。
+        // 填任何新资产进来之前先过骨架门禁：
+        // `python Tools/mh_apply_to_flax.py checkskeleton --model <新资产>`
+        public const string TemplateSkinnedBodyModelPath = MaleBodyModelPath;
 
         /// <summary>
         /// 身体页签是否显示**蒙皮**身体。2026-10-19 打开：完整身体 Ada_BodyPreview4 已压到 4 路影响，
@@ -260,14 +367,22 @@ namespace HundunWorld.Game.Equipment
         /// </summary>
         public static readonly Vector3 AdaToTemplateOffset = new Vector3(0.00602f, -2.52212f, 0.54173f);
 
-        /// <summary>性别 → 身体模型路径。约定与 <c>CharacterInfo.Gender</c> 一致：0 = 男，1 = 女。</summary>
+        /// <summary>
+        /// 性别 → 身体模型路径（该性别的默认体型档）。
+        /// 约定与 <c>CharacterInfo.Gender</c> 一致：0 = 男，1 = 女。
+        /// 需要"该性别第 N 档体型"时用 <see cref="GetBodyModelPath(int, int)"/>。
+        /// </summary>
         public static string GetBodyModelPath(int gender)
         {
-            return gender == 1 ? FemaleBodyModelPath : MaleBodyModelPath;
+            return GetBodyModelPath(gender, 0);
         }
 
-        /// <summary>按性别缓存已加载的身体模型（下标 = 性别）。索引 0/1 与 <see cref="GetBodyModelPath"/> 对应。</summary>
-        private static readonly SkinnedModel[] BodyModelCache = new SkinnedModel[2];
+        /// <summary>
+        /// 按**绝对体型档**（0..3，对应 A/B/C/D）缓存已加载的身体模型。
+        /// 不再只用 0/1 两格：男女各两档后，"男·第 2 档"和"女·第 2 档"是两具不同资产，
+        /// 按性别分格会让两者互相覆盖，表现为切换档位时身体闪回上一具。
+        /// </summary>
+        private static readonly SkinnedModel[] BodyModelCache = new SkinnedModel[4];
 
         /// <summary>按资产路径缓存外观装备的全身模型（外观换装与性别无关，按路径复用）。</summary>
         private static readonly Dictionary<string, SkinnedModel> AppearanceBodyModelCache =
@@ -327,9 +442,18 @@ namespace HundunWorld.Game.Equipment
         /// <param name="gender">0 = 男，1 = 女</param>
         public static SkinnedModel GetBodyModel(int gender)
         {
-            int slot = gender == 1 ? 1 : 0;
+            return GetBodyModel(gender, 0);
+        }
 
-            var cached = BodyModelCache[slot];
+        /// <summary>
+        /// 按"性别 + 该性别内的第几档"加载身体模型（阻塞版，语义同 <see cref="GetBodyModel(int)"/>）。
+        /// </summary>
+        public static SkinnedModel GetBodyModel(int gender, int slotInGender)
+        {
+            int[] slots = GetBodyShapeSlots(gender);
+            int shapeSlot = slotInGender < 0 || slotInGender >= slots.Length ? slots[0] : slots[slotInGender];
+
+            var cached = BodyModelCache[shapeSlot];
             if (cached != null)
             {
                 if (cached.IsLoaded) return cached;
@@ -337,17 +461,20 @@ namespace HundunWorld.Game.Equipment
                 if (cached.IsLoaded) return cached;
             }
 
-            var path = GetBodyModelPath(gender);
+            var path = GetBodyShapeModelPath(shapeSlot);
+            // 角色资产被清空期间路径为空串：安静返回 null，不要把空路径送进 Content.Load（会刷 "Cannot find asset"）。
+            if (string.IsNullOrEmpty(path)) return null;
+
             var asset = Content.LoadAsync<SkinnedModel>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path));
             if (asset != null && asset.WaitForLoaded(30000.0) && asset.IsLoaded)
             {
-                BodyModelCache[slot] = asset;
+                BodyModelCache[shapeSlot] = asset;
                 return asset;
             }
 
             // 不再按 GUID 兜底：GUID 会随重导入变掉，而注册表里的旧 ID 会让引擎去开这个文件、
             // 发现头对不上后报 "Cannot find asset"，白等一次超时（2026-10-16 实测）。
-            Debug.LogError($"[EquipmentDatabase] 无法加载身体模型（性别 {gender}）: {path}");
+            Debug.LogError($"[EquipmentDatabase] 无法加载身体模型（性别 {gender} 第 {slotInGender} 档）: {path}");
             return null;
         }
 
@@ -362,22 +489,35 @@ namespace HundunWorld.Game.Equipment
         /// </summary>
         public static SkinnedModel RequestBodyModel(int gender)
         {
-            int slot = gender == 1 ? 1 : 0;
+            return RequestBodyModel(gender, 0);
+        }
 
-            var cached = BodyModelCache[slot];
+        /// <summary>
+        /// 按"性别 + 该性别内的第几档"非阻塞请求身体模型。
+        /// 幂等范围是**绝对体型档**（A/B/C/D）：同档重复调用只复用同一个在途句柄。
+        /// </summary>
+        public static SkinnedModel RequestBodyModel(int gender, int slotInGender)
+        {
+            int[] slots = GetBodyShapeSlots(gender);
+            int shapeSlot = slotInGender < 0 || slotInGender >= slots.Length ? slots[0] : slots[slotInGender];
+
+            var cached = BodyModelCache[shapeSlot];
             if (cached != null && !cached.LastLoadFailed)
                 return cached; // 已加载或仍在途，都复用同一个请求
 
-            var path = GetBodyModelPath(gender);
+            var path = GetBodyShapeModelPath(shapeSlot);
+            // 同上：路径为空 = 资产还没重新导入，不发请求也不报错。
+            if (string.IsNullOrEmpty(path)) return null;
+
             var asset = Content.LoadAsync<SkinnedModel>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path));
 
             if (asset == null)
             {
-                Debug.LogError($"[EquipmentDatabase] 身体模型请求失败（性别 {gender}）: {path}");
+                Debug.LogError($"[EquipmentDatabase] 身体模型请求失败（性别 {gender} 第 {slotInGender} 档）: {path}");
                 return null;
             }
 
-            BodyModelCache[slot] = asset;
+            BodyModelCache[shapeSlot] = asset;
             return asset;
         }
 

@@ -171,6 +171,7 @@
     <Compile Include="MetaHuman\Core\MetaHumanBinding.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanBoneAliases.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanExpressionRig.cs" />
+    <Compile Include="MetaHuman\Core\MetaHumanFaceCode.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanGuiToRawMap.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanHistory.cs" />
     <Compile Include="MetaHuman\Core\MetaHumanIdleExpression.cs" />

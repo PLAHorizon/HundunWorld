@@ -1,4 +1,5 @@
 ﻿using FlaxEngine;
+using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.UI
 {
@@ -29,26 +30,35 @@ namespace HundunWorld.Game.UI
         /// <summary>深渊背景 #0A0B10（--ink-bg-abyss）</summary>
         public static readonly Color BgAbyss = new Color(10f / 255f, 11f / 255f, 16f / 255f, 1f);
 
-        /// <summary>墨水深背景 #14171E，面板/卡片底色（--ink-bg-ink / --bg-base-secondary）</summary>
-        public static readonly Color BgInk = new Color(20f / 255f, 23f / 255f, 30f / 255f, 1f);
+        /// <summary>面板/卡片底色：Flat = Surface2，Legacy = #14171E。</summary>
+        public static Color BgInk => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface2 : new Color(20f / 255f, 23f / 255f, 30f / 255f, 1f);
 
-        /// <summary>半透明面板背景 rgba(20,23,30,0.85)（--ink-bg-panel，HUD 四角集群用）</summary>
-        public static readonly Color BgPanel = new Color(20f / 255f, 23f / 255f, 30f / 255f, 0.85f);
+        /// <summary>半透明面板背景：Flat = Surface2 × 85%。</summary>
+        public static Color BgPanel => InkFlatTokens.Enabled
+            ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.85f)
+            : new Color(20f / 255f, 23f / 255f, 30f / 255f, 0.85f);
 
-        /// <summary>纸面/输入聚焦背景 #1C1F28（--ink-bg-paper / --bg-base-tertiary）</summary>
-        public static readonly Color BgPaper = new Color(28f / 255f, 31f / 255f, 40f / 255f, 1f);
+        /// <summary>输入/子卡片背景：Flat = Surface3。</summary>
+        public static Color BgPaper => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface3 : new Color(28f / 255f, 31f / 255f, 40f / 255f, 1f);
 
-        /// <summary>抬升背景 #1A1D26，进度条轨道、按下态（--ink-bg-elevated）</summary>
-        public static readonly Color BgElevated = new Color(26f / 255f, 29f / 255f, 38f / 255f, 1f);
+        /// <summary>抬升背景：Flat = Surface4。</summary>
+        public static Color BgElevated => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface4 : new Color(26f / 255f, 29f / 255f, 38f / 255f, 1f);
 
-        /// <summary>金色薄雾叠层 L1 rgba(200,168,88,0.04)（--ink-bg-mist / --bg-overlay-l1，次按钮背景）</summary>
-        public static readonly Color BgMist = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.04f);
+        /// <summary>次按钮/弱叠层：Flat = Surface3，Legacy = 淡金雾。</summary>
+        public static Color BgMist => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface3 : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.04f);
 
-        /// <summary>悬停叠层 rgba(200,168,88,0.08)（--ink-bg-hover / --bg-overlay-l2）</summary>
-        public static readonly Color BgHover = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
+        /// <summary>悬停叠层：Flat = Surface3。</summary>
+        public static Color BgHover => InkFlatTokens.Enabled
+            ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.62f)
+            : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
 
-        /// <summary>叠层 L3 rgba(200,168,88,0.12)（--bg-overlay-l3）</summary>
-        public static readonly Color BgOverlay3 = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.12f);
+        /// <summary>叠层 L3：Flat = Surface3。</summary>
+        public static Color BgOverlay3 => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface3 : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.12f);
 
         /// <summary>对话框遮罩 rgba(14,16,22,0.8)（ds-dialog §4.7：墨黑模糊遮罩）</summary>
         public static readonly Color Scrim = new Color(14f / 255f, 16f / 255f, 22f / 255f, 0.8f);
@@ -138,11 +148,13 @@ namespace HundunWorld.Game.UI
         /// <summary>主文本 宣纸白 #F0EDE4（--ink-text-primary，禁纯白）</summary>
         public static readonly Color TextPrimary = new Color(240f / 255f, 237f / 255f, 228f / 255f, 1f);
 
-        /// <summary>次文本 #B8B0A0（--ink-text-secondary）</summary>
-        public static readonly Color TextSecondary = new Color(184f / 255f, 176f / 255f, 160f / 255f, 1f);
+        /// <summary>次文本：Flat = #A29D93。</summary>
+        public static Color TextSecondary => InkFlatTokens.Enabled
+            ? InkFlatTokens.TextSecondary : new Color(184f / 255f, 176f / 255f, 160f / 255f, 1f);
 
-        /// <summary>弱化文本 #8A8275（--ink-text-muted）</summary>
-        public static readonly Color TextMuted = new Color(138f / 255f, 130f / 255f, 117f / 255f, 1f);
+        /// <summary>弱化文本：Flat = #6E6A62。</summary>
+        public static Color TextMuted => InkFlatTokens.Enabled
+            ? InkFlatTokens.TextTertiary : new Color(138f / 255f, 130f / 255f, 117f / 255f, 1f);
 
         /// <summary>弱化文本 rgba(240,237,228,0.4)（--ink-text-faint）</summary>
         public static readonly Color TextFaint = new Color(240f / 255f, 237f / 255f, 228f / 255f, 0.4f);
@@ -166,20 +178,23 @@ namespace HundunWorld.Game.UI
 
         #region 边框 / 分割线（colors_and_type.css: --ink-border-*）
 
-        /// <summary>金色描边 rgba(200,168,88,0.25)（--ink-border-gold / --border-neutral-l3）</summary>
-        public static readonly Color BorderGold = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.25f);
+        /// <summary>标准描边：Flat = 中性发丝线，Legacy = 淡金。</summary>
+        public static Color BorderGold => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.25f);
 
         /// <summary>亮金描边 rgba(200,168,88,0.5)（--ink-border-gold-bright，outline 卡片/选中项）</summary>
         public static readonly Color BorderGoldBright = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.5f);
 
-        /// <summary>淡金描边 rgba(200,168,88,0.08)（--ink-border-faint / --border-neutral-l1）</summary>
-        public static readonly Color BorderFaint = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
+        /// <summary>弱描边：Flat = 中性发丝线。</summary>
+        public static Color BorderFaint => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
 
         /// <summary>青玉描边 rgba(94,139,126,0.3)（--ink-border-jade）</summary>
         public static readonly Color BorderJade = new Color(94f / 255f, 139f / 255f, 126f / 255f, 0.3f);
 
-        /// <summary>分割线 rgba(200,168,88,0.12)（--ink-divider，表格行间线）</summary>
-        public static readonly Color Divider = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.12f);
+        /// <summary>分割线：Flat = 中性发丝线。</summary>
+        public static Color Divider => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.12f);
 
         #endregion
 

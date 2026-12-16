@@ -91,9 +91,18 @@ namespace NarrativePro.CommonUI.Widgets
 
             TextSize = size;
 
-            var font = Font;
-            font.Size = size;
-            Font = font;
+            // 打包版实证：未显式指定字体的 Flax 控件会走引擎默认 Roboto，
+            // 中文整片变方块。游戏启动后全局 Style 已切到中文字体，这里对
+            // 显式 new FontReference(null, size) 的文本块补一次回退。
+            var fontAsset = Font.Font;
+            if (fontAsset == null)
+            {
+                // 本类的 Style 字段会遮蔽 FlaxEngine.GUI.Style，必须写全限定名。
+                var globalStyle = FlaxEngine.GUI.Style.Current;
+                if (globalStyle != null && globalStyle.FontMedium != null)
+                    fontAsset = globalStyle.FontMedium.Asset;
+            }
+            Font = new FontReference(fontAsset, size);
 
             Bold = bBold;
             ApplyThemeColor();

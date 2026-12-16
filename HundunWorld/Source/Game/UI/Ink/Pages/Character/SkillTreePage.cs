@@ -863,6 +863,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         /// <summary>背景由 <see cref="InkLivingBackdrop"/> 承担，这里只压两层光：顶部天光与底部墨沉。</summary>
         private void DrawVignette()
         {
+            // Flat：背景只由 InkLivingBackdrop 承担，页面不再叠「天光 / 墨沉」两层渐变。
+            if (InkFlatTokens.Enabled) return;
+
             FillVerticalGradient(new Rectangle(0f, 0f, DesignWidth, 460f),
                 new Color(150f / 255f, 165f / 255f, 185f / 255f, 0.06f),
                 new Color(150f / 255f, 165f / 255f, 185f / 255f, 0.06f), Color.Transparent);
@@ -873,6 +876,24 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private void DrawHeader()
         {
+            if (InkFlatTokens.Enabled)
+            {
+                // Flat：3px 青玉起笔替代 4px 金线；页头只用一根发丝线收口。
+                Render2D.FillRectangle(new Rectangle(60f, 24f, 3f, 36f), InkFlatTokens.Accent);
+                DrawText(InkWashTheme.FontRole.Display, 30f, "武学 · 心法",
+                    new Rectangle(78f, 16f, 460f, 42f), InkFlatTokens.TextPrimary, TextAlignment.Near);
+                DrawText(InkWashTheme.FontRole.Body, 10f, "MARTIAL ARTS ／ 心随意动 · 招由心生",
+                    new Rectangle(79f, 58f, 560f, 18f), InkFlatTokens.TextTertiary, TextAlignment.Near);
+
+                DrawStat(1230f, "悟性", $"{WisdomValue()} 点", InkFlatTokens.AccentBright);
+                DrawStat(1420f, "心法残页", BookPageCount().ToString(), InkFlatTokens.TextPrimary);
+                DrawStat(1610f, "修为", FormatCultivation(CultivationCostOfCharacter()), InkFlatTokens.Accent);
+
+                DrawSeal(new Rectangle(1796f, 22f, 52f, 52f), "武");
+                Render2D.FillRectangle(new Rectangle(60f, 92f, 1800f, 1f), InkFlatTokens.Hairline);
+                return;
+            }
+
             // 标题左侧的立金线：奇珍阁页头同款起笔。
             Render2D.FillRectangle(new Rectangle(60f, 24f, 4f, 36f), GoldInk);
             DrawText(InkWashTheme.FontRole.Display, 30f, "武学 · 心法",
@@ -899,6 +920,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         /// <summary>朱砂印章：外粗内细双线，中间一个宋体大字。</summary>
         private static void DrawSeal(Rectangle rect, string glyph)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                // Flat：单层朱线，去掉外粗内细的双框装裱。
+                FillRoundedRectangle(rect, InkFlatTokens.RadiusChip, Fade(VermilionInk, 0.10f));
+                InkRenderHelper.DrawRoundedRectangle(rect, InkFlatTokens.RadiusChip,
+                    Fade(VermilionInk, 0.72f), 1f);
+                DrawText(InkWashTheme.FontRole.Display, 25f, glyph, rect,
+                    Fade(VermilionLight, 0.94f), TextAlignment.Center);
+                return;
+            }
+
             FillRoundedRectangle(rect, 4f, Fade(VermilionInk, 0.10f));
             InkRenderHelper.DrawRoundedRectangle(rect, 4f, Fade(VermilionInk, 0.78f), 2f);
             var inner = new Rectangle(rect.X + 5f, rect.Y + 5f, rect.Width - 10f, rect.Height - 10f);
@@ -910,6 +942,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         /// <summary>从亮到淡的横向金线（模拟设计稿里 letter-spacing 尾端渐隐）。</summary>
         private static void DrawFadingRule(Rectangle rect, float startAlpha, float endAlpha)
         {
+            // Flat：渐隐金线换成一整根发丝线，不再做 24 段亮度插值。
+            if (InkFlatTokens.Enabled)
+            {
+                Render2D.FillRectangle(rect, InkFlatTokens.Hairline);
+                return;
+            }
+
             const int segments = 24;
             float w = rect.Width / segments;
             for (int i = 0; i < segments; i++)
@@ -923,6 +962,43 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private void DrawTabs()
         {
+            if (InkFlatTokens.Enabled)
+            {
+                // Flat：选中 = 宣纸白字 + 2px 青玉下划；悬停只抬一级文字亮度，不发光。
+                for (int i = 0; i < TabRects.Length; i++)
+                {
+                    var tab = (SkillTreeTab)i;
+                    var rect = TabRects[i];
+                    bool active = tab == _tab;
+                    bool locked = !IsTabUnlocked(tab);
+                    bool hover = i == _hoverTab && !locked && !active;
+
+                    string label = locked
+                        ? $"{TabName(tab)} · Lv{MartialSkillTree.UnlockLevel(EraOfTab(tab))}"
+                        : TabName(tab);
+                    Color color = active ? InkFlatTokens.TextPrimary
+                        : locked ? InkFlatTokens.TextTertiary
+                        : hover ? InkFlatTokens.TextSecondary
+                        : InkFlatTokens.TextTertiary;
+                    DrawText(InkWashTheme.FontRole.Heading, locked ? 10.5f : 13.5f, label,
+                        new Rectangle(rect.X, rect.Y + 2f, rect.Width, 22f), color, TextAlignment.Center);
+
+                    if (active)
+                        Render2D.FillRectangle(new Rectangle(rect.X + 12f, rect.Bottom - 4f, rect.Width - 24f, 2f),
+                            InkFlatTokens.Accent);
+                }
+
+                bool flatSyncHover = _hoverSync;
+                FillRoundedRectangle(SyncButton, InkFlatTokens.RadiusPill,
+                    flatSyncHover ? InkFlatTokens.Surface4 : InkFlatTokens.Surface3);
+                InkRenderHelper.DrawRoundedRectangle(SyncButton, InkFlatTokens.RadiusPill,
+                    flatSyncHover ? InkFlatTokens.HairlineStrong : InkFlatTokens.Hairline, 1f);
+                DrawText(InkWashTheme.FontRole.Body, 10.5f, "同步目录", SyncButton,
+                    flatSyncHover ? InkFlatTokens.TextPrimary : InkFlatTokens.TextSecondary,
+                    TextAlignment.Center);
+                return;
+            }
+
             for (int i = 0; i < TabRects.Length; i++)
             {
                 var tab = (SkillTreeTab)i;
@@ -988,7 +1064,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             DrawText(InkWashTheme.FontRole.Body, 10f,
                 $"已习 {CountLearned()}/{_tree.Count} · 可参悟 {ready}",
                 new Rectangle(85f, 179f, 340f, 18f), TextSecondary);
-            Render2D.FillRectangle(new Rectangle(84f, 206f, 372f, 1f), Fade(GoldInk, 0.14f));
+            Render2D.FillRectangle(new Rectangle(84f, 206f, 372f, 1f),
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Fade(GoldInk, 0.14f));
 
             for (int i = 0; i < VisibleCards; i++)
             {
@@ -1010,6 +1087,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private void DrawCard(SkillConfig cfg, Rectangle rect, bool hover)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                DrawCardFlat(cfg, rect, hover);
+                return;
+            }
+
             bool selected = cfg == _selected;
             bool learned = IsLearned(cfg);
             bool retired = IsRetired(cfg);
@@ -1087,6 +1170,26 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private void DrawUnknownCard(Rectangle rect)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                // Flat：未领悟的占位卡只留一个空面与虚线感，不再描金。
+                InkRenderHelper.FillRoundedRectangle(rect, InkFlatTokens.RadiusCard,
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f));
+                InkRenderHelper.DrawRoundedRectangle(rect, InkFlatTokens.RadiusCard,
+                    InkFlatTokens.Hairline, 1f);
+
+                var flatIcon = new Rectangle(rect.X + 16f, rect.Y + 22f, 44f, 44f);
+                InkRenderHelper.FillRoundedRectangle(flatIcon, InkFlatTokens.RadiusChip,
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.6f));
+                InkRenderHelper.DrawRoundedRectangle(flatIcon, InkFlatTokens.RadiusChip,
+                    InkFlatTokens.Hairline, 1f);
+                DrawText(InkWashTheme.FontRole.Display, 13f, "？", flatIcon,
+                    InkFlatTokens.TextTertiary, TextAlignment.Center);
+                DrawText(InkWashTheme.FontRole.Prose, 11f, "尚未领悟",
+                    new Rectangle(rect.X + 74f, rect.Y + 30f, 280f, 24f), InkFlatTokens.TextTertiary);
+                return;
+            }
+
             var fill = new Color(14f / 255f, 16f / 255f, 21f / 255f, 0.42f);
             FillRoundedRectangle(rect, 6f, fill);
             InkRenderHelper.DrawRoundedRectangle(rect, 6f, Fade(GoldInk, 0.14f), 1f);
@@ -1097,6 +1200,79 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             DrawText(InkWashTheme.FontRole.Display, 13f, "？", iconRect, TextTertiary, TextAlignment.Center);
             DrawText(InkWashTheme.FontRole.Prose, 11f, "尚未领悟",
                 new Rectangle(rect.X + 74f, rect.Y + 30f, 280f, 24f), TextTertiary);
+        }
+
+        /// <summary>
+        /// Flat 卡片：纯色表面（悬停抬一级、选中加青玉淡底）+ 右上角品阶色柔光 +
+        /// hairline/AccentLine 单层描边。文案与可点性完全沿用 <see cref="DrawCard"/>。
+        /// </summary>
+        private void DrawCardFlat(SkillConfig cfg, Rectangle rect, bool hover)
+        {
+            bool selected = cfg == _selected;
+            bool learned = IsLearned(cfg);
+            bool retired = IsRetired(cfg);
+            string blocker = learned || retired || !IsWuxingTab ? null : UnlockBlocker(cfg);
+            bool ready = !learned && !retired && blocker == null;
+            Color accent = retired ? InkFlatTokens.TextTertiary : GradeColor(cfg.Grade);
+            float radius = InkFlatTokens.RadiusCard;
+
+            // 1. 表面：选中加青玉淡底，否则按悬停在两档表面之间插值。
+            InkRenderHelper.FillRoundedRectangle(rect, radius, selected
+                ? InkFlatTokens.Surface3
+                : InkFlatTokens.Lerp(InkFlatTokens.Surface2, InkFlatTokens.Surface3, _hoverK));
+            if (selected)
+                InkRenderHelper.FillRoundedRectangle(rect, radius, InkFlatTokens.AccentWash);
+
+            // 2. 右上角品阶色柔光（与材料卡、奇珍阁珍品卡同一语言）。
+            Render2D.PushClip(rect);
+            InkGradientPainter.FillRadialSoft(
+                new Float2(rect.Right, rect.Y),
+                Mathf.Max(rect.Width, rect.Height) * 0.72f,
+                Fade(accent, (selected ? 0.20f : 0.13f) + 0.05f * _hoverK),
+                sigmaRatio: 0.48f, rings: 16, segments: 56);
+            Render2D.PopClip();
+
+            // 3. 品阶字砖：淡底 + 单层描边 + 同色字。
+            float iconTop = rect.Height >= 96f ? 18f : rect.Height <= 80f ? 22f : 20f;
+            var iconRect = new Rectangle(rect.X + 16f, rect.Y + iconTop, 44f, 44f);
+            InkRenderHelper.FillRoundedRectangle(iconRect, InkFlatTokens.RadiusChip, Fade(accent, 0.12f));
+            InkRenderHelper.DrawRoundedRectangle(iconRect, InkFlatTokens.RadiusChip,
+                Fade(accent, selected ? 0.55f : 0.30f), 1f);
+            DrawText(InkWashTheme.FontRole.Display, 12f, GradeBadge(cfg.Grade), iconRect,
+                accent, TextAlignment.Center);
+
+            // 4. 名称 / 状态 / 说明
+            DrawText(InkWashTheme.FontRole.Heading, 13f, WuxingSkillTree.DisplayNameOf(cfg),
+                new Rectangle(rect.X + 74f, rect.Y + 16f, 226f, 25f),
+                retired ? InkFlatTokens.TextTertiary : InkFlatTokens.TextPrimary);
+            if (selected)
+            {
+                string status = retired ? "已封存" : learned ? "修习中" : ready ? "可参悟" : "未修习";
+                Color statusColor = retired ? InkFlatTokens.TextTertiary
+                    : learned ? InkFlatTokens.Accent
+                    : ready ? InkFlatTokens.AccentBright
+                    : InkFlatTokens.TextSecondary;
+                DrawText(InkWashTheme.FontRole.Body, 9f, status,
+                    new Rectangle(rect.Right - 104f, rect.Y + 18f, 68f, 20f),
+                    statusColor, TextAlignment.Far);
+            }
+
+            string detail = retired ? "已融于演化式"
+                : learned ? $"第 {LevelName(LevelOf(cfg))} 重 · 精熟 {MasteryPercent(cfg)}%"
+                : !IsWuxingTab ? "未修习 · 走动作槽与武学槽"
+                : ready ? "未修习 · 可参悟" : "未修习 · 条件未具";
+            if (!retired && MartialSkillTree.IsUnclassified(cfg)) detail = "未分类 · " + detail;
+            DrawText(InkWashTheme.FontRole.Body, 9.5f, detail,
+                new Rectangle(rect.X + 74f, rect.Y + 44f, 294f, 20f),
+                retired ? InkFlatTokens.TextTertiary
+                    : learned ? InkFlatTokens.TextSecondary
+                    : ready ? InkFlatTokens.TextSecondary
+                    : InkFlatTokens.TextTertiary);
+
+            // 5. 单层描边
+            InkRenderHelper.DrawRoundedRectangle(rect, radius, selected
+                ? InkFlatTokens.AccentLine
+                : hover ? InkFlatTokens.HairlineStrong : InkFlatTokens.Hairline, 1f);
         }
 
         // ==================================================================
@@ -1125,8 +1301,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     : "此段招式走动作槽与武学槽 · 不入五行经脉图",
                 new Rectangle(532f, 179f, 700f, 20f), TextTertiary);
             DrawText(InkWashTheme.FontRole.Body, 9f, "DEMO ／ 循环演示",
-                new Rectangle(1148f, 152f, 200f, 18f), GoldInk, TextAlignment.Far);
-            Render2D.FillRectangle(new Rectangle(532f, 206f, 816f, 1f), Fade(GoldInk, 0.12f));
+                new Rectangle(1148f, 152f, 200f, 18f),
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : GoldInk, TextAlignment.Far);
+            Render2D.FillRectangle(new Rectangle(532f, 206f, 816f, 1f),
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Fade(GoldInk, 0.12f));
 
             if (cfg == null)
             {
@@ -1149,7 +1327,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private void DrawDetailBlock(SkillConfig cfg)
         {
             DrawCaption(new Rectangle(532f, 548f, 320f, 18f), "详 述 ／ DETAIL");
-            Render2D.FillRectangle(new Rectangle(532f, 570f, 816f, 1f), Fade(GoldInk, 0.12f));
+            Render2D.FillRectangle(new Rectangle(532f, 570f, 816f, 1f),
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Fade(GoldInk, 0.12f));
             DrawMultilineText(InkWashTheme.FontRole.Body, 11f, WrapCjk(BuildDetail(cfg), 58),
                 new Rectangle(534f, 580f, 808f, 108f), TextSecondary, 23f);
         }
@@ -1158,6 +1337,31 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private void DrawLoreBlock(SkillConfig cfg)
         {
             var rect = new Rectangle(532f, 704f, 816f, 198f);
+            if (InkFlatTokens.Enabled)
+            {
+                // Flat：低一档的纯色分区面 + 发丝线 + 左侧 2px 青玉引线。
+                InkRenderHelper.FillRoundedRectangle(rect, InkFlatTokens.RadiusPanel,
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.72f));
+                InkRenderHelper.DrawRoundedRectangle(rect, InkFlatTokens.RadiusPanel,
+                    InkFlatTokens.Hairline, 1f);
+                Render2D.FillRectangle(new Rectangle(rect.X + 1f, rect.Y + 12f, 2f, rect.Height - 24f),
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Accent, 0.38f));
+
+                DrawText(InkWashTheme.FontRole.Body, 9f, "心 法 渊 源 ／ LORE",
+                    new Rectangle(rect.X + 20f, rect.Y + 14f, 320f, 18f), InkFlatTokens.Accent);
+                string flatSeries = SeriesNameOf(cfg);
+                if (!string.IsNullOrEmpty(flatSeries))
+                    DrawText(InkWashTheme.FontRole.Body, 9f, flatSeries,
+                        new Rectangle(rect.Right - 240f, rect.Y + 14f, 220f, 18f),
+                        InkFlatTokens.TextTertiary, TextAlignment.Far);
+                Render2D.FillRectangle(new Rectangle(rect.X + 20f, rect.Y + 36f, rect.Width - 40f, 1f),
+                    InkFlatTokens.Hairline);
+                DrawMultilineText(InkWashTheme.FontRole.Prose, 11.5f, WrapCjk(BuildLore(cfg), 50),
+                    new Rectangle(rect.X + 20f, rect.Y + 46f, rect.Width - 40f, rect.Height - 60f),
+                    InkFlatTokens.TextSecondary, 24f);
+                return;
+            }
+
             FillRoundedRectangle(rect, 6f, Fade(GoldInk, 0.035f));
             InkRenderHelper.DrawRoundedRectangle(rect, 6f, Fade(GoldInk, 0.10f), 1f);
             Render2D.FillRectangle(new Rectangle(rect.X + 1f, rect.Y + 12f, 2f, rect.Height - 24f), Fade(GoldInk, 0.40f));
@@ -1176,6 +1380,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private static void DrawCaption(Rectangle rect, string text)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                Render2D.FillRectangle(new Rectangle(rect.X, rect.Y + 6f, 2f, 12f), InkFlatTokens.Accent);
+                DrawText(InkWashTheme.FontRole.Body, 9f, text,
+                    new Rectangle(rect.X + 10f, rect.Y, rect.Width - 10f, rect.Height),
+                    InkFlatTokens.TextTertiary);
+                return;
+            }
+
             Render2D.FillRectangle(new Rectangle(rect.X, rect.Y + 6f, 2f, 12f), GoldInk);
             DrawText(InkWashTheme.FontRole.Body, 9f, text,
                 new Rectangle(rect.X + 10f, rect.Y, rect.Width - 10f, rect.Height), GoldInk);
@@ -1200,10 +1413,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
             Render2D.PushClip(rect);
 
-            // 1. 墨底 + 元素辉光（缓慢横移呼吸）
-            InkGradientPainter.FillVertical(rect,
-                new Color(18f / 255f, 22f / 255f, 28f / 255f, 0.94f),
-                new Color(5f / 255f, 7f / 255f, 10f / 255f, 0.98f));
+            // 1. 墨底 + 元素辉光（缓慢横移呼吸）；Flat 用纯色舞台面，不铺玻璃渐变。
+            if (InkFlatTokens.Enabled)
+                InkRenderHelper.FillRoundedRectangle(rect, InkFlatTokens.RadiusPanel, InkFlatTokens.Surface2);
+            else
+                InkGradientPainter.FillVertical(rect,
+                    new Color(18f / 255f, 22f / 255f, 28f / 255f, 0.94f),
+                    new Color(5f / 255f, 7f / 255f, 10f / 255f, 0.98f));
             var glow = new Float2(
                 rect.X + rect.Width * (0.52f + 0.10f * Mathf.Sin(t * 0.45f)),
                 rect.Y + rect.Height * 0.54f);
@@ -1212,9 +1428,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
             // 2. 地平线与倒影
             float horizonY = rect.Bottom - 54f;
-            Render2D.FillRectangle(new Rectangle(rect.X + 24f, horizonY, rect.Width - 48f, 1f), Fade(accent, 0.18f));
-            InkGradientPainter.FillVertical(new Rectangle(rect.X, horizonY + 1f, rect.Width, 53f),
-                Fade(accent, 0.05f), Color.Transparent);
+            Render2D.FillRectangle(new Rectangle(rect.X + 24f, horizonY, rect.Width - 48f, 1f),
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Fade(accent, 0.18f));
+            if (!InkFlatTokens.Enabled)
+                InkGradientPainter.FillVertical(new Rectangle(rect.X, horizonY + 1f, rect.Width, 53f),
+                    Fade(accent, 0.05f), Color.Transparent);
 
             // 3. 漂浮墨屑
             DrawDemoMotes(rect, accent, t);
@@ -1245,19 +1463,40 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 new Rectangle(rect.X + 36f, rect.Y + 74f, 420f, 20f),
                 retired ? TextTertiary : IsLearned(cfg) ? JadeLight : TextSecondary);
 
-            // 7. 循环进度（细金线）+ 朱印
+            // 7. 循环进度（Flat：青玉实心条）+ 朱印
             float loop = Frac(_demoTime / DemoLoopSeconds);
             var bar = new Rectangle(rect.X + 36f, rect.Bottom - 30f, rect.Width - 130f, 3f);
-            FillRoundedRectangle(bar, 1.5f, Fade(GoldInk, 0.12f));
-            if (loop > 0.004f)
-                FillHorizontalGradientRounded(
-                    new Rectangle(bar.X, bar.Y, Mathf.Max(2f, bar.Width * loop), bar.Height),
-                    1.5f, GoldInk, GoldLight);
+            if (InkFlatTokens.Enabled)
+            {
+                FillRoundedRectangle(bar, 1.5f, InkFlatTokens.Surface4);
+                if (loop > 0.004f)
+                    FillRoundedRectangle(new Rectangle(bar.X, bar.Y, Mathf.Max(2f, bar.Width * loop), bar.Height),
+                        1.5f, InkFlatTokens.Accent);
+            }
+            else
+            {
+                FillRoundedRectangle(bar, 1.5f, Fade(GoldInk, 0.12f));
+                if (loop > 0.004f)
+                    FillHorizontalGradientRounded(
+                        new Rectangle(bar.X, bar.Y, Mathf.Max(2f, bar.Width * loop), bar.Height),
+                        1.5f, GoldInk, GoldLight);
+            }
             DrawSeal(new Rectangle(rect.Right - 72f, rect.Bottom - 66f, 42f, 42f), "演");
 
             Render2D.PopClip();
 
             // 8. 边框 / 角刻线 / 悬停提示
+            if (InkFlatTokens.Enabled)
+            {
+                InkRenderHelper.DrawRoundedRectangle(rect, InkFlatTokens.RadiusPanel,
+                    _hoverDemo ? InkFlatTokens.HairlineStrong : InkFlatTokens.Hairline, 1f);
+                if (_hoverDemo)
+                    DrawText(InkWashTheme.FontRole.Body, 9.5f, "点击重播",
+                        new Rectangle(rect.Right - 150f, rect.Y + 16f, 120f, 18f),
+                        InkFlatTokens.Accent, TextAlignment.Far);
+                return;
+            }
+
             InkRenderHelper.DrawRoundedRectangle(rect, 8f,
                 Fade(GoldInk, _hoverDemo ? 0.38f : 0.14f), _hoverDemo ? 1.4f : 1f);
             DrawCornerTicks(rect, Fade(GoldInk, _hoverDemo ? 0.34f : 0.20f));
@@ -1480,7 +1719,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             "Water" => new Color(138f / 255f, 182f / 255f, 212f / 255f, 1f),
             "Fire" => new Color(226f / 255f, 140f / 255f, 96f / 255f, 1f),
             "Earth" => new Color(196f / 255f, 172f / 255f, 120f / 255f, 1f),
-            _ => GoldLight,
+            _ => InkFlatTokens.Enabled ? InkFlatTokens.Accent : GoldLight,
         };
 
         private static string SkillTypeName(string type) => type switch
@@ -1749,22 +1988,29 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     : IsLearned(cfg) ? $"第 {LevelName(LevelOf(cfg))} 重已通 · 点击穴位查看贯通进度"
                     : "尚未习得 · 点击穴位查看进度",
                 new Rectangle(532f, 179f, 760f, 20f), TextTertiary);
-            Render2D.FillRectangle(new Rectangle(532f, 206f, 816f, 1f), Fade(GoldInk, 0.12f));
+            Render2D.FillRectangle(new Rectangle(532f, 206f, 816f, 1f),
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Fade(GoldInk, 0.12f));
 
             DrawMeridian(cfg);
-            Render2D.FillRectangle(new Rectangle(532f, 856f, 816f, 1f), Fade(GoldInk, 0.12f));
+            Render2D.FillRectangle(new Rectangle(532f, 856f, 816f, 1f),
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Fade(GoldInk, 0.12f));
 
-            InkRenderHelper.FillCircle(new Float2(544f, 888f), 5f, GoldInk);
+            InkRenderHelper.FillCircle(new Float2(544f, 888f), 5f,
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : GoldInk);
             DrawText(InkWashTheme.FontRole.Body, 9f, "已通穴位",
                 new Rectangle(558f, 878f, 110f, 20f), TextSecondary);
 
-            InkRenderHelper.DrawCircle(new Float2(704f, 888f), 6f, Fade(TextSecondary, 0.75f), 1f);
-            InkRenderHelper.FillCircle(new Float2(704f, 888f), 4f, new Color(14f / 255f, 16f / 255f, 21f / 255f, 0.9f));
+            InkRenderHelper.DrawCircle(new Float2(704f, 888f), 6f,
+                InkFlatTokens.Enabled ? InkFlatTokens.HairlineStrong : Fade(TextSecondary, 0.75f), 1f);
+            InkRenderHelper.FillCircle(new Float2(704f, 888f), 4f,
+                InkFlatTokens.Enabled ? InkFlatTokens.Surface1 : new Color(14f / 255f, 16f / 255f, 21f / 255f, 0.9f));
             DrawText(InkWashTheme.FontRole.Body, 9f, "随精研贯通",
                 new Rectangle(718f, 878f, 120f, 20f), TextSecondary);
 
             bool complete = cfg != null && MasteryPercent(cfg) >= 100;
-            Color lowerLegend = complete ? GoldLight : TextTertiary;
+            Color lowerLegend = complete
+                ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : GoldLight)
+                : TextTertiary;
             if (complete)
             {
                 Render2D.FillRectangle(new Rectangle(914f, 889f, 15f, 2f), lowerLegend);
@@ -1782,7 +2028,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private void DrawMeridian(SkillConfig cfg)
         {
             bool hasMastery = cfg != null && MasteryPercent(cfg) > 0;
-            Color connector = hasMastery ? Fade(GoldInk, 0.85f) : Fade(TextTertiary, 0.45f);
+            Color connector = hasMastery
+                ? (InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Accent, 0.55f) : Fade(GoldInk, 0.85f))
+                : Fade(TextTertiary, 0.45f);
             DrawLine(MeridianPositions[0], MeridianPositions[1], connector, 3f);
             DrawLine(MeridianPositions[1], MeridianPositions[2], connector, 3f);
             DrawLine(MeridianPositions[1], MeridianPositions[3], connector, 3f);
@@ -1816,13 +2064,31 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
                 if (open)
                 {
-                    // 已通：金环 + 中心墨点，外面一圈淡金柔光（奇珍阁的暖光语言）
-                    InkGradientPainter.FillRadialSoft(pos, 30f, Fade(GoldInk, hover ? 0.30f : 0.18f),
-                        sigmaRatio: 0.55f, rings: 12, segments: 40);
-                    InkRenderHelper.FillCircle(pos, radius, GoldInk);
-                    InkRenderHelper.FillCircle(pos, radius - 5f, new Color(14f / 255f, 16f / 255f, 21f / 255f, 0.85f));
-                    if (root)
-                        InkRenderHelper.DrawCircle(pos, radius + 4f, Fade(GoldLight, 0.6f), 1f);
+                    if (InkFlatTokens.Enabled)
+                    {
+                        // Flat：青玉环 + 底色内胆，不用外围柔光。
+                        InkRenderHelper.FillCircle(pos, radius, InkFlatTokens.Accent);
+                        InkRenderHelper.FillCircle(pos, radius - 5f, InkFlatTokens.Surface1);
+                        if (root)
+                            InkRenderHelper.DrawCircle(pos, radius + 4f,
+                                InkFlatTokens.WithAlpha(InkFlatTokens.Accent, 0.50f), 1f);
+                    }
+                    else
+                    {
+                        // 已通：金环 + 中心墨点，外面一圈淡金柔光（奇珍阁的暖光语言）
+                        InkGradientPainter.FillRadialSoft(pos, 30f, Fade(GoldInk, hover ? 0.30f : 0.18f),
+                            sigmaRatio: 0.55f, rings: 12, segments: 40);
+                        InkRenderHelper.FillCircle(pos, radius, GoldInk);
+                        InkRenderHelper.FillCircle(pos, radius - 5f, new Color(14f / 255f, 16f / 255f, 21f / 255f, 0.85f));
+                        if (root)
+                            InkRenderHelper.DrawCircle(pos, radius + 4f, Fade(GoldLight, 0.6f), 1f);
+                    }
+                }
+                else if (InkFlatTokens.Enabled)
+                {
+                    InkRenderHelper.DrawCircle(pos, radius + 1.5f,
+                        hover ? InkFlatTokens.HairlineStrong : InkFlatTokens.Hairline, 1.2f);
+                    InkRenderHelper.FillCircle(pos, radius, InkFlatTokens.Surface1);
                 }
                 else
                 {
@@ -1832,7 +2098,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 }
 
                 if (hover)
-                    InkRenderHelper.DrawCircle(pos, radius + 7f, open ? GoldLight : TextSecondary, 1.4f);
+                    InkRenderHelper.DrawCircle(pos, radius + 7f,
+                        InkFlatTokens.Enabled ? InkFlatTokens.Accent : open ? GoldLight : TextSecondary, 1.4f);
             }
 
             DrawMeridianLabel(0, new Rectangle(966f, 246f, 120f, 20f), TextAlignment.Near, cfg);
@@ -1851,8 +2118,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 if (index == 9) label = "（未通）" + label;
                 else if (index != 10) label += "（未通）";
             }
-            Color color = open ? index == 6 ? GoldLight : GoldInk
-                : index == 10 ? TextSecondary : TextTertiary;
+            Color color = InkFlatTokens.Enabled
+                ? (open ? InkFlatTokens.Accent : index == 10 ? InkFlatTokens.TextSecondary : InkFlatTokens.TextTertiary)
+                : (open ? index == 6 ? GoldLight : GoldInk
+                    : index == 10 ? TextSecondary : TextTertiary);
             DrawText(InkWashTheme.FontRole.Body, index >= 8 ? 8f : 9f, label, rect, color, alignment);
         }
 
@@ -1863,9 +2132,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private void DrawRightPanel()
         {
             var cfg = _selected;
+
+            // Flat：小标题与分隔线统一走青玉 + 发丝线；鎏金只留给品阶徽记。
+            bool flat = InkFlatTokens.Enabled;
+            Color captionColor = flat ? InkFlatTokens.Accent : GoldInk;
+            Color ruleColor = flat ? InkFlatTokens.Hairline : Fade(GoldInk, 0.14f);
+            Color highlightColor = flat ? InkFlatTokens.AccentBright : GoldLight;
+            Color positiveColor = flat ? InkFlatTokens.Accent : JadeLight;
+
             DrawText(InkWashTheme.FontRole.Body, 9f, "心 法 详 情 ／  ART",
-                new Rectangle(1424f, 148f, 300f, 18f), GoldInk);
-            Render2D.FillRectangle(new Rectangle(1424f, 174f, 412f, 1f), Fade(GoldInk, 0.14f));
+                new Rectangle(1424f, 148f, 300f, 18f), captionColor);
+            Render2D.FillRectangle(new Rectangle(1424f, 174f, 412f, 1f), ruleColor);
 
             if (cfg == null)
             {
@@ -1915,7 +2192,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     new Rectangle(1425f, 254f, 412f, 64f), TextSecondary,
                     TextAlignment.Near, TextAlignment.Near, TextWrapping.WrapWords);
             }
-            Render2D.FillRectangle(new Rectangle(1424f, 330f, 412f, 1f), Fade(GoldInk, 0.14f));
+            Render2D.FillRectangle(new Rectangle(1424f, 330f, 412f, 1f), ruleColor);
 
             // 精熟（细金线进度，不铺满整行）
             int percent = MasteryPercent(cfg);
@@ -1923,7 +2200,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 learned ? $"当前精熟 · 第 {LevelName(LevelOf(cfg))} 重" : "当前精熟",
                 new Rectangle(1424f, 344f, 300f, 20f), TextPrimary);
             DrawText(InkWashTheme.FontRole.Number, 16f, $"{percent}%",
-                new Rectangle(1732f, 342f, 104f, 22f), GoldLight, TextAlignment.Far);
+                new Rectangle(1732f, 342f, 104f, 22f), highlightColor, TextAlignment.Far);
             DrawProgress(new Rectangle(1424f, 376f, 412f, 4f), percent);
             DrawText(InkWashTheme.FontRole.Body, 9.5f,
                 learned ? $"精熟来自精研 · 上限 {Mathf.Max(1, MaxLevelOf(cfg))} 重" : "研习后由精研推进精熟",
@@ -1938,11 +2215,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             string current = lines.Length > 0 ? lines[0] : $"伤害倍率 {cfg.DamageMultiplier:0.##}";
             string next = lines.Length > 1 ? lines[1] : NextEffectText(cfg);
             DrawText(InkWashTheme.FontRole.Body, 11f, current,
-                new Rectangle(1425f, 436f, 412f, 20f), JadeLight);
+                new Rectangle(1425f, 436f, 412f, 20f), positiveColor);
             DrawText(InkWashTheme.FontRole.Body, 11f, next,
                 new Rectangle(1425f, 460f, 412f, 30f), TextSecondary,
                 TextAlignment.Near, TextAlignment.Near, TextWrapping.WrapWords);
-            Render2D.FillRectangle(new Rectangle(1424f, 496f, 412f, 1f), Fade(GoldInk, 0.14f));
+            Render2D.FillRectangle(new Rectangle(1424f, 496f, 412f, 1f), ruleColor);
 
             // 师承（服务端训练师行） / 研习说明
             bool hasOffer = !learned && !retired;
@@ -1952,7 +2229,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             {
                 DrawText(InkWashTheme.FontRole.Body, 10.5f,
                     trainerGold > 0 ? $"师承在侧 · 学费 {trainerGold} 金" : "师承在侧 · 免费传授",
-                    new Rectangle(1424f, 506f, 412f, 18f), Fade(GoldInk, 0.95f));
+                    new Rectangle(1424f, 506f, 412f, 18f),
+                    flat ? InkFlatTokens.Accent : Fade(GoldInk, 0.95f));
             }
 
             string note = retired ? "源式已融入演化式，散功后可重新参悟"
@@ -1961,7 +2239,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 : UnlockBlocker(cfg) ?? ResearchNote(cfg);
             DrawText(InkWashTheme.FontRole.Body, 11f, note,
                 new Rectangle(1424f, hasOffer ? 526f : 508f, 412f, 34f),
-                learned ? Fade(GoldInk, 0.95f) : TextSecondary,
+                learned ? (flat ? InkFlatTokens.TextSecondary : Fade(GoldInk, 0.95f)) : TextSecondary,
                 TextAlignment.Near, TextAlignment.Near, TextWrapping.WrapWords);
 
             DrawPrimaryButton(PrimaryButton, PrimaryLabel(), _hoverPrimary, !retired);
@@ -1986,13 +2264,37 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             float textWidth = font != null ? font.MeasureText(hint).X : 520f;
             float cx = DesignWidth * 0.5f;
             var rect = new Rectangle(cx - textWidth * 0.5f - 4f, 948f, textWidth + 8f, 22f);
-            Render2D.FillRectangle(new Rectangle(rect.X - 140f, 958.5f, 120f, 1f), Fade(GoldInk, 0.10f));
-            Render2D.FillRectangle(new Rectangle(rect.Right + 20f, 958.5f, 120f, 1f), Fade(GoldInk, 0.10f));
+            // Flat：页脚不再两侧各垫一段金线，只留一行弱文本。
+            if (!InkFlatTokens.Enabled)
+            {
+                Render2D.FillRectangle(new Rectangle(rect.X - 140f, 958.5f, 120f, 1f), Fade(GoldInk, 0.10f));
+                Render2D.FillRectangle(new Rectangle(rect.Right + 20f, 958.5f, 120f, 1f), Fade(GoldInk, 0.10f));
+            }
             DrawText(InkWashTheme.FontRole.Body, 10.5f, hint, rect, TextTertiary, TextAlignment.Center);
         }
 
         private static void DrawPrimaryButton(Rectangle rect, string label, bool hover, bool enabled)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                // Flat：主按钮 = 青玉实底 + 墨字；悬停亮一级，禁用退到 Surface3。
+                if (!enabled)
+                {
+                    FillRoundedRectangle(rect, InkFlatTokens.RadiusControl, InkFlatTokens.Surface3);
+                    InkRenderHelper.DrawRoundedRectangle(rect, InkFlatTokens.RadiusControl,
+                        InkFlatTokens.Hairline, 1f);
+                    DrawText(InkWashTheme.FontRole.Heading, 15f, label, rect,
+                        InkFlatTokens.TextTertiary, TextAlignment.Center);
+                    return;
+                }
+
+                FillRoundedRectangle(rect, InkFlatTokens.RadiusControl,
+                    hover ? InkFlatTokens.AccentBright : InkFlatTokens.Accent);
+                DrawText(InkWashTheme.FontRole.Heading, 15f, label, rect,
+                    InkFlatTokens.OnAccent, TextAlignment.Center);
+                return;
+            }
+
             if (enabled)
             {
                 if (hover)
@@ -2017,6 +2319,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private static void DrawSecondaryButton(Rectangle rect, string label, bool hover)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                // Flat：次级按钮 = 抬升表面 + 发丝线；悬停只换表面与文字，不描金。
+                FillRoundedRectangle(rect, InkFlatTokens.RadiusControl,
+                    hover ? InkFlatTokens.Surface4 : InkFlatTokens.Surface3);
+                InkRenderHelper.DrawRoundedRectangle(rect, InkFlatTokens.RadiusControl,
+                    hover ? InkFlatTokens.HairlineStrong : InkFlatTokens.Hairline, 1f);
+                DrawText(InkWashTheme.FontRole.Heading, 12.5f, label, rect,
+                    hover ? InkFlatTokens.TextPrimary : InkFlatTokens.TextSecondary, TextAlignment.Center);
+                return;
+            }
+
             FillRoundedRectangle(rect, 4f, new Color(1f, 1f, 1f, hover ? 0.045f : 0.02f));
             InkRenderHelper.DrawRoundedRectangle(rect, 4f, Fade(GoldInk, hover ? 0.60f : 0.28f), 1f);
             DrawText(InkWashTheme.FontRole.Heading, 12.5f, label, rect,
@@ -2026,6 +2340,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         /// <summary>徽记：淡色底 + 细边 + 同色字，用于品阶与五行。</summary>
         private static void DrawBadge(Rectangle rect, string text, Color accent)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                FillRoundedRectangle(rect, InkFlatTokens.RadiusChip, Fade(accent, 0.12f));
+                InkRenderHelper.DrawRoundedRectangle(rect, InkFlatTokens.RadiusChip,
+                    Fade(accent, 0.30f), 1f);
+                DrawText(InkWashTheme.FontRole.Body, 9.5f, text, rect, accent, TextAlignment.Center);
+                return;
+            }
+
             FillRoundedRectangle(rect, 3f, Fade(accent, 0.12f));
             InkRenderHelper.DrawRoundedRectangle(rect, 3f, Fade(accent, 0.45f), 1f);
             DrawText(InkWashTheme.FontRole.Body, 9.5f, text, rect, accent, TextAlignment.Center);
@@ -2033,6 +2356,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
         private static void DrawProgress(Rectangle rect, int percent)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                FillRoundedRectangle(rect, 2f, InkFlatTokens.Surface3);
+                float flatWidth = rect.Width * Mathf.Clamp(percent, 0, 100) / 100f;
+                if (flatWidth <= 0.5f) return;
+                FillRoundedRectangle(new Rectangle(rect.X, rect.Y, flatWidth, rect.Height), 2f,
+                    InkFlatTokens.Accent);
+                return;
+            }
+
             FillRoundedRectangle(rect, 2f, Fade(GoldInk, 0.12f));
             float width = rect.Width * Mathf.Clamp(percent, 0, 100) / 100f;
             if (width <= 0.5f) return;
@@ -2119,6 +2452,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         /// <summary>墨玻璃面板：上透下沉的竖向渐变 + 细金边 + 顶部暖金柔光 + 四角刻线。</summary>
         private static void DrawPanel(Rectangle rect)
         {
+            if (InkFlatTokens.Enabled)
+            {
+                // Flat：纯色分区面 + 一根发丝线；没有玻璃渐变、顶部高光、四角刻线和投影。
+                InkRenderHelper.FillRoundedRectangle(rect, InkFlatTokens.RadiusPanel,
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.90f));
+                InkRenderHelper.DrawRoundedRectangle(rect, InkFlatTokens.RadiusPanel,
+                    InkFlatTokens.Hairline, 1f);
+                return;
+            }
+
             DrawSoftShadow(rect, 8f, 12f, 18f, 0.42f, InkBase);
             FillVerticalGradientRounded(rect, 8f, InkTop, InkBottom);
 

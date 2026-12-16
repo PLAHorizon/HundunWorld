@@ -587,7 +587,8 @@ namespace HundunWorld.Game.UI.Ink.Components
             var base2 = baseCenter - perp;
 
             var vertices = new Float2[] { tip, base1, base2 };
-            Render2D.FillTriangles(vertices, InkWashTheme.GoldBright);
+            Render2D.FillTriangles(vertices,
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright);
         }
 
         /// <summary>
@@ -613,8 +614,9 @@ namespace HundunWorld.Game.UI.Ink.Components
             var fontRef = new FontReference(font, 11f);
             float labelOffset = radius - 12f;
 
-            // 北：鎏金亮色（主方位突出，对齐设计 .compass-n 的 ink-gold-bright）
-            DrawLabel(fontRef, center + new Float2(0f, -labelOffset), "北", InkWashTheme.GoldBright);
+            // 北：Flat 用宣纸白强调主方位，Legacy 保留鎏金。
+            DrawLabel(fontRef, center + new Float2(0f, -labelOffset), "北",
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright);
             // 南/东/西：褪色纸色（次要方位，对齐设计 .compass-s/.compass-w/.compass-e 的 ink-paper-faded）
             Color fadedColor = InkWashTheme.PaperFaded;
             DrawLabel(fontRef, center + new Float2(0f, labelOffset), "南", fadedColor);
@@ -644,7 +646,8 @@ namespace HundunWorld.Game.UI.Ink.Components
         {
             return type switch
             {
-                InkMinimapEntityType.Player => InkWashTheme.GoldPrimary,
+                InkMinimapEntityType.Player => InkFlatTokens.Enabled
+                    ? InkFlatTokens.TextPrimary : InkWashTheme.GoldPrimary,
                 InkMinimapEntityType.Friendly => InkWashTheme.JadeBright,
                 InkMinimapEntityType.Enemy => InkWashTheme.VermilionBright,
                 InkMinimapEntityType.NPC => InkWashTheme.GoldBright,

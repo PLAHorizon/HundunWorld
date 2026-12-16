@@ -1,6 +1,6 @@
 {
  "source": "Face_Control_Table.json (MorphCatalog + Controls[].MorphTargets) x Ada_Face_authoritative_names.json (Flax blendshape 名录，带网格前缀)",
- "note": "warp 形变器名是第三命名族，两张 morph->GUI 表都不认它；本表把它翻成资产里真有的形状名。多目标（同一尾段挂 head 与 cartilage 等多具网格）是正确语义而不是歧义——写回端逐具按自己的名录取，取不到的那具自然跳过。",
+ "note": "warp 形变器名是第三命名族，两张 morph->GUI 表都不认它；本表把它翻成资产里真有的形状名。多目标（同一尾段挂 head 与 cartilage 等多具网格）是正确语义而不是歧义——写回端逐具按自己的名录取，取不到的那具自然跳过。 2026-12-12：head_wm13_lips_* 四条由 declined 转为 entries（basis=authored）——它们是 22 个唇部控制共同驱动的聚合形变，UE 侧没有单一同义形状，取四角齐全的 mouth_lipsTighten_* 作近似；要回退把这四条移回 declined 即可。",
  "rule": "第一档 guiReferee=warp 名剥 head_wmN_ 后作 .dna 表的 morph 键取 GUI 控制，再用同一 GUI 键在 UE 表里指认资产真名（人审表当裁判，词形只作交叉验证）；第二档 exact=归一后 token 集相等；第三档 contains=左岸为右岸真子集且尾段唯一；归一化：_L/_R 归到 left/right、len>3 去尾复数 s",
  "refereeSources": [
   "Morph_To_Gui_Map.json (左岸 .dna 控制族名)",
@@ -32,33 +32,17 @@
   }
  ],
  "warpCount": 29,
- "entryCount": 25,
- "declinedCount": 4,
+ "entryCount": 29,
+ "declinedCount": 0,
  "unmappedCount": 0,
  "tally": {
-  "declined": 4,
+  "declined": 0,
   "guiReferee": 25,
   "refereeOverrodeMechanical": 2,
-  "refereeConfirmsMechanical": 11
+  "refereeConfirmsMechanical": 11,
+  "authored": 4
  },
- "declined": [
-  {
-   "warp": "head_wm13_lips_DL",
-   "reason": "沿用用户对 head_wm13_lips_* 的既有 declined 判定（33/37 定稿那次），表达式通道如需接要另行拍板，不由生成脚本翻案"
-  },
-  {
-   "warp": "head_wm13_lips_DR",
-   "reason": "沿用用户对 head_wm13_lips_* 的既有 declined 判定（33/37 定稿那次），表达式通道如需接要另行拍板，不由生成脚本翻案"
-  },
-  {
-   "warp": "head_wm13_lips_UL",
-   "reason": "沿用用户对 head_wm13_lips_* 的既有 declined 判定（33/37 定稿那次），表达式通道如需接要另行拍板，不由生成脚本翻案"
-  },
-  {
-   "warp": "head_wm13_lips_UR",
-   "reason": "沿用用户对 head_wm13_lips_* 的既有 declined 判定（33/37 定稿那次），表达式通道如需接要另行拍板，不由生成脚本翻案"
-  }
- ],
+ "declined": [],
  "unmapped": [],
  "entries": [
   {
@@ -335,6 +319,50 @@
    "meshes": [
     "head"
    ]
+  },
+  {
+   "warp": "head_wm13_lips_DL",
+   "shapes": [
+    "head_lod0_mesh__mouth_lipsTighten_DL"
+   ],
+   "basis": "authored",
+   "meshes": [
+    "head"
+   ],
+   "note": "控制表里 head_wm13_lips_* 是 22 个唇部控制（lipsBlow/lipsPressU/lipsTogetherU,D/lipSticky/lipsTowardsTeeth/lipShift/lipsRoll…）共同驱动的聚合形变，没有单一同义控制；按「四角齐全且语义为唇收紧闭合」取 UE 的 mouth_lipsTighten_DL。2026-12-12 用户拍板接上，属人工判定档，待美术目视确认后可改 shapes。"
+  },
+  {
+   "warp": "head_wm13_lips_DR",
+   "shapes": [
+    "head_lod0_mesh__mouth_lipsTighten_DR"
+   ],
+   "basis": "authored",
+   "meshes": [
+    "head"
+   ],
+   "note": "控制表里 head_wm13_lips_* 是 22 个唇部控制（lipsBlow/lipsPressU/lipsTogetherU,D/lipSticky/lipsTowardsTeeth/lipShift/lipsRoll…）共同驱动的聚合形变，没有单一同义控制；按「四角齐全且语义为唇收紧闭合」取 UE 的 mouth_lipsTighten_DR。2026-12-12 用户拍板接上，属人工判定档，待美术目视确认后可改 shapes。"
+  },
+  {
+   "warp": "head_wm13_lips_UL",
+   "shapes": [
+    "head_lod0_mesh__mouth_lipsTighten_UL"
+   ],
+   "basis": "authored",
+   "meshes": [
+    "head"
+   ],
+   "note": "控制表里 head_wm13_lips_* 是 22 个唇部控制（lipsBlow/lipsPressU/lipsTogetherU,D/lipSticky/lipsTowardsTeeth/lipShift/lipsRoll…）共同驱动的聚合形变，没有单一同义控制；按「四角齐全且语义为唇收紧闭合」取 UE 的 mouth_lipsTighten_UL。2026-12-12 用户拍板接上，属人工判定档，待美术目视确认后可改 shapes。"
+  },
+  {
+   "warp": "head_wm13_lips_UR",
+   "shapes": [
+    "head_lod0_mesh__mouth_lipsTighten_UR"
+   ],
+   "basis": "authored",
+   "meshes": [
+    "head"
+   ],
+   "note": "控制表里 head_wm13_lips_* 是 22 个唇部控制（lipsBlow/lipsPressU/lipsTogetherU,D/lipSticky/lipsTowardsTeeth/lipShift/lipsRoll…）共同驱动的聚合形变，没有单一同义控制；按「四角齐全且语义为唇收紧闭合」取 UE 的 mouth_lipsTighten_UR。2026-12-12 用户拍板接上，属人工判定档，待美术目视确认后可改 shapes。"
   }
  ]
 }

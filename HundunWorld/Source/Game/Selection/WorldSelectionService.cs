@@ -440,14 +440,22 @@ namespace HundunWorld.Game.Selection
                         menu.Add(GossipOnlyMenu[0]);
 
                     // 位图声明有某项服务、但目录菜单里没有对应动作项时补上（目录顺序在前，
-                    // 补的项追加在后）。任务入口走头顶 !（FlaxActorSyncSystem 已按 QuestGiver 拉取），
-                    // 不在此补，避免与头顶指示器两条真相。
+                    // 补的项追加在后）。
                     AppendMissingService(menu, Serves(NpcStanceCatalog.ServiceVendor), 1);
                     AppendMissingService(menu, Serves(NpcStanceCatalog.ServiceTrainer), 2);
                     AppendMissingService(menu,
                         Serves(NpcStanceCatalog.ServiceCraftTrainer)
                         || Serves(NpcStanceCatalog.ServiceCraftStation), 3);
                     AppendMissingService(menu, Serves(NpcStanceCatalog.ServiceAlchemyStation), 6);
+
+                    // 任务入口也照样按位图补。以前这里是刻意不补的，指望头顶的 !/? 当入口——
+                    // 但那个符号只是名牌上的一个字形，点它没有任何反应，而对话菜单里没有这一项，
+                    // 玩家站在发布任务（服务位 QuestGiver）的 NPC 面前就只能去任务页里翻，
+                    // 现场表现就是"NPC 挂了任务却接不到"。
+                    AppendQuestEntry(menu,
+                        Serves(NpcStanceCatalog.ServiceQuestGiver)
+                        || Serves(NpcStanceCatalog.ServiceQuestTurnIn),
+                        tag.EntityId);
                 }
 
                 if (menu.Count > 0)
@@ -486,6 +494,20 @@ namespace HundunWorld.Game.Selection
             if (tag.Kind == SelectableKind.Npc && Serves(NpcStanceCatalog.ServiceQuestGiver))
             {
                 Network.QuestClientService.Instance.RequestList(tag.EntityId);
+
+                // 这位除了发任务以外没有任何会自己开窗的服务（不是商人/训练师/设施）时，
+                // 光发一枪清单请求在界面上什么也不会发生——把任务页打开，
+                // 否则"只有任务可接的 NPC"按 G 等于没反应。
+                var opensOwnWindow = Serves(NpcStanceCatalog.ServiceVendor)
+                                     || Serves(NpcStanceCatalog.ServiceTrainer)
+                                     || Serves(NpcStanceCatalog.ServiceCraftTrainer)
+                                     || Serves(NpcStanceCatalog.ServiceCraftStation)
+                                     || Serves(NpcStanceCatalog.ServiceAlchemyStation);
+                if (!opensOwnWindow)
+                {
+                    HundunWorld.Game.UI.MainUIManager.Instance?.NavigateToInkPage(
+                        HundunWorld.Game.UI.Ink.InkPageDomIds.NavQuests);
+                }
             }
 
             // 百草炉与普通锻造是两条设施通路；有炼丹位时只开炼丹页，避免同一个 NPC 连开两个制作窗口。
@@ -575,6 +597,44 @@ namespace HundunWorld.Game.Selection
             }
 
             menu.Add(new NpcStanceCatalog.GossipOption { Kind = kind });
+        }
+
+        /// <summary>
+        /// 菜单里没有任务动作（种类 4）时补一项。
+        /// <para>标签按**服务端已经回来的清单**选：有可交的就写"交付任务"，否则写"接取任务"。
+        /// 两种都只是拉这位 NPC 的最新清单并打开任务页，能接/能交仍由服务端裁决。</para>
+        /// </summary>
+        /// <param name="menu">正在构建的对话菜单（原地追加）。</param>
+        /// <param name="declared">服务端位图是否声明了"发布任务/交付任务"。</param>
+        /// <param name="entityId">这只 NPC 的运行时实体 id（清单按它缓存）。</param>
+        private static void AppendQuestEntry(
+            List<NpcStanceCatalog.GossipOption> menu, bool declared, ulong entityId)
+        {
+            if (!declared) return;
+            for (var i = 0; i < menu.Count; i++)
+            {
+                if (menu[i].Kind == 4) return;
+            }
+
+            var quests = Network.QuestClientService.Instance;
+            var hasTurnIn = quests.GetTurnInQuestIdsFor(entityId).Count > 0;
+
+            var hasOffer = false;
+            var offers = quests.GetOffersFor(entityId);
+            for (var i = 0; i < offers.Length; i++)
+            {
+                if (offers[i] != null && !offers[i].AlreadyAccepted && !offers[i].AlreadyFinished)
+                {
+                    hasOffer = true;
+                    break;
+                }
+            }
+
+            menu.Add(new NpcStanceCatalog.GossipOption
+            {
+                Kind = 4,
+                Text = hasTurnIn && !hasOffer ? "交付任务" : "接取任务",
+            });
         }
 
         /// <summary>

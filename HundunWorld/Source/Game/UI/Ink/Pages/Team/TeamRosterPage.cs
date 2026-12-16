@@ -249,7 +249,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = 0f,
                 BorderThickness = 0f,
-                BackgroundColor = new Color(9f / 255f, 11f / 255f, 15f / 255f, 0.55f),
+                BackgroundColor = Themed(new Color(9f / 255f, 11f / 255f, 15f / 255f, 0.55f),
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.86f)),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
@@ -257,8 +258,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _topBarLine = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.08f),
+                BackgroundColor = GoldRule(0.08f),
                 AnchorPreset = AnchorPresets.BottomLeft,
                 Parent = _topBar
             };
@@ -268,19 +268,25 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = InkWashTheme.RadiusMd,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.42f),
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                BorderColor = Themed(
+                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.42f),
+                    InkFlatTokens.Hairline),
+                BackgroundColor = Themed(
+                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.10f),
+                    InkFlatTokens.Surface3),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _topBar
             };
 
-            _avatarLabel = MakeLabel("客", InkWashTheme.FontRole.Display, 19f, InkWashTheme.GoldBright,
+            _avatarLabel = MakeLabel("客", InkWashTheme.FontRole.Display, 19f,
+                Themed(InkWashTheme.GoldBright, InkFlatTokens.TextPrimary),
                 TextAlignment.Center, TextAlignment.Center);
             _avatarLabel.Parent = _avatarPanel;
 
-            _headerCharName = MakeLabel("—", InkWashTheme.FontRole.Heading, 19f, InkWashTheme.PaperBright,
+            _headerCharName = MakeLabel("—", InkWashTheme.FontRole.Heading, 19f,
+                Themed(InkWashTheme.PaperBright, InkFlatTokens.TextPrimary),
                 TextAlignment.Near, TextAlignment.Center);
             _headerCharName.Parent = _topBar;
 
@@ -288,15 +294,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = 12f,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.30f),
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.07f),
+                BorderColor = Themed(
+                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.30f),
+                    InkFlatTokens.Hairline),
+                BackgroundColor = Themed(
+                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.07f),
+                    InkFlatTokens.Surface3),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _topBar
             };
 
-            _headerCharLevel = MakeLabel("Lv. —", InkWashTheme.FontRole.Body, 13f, InkWashTheme.GoldBright,
+            _headerCharLevel = MakeLabel("Lv. —", InkWashTheme.FontRole.Body, 13f,
+                Themed(InkWashTheme.GoldBright, InkFlatTokens.TextSecondary),
                 TextAlignment.Center, TextAlignment.Center);
             _headerCharLevel.Parent = _levelPill;
 
@@ -328,9 +339,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = 15f,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.14f),
-                BackgroundColor = new Color(1f, 1f, 1f, 0.025f),
+                BorderColor = Themed(
+                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.14f),
+                    InkFlatTokens.Hairline),
+                BackgroundColor = Themed(new Color(1f, 1f, 1f, 0.025f), InkFlatTokens.Surface3),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Height = 30f,
                 Parent = null
@@ -352,7 +365,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
         // ==================================================================
         private void BuildPageHeader()
         {
-            _titleLabel = MakeLabel("队伍", InkWashTheme.FontRole.Display, 46f, InkWashTheme.GoldBright,
+            _titleLabel = MakeLabel("队伍", InkWashTheme.FontRole.Display, 46f, InkFlatTokens.TitleText,
                 TextAlignment.Near, TextAlignment.Center);
             _titleLabel.Parent = this;
 
@@ -369,8 +382,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 _ruleSegments[i] = new ContainerControl
                 {
                     Height = 1f,
-                    BackgroundColor = new Color(
-                        InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, alpha),
+                    BackgroundColor = GoldRule(alpha),
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = this
                 };
@@ -419,14 +431,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 };
 
                 var label = MakeLabel(TabNames[i], InkWashTheme.FontRole.Heading, 19f,
-                    active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary,
+                    active ? InkFlatTokens.TitleText : InkFlatTokens.SecondaryText,
                     TextAlignment.Center, TextAlignment.Center);
                 label.Parent = panel;
 
                 var underline = new ContainerControl
                 {
                     Height = 2f,
-                    BackgroundColor = active ? InkWashTheme.GoldPrimary : Color.Transparent,
+                    BackgroundColor = active ? InkFlatTokens.SectionAccent : Color.Transparent,
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = panel
                 };
@@ -445,14 +457,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = InkWashTheme.RadiusLg,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.14f),
-                BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.55f),
+                BorderColor = Themed(
+                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.14f),
+                    InkFlatTokens.Hairline),
+                BackgroundColor = Themed(new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.55f),
+                    InkFlatTokens.Surface3),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
 
-            _filterCaption = MakeLabel("成员筛选", InkWashTheme.FontRole.Body, 13f, InkWashTheme.TextTertiary,
+            _filterCaption = MakeLabel("成员筛选", InkWashTheme.FontRole.Body, 13f, InkFlatTokens.MutedText,
                 TextAlignment.Near, TextAlignment.Center);
             _filterCaption.Parent = _filterBar;
 
@@ -466,21 +481,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 {
                     Radius = 15f,
                     BorderThickness = 1f,
-                    BorderColor = active ? InkWashTheme.GoldBright : InkWashTheme.BorderGoldSubtle,
-                    BackgroundColor = active ? InkWashTheme.GoldBright : new Color(1f, 1f, 1f, 0.02f),
+                    BorderColor = ChipBorderColor(active),
+                    BackgroundColor = ChipBackgroundColor(active),
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = _filterBar
                 };
 
                 var label = MakeLabel(FilterNames[i], InkWashTheme.FontRole.Heading, 13.5f,
-                    active ? InkWashTheme.BaseDefault : InkWashTheme.TextSecondary,
-                    TextAlignment.Near, TextAlignment.Center);
+                    ChipLabelColor(active), TextAlignment.Near, TextAlignment.Center);
                 label.Parent = chip;
 
                 var count = MakeLabel("0", InkWashTheme.FontRole.Number, 11.5f,
-                    active ? new Color(InkWashTheme.BaseDefault.R, InkWashTheme.BaseDefault.G,
-                        InkWashTheme.BaseDefault.B, 0.65f) : InkWashTheme.TextDisabled,
-                    TextAlignment.Far, TextAlignment.Center);
+                    ChipCountColor(active), TextAlignment.Far, TextAlignment.Center);
                 count.Parent = chip;
 
                 _chips[i] = new MemberChip { Key = FilterKeys[i], Panel = chip, Label = label, Count = count };
@@ -488,7 +500,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             }
 
             _memberCountLabel = MakeLabel("共 0 名成员", InkWashTheme.FontRole.Body, 13f,
-                InkWashTheme.TextSecondary, TextAlignment.Far, TextAlignment.Center);
+                InkFlatTokens.SecondaryText, TextAlignment.Far, TextAlignment.Center);
             _memberCountLabel.Parent = _filterBar;
 
             _teamSummary = MakeLabel("正在读取队伍名册…", InkWashTheme.FontRole.Body, 12.5f,
@@ -500,15 +512,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = 17f,
                 BorderThickness = 1f,
-                BorderColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.20f),
-                BackgroundColor = new Color(1f, 1f, 1f, 0.025f),
+                BorderColor = Themed(
+                    new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                        InkWashTheme.GoldPrimary.B, 0.20f),
+                    InkFlatTokens.Hairline),
+                BackgroundColor = Themed(new Color(1f, 1f, 1f, 0.025f), InkFlatTokens.Surface3),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _filterBar
             };
             _copyPill.Clicked += OnCopyTeamId;
 
-            _copyCaption = MakeLabel("队伍ID", InkWashTheme.FontRole.Body, 12f, InkWashTheme.TextTertiary,
+            _copyCaption = MakeLabel("队伍ID", InkWashTheme.FontRole.Body, 12f, InkFlatTokens.MutedText,
                 TextAlignment.Near, TextAlignment.Center);
             _copyCaption.Parent = _copyPill;
 
@@ -589,18 +603,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 card.BadgeLabel = badgeLabel;
 
                 var name = MakeLabel(empty ? "虚位以待" : "—", InkWashTheme.FontRole.Display, 20f,
-                    empty ? InkWashTheme.TextTertiary : InkWashTheme.PaperBright,
+                    Themed(empty ? InkWashTheme.TextTertiary : InkWashTheme.PaperBright,
+                        empty ? InkFlatTokens.TextTertiary : InkFlatTokens.TextPrimary),
                     TextAlignment.Near, TextAlignment.Center);
                 name.Parent = card;
 
                 var desc = MakeLabel(empty ? "队伍尚有名额，可邀同道同行" : "—", InkWashTheme.FontRole.Body, 12f,
-                    DescColor, TextAlignment.Near, TextAlignment.Center);
+                    Themed(DescColor, InkFlatTokens.TextSecondary), TextAlignment.Near, TextAlignment.Center);
                 desc.Parent = card;
 
                 var divider = new ContainerControl
                 {
                     Height = 0.4f,
-                    BackgroundColor = new Color(1f, 1f, 1f, 0.2f),
+                    BackgroundColor = Themed(new Color(1f, 1f, 1f, 0.2f), InkFlatTokens.Hairline),
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = card
                 };
@@ -641,8 +656,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _actionLine = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                BackgroundColor = GoldRule(0.10f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
@@ -690,14 +704,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = InkWashTheme.RadiusLg,
                 BorderThickness = 1f,
-                BorderColor = InkWashTheme.BorderGoldSubtle,
-                BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.58f),
+                BorderColor = Themed(InkWashTheme.BorderGoldSubtle, InkFlatTokens.Hairline),
+                BackgroundColor = Themed(new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.58f),
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.96f)),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Visible = false,
                 Parent = this
             };
 
-            var createTitle = MakeLabel("立队伍之约", InkWashTheme.FontRole.Heading, 22f, InkWashTheme.GoldBright,
+            var createTitle = MakeLabel("立队伍之约", InkWashTheme.FontRole.Heading, 22f, InkFlatTokens.TitleText,
                 TextAlignment.Near, TextAlignment.Center);
             createTitle.Parent = _createPanel;
             _createTitle = createTitle;
@@ -743,14 +758,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = InkWashTheme.RadiusLg,
                 BorderThickness = 1f,
-                BorderColor = InkWashTheme.BorderGoldSubtle,
-                BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.58f),
+                BorderColor = Themed(InkWashTheme.BorderGoldSubtle, InkFlatTokens.Hairline),
+                BackgroundColor = Themed(new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.58f),
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.96f)),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Visible = false,
                 Parent = this
             };
 
-            var joinTitle = MakeLabel("投名入队", InkWashTheme.FontRole.Heading, 22f, InkWashTheme.GoldBright,
+            var joinTitle = MakeLabel("投名入队", InkWashTheme.FontRole.Heading, 22f, InkFlatTokens.TitleText,
                 TextAlignment.Near, TextAlignment.Center);
             joinTitle.Parent = _joinPanel;
             _joinTitle = joinTitle;
@@ -788,14 +804,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = InkWashTheme.RadiusLg,
                 BorderThickness = 1f,
-                BorderColor = InkWashTheme.BorderGoldSubtle,
-                BackgroundColor = new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.58f),
+                BorderColor = Themed(InkWashTheme.BorderGoldSubtle, InkFlatTokens.Hairline),
+                BackgroundColor = Themed(new Color(10f / 255f, 13f / 255f, 18f / 255f, 0.58f),
+                    InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.96f)),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Visible = false,
                 Parent = this
             };
 
-            _infoTitle = MakeLabel("组队须知", InkWashTheme.FontRole.Heading, 18f, InkWashTheme.GoldBright,
+            _infoTitle = MakeLabel("组队须知", InkWashTheme.FontRole.Heading, 18f, InkFlatTokens.TitleText,
                 TextAlignment.Near, TextAlignment.Center);
             _infoTitle.Parent = _infoPanel;
 
@@ -822,8 +839,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             {
                 Radius = InkWashTheme.RadiusLg,
                 BorderThickness = 1f,
-                BorderColor = InkWashTheme.BorderJade,
-                BackgroundColor = WithAlpha(InkWashTheme.JadePrimary, 0.06f),
+                BorderColor = Themed(InkWashTheme.BorderJade, InkFlatTokens.Hairline),
+                BackgroundColor = Themed(WithAlpha(InkWashTheme.JadePrimary, 0.06f), InkFlatTokens.AccentWash),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _infoPanel
             };
@@ -843,8 +860,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _footerRuleLeft = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                BackgroundColor = GoldRule(0.10f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
@@ -852,8 +868,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _footerRuleRight = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                BackgroundColor = GoldRule(0.10f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = this
             };
@@ -915,11 +930,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 Parent = _drawerSeal
             };
 
-            _drawerGlyph = MakeLabel("—", InkWashTheme.FontRole.Display, 44f, InkWashTheme.GoldBright,
+            _drawerGlyph = MakeLabel("—", InkWashTheme.FontRole.Display, 44f,
+                Themed(InkWashTheme.GoldBright, InkFlatTokens.Accent),
                 TextAlignment.Center, TextAlignment.Center);
             _drawerGlyph.Parent = _drawerSeal;
 
-            _drawerName = MakeLabel("—", InkWashTheme.FontRole.Display, 30f, InkWashTheme.PaperBright,
+            _drawerName = MakeLabel("—", InkWashTheme.FontRole.Display, 30f,
+                Themed(InkWashTheme.PaperBright, InkFlatTokens.TextPrimary),
                 TextAlignment.Near, TextAlignment.Center);
             _drawerName.Parent = _drawer;
 
@@ -935,7 +952,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 Parent = _drawer
             };
 
-            _drawerSeatLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 12f, InkWashTheme.GoldBright,
+            _drawerSeatLabel = MakeLabel("—", InkWashTheme.FontRole.Body, 12f,
+                Themed(InkWashTheme.GoldBright, InkFlatTokens.SectionAccent),
                 TextAlignment.Center, TextAlignment.Center);
             _drawerSeatLabel.Parent = _drawerSeatBadge;
 
@@ -959,8 +977,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _drawerDivider = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                BackgroundColor = GoldRule(0.10f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
@@ -973,7 +990,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 _drawerRowLines[i] = new ContainerControl
                 {
                     Height = 1f,
-                    BackgroundColor = new Color(1f, 1f, 1f, 0.07f),
+                    BackgroundColor = Themed(new Color(1f, 1f, 1f, 0.07f), InkFlatTokens.Hairline),
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = _drawer
                 };
@@ -990,8 +1007,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _drawerTeamDivider = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.10f),
+                BackgroundColor = GoldRule(0.10f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
@@ -1008,7 +1024,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 _drawerTeamLines[i] = new ContainerControl
                 {
                     Height = 1f,
-                    BackgroundColor = new Color(1f, 1f, 1f, 0.07f),
+                    BackgroundColor = Themed(new Color(1f, 1f, 1f, 0.07f), InkFlatTokens.Hairline),
                     AnchorPreset = AnchorPresets.TopLeft,
                     Parent = _drawer
                 };
@@ -1025,8 +1041,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             _drawerFootLine = new ContainerControl
             {
                 Height = 1f,
-                BackgroundColor = new Color(
-                    InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.18f),
+                BackgroundColor = GoldRule(0.18f),
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = _drawer
             };
@@ -1105,8 +1120,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             for (int i = 0; i < _tabs.Length; i++)
             {
                 bool active = i == _tabIndex;
-                _tabs[i].Label.TextColor = active ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary;
-                _tabs[i].Underline.BackgroundColor = active ? InkWashTheme.GoldPrimary : Color.Transparent;
+                _tabs[i].Label.TextColor = active ? InkFlatTokens.TitleText : InkFlatTokens.SecondaryText;
+                _tabs[i].Underline.BackgroundColor = active ? InkFlatTokens.SectionAccent : Color.Transparent;
                 _tabs[i].Underline.Visible = active;
             }
 
@@ -1296,14 +1311,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 string name = string.IsNullOrWhiteSpace(m.CharacterName) ? $"#{m.CharacterId}" : m.CharacterName;
                 bool leader = m.IsLeader;
                 Color accent = leader
-                    ? InkWashTheme.GoldPrimary
+                    ? Themed(InkWashTheme.GoldPrimary, InkFlatTokens.Accent)
                     : (m.IsOnline ? InkWashTheme.JadePrimary : InkWashTheme.QualityCommon);
 
                 card.Accent = accent;
                 card.NameLabel.Text = name;
                 card.Glyph.Text = FirstGlyph(name);
                 card.Glyph.TextColor = accent;
-                card.NameLabel.TextColor = leader ? InkWashTheme.GoldBright : InkWashTheme.PaperBright;
+                card.NameLabel.TextColor = leader
+                    ? Themed(InkWashTheme.GoldBright, InkFlatTokens.TextPrimary)
+                    : Themed(InkWashTheme.PaperBright, InkFlatTokens.TextPrimary);
 
                 card.Seal.BorderColor = WithAlpha(accent, 0.45f);
                 card.Seal.BackgroundColor = WithAlpha(accent, 0.12f);
@@ -1316,7 +1333,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                     : (profession.Length > 0 ? profession : "等级未知");
 
                 Color badgeColor = leader
-                    ? InkWashTheme.GoldBright
+                    ? Themed(InkWashTheme.GoldBright, InkFlatTokens.SectionAccent)
                     : (m.IsOnline ? InkWashTheme.JadeBright : InkWashTheme.TextTertiary);
                 card.BadgeLabel.Text = leader ? "队长" : (m.IsOnline ? "在线" : "离线");
                 card.BadgeLabel.TextColor = badgeColor;
@@ -1329,7 +1346,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                     card.HpCaption.Text = $"/ {m.MaxHP} 气血";
                     card.HpValue.TextColor = m.CurrentHP * 2 < m.MaxHP
                         ? InkWashTheme.BloodBright
-                        : InkWashTheme.GoldBright;
+                        : Themed(InkWashTheme.GoldBright, InkFlatTokens.TextPrimary);
                 }
                 else
                 {
@@ -1424,19 +1441,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
 
             if (empty)
             {
-                chip.Panel.BackgroundColor = new Color(1f, 1f, 1f, 0.01f);
-                chip.Panel.BorderColor = InkWashTheme.BorderGoldSubtle;
+                chip.Panel.BackgroundColor = Themed(new Color(1f, 1f, 1f, 0.01f), InkFlatTokens.Surface3);
+                chip.Panel.BorderColor = Themed(InkWashTheme.BorderGoldSubtle, InkFlatTokens.Hairline);
                 chip.Label.TextColor = InkWashTheme.TextDisabled;
                 chip.Count.TextColor = InkWashTheme.TextDisabled;
                 return;
             }
 
-            chip.Panel.BackgroundColor = active ? InkWashTheme.GoldBright : new Color(1f, 1f, 1f, 0.02f);
-            chip.Panel.BorderColor = active ? InkWashTheme.GoldBright : InkWashTheme.BorderGoldSubtle;
-            chip.Label.TextColor = active ? InkWashTheme.BaseDefault : InkWashTheme.TextSecondary;
-            chip.Count.TextColor = active
-                ? new Color(InkWashTheme.BaseDefault.R, InkWashTheme.BaseDefault.G, InkWashTheme.BaseDefault.B, 0.65f)
-                : InkWashTheme.TextDisabled;
+            chip.Panel.BackgroundColor = ChipBackgroundColor(active);
+            chip.Panel.BorderColor = ChipBorderColor(active);
+            chip.Label.TextColor = ChipLabelColor(active);
+            chip.Count.TextColor = ChipCountColor(active);
         }
 
         private static bool MatchesFilter(TeamMemberInfo member, string key)
@@ -1483,7 +1498,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
 
             string name = string.IsNullOrWhiteSpace(m.CharacterName) ? $"#{m.CharacterId}" : m.CharacterName;
             Color accent = m.IsLeader
-                ? InkWashTheme.GoldPrimary
+                ? Themed(InkWashTheme.GoldPrimary, InkFlatTokens.Accent)
                 : (m.IsOnline ? InkWashTheme.JadePrimary : InkWashTheme.QualityCommon);
 
             _drawer.SealAccent = accent;
@@ -1500,7 +1515,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 ? (profession.Length > 0 ? $"Lv.{m.Level} · {profession}" : $"Lv.{m.Level}")
                 : (profession.Length > 0 ? profession : "等级未知");
 
-            Color seatColor = m.IsLeader ? InkWashTheme.GoldBright : InkWashTheme.TextSecondary;
+            Color seatColor = m.IsLeader
+                ? Themed(InkWashTheme.GoldBright, InkFlatTokens.SectionAccent)
+                : InkWashTheme.TextSecondary;
             _drawerSeatLabel.Text = m.IsLeader ? "队长" : "队员";
             _drawerSeatLabel.TextColor = seatColor;
             _drawerSeatBadge.BorderColor = WithAlpha(seatColor, 0.45f);
@@ -2321,6 +2338,57 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
             return new Color(color.R, color.G, color.B, alpha);
         }
 
+        /// <summary>Flat 皮肤使用令牌色，Legacy 皮肤保留页面原来的颜色。</summary>
+        private static Color Themed(Color legacy, Color flat)
+        {
+            return InkFlatTokens.Enabled ? flat : legacy;
+        }
+
+        /// <summary>旧金线分隔在 Flat 下统一收敛为发丝线。</summary>
+        private static Color GoldRule(float alpha)
+        {
+            return InkFlatTokens.Enabled
+                ? InkFlatTokens.Hairline
+                : new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,
+                    InkWashTheme.GoldPrimary.B, alpha);
+        }
+
+        private static Color ChipBackgroundColor(bool active)
+        {
+            if (!InkFlatTokens.Enabled)
+                return active ? InkWashTheme.GoldBright : new Color(1f, 1f, 1f, 0.02f);
+            return active ? InkFlatTokens.Accent : InkFlatTokens.Surface3;
+        }
+
+        private static Color ChipBorderColor(bool active)
+        {
+            if (!InkFlatTokens.Enabled)
+                return active ? InkWashTheme.GoldBright : InkWashTheme.BorderGoldSubtle;
+            return active ? InkFlatTokens.Accent : InkFlatTokens.Hairline;
+        }
+
+        private static Color ChipLabelColor(bool active)
+        {
+            if (!InkFlatTokens.Enabled)
+                return active ? InkWashTheme.BaseDefault : InkWashTheme.TextSecondary;
+            return active ? InkFlatTokens.OnAccent : InkFlatTokens.TextSecondary;
+        }
+
+        private static Color ChipCountColor(bool active)
+        {
+            if (!InkFlatTokens.Enabled)
+            {
+                return active
+                    ? new Color(InkWashTheme.BaseDefault.R, InkWashTheme.BaseDefault.G,
+                        InkWashTheme.BaseDefault.B, 0.65f)
+                    : InkWashTheme.TextDisabled;
+            }
+
+            return active
+                ? InkFlatTokens.WithAlpha(InkFlatTokens.OnAccent, 0.65f)
+                : InkWashTheme.TextDisabled;
+        }
+
         private static Label MakeLabel(string text, InkWashTheme.FontRole role, float size, Color color,
             TextAlignment horizontal, TextAlignment vertical)
         {
@@ -2345,12 +2413,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 AnchorPreset = AnchorPresets.TopLeft,
                 WatermarkText = watermark,
                 WatermarkTextColor = InkWashTheme.TextTertiary,
-                TextColor = InkWashTheme.TextDefault,
+                TextColor = Themed(InkWashTheme.TextDefault, InkFlatTokens.TextPrimary),
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13.5f, watermark),
-                BackgroundColor = new Color(8f / 255f, 10f / 255f, 14f / 255f, 0.9f),
-                BackgroundSelectedColor = new Color(12f / 255f, 16f / 255f, 21f / 255f, 0.95f),
-                BorderColor = InkWashTheme.BorderGoldSubtle,
-                BorderSelectedColor = InkWashTheme.GoldPrimary,
+                BackgroundColor = Themed(new Color(8f / 255f, 10f / 255f, 14f / 255f, 0.9f),
+                    InkFlatTokens.Surface3),
+                BackgroundSelectedColor = Themed(new Color(12f / 255f, 16f / 255f, 21f / 255f, 0.95f),
+                    InkFlatTokens.Surface3),
+                BorderColor = Themed(InkWashTheme.BorderGoldSubtle, InkFlatTokens.Hairline),
+                BorderSelectedColor = Themed(InkWashTheme.GoldPrimary, InkFlatTokens.AccentLine),
                 AutoFocus = false
             };
         }
@@ -2509,6 +2579,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 if (w <= 0f || h <= 0f)
                     return;
 
+                if (InkFlatTokens.Enabled)
+                {
+                    DrawFlat(w, h);
+                    return;
+                }
+
                 // 1. 纵向渐变底：四角着色一次画完，不会有横向色带
                 var top = new Color(46f / 255f, 56f / 255f, 72f / 255f, 0.87f + 0.03f * _hoverK);
                 var bottom = new Color(7f / 255f, 9f / 255f, 13f / 255f, 0.97f);
@@ -2554,6 +2630,32 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 Render2D.FillRectangle(new Rectangle(0f, h - 2f, w, 2f),
                     WithAlpha(Accent, 0.22f + 0.3f * _hoverK));
             }
+
+            /// <summary>Flat 成员卡：纯色表面、细线描边，不画身份渐变、指针辉光和底部色条。</summary>
+            private void DrawFlat(float w, float h)
+            {
+                var bounds = new Rectangle(0f, 0f, w, h);
+                var bg = Selected
+                    ? InkFlatTokens.Surface3
+                    : InkFlatTokens.Lerp(InkFlatTokens.Surface2, InkFlatTokens.Surface3, _hoverK);
+                InkRenderHelper.FillRoundedRectangle(bounds, Radius, bg);
+
+                if (Selected)
+                    InkRenderHelper.FillRoundedRectangle(bounds, Radius, InkFlatTokens.AccentWash);
+
+                var saved = BackgroundColor;
+                BackgroundColor = Color.Transparent;
+                base.Draw();
+                BackgroundColor = saved;
+
+                var border = Selected
+                    ? InkFlatTokens.AccentLine
+                    : InkFlatTokens.Lerp(InkFlatTokens.Hairline, InkFlatTokens.HairlineStrong, _hoverK);
+                InkRenderHelper.DrawRoundedRectangle(bounds, Radius, border, 1f);
+
+                if (Selected)
+                    Render2D.FillRectangle(new Rectangle(0f, 0f, 2f, h), InkFlatTokens.Accent);
+            }
         }
 
         /// <summary>详情抽屉底板：竖向墨色渐变 + 左侧身份细边 + 右上角辉光。</summary>
@@ -2581,6 +2683,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Team
                 float h = Height;
                 if (w <= 0f || h <= 0f)
                     return;
+
+                if (InkFlatTokens.Enabled)
+                {
+                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 0f, w, h), 0f,
+                        InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.985f));
+                    Render2D.FillRectangle(new Rectangle(0f, 0f, 2f, h), WithAlpha(SealAccent, 0.55f));
+
+                    var flatSaved = BackgroundColor;
+                    BackgroundColor = Color.Transparent;
+                    base.Draw();
+                    BackgroundColor = flatSaved;
+                    return;
+                }
 
                 var top = new Color(20f / 255f, 24f / 255f, 30f / 255f, 0.985f);
                 var bottom = new Color(8f / 255f, 10f / 255f, 13f / 255f, 0.995f);

@@ -164,6 +164,13 @@ public interface IPlayerProgressNotifier
     /// 不推这一格的话"加完属性继续刷"仍按旧幸运掷掉落，直到下次登录才对上。
     /// </param>
     void Notify(long characterId, int level, long exp, float luck = -1f);
+
+    /// <summary>
+    /// 通知 DS 该角色的权威战斗属性已变化，需要重新从 CharacterGrain 拉取。
+    /// <para>用于加点等会同时改变攻防、暴击与五行三行的操作；默认实现兼容旧测试替身（只发普通进度）。</para>
+    /// </summary>
+    void NotifyCombatStatsChanged(long characterId)
+        => Notify(characterId, 0, -1L);
 }
 
 /// <summary>

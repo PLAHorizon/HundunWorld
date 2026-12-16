@@ -11,8 +11,9 @@ namespace HundunWorld.Game.Gasp
     /// </summary>
     public class GaspTestFixture : Script
     {
-        public string BodyPath = "Content/Character/MetaHuman_Conform_Topology/Ada_BodyPreview4.flax";
-        public string GraphPath = "Content/Character/Models/Animation Graph.flax";
+        public string BodyPath = "Content/Models/Characters/bodyShapeDof4_CombinedSkelMesh.flax";
+        /// <summary>留空 = 不用动画图，GASP 以绑定姿态为底直接写骨骼（现役角色模型就是这条通路）。</summary>
+        public string GraphPath = "";
         public string ResultPath = "Saved/gasp_fixture.result.txt";
         public bool MoveTest = true;
         public bool DebugLog = true;
@@ -74,14 +75,22 @@ namespace HundunWorld.Game.Gasp
             // Ada 有 282 根骨；PerBoneMotionBlur 开启时骨骼缓冲首块 16KB 不够（引擎 AnimatedModel.cpp:82 断言）。
             _model.PerBoneMotionBlur = false;
             _model.SkinnedModel = Content.Load<SkinnedModel>(BodyPath, 15000.0);
-            _model.AnimationGraph = Content.Load<AnimationGraph>(GraphPath, 15000.0);
+            // 与生产一致：bodyShape* 网格前向是 +X，世界侧统一补 -90° 偏航（EquipmentDatabase）。
+            HundunWorldGame.ApplyBodyModelYaw(_model);
+            if (!string.IsNullOrEmpty(GraphPath))
+                _model.AnimationGraph = Content.Load<AnimationGraph>(GraphPath, 15000.0);
             _model.UpdateWhenOffscreen = true;
             _model.UpdateMode = AnimatedModel.AnimationUpdateMode.EveryUpdate;
             _model.IsActive = true;
             _model.Scale = Vector3.One;
 
             bool graphOnly = HasMarker("gasp_fixture_graph.on");
-            if (graphOnly)
+            if (HasMarker("gasp_fixture_nogasp.on"))
+            {
+                // 基线：不挂 GaspAnimator、不写任何姿态，模型保持引擎的绑定姿态（干净 A 姿）。
+                Line("no-gasp mode: 模型保持引擎绑定姿态");
+            }
+            else if (graphOnly)
             {
                 // 诊断模式：只播放动画图 + ClipFrameFix，不跑 GASP。
                 HundunWorld.Game.Character.MetaHumanClipFrameFix.Attach(_model);
@@ -185,7 +194,9 @@ namespace HundunWorld.Game.Gasp
             Level.SpawnActor(_remoteModel, _remoteRoot);
             _remoteModel.PerBoneMotionBlur = false;
             _remoteModel.SkinnedModel = Content.Load<SkinnedModel>(BodyPath, 15000.0);
-            _remoteModel.AnimationGraph = Content.Load<AnimationGraph>(GraphPath, 15000.0);
+            HundunWorldGame.ApplyBodyModelYaw(_remoteModel);
+            if (!string.IsNullOrEmpty(GraphPath))
+                _remoteModel.AnimationGraph = Content.Load<AnimationGraph>(GraphPath, 15000.0);
             _remoteModel.UpdateMode = AnimatedModel.AnimationUpdateMode.Auto;
             _remoteModel.IsActive = true;
             _remoteModel.Scale = Vector3.One;
@@ -238,6 +249,8 @@ namespace HundunWorld.Game.Gasp
                 }
                 else
                 {
+                    // 保持 yaw=0（与真实玩家一致：Actor 的 +Z 就是身体朝向），
+                    // 前进方向即 Actor 自己的 +Z，用来验证 MM 是否选到 *_F 家族。
                     var p = _root.Position;
                     p.Z += speed * dt;
                     _root.Position = p;
@@ -255,6 +268,8 @@ namespace HundunWorld.Game.Gasp
                 Line("done clip=" + (_gasp != null ? _gasp.LastClipName : "?")
                      + " apply=" + (_gasp != null ? _gasp.PoseApplyCount : 0)
                      + " ready=" + (_gasp != null && _gasp.IsReady)
+                     + " forwardYaw=" + ((_gasp != null && _gasp.MotionDatabase != null)
+                         ? (_gasp.MotionDatabase.ForwardYaw * Mathf.RadiansToDegrees).ToString("F1") : "?")
                      + " | remote clip=" + (_remoteGasp != null ? _remoteGasp.LastClipName : "<none>")
                      + " apply=" + (_remoteGasp != null ? _remoteGasp.PoseApplyCount : 0)
                      + " ready=" + (_remoteGasp != null && _remoteGasp.IsReady)

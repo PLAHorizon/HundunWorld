@@ -18,20 +18,26 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>默认背景色 #0E1016</summary>
         public static readonly Color BaseDefault = new Color(14f / 255f, 16f / 255f, 22f / 255f, 1f);
 
-        /// <summary>次级背景色 #14171E</summary>
-        public static readonly Color BaseSecondary = new Color(20f / 255f, 23f / 255f, 30f / 255f, 1f);
+        /// <summary>次级背景：Flat 使用 Surface1，Legacy 保持墨黑。</summary>
+        public static Color BaseSecondary => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface1 : new Color(20f / 255f, 23f / 255f, 30f / 255f, 1f);
 
-        /// <summary>三级背景色 #1C1F28</summary>
-        public static readonly Color BaseTertiary = new Color(28f / 255f, 31f / 255f, 40f / 255f, 1f);
+        /// <summary>三级背景：Flat 使用 Surface3，Legacy 保持旧墨灰。</summary>
+        public static Color BaseTertiary => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface3 : new Color(28f / 255f, 31f / 255f, 40f / 255f, 1f);
 
-        /// <summary>抬升背景色 #1A1D26（按新设计方案 game-ui-system 修正）</summary>
-        public static readonly Color BaseElevated = new Color(26f / 255f, 29f / 255f, 38f / 255f, 1f);
+        /// <summary>抬升背景：Flat 使用 Surface4，Legacy 保持旧墨灰。</summary>
+        public static Color BaseElevated => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface4 : new Color(26f / 255f, 29f / 255f, 38f / 255f, 1f);
 
-        /// <summary>面板背景色 rgba(20,23,30,0.85)</summary>
-        public static readonly Color Panel = new Color(20f / 255f, 23f / 255f, 30f / 255f, 0.85f);
+        /// <summary>面板背景：Flat 为 Surface2 × 85%，Legacy 保持墨蓝半透明。</summary>
+        public static Color Panel => InkFlatTokens.Enabled
+            ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.85f)
+            : new Color(20f / 255f, 23f / 255f, 30f / 255f, 0.85f);
 
-        /// <summary>纯色面板背景 #14171E</summary>
-        public static readonly Color PanelSolid = new Color(20f / 255f, 23f / 255f, 30f / 255f, 1f);
+        /// <summary>纯色面板背景：Flat 为 Surface2，Legacy 为 #14171E。</summary>
+        public static Color PanelSolid => InkFlatTokens.Enabled
+            ? InkFlatTokens.Surface2 : new Color(20f / 255f, 23f / 255f, 30f / 255f, 1f);
 
         /// <summary>虚空背景 #0E1016</summary>
         public static readonly Color Void = new Color(14f / 255f, 16f / 255f, 22f / 255f, 1f);
@@ -45,8 +51,10 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>金雾叠加层 rgba(200,168,88,0.04) — 对应 --ink-bg-mist</summary>
         public static readonly Color BgMist = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.04f);
 
-        /// <summary>金色悬停高亮底 rgba(200,168,88,0.08) — 对应 --ink-bg-hover</summary>
-        public static readonly Color BgHover = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
+        /// <summary>悬停高亮底：Flat 使用 Surface3 半透明，Legacy 为淡金。</summary>
+        public static Color BgHover => InkFlatTokens.Enabled
+            ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.62f)
+            : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
 
         #endregion
 
@@ -76,11 +84,13 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>弱化金 rgba(200,168,88,0.5) — 对应 --ink-gold-dim</summary>
         public static readonly Color GoldDim = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.5f);
 
-        /// <summary>淡金 rgba(200,168,88,0.15) — 对应 --ink-gold-faint，标签底色/弱填充</summary>
+        /// <summary>淡金：保留给品质、货币与成就等金色语义。</summary>
         public static readonly Color GoldFaint = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.15f);
 
-        /// <summary>极弱金 rgba(200,168,88,0.08) — 对应 --ink-gold-trace，悬停底色/微填充</summary>
-        public static readonly Color GoldTrace = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
+        /// <summary>弱选中/悬停底：Flat 改为青玉淡痕，避免交互大面积铺金。</summary>
+        public static Color GoldTrace => InkFlatTokens.Enabled
+            ? InkFlatTokens.AccentWash
+            : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
 
         #endregion
 
@@ -491,11 +501,15 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>默认文字 #F0EDE4 — 对应 --ink-text-primary，宣纸白</summary>
         public static readonly Color TextDefault = new Color(240f / 255f, 237f / 255f, 228f / 255f, 1f);
 
-        /// <summary>次级文字 #B8B0A0 — 对应 --ink-text-secondary，浅褐</summary>
-        public static readonly Color TextSecondary = new Color(184f / 255f, 176f / 255f, 160f / 255f, 1f);
+        /// <summary>次级文字：Flat 使用 #A29D93，Legacy 保持浅褐。</summary>
+        public static Color TextSecondary => InkFlatTokens.Enabled
+            ? InkFlatTokens.TextSecondary
+            : new Color(184f / 255f, 176f / 255f, 160f / 255f, 1f);
 
-        /// <summary>三级文字 #8A8275 — 对应 --ink-text-muted，按新设计方案修正</summary>
-        public static readonly Color TextTertiary = new Color(138f / 255f, 130f / 255f, 117f / 255f, 1f);
+        /// <summary>三级文字：Flat 使用 #6E6A62，Legacy 保持旧墨褐。</summary>
+        public static Color TextTertiary => InkFlatTokens.Enabled
+            ? InkFlatTokens.TextTertiary
+            : new Color(138f / 255f, 130f / 255f, 117f / 255f, 1f);
 
         /// <summary>弱化文字 rgba(240,237,228,0.4) — 对应 --ink-text-faint</summary>
         public static readonly Color TextFaint = new Color(240f / 255f, 237f / 255f, 228f / 255f, 0.4f);
@@ -503,7 +517,7 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>禁用文字 rgba(240,237,228,0.3) — 对应 --ink-text-disabled</summary>
         public static readonly Color TextDisabled = new Color(240f / 255f, 237f / 255f, 228f / 255f, 0.3f);
 
-        /// <summary>品牌文字 #E0C880</summary>
+        /// <summary>品牌文字 #E0C880；金色同时保留给成就、稀有与货币语义。</summary>
         public static readonly Color TextBrand = new Color(224f / 255f, 200f / 255f, 128f / 255f, 1f);
 
         /// <summary>品牌上文字 #1A1408</summary>
@@ -531,17 +545,21 @@ namespace HundunWorld.Game.UI.StyleSystem
 
         #region 边框色
 
-        /// <summary>中性边框 L1 rgba(200,168,88,0.08) — 对应 --ink-border-faint / --border-neutral-l1</summary>
-        public static readonly Color BorderNeutralL1 = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
+        /// <summary>中性边框 L1：Flat 使用发丝线，Legacy 为淡金。</summary>
+        public static Color BorderNeutralL1 => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
 
-        /// <summary>中性边框 L2 rgba(200,168,88,0.15) — 对应 --ink-border-gold-subtle / --border-neutral-l2</summary>
-        public static readonly Color BorderNeutralL2 = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.15f);
+        /// <summary>中性边框 L2：Flat 使用发丝线，Legacy 为弱金线。</summary>
+        public static Color BorderNeutralL2 => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.15f);
 
-        /// <summary>中性边框 L3 rgba(200,168,88,0.25) — 对应 --ink-border-gold / --border-neutral-l3</summary>
-        public static readonly Color BorderNeutralL3 = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.25f);
+        /// <summary>中性边框 L3：Flat 使用强一级发丝线，Legacy 为金线。</summary>
+        public static Color BorderNeutralL3 => InkFlatTokens.Enabled
+            ? InkFlatTokens.HairlineStrong : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.25f);
 
-        /// <summary>金色标准边框 rgba(200,168,88,0.25) — 对应 --ink-border-gold，按新设计方案修正</summary>
-        public static readonly Color BorderGold = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.25f);
+        /// <summary>标准边框：Flat 使用单层细线；品质色与强调边框不走这里。</summary>
+        public static Color BorderGold => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.25f);
 
         /// <summary>金色高亮边框（选中态）rgba(200,168,88,0.5) — 对应 --ink-border-gold-bright</summary>
         public static readonly Color BorderGoldBright = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.5f);
@@ -549,11 +567,13 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>金色强边框 rgba(200,168,88,0.6) — 保留旧 Token 向后兼容</summary>
         public static readonly Color BorderGoldStrong = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.6f);
 
-        /// <summary>弱金边 rgba(200,168,88,0.15) — 对应 --ink-border-gold-subtle，卡片描边</summary>
-        public static readonly Color BorderGoldSubtle = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.15f);
+        /// <summary>弱金边：Flat 自动收敛为中性发丝线。</summary>
+        public static Color BorderGoldSubtle => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.15f);
 
-        /// <summary>极弱描边 rgba(200,168,88,0.08) — 对应 --ink-border-faint</summary>
-        public static readonly Color BorderFaint = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
+        /// <summary>极弱描边：Flat 自动收敛为中性发丝线。</summary>
+        public static Color BorderFaint => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.08f);
 
         /// <summary>青色边（增益/成功）rgba(94,139,126,0.3) — 对应 --ink-border-jade</summary>
         public static readonly Color BorderJade = new Color(94f / 255f, 139f / 255f, 126f / 255f, 0.3f);
@@ -564,8 +584,9 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>朱红边框 rgba(192,57,43,0.35)</summary>
         public static readonly Color BorderVermilion = new Color(192f / 255f, 57f / 255f, 43f / 255f, 0.35f);
 
-        /// <summary>分割线 rgba(200,168,88,0.12) — 对应 --ink-divider</summary>
-        public static readonly Color Divider = new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.12f);
+        /// <summary>分割线：Flat 使用白色 7% 发丝线，Legacy 为淡金。</summary>
+        public static Color Divider => InkFlatTokens.Enabled
+            ? InkFlatTokens.Hairline : new Color(200f / 255f, 168f / 255f, 88f / 255f, 0.12f);
 
         #endregion
 
@@ -596,20 +617,20 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>无圆角 0px</summary>
         public const float RadiusNone = 0f;
 
-        /// <summary>小圆角 2px — 对应 --ink-radius-sm / --radius-2</summary>
-        public const float RadiusSm = 2f;
+        /// <summary>小圆角：Flat 8px / Legacy 2px。</summary>
+        public static float RadiusSm => InkFlatTokens.Enabled ? 8f : 2f;
 
-        /// <summary>中圆角 4px — 对应 --ink-radius-md / --radius-4</summary>
-        public const float RadiusMd = 4f;
+        /// <summary>中圆角：Flat 10px / Legacy 4px。</summary>
+        public static float RadiusMd => InkFlatTokens.Enabled ? 10f : 4f;
 
-        /// <summary>大圆角 8px — 对应 --ink-radius-lg / --radius-8</summary>
-        public const float RadiusLg = 8f;
+        /// <summary>大圆角：Flat 14px / Legacy 8px。</summary>
+        public static float RadiusLg => InkFlatTokens.Enabled ? 14f : 8f;
 
-        /// <summary>超大圆角 12px — 对应 --radius-12，弹窗/对话框</summary>
-        public const float RadiusXl = 12f;
+        /// <summary>超大圆角：Flat 16px / Legacy 12px。</summary>
+        public static float RadiusXl => InkFlatTokens.Enabled ? 16f : 12f;
 
-        /// <summary>特大圆角 16px — 对应 --radius-16，大卡片/英雄横幅</summary>
-        public const float Radius2xl = 16f;
+        /// <summary>特大圆角：Flat 18px / Legacy 16px。</summary>
+        public static float Radius2xl => InkFlatTokens.Enabled ? 18f : 16f;
 
         /// <summary>全圆角 999px</summary>
         public const float RadiusFull = 999f;
@@ -690,7 +711,12 @@ namespace HundunWorld.Game.UI.StyleSystem
         public const string FontAssetPathDisplay = "Content/Fonts/NotoSerifSC-Bold.flax";
         public const string FontAssetPathHeading = "Content/Fonts/NotoSerifSC-Bold.flax";
         public const string FontAssetPathBody = "Content/Fonts/NotoSansSC-Regular.flax";
-        public const string FontAssetPathNumber = "Content/Fonts/Inter-Bold.flax";
+        // Number 角色的默认字体必须能画中文：旧值 Inter-Bold 只有拉丁字形，
+        // 打包后一旦加载成功，所有直接拿 GetFont(Number) 画的中文标签都会变方块。
+        public const string FontAssetPathNumber = "Content/Fonts/NotoSansSC-Regular.flax";
+        // Inter-Bold 只有拉丁字形；保留常量仅为兼容旧代码，GetFontForText 不再返回它：
+        // 动态标签会先定字体后写文本，Latin-only 字体是打包后中文变方块的根因。
+        public const string FontAssetPathNumberLatin = "Content/Fonts/Inter-Bold.flax";
         public const string FontAssetPathProse = "Content/Fonts/NotoSerifSC-Regular.flax";
 
         /// <summary>FlaxEngine 内置默认字体资产路径（降级兜底用）</summary>
@@ -707,11 +733,14 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>NotoSerifSC-Bold.flax（展示/标题）</summary>
         private static readonly System.Guid GuidDisplay = new System.Guid("bf2b5761-8299-46e8-8e96-7986c72bb49d");
 
-        /// <summary>NotoSansSC-Regular.flax（正文）</summary>
+        /// <summary>NotoSansSC-Regular.flax（正文；Number 角色与之共用，保证中文可显示）</summary>
         private static readonly System.Guid GuidBody = new System.Guid("d12bc478-5e32-4439-8ccb-51dee89180c6");
 
-        /// <summary>Inter-Bold.flax（数字，<b>只有拉丁字形，不含中文</b>）</summary>
-        private static readonly System.Guid GuidNumber = new System.Guid("e5f60459-5631-4850-a628-d5d318ce265f");
+        /// <summary>Number 角色默认资产 = NotoSansSC-Regular（同正文，含中文）</summary>
+        private static readonly System.Guid GuidNumber = new System.Guid("d12bc478-5e32-4439-8ccb-51dee89180c6");
+
+        /// <summary>Inter-Bold.flax（纯拉丁数字专用，<b>只有拉丁字形，不含中文</b>）</summary>
+        private static readonly System.Guid GuidNumberLatin = new System.Guid("e5f60459-5631-4850-a628-d5d318ce265f");
 
         /// <summary>NotoSerifSC-Regular.flax（宋体正文）</summary>
         private static readonly System.Guid GuidProse = new System.Guid("7fe651eb-b15c-4d62-a165-7c9f47e45742");
@@ -728,8 +757,14 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>正文字体资产（运行时由 <see cref="InitializeFonts"/> 赋值，初始为 null）</summary>
         public static FontAsset FontBody;
 
-        /// <summary>数字字体资产（运行时由 <see cref="InitializeFonts"/> 赋值，初始为 null）</summary>
+        /// <summary>数字角色字体资产（含中文，运行时由 <see cref="InitializeFonts"/> 赋值）</summary>
         public static FontAsset FontNumber;
+
+        /// <summary>
+        /// Inter-Bold 资产（仅保留加载用于诊断/兼容；<b>不再</b>绑定到任何 Label，
+        /// 因为 Label 的字体在文本写入前就确定，Latin-only 字体会让运行期写入的中文变方块）。
+        /// </summary>
+        public static FontAsset FontNumberLatin;
 
         /// <summary>宋体正文资产（运行时由 <see cref="InitializeFonts"/> 赋值，初始为 null）</summary>
         public static FontAsset FontProse;
@@ -752,6 +787,9 @@ namespace HundunWorld.Game.UI.StyleSystem
 
         private static bool _fontsInitialized;
         private static bool _fontsLoading;
+
+        /// <summary>是否已经把中文资产写进 Flax 全局 GUI 样式（幂等）。</summary>
+        private static bool _globalGuiFontsApplied;
 
         /// <summary>上一次全部字体加载失败后的重试时刻（秒），避免每帧阻塞重试。</summary>
         private static float _fontRetryAt = -1f;
@@ -792,6 +830,7 @@ namespace HundunWorld.Game.UI.StyleSystem
                 FontHeading = LoadFontAsset(FontAssetPathHeading, GuidDisplay, nameof(FontHeading));
                 FontBody = LoadFontAsset(FontAssetPathBody, GuidBody, nameof(FontBody));
                 FontNumber = LoadFontAsset(FontAssetPathNumber, GuidNumber, nameof(FontNumber));
+                FontNumberLatin = LoadFontAsset(FontAssetPathNumberLatin, GuidNumberLatin, nameof(FontNumberLatin));
                 FontProse = LoadFontAsset(FontAssetPathProse, GuidProse, nameof(FontProse));
 
                 _textFontCache.Clear();
@@ -805,6 +844,9 @@ namespace HundunWorld.Game.UI.StyleSystem
                 {
                     _fontRetryAt = -1f;
                     LogFontDiagnostics();
+                    // 关键：把中文字体写进 Flax 全局 GUI 样式。插件、弹窗等没有显式
+                    // 指定 Font 的控件会继续用引擎默认 Roboto，打包后中文全是方块。
+                    ApplyGlobalGuiFonts();
                 }
                 else
                 {
@@ -816,6 +858,46 @@ namespace HundunWorld.Game.UI.StyleSystem
             {
                 _fontsLoading = false;
             }
+        }
+
+        /// <summary>
+        /// 把中文字体写进 Flax 全局 GUI 样式（<see cref="Style.Current"/>）。
+        /// <para>
+        /// 打包版日志实证：Ink UI 自身字体加载全部成功，但 NPC 对话、提示框等
+        /// 未显式指定 Font 的控件仍然报 <c>Font Roboto doesn't contain character</c>。
+        /// Roboto 是引擎默认字体，不含中文字形；编辑器里靠系统字体回退碰巧能看，
+        /// 打包后就变方块。这里从官方全局样式入口根治，而不是逐个控件补丁。
+        /// </para>
+        /// <para>字号沿用引擎样式里的原值，只替换字体资产，不改变现有排版。</para>
+        /// </summary>
+        public static void ApplyGlobalGuiFonts()
+        {
+            if (_globalGuiFontsApplied)
+                return;
+
+            var style = Style.Current;
+            if (style == null)
+                return;
+
+            var body = IsFontReady(FontBody) ? FontBody : GetFont(FontRole.Body);
+            var heading = IsFontReady(FontHeading) ? FontHeading : body;
+            if (!IsFontReady(body) && !IsFontReady(heading))
+                return; // 字体还没就绪，InitializeFonts 重试时会再调用
+
+            // Style.Font* 的类型是 FlaxEngine.Font（已烘焙字号），不是 FontReference，
+            // 因此用 FontAsset.CreateFont(size) 生成对应字号的字体对象。
+            float titleSize = style.FontTitle != null && style.FontTitle.Size > 0f ? style.FontTitle.Size : 24f;
+            float largeSize = style.FontLarge != null && style.FontLarge.Size > 0f ? style.FontLarge.Size : 18f;
+            float mediumSize = style.FontMedium != null && style.FontMedium.Size > 0f ? style.FontMedium.Size : 13f;
+            float smallSize = style.FontSmall != null && style.FontSmall.Size > 0f ? style.FontSmall.Size : 10f;
+
+            style.FontTitle = heading.CreateFont(titleSize);
+            style.FontLarge = heading.CreateFont(largeSize);
+            style.FontMedium = body.CreateFont(mediumSize);
+            style.FontSmall = body.CreateFont(smallSize);
+
+            _globalGuiFontsApplied = true;
+            Debug.Log("[InkWashTheme] 全局 GUI 默认字体已切换为中文资产，避免打包版 Roboto 方块字");
         }
 
         /// <summary>首次取字体时惰性初始化，避免调用顺序导致字体为空。</summary>
@@ -936,7 +1018,8 @@ namespace HundunWorld.Game.UI.StyleSystem
         {
             Debug.Log("[InkWashTheme] 字体就绪: "
                 + $"Display={Describe(FontDisplay)}, Heading={Describe(FontHeading)}, "
-                + $"Body={Describe(FontBody)}, Number={Describe(FontNumber)}, Prose={Describe(FontProse)}");
+                + $"Body={Describe(FontBody)}, Number={Describe(FontNumber)}, "
+                + $"NumberLatin={Describe(FontNumberLatin)}, Prose={Describe(FontProse)}");
         }
 
         private static string Describe(FontAsset font)
@@ -996,10 +1079,10 @@ namespace HundunWorld.Game.UI.StyleSystem
         /// <summary>
         /// 按「文本实际字形」挑字体：角色字体缺字时自动换成能覆盖整段文本的水墨字体。
         ///
-        /// 为什么需要它：<see cref="FontRole.Number"/> 用的 Inter-Bold 只有拉丁字形，
-        /// 却被大量界面拿去画中文（技能槽中央字形"斩/疾/药"、属性值里的白板标注"白68.5"、
-        /// 宠物加成"无宠/未出战"等）。编辑器中一旦数字字体没加载成功会走跨角色降级，
-        /// 中文碰巧还能显示；打包后数字字体加载正常，这些中文就整片变成方块。
+        /// 注意：这里绝不返回只有拉丁字形的 Inter-Bold。UI 里大量标签是「创建时用空串/数字
+        /// 定字体，之后运行期再写入中文」（例如锻造卡片的「攻1 防2 亲3 生4」），
+        /// 一旦标签持有 Latin-only 字体，打包后中文必然变方块，而且不会有任何日志报错。
+        /// Number 角色统一使用含中文的 NotoSansSC，数字观感略变但字形零缺失。
         ///
         /// 用法：<c>InkRenderHelper.GetFontRef(role, size, text)</c> 或直接调用本方法。
         /// </summary>
@@ -1010,8 +1093,7 @@ namespace HundunWorld.Game.UI.StyleSystem
         {
             var preferred = GetFont(role);
 
-            // 纯拉丁/数字/标点的文本一律保持角色原字体：数字观感（Inter-Bold）不变，
-            // 也避免把每次绘制都拖进逐字查字形的开销。
+            // 纯拉丁/数字/标点直接沿用角色字体（Number 角色现已是 CJK 字体）。
             if (string.IsNullOrEmpty(text) || !ContainsCjk(text))
                 return preferred;
 

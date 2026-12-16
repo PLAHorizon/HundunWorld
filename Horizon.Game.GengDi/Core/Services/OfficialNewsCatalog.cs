@@ -20,7 +20,8 @@ namespace Horizon.Game.GengDi.Core.Services
     ///    列表页只用 <see cref="News.Lead"/> 作导语。
     /// 3. 期次语义随来源不同（期号/期数/播出栏目/电头），统一放在 <see cref="News.Issue"/>，
     ///    标签文案由 <see cref="NewsSourceInfo.IssueLabel"/> 给出。
-    /// 4. 后续若要接入真实抓取，只需把抓取结果写成同一 JSON 结构替换本文件，前端无需改动。
+    /// 4. <see cref="LiveNewsFeedService"/> 实时抓取的篇目与本离线库合并展示；抓取缓存落盘，
+    ///    断网时自动回退到上次成功结果，前端（列表 / 推荐 / 全文页）无需感知来源差异。
     /// </summary>
     public sealed class OfficialNewsCatalog
     {
@@ -32,22 +33,67 @@ namespace Horizon.Game.GengDi.Core.Services
 
         public static OfficialNewsCatalog Instance => LazyInstance.Value;
 
+        private static readonly JsonSerializerOptions CacheJsonOptions = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            WriteIndented = false
+        };
+
         private readonly object _lock = new object();
         private List<News> _articles;
+        private List<News> _offlineArticles = new List<News>();
+        private List<News> _liveArticles = new List<News>();
         private List<NewsSourceInfo> _sources;
         private List<string> _categories;
         private string _loadError = string.Empty;
         private string _loadedPath = string.Empty;
+        private string _baseVersion = string.Empty;
+        private string _baseDisclaimer = string.Empty;
+        private DateTime _liveFetchedAt;
+        private string _liveError = string.Empty;
 
         private OfficialNewsCatalog()
         {
         }
 
-        /// <summary>数据版本号（数据文件中的 version）。</summary>
+        /// <summary>数据版本号（离线库 version + 实时抓取时间）。</summary>
         public string Version { get; private set; } = string.Empty;
 
         /// <summary>转载说明（页面底部/阅读页展示）。</summary>
         public string Disclaimer { get; private set; } = string.Empty;
+
+        /// <summary>最近一次实时抓取成功时间；default 表示本次会话尚未抓到实时数据。</summary>
+        public DateTime LiveFetchedAt
+        {
+            get
+            {
+                EnsureLoaded();
+                return _liveFetchedAt;
+            }
+        }
+
+        /// <summary>本次加载的实时篇目数（含上次抓取的本地缓存）。</summary>
+        public int LiveCount
+        {
+            get
+            {
+                EnsureLoaded();
+                return _liveArticles.Count;
+            }
+        }
+
+        public bool HasLiveData => LiveCount > 0;
+
+        /// <summary>实时抓取失败原因；为空表示无失败。</summary>
+        public string LiveError
+        {
+            get
+            {
+                EnsureLoaded();
+                return _liveError;
+            }
+        }
 
         /// <summary>加载失败原因；为空表示加载成功。</summary>
         public string LoadError
@@ -102,18 +148,45 @@ namespace Horizon.Game.GengDi.Core.Services
         /// <summary>总篇目数。</summary>
         public int CountAll => Articles.Count;
 
-        /// <summary>重新读取数据文件（数据热更新或调试用）。</summary>
+        /// <summary>重新读取离线转载库与实时缓存（数据热更新或调试用）。</summary>
         public void Reload()
         {
             lock (_lock)
             {
-                _articles = null;
-                _sources = null;
-                _categories = null;
-                _loadError = string.Empty;
-                _loadedPath = string.Empty;
+                LoadAll();
             }
         }
+
+        /// <summary>
+        /// 用新抓取的篇目替换实时部分并落盘缓存。离线库始终保留，网络中断时仍可阅读历史全文。
+        /// </summary>
+        public void SetLiveArticles(IReadOnlyList<News> articles, DateTime fetchedAt, string error)
+        {
+            // 先确保离线库已加载，避免刷新早于首次查询时把历史篇目挤掉。
+            EnsureLoaded();
+            lock (_lock)
+            {
+                _liveArticles = articles?.Where(IsUsable).ToList() ?? new List<News>();
+                _liveFetchedAt = fetchedAt;
+                _liveError = error ?? string.Empty;
+                RebuildMerged();
+                SaveLiveCache();
+            }
+        }
+
+        /// <summary>只记录抓取错误，保留上次成功抓取的篇目。</summary>
+        public void SetLiveError(string error)
+        {
+            lock (_lock)
+            {
+                _liveError = error ?? string.Empty;
+            }
+        }
+
+        private static bool IsUsable(News article) =>
+            article != null &&
+            !string.IsNullOrWhiteSpace(article.Id) &&
+            !string.IsNullOrWhiteSpace(article.Title);
 
         public NewsSourceInfo GetSource(string code)
         {
@@ -211,11 +284,130 @@ namespace Horizon.Game.GengDi.Core.Services
                     return;
                 }
 
-                var (articles, sources, categories) = LoadFromDisk(out _loadError, out _loadedPath);
-                _articles = articles;
-                _sources = sources;
-                _categories = categories;
+                LoadAll();
             }
+        }
+
+        /// <summary>离线转载库 + 上次实时抓取缓存，统一合并为对外可见的集合。</summary>
+        private void LoadAll()
+        {
+            var (offline, sources, _) = LoadFromDisk(out _loadError, out _loadedPath);
+            _offlineArticles = offline ?? new List<News>();
+
+            var (cached, fetchedAt) = LoadLiveCache();
+            _liveArticles = cached ?? new List<News>();
+            _liveFetchedAt = fetchedAt;
+            _liveError = string.Empty;
+            _sources = sources ?? new List<NewsSourceInfo>();
+
+            RebuildMerged();
+        }
+
+        private void RebuildMerged()
+        {
+            var merged = new List<News>(_offlineArticles.Count + _liveArticles.Count);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // 实时篇目优先：同一原文地址同时存在于离线库时，以新抓取的正文为准。
+            foreach (var article in _liveArticles.Concat(_offlineArticles))
+            {
+                if (!IsUsable(article))
+                {
+                    continue;
+                }
+
+                var key = !string.IsNullOrWhiteSpace(article.OriginalUrl)
+                    ? article.OriginalUrl
+                    : article.Id;
+                if (seen.Add(key))
+                {
+                    merged.Add(article);
+                }
+            }
+
+            var ordered = merged
+                .OrderByDescending(a => a.PublishDate)
+                .ThenBy(a => a.SourceCode, StringComparer.Ordinal)
+                .ToList();
+
+            _articles = ordered;
+            _categories = ordered
+                .GroupBy(a => a.Category, StringComparer.Ordinal)
+                .OrderByDescending(g => g.Count())
+                .ThenBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g => g.Key)
+                .ToList();
+
+            Version = _liveArticles.Count > 0
+                ? $"{_baseVersion} · 实时 {_liveFetchedAt:MM-dd HH:mm}"
+                : _baseVersion;
+
+            Disclaimer = _liveArticles.Count > 0
+                ? "实时抓取自人民网、新华网、求是网公开页面；正文与配图取自原文，版权归原发媒体所有。离线转载库保留为历史存档。"
+                : _baseDisclaimer;
+        }
+
+        private (List<News> Articles, DateTime FetchedAt) LoadLiveCache()
+        {
+            try
+            {
+                var path = ResolveLiveCachePath();
+                if (!File.Exists(path))
+                {
+                    return (new List<News>(), default);
+                }
+
+                var dto = JsonSerializer.Deserialize<LiveNewsCacheDto>(
+                    File.ReadAllText(path), CacheJsonOptions);
+                if (dto == null)
+                {
+                    return (new List<News>(), default);
+                }
+
+                var articles = (dto.Articles ?? new List<News>()).Where(IsUsable).ToList();
+                DiagLog.Log($"[OfficialNews] 已加载实时缓存 {articles.Count} 篇：{path}");
+                return (articles, dto.FetchedAt);
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Log($"[OfficialNews] 实时缓存读取失败：{ex.Message}");
+                return (new List<News>(), default);
+            }
+        }
+
+        private void SaveLiveCache()
+        {
+            try
+            {
+                var path = ResolveLiveCachePath();
+                var directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                var dto = new LiveNewsCacheDto
+                {
+                    FetchedAt = _liveFetchedAt,
+                    Articles = _liveArticles
+                };
+                File.WriteAllText(path, JsonSerializer.Serialize(dto, CacheJsonOptions));
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Log($"[OfficialNews] 实时缓存写入失败：{ex.Message}");
+            }
+        }
+
+        private static string ResolveLiveCachePath()
+        {
+            var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                root = Path.GetTempPath();
+            }
+
+            return Path.Combine(root, "HundunWorld", "GengDi", "news-live-cache.json");
         }
 
         private (List<News>, List<NewsSourceInfo>, List<string>) LoadFromDisk(
@@ -250,8 +442,8 @@ namespace Horizon.Game.GengDi.Core.Services
                     return (new List<News>(), new List<NewsSourceInfo>(), new List<string>());
                 }
 
-                Version = dto.Version ?? string.Empty;
-                Disclaimer = dto.Disclaimer ?? string.Empty;
+                _baseVersion = dto.Version ?? string.Empty;
+                _baseDisclaimer = dto.Disclaimer ?? string.Empty;
 
                 var sources = (dto.Sources ?? new List<NewsSourceInfo>())
                     .Where(s => s != null && !string.IsNullOrWhiteSpace(s.Code))
@@ -541,6 +733,15 @@ namespace Horizon.Game.GengDi.Core.Services
         }
 
         // ===== JSON 结构 =====
+
+        private sealed class LiveNewsCacheDto
+        {
+            [JsonPropertyName("fetchedAt")]
+            public DateTime FetchedAt { get; set; }
+
+            [JsonPropertyName("articles")]
+            public List<News> Articles { get; set; } = new List<News>();
+        }
 
         private sealed class NewsFileDto
         {

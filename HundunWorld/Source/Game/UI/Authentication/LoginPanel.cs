@@ -79,8 +79,9 @@ namespace HundunWorld.Game.UI.Authentication
 
         public LoginPanel()
         {
-            // 全屏容器：宣纸底色，铺满画布（不使用圆角/暗金边框，改由代码绘制三栏布局）
-            BackgroundColor = LoginInkTokens.Paper;
+            // 全屏容器：底色交给 LoginBackdropLayer 的动态水墨背景，这里保持透明；
+            // 若改为不透明的 LoginInkTokens.Paper，会把背景层整块盖住。
+            BackgroundColor = Color.Transparent;
             CornerRadius = 0f;
 
             // 同步构建全部子控件并铺满父画布
@@ -129,9 +130,14 @@ namespace HundunWorld.Game.UI.Authentication
             {
                 _bgImage.KeepAspectRatio = false;
                 _bgImage.Parent = this;
+
+                // 静态水墨底图由 LoginBackdropLayer 统一绘制（去水印高清版 + 动态云海/灵光/飞鸟/花叶）。
+                _bgImage.Visible = false;
             }
             _bgOverlay = new LoginBackdropLayer();
             _bgOverlay.Parent = this;
+            // 动态水墨背景层（去水印画卷 + 流动云海 / 灵光笔触 / 飞鸟花叶），纯装饰不接鼠标。
+            _bgOverlay.Visible = true;
 
             // 内容层：固定设计分辨率，运行时按窗口等比缩放并居中
             _content = new ContainerControl
@@ -284,7 +290,8 @@ namespace HundunWorld.Game.UI.Authentication
             // ---------- 4. 底部辅助栏 ----------
             _footer = MakePanel(LoginInkTokens.WithAlpha(LoginInkTokens.Paper, 0.0f));
             _footer.Parent = _content;
-            _statusDot = new LoginPulseDot { DotColor = LoginInkTokens.StateSuccess, Parent = _footer };
+            // 初始是未连接：灰点、不脉冲；真实状态由 UpdateServerLine 覆盖。
+            _statusDot = new LoginPulseDot { DotColor = LoginInkTokens.Ink400, Period = 0f, Parent = _footer };
             // 服务器行只反映真实连接状态（旧文案写死"烽火连城 · 流畅"，与实际连接无关）
             _serverLabel = MakeLabel("服务器：未连接", LoginInkTokens.FontBodySm, LoginInkTokens.Ink700, TextAlignment.Near);
             _serverLabel.Parent = _footer;
@@ -482,31 +489,39 @@ namespace HundunWorld.Game.UI.Authentication
 
             string text;
             Color dot;
+            float pulse;
             switch (status)
             {
                 case ConnectionStatus.Connected:
                     text = "服务器：已连接";
                     dot = LoginInkTokens.StateSuccess;
+                    pulse = 3f;      // 已连接：慢呼吸
                     break;
                 case ConnectionStatus.Connecting:
                 case ConnectionStatus.Reconnecting:
                 case ConnectionStatus.GatewaySwitching:
                     text = "服务器：连接中…";
                     dot = LoginInkTokens.StateWarning;
+                    pulse = 1.1f;    // 正在握手：闪得快一些
                     break;
                 case ConnectionStatus.Disconnected:
                     text = "服务器：未连接";
                     dot = LoginInkTokens.Ink400;
+                    pulse = 0f;      // 没连接就不脉冲，免得看成在线
                     break;
                 default:
                     text = "服务器：连接异常";
                     dot = LoginInkTokens.StateError;
+                    pulse = 0f;
                     break;
             }
 
             _serverLabel.Text = text;
             if (_statusDot != null)
+            {
                 _statusDot.DotColor = dot;
+                _statusDot.Period = pulse;
+            }
         }
 
         /// <summary>刷新UI（响应尺寸变化）。</summary>

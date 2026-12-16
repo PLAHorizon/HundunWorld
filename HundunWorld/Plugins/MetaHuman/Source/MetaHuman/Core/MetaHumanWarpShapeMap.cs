@@ -130,7 +130,12 @@ namespace MetaHuman
 
         /// <summary>
         /// 装载即校验：条目数与清单要对得上、warp 名不许跨清单重复出现、
-        /// 每条候选必须非空且 basis 只能是规则里那两档。
+        /// 每条候选必须非空且 basis 只能是规则里那几档。
+        /// <para>
+        /// `authored` 是第四档：**人工判定**的对应（例如 `head_wm13_lips_*` 那 4 条聚合形变，
+        /// 22 个唇部控制共同驱动、UE 侧没有单一同义形状，2026-12-12 用户拍板按四角齐全的近似族接上）。
+        /// 它必须配 note 写明判定依据，不与"规则推出来"的三档混为一谈。
+        /// </para>
         /// 返回值非空即由调用方大声报错，不放行半坏的表。
         /// </summary>
         public List<string> Validate()
@@ -190,10 +195,11 @@ namespace MetaHuman
                     }
                 }
 
-                if (entry.Basis != "guiReferee" && entry.Basis != "exact" && entry.Basis != "contains")
+                if (entry.Basis != "guiReferee" && entry.Basis != "exact" && entry.Basis != "contains"
+                    && entry.Basis != "authored")
                 {
                     problems.Add(entry.Warp + " 的 basis=" + entry.Basis
-                                 + " 不在规则允许的档位（guiReferee/exact/contains）");
+                                 + " 不在规则允许的档位（guiReferee/exact/contains/authored）");
                 }
             }
 

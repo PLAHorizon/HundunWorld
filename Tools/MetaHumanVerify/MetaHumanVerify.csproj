@@ -26,6 +26,9 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="..\..\HundunWorld\Plugins\MetaHuman\Source\MetaHuman\Core\*.cs" />
+    <!-- 创角三级目录：数据 + 匹配器（都不依赖 Flax），好在离线环境里拿真模板复算一遍。 -->
+    <Compile Include="..\..\HundunWorld\Source\Game\UI\Ink\Pages\CharacterCreation\CcSculptCatalog.Data.cs" />
+    <Compile Include="..\..\HundunWorld\Source\Game\UI\Ink\Pages\CharacterCreation\CcSculptCatalog.cs" />
   </ItemGroup>
 
 </Project>

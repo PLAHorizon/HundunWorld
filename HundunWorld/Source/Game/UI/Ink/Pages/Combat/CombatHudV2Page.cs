@@ -255,14 +255,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private object _targetInfoRangeTarget;
 
         // 右上：队伍状态（真实名册来自 TeamClientService）
-        private ContainerControl _partyPanel;
+        private HudFrame _partyPanel;
         private Label _partyTitleLabel;
         private Label _partyEmptyLabel;
         private readonly List<Control> _partyRows = new List<Control>();
         private int _partyRevision = -1;
 
         // 右上：状态效果
-        private ContainerControl _buffPanel;
+        private HudFrame _buffPanel;
 
         // 左中：连击计数器
         private HudFrame _comboPanel;
@@ -270,7 +270,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private InkBar _comboTimerBar;
 
         // 左下：玩家状态
-        private ContainerControl _playerPanel;
+        private HudFrame _playerPanel;
         private HudCircle _playerAvatar;
         private Label _playerAvatarGlyph;
         private Label _playerNameLabel;
@@ -448,6 +448,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             return new Color(baseColor.R, baseColor.G, baseColor.B, alpha);
         }
 
+        /// <summary>普通装饰金边在 Flat 下收敛为单层发丝线；语义色由调用方单独传入。</summary>
+        private static Color HudBorder(Color legacyBorder)
+        {
+            return InkFlatTokens.Enabled ? InkFlatTokens.Hairline : legacyBorder;
+        }
+
+        /// <summary>面板标题 Flat 使用主文本，Legacy 保留鎏金。</summary>
+        private static Color HudTitle(Color legacyColor)
+        {
+            return InkFlatTokens.Enabled ? InkFlatTokens.TitleText : legacyColor;
+        }
+
         // ===================================================================
         // 区域构造：背景层
         // =======================================================================
@@ -498,7 +510,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             // 地形快照（墨色山水意象）
             _minimap.AddLandmark(0.10f, 0.25f, 0.32f, InkFill(InkWashTheme.JadeFaint, 0.35f));
-            _minimap.AddLandmark(-0.30f, -0.20f, 0.26f, InkFill(InkWashTheme.GoldTrace, 0.80f));
+            _minimap.AddLandmark(-0.30f, -0.20f, 0.26f, InkFlatTokens.Enabled
+                ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.55f)
+                : InkFill(InkWashTheme.GoldTrace, 0.80f));
             _minimap.AddLandmark(0.42f, -0.38f, 0.18f, InkFill(InkWashTheme.BaseElevated, 0.90f));
             _minimap.AddLandmark(-0.44f, 0.44f, 0.20f, InkFill(InkWashTheme.BaseElevated, 0.90f));
 
@@ -526,9 +540,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             float coordY = MinimapDiscSize + MinimapCoordGap;
             // 原来这个小字是"向"（配合地名"向昆仑墟·深渊"）；坐标化之后"向 X:414 Z:353"读不通，换成"坐标"
             _minimapRoot.AddChild(MakeLabel("坐标", 18f, coordY + 1f, 22f, MinimapCoordHeight - 2f,
-                InkWashTheme.GoldPrimary, 11f, InkWashTheme.FontRole.Display, TextAlignment.Center));
-            _minimapCoordLabel = MakeLabel(MinimapCoordText, 42f, coordY, 84f, MinimapCoordHeight,
-                InkWashTheme.PaperAged, 11f, InkWashTheme.FontRole.Display);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.GoldPrimary,
+                11f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+            _minimapCoordLabel = MakeLabel(MinimapCoordText, 40f, coordY, 130f, MinimapCoordHeight,
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperAged,
+                10f, InkWashTheme.FontRole.Display);
             _minimapRoot.AddChild(_minimapCoordLabel);
 
             _hudLayers.AddToLayer(_minimapRoot, InkHudLayer.Persistent);
@@ -550,10 +566,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(TargetWidth, TargetHeight),
                 Radius = InkWashTheme.RadiusLg,
-                FillColor = InkFill(InkWashTheme.BaseSecondary, 0.92f),
-                BorderColor = InkWashTheme.VermilionDeep,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.86f)
+                    : InkFill(InkWashTheme.BaseSecondary, 0.92f),
+                BorderColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.62f)
+                    : InkWashTheme.VermilionDeep,
                 BorderThickness = 1f,
-                GlowColor = InkFill(InkWashTheme.VermilionPrimary, 0.18f),
+                GlowColor = InkFlatTokens.Enabled
+                    ? Color.Transparent
+                    : InkFill(InkWashTheme.VermilionPrimary, 0.18f),
             };
 
             // 目标头像（朱红渐变 + 纸色"麟"字）
@@ -563,8 +585,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 Location = new Float2(TargetPadX, TargetPadY),
                 Size = new Float2(TargetAvatarSize, TargetAvatarSize),
                 Radius = InkWashTheme.RadiusMd,
-                FillColor = InkWashTheme.VermilionFaded,
-                BorderColor = InkWashTheme.VermilionBright,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.18f)
+                    : InkWashTheme.VermilionFaded,
+                BorderColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.58f)
+                    : InkWashTheme.VermilionBright,
                 BorderThickness = 1f,
             };
             _targetAvatarLabel = MakeLabel(TargetAvatarGlyph, 0f, 0f, TargetAvatarSize, TargetAvatarSize,
@@ -575,7 +601,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             // 名称 + 品质徽章 + 等级行
             float colX = TargetPadX + TargetAvatarSize + 8f;
             _targetNameLabel = MakeLabel(TargetNameText, colX, TargetPadY, 118f, 18f,
-                InkWashTheme.VermilionBright, 16f, InkWashTheme.FontRole.Display);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.VermilionBright,
+                16f, InkWashTheme.FontRole.Display);
             _targetPanel.AddChild(_targetNameLabel);
 
             _targetQualityTag = new InkTag
@@ -590,36 +617,48 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             _targetPanel.AddChild(_targetQualityTag);
 
             _targetLevelLabel = MakeLabel(TargetLevelText, colX, TargetPadY + 19f, 160f, 14f,
-                InkWashTheme.PaperFaded, 12f, InkWashTheme.FontRole.Body);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.PaperFaded,
+                12f, InkWashTheme.FontRole.Body);
             _targetPanel.AddChild(_targetLevelLabel);
 
             // 距离（图标 + 18m）
             _targetPanel.AddChild(MakeLabel("距", TargetWidth - TargetPadX - 54f, TargetPadY + 2f, 14f, 14f,
-                InkWashTheme.VermilionBright, 11f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+                InkFlatTokens.Enabled ? InkFlatTokens.TextTertiary : InkWashTheme.VermilionBright,
+                11f, InkWashTheme.FontRole.Display, TextAlignment.Center));
             _targetDistanceLabel = MakeLabel(TargetDistanceText, TargetWidth - TargetPadX - 38f, TargetPadY, 38f, 16f,
-                InkWashTheme.PaperAged, 11f, InkWashTheme.FontRole.Number, TextAlignment.Far);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.PaperAged,
+                11f, InkWashTheme.FontRole.Number, TextAlignment.Far);
             _targetPanel.AddChild(_targetDistanceLabel);
 
             // 血条（10px 朱红）+ 数值
             float hpY = TargetPadY + TargetHeaderHeight + 8f;
             float hpTextW = 92f;
             _targetHpBar = MakeBar(TargetPadX, hpY, TargetWidth - TargetPadX * 2f - hpTextW - 8f, TargetHpBarHeight,
-                TargetHpRatio, InkBarFillVariant.Vermilion, InkFill(InkWashTheme.Abyss, 0.85f), InkWashTheme.BorderVermilion);
+                TargetHpRatio, InkBarFillVariant.Vermilion,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f) : InkFill(InkWashTheme.Abyss, 0.85f),
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.38f) : InkWashTheme.BorderVermilion);
             _targetPanel.AddChild(_targetHpBar);
 
             _targetHpValueLabel = MakeLabel(TargetHpText, TargetWidth - TargetPadX - hpTextW, hpY - 2f, hpTextW, 14f,
-                InkWashTheme.PaperBright, 10f, InkWashTheme.FontRole.Number, TextAlignment.Far);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperBright,
+                10f, InkWashTheme.FontRole.Number, TextAlignment.Far);
             _targetPanel.AddChild(_targetHpValueLabel);
 
             // meta 行（3 条状态标签）
             float metaY = hpY + TargetHpBarHeight + 4f;
             float metaX = TargetPadX;
             metaX = AddTargetMetaTag(metaX, metaY, 68f, "武", TargetMetaWeaknessText,
-                InkWashTheme.PaperAged, InkFill(InkWashTheme.GoldPrimary, 0.04f), InkWashTheme.BorderNeutralL1);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.PaperAged,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.62f) : InkFill(InkWashTheme.GoldPrimary, 0.04f),
+                HudBorder(InkWashTheme.BorderNeutralL1));
             metaX = AddTargetMetaTag(metaX, metaY, 106f, "怒", TargetMetaEnrageText,
-                InkWashTheme.VermilionBright, InkFill(InkWashTheme.VermilionPrimary, 0.10f), InkWashTheme.VermilionDeep);
+                InkFlatTokens.Enabled ? InkFlatTokens.Blood : InkWashTheme.VermilionBright,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.12f) : InkFill(InkWashTheme.VermilionPrimary, 0.10f),
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.46f) : InkWashTheme.VermilionDeep);
             AddTargetMetaTag(metaX, metaY, 82f, "时", TargetMetaTimerText,
-                InkWashTheme.PaperAged, InkFill(InkWashTheme.GoldPrimary, 0.04f), InkWashTheme.BorderNeutralL1);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.PaperAged,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.62f) : InkFill(InkWashTheme.GoldPrimary, 0.04f),
+                HudBorder(InkWashTheme.BorderNeutralL1));
 
             _hudLayers.AddToLayer(_targetPanel, InkHudLayer.Context);
 
@@ -768,19 +807,27 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         /// </summary>
         private void BuildPartyPanel()
         {
-            _partyPanel = new ContainerControl
+            _partyPanel = new HudFrame
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(PartyWidth, PartyEmptyHeight),
                 BackgroundColor = Color.Transparent,
                 ClipChildren = false,
+                Radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusCard : 0f,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f)
+                    : Color.Transparent,
+                BorderColor = InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Color.Transparent,
+                BorderThickness = InkFlatTokens.Enabled ? 1f : 0f,
+                GlowColor = Color.Transparent,
             };
 
             // 头部：侠 + 队伍 (N/5) + 同步
             _partyPanel.AddChild(MakeLabel("侠", 0f, 0f, 14f, PartyHeaderHeight,
-                InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+                InkFlatTokens.Enabled ? InkFlatTokens.SectionAccent : InkWashTheme.GoldBright,
+                12f, InkWashTheme.FontRole.Display, TextAlignment.Center));
             _partyTitleLabel = MakeLabel(PartyTitleText, 16f, 0f, 132f, PartyHeaderHeight,
-                InkWashTheme.GoldBright, 13f, InkWashTheme.FontRole.Display);
+                HudTitle(InkWashTheme.GoldBright), 13f, InkWashTheme.FontRole.Display);
             _partyPanel.AddChild(_partyTitleLabel);
 
             var syncTag = new InkTag
@@ -847,7 +894,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 string name = string.IsNullOrWhiteSpace(member.CharacterName)
                     ? $"#{member.CharacterId}" : member.CharacterName;
                 if (member.CharacterId == selfId) name += " (我)";
-                var nameColor = member.IsLeader ? InkWashTheme.GoldBright : InkWashTheme.TextDefault;
+                var nameColor = member.IsLeader
+                    ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldBright)
+                    : (InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.TextDefault);
                 float rowY = PartyHeaderHeight + PartyRowGap + shown * PartyRowHeight;
 
                 var row = new ContainerControl
@@ -858,8 +907,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     ClipChildren = false,
                 };
                 row.AddChild(MakeCircle(0f, 0f, 24f,
-                    InkWashTheme.PanelSolid,
-                    member.IsLeader ? InkWashTheme.GoldPrimary : InkWashTheme.BorderGold, 1f,
+                    InkFlatTokens.Enabled ? InkFlatTokens.Surface2 : InkWashTheme.PanelSolid,
+                    member.IsLeader
+                        ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary)
+                        : (InkFlatTokens.Enabled ? InkFlatTokens.HairlineStrong : InkWashTheme.BorderGold),
+                    1f,
                     name.Substring(0, 1), nameColor, 10f, InkWashTheme.FontRole.Display));
 
                 string levelText = member.Level > 0 ? $"  Lv.{member.Level}" : string.Empty;
@@ -894,29 +946,45 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         /// </summary>
         private void BuildBuffPanel()
         {
-            _buffPanel = new ContainerControl
+            _buffPanel = new HudFrame
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(BuffPanelWidth, BuffPanelHeight),
                 BackgroundColor = Color.Transparent,
                 ClipChildren = false,
+                Radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusCard : 0f,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f)
+                    : Color.Transparent,
+                BorderColor = InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Color.Transparent,
+                BorderThickness = InkFlatTokens.Enabled ? 1f : 0f,
+                GlowColor = Color.Transparent,
             };
 
             _buffPanel.AddChild(MakeLabel("效", 0f, 0f, 14f, BuffHeaderHeight,
-                InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+                InkFlatTokens.Enabled ? InkFlatTokens.SectionAccent : InkWashTheme.GoldBright,
+                12f, InkWashTheme.FontRole.Display, TextAlignment.Center));
             _buffPanel.AddChild(MakeLabel(BuffTitleText, 16f, 0f, 160f, BuffHeaderHeight,
-                InkWashTheme.GoldBright, 13f, InkWashTheme.FontRole.Display));
+                HudTitle(InkWashTheme.GoldBright), 13f, InkWashTheme.FontRole.Display));
 
             float rowY = BuffHeaderHeight + BuffRowGap;
             AddBuffRow(rowY, "攻", BuffAttackText, BuffAttackTime,
-                InkWashTheme.GoldBright, InkWashTheme.GoldDeep, InkWashTheme.PaperBright, InkWashTheme.PaperFaded);
+                InkFlatTokens.Enabled ? InkFlatTokens.Gold : InkWashTheme.GoldBright,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Gold, 0.52f) : InkWashTheme.GoldDeep,
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperBright,
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.PaperFaded);
             rowY += BuffRowHeight + BuffRowGap;
             AddBuffRow(rowY, "防", BuffDefenseText, BuffDefenseTime,
-                InkWashTheme.JadeBright, InkWashTheme.JadePrimary, InkWashTheme.PaperBright, InkWashTheme.PaperFaded);
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.JadeBright,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Accent, 0.52f) : InkWashTheme.JadePrimary,
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperBright,
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.PaperFaded);
             rowY += BuffRowHeight + BuffRowGap;
             AddBuffRow(rowY, "毒", BuffPoisonText, BuffPoisonTime,
-                InkWashTheme.VermilionBright, InkWashTheme.VermilionDeep,
-                InkWashTheme.VermilionBright, InkWashTheme.VermilionBright);
+                InkFlatTokens.Enabled ? InkFlatTokens.Blood : InkWashTheme.VermilionBright,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.58f) : InkWashTheme.VermilionDeep,
+                InkFlatTokens.Enabled ? InkFlatTokens.Blood : InkWashTheme.VermilionBright,
+                InkFlatTokens.Enabled ? InkFlatTokens.Blood : InkWashTheme.VermilionBright);
 
             _hudLayers.AddToLayer(_buffPanel, InkHudLayer.Persistent);
 
@@ -935,8 +1003,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 Location = new Float2(0f, y),
                 Size = new Float2(BuffPanelWidth, BuffRowHeight),
                 Radius = InkWashTheme.RadiusMd,
-                FillColor = InkFill(InkWashTheme.BaseSecondary, 0.85f),
-                BorderColor = InkWashTheme.BorderNeutralL1,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.66f)
+                    : InkFill(InkWashTheme.BaseSecondary, 0.85f),
+                BorderColor = HudBorder(InkWashTheme.BorderNeutralL1),
                 BorderThickness = 1f,
             };
 
@@ -977,30 +1047,38 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(ComboWidth, ComboHeight),
                 Radius = InkWashTheme.RadiusLg,
-                FillColor = InkFill(InkWashTheme.BaseSecondary, 0.72f),
-                BorderColor = InkWashTheme.BorderGold,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f)
+                    : InkFill(InkWashTheme.BaseSecondary, 0.72f),
+                BorderColor = HudBorder(InkWashTheme.BorderGold),
                 BorderThickness = 1f,
-                GlowColor = InkWashTheme.ShadowGold,
+                GlowColor = InkFlatTokens.Enabled ? Color.Transparent : InkWashTheme.ShadowGold,
             };
 
             _comboPanel.AddChild(MakeLabel("焰", 8f, 8f, 14f, 20f,
-                InkWashTheme.VermilionBright, 13f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+                InkFlatTokens.Enabled ? InkFlatTokens.Blood : InkWashTheme.VermilionBright,
+                13f, InkWashTheme.FontRole.Display, TextAlignment.Center));
             _comboPanel.AddChild(MakeLabel(ComboLabelText, 24f, 8f, 68f, 20f,
-                InkWashTheme.GoldBright, 14f, InkWashTheme.FontRole.Display));
+                HudTitle(InkWashTheme.GoldBright), 14f, InkWashTheme.FontRole.Display));
 
             _comboNumberLabel = MakeLabel(ComboNumberText, 0f, 28f, ComboWidth, 52f,
-                InkWashTheme.GoldBright, 48f, InkWashTheme.FontRole.Display, TextAlignment.Center);
+                InkFlatTokens.Enabled ? InkFlatTokens.Gold : InkWashTheme.GoldBright,
+                48f, InkWashTheme.FontRole.Display, TextAlignment.Center);
             _comboPanel.AddChild(_comboNumberLabel);
 
             _comboPanel.AddChild(MakeLabel(ComboSubText, 0f, 80f, ComboWidth, 16f,
-                InkWashTheme.PaperFaded, 12f, InkWashTheme.FontRole.Body, TextAlignment.Center));
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.PaperFaded,
+                12f, InkWashTheme.FontRole.Body, TextAlignment.Center));
 
             _comboTimerBar = MakeBar((ComboWidth - ComboTimerWidth) * 0.5f, 97f, ComboTimerWidth, ComboTimerHeight,
-                ComboTimerRatio, InkBarFillVariant.Gold, InkFill(InkWashTheme.Abyss, 0.85f), InkWashTheme.BorderNeutralL1);
+                ComboTimerRatio, InkBarFillVariant.Gold,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f) : InkFill(InkWashTheme.Abyss, 0.85f),
+                HudBorder(InkWashTheme.BorderNeutralL1));
             _comboPanel.AddChild(_comboTimerBar);
 
             _comboPanel.AddChild(MakeLabel(ComboMultiplierText, 0f, 102f, ComboWidth, 14f,
-                InkWashTheme.VermilionBright, 10f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+                InkFlatTokens.Enabled ? InkFlatTokens.Gold : InkWashTheme.VermilionBright,
+                10f, InkWashTheme.FontRole.Display, TextAlignment.Center));
 
             _hudLayers.AddToLayer(_comboPanel, InkHudLayer.Transient);
             // 没有连击数据源：先隐藏，别让设计稿的「23 连击」常驻（2026-10-29）
@@ -1018,23 +1096,35 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         /// </summary>
         private void BuildPlayerPanel()
         {
-            _playerPanel = new ContainerControl
+            _playerPanel = new HudFrame
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(PlayerPanelWidth, PlayerPanelHeight),
                 // HUD 直接叠在 3D 世界上：雪地/沙漠这类亮场景里纯透明会让名称与血条糊成一片，
                 // 给一层淡墨底（0.45，比菜单面板淡，避免挡住场景）。
-                BackgroundColor = InkFill(InkWashTheme.BaseDefault, 0.45f),
+                BackgroundColor = Color.Transparent,
                 ClipChildren = false,
+                Radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusCard : 0f,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f)
+                    : InkFill(InkWashTheme.BaseDefault, 0.45f),
+                BorderColor = InkFlatTokens.Enabled ? InkFlatTokens.Hairline : Color.Transparent,
+                BorderThickness = InkFlatTokens.Enabled ? 1f : 0f,
+                GlowColor = Color.Transparent,
             };
 
-            // 玩家头像（金渐变 + 金亮描边 + 2px 光晕，居中"客"字）
+            // 玩家头像（Flat 青玉细边、无金晕；Legacy 保留金渐变与光晕）
             _playerAvatar = MakeCircle(0f, 0f, PlayerAvatarSize,
-                InkWashTheme.GoldPrimary, InkWashTheme.GoldBright, 2f,
+                InkFlatTokens.Enabled ? InkFlatTokens.Surface2 : InkWashTheme.GoldPrimary,
+                InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldBright,
+                InkFlatTokens.Enabled ? 1f : 2f,
                 null, Color.Transparent, 0f, InkWashTheme.FontRole.Display,
-                glow: InkWashTheme.ShadowGold, overlay: InkWashTheme.GoldDeep, overlayRatio: 0.35f);
+                glow: InkFlatTokens.Enabled ? Color.Transparent : InkWashTheme.ShadowGold,
+                overlay: InkFlatTokens.Enabled ? Color.Transparent : InkWashTheme.GoldDeep,
+                overlayRatio: 0.35f);
             _playerAvatarGlyph = MakeLabel(PlayerAvatarGlyph, 0f, 0f, PlayerAvatarSize, PlayerAvatarSize,
-                InkWashTheme.TextOnBrand, 22f, InkWashTheme.FontRole.Display, TextAlignment.Center);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.TextOnBrand,
+                22f, InkWashTheme.FontRole.Display, TextAlignment.Center);
             _playerAvatar.AddChild(_playerAvatarGlyph);
             _playerAvatar.TooltipText = PlayerNameText;
             _playerAvatar.Clicked += () => RequestNavigation(InkPageDomIds.NavCharacterPanel);
@@ -1044,11 +1134,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             // 名称 / 等级 / 门派
             _playerNameLabel = MakeLabel(PlayerNameText, bodyX, 0f, 120f, PlayerNameRowHeight,
-                InkWashTheme.GoldBright, 14f, InkWashTheme.FontRole.Display);
+                HudTitle(InkWashTheme.GoldBright), 14f, InkWashTheme.FontRole.Display);
             _playerPanel.AddChild(_playerNameLabel);
 
             _playerLevelLabel = MakeLabel(PlayerLevelText, bodyX + 124f, 0f, 46f, PlayerNameRowHeight,
-                InkWashTheme.PaperFaded, 12f, InkWashTheme.FontRole.Number);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.PaperFaded,
+                12f, InkWashTheme.FontRole.Number);
             _playerPanel.AddChild(_playerLevelLabel);
 
             var classTag = new InkTag
@@ -1065,29 +1156,38 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             // 血条 12px（数值居中覆盖）
             float hpY = PlayerNameRowHeight + 4f;
             _hpBar = MakeBar(bodyX, hpY, PlayerBarWidth, PlayerHpBarHeight, PlayerHpRatio,
-                InkBarFillVariant.Vermilion, InkFill(InkWashTheme.Abyss, 0.85f), InkWashTheme.BorderVermilion);
+                InkBarFillVariant.Vermilion,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f) : InkFill(InkWashTheme.Abyss, 0.85f),
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Blood, 0.34f) : InkWashTheme.BorderVermilion);
             _playerPanel.AddChild(_hpBar);
 
             _hpValueLabel = MakeLabel(PlayerHpText, bodyX, hpY, PlayerBarWidth, PlayerHpBarHeight,
-                InkWashTheme.PaperBright, 10f, InkWashTheme.FontRole.Number, TextAlignment.Center);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperBright,
+                10f, InkWashTheme.FontRole.Number, TextAlignment.Center);
             _playerPanel.AddChild(_hpValueLabel);
 
             // 气条 8px（数值居中覆盖）
             float mpY = hpY + PlayerHpBarHeight + 4f;
             _mpBar = MakeBar(bodyX, mpY, PlayerBarWidth, PlayerMpBarHeight, PlayerMpRatio,
-                InkBarFillVariant.Gold, InkFill(InkWashTheme.Abyss, 0.85f), InkWashTheme.BorderGold);
+                InkBarFillVariant.Gold,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f) : InkFill(InkWashTheme.Abyss, 0.85f),
+                HudBorder(InkWashTheme.BorderGold));
             _playerPanel.AddChild(_mpBar);
 
             _mpValueLabel = MakeLabel(PlayerMpText, bodyX, mpY, PlayerBarWidth, PlayerMpBarHeight,
-                InkWashTheme.PaperBright, 10f, InkWashTheme.FontRole.Number, TextAlignment.Center);
+                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperBright,
+                10f, InkWashTheme.FontRole.Number, TextAlignment.Center);
             _playerPanel.AddChild(_mpValueLabel);
 
             // 经验行：经验 标签 + 2px 细条
             float xpY = mpY + PlayerMpBarHeight + 4f;
             _playerPanel.AddChild(MakeLabel(PlayerXpLabelText, bodyX, xpY, 28f, PlayerXpRowHeight,
-                InkWashTheme.PaperDark, 9f, InkWashTheme.FontRole.Body));
+                InkFlatTokens.Enabled ? InkFlatTokens.TextTertiary : InkWashTheme.PaperDark,
+                9f, InkWashTheme.FontRole.Body));
             _xpBar = MakeBar(bodyX + 32f, xpY + 6f, PlayerBarWidth, PlayerXpBarHeight, PlayerXpRatio,
-                InkBarFillVariant.Jade, InkFill(InkWashTheme.Abyss, 0.85f), Color.Transparent);
+                InkBarFillVariant.Jade,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface1, 0.72f) : InkFill(InkWashTheme.Abyss, 0.85f),
+                Color.Transparent);
             _playerPanel.AddChild(_xpBar);
 
             // 控制状态行：眩晕/沉默/定身…由 ControlStateManager 实时驱动；无状态时留空。
@@ -1119,8 +1219,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 Location = new Float2(x, y),
                 Size = new Float2(PlayerBuffChipSize, PlayerBuffChipSize),
                 Radius = InkWashTheme.RadiusSm,
-                FillColor = InkFill(InkWashTheme.Abyss, 0.80f),
-                BorderColor = InkWashTheme.JadePrimary,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.82f)
+                    : InkFill(InkWashTheme.Abyss, 0.80f),
+                BorderColor = InkFlatTokens.Enabled ? InkFlatTokens.AccentLine : InkWashTheme.JadePrimary,
                 BorderThickness = 1f,
                 TooltipText = tooltip,
             };
@@ -1149,10 +1251,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(SkillRowWidth, SkillRowHeight),
                 Radius = InkWashTheme.RadiusLg,
-                FillColor = InkFill(InkWashTheme.BaseSecondary, 0.78f),
-                BorderColor = InkWashTheme.BorderGold,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.84f)
+                    : InkFill(InkWashTheme.BaseSecondary, 0.78f),
+                BorderColor = HudBorder(InkWashTheme.BorderGold),
                 BorderThickness = 1f,
-                GlowColor = InkWashTheme.ShadowSoft,
+                GlowColor = InkFlatTokens.Enabled ? Color.Transparent : InkWashTheme.ShadowSoft,
             };
 
             _skillSlots = new HudSkillSlot[SkillSlotCount];
@@ -1219,7 +1323,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 BackgroundColor = Color.Transparent,
             };
             _itemTitleRow.AddChild(MakeLabel(ItemTitleText, 0f, 0f, ItemColumnWidth, ItemHeaderHeight,
-                InkWashTheme.GoldBright, 12f, InkWashTheme.FontRole.Heading, TextAlignment.Center));
+                HudTitle(InkWashTheme.GoldBright), 12f, InkWashTheme.FontRole.Heading, TextAlignment.Center));
             _hudLayers.AddToLayer(_itemTitleRow, InkHudLayer.Persistent);
 
             // 道具竖列容器（半透墨底 + 金线描边，与技能栏一致）。此前 _itemColumn 未初始化导致 NPE。
@@ -1228,10 +1332,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(ItemColumnWidth, ItemColumnHeight),
                 Radius = InkWashTheme.RadiusLg,
-                FillColor = InkFill(InkWashTheme.BaseSecondary, 0.78f),
-                BorderColor = InkWashTheme.BorderGold,
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface2, 0.84f)
+                    : InkFill(InkWashTheme.BaseSecondary, 0.78f),
+                BorderColor = HudBorder(InkWashTheme.BorderGold),
                 BorderThickness = 1f,
-                GlowColor = InkWashTheme.ShadowSoft,
+                GlowColor = InkFlatTokens.Enabled ? Color.Transparent : InkWashTheme.ShadowSoft,
             };
             _hudLayers.AddToLayer(_itemColumn, InkHudLayer.Persistent);
 
@@ -1246,10 +1352,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     Location = new Float2(ItemColumnPadding, y),
                     Size = new Float2(ItemSlotSize, ItemSlotSize),
                     Radius = InkWashTheme.RadiusSm,
-                    FillColor = InkFill(InkWashTheme.BaseTertiary, 0.92f),
+                    FillColor = InkFlatTokens.Enabled
+                        ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.92f)
+                        : InkFill(InkWashTheme.BaseTertiary, 0.92f),
                     BorderColor = border,
                     BorderThickness = 1f,
-                    HoverOverlayColor = InkWashTheme.BgHover,
+                    HoverOverlayColor = InkFlatTokens.Enabled ? InkFlatTokens.AccentWash : InkWashTheme.BgHover,
                     Glyph = glyph,
                     Count = count,
                     Tone = tone,
@@ -1526,13 +1634,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
         /// <summary>
         /// 小地图下方那行坐标：原先是设计稿地名「昆仑墟 · 深渊」，看起来像当前区域。
-        /// 现在写玩家真实世界坐标（平面轴 X/Z，与地图页口径一致），拿不到位姿就显示「—」。
+        /// 现在写玩家真实世界坐标三元组 (X:,Y:,Z:)，拿不到位姿就显示「—」。
         /// </summary>
         private void RefreshMinimapCoord()
         {
             if (_minimapCoordLabel == null) return;
             _minimapCoordLabel.Text = PluginNavigationBridge.TryGetPlayerPose(out var pos, out _)
-                ? $"X:{pos.X:0} Z:{pos.Z:0}"
+                ? $"(X:{Mathf.RoundToInt(pos.X)},Y:{Mathf.RoundToInt(pos.Y)},Z:{Mathf.RoundToInt(pos.Z)})"
                 : "—";
         }
 
@@ -1668,7 +1776,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             {
                 var bounds = new Rectangle(0, 0, Width, Height);
 
-                if (GlowColor.A > 0f)
+                if (!InkFlatTokens.Enabled && GlowColor.A > 0f)
                     InkRenderHelper.DrawRoundedRectangle(new Rectangle(-2f, -2f, Width + 4f, Height + 4f),
                         Radius + 2f, GlowColor, 3f);
                 if (FillColor.A > 0f)
@@ -1679,8 +1787,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 base.Draw();
                 BackgroundColor = savedBg;
 
-                if (BorderColor.A > 0f && BorderThickness > 0f)
-                    InkRenderHelper.DrawRoundedRectangle(bounds, Radius, BorderColor, BorderThickness);
+                Color borderColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.NormalizePanelBorder(BorderColor)
+                    : BorderColor;
+                if (borderColor.A > 0f && BorderThickness > 0f)
+                    InkRenderHelper.DrawRoundedRectangle(bounds, Radius, borderColor, BorderThickness);
             }
         }
 
@@ -1714,6 +1825,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             /// <summary>是否处于悬停状态</summary>
             protected bool Hovered;
 
+            /// <summary>Flat 下的持续强调态（只影响绘制，不参与点击/冷却逻辑）。</summary>
+            protected virtual bool FlatEmphasized => false;
+
+            /// <summary>Flat 下是否使用金色品质边；默认普通控件使用中性边。</summary>
+            protected virtual bool FlatGoldQuality => false;
+
             public HudRoundCell()
             {
                 BackgroundColor = Color.Transparent;
@@ -1727,6 +1844,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
                 if (FillColor.A > 0f)
                     InkRenderHelper.FillRoundedRectangle(bounds, Radius, FillColor);
+                if (InkFlatTokens.Enabled && FlatEmphasized)
+                    InkRenderHelper.FillRoundedRectangle(bounds, Radius, InkFlatTokens.AccentWash);
                 if (Hovered && HoverOverlayColor.A > 0f)
                     InkRenderHelper.FillRoundedRectangle(bounds, Radius, HoverOverlayColor);
 
@@ -1736,6 +1855,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 BackgroundColor = savedBg;
 
                 Color border = Hovered && HoverBorderColor.A > 0f ? HoverBorderColor : BorderColor;
+                if (InkFlatTokens.Enabled)
+                {
+                    border = FlatEmphasized || Hovered
+                        ? InkFlatTokens.AccentLine
+                        : FlatGoldQuality
+                            ? InkFlatTokens.WithAlpha(InkFlatTokens.Gold, 0.46f)
+                            : InkFlatTokens.NormalizePanelBorder(BorderColor);
+                }
                 if (border.A > 0f && BorderThickness > 0f)
                     InkRenderHelper.DrawRoundedRectangle(bounds, Radius, border, BorderThickness);
             }
@@ -1807,11 +1934,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     return;
                 }
 
-                if (GlowColor.A > 0f)
+                if (!InkFlatTokens.Enabled && GlowColor.A > 0f)
                     InkRenderHelper.DrawCircle(center, r + 1.5f, GlowColor, 3f);
 
                 InkRenderHelper.FillCircle(center, r, FillColor);
-                if (OverlayColor.A > 0f && OverlayRadiusRatio > 0f)
+                if (!InkFlatTokens.Enabled && OverlayColor.A > 0f && OverlayRadiusRatio > 0f)
                     InkRenderHelper.FillCircle(center, r * OverlayRadiusRatio, OverlayColor);
 
                 var savedBg = BackgroundColor;
@@ -1820,7 +1947,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 BackgroundColor = savedBg;
 
                 if (BorderColor.A > 0f && BorderThickness > 0f)
-                    InkRenderHelper.DrawCircle(center, r - BorderThickness * 0.5f, BorderColor, BorderThickness);
+                {
+                    Color circleBorder = InkFlatTokens.Enabled
+                        ? InkFlatTokens.NormalizePanelBorder(BorderColor) : BorderColor;
+                    InkRenderHelper.DrawCircle(center, r - BorderThickness * 0.5f, circleBorder, BorderThickness);
+                }
             }
 
             /// <inheritdoc />
@@ -1873,12 +2004,19 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             private float _pulseTime;
             private float _flashTime;
 
+            protected override bool FlatEmphasized => InkFlatTokens.Enabled && _flashTime > 0f;
+
+            protected override bool FlatGoldQuality => IsUltimate;
+
             public HudSkillSlot()
             {
-                FillColor = new Color(InkWashTheme.BaseTertiary.R, InkWashTheme.BaseTertiary.G,
-                    InkWashTheme.BaseTertiary.B, 0.92f);
-                BorderColor = InkWashTheme.GoldDeep;
-                HoverOverlayColor = InkWashTheme.BgHover;
+                FillColor = InkFlatTokens.Enabled
+                    ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.92f)
+                    : new Color(InkWashTheme.BaseTertiary.R, InkWashTheme.BaseTertiary.G,
+                        InkWashTheme.BaseTertiary.B, 0.92f);
+                BorderColor = InkFlatTokens.Enabled ? InkFlatTokens.Hairline : InkWashTheme.GoldDeep;
+                HoverOverlayColor = InkFlatTokens.Enabled ? InkFlatTokens.AccentWash : InkWashTheme.BgHover;
+                HoverBorderColor = InkFlatTokens.Enabled ? InkFlatTokens.AccentLine : InkWashTheme.GoldBright;
             }
 
             /// <summary>释放技能：冷却中忽略；就绪则进入冷却并给出一次金色闪动反馈。</summary>
@@ -1908,8 +2046,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             {
                 var bounds = new Rectangle(0, 0, Width, Height);
 
-                // 绝学呼吸辉光
-                if (IsUltimate)
+                // 绝学呼吸辉光：Flat 不做脉冲光环，仅以细金边区分槽位。
+                if (IsUltimate && !InkFlatTokens.Enabled)
                 {
                     float pulse = 0.35f + 0.35f * (0.5f + 0.5f * Mathf.Sin(_pulseTime * 3.15f));
                     InkRenderHelper.DrawRoundedRectangle(new Rectangle(-2f, -2f, Width + 4f, Height + 4f),
@@ -1922,7 +2060,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 // 冷却中整体减淡（设计 opacity .75）
                 float dim = OnCooldown ? 0.75f : 1f;
                 bool highlight = IsUltimate || _flashTime > 0f;
-                Color glyphColor = highlight ? InkWashTheme.GoldBright : InkWashTheme.PaperBright;
+                Color glyphColor = highlight
+                    ? (InkFlatTokens.Enabled
+                        ? (_flashTime > 0f ? InkFlatTokens.Accent : InkFlatTokens.Gold)
+                        : InkWashTheme.GoldBright)
+                    : (InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperBright);
 
                 var glyphFont = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f).GetFont();
                 if (glyphFont != null && !string.IsNullOrEmpty(Glyph))

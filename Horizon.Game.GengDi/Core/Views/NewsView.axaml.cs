@@ -20,6 +20,12 @@ namespace Horizon.Game.GengDi.Core.Views
             AvaloniaXamlLoader.Load(this);
         }
 
+        protected override void OnUnloaded(RoutedEventArgs e)
+        {
+            base.OnUnloaded(e);
+            (DataContext as NewsViewModel)?.StopAutoRefresh();
+        }
+
         /// <summary>搜索框回车即筛选（避免每次输入都查库）。</summary>
         private async void OnSearchKeyDown(object sender, KeyEventArgs e)
         {

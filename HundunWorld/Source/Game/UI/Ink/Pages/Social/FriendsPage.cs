@@ -27,7 +27,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         /// <summary>左右两栏宽度：与「同游知己」左栏 420 对齐，切页签时列边界不跳。</summary>
         private const float SideW = 420f;
 
-        private static Color Gold(float a) => new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, a);
+        private static Color Gold(float a) => InkFlatTokens.Enabled
+            ? InkFlatTokens.WithAlpha(InkFlatTokens.Accent, a)
+            : new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, a);
         private static Color Blood(float a) => new Color(InkWashTheme.BloodPrimary.R, InkWashTheme.BloodPrimary.G, InkWashTheme.BloodPrimary.B, a);
 
         private class ClickPanel : Panel
@@ -262,7 +264,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
         {
             _bar = NewP(new Color(InkWashTheme.BaseSecondary.R, InkWashTheme.BaseSecondary.G, InkWashTheme.BaseSecondary.B, 0.9f), this);
             _back = NewBtn("\u2190", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.GoldPrimary, InkWashTheme.BorderGold, Color.Transparent, () => NavigationRequested?.Invoke(InkPageDomIds.BackOneLevel), _bar);
-            _titleLbl = NewL("江湖交游", InkWashTheme.GoldPrimary, InkWashTheme.FontRole.Display, 20f, TextAlignment.Near, _bar);
+            _titleLbl = NewL("江湖交游", InkFlatTokens.TitleText, InkWashTheme.FontRole.Display, 20f, TextAlignment.Near, _bar);
             _countLbl = NewL("好友 12 / 50", InkWashTheme.TextTertiary, InkWashTheme.FontRole.Body, 13f, TextAlignment.Near, _bar);
             _addBtn = NewBtn("添加好友", InkButtonVariant.Ghost, InkButtonSize.Sm, InkWashTheme.GoldPrimary, InkWashTheme.BorderGold, Gold(0.12f), OpenAddFriendDialog, _bar);
         }
@@ -1193,7 +1195,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Social
             {
                 _rows[i].BackgroundColor = Gold(0.08f);
                 _rows[i].SelectedMark = true;
-                _rowBorders[i].BackgroundColor = InkWashTheme.GoldPrimary;
+                _rowBorders[i].BackgroundColor = InkFlatTokens.Accent;
                 UpdateDetail();
             }
         }

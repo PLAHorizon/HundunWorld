@@ -197,7 +197,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 ProgressCaption = "参与进度",
                 ProgressValueText = "0%",
                 IconGlyph = "灯",
-                IconAccent = InkWashTheme.GoldBright,
+                IconAccent = InkFlatTokens.Accent,
                 Preview = new[]
                 {
                     new RewardPreview { Glyph = "礼", Quality = InkWashTheme.InkQuality.Uncommon },
@@ -228,7 +228,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 ProgressCaption = "参与进度",
                 ProgressValueText = "—",
                 IconGlyph = "书",
-                IconAccent = InkWashTheme.GoldPrimary,
+                IconAccent = InkFlatTokens.Accent,
                 Preview = new[]
                 {
                     new RewardPreview { Glyph = "卷", Quality = InkWashTheme.InkQuality.Rare },
@@ -260,7 +260,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 ProgressCaption = "参与进度",
                 ProgressValueText = "0%",
                 IconGlyph = "盾",
-                IconAccent = InkWashTheme.GoldBright,
+                IconAccent = InkFlatTokens.Accent,
                 Preview = new[]
                 {
                     new RewardPreview { Glyph = "盾", Quality = InkWashTheme.InkQuality.Uncommon },
@@ -291,7 +291,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 ProgressCaption = "参与进度",
                 ProgressValueText = "0%",
                 IconGlyph = "匣",
-                IconAccent = InkWashTheme.GoldPrimary,
+                IconAccent = InkFlatTokens.Accent,
                 Preview = new[]
                 {
                     new RewardPreview { Glyph = "钱", Quality = InkWashTheme.InkQuality.Common },
@@ -571,10 +571,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             _playerAvatar = new InkPanel
             {
                 Size = new Float2(36f, 36f),
-                BackgroundColor = InkWashTheme.BaseTertiary,
+                BackgroundColor = InkFlatTokens.Surface3,
                 Parent = _topBar,
             };
-            NewLabel(_playerAvatar, "客", InkWashTheme.FontRole.Display, 16f, InkWashTheme.PaperBright, TextAlignment.Center).AnchorPreset = AnchorPresets.StretchAll;
+            NewLabel(_playerAvatar, "客", InkWashTheme.FontRole.Display, 16f, InkFlatTokens.Accent, TextAlignment.Center).AnchorPreset = AnchorPresets.StretchAll;
 
             _playerNameLabel = NewLabel(_topBar, PlayerNameText, InkWashTheme.FontRole.Heading, 14f, InkWashTheme.TextDefault);
             _playerLevelLabel = NewLabel(_topBar, PlayerLevelText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.TextTertiary);
@@ -587,8 +587,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             _currencyIngotValue = NewLabel(_topBar, CurrencyIngotValueText, InkWashTheme.FontRole.Number, 12f, InkWashTheme.TextDefault);
 
             _currencyDivider = new InkDividerVertical { Parent = _topBar };
-            _timeGlyph = NewLabel(_topBar, "时", InkWashTheme.FontRole.Body, 12f, InkWashTheme.GoldPrimary, TextAlignment.Center);
-            _timeLabel = NewLabel(_topBar, TimeText, InkWashTheme.FontRole.Heading, 13f, InkWashTheme.GoldPrimary);
+            _timeGlyph = NewLabel(_topBar, "时", InkWashTheme.FontRole.Body, 12f, InkFlatTokens.SectionAccent, TextAlignment.Center);
+            _timeLabel = NewLabel(_topBar, TimeText, InkWashTheme.FontRole.Heading, 13f, InkFlatTokens.TextSecondary);
 
             // 真实玩家信息可用时覆盖设计稿示例值（元宝/时辰暂无数据源）
             InkPlayerHeaderBinder.Bind(_playerNameLabel, _playerLevelLabel, _currencyCoinValue);
@@ -637,8 +637,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             _bannerDecoration = NewLabel(_featuredBanner, BannerDecorationText, InkWashTheme.FontRole.Display, 120f, Alpha(InkWashTheme.GoldPrimary, 0.05f), TextAlignment.Center);
 
             _bannerLabelRule = new InkDivider { Parent = _featuredBanner };
-            _bannerLabel = NewLabel(_featuredBanner, BannerLabelText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary);
-            _bannerTitle = NewLabel(_featuredBanner, BannerTitleText, InkWashTheme.FontRole.Display, 36f, InkWashTheme.GoldBright);
+            _bannerLabel = NewLabel(_featuredBanner, BannerLabelText, InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent);
+            _bannerTitle = NewLabel(_featuredBanner, BannerTitleText, InkWashTheme.FontRole.Display, 36f, InkFlatTokens.TitleText);
             _bannerSubtitle = NewLabel(_featuredBanner, BannerSubtitleText, InkWashTheme.FontRole.Body, 13f, InkWashTheme.PaperAged);
 
             _countdownLabel = NewLabel(_featuredBanner, BannerCountdownLabelText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.PaperDark);
@@ -736,7 +736,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 Parent = _detailPanel,
             };
 
-            _detailTitle = NewLabel(_detailPanel, Activities[0].Name, InkWashTheme.FontRole.Heading, 22f, InkWashTheme.GoldBright);
+            _detailTitle = NewLabel(_detailPanel, Activities[0].Name, InkWashTheme.FontRole.Heading, 22f, InkFlatTokens.TitleText);
             _detailBadgePrimary = new InkTag
             {
                 Text = Activities[0].Badges[0],
@@ -761,21 +761,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
 
             _detailHeaderDivider = new InkDivider { Parent = _detailPanel };
 
-            _sectionTimeLabel = NewLabel(_detailPanel, SectionTimeText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary);
-            _sectionTimeGlyph = NewLabel(_detailPanel, "历", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
+            _sectionTimeLabel = NewLabel(_detailPanel, SectionTimeText, InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent);
+            _sectionTimeGlyph = NewLabel(_detailPanel, "历", InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent, TextAlignment.Center);
             _detailTime = NewLabel(_detailPanel, Activities[0].DetailTime, InkWashTheme.FontRole.Number, 13f, InkWashTheme.PaperAged);
 
-            _sectionDescLabel = NewLabel(_detailPanel, SectionDescText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary);
+            _sectionDescLabel = NewLabel(_detailPanel, SectionDescText, InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent);
             _detailDescription = NewLabel(_detailPanel, Activities[0].Description, InkWashTheme.FontRole.Body, 13f, InkWashTheme.PaperAged);
 
-            _sectionRequirementLabel = NewLabel(_detailPanel, SectionRequirementText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary);
+            _sectionRequirementLabel = NewLabel(_detailPanel, SectionRequirementText, InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent);
             _requirementTags = new RequirementTag[2];
             for (int i = 0; i < _requirementTags.Length; i++)
             {
                 _requirementTags[i] = new RequirementTag(_detailPanel, Activities[0].Requirements[i]);
             }
 
-            _sectionRewardLabel = NewLabel(_detailPanel, SectionRewardText, InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary);
+            _sectionRewardLabel = NewLabel(_detailPanel, SectionRewardText, InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent);
             _rewardRows = new DetailRewardRow[4];
             for (int i = 0; i < _rewardRows.Length; i++)
             {
@@ -791,8 +791,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             };
             _detailParticipateButton.Clicked += OnParticipateClicked;
 
-            _detailArrowGlyph = NewLabel(_detailPanel, "›", InkWashTheme.FontRole.Body, 14f, InkWashTheme.GoldPrimary, TextAlignment.Center);
-            _rulesGlyph = NewLabel(_detailPanel, "文", InkWashTheme.FontRole.Body, 11f, InkWashTheme.GoldPrimary, TextAlignment.Center);
+            _detailArrowGlyph = NewLabel(_detailPanel, "›", InkWashTheme.FontRole.Body, 14f, InkFlatTokens.SectionAccent, TextAlignment.Center);
+            _rulesGlyph = NewLabel(_detailPanel, "文", InkWashTheme.FontRole.Body, 11f, InkFlatTokens.SectionAccent, TextAlignment.Center);
             _detailRulesButton = new InkButton
             {
                 Text = RulesLinkText,
@@ -1202,9 +1202,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 };
                 _hit.Clicked += () => Clicked?.Invoke(TabIndex);
 
-                _name = NewLabel(this, name, InkWashTheme.FontRole.Heading, 13f, active ? InkWashTheme.GoldBright : InkWashTheme.PaperDark, TextAlignment.Center);
-                _count = NewLabel(this, count.ToString(), InkWashTheme.FontRole.Body, 10f, active ? InkWashTheme.GoldBright : InkWashTheme.PaperDark, TextAlignment.Center);
-                _count.BackgroundColor = active ? Alpha(InkWashTheme.GoldPrimary, 0.15f) : Alpha(InkWashTheme.PaperDark, 0.15f);
+                _name = NewLabel(this, name, InkWashTheme.FontRole.Heading, 13f, active ? InkFlatTokens.Accent : InkWashTheme.PaperDark, TextAlignment.Center);
+                _count = NewLabel(this, count.ToString(), InkWashTheme.FontRole.Body, 10f, active ? InkFlatTokens.Accent : InkWashTheme.PaperDark, TextAlignment.Center);
+                _count.BackgroundColor = active ? InkFlatTokens.AccentWash : Alpha(InkWashTheme.PaperDark, 0.15f);
             }
 
             /// <summary>设置激活态。</summary>
@@ -1212,11 +1212,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
             {
                 _active = active;
                 if (_name != null)
-                    _name.TextColor = active ? InkWashTheme.GoldBright : InkWashTheme.PaperDark;
+                    _name.TextColor = active ? InkFlatTokens.Accent : InkWashTheme.PaperDark;
                 if (_count != null)
                 {
-                    _count.TextColor = active ? InkWashTheme.GoldBright : InkWashTheme.PaperDark;
-                    _count.BackgroundColor = active ? Alpha(InkWashTheme.GoldPrimary, 0.15f) : Alpha(InkWashTheme.PaperDark, 0.15f);
+                    _count.TextColor = active ? InkFlatTokens.Accent : InkWashTheme.PaperDark;
+                    _count.BackgroundColor = active ? InkFlatTokens.AccentWash : Alpha(InkWashTheme.PaperDark, 0.15f);
                 }
             }
 
@@ -1235,7 +1235,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 base.Draw();
                 if (_active && Width > 0f && Height > 0f)
                 {
-                    Render2D.FillRectangle(new Rectangle(0f, Height - 2f, Width, 2f), InkWashTheme.GoldPrimary);
+                    Render2D.FillRectangle(new Rectangle(0f, Height - 2f, Width, 2f), InkFlatTokens.Accent);
                 }
             }
         }
@@ -1333,11 +1333,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                     48f,
                     48f,
                     InkWashTheme.RadiusMd,
-                    InkWashTheme.BaseTertiary,
-                    InkWashTheme.BorderGold,
+                    InkFlatTokens.Surface3,
+                    InkFlatTokens.Hairline,
                     20f,
                     spec.IconAccent);
-                _iconBox.SetStyle(spec.IconGlyph, InkWashTheme.BaseTertiary, InkWashTheme.BorderGold, spec.IconAccent);
+                _iconBox.SetStyle(spec.IconGlyph, InkFlatTokens.Surface3, InkFlatTokens.Hairline, spec.IconAccent);
 
                 _name = NewLabel(this, spec.Name, InkWashTheme.FontRole.Heading, 15f, nameColor);
 
@@ -1382,7 +1382,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 }
 
                 _moreLabel = NewLabel(this, spec.MoreText, InkWashTheme.FontRole.Body, 10f, InkWashTheme.TextTertiary);
-                _arrow = NewLabel(this, "›", InkWashTheme.FontRole.Body, 16f, _selected ? InkWashTheme.GoldPrimary : InkWashTheme.TextTertiary, TextAlignment.Center);
+                _arrow = NewLabel(this, "›", InkWashTheme.FontRole.Body, 16f, _selected ? InkFlatTokens.Accent : InkWashTheme.TextTertiary, TextAlignment.Center);
 
                 // 子控件都建好之后再定高：构造函数里提前赋值会立刻触发 OnSizeChanged（见其空值守卫）。
                 Height = EntryHeight;
@@ -1403,7 +1403,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 if (_name != null)
                     _name.TextColor = _spec.Ended ? InkWashTheme.PaperDark : InkWashTheme.PaperBright;
                 if (_arrow != null)
-                    _arrow.TextColor = selected ? InkWashTheme.GoldPrimary : InkWashTheme.TextTertiary;
+                    _arrow.TextColor = selected ? InkFlatTokens.Accent : InkWashTheme.TextTertiary;
             }
 
             /// <inheritdoc />
@@ -1491,11 +1491,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 var bounds = new Rectangle(0f, 0f, Width, Height);
                 if (_selected)
                 {
-                    InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, Alpha(InkWashTheme.GoldPrimary, 0.08f));
+                    InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, InkFlatTokens.AccentWash);
                 }
                 else if (_hovered)
                 {
-                    InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, Alpha(InkWashTheme.GoldPrimary, 0.05f));
+                    InkRenderHelper.FillRoundedRectangle(bounds, InkWashTheme.RadiusMd, InkFlatTokens.Surface3);
                 }
 
                 base.Draw();
@@ -1503,7 +1503,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 InkRenderHelper.DrawRoundedRectangle(
                     bounds,
                     InkWashTheme.RadiusMd,
-                    _selected ? InkWashTheme.BorderGold : InkWashTheme.BorderNeutralL1,
+                    _selected ? InkFlatTokens.AccentLine : InkFlatTokens.Hairline,
                     1f);
             }
 
@@ -1517,8 +1517,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Activities
                 {
                     case "进行中":
                         tag.TagVariant = InkTagVariant.Default;
-                        tag.BackgroundColor = Alpha(InkWashTheme.GoldPrimary, 0.12f);
-                        tag.TextColor = InkWashTheme.GoldBright;
+                        tag.BackgroundColor = InkFlatTokens.AccentWash;
+                        tag.TextColor = InkFlatTokens.Accent;
                         break;
                     case "即将开始":
                         tag.TagVariant = InkTagVariant.Brand;

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Horizon.Game.GengDi.Core.Services;
 using Horizon.Game.GengDi.Models;
 
@@ -27,6 +28,7 @@ namespace Horizon.Game.GengDi.Core.ViewModels
         private readonly AsyncRelayCommand<NewsSourceFilterItem> _selectSourceCommand;
         private readonly AsyncRelayCommand<NewsCategoryFilterItem> _selectCategoryCommand;
         private readonly AsyncRelayCommand<NewsCardItem> _toggleFavoriteCommand;
+        private readonly DispatcherTimer _autoRefreshTimer;
 
         private ObservableCollection<NewsCardItem> _newsList = new();
         private string _searchKey = string.Empty;
@@ -43,12 +45,15 @@ namespace Horizon.Game.GengDi.Core.ViewModels
         private string _profileSummary = string.Empty;
         private string _recommendHint = string.Empty;
         private string _headerMetaText = string.Empty;
+        private string _liveStatusText = "正在检查实时新闻…";
+        private int _isRefreshing;
+        private bool _disposed;
 
         public NewsViewModel()
         {
             _newsService = new NewsService();
 
-            _refreshCommand = new AsyncRelayCommand(ReloadAsync, () => !IsLoading);
+            _refreshCommand = new AsyncRelayCommand(() => RefreshAsync(true), () => !IsLoading);
             _clearSearchCommand = new AsyncRelayCommand(ClearSearchAsync, () => !string.IsNullOrEmpty(SearchKey));
             _resetPreferenceCommand = new AsyncRelayCommand(ResetPreferenceAsync, () => !IsLoading);
             _selectRecommendCommand = new AsyncRelayCommand(SelectRecommendAsync);
@@ -79,7 +84,29 @@ namespace Horizon.Game.GengDi.Core.ViewModels
             }
 
             ApplyFilterStates();
-            _ = ReloadAsync();
+
+            // 页面停留期间每 5 分钟自动.reload；进入页面时先检查缓存是否过期并按需抓取。
+            _autoRefreshTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMinutes(5)
+            };
+            _autoRefreshTimer.Tick += OnAutoRefreshTick;
+            _autoRefreshTimer.Start();
+
+            _ = RefreshAsync(false);
+        }
+
+        /// <summary>页面卸载后停止自动刷新，避免后台视图反复联网。</summary>
+        public void StopAutoRefresh()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _autoRefreshTimer.Stop();
+            _autoRefreshTimer.Tick -= OnAutoRefreshTick;
         }
 
         // ===== 集合 =====
@@ -196,6 +223,13 @@ namespace Horizon.Game.GengDi.Core.ViewModels
         {
             get => _headerMetaText;
             private set => SetProperty(ref _headerMetaText, value);
+        }
+
+        /// <summary>页头实时抓取状态：最后一次更新时间或失败原因。</summary>
+        public string LiveStatusText
+        {
+            get => _liveStatusText;
+            private set => SetProperty(ref _liveStatusText, value);
         }
 
         public string DataVersion => _newsService.DataVersion;
@@ -335,6 +369,92 @@ namespace Horizon.Game.GengDi.Core.ViewModels
 
             try
             {
+                await LoadDataAsync(loadVersion);
+            }
+            finally
+            {
+                if (loadVersion == Volatile.Read(ref _loadVersion))
+                {
+                    IsLoading = false;
+                }
+            }
+        }
+
+        /// <summary>重新拉取实时新闻并重建列表。手动刷新强制绕过 10 分钟节流。</summary>
+        private async Task RefreshAsync(bool force)
+        {
+            if (Interlocked.Exchange(ref _isRefreshing, 1) == 1)
+            {
+                return;
+            }
+
+            var loadVersion = Interlocked.Increment(ref _loadVersion);
+            IsLoading = true;
+            LiveStatusText = "正在拉取实时新闻…";
+
+            try
+            {
+                var result = await _newsService.RefreshLiveAsync(force).ConfigureAwait(true);
+                if (loadVersion != Volatile.Read(ref _loadVersion) || _disposed)
+                {
+                    return;
+                }
+
+                ApplyLiveStatus(result);
+                BuildFilters();
+                OnPropertyChanged(nameof(DataVersion));
+                OnPropertyChanged(nameof(Disclaimer));
+                await LoadDataAsync(loadVersion).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                DiagLog.Log($"[NewsVM] 实时刷新失败：{ex.Message}");
+                if (loadVersion == Volatile.Read(ref _loadVersion))
+                {
+                    LiveStatusText = "实时拉取失败 · 显示上次内容";
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isRefreshing, 0);
+                if (loadVersion == Volatile.Read(ref _loadVersion))
+                {
+                    IsLoading = false;
+                }
+            }
+        }
+
+        private async void OnAutoRefreshTick(object sender, EventArgs e)
+        {
+            if (_disposed || IsLoading || Volatile.Read(ref _isRefreshing) == 1)
+            {
+                return;
+            }
+
+            await RefreshAsync(false);
+        }
+
+        private void ApplyLiveStatus(LiveNewsRefreshResult result)
+        {
+            if (result.ArticleCount > 0)
+            {
+                var prefix = string.IsNullOrEmpty(result.Error) ? "实时" : "部分源延迟";
+                LiveStatusText = $"{prefix} · {result.FetchedAt:HH:mm} 更新";
+            }
+            else if (!string.IsNullOrEmpty(result.Error))
+            {
+                LiveStatusText = "实时不可用 · 显示离线转载库";
+            }
+            else
+            {
+                LiveStatusText = "离线转载库";
+            }
+        }
+
+        private async Task LoadDataAsync(int loadVersion)
+        {
+            try
+            {
                 if (IsRecommendMode)
                 {
                     var result = await _newsService.GetRecommendationAsync(SearchKey, 14);
@@ -367,13 +487,6 @@ namespace Horizon.Game.GengDi.Core.ViewModels
                     EmptyTitle = "新闻加载失败";
                     EmptyHint = ex.Message;
                     ListSubtitle = string.Empty;
-                }
-            }
-            finally
-            {
-                if (loadVersion == Volatile.Read(ref _loadVersion))
-                {
-                    IsLoading = false;
                 }
             }
         }

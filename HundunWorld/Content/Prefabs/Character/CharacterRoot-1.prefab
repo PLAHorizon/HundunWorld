@@ -1,7 +1,7 @@
 {
 	"ID": "0cebec9141fd5d5b970201964b3577ef",
 	"TypeName": "FlaxEngine.Prefab",
-	"EngineBuild": 6913,
+	"EngineBuild": 7017,
 	"Data": [
 	{
 		"ID": "dd0db16a49ae6f0c671a95ace472df12",
@@ -146,18 +146,12 @@
 		"TypeName": "FlaxEngine.AnimatedModel",
 		"ParentID": "dd0db16a49ae6f0c671a95ace472df12",
 		"Name": "Running",
-		"SkinnedModel": "cd9034114e55b6f1f6a510a2d5516803",
+		"SkinnedModel": "682537d44717b2a12a0c6ea4cfc714e9",
 		"AnimationGraph": "0cf5b1bb4406db2430b78d93c7d1fc02",
 		"ShadowsMode": 1,
 		"RootMotionTarget": "dd0db16a49ae6f0c671a95ace472df12",
 		"Buffer": {
 			"Entries": [
-				{
-					"Material": "00000000000000000000000000000000",
-					"ShadowsMode": 3,
-					"Visible": true,
-					"ReceiveDecals": true
-				},
 				{
 					"Material": "00000000000000000000000000000000",
 					"ShadowsMode": 3,

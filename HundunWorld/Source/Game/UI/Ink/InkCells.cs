@@ -114,6 +114,8 @@ namespace HundunWorld.Game.UI.Ink
         private Color GetQualityBorderColor()
         {
             var qc = InkWashTheme.QualityColor(_quality);
+            if (InkFlatTokens.Enabled)
+                return new Color(qc.R, qc.G, qc.B, _quality == InkWashTheme.InkQuality.Common ? 0.20f : 0.40f);
             if (_quality == InkWashTheme.InkQuality.Common)
                 return new Color(qc.R, qc.G, qc.B, 0.35f);
             return qc;
@@ -127,11 +129,19 @@ namespace HundunWorld.Game.UI.Ink
 
             var bounds = new Rectangle(0, 0, Width, Height);
 
+            float radius = InkFlatTokens.Enabled ? InkFlatTokens.RadiusControl : CellRadius;
+
             // 1. 背景（选中 > 悬停 > 默认）
-            Color bg = _selected ? CellSelectedBackground
-                : _hovered ? CellHoverBackground
-                : CellBackground;
-            InkRenderHelper.FillRoundedRectangle(bounds, CellRadius, bg);
+            Color bg;
+            if (InkFlatTokens.Enabled)
+                bg = _selected ? InkFlatTokens.AccentWash
+                    : _hovered ? InkFlatTokens.Surface4
+                    : InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.76f);
+            else
+                bg = _selected ? CellSelectedBackground
+                    : _hovered ? CellHoverBackground
+                    : CellBackground;
+            InkRenderHelper.FillRoundedRectangle(bounds, radius, bg);
 
             // 2. 图标（居中，占 70%）
             if (_icon != null && _icon.IsLoaded)
@@ -146,18 +156,19 @@ namespace HundunWorld.Game.UI.Ink
             }
 
             // 3. 边框（选中 > 悬停 > 品质色）
-            Color border = _selected ? InkWashTheme.GoldPrimary
-                : _hovered ? CellHoverBorder
+            Color border = _selected ? (InkFlatTokens.Enabled ? InkFlatTokens.Accent : InkWashTheme.GoldPrimary)
+                : _hovered ? (InkFlatTokens.Enabled ? InkFlatTokens.HairlineStrong : CellHoverBorder)
                 : GetQualityBorderColor();
-            InkRenderHelper.DrawRoundedRectangle(bounds, CellRadius, border, 1f);
+            InkRenderHelper.DrawRoundedRectangle(bounds, radius, border, 1f);
 
-            // 4. 选中/传说辉光（多层半透明描边近似 box-shadow）
+            // 4. 选中外环 / 传说品质辉光；Flat 不做辉光，只保留 2px 青玉外环。
             if (_selected)
             {
                 InkRenderHelper.DrawRoundedRectangle(
-                    new Rectangle(-2f, -2f, Width + 4f, Height + 4f), CellRadius + 2f, CellSelectedGlow, 2f);
+                    new Rectangle(-2f, -2f, Width + 4f, Height + 4f), radius + 2f,
+                    InkFlatTokens.Enabled ? InkFlatTokens.AccentLine : CellSelectedGlow, 2f);
             }
-            else if (_quality == InkWashTheme.InkQuality.Legendary)
+            else if (!InkFlatTokens.Enabled && _quality == InkWashTheme.InkQuality.Legendary)
             {
                 var legendaryGlow = new Color(
                     InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G,

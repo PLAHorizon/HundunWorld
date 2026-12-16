@@ -464,6 +464,19 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>自动取景时量到的可见竖向高度（cm）：分区取景按它的比例算焦点高度。</summary>
         private float _visibleHeight;
 
+        /// <summary>
+        /// **取景主体**自身的下沿（离舞台面 cm）与实测高度（cm）。
+        /// <para>
+        /// 为什么不能拿 <see cref="_visibleHeight"/> 一把算：那个量在"只剩 Ada 脸"的页签里是
+        /// <c>TemplateHeadCrownY</c>（整身头顶 171.98，为了让头肩特写的口径与既有页一致），
+        /// 而脸本身只占 124～159cm。按 171.98 乘 0.98 去对"眼睛"，镜头其实望向 168cm（头顶之上），
+        /// 于是脸被压到画面底部（用户实测："修改眼睛时模型太靠底部"）。
+        /// 分区机位改成按**主体自己的跨度**换算，脸页签瞄哪儿就是哪儿。
+        /// </para>
+        /// </summary>
+        private float _focusSpanY;
+        private float _focusBottomY;
+
         /// <summary>分区取景的目标距离与焦点高度（平滑过渡用，<see cref="Update"/> 每帧朝它们靠）。</summary>
         private float _targetFitDistance;
         private float _targetCenterY;
@@ -539,17 +552,32 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>当前预览所使用的身体性别（0=男，1=女）；无角色 Actor 时用它取默认模型</summary>
         private int _bodyGender;
 
+        /// <summary>
+        /// 当前预览所使用的体型档位（该性别内的第几档，0 起）。
+        /// <para>
+        /// 2026-12-14 起出厂身体是 bodyShapeA~D 四具同源骨架，男女各两档：
+        /// 档位与性别一起决定取哪一具资产，只看性别会永远停在默认档。
+        /// </para>
+        /// </summary>
+        private int _bodyShapeSlot;
+
         /// <summary>已经绑到 <see cref="_animatedModel"/> 上的身体模型（幂等判定用）</summary>
         private SkinnedModel _appliedBodyModel;
 
         /// <summary>已应用身体所对应的性别；-2 表示"不是按性别来的"（角色面板直接绑了世界 Actor 的模型）</summary>
         private int _appliedBodyGender = -2;
 
+        /// <summary>已应用身体所对应的体型档位（幂等判定用）；-1 表示与档位无关（同上）</summary>
+        private int _appliedBodyShapeSlot = -1;
+
         /// <summary>在途的身体模型请求（非阻塞轮询；null 表示没有在途）</summary>
         private SkinnedModel _pendingBodyModel;
 
         /// <summary>在途请求发起时的性别，用于丢弃被更新请求覆盖的迟到结果</summary>
         private int _pendingBodyGender;
+
+        /// <summary>在途请求发起时的体型档位（同上，档位也需要参与"迟到结果丢弃"判断）</summary>
+        private int _pendingBodyShapeSlot;
 
         /// <summary>在途请求已等待的秒数（超时后放弃，避免永远挂着一个不就绪的资产）</summary>
         private float _pendingBodyElapsed;
@@ -705,7 +733,10 @@ namespace HundunWorld.Game.UI.Ink.Components
                 // 这份模型来自世界 Actor（装备/外观驱动），不是"按性别取的身体资产"：
                 // 标记成 -2，之后 SetBodyGender 才不会因为幂等判定而跳过重新绑定。
                 if (targetSkinnedModel != null)
+                {
                     _appliedBodyGender = -2;
+                    _appliedBodyShapeSlot = -1;
+                }
             }
             catch (Exception ex)
             {
@@ -720,10 +751,25 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <param name="gender">0 = 男，1 = 女（与 <c>CharacterInfo.Gender</c> 约定一致）</param>
         public void SetBodyGender(int gender)
         {
+            SetBodyGender(gender, _bodyShapeSlot);
+        }
+
+        /// <summary>
+        /// 按性别 + 体型档绑定身体模型。档位是该性别内的第几档（0 起，见
+        /// <c>EquipmentDatabase.GetBodyShapeSlots</c>）。
+        /// <para>
+        /// 换档与换性别走同一条路：清掉已绑模型再重新取资产。男 1↔2 档、女 1↔2 档都只是换网格，
+        /// 骨架同源 ⇒ 骨骼参数（创角的 30 条）不需要重算，也不会因为换档丢历史。
+        /// </para>
+        /// </summary>
+        public void SetBodyGender(int gender, int shapeSlot)
+        {
             try
             {
                 int normalized = gender == 1 ? 1 : 0;
+                int slot = shapeSlot < 0 ? 0 : shapeSlot;
                 _bodyGender = normalized;
+                _bodyShapeSlot = slot;
 
                 if (_animatedModel == null)
                 {
@@ -732,9 +778,10 @@ namespace HundunWorld.Game.UI.Ink.Components
                     return;
                 }
 
-                // 幂等：性别没变、身体模型也已经在渲染，就直接返回。
+                // 幂等：性别与档位都没变、身体模型也已经在渲染，就直接返回。
                 // 选角列表里多个角色同性别是常态，每次点一行都重跑一遍换肤流程 = 白闪一次。
                 if (normalized == _appliedBodyGender
+                    && slot == _appliedBodyShapeSlot
                     && _appliedBodyModel != null
                     && _animatedModel.IsActive)
                 {
@@ -742,10 +789,18 @@ namespace HundunWorld.Game.UI.Ink.Components
                 }
 
                 ApplyModelResources(null, null);
+
+                // 蒙皮身体是**另一具** Actor（身体页签/外观模式显示的就是它）：
+                // 换性别或换体型档后必须让它按新档重新取资产，否则它一直停在上一具。
+                if (_skinnedBody != null && _skinnedBody.IsActive)
+                {
+                    _appliedSkinnedBody = null;   // 强制 ApplySkinnedBodyResources 重新装载
+                    ApplySkinnedBodyResources();
+                }
             }
             catch (Exception ex)
             {
-                FlaxEngine.Debug.LogError($"[CharacterPreview3D] SetBodyGender({gender}) 失败: {ex.Message}");
+                FlaxEngine.Debug.LogError($"[CharacterPreview3D] SetBodyGender({gender}, {shapeSlot}) 失败: {ex.Message}");
             }
         }
 
@@ -773,8 +828,8 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             if (!asset.IsLoaded) return;
 
-            // 请求已被更新的性别覆盖：丢弃这次结果，让新请求自己完成（后到的旧结果不许覆盖新选择）
-            if (_pendingBodyGender != _bodyGender)
+            // 请求已被更新的性别/体型档覆盖：丢弃这次结果，让新请求自己完成（后到的旧结果不许覆盖新选择）
+            if (_pendingBodyGender != _bodyGender || _pendingBodyShapeSlot != _bodyShapeSlot)
             {
                 _pendingBodyModel = null;
                 ApplyModelResources(null, null);
@@ -1348,7 +1403,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 回退到默认资产（非阻塞：未就绪时登记在途请求，本轮直接返回，不碰当前渲染）
             if (skinnedModel == null)
             {
-                var requested = EquipmentDatabase.RequestBodyModel(_bodyGender);
+                var requested = EquipmentDatabase.RequestBodyModel(_bodyGender, _bodyShapeSlot);
                 if (requested == null)
                 {
                     FlaxEngine.Debug.LogWarning("[CharacterPreview3D] 无法获取 SkinnedModel，禁用 AnimatedModel");
@@ -1366,6 +1421,7 @@ namespace HundunWorld.Game.UI.Ink.Components
                 {
                     _pendingBodyModel = requested;
                     _pendingBodyGender = _bodyGender;
+                    _pendingBodyShapeSlot = _bodyShapeSlot;
                     _pendingBodyElapsed = 0f;
                     return;
                 }
@@ -1436,6 +1492,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 换绑成功才记账：幂等判定与"后到的旧请求不许覆盖"都依赖这两个字段
             _appliedBodyModel = skinnedModel;
             _appliedBodyGender = _bodyGender;
+            _appliedBodyShapeSlot = _bodyShapeSlot;
             _pendingBodyModel = null;
             _headAligned = false;   // 换了身体模型 ⇒ 头要重新对着新骨架标定
 
@@ -1962,17 +2019,39 @@ namespace HundunWorld.Game.UI.Ink.Components
         {
             if (_animatedModel != null)
             {
-                // 校正组合：绕 X 轴 ModelPitchCorrection 扶正，再绕垂直轴 ModelYawCorrection 定正面朝向。
-                var upright = Quaternion.RotationY(Mathf.DegreesToRadians * ModelYawCorrection)
-                              * Quaternion.RotationX(Mathf.DegreesToRadians * ModelPitchCorrection);
+                // 扶正 + 朝向：**按资产**只调 yaw，pitch 永远是 ModelPitchCorrection。
+                // 见 PreviewUpright 的说明：pitch=180 是离屏出图翻转的补偿，按资产去掉就会整个人倒过来。
+                _animatedModel.Orientation = PreviewUpright(_animatedModel.SkinnedModel != null
+                    ? _animatedModel.SkinnedModel.Path
+                    : null);
                 // 居中偏移施加在模型自身的**局部**坐标上：父节点（转盘）固定在舞台点，
                 // 于是 Yaw 旋转轴正好是角色自身的垂直中轴线（原地自转、不绕摆）。
-                _animatedModel.Orientation = upright;
                 _animatedModel.LocalPosition = _modelLocalOffset;
             }
             ApplyTemplateBodyPose();
             ApplyHeadUpright();
             ApplyModelYaw();
+        }
+
+        /// <summary>
+        /// 预览侧身体的"扶正 + 朝向"组合。
+        /// <para>
+        /// <b>pitch 恒为 <see cref="ModelPitchCorrection"/></b>：那个 180° 不是某具资产的作者习惯，
+        /// 而是对**离屏 RenderTexture 竖直翻转出图**的补偿（证据见 <see cref="ApplyTemplateBodyPose"/>：
+        /// 回执里头骨世界 y 明明高于身体顶，画面上头却在脚下方）。所以它**不能按资产关掉** ——
+        /// 一关，屏幕上的人立刻头下脚上（2026-12-14 角色信息页实测）。
+        /// </para>
+        /// <para>
+        /// <b>yaw 按资产前向定</b>：bodyShapeA~D 的模型前向是 +X，Flax 前向 +Z ⇒ 需要 −90°；
+        /// 其它资产按 0 处理。角度来源统一在 <c>EquipmentDatabase.GetBodyModelYawDegrees</c>，
+        /// 与世界侧同一口径（世界不过离屏链路，不含这个 180°）。
+        /// </para>
+        /// </summary>
+        private static Quaternion PreviewUpright(string assetPath)
+        {
+            float yawDeg = HundunWorld.Game.Equipment.EquipmentDatabase.GetBodyModelYawDegrees(assetPath);
+            return Quaternion.RotationY(Mathf.DegreesToRadians * yawDeg)
+                   * Quaternion.RotationX(Mathf.DegreesToRadians * ModelPitchCorrection);
         }
 
         /// <summary>
@@ -2035,9 +2114,11 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             if (_skinnedBody != null)
             {
-                // 蒙皮身体现在是 UE glTF 导出的 preview 资产（与 Ada 头同源），朝向走头那一套
-                // （TemplateUpright，无额外 Ry180）；旧的 FBX 模板身体才需要 TemplateFbxPose。
-                _skinnedBody.Orientation = TemplateUpright;
+                // 蒙皮身体现在是 bodyShape 系列的体型网格：扶正仍走离屏出图的 180°，
+                // 朝向按资产前向补 −90°（与 _animatedModel 同一口径，否则两个 Actor 各朝各的）。
+                _skinnedBody.Orientation = PreviewUpright(_appliedSkinnedBody != null
+                    ? _appliedSkinnedBody.Path
+                    : HundunWorld.Game.Equipment.EquipmentDatabase.GetBodyModelPath(_bodyGender, _bodyShapeSlot));
                 _skinnedBody.LocalPosition = _modelLocalOffset;
             }
 
@@ -2306,10 +2387,12 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// </para>
         /// </summary>
         /// <summary>
-        /// 分区取景：把镜头**平滑**推到某个部位。<c>HeightFrac</c> 沿用 <see cref="FramingHeightFrac"/> 的约定
-        /// （负号 = 从脚底朝屏幕上方量），<c>Zoom</c> 是相对自动取景基准距离的倍数。
+        /// 分区取景：把镜头**平滑**推到某个部位。<c>HeightFrac</c> 是"取景主体"（脸页签 = Ada 头，
+        /// 体态页 = 身体）自身跨度的比例：0 = 主体下沿，1 = 主体上沿。<c>Zoom</c> 是相对自动取景基准距离的倍数。
         /// <para>
-        /// 这张表是按解剖比例的一版估法，只影响镜头、不影响写回；目视觉得不合适就改数值。
+        /// 2026-12-12 改口径：以前按**整身高**（171.98 的头顶常数）乘比例，脸页签里"眼睛"的 0.98
+        /// 落到 168cm（头顶之上），脸就被压到画面底部。现在按主体实测跨度换算，脸页签的五个档位
+        /// 是按"Ada 头占 124～159cm"重标的解剖估值（只影响镜头、不影响写回，目视不合适就改数值）。
         /// </para>
         /// </summary>
         public void FocusOn(string sectionId)
@@ -2323,19 +2406,20 @@ namespace HundunWorld.Game.UI.Ink.Components
             switch (sectionId)
             {
                 case "head":
-                    preset = new FocusPreset { HeightFrac = 0.95f, Zoom = 0.55f };
+                    preset = new FocusPreset { HeightFrac = 0.50f, Zoom = 0.55f };
                     break;
                 case "eyes":
-                    preset = new FocusPreset { HeightFrac = 0.98f, Zoom = 0.42f };
+                    // 用户口径："放于中央但相机可靠近些" ⇒ 眼睛对到画面正中，距离比整头档更近。
+                    preset = new FocusPreset { HeightFrac = 0.74f, Zoom = 0.42f };
                     break;
                 case "cheeks":
-                    preset = new FocusPreset { HeightFrac = 0.94f, Zoom = 0.48f };
+                    preset = new FocusPreset { HeightFrac = 0.62f, Zoom = 0.46f };
                     break;
                 case "chin":
-                    preset = new FocusPreset { HeightFrac = 0.90f, Zoom = 0.50f };
+                    preset = new FocusPreset { HeightFrac = 0.36f, Zoom = 0.48f };
                     break;
                 case "neck":
-                    preset = new FocusPreset { HeightFrac = 0.82f, Zoom = 0.72f };
+                    preset = new FocusPreset { HeightFrac = 0.10f, Zoom = 0.60f };
                     break;
                 case "torso":
                     preset = new FocusPreset { HeightFrac = 0.72f, Zoom = 1.45f };
@@ -2351,7 +2435,10 @@ namespace HundunWorld.Game.UI.Ink.Components
                     break;
             }
 
-            _targetCenterY = -_visibleHeight * preset.HeightFrac;
+            // 主体跨度还没量到（首帧取景之前）就退回旧口径：底部算舞台面、跨度用可见高度。
+            float span = _focusSpanY > 0.001f ? _focusSpanY : _visibleHeight;
+            float bottom = _focusSpanY > 0.001f ? _focusBottomY : 0f;
+            _targetCenterY = -(bottom + span * preset.HeightFrac);
             _targetFitDistance = _baseFitDistance * preset.Zoom;
             _focusAnimating = true;
         }
@@ -2654,7 +2741,16 @@ namespace HundunWorld.Game.UI.Ink.Components
             if (_skinnedBody == null)
                 return;
 
-            string skinnedPath = HundunWorld.Game.Equipment.EquipmentDatabase.TemplateSkinnedBodyModelPath;
+            // 体型档位必须参与取路径：男女各两档后，"蒙皮身体"不再是一具固定资产。
+            // 固定取 TemplateSkinnedBodyModelPath 会让女性预览也显示男性身体（身高差 7~9cm，肉眼可见）。
+            string skinnedPath = HundunWorld.Game.Equipment.EquipmentDatabase
+                .GetBodyModelPath(_bodyGender, _bodyShapeSlot);
+
+            // 路径为空 = 身体资产还没重新导入（2026-12-12 角色资产目录清空）：不加载、不报错，
+            // 预览退化成"只有头"，等路径填回后这里会自动接上。
+            if (string.IsNullOrEmpty(skinnedPath))
+                return;
+
             var skinned = Content.Load<SkinnedModel>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(skinnedPath), 10000.0);
             if (skinned != null && skinned.IsLoaded)
             {
@@ -3087,6 +3183,19 @@ namespace HundunWorld.Game.UI.Ink.Components
                 StageOffset.Z - box.Center.Z);
             ApplyModelUpright();
 
+            // 量"取景主体"自己的下沿与跨度，供分区机位（FocusOn）换算焦点：
+            // 脸页签的主体是 Ada 头（124～159cm），体态页的主体是身体（0～130.8cm）。
+            // 必须摆在 ApplyModelUpright() **之后**量：头 Actor 的局部偏移是在那里写进去的。
+            var focusBox = (useHead && _headModel != null && _headModel.SkinnedModel != null)
+                ? SkinnedWorldBox(_headModel)
+                : box;
+            if (focusBox.Size.Y > 0.001f)
+            {
+                _focusSpanY = focusBox.Size.Y;
+                // 出图竖直翻转 ⇒ 世界 +Y 朝屏幕下方，主体的**下沿**在世界包围盒的最大 Y 那端。
+                _focusBottomY = StageOffset.Y - focusBox.Maximum.Y;
+            }
+
             // ② 双向适配取景距离（垂直 FOV，水平按控件宽高比换算；留 18% 边距）
             float fovRad = Mathf.DegreesToRadians * CameraFieldOfView;
             float halfTan = Mathf.Max(Mathf.Tan(fovRad * 0.5f), 0.01f);
@@ -3125,7 +3234,9 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             FlaxEngine.Debug.Log(
                 $"[CharacterPreview3D] 自动取景完成：身高={h:F2}, 宽={box.Size.X:F2}, 深={box.Size.Z:F2}, " +
-                $"取景距离={_fitDistance:F1}, 视口={Width:F0}x{Height:F0}");
+                $"取景距离={_fitDistance:F1}, 视口={Width:F0}x{Height:F0}, " +
+                $"取景主体={(useHead ? "头" : useSkinned ? "蒙皮身体" : useTemplate ? "模板身体" : "角色身体")}" +
+                $"(下沿={_focusBottomY:F2}cm 跨度={_focusSpanY:F2}cm)");
             // 把"离脚底多高"与"世界偏移"两个数一起报出来：出图是竖直翻转的，
             // 只看其中一个没法判断取景中心到底落在脸上还是脚踝（2026-10-17 就是这么误判过一次）。
             FlaxEngine.Debug.Log(string.Format(

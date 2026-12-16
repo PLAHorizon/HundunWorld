@@ -57,6 +57,16 @@ namespace Horizon.Model.GameModel
         [Column("meta_human_published", TypeName = "bit", Order = 304), TableDescription(TypeName = "bit", Name = "meta_human_published", Order = "304", Description = "外观是否已发布（发布后服务端拒改）")]
         [Comment("数字人外观已发布")]
         public bool MetaHumanPublished { get; set; }
+
+        // ===== 体型档位落库（2026-12-14）=====
+        // 创角里男女各两档体型（甲 / 乙），此前这条选择**没有任何去处**：协议没带、库没存，
+        // 客户端只能把档位塞在本机 Saved/MetaHuman/bodyshape.json 里 —— 换台机器就丢、
+        // 别人看你永远是默认档。权威副本必须在这里。
+        // 语义：该性别内的第几档（0 = 甲 / 1 = 乙），不是 bodyShapeA~D 的全局下标；
+        // 翻译成资产走 EquipmentDatabase.GetBodyModelPath(gender, body_shape)。
+        [Column("body_shape", TypeName = "int", Order = 305), TableDescription(TypeName = "int", Name = "body_shape", Order = "305", Description = "体型档位（该性别内第几档，0=甲 1=乙）")]
+        [Comment("体型档位")]
+        public int BodyShape { get; set; }
         
         /// <summary>
         /// 等级

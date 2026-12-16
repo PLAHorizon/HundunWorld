@@ -162,16 +162,39 @@ namespace HundunWorld.Game.UI.Ink
 
             var bounds = new Rectangle(0, 0, Width, Height);
 
-            // 1. 绘制背景槽（2px 圆角）
-            InkRenderHelper.FillRoundedRectangle(bounds, BarRadius, SlotColor);
+            float radius = InkFlatTokens.Enabled ? Mathf.Min(Height, Width) * 0.5f : BarRadius;
+            Color slot = InkFlatTokens.Enabled
+                ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface4, 0.72f)
+                : SlotColor;
+            Color border = InkFlatTokens.Enabled ? InkFlatTokens.Hairline : BorderColor;
 
-            // 2. 绘制边框（2px 圆角）
-            if (BorderColor.A > 0f)
-                InkRenderHelper.DrawRoundedRectangle(bounds, BarRadius, BorderColor, 1f);
+            // 1. 绘制背景槽
+            InkRenderHelper.FillRoundedRectangle(bounds, radius, slot);
 
-            // 3. 绘制渐变填充
+            // 2. 绘制边框
+            if (border.A > 0f)
+                InkRenderHelper.DrawRoundedRectangle(bounds, radius, border, 1f);
+
+            // 3. 绘制填充
             if (_displayValue <= 0f)
                 return;
+
+            if (InkFlatTokens.Enabled)
+            {
+                Color flat = GetFlatFillColor();
+                if (_vertical)
+                {
+                    float fh = Height * _displayValue;
+                    InkRenderHelper.FillRoundedRectangle(
+                        new Rectangle(0f, Height - fh, Width, fh), radius, flat);
+                }
+                else
+                {
+                    float fw = Width * _displayValue;
+                    InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 0f, fw, Height), radius, flat);
+                }
+                return;
+            }
 
             GetGradientColors(out Color deep, out Color bright);
 
@@ -179,6 +202,23 @@ namespace HundunWorld.Game.UI.Ink
                 DrawVerticalFill(deep, bright);
             else
                 DrawHorizontalFill(deep, bright);
+        }
+
+        /// <summary>Flat 状态色：生命/危险用血色，内力/增益用青玉，其余保留金/朱语义。</summary>
+        private Color GetFlatFillColor()
+        {
+            switch (_fillVariant)
+            {
+                case InkBarFillVariant.Jade:
+                    return InkFlatTokens.Accent;
+                case InkBarFillVariant.Blood:
+                case InkBarFillVariant.Vermilion:
+                    return InkFlatTokens.Blood;
+                case InkBarFillVariant.Alert:
+                    return InkWashTheme.Alert;
+                default:
+                    return InkFlatTokens.Gold;
+            }
         }
 
         /// <summary>
@@ -292,15 +332,36 @@ namespace HundunWorld.Game.UI.Ink
 
             var bounds = new Rectangle(0, 0, Width, Height);
 
-            // 1. 背景槽（2px 圆角）
-            InkRenderHelper.FillRoundedRectangle(bounds, BarRadius, BarBackground);
+            float radius = InkFlatTokens.Enabled ? Mathf.Min(Width, Height) * 0.5f : BarRadius;
 
-            // 2. 边框（2px 圆角）
-            InkRenderHelper.DrawRoundedRectangle(bounds, BarRadius, InkWashTheme.BorderNeutralL2, 1f);
+            // 1. 背景槽
+            InkRenderHelper.FillRoundedRectangle(bounds, radius,
+                InkFlatTokens.Enabled ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface4, 0.72f) : BarBackground);
 
-            // 3. 从底部向上的渐变填充
+            // 2. 边框
+            InkRenderHelper.DrawRoundedRectangle(bounds, radius,
+                InkFlatTokens.Enabled ? InkFlatTokens.Hairline : InkWashTheme.BorderNeutralL2, 1f);
+
+            // 3. 从底部向上的填充
             if (_value <= 0f)
                 return;
+
+            if (InkFlatTokens.Enabled)
+            {
+                Color flat;
+                switch (_fillVariant)
+                {
+                    case InkBarFillVariant.Jade: flat = InkFlatTokens.Accent; break;
+                    case InkBarFillVariant.Blood:
+                    case InkBarFillVariant.Vermilion: flat = InkFlatTokens.Blood; break;
+                    case InkBarFillVariant.Alert: flat = InkWashTheme.Alert; break;
+                    default: flat = InkFlatTokens.Gold; break;
+                }
+                float fhFlat = Height * _value;
+                InkRenderHelper.FillRoundedRectangle(
+                    new Rectangle(0f, Height - fhFlat, Width, fhFlat), radius, flat);
+                return;
+            }
 
             Color deep, bright;
             switch (_fillVariant)

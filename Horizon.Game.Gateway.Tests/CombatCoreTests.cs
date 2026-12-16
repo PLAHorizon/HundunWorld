@@ -1,4 +1,5 @@
 using System;
+using Horizon.Game.Message.Combat;
 using Horizon.Game.Sim;
 using Xunit;
 
@@ -214,6 +215,36 @@ public class CombatCoreTests
     {
         var r = CombatCore.Resolve(InRange(), Attacker(attack: 1f), Target(defense: 1_000_000f));
         Assert.Equal(1, r.Damage);
+    }
+
+    [Fact]
+    public void ElementAttackRows_AddToDsDamage_WhenProvided()
+    {
+        var baseline = Attacker(attack: 40f, element: 1);
+        var withAllocation = baseline;
+        withAllocation.ElementAttack = new ElementStatVector(90f, 0f, 0f, 0f, 0f);
+
+        var normal = CombatCore.Resolve(InRange(tick: 7), baseline, Target(element: 2));
+        var elemental = CombatCore.Resolve(InRange(tick: 7), withAllocation, Target(element: 2));
+
+        Assert.True(elemental.DealtDamage);
+        Assert.True(elemental.Damage > normal.Damage,
+            $"五行攻击应提高伤害：普通 {normal.Damage}，五行 {elemental.Damage}");
+        // 基础 20 + 金行 90，金克木 ×1.25，无防御、无暴击，四舍五入为 138。
+        Assert.Equal(138, elemental.Damage);
+    }
+
+    [Fact]
+    public void LegacyStatsWithoutElementRows_KeepOriginalDamageFormula()
+    {
+        var legacy = Attacker(attack: 40f, element: 1);
+        var explicitZeroRows = legacy;
+        explicitZeroRows.ElementAttack = ElementStatVector.Zero;
+        explicitZeroRows.ElementPenetration = ElementStatVector.Zero;
+
+        var a = CombatCore.Resolve(InRange(tick: 11), legacy, Target(element: 2));
+        var b = CombatCore.Resolve(InRange(tick: 11), explicitZeroRows, Target(element: 2));
+        Assert.Equal(a.Damage, b.Damage);
     }
 
     [Theory]

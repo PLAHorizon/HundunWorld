@@ -51,6 +51,8 @@ namespace HundunAgent.Tools
                               + "（大骨架用两具 138 骨小骨架先撑主视口与自建任务两条骨骼缓冲到 16KB，再赋 495 骨头，避开 #76 首分配断言）。只读资产。",
                 InputSchemaJson = "{\"type\":\"object\",\"properties\":{"
                                   + "\"path\":{\"type\":\"string\"},"
+                                  + "\"animation\":{\"type\":\"string\",\"description\":\"可选：直接在预览模型上循环播放的 Animation 资产；需在 PIE 真实时间下才会推进\"},"
+                                  + "\"playDelayMs\":{\"type\":\"integer\",\"description\":\"设置动画后到截图前的真实等待毫秒，默认 700\"},"
                                   + "\"out\":{\"type\":\"string\"},"
                                   + "\"morph\":{\"type\":\"string\"},"
                                   + "\"morphValue\":{\"type\":\"number\"},"
@@ -217,6 +219,8 @@ namespace HundunAgent.Tools
             string pathArg = EditorUtils.GetString(args, "path");
             if (string.IsNullOrWhiteSpace(pathArg))
                 throw new ArgumentException("缺少 path");
+            string animationPath = EditorUtils.GetString(args, "animation");
+            int playDelayMs = Math.Clamp(EditorUtils.GetInt(args, "playDelayMs", 700), 0, 60000);
             string morph = EditorUtils.GetString(args, "morph");
             float morphValue = EditorUtils.GetNum(args, "morphValue", 1f);
             float modelYaw = EditorUtils.GetNum(args, "modelYaw", 180f);
@@ -241,11 +245,22 @@ namespace HundunAgent.Tools
                 File.Delete(outPath);
 
             // ── 建场景对象（主线程一口气完成，避免中途被渲染帧插进来） ──
+            AnimationGraph playbackGraph = null;
             var built = await MainThread.InvokeAsync(() =>
             {
                 var model = EditorUtils.LoadAsset(pathArg, 60000.0) as SkinnedModel;
                 if (model == null || !model.IsLoaded)
                     throw new InvalidOperationException("SkinnedModel 载不进来: " + pathArg);
+
+                if (!string.IsNullOrWhiteSpace(animationPath))
+                {
+                    var animation = EditorUtils.LoadAsset(animationPath, 60000.0) as Animation;
+                    if (animation == null || !animation.IsLoaded)
+                        throw new InvalidOperationException("Animation 载不进来: " + animationPath);
+                    playbackGraph = Content.CreateVirtualAsset<AnimationGraph>();
+                    if (playbackGraph == null || playbackGraph.InitAsAnimation(model, animation, true, false))
+                        throw new InvalidOperationException("InitAsAnimation 失败: " + animationPath);
+                }
 
                 // #76：给 AnimatedModel 赋 SkinnedModel 会立刻 PreInitSkinningData → Allocate，
                 // 冷缓冲 16KB、Allocate 只翻一倍 ⇒ 骨数×48 > 16KB 就断言。495 骨（23.7KB）必须先把
@@ -263,11 +278,14 @@ namespace HundunAgent.Tools
                 var anim = root.AddChild<AnimatedModel>();
                 anim.Name = "AgentOffscreen_AnimatedModel";
                 anim.UpdateWhenOffscreen = true;
+                anim.UpdateMode = AnimatedModel.AnimationUpdateMode.EveryUpdate;
                 anim.PerBoneMotionBlur = false;
                 if (!needsWarm)
                 {
                     // 小骨架：直接赋（6~10KB 能放进 16KB 首分配）
                     anim.SkinnedModel = model;
+                    if (playbackGraph != null)
+                        anim.AnimationGraph = playbackGraph;
                     if (!string.IsNullOrEmpty(morph))
                         anim.SetBlendShapeWeight(morph, morphValue);
                 }
@@ -393,6 +411,8 @@ namespace HundunAgent.Tools
                 {
                     var anim = (AnimatedModel)built.anim;
                     anim.SkinnedModel = (SkinnedModel)built.model;
+                    if (playbackGraph != null)
+                        anim.AnimationGraph = playbackGraph;
                     if (!string.IsNullOrEmpty(morph))
                         anim.SetBlendShapeWeight(morph, morphValue);
 
@@ -406,8 +426,64 @@ namespace HundunAgent.Tools
                 });
             }
 
-            // 阶段 3：给大骨架/正常骨架几帧完成蒙皮与渲染
-            await Task.Delay(700);
+            // 阶段 3：给大骨架/正常骨架几帧完成蒙皮与渲染。
+            // 自建 CustomActors 不在 Level 场景里，游戏 tick 不一定会自动更新它们；
+            // 播放验证时按真实时间显式 UpdateAnimation（与 animation_playback_probe 同路径）。
+            int movingNodes = -1;
+            float poseMaxDelta = -1f;
+            double gameTimeStart = 0;
+            double gameTimeEnd = 0;
+            if (playbackGraph != null)
+            {
+                Matrix[] poseBefore = null;
+                int nodeCount = 0;
+                await MainThread.InvokeAsync(() =>
+                {
+                    var anim = (AnimatedModel)built.anim;
+                    anim.ResetAnimation();
+                    anim.UpdateAnimation();
+                    nodeCount = ((SkinnedModel)built.model).Nodes.Length;
+                    poseBefore = new Matrix[nodeCount];
+                    for (int i = 0; i < nodeCount; i++)
+                        anim.GetNodeTransformation(i, out poseBefore[i], false);
+                    gameTimeStart = Time.GameTime;
+                });
+
+                var wallClock = System.Diagnostics.Stopwatch.StartNew();
+                while (wallClock.ElapsedMilliseconds < playDelayMs)
+                {
+                    await Task.Delay(33);
+                    await MainThread.InvokeAsync(() =>
+                    {
+                        var anim = (AnimatedModel)built.anim;
+                        if (anim != null)
+                            anim.UpdateAnimation();
+                        return true;
+                    });
+                }
+
+                await MainThread.InvokeAsync(() =>
+                {
+                    var anim = (AnimatedModel)built.anim;
+                    anim.UpdateAnimation();
+                    gameTimeEnd = Time.GameTime;
+                    movingNodes = 0;
+                    poseMaxDelta = 0f;
+                    for (int i = 0; i < nodeCount; i++)
+                    {
+                        anim.GetNodeTransformation(i, out Matrix now, false);
+                        float delta = MatrixDelta(ref poseBefore[i], ref now);
+                        poseMaxDelta = Mathf.Max(poseMaxDelta, delta);
+                        if (delta > 0.001f)
+                            movingNodes++;
+                    }
+                    return true;
+                });
+            }
+            else
+            {
+                await Task.Delay(700);
+            }
 
             await MainThread.InvokeAsync(() =>
             {
@@ -440,6 +516,11 @@ namespace HundunAgent.Tools
                         // 预热 Actor 已在阶段 2 销毁过，第二次 Destroy 忽略
                     }
                 }
+
+                if (playbackGraph != null)
+                {
+                    try { FlaxEngine.Object.Destroy(playbackGraph); } catch { }
+                }
                 return true;
             });
 
@@ -449,6 +530,12 @@ namespace HundunAgent.Tools
                 path = outPath,
                 size = new FileInfo(outPath).Length,
                 boneCount = built.bones,
+                animation = animationPath,
+                playDelayMs = playbackGraph != null ? playDelayMs : 0,
+                movingNodes,
+                poseMaxDelta,
+                gameTimeAdvanced = Math.Round(gameTimeEnd - gameTimeStart, 3),
+                isPlayMode = Engine.IsPlayMode,
                 morph,
                 distance = built.distance,
                 // Float3 有 Normalized 等自引用属性，直接序列化会触发 cycle 检测（实测 HTTP 500）
@@ -456,6 +543,16 @@ namespace HundunAgent.Tools
                 centerY = built.center.Y,
                 centerZ = built.center.Z,
             };
+        }
+
+        private static float MatrixDelta(ref Matrix a, ref Matrix b)
+        {
+            float delta = Mathf.Max(
+                Mathf.Max(Mathf.Abs(a.M11 - b.M11), Mathf.Abs(a.M12 - b.M12)),
+                Mathf.Max(Mathf.Abs(a.M13 - b.M13), Mathf.Abs(a.M21 - b.M21)));
+            delta = Mathf.Max(delta, Mathf.Max(Mathf.Abs(a.M22 - b.M22), Mathf.Abs(a.M23 - b.M23)));
+            Float3 td = a.TranslationVector - b.TranslationVector;
+            return Mathf.Max(delta, Mathf.Max(Mathf.Abs(td.X), Mathf.Max(Mathf.Abs(td.Y), Mathf.Abs(td.Z))));
         }
 
         /// <summary>按资产 ID 找开着的资产窗口里的预览对象（SkinnedModelWindow 的私有 _preview 字段）。</summary>
