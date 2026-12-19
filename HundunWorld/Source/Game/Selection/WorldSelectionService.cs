@@ -531,7 +531,7 @@ namespace HundunWorld.Game.Selection
             // 它只决定"要不要弹窗"；**卖什么、多少钱、成不成交仍由服务端裁决**。
             if (tag.Kind == SelectableKind.Npc && Serves(NpcStanceCatalog.ServiceVendor))
             {
-                Network.ShopClientService.Instance.RequestOpen(tag.EntityId);
+                Network.ShopClientService.Instance.RequestOpen(tag.EntityId, tag.DisplayName);
                 HundunWorld.Game.UI.MainUIManager.Instance?.NavigateToInkPage(
                     HundunWorld.Game.UI.Ink.InkPageDomIds.NavSocialShop);
             }

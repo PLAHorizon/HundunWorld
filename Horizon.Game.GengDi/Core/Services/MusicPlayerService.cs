@@ -253,6 +253,22 @@ namespace Horizon.Game.GengDi.Core.Services
             }
         }
 
+        private string _sourceNotice = string.Empty;
+
+        /// <summary>音源降级提示（如网易云失效已自动切换 CC0 稳定曲库），播放开始后常驻展示。</summary>
+        public string SourceNotice
+        {
+            get => _sourceNotice;
+            private set
+            {
+                if (_sourceNotice != value)
+                {
+                    _sourceNotice = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
         public double Volume
         {
             get => _volume;
@@ -430,7 +446,7 @@ namespace Horizon.Game.GengDi.Core.Services
             }
         }
 
-        private async void StartPlayback(Song song)
+        private async void StartPlayback(Song song, string sourceNotice = null)
         {
             if (song == null) return;
 
@@ -440,6 +456,7 @@ namespace Horizon.Game.GengDi.Core.Services
             CurrentPosition = TimeSpan.Zero;
             TotalDuration = song.Duration;
             StatusMessage = string.Empty;
+            SourceNotice = sourceNotice ?? string.Empty;
 
             _audioEngine.SetVolume(_volume);
 
@@ -522,12 +539,24 @@ namespace Horizon.Game.GengDi.Core.Services
                 return;
             }
 
+            var selector = new MusicSourceSelector();
+
+            // 网易云等在线源已判定失效（熔断/连续失败）时，直接切到 CC0 稳定曲库，不再等超时
+            if (!string.IsNullOrWhiteSpace(song.Source) &&
+                song.Source != Cc0NetworkMusicSourceProvider.SourceNameConst &&
+                !selector.IsSourceAvailable(song.Source))
+            {
+                if (TrySwitchToCc0Fallback(song, generation, "source unavailable"))
+                {
+                    return;
+                }
+            }
+
             string audioUrl = null;
 
             try
             {
                 StatusMessage = "正在获取播放链接...";
-                var selector = new MusicSourceSelector();
                 audioUrl = await selector.GetSongUrlWithFallback(song.Id, song, maxRetries: 3);
                 if (_playbackGeneration != generation)
                 {
@@ -543,7 +572,11 @@ namespace Horizon.Game.GengDi.Core.Services
                 {
                     if (_playbackGeneration != generation) return;
                     StatusMessage = "暂无可用音源，将自动播放下一首";
-                    SourceHealthTracker.Instance.RecordFailure(song.Source ?? "unknown", 0);
+                    // audioUrl=="" 表示音源可达但该曲无版权/VIP；null 才是音源本身不可用
+                    if (audioUrl == null)
+                        SourceHealthTracker.Instance.RecordFailure(song.Source ?? "unknown", 0);
+                    else
+                        SourceHealthTracker.Instance.RecordSuccess(song.Source ?? "unknown", 0);
                 }
             }
             catch (Exception ex)
@@ -596,7 +629,6 @@ namespace Horizon.Game.GengDi.Core.Services
                     StatusMessage = "音频加载失败，正在重试...";
                     try
                     {
-                        var selector = new MusicSourceSelector();
                         var freshUrl = await selector.GetSongUrlWithFallback(song.Id, song, maxRetries: 3);
                         if (_playbackGeneration != generation) return;
 
@@ -626,12 +658,20 @@ namespace Horizon.Game.GengDi.Core.Services
                             else
                             {
                                 SourceHealthTracker.Instance.RecordFailure(song.Source ?? "unknown", 0);
+                                if (TrySwitchToCc0Fallback(song, generation, "audio open failed"))
+                                {
+                                    return;
+                                }
                                 SetPlaybackError("无法加载此歌曲的音频，可能暂无音源");
                             }
                         }
                         else
                         {
                             SourceHealthTracker.Instance.RecordFailure(song.Source ?? "unknown", 0);
+                            if (TrySwitchToCc0Fallback(song, generation, "no fresh url"))
+                            {
+                                return;
+                            }
                             SetPlaybackError("无法获取此歌曲的播放链接");
                         }
                     }
@@ -639,14 +679,48 @@ namespace Horizon.Game.GengDi.Core.Services
                     {
                         if (_playbackGeneration != generation) return;
                         SourceHealthTracker.Instance.RecordFailure(song.Source ?? "unknown", 0);
+                        if (TrySwitchToCc0Fallback(song, generation, "url exception"))
+                        {
+                            return;
+                        }
                         SetPlaybackError($"获取播放链接失败: {ex.InnerException?.Message ?? ex.Message}");
                     }
                 }
             }
             else
             {
+                if (TrySwitchToCc0Fallback(song, generation, audioUrl == null ? "no audio url" : "song unavailable"))
+                {
+                    return;
+                }
                 SetPlaybackError("此歌曲暂无可用音源");
             }
+        }
+
+        /// <summary>
+        /// 网易云等在线源失效时，自动切换为 CC0 稳定曲库中的可播曲目。
+        /// 返回 true 表示已发起切换（新播放使用新的 generation）。
+        /// </summary>
+        private bool TrySwitchToCc0Fallback(Song failedSong, int generation, string reason)
+        {
+            if (_playbackGeneration != generation) return false;
+            if (failedSong == null) return false;
+            if (failedSong.IsLocal) return false;
+            if (failedSong.Source == Cc0NetworkMusicSourceProvider.SourceNameConst) return false;
+
+            var fallback = Cc0NetworkMusicSourceProvider.Instance.GetFallbackSong(failedSong);
+            if (fallback == null) return false;
+
+            System.Diagnostics.Debug.WriteLine(
+                $"[MusicPlayer] Source '{failedSong.Source}' failed ({reason}) for '{failedSong.Title}', switching to CC0 fallback '{fallback.Title}'");
+
+            // 同步替换队列当前曲目，UI 曲名/歌词/播放历史都指向真正在播的 CC0 曲目
+            _playQueue.ReplaceCurrentSong(fallback);
+            var notice = reason == "song unavailable"
+                ? "该歌曲暂无可用版权音源，已切换到 CC0 稳定曲库"
+                : "网易云音源暂不可用，已自动切换到 CC0 稳定曲库";
+            StartPlayback(fallback, notice);
+            return true;
         }
 
         private void SetPlaybackError(string message)

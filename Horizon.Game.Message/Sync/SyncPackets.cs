@@ -416,7 +416,11 @@ public sealed partial class InputPacket : SyncPacket
     [Id(0)]
     public long ClientTick { get; set; }
 
-    /// <summary>位掩码：移动方向、跳跃、技能 1..N。</summary>
+    /// <summary>
+    /// 位掩码：移动方向、跳跃、技能 1..N。
+    /// 约定：bit0=跳跃，bit3=轻功跳跃，bit5=蹲伏，bit6=滑铲，bit7=客户端本地模拟接地
+    /// （LocalSimulationSystem 经地形采样判定贴地；供服务端无高度场时区分“坡面移动”与“真正的腾空”）。
+    /// </summary>
     [MemoryPackOrder(3)]
     [Id(1)]
     public uint InputBits { get; set; }

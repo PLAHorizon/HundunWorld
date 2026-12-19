@@ -55,6 +55,86 @@ public class LocalSimulationGroundHoldTests
     }
 
     [Fact]
+    public void SlopeUphill_MarksGrounded_ThoughZChangesEveryTick()
+    {
+        // 坡面移动回归：角色沿 1:2 斜坡上坡，每帧 Z 都随地面抬升（>0.05cm），
+        // 但本地模拟必须判定为接地（pred.Grounded=true / Vz=0），否则上行 InputBits bit7 为 0，
+        // 服务端无地面采样器时会按 |ΔZ|<0.05 判成腾空 → 客户端空控减速 + 播坠落动画（“空中滑移”）。
+        var world = CreateWorldWithLocalPlayer(out var entity);
+        try
+        {
+            world.Get<PlayerInputComponent>(entity).MoveY = 1f;
+            world.Get<PlayerInputComponent>(entity).MaxSpeed = 360f;
+            var system = new LocalSimulationSystem { GroundHeightSampler = (x, y) => y * 0.5f };
+
+            for (var i = 0; i < 60; i++)
+                system.Update(world, Dt);
+
+            var pred = world.Get<PredictedTransformComponent>(entity);
+            Assert.True(pred.Y > 5f, $"应当确实在移动，实际 Y={pred.Y:F2}");
+            Assert.True(pred.Grounded, $"坡面移动应判为接地，实际 grounded={pred.Grounded}, Z={pred.Z:F2}, Vz={pred.Vz:F4}");
+            Assert.Equal(0f, pred.Vz);
+            Assert.InRange(pred.Z, pred.Y * 0.5f - 0.5f, pred.Y * 0.5f + 0.5f);
+        }
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    [Fact]
+    public void SamplerReturnsNaN_GroundedStaysFalse_NeverClaimsGround()
+    {
+        // 地面未知时不能把“未知”上报成接地（bit7 必须为 0），否则服务端会误以为角色贴地并清零垂直速度。
+        var world = CreateWorldWithLocalPlayer(out var entity);
+        try
+        {
+            var system = new LocalSimulationSystem { GroundHeightSampler = (x, y) => float.NaN };
+            for (var i = 0; i < 30; i++)
+                system.Update(world, Dt);
+
+            var pred = world.Get<PredictedTransformComponent>(entity);
+            Assert.False(pred.Grounded);
+        }
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    [Fact]
+    public void Jump_ClearsGrounded_AndLandingRestoresIt()
+    {
+        // bit7 必须真实反映腾空：起跳后 pred.Grounded=false（否则服务端会把跳跃吞成贴地），落地后恢复 true。
+        var world = CreateWorldWithLocalPlayer(out var entity);
+        try
+        {
+            var system = new LocalSimulationSystem { GroundHeightSampler = (x, y) => 0f };
+            system.Update(world, Dt);
+            Assert.True(world.Get<PredictedTransformComponent>(entity).Grounded);
+
+            world.Get<PlayerInputComponent>(entity).JumpPressedThisFrame = true;
+            system.Update(world, Dt);
+            world.Get<PlayerInputComponent>(entity).JumpPressedThisFrame = false;
+            var airborne = world.Get<PredictedTransformComponent>(entity);
+            Assert.False(airborne.Grounded);
+            Assert.True(airborne.Vz > 0f || airborne.Z > 0f, $"起跳后应离地，实际 Z={airborne.Z:F2} Vz={airborne.Vz:F2}");
+
+            var landed = false;
+            for (var i = 0; i < 180 && !landed; i++)
+            {
+                system.Update(world, Dt);
+                landed = world.Get<PredictedTransformComponent>(entity).Grounded;
+            }
+            Assert.True(landed, "落地后 pred.Grounded 应恢复为 true");
+        }
+        finally
+        {
+            World.Destroy(world);
+        }
+    }
+
+    [Fact]
     public void SamplerNotInjected_StillIntegratesGravity_LivenessContrast()
     {
         // 正对照：与上面同一套夹具、同样 360 个 tick，不注入采样器时角色必须真的下坠。

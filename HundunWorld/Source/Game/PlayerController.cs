@@ -436,6 +436,8 @@ namespace HundunWorld.Game
         /// 滑行持续时间
         /// </summary>
         private float _slideDuration = 0f;
+        /// <summary>滑行锁定的水平方向（进入滑行时捕获）。</summary>
+        private Vector3 _slideDirection = Vector3.Zero;
 
         /// <summary>
         /// 最大滑行时间
@@ -523,10 +525,41 @@ namespace HundunWorld.Game
         public float DebugLookYawDegrees { get; set; } = float.NaN;
 
         /// <summary>
-        /// 调试：> 0 时把移动输入替换为"向前"（0..1）。用于自动化验证
+        /// 调试：非 0 时把移动输入替换为"前后"（-1..1，对应世界 +Z / -Z）。用于自动化验证
         /// 「输入 → 预测位置 → LocomotionGraphDriver → 动画参数」整条真实链；0 = 关闭。
         /// </summary>
         public float DebugMoveForward { get; set; } = 0f;
+
+        /// <summary>
+        /// 调试：非 0 时把移动输入的横向分量替换为该值（-1..1，对应世界 +X / -X）；
+        /// 与 DebugMoveForward 同时设置时按斜向归一化移动。用于脚本化走测坡面；0 = 关闭。
+        /// </summary>
+        public float DebugMoveStrafe { get; set; } = 0f;
+
+        /// <summary>
+        /// 调试：非 NaN 时与 DebugTeleportZ 一起触发一次权威传送（复用地图标记传送链路）；
+        /// 目标为 Flax 世界坐标（cm）。用于自动化走测把角色送到指定地形。NaN = 关闭。
+        /// </summary>
+        public float DebugTeleportX { get; set; } = float.NaN;
+
+        /// <summary>调试：非 NaN 时与 DebugTeleportX 一起触发一次权威传送（Flax 世界 Z，cm）。NaN = 关闭。</summary>
+        public float DebugTeleportZ { get; set; } = float.NaN;
+
+        private float _lastDebugTeleportX = float.NaN;
+        private float _lastDebugTeleportZ = float.NaN;
+
+        /// <summary>调试传送：DebugTeleportX/Z 变化时走 TryTeleportLocalPlayerTo 一次（含服务端权威上报）。</summary>
+        private void TryDebugTeleport()
+        {
+            if (float.IsNaN(DebugTeleportX) || float.IsNaN(DebugTeleportZ)) return;
+            if (DebugTeleportX == _lastDebugTeleportX && DebugTeleportZ == _lastDebugTeleportZ) return;
+            _lastDebugTeleportX = DebugTeleportX;
+            _lastDebugTeleportZ = DebugTeleportZ;
+            var game = HundunWorldGame.Instance;
+            if (game == null) return;
+            bool ok = game.TryTeleportLocalPlayerTo(new Vector3(DebugTeleportX, 0f, DebugTeleportZ), 0f, "DebugTeleport");
+            Debug.Log($"[DebugTeleport] ({DebugTeleportX:F1}, {DebugTeleportZ:F1}) ok={ok}");
+        }
 
         /// <summary>
         /// 调试：为 true 时把跳跃按下位当成"已按下"。用于自动化验证
@@ -655,6 +688,7 @@ namespace HundunWorld.Game
                 return;
             }
             _enableInputLogged = true;
+            TryDebugTeleport();
 
             // 资源未就绪时限频重试初始化动画参数（P-F5：0.5s 间隔 + 次数上限，
             // 避免每帧空转重试与日志刷屏；模型缺失 AnimationGraph 时重试永不成功）
@@ -727,6 +761,11 @@ namespace HundunWorld.Game
 
             HandleAuxiliaryInputs();
             UpdateGroundedFromEcs();
+            UpdateAimState();
+
+            // 滑行期间锁定进入时的水平方向，避免持续转向导致滑行轨迹变成任意移动。
+            if (_isSliding && _slideDirection.LengthSquared > 0.0001f)
+                _moveDirection = _slideDirection;
 
             // 将输入写入 ECS 管线（供 InputSendSystem 打包发送）
             bool ecsInputSent = WriteInputToEcs();
@@ -825,9 +864,10 @@ namespace HundunWorld.Game
                 // 服务端本来就会把这些帧抹掉（它会拒/清零），但只靠服务端的话玩家会先看到自己滑出去一段再被拉回——
                 // 客户端预测与权威对齐的唯一办法是这里也认同一位（来源：LocalPlayerActorSyncSystem 从快照位镜像进来）。
                 var movementLocked = LocalPlayerMovementLocked(archWorld);
-                // 调试注入：DebugMoveForward>0 时用"向前"覆盖输入（生产恒为 0）。走真实预测/服务端链路。
-                input.MoveX = movementLocked ? 0f : DebugMoveForward > 0f ? 0f : _moveDirection.X;
-                input.MoveY = movementLocked ? 0f : DebugMoveForward > 0f ? Mathf.Saturate(DebugMoveForward) : _moveDirection.Z;
+                // 调试注入：DebugMoveForward / DebugMoveStrafe 非 0 时覆盖移动输入（生产恒为 0）。走真实预测/服务端链路。
+                var debugMove = DebugMoveForward != 0f || DebugMoveStrafe != 0f;
+                input.MoveX = movementLocked ? 0f : debugMove ? Mathf.Clamp(DebugMoveStrafe, -1f, 1f) : _moveDirection.X;
+                input.MoveY = movementLocked ? 0f : debugMove ? Mathf.Clamp(DebugMoveForward, -1f, 1f) : _moveDirection.Z;
 
                 // 获取视角朝向（含 Camera 缺失降级逻辑）；点击移动时改为面向行进方向
                 TryGetLookYawPitch(out float lookYaw, out float lookPitch);
@@ -839,6 +879,12 @@ namespace HundunWorld.Game
                 if (_qinggongSystem != null)
                 {
                     inputBits |= (byte)_qinggongSystem.GetQinggongInputBits();
+                }
+                // GASP 状态位：bit5=蹲伏、bit6=滑铲（服务端据此推导权威 MovementMode，供远端动画同步）。
+                if (!movementLocked)
+                {
+                    if (_isSliding) inputBits |= 1 << 6;
+                    else if (_isCrouching) inputBits |= 1 << 5;
                 }
 
                 // [边沿触发修复] 计算跳跃按下边沿并改写 InputBits bit0。
@@ -959,13 +1005,15 @@ namespace HundunWorld.Game
             {
                 inputBits |= (byte)_qinggongSystem.GetQinggongInputBits();
             }
+            if (_isSliding) inputBits |= 1 << 6;
+            else if (_isCrouching) inputBits |= 1 << 5;
 
             float moveX = _moveDirection.X;
             float moveY = _moveDirection.Z;
-            if (DebugMoveForward > 0f)
+            if (DebugMoveForward != 0f || DebugMoveStrafe != 0f)
             {
-                moveX = 0f;
-                moveY = Mathf.Saturate(DebugMoveForward);
+                moveX = Mathf.Clamp(DebugMoveStrafe, -1f, 1f);
+                moveY = Mathf.Clamp(DebugMoveForward, -1f, 1f);
             }
 
             // 获取视角朝向（含 Camera 缺失降级逻辑）
@@ -1161,11 +1209,20 @@ namespace HundunWorld.Game
                 HandleCrouchInput();
             }
 
-            // 处理滑行输入（冲刺状态下按蹲伏键）
-            bool slidePressed = _inputManager != null ? _inputManager.IsActionDown("Crouch") : Input.GetKeyDown(KeyboardKeys.C);
-            if (slidePressed && _isSprinting && _isGrounded)
+            // 处理蹲伏/滑行输入（同一按键优先级：滑行中再按=取消滑行；冲刺中按=进入滑行；否则切换蹲伏）。
+            // 旧实现先调用 HandleCrouchInput() 翻转 _isCrouching 并把 _isSprinting 置 false，
+            // 后面的 StartSlide 条件永远不成立，滑行模式实际无法触发。
+            bool growCrouchOrSlide = _inputManager != null
+                ? _inputManager.IsActionDown("Crouch")
+                : Input.GetKeyDown(KeyboardKeys.C);
+            if (growCrouchOrSlide)
             {
-                StartSlide();
+                if (_isSliding)
+                    EndSlide();
+                else if (_isSprinting && _isGrounded && _moveDirection.LengthSquared > 0.0001f)
+                    StartSlide();
+                else
+                    HandleCrouchInput();
             }
         }
 
@@ -2154,6 +2211,40 @@ namespace HundunWorld.Game
             return _isSliding;
         }
 
+        /// <summary>是否正在蹲伏（供 GASP Crouch 移动模式读取）。</summary>
+        public bool IsCrouching()
+        {
+            return _isCrouching;
+        }
+
+        /// <summary>是否处于瞄准姿态（按住鼠标右键；供 GASP AimOffset 读取）。</summary>
+        public bool IsAiming { get; private set; }
+        /// <summary>瞄准水平偏移（度，视角相对角色朝向；供 GASP AimOffset 使用）。</summary>
+        public float AimYawDegrees { get; private set; }
+        /// <summary>瞄准俯仰偏移（度；供 GASP AimOffset 使用）。</summary>
+        public float AimPitchDegrees { get; private set; }
+
+        private void UpdateAimState()
+        {
+            bool aiming = Input.GetMouseButton(MouseButton.Right);
+            IsAiming = aiming;
+            if (!aiming)
+            {
+                AimYawDegrees = 0f;
+                AimPitchDegrees = 0f;
+                return;
+            }
+            TryGetLookYawPitch(out float lookYaw, out float lookPitch);
+            float actorYaw = Actor != null
+                ? Actor.Orientation.EulerAngles.Y * Mathf.DegreesToRadians
+                : 0f;
+            float delta = lookYaw - actorYaw;
+            while (delta > Mathf.Pi) delta -= Mathf.Pi * 2f;
+            while (delta < -Mathf.Pi) delta += Mathf.Pi * 2f;
+            AimYawDegrees = delta * Mathf.RadiansToDegrees;
+            AimPitchDegrees = lookPitch * Mathf.RadiansToDegrees;
+        }
+
         #endregion
 
         #region 冲刺和滑行系统
@@ -2164,8 +2255,11 @@ namespace HundunWorld.Game
         /// <param name="sprintPressed">冲刺键是否按下</param>
         private void HandleSprintInput(bool sprintPressed)
         {
-            if (sprintPressed && CanSprint() && !_isCrouching && !_isSliding)
+            if (sprintPressed && CanSprint() && !_isSliding)
             {
+                // 蹲伏中按冲刺：直接起身并进入冲刺，不必先按蹲伏键取消蹲姿。
+                if (_isCrouching)
+                    _isCrouching = false;
                 _isSprinting = true;
             }
             else
@@ -2224,10 +2318,35 @@ namespace HundunWorld.Game
         {
             if (_isSliding) return;
 
+            // 锁定滑行方向：优先使用当前输入方向，无输入时沿角色当前朝向。
+            Vector3 dir = _moveDirection;
+            dir.Y = 0f;
+            if (dir.LengthSquared < 0.0001f)
+            {
+                float yaw = Actor != null ? Actor.Orientation.EulerAngles.Y * Mathf.DegreesToRadians : 0f;
+                dir = new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
+            }
+            if (dir.LengthSquared < 0.0001f)
+                dir = Vector3.Forward;
+            dir.Normalize();
+            _slideDirection = dir;
+
+            // ECS 管线不再调用 UpdateMovementVelocity，_currentMoveSpeed 一直是 0，
+            // 导致下一帧 UpdateSlideSystem 立刻满足 <=1 结束条件（滑行只生效一帧）。
+            // 进入滑行时以当前冲刺/跑步速度初始化滑行基准速度，再按 SlideDeceleration 衰减。
+            float preSlideSpeed = MoveSpeed;
+            if (_isSprinting)
+                preSlideSpeed *= SprintSpeedMultiplier;
+            else if (_isRunning)
+                preSlideSpeed *= RunSpeedMultiplier;
+            _currentMoveSpeed = Mathf.Max(preSlideSpeed, MoveSpeed);
+
             _isSliding = true;
             _slideDuration = MaxSlideTime;
             _isCrouching = true;
             _isSprinting = false;
+            CancelClickToMove();
+            CancelFollowSteer();
 
             // 触发相机震动效果
             if (Camera != null)
@@ -2247,8 +2366,8 @@ namespace HundunWorld.Game
 
             _slideDuration -= Time.DeltaTime;
 
-            // 滑行结束条件
-            if (_slideDuration <= 0.0f || _currentMoveSpeed <= 1.0f)
+            // 滑行结束条件：时间耗尽、速度过低或已离地（跳跃/走下平台）。
+            if (_slideDuration <= 0.0f || _currentMoveSpeed <= 1.0f || !_isGrounded)
             {
                 EndSlide();
                 return;
@@ -2265,6 +2384,8 @@ namespace HundunWorld.Game
         {
             _isSliding = false;
             _slideDuration = 0f;
+            _slideDirection = Vector3.Zero;
+            _currentMoveSpeed = 0f;
             _isCrouching = false;
         }
 

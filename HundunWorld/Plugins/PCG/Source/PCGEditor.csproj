@@ -162,7 +162,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="PCG.csproj">
-      <Project>{625E2498-D0D5-4CE8-974E-A31F8B470D58}</Project>
+      <Project>{343E0F6F-848D-4125-8E79-FE614B789686}</Project>
       <Name>PCG</Name>
     </ProjectReference>
   </ItemGroup>

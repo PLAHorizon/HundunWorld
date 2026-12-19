@@ -20,7 +20,7 @@ namespace HundunWorld.Game.Gasp
         private float[][] _points;
         private int _dim;
         private int[] _index;
-        private readonly IndexComparer _comparer = new IndexComparer();
+        private float[] _sortKeys;
 
         // 节点表（索引即节点 id；-1 表示无）。
         private int[] _axis;
@@ -116,9 +116,13 @@ namespace HundunWorld.Game.Gasp
                 }
             }
 
-            _comparer.Points = _points;
-            _comparer.Dim = axis;
-            Array.Sort(_index, start, count, _comparer);
+            // 用并行的 keys/items 排序替代 IComparer<int>：57k 点 × 51 维下
+            // 排序比较次数约上千万，接口回调开销是 KD 构建的主要耗时。
+            if (_sortKeys == null || _sortKeys.Length < _points.Length)
+                _sortKeys = new float[_points.Length];
+            for (int i = start; i < start + count; i++)
+                _sortKeys[i] = _points[_index[i]][axis];
+            Array.Sort(_sortKeys, _index, start, count);
 
             int mid = count / 2;
             _axis[node] = axis;
@@ -126,19 +130,6 @@ namespace HundunWorld.Game.Gasp
             _left[node] = BuildNode(start, mid);
             _right[node] = BuildNode(start + mid, count - mid);
             return node;
-        }
-
-        private sealed class IndexComparer : IComparer<int>
-        {
-            public float[][] Points;
-            public int Dim;
-
-            public int Compare(int a, int b)
-            {
-                float va = Points[a][Dim];
-                float vb = Points[b][Dim];
-                return va < vb ? -1 : (va > vb ? 1 : 0);
-            }
         }
 
         /// <summary>

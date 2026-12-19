@@ -160,6 +160,8 @@ namespace HundunWorld.Game.Gasp
         public bool UseAuthorityMovement = true;
         public bool UseControllerMoveDirection = true;
         public float CooldownSeconds = 0.4f;
+        [Tooltip("驱动支持的最高翻越高度（厘米）；250 可覆盖 Climb 2.5m 剪辑")]
+        public float MaxTraversalHeight = 250f;
 
         [Tooltip("调试：请求一次翻越（夹具/输入层调用）")]
         public bool RequestStart;
@@ -241,6 +243,8 @@ namespace HundunWorld.Game.Gasp
             _probe = new FlaxTraversalProbe { Owner = Actor };
             _controller = new GaspTraversalController();
             _controller.Settings.CooldownSeconds = CooldownSeconds;
+            _controller.Settings.MaxHeight = MaxTraversalHeight;
+            _probe.MaxHeight = MaxTraversalHeight;
 
             try
             {
@@ -396,6 +400,14 @@ namespace HundunWorld.Game.Gasp
                           + $" dir=({dir.X:F2},{dir.Y:F2},{dir.Z:F2}) chest={_probe.ChestHeight:F0}");
                 return false;
             }
+            // 按角色移动速度/是否在地面把边缘分类成 Mantle/Vault/Hurdle/Climb/Catch，
+            // 使用已导入的 UE5 GASP Traversal 全量剪辑族，而不是只认 Mantle 别名。
+            float speed = pc != null ? pc.CurrentTargetSpeed : 0f;
+            float walkRef = pc != null ? pc.MoveSpeed : 200f;
+            float runRef = pc != null ? pc.MoveSpeed * pc.RunSpeedMultiplier : 400f;
+            float sprintRef = pc != null ? pc.MoveSpeed * pc.SprintSpeedMultiplier : 600f;
+            bool grounded = pc == null || pc.IsGrounded;
+            GaspTraversalClassifier.Classify(ref ledge, speed, grounded, walkRef, runRef, sprintRef);
             if (!_controller.TryStart(ledge, Actor.Position, Actor.Orientation, Time.GameTime))
             {
                 LastMessage = _controller.LastReason;
@@ -405,7 +417,7 @@ namespace HundunWorld.Game.Gasp
             LastClip = _controller.Plan.ClipName;
             LastStartPosition = _controller.Plan.StartPosition;
             LastEndPosition = _controller.Plan.EndPosition;
-            if (!_gasp.BeginTraversal(_controller.Plan.Clip))
+            if (!_gasp.BeginTraversalWithRate(_controller.Plan.Clip, _controller.Plan.PlayRate))
             {
                 _controller.Cancel();
                 LastMessage = "GASP 未就绪";

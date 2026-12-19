@@ -474,19 +474,19 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="..\Plugins\NarrativePro\Source\NarrativePro.csproj">
-      <Project>{E70E3254-4EC1-4539-A86D-CC6FA86DC0A0}</Project>
+      <Project>{F742CBC1-6F2D-425D-B2B9-D5A57B59DC9A}</Project>
       <Name>NarrativePro</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\PCG\Source\PCG.csproj">
-      <Project>{625E2498-D0D5-4CE8-974E-A31F8B470D58}</Project>
+      <Project>{343E0F6F-848D-4125-8E79-FE614B789686}</Project>
       <Name>PCG</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\MetaHuman\Source\MetaHuman.csproj">
-      <Project>{6EAA8ED7-3ED2-495D-9B71-A3D346475417}</Project>
+      <Project>{2D1CC78C-5CED-4F95-A508-75DB1F1329C0}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\Weather\Source\Weather.csproj">
-      <Project>{A0FC720C-BFE2-42FD-B281-15010E464F06}</Project>
+      <Project>{CB5EFA01-E269-4FDA-83C4-4BC199676BA4}</Project>
       <Name>Weather</Name>
     </ProjectReference>
   </ItemGroup>
@@ -610,6 +610,7 @@
     <Compile Include="Game\Game.Gen.cs" />
     <Compile Include="Game\GameSceneInitializer.cs" />
     <Compile Include="Game\GameStartup.cs" />
+    <Compile Include="Game\Gasp\GaspAdvancedSystems.cs" />
     <Compile Include="Game\Gasp\GaspAnimationDatabase.cs" />
     <Compile Include="Game\Gasp\GaspAnimator.cs" />
     <Compile Include="Game\Gasp\GaspBlendStack.cs" />
@@ -618,9 +619,12 @@
     <Compile Include="Game\Gasp\GaspDebugDraw.cs" />
     <Compile Include="Game\Gasp\GaspFeatureKdTree.cs" />
     <Compile Include="Game\Gasp\GaspFeatureSchema.cs" />
+    <Compile Include="Game\Gasp\GaspFlaxRagdoll.cs" />
     <Compile Include="Game\Gasp\GaspFoley.cs" />
     <Compile Include="Game\Gasp\GaspFootstepTimeline.cs" />
     <Compile Include="Game\Gasp\GaspLegSolver.cs" />
+    <Compile Include="Game\Gasp\GaspModeBehaviors.cs" />
+    <Compile Include="Game\Gasp\GaspMontageRuntime.cs" />
     <Compile Include="Game\Gasp\GaspMotionDatabase.cs" />
     <Compile Include="Game\Gasp\GaspMotionMatcher.cs" />
     <Compile Include="Game\Gasp\GaspPose.cs" />

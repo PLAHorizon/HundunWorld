@@ -276,13 +276,38 @@ namespace Horizon.Game.GengDi.Core.ViewModels
             }
 
             var selector = new MusicSourceSelector();
-            NetworkSongResults = await selector.SearchWithAllSources(SearchText, 30);
+            var networkSongs = await selector.SearchWithAllSources(SearchText, 30);
+            var usedCc0Fallback = false;
+
+            // 网易云失效且 CC0 关键词未命中时，直接展示 CC0 稳定曲库可播内容
+            if ((networkSongs == null || networkSongs.Count == 0) && !selector.IsSourceAvailable("netease"))
+            {
+                networkSongs = Cc0NetworkMusicSourceProvider.Instance.GetFallbackSongs(30);
+                usedCc0Fallback = true;
+            }
+            NetworkSongResults = networkSongs ?? new List<Song>();
+
             try
             {
                 NetworkPlaylistResults = await NeteaseMusicApiService.Instance.SearchPlaylistsAsync(SearchText, 20);
             }
             catch { NetworkPlaylistResults = new List<Playlist>(); }
-            MusicSearchCacheService.Instance.SetSearchResult(SearchText, NetworkSongResults, NetworkPlaylistResults);
+
+            if (NetworkPlaylistResults == null || NetworkPlaylistResults.Count == 0)
+            {
+                // 网易云歌单搜索失效/无结果时，回退到 CC0 歌单
+                var cc0Playlists = await Cc0NetworkMusicSourceProvider.Instance.GetTopPlaylistsAsync(20);
+                var matched = cc0Playlists.Where(p =>
+                    (p.Name?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (p.Description?.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+                NetworkPlaylistResults = matched.Count > 0 ? matched : cc0Playlists;
+                usedCc0Fallback = true;
+            }
+
+            if (!usedCc0Fallback)
+            {
+                MusicSearchCacheService.Instance.SetSearchResult(SearchText, NetworkSongResults, NetworkPlaylistResults);
+            }
 
             NotifyResultChanged();
             IsSearching = false;
@@ -348,6 +373,24 @@ namespace Horizon.Game.GengDi.Core.ViewModels
                 return;
             }
 
+            // CC0 稳定曲库歌单（cc0_pl_xxx）直接由 CC0 provider 解析
+            if (playlist.Id.StartsWith("cc0_pl_", StringComparison.OrdinalIgnoreCase))
+            {
+                IsLoadingPlaylist = true;
+                LoadingPlaylistName = playlist.Name ?? "CC0 歌单";
+                try
+                {
+                    var cc0Songs = await Cc0NetworkMusicSourceProvider.Instance.GetPlaylistSongsWithAudioUrlsAsync(playlist.Id);
+                    if (cc0Songs.Count > 0) _playerService.PlayAll(cc0Songs);
+                }
+                finally
+                {
+                    IsLoadingPlaylist = false;
+                    LoadingPlaylistName = "";
+                }
+                return;
+            }
+
             if (!playlist.Id.StartsWith("netease_pl_")) return;
 
             if (MusicSearchCacheService.Instance.TryGetPlaylistSongs(playlist.Id, out var cachedSongs))
@@ -369,14 +412,27 @@ namespace Horizon.Game.GengDi.Core.ViewModels
                 {
                     MusicSearchCacheService.Instance.SetPlaylistSongs(playlist.Id, neteaseSongs);
                     _playerService.PlayAll(neteaseSongs);
+                    return;
                 }
             }
             catch
             {
             }
+            finally
+            {
+                IsLoadingPlaylist = false;
+                LoadingPlaylistName = "";
+            }
 
-            IsLoadingPlaylist = false;
-            LoadingPlaylistName = "";
+            // 网易云歌单失效时，自动改播 CC0 稳定曲库精选
+            await PlayCc0FallbackPlaylistAsync();
+        }
+
+        private async Task PlayCc0FallbackPlaylistAsync()
+        {
+            var cc0Songs = await Cc0NetworkMusicSourceProvider.Instance.GetPlaylistSongsWithAudioUrlsAsync("cc0_pl_featured");
+            if (cc0Songs.Count == 0) cc0Songs = Cc0NetworkMusicSourceProvider.Instance.GetFallbackSongs(30);
+            if (cc0Songs.Count > 0) _playerService.PlayAll(cc0Songs);
         }
 
         private void ToggleFavorite(Song song)

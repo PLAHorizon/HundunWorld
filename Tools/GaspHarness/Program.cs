@@ -76,8 +76,184 @@ namespace GaspHarness
                 }
             }
             Check("db.clips", db.Clips.Count >= 30, "clips=" + db.Clips.Count);
-            Check("db.channels", allNames.Count >= 80, "channels=" + allNames.Count);
+            // GASP UEFN 骨架 88 个控制里去掉武器/挂点/IK 辅助骨后约 78 根有效骨骼。
+            Check("db.channels", allNames.Count >= 70, "channels=" + allNames.Count);
             Check("db.rate", Math.Abs(db.SampleRate - 30f) < 0.01f, "rate=" + db.SampleRate);
+
+            // 6.0-contacts) GASP 接触/IK 开关曲线：脚部贴地 Plant/Unplant 权重的权威数据源。
+            {
+                int walk = FindClip(db, "M_Neutral_Walk_Loop_F");
+                int run = FindClip(db, "M_Neutral_Run_Loop_F");
+                int idle = FindClip(db, "M_Neutral_Stand_Idle_Loop");
+                bool okShape = true;
+                string detail = "";
+                if (walk >= 0 && run >= 0 && idle >= 0)
+                {
+                    var wc = db.Clips[walk];
+                    var rc = db.Clips[run];
+                    var ic = db.Clips[idle];
+                    float Mean(float[] a)
+                    {
+                        if (a == null || a.Length == 0) return -1f;
+                        double s = 0; foreach (var v in a) s += v;
+                        return (float)(s / a.Length);
+                    }
+                    float wL = Mean(wc.ContactL), wR = Mean(wc.ContactR);
+                    float rL = Mean(rc.ContactL), rR = Mean(rc.ContactR);
+                    float iL = Mean(ic.ContactL), iR = Mean(ic.ContactR);
+                    okShape = wc.ContactL != null && wc.ContactR != null && wc.ContactL.Length == wc.FrameCount
+                        && rc.ContactL != null && rc.ContactR != null && rc.ContactL.Length == rc.FrameCount
+                        && ic.ContactL != null && ic.ContactR != null && ic.ContactL.Length == ic.FrameCount
+                        && wL > 0.30f && wL < 0.65f && wR > 0.30f && wR < 0.65f
+                        && rL > 0.06f && rL < 0.30f && rR > 0.06f && rR < 0.30f
+                        && iL > 0.95f && iR > 0.95f; // 站立双脚常接触
+                    detail = $"walkMean=({wL:F2},{wR:F2}) runMean=({rL:F2},{rR:F2}) idleMean=({iL:F2},{iR:F2})";
+                }
+                Check("db.contactCurves", okShape, detail);
+
+                // 烘焙落脚时刻必须落在对应脚的接触区间内（contact >= 0.5）
+                float worstContact = 1f;
+                int totalPlants = 0;
+                string worstClip = "-";
+                for (int ci = 0; ci < db.Clips.Count; ci++)
+                {
+                    var c = db.Clips[ci];
+                    if (c.BakedPlantTimes == null || c.BakedPlantSides == null) continue;
+                    for (int i = 0; i < c.BakedPlantTimes.Length && i < c.BakedPlantSides.Length; i++)
+                    {
+                        int side = c.BakedPlantSides[i];
+                        var curve = side == 0 ? c.ContactL : c.ContactR;
+                        if (curve == null) continue;
+                        totalPlants++;
+                        float v = c.SampleScalar(curve, c.BakedPlantTimes[i], 1f);
+                        if (v < worstContact) { worstContact = v; worstClip = c.Name; }
+                    }
+                }
+                Check("db.contactMatchesPlants", totalPlants > 20 && worstContact >= 0.45f,
+                    $"plants={totalPlants} worst={worstContact:F2} clip={worstClip}");
+
+                int jump = FindClip(db, "GASP_JumpLoop");
+                bool jumpOk = jump >= 0 && db.Clips[jump].DisableFootIkL != null && db.Clips[jump].DisablePelvis != null
+                    && db.Clips[jump].DisableFootIkL.Length == db.Clips[jump].FrameCount;
+                Check("db.ikDisableCurves", jumpOk, "GASP_JumpLoop DisableFootIk/Pelvis");
+            }
+
+            // 6.0-batch) 批量导入：全库按 Tag 覆盖参考工程各动作分组（Neutral 风格），不再只有手工白名单。
+            {
+                int ground = 0, air = 0, traversal = 0, crouch = 0, slide = 0, ragdoll = 0, aim = 0, interaction = 0, lookAt = 0, avoidance = 0, pose = 0;
+                foreach (var c in db.Clips)
+                {
+                    switch (c.Tag)
+                    {
+                        case GaspClipTag.Ground: ground++; break;
+                        case GaspClipTag.Air: air++; break;
+                        case GaspClipTag.Traversal: traversal++; break;
+                        case GaspClipTag.Crouch: crouch++; break;
+                        case GaspClipTag.Slide: slide++; break;
+                        case GaspClipTag.Ragdoll: ragdoll++; break;
+                        case GaspClipTag.AimOffset: aim++; break;
+                        case GaspClipTag.Interaction: interaction++; break;
+                        case GaspClipTag.LookAt: lookAt++; break;
+                        case GaspClipTag.Avoidance: avoidance++; break;
+                        case GaspClipTag.Pose: pose++; break;
+                    }
+                }
+                bool okTags = db.Clips.Count >= 900 && ground >= 450 && air >= 70 && traversal >= 40 && crouch >= 200
+                    && slide >= 10 && ragdoll >= 25 && aim >= 40 && interaction >= 10 && lookAt >= 5 && avoidance >= 10 && pose >= 15;
+                Check("db.batchClips", okTags,
+                    $"clips={db.Clips.Count} Ground={ground} Air={air} Traversal={traversal} Crouch={crouch} Slide={slide} Ragdoll={ragdoll} "
+                    + $"AimOffset={aim} Interaction={interaction} LookAt={lookAt} Avoidance={avoidance} Pose={pose}");
+            }
+
+            // 6.0-curves) GASPCRV1 全量标量曲线表：每条曲线都可按名访问，常用 GASP 曲线接入强类型字段。
+            {
+                int curveClips = 0, withPhase = 0, withWarp = 0, withLedge = 0, withSteerTime = 0, withTurnSteer = 0;
+                bool keysLower = true;
+                foreach (var c in db.Clips)
+                {
+                    if (c.Curves.Count > 0) curveClips++;
+                    if (c.Phase != null) withPhase++;
+                    if (c.EnableWarping != null) withWarp++;
+                    if (c.DistanceFromLedge != null) withLedge++;
+                    if (c.SteeringTargetTime != null) withSteerTime++;
+                    if (c.EnableTurnInPlaceSteering != null) withTurnSteer++;
+                    foreach (var key in c.Curves.Keys)
+                        if (key != key.ToLowerInvariant()) keysLower = false;
+                }
+                bool okTrailer = curveClips >= 900 && keysLower && withPhase >= 300 && withWarp >= 600
+                    && withLedge >= 20 && withSteerTime >= 20 && withTurnSteer >= 6;
+                Check("db.curveTrailer", okTrailer,
+                    $"curveClips={curveClips} phase={withPhase} warp={withWarp} ledge={withLedge} steerTime={withSteerTime} turnSteer={withTurnSteer} lower={keysLower}");
+
+                int walk = FindClip(db, "M_Neutral_Walk_Loop_F");
+                bool walkOk = false;
+                string walkDetail = "missing";
+                if (walk >= 0)
+                {
+                    var wc = db.Clips[walk];
+                    if (wc.Phase != null && wc.Phase.Length == wc.FrameCount && wc.EnableWarping != null && wc.MoveDataSpeedCurve != null)
+                    {
+                        float pmin = wc.Phase[0], pmax = wc.Phase[0];
+                        for (int i = 1; i < wc.Phase.Length; i++)
+                        {
+                            if (wc.Phase[i] < pmin) pmin = wc.Phase[i];
+                            if (wc.Phase[i] > pmax) pmax = wc.Phase[i];
+                        }
+                        float direct = wc.SampleScalar(wc.Phase, wc.Length * 0.25f, -99f);
+                        float byName = wc.SampleCurve("PHASE", wc.Length * 0.25f, -98f);
+                        bool has = wc.HasCurve("phase") && wc.GetCurve("PHASE") == wc.Phase;
+                        walkOk = (pmax - pmin) > 1.0f && has && Math.Abs(direct - byName) < 1e-5f;
+                        walkDetail = $"phaseRange=[{pmin:F2},{pmax:F2}] direct={direct:F3} byName={byName:F3} has={has}";
+                    }
+                }
+                Check("db.curvePhase", walkOk, walkDetail);
+
+                int vault = FindClip(db, "M_Neutral_Traversal_Vault_1_0_stand_F_Lfoot");
+                bool vaultOk = false;
+                string vaultDetail = "missing";
+                if (vault >= 0)
+                {
+                    var vc = db.Clips[vault];
+                    if (vc.DistanceFromLedge != null && vc.DistanceFromLedge.Length > 0)
+                    {
+                        float dmin = vc.DistanceFromLedge[0], dmax = vc.DistanceFromLedge[0];
+                        for (int i = 1; i < vc.DistanceFromLedge.Length; i++)
+                        {
+                            if (vc.DistanceFromLedge[i] < dmin) dmin = vc.DistanceFromLedge[i];
+                            if (vc.DistanceFromLedge[i] > dmax) dmax = vc.DistanceFromLedge[i];
+                        }
+                        vaultOk = (dmax - dmin) > 100f;
+                        vaultDetail = $"distanceFromLedge=[{dmin:F1},{dmax:F1}]";
+                    }
+                }
+                Check("db.curveLedge", vaultOk, vaultDetail);
+
+                int reface = FindClip(db, "M_Neutral_Crouch_Reface_Start_B_L_090");
+                int turn = FindClip(db, "M_Neutral_Stand_Turn_090_L");
+                bool steerOk = reface >= 0 && db.Clips[reface].SteeringTargetTime != null
+                    && turn >= 0 && db.Clips[turn].EnableTurnInPlaceSteering != null;
+                Check("db.curveSteering", steerOk,
+                    $"reface={(reface >= 0 ? db.Clips[reface].SteeringTargetTime != null : false)} turn={(turn >= 0 ? db.Clips[turn].EnableTurnInPlaceSteering != null : false)}");
+
+                // 6.0-warp) 曲线门控转向扭曲：enable_warping / disable_orientationwarping 必须影响权重。
+                int walkGate = FindClip(db, "M_Neutral_Walk_Loop_F");
+                int diamondGate = FindClip(db, "M_Neutral_Run_Diamond_FL_FR_Lfoot");
+                float walkScale = walkGate >= 0 ? GaspPoseWarp.SteerWarpScale(db.Clips[walkGate], 0f) : -1f;
+                float minScale = 2f, maxScale = -1f;
+                if (diamondGate >= 0)
+                {
+                    var dc = db.Clips[diamondGate];
+                    for (int f = 0; f < dc.FrameCount; f++)
+                    {
+                        float s = GaspPoseWarp.SteerWarpScale(dc, f / (float)dc.SampleRate);
+                        if (s < minScale) minScale = s;
+                        if (s > maxScale) maxScale = s;
+                    }
+                }
+                Check("warp.curveGate", Mathf.Abs(walkScale - 1f) < 1e-4f && diamondGate >= 0 && minScale < 0.2f && maxScale > 0.8f,
+                    $"walk={walkScale:F2} diamond=[{minScale:F2},{maxScale:F2}]");
+            }
+
 
             // 真实 Ada 骨架（离线从 SkinnedModel .flax 解出）；缺失时退回合成骨架。
             string skelPath = args.Length > 1
@@ -150,6 +326,7 @@ namespace GaspHarness
             bool built = mdb.Build(db, skel);
             Check("motiondb.build", built, mdb.Error ?? "");
             Check("motiondb.poses", mdb.Poses.Count > 500, "poses=" + mdb.Poses.Count + " ms=" + mdb.BuildMilliseconds.ToString("F1"));
+            Check("motiondb.kdLazy", !mdb.IsKdTreeBuilt, "kdTreeBuiltBeforeFirstQuery=" + mdb.IsKdTreeBuilt);
             if (!built)
                 return 1;
 
@@ -168,12 +345,178 @@ namespace GaspHarness
             }
             Check("motiondb.finite", finite);
 
+            // 6.0-air) Air Jump/Fall/Land 多剪辑匹配：按步态/前后/轻重/左右脚打分选库。
+            {
+                var fwd = new Vector3(0f, 0f, 1f);
+                var heavyCtx = new GaspAirContext
+                {
+                    PlanarVelocity = fwd * mdb.RunSpeed,
+                    Forward = fwd,
+                    WalkSpeed = mdb.WalkSpeed,
+                    RunSpeed = mdb.RunSpeed,
+                    SprintSpeed = mdb.SprintSpeed,
+                    FootSide = 0,
+                    Heavy = true,
+                };
+                int heavy = GaspAirSelector.Select(db, heavyCtx, GaspAirClipKind.Land, out _);
+                var lightCtx = heavyCtx;
+                lightCtx.PlanarVelocity = Vector3.Zero;
+                lightCtx.FootSide = 1;
+                lightCtx.Heavy = false;
+                int light = GaspAirSelector.Select(db, lightCtx, GaspAirClipKind.Land, out _);
+                var takeoffCtx = heavyCtx;
+                takeoffCtx.PlanarVelocity = fwd * mdb.WalkSpeed;
+                takeoffCtx.Heavy = false;
+                int takeoff = GaspAirSelector.Select(db, takeoffCtx, GaspAirClipKind.Takeoff, out _);
+                int fall = GaspAirSelector.SelectFall(db, out _);
+                string heavyName = heavy >= 0 ? db.Clips[heavy].Name : "none";
+                string lightName = light >= 0 ? db.Clips[light].Name : "none";
+                string takeoffName = takeoff >= 0 ? db.Clips[takeoff].Name : "none";
+                string fallName = fall >= 0 ? db.Clips[fall].Name : "none";
+                bool ok = heavy >= 0 && db.Clips[heavy].Tag == GaspClipTag.Air &&
+                          heavyName.Contains("Land_Run_Heavy") &&
+                          light >= 0 && db.Clips[light].Tag == GaspClipTag.Air &&
+                          lightName.Contains("Land_Stand_Light") &&
+                          takeoff >= 0 && db.Clips[takeoff].Tag == GaspClipTag.Air &&
+                          takeoffName.Contains("Start_Walk") &&
+                          fall >= 0 && fallName == "GASP_FallLoop";
+                Check("air.multiClip", ok, $"heavy={heavyName} light={lightName} takeoff={takeoffName} fall={fallName}");
+            }
+
+            // 6.0-slide) Slide 进入/循环/退出多剪辑选择。
+            {
+                int into = GaspSlideSelector.Select(db, GaspSlideStyle.FootOut, GaspSlideClipPhase.Into, 0, false, false, 0, out _);
+                int loop = GaspSlideSelector.Select(db, GaspSlideStyle.FootOut, GaspSlideClipPhase.Loop, 0, false, false, 0, out _);
+                int outRun = GaspSlideSelector.Select(db, GaspSlideStyle.FootOut, GaspSlideClipPhase.Out, 0, true, false, 3, out _);
+                int outIdle = GaspSlideSelector.Select(db, GaspSlideStyle.FootOut, GaspSlideClipPhase.Out, 0, false, false, 0, out _);
+                string nInto = into >= 0 ? db.Clips[into].Name : "none";
+                string nLoop = loop >= 0 ? db.Clips[loop].Name : "none";
+                string nOutRun = outRun >= 0 ? db.Clips[outRun].Name : "none";
+                string nOutIdle = outIdle >= 0 ? db.Clips[outIdle].Name : "none";
+                bool ok = into >= 0 && db.Clips[into].Tag == GaspClipTag.Slide && nInto.Contains("Slide_FootOut_Into") &&
+                          loop >= 0 && nLoop.Contains("Slide_FootOut_Loop") &&
+                          outRun >= 0 && nOutRun.Contains("Out_Moving_Run") &&
+                          outIdle >= 0 && nOutIdle.Contains("Out_Idle_Stand");
+                Check("slide.clipSelect", ok, $"into={nInto} loop={nLoop} outRun={nOutRun} outIdle={nOutIdle}");
+            }
+
+            // 6.0-overlay) AimOffset / Lean / LookAt 纯行为计算与曲线门控。
+            {
+                float lean0 = GaspOverlayBehaviors.ComputeLeanDegrees(0f, 300f, 400f, 10f);
+                float leanLeft = GaspOverlayBehaviors.ComputeLeanDegrees(2f, 400f, 400f, 10f);
+                float leanRight = GaspOverlayBehaviors.ComputeLeanDegrees(-2f, 400f, 400f, 10f);
+                GaspOverlayBehaviors.ComputeLookAtAngles(new Vector3(0f, 0f, 10f), Vector3.Forward, 1f, 0.5f, out float yawF, out float pitchF);
+                GaspOverlayBehaviors.ComputeLookAtAngles(new Vector3(100f, 100f, 1f), Vector3.Forward, 1f, 0.5f, out float yawLim, out float pitchLim);
+                int walkGate2 = FindClip(db, "M_Neutral_Walk_Loop_F");
+                float aimScale = walkGate2 >= 0 ? GaspOverlayBehaviors.AimOffsetScale(db.Clips[walkGate2], 0f) : -1f;
+                float leanScale = walkGate2 >= 0 ? GaspOverlayBehaviors.LeanScale(db.Clips[walkGate2], 0f) : -1f;
+                bool ok = Mathf.Abs(lean0) < 1e-4f && leanLeft < 0f && leanRight > 0f &&
+                          Mathf.Abs(leanLeft) <= 10.001f && Mathf.Abs(leanRight) <= 10.001f &&
+                          Mathf.Abs(yawF) < 1e-3f && Mathf.Abs(pitchF) < 1e-3f &&
+                          Mathf.Abs(yawLim) <= 1.0001f && Mathf.Abs(pitchLim) <= 0.5001f &&
+                          Mathf.Abs(aimScale - 1f) < 1e-4f && Mathf.Abs(leanScale - 1f) < 1e-4f;
+                Check("overlay.math", ok, $"lean=[{leanLeft:F1},{leanRight:F1}] yawLim={yawLim:F2} pitchLim={pitchLim:F2} aim={aimScale:F2} leanCurve={leanScale:F2}");
+            }
+
+            // 6.0-crouch) Crouch 独立特征库：只含 Crouch 剪辑，可用于蹲伏 MM，KD 保持延迟构建。
+            {
+                var crouchDb = new GaspMotionDatabase();
+                bool crouchBuilt = crouchDb.Build(db, skel, GaspClipTag.Crouch);
+                Check("crouchdb.build", crouchBuilt && crouchDb.ModeTag == GaspClipTag.Crouch &&
+                    crouchDb.Poses.Count > 2000 && crouchDb.WalkSpeed > 20f && !crouchDb.IsKdTreeBuilt,
+                    $"built={crouchBuilt} poses={crouchDb.Poses.Count} walk={crouchDb.WalkSpeed:F0} ms={crouchDb.BuildMilliseconds:F0}");
+            }
+
+            // 5.0-retarget-p) 源→目标世界轴系必须由绑定骨架自动推导，而不是写死角度：
+            //   最近实机身体的模型朝向（X 朝前）与离线 ada_skel（-Z 朝前）相差 90° 偏航，
+            //   写死 Rx(-90) 会把四肢拧到错误平面（实机呈"奇形怪状"）。这里把目标骨架整体绕 Y 转 90°，
+            //   断言自动推导的 SourceAxisFix 随之旋转、且重定向后的站立姿态等价于旋转前（误差 < 1cm）。
+            {
+                var bindQ = new Quaternion[skel.Count];
+                var bindP = new Vector3[skel.Count];
+                for (int i = 0; i < skel.Count; i++)
+                {
+                    int p = skel.Parents[i];
+                    var lq = Quaternion.Normalize(skel.Bind[i].Orientation);
+                    if (p < 0 || p >= skel.Count || p == i)
+                    {
+                        bindQ[i] = lq;
+                        bindP[i] = skel.Bind[i].Translation;
+                    }
+                    else
+                    {
+                        bindQ[i] = Quaternion.Normalize(Quaternion.Multiply(bindQ[p], lq));
+                        bindP[i] = bindP[p] + Vector3.Transform(skel.Bind[i].Translation, bindQ[p]);
+                    }
+                }
+                var G = Quaternion.RotationY(Mathf.PiOverTwo);
+                var rq = new Quaternion[skel.Count];
+                var rp = new Vector3[skel.Count];
+                for (int i = 0; i < skel.Count; i++)
+                {
+                    rq[i] = Quaternion.Normalize(Quaternion.Multiply(G, bindQ[i]));
+                    rp[i] = Vector3.Transform(bindP[i], G);
+                }
+                var bindRot2 = new Transform[skel.Count];
+                for (int i = 0; i < skel.Count; i++)
+                {
+                    int p = skel.Parents[i];
+                    if (p < 0 || p >= skel.Count || p == i)
+                    {
+                        bindRot2[i] = new Transform(rp[i], rq[i]);
+                    }
+                    else
+                    {
+                        var invParent = Quaternion.Invert(rq[p]);
+                        var localQ = Quaternion.Normalize(Quaternion.Multiply(invParent, rq[i]));
+                        var localT = Vector3.Transform(rp[i] - rp[p], invParent);
+                        bindRot2[i] = new Transform(localT, localQ);
+                    }
+                }
+                var skelRot = GaspSkeleton.Create(skel.Names, skel.Parents, bindRot2);
+                var dbRot = GaspAnimationDatabase.Load(bin);
+                var mdbRot = new GaspMotionDatabase();
+                bool builtRot = mdbRot.Build(dbRot, skelRot);
+                var expectAxis = Quaternion.Normalize(Quaternion.Multiply(G, db.SourceAxisFix));
+                float axisDot = builtRot ? Mathf.Abs(Quaternion.Dot(Quaternion.Normalize(dbRot.SourceAxisFix), expectAxis)) : 0f;
+                Check("retarget.sourceAxisDerivedFromBind", builtRot && axisDot > 0.99f,
+                    $"axis=({dbRot.SourceAxisFix.X:F3},{dbRot.SourceAxisFix.Y:F3},{dbRot.SourceAxisFix.Z:F3},{dbRot.SourceAxisFix.W:F3}) dot={axisDot:F4}");
+
+                int idle = FindClip(db, "M_Neutral_Stand_Idle_Loop");
+                if (builtRot && idle >= 0)
+                {
+                    var p1 = new GaspPoseBuffer(skel.Count);
+                    var p2 = new GaspPoseBuffer(skel.Count);
+                    var c = db.Clips[idle];
+                    var c2 = dbRot.Clips[idle];
+                    GaspPoseUtil.SampleClip(c, 0f, skel, p1, new float[Math.Max(db.MaxStride, 1)]);
+                    GaspPoseUtil.SampleClip(c2, 0f, skelRot, p2, new float[Math.Max(dbRot.MaxStride, 1)]);
+                    var l1 = new Matrix[skel.Count]; var w1 = new Matrix[skel.Count];
+                    var l2 = new Matrix[skel.Count]; var w2 = new Matrix[skel.Count];
+                    GaspPoseUtil.ComposeComponent(p1, skel, l1, w1, true);
+                    GaspPoseUtil.ComposeComponent(p2, skelRot, l2, w2, true);
+                    float worst = 0f;
+                    string worstBone = "-";
+                    foreach (var bn in new[] { "pelvis", "head", "hand_l", "foot_l", "foot_r" })
+                    {
+                        int i1 = skel.Find(bn);
+                        int i2 = skelRot.Find(bn);
+                        if (i1 < 0 || i2 < 0) continue;
+                        var e1 = Vector3.Transform(w1[i1].TranslationVector, G);
+                        var e2 = w2[i2].TranslationVector;
+                        float d = (e1 - e2).Length;
+                        if (d > worst) { worst = d; worstBone = bn; }
+                    }
+                    Check("retarget.invariantUnderTargetYaw", worst < 1.5f, $"worst={worst:F2}cm bone={worstBone}");
+                }
+            }
+
             // 5.0-retarget) 姿态重定向：GASP 能挂到真实角色骨架的前提。
             //   平移取目标骨架绑定值（骨长恒定），只有骨盆的升降按源骨架朝向折算后保留。
             {
-                int walk = FindClip(db, "ALS_N_Walk_F");
-                int land = FindClip(db, "ALS_N_Land_Heavy");
-                int mantle = FindClip(db, "ALS_N_Mantle_2m");
+                int walk = FindClip(db, "M_Neutral_Walk_Loop_F");
+                int land = FindClip(db, "GASP_Land_Heavy");
+                int mantle = FindClip(db, "GASP_Mantle_2m_LH");
                 var pose = new GaspPoseBuffer(skel.Count);
                 var scratch = new float[Math.Max(db.MaxStride, 1)];
 
@@ -293,7 +636,8 @@ namespace GaspHarness
                         landLow = Math.Min(landLow, y);
                     }
                 }
-                Check("retarget.pelvisLandDip", land >= 0 && landTop - landLow > 30f,
+                // GASP Land_Heavy 相对根骨下沉约 22.5cm（根位移已剥离；旧 ALS 素材声称 >30cm）。
+                Check("retarget.pelvisLandDip", land >= 0 && landTop - landLow > 15f,
                     $"dip={landTop - landLow:F1}cm (start={landTop:F1} low={landLow:F1})");
 
                 float mantleStart = 0f, mantlePeak = 0f, mantleLow = 0f;
@@ -310,15 +654,15 @@ namespace GaspHarness
                         mantleLow = Math.Min(mantleLow, y);
                     }
                 }
-                // 翻越：抬升由根骨承担（剪辑自带 root motion，位移权威在 ECS 已被剥离），
-                // 骨盆相对根骨的起伏是"收腿/悬垂"那部分，2m 翻越实测摆动 >90cm。
-                Check("retarget.pelvisMantleExcursion", mantle >= 0 && mantlePeak - mantleLow > 90f,
+                // 翻越：总抬升由根骨承担（剪辑自带 root motion，位移权威在 ECS 已被剥离），
+                // 骨盆相对根骨的起伏是"收腿/悬垂/引体"那部分；GASP Climb_2.5 实测约 67cm。
+                Check("retarget.pelvisMantleExcursion", mantle >= 0 && mantlePeak - mantleLow > 45f,
                     $"excursion={mantlePeak - mantleLow:F1}cm (start={mantleStart:F1} low={mantleLow:F1} peak={mantlePeak:F1})");
             }
 
             // 5.0a) 脚轨迹诊断（临时）：打印脚高/水平速度，给落脚阈值找依据。
             {
-                foreach (var nm in new[] { "ALS_N_Walk_F", "ALS_N_Run_F", "ALS_N_SecondaryMotion" })
+                foreach (var nm in new[] { "M_Neutral_Walk_Loop_F", "M_Neutral_Run_Loop_F", "M_Neutral_Stand_Idle_Loop" })
                 {
                     int ci = FindClip(db, nm);
                     if (ci < 0) continue;
@@ -371,14 +715,35 @@ namespace GaspHarness
                     var kneeH = wc2[skel.CalfL].TranslationVector;
                     Console.WriteLine($"  FOOT {nm} thighLocalDelta={thighDeg:F1}deg ank0=({ank0.X:F1},{ank0.Y:F1},{ank0.Z:F1}) ankh=({ankH.X:F1},{ankH.Y:F1},{ankH.Z:F1}) knee0=({knee0.X:F1},{knee0.Y:F1},{knee0.Z:F1}) kneeh=({kneeH.X:F1},{kneeH.Y:F1},{kneeH.Z:F1})");
                     Console.WriteLine($"  FOOT {nm} len={c.Length:F2} n={n} " + line);
+                    if (nm == "M_Neutral_Stand_Idle_Loop")
+                    {
+                        // 站立相位脚踝必须贴在绑定接地高度附近：重定向参考/坐标轴正确时约 7cm，
+                        // 旧的全库均值参考会把脚踝抬到 ~13.6cm（+6.4cm 浮空）。
+                        var bindPose = new GaspPoseBuffer(skel.Count);
+                        bindPose.ResetFromBind(skel);
+                        GaspPoseUtil.ComposeComponent(bindPose, skel, lc, wc2, true);
+                        float bindAnkleY = wc2[skel.FootL].TranslationVector.Y;
+                        float worstIdle = 0f, minL = float.MaxValue, maxL = float.MinValue, minR = float.MaxValue, maxR = float.MinValue;
+                        for (int f = 0; f < n; f++)
+                        {
+                            float dev = Math.Max(Math.Abs(ys[f] - bindAnkleY), Math.Abs(yr[f] - bindAnkleY));
+                            if (dev > worstIdle) worstIdle = dev;
+                            if (ys[f] < minL) minL = ys[f];
+                            if (ys[f] > maxL) maxL = ys[f];
+                            if (yr[f] < minR) minR = yr[f];
+                            if (yr[f] > maxR) maxR = yr[f];
+                        }
+                        Check("retarget.idleFeetGrounded", worstIdle < 3f,
+                            $"bindAnkleY={bindAnkleY:F2} worstDev={worstIdle:F2}cm idleL=[{minL:F1},{maxL:F1}] idleR=[{minR:F1},{maxR:F1}]");
+                    }
                 }
             }
 
             // 5.0b) 落脚检测（Foley 数据源）：Walk/Run 每周期左右各一次且交替；待机 0 次。
             {
-                int wi = FindClip(db, "ALS_N_Walk_F");
-                int ri = FindClip(db, "ALS_N_Run_F");
-                int ii = FindClip(db, "ALS_N_SecondaryMotion");
+                int wi = FindClip(db, "M_Neutral_Walk_Loop_F");
+                int ri = FindClip(db, "M_Neutral_Run_Loop_F");
+                int ii = FindClip(db, "M_Neutral_Stand_Idle_Loop");
                 if (wi >= 0)
                 {
                     var wt = mdb.ClipPlantTimes[wi];
@@ -391,8 +756,10 @@ namespace GaspHarness
                     Check("foot.walkAlternates", ws.Length >= 2 && alt, $"sides=[{string.Join(",", ws)}]");
                     if (wt.Length >= 2)
                     {
+                        // 循环剪辑可能含多个步态周期（GASP Walk 4s 含 4 个周期）：相邻落脚间隔要明显
+                        // 大于一帧抖动、且不超过半个长（防止漏检/丢步）。
                         float gap = wt[1] - wt[0];
-                        Check("foot.walkGap", gap > db.Clips[wi].Length * 0.25f && gap < db.Clips[wi].Length * 0.75f,
+                        Check("foot.walkGap", gap > 0.15f && gap < db.Clips[wi].Length * 0.5f + 0.05f,
                             $"gap={gap:F2} len={db.Clips[wi].Length:F2}");
                     }
                 }
@@ -468,7 +835,7 @@ namespace GaspHarness
                     if (Math.Abs(bruteMin - oneDist[0]) > 1e-3f)
                         knnMismatch++;
                 }
-                Check("kd.knnExact", knnMismatch == 0, $"mismatch={knnMismatch}/{knnCount} visited={mdb.KdTree.LastVisited}/{mdb.Poses.Count}");
+                Check("kd.knnExact", knnMismatch == 0, $"mismatch={knnMismatch}/{knnCount} visited={mdb.KdTree.LastVisited}/{mdb.Poses.Count} treeMs={mdb.KdTreeBuildMilliseconds:F0}");
 
                 // (b) 稠密候选（64）必须包含最优解（代价不劣于暴力）；剪辑一致率另计（等代价并列帧不算错）。
                 //     稀疏（24）给成本/质量权衡：只要求平均代价差距小、剪辑仍大体正确。
@@ -535,7 +902,7 @@ namespace GaspHarness
             // 前向标定的不变量：把 "Walk_F 的标称速度" 用 ForwardYaw 换到世界口径必须指 +Z。
             // （ForwardYaw 本身随资产朝向变，不能写死成 0 或 π。）
             {
-                int wi = FindClip(db, "ALS_N_Walk_F");
+                int wi = FindClip(db, "M_Neutral_Walk_Loop_F");
                 if (wi >= 0)
                 {
                     var v = mdb.ClipNominalVelocity[wi];
@@ -561,7 +928,7 @@ namespace GaspHarness
                 var scratch = new float[Math.Max(db.MaxStride, 1)];
                 var local = new Matrix[skel.Count];
                 var world = new Matrix[skel.Count];
-                foreach (var nm in new[] { "ALS_N_Walk_F", "ALS_N_Run_F", "ALS_N_Sprint_F" })
+                foreach (var nm in new[] { "M_Neutral_Walk_Loop_F", "M_Neutral_Run_Loop_F", "M_Neutral_Sprint_Loop_F" })
                 {
                     int ci = FindClip(db, nm);
                     if (ci < 0) continue;
@@ -604,7 +971,7 @@ namespace GaspHarness
             Check("search.family", tested > 0 && family >= tested * 2 / 3, $"family={family}/{tested}");
 
             // 2) 逐剪辑检索：Run_F / Walk_F / Sprint 的中间帧应命中各自家族。
-            foreach (var probe in new[] { "ALS_N_Walk_F", "ALS_N_Run_F", "ALS_N_Sprint_F" })
+            foreach (var probe in new[] { "M_Neutral_Walk_Loop_F", "M_Neutral_Run_Loop_F", "M_Neutral_Sprint_Loop_F" })
             {
                 int ci = FindClip(db, probe);
                 if (ci < 0)
@@ -620,10 +987,10 @@ namespace GaspHarness
             }
 
             // 3) 查询构建：上一帧姿态用 Run 中间帧，轨迹给不同目标速度，检索结果应随速度改变。
-            int runClip = FindClip(db, "ALS_N_Run_F");
-            int walkClip = FindClip(db, "ALS_N_Walk_F");
-            int sprintClip = FindClip(db, "ALS_N_Sprint_F");
-            int idleClip = FindClip(db, "ALS_N_SecondaryMotion");
+            int runClip = FindClip(db, "M_Neutral_Run_Loop_F");
+            int walkClip = FindClip(db, "M_Neutral_Walk_Loop_F");
+            int sprintClip = FindClip(db, "M_Neutral_Sprint_Loop_F");
+            int idleClip = FindClip(db, "M_Neutral_Stand_Idle_Loop");
             if (runClip >= 0 && idleClip >= 0)
             {
                 var initial = new GaspPoseBuffer(skel.Count);
@@ -642,7 +1009,14 @@ namespace GaspHarness
                     Velocity = Vector3.Zero,
                     Grounded = true,
                 };
-                qb.Build(stopInput, 1f / 60f, query);
+                // 停止查询应从站立/待机姿态出发（旧写法拿 Run 中间帧当当前姿态，语义不对）。
+                var idlePose = new GaspPoseBuffer(skel.Count);
+                GaspPoseUtil.SampleClip(db.Clips[idleClip], 0.5f, skel, idlePose, scratch);
+                var idleLocal = new Matrix[skel.Count];
+                var idleComp = new Matrix[skel.Count];
+                GaspPoseUtil.ComposeComponent(idlePose, skel, idleLocal, idleComp, true);
+                var stopQb = new GaspQueryBuilder(skel, idleComp, mdb.ForwardYaw);
+                stopQb.Build(stopInput, 1f / 60f, query);
                 mdb.Search(query, -1, 0f, 0f, 0f, recent, -10f, 0, out var stopBest, out _);
                 Check("query.stop", stopBest.Valid && (Family(db.Clips[stopBest.Clip].Name) == "idle" || Family(db.Clips[stopBest.Clip].Name) == "stop"),
                     "best=" + (stopBest.Valid ? db.Clips[stopBest.Clip].Name : "<none>"));
@@ -712,7 +1086,7 @@ namespace GaspHarness
 
             // 4.5) 与引擎探针对照：Walk_F t=0 的组件空间骨骼位置。
             {
-                foreach (var cn in new[] { "ALS_N_Walk_F", "ALS_N_Run_F", "ALS_N_SecondaryMotion" })
+                foreach (var cn in new[] { "M_Neutral_Walk_Loop_F", "M_Neutral_Run_Loop_F", "M_Neutral_Stand_Idle_Loop" })
                 {
                     int ci = FindClip(db, cn);
                     if (ci < 0) continue;
@@ -741,7 +1115,7 @@ namespace GaspHarness
 
             // 5) LegIK（组件空间）：解析双骨 IK 应把脚踝带到目标、保持骨长与脚朝向。
             {
-                int ci = FindClip(db, "ALS_N_Walk_F");
+                int ci = FindClip(db, "M_Neutral_Walk_Loop_F");
                 if (ci >= 0 && skel.ThighL >= 0 && skel.CalfL >= 0 && skel.FootL >= 0)
                 {
                     var clip = db.Clips[ci];
@@ -829,7 +1203,7 @@ namespace GaspHarness
 
             // 5.5) 方向性查询：前/后/左/右应命中对应方向族；BlendStack 淡入淡出/非循环钳制。
             {
-                int dirWalkClip = FindClip(db, "ALS_N_Walk_F");
+                int dirWalkClip = FindClip(db, "M_Neutral_Walk_Loop_F");
                 if (dirWalkClip >= 0)
                 {
                     var init = new GaspPoseBuffer(skel.Count);
@@ -867,10 +1241,10 @@ namespace GaspHarness
                         return v.LengthSquared > 1f ? v.Normalized : Vector3.Forward;
                     }
 
-                    var fwd = DirQuery(DirOf("ALS_N_Walk_F"));
-                    var back = DirQuery(DirOf("ALS_N_Walk_B"));
-                    var left = DirQuery(DirOf("ALS_N_Walk_LF"));
-                    var right = DirQuery(DirOf("ALS_N_Walk_RF"));
+                    var fwd = DirQuery(DirOf("M_Neutral_Walk_Loop_F"));
+                    var back = DirQuery(DirOf("M_Neutral_Walk_Loop_B"));
+                    var left = DirQuery(DirOf("M_Neutral_Walk_Loop_FL"));
+                    var right = DirQuery(DirOf("M_Neutral_Walk_Loop_FR"));
                     Check("query.dirF", fwd.Valid && db.Clips[fwd.Clip].Name.Contains("_F"), fwd.Valid ? db.Clips[fwd.Clip].Name : "<none>");
                     Check("query.dirB", back.Valid && (db.Clips[back.Clip].Name.Contains("_B") || db.Clips[back.Clip].Name.Contains("LB") || db.Clips[back.Clip].Name.Contains("RB")),
                         back.Valid ? db.Clips[back.Clip].Name : "<none>");
@@ -922,9 +1296,9 @@ namespace GaspHarness
                     // BlendStack：播放→双播放器淡入→旧播放器移除；非循环剪辑时间钳制。
                     var bs = new GaspBlendStack();
                     bs.Init(skel, Math.Max(db.MaxStride, 1));
-                    int blendIdleClip = FindClip(db, "ALS_N_SecondaryMotion");
-                    int walk2 = FindClip(db, "ALS_N_Walk_F");
-                    int mantle = FindClip(db, "ALS_N_Mantle_1m_LH");
+                    int blendIdleClip = FindClip(db, "M_Neutral_Stand_Idle_Loop");
+                    int walk2 = FindClip(db, "M_Neutral_Walk_Loop_F");
+                    int mantle = FindClip(db, "GASP_Mantle_1m_LH");
                     if (blendIdleClip >= 0 && walk2 >= 0)
                     {
                         bs.Play(blendIdleClip, 0f, true, 0.1f, 0.1f);
@@ -955,7 +1329,7 @@ namespace GaspHarness
 
             // 5.4b) 转向扭曲纯几何：绕骨盆竖轴刚体旋转、枢轴不动、角度/钳制/逼近正确。
             {
-                int walkW = FindClip(db, "ALS_N_Walk_F");
+                int walkW = FindClip(db, "M_Neutral_Walk_Loop_F");
                 if (walkW >= 0)
                 {
                     var wp = new GaspPoseBuffer(skel.Count);
@@ -1014,8 +1388,8 @@ namespace GaspHarness
 
             // 5.5b) 骨骼掩码分层 + 剖面通知：上半身叠加层不影响下半身；淡入到位/移除各发事件。
             {
-                int walk3 = FindClip(db, "ALS_N_Walk_F");
-                int mantle3 = FindClip(db, "ALS_N_Mantle_1m_LH");
+                int walk3 = FindClip(db, "M_Neutral_Walk_Loop_F");
+                int mantle3 = FindClip(db, "GASP_Mantle_1m_LH");
                 var maskUp = GaspBoneMask.Subtree(skel, "spine_01");
                 Check("mask.built", maskUp != null && GaspBoneMask.Count(maskUp) > 20,
                     $"count={(maskUp != null ? GaspBoneMask.Count(maskUp) : -1)}/{skel.Count}");
@@ -1087,28 +1461,56 @@ namespace GaspHarness
                 int rootNode = skel.Find("root");
                 Check("clip.rootNodeResolved", rootNode >= 0, $"root={rootNode}");
 
-                // 全库不变量：每个剪辑都真的有骨骼在动（此前 Air/Traversal 因未绑定是静态 bind 姿态）。
+                // 全库不变量：每个非姿态类剪辑都真的有骨骼在动（此前 Air/Traversal 因未绑定是静态 bind 姿态）。
+                // AimOffset / Pose 是按定义只有单一姿态的静态剪辑，允许不动；其余类别必须能采样出变化。
+                // 采样点取 0/25%/50%/75%：部分转身剪辑（如 Idle_turn_right）只在开头 0.5s 有动作，
+                // 只看 0 与中点会误判成静态。
                 int staticClips = 0; string firstStatic = "";
+                var staticByTag = new Dictionary<GaspClipTag, List<string>>();
                 var pA = new GaspPoseBuffer(skel.Count);
                 var pB = new GaspPoseBuffer(skel.Count);
                 var scAll = new float[Math.Max(db.MaxStride, 1)];
                 foreach (var cAll in db.Clips)
                 {
-                    GaspPoseUtil.SampleClip(cAll, 0f, skel, pA, scAll);
-                    GaspPoseUtil.SampleClip(cAll, cAll.Length * 0.5f, skel, pB, scAll);
-                    int moved = 0;
-                    for (int bi = 0; bi < skel.Count; bi++)
+                    bool animated = false;
+                    if (cAll.Length > 0f)
                     {
-                        float dt2 = (pA.Local[bi].Translation - pB.Local[bi].Translation).Length;
-                        float dq = Math.Abs(Quaternion.Dot(pA.Local[bi].Orientation, pB.Local[bi].Orientation));
-                        float dqAng = 2f * (float)Math.Acos(Mathf.Clamp(dq, -1f, 1f)) * Mathf.RadiansToDegrees;
-                        if (Math.Max(dt2, dqAng) > 0.1f) moved++;
+                        GaspPoseUtil.SampleClip(cAll, 0f, skel, pA, scAll);
+                        for (int k = 1; k <= 3 && !animated; k++)
+                        {
+                            GaspPoseUtil.SampleClip(cAll, cAll.Length * (k * 0.25f), skel, pB, scAll);
+                            for (int bi = 0; bi < skel.Count; bi++)
+                            {
+                                float dt2 = (pA.Local[bi].Translation - pB.Local[bi].Translation).Length;
+                                float dq = Math.Abs(Quaternion.Dot(pA.Local[bi].Orientation, pB.Local[bi].Orientation));
+                                float dqAng = 2f * (float)Math.Acos(Mathf.Clamp(dq, -1f, 1f)) * Mathf.RadiansToDegrees;
+                                if (Math.Max(dt2, dqAng) > 0.1f) { animated = true; break; }
+                            }
+                        }
                     }
-                    if (moved == 0) { staticClips++; if (firstStatic.Length == 0) firstStatic = cAll.Name; }
+                    if (!animated)
+                    {
+                        if (!staticByTag.TryGetValue(cAll.Tag, out var lst)) { lst = new List<string>(); staticByTag[cAll.Tag] = lst; }
+                        lst.Add(cAll.Name);
+                        if (cAll.Tag != GaspClipTag.AimOffset && cAll.Tag != GaspClipTag.Pose)
+                        {
+                            staticClips++;
+                            if (firstStatic.Length == 0) firstStatic = cAll.Name;
+                        }
+                    }
                 }
-                Check("clip.allClipsAnimate", staticClips == 0, $"static={staticClips} first='{firstStatic}'");
+                var tagParts = new List<string>();
+                foreach (var kv in staticByTag)
+                {
+                    int shown = kv.Value.Count < 6 ? kv.Value.Count : 6;
+                    string names = string.Join(",", kv.Value.GetRange(0, shown));
+                    tagParts.Add($"{kv.Key}={kv.Value.Count}[" + names + (kv.Value.Count > shown ? ",..." : "") + "]");
+                }
+                tagParts.Sort(StringComparer.Ordinal);
+                string tagDetail = string.Join(";", tagParts);
+                Check("clip.allClipsAnimate", staticClips == 0, $"staticMoving={staticClips} first='{firstStatic}' staticTotal={tagDetail}");
 
-                int mantleIdx = FindClip(db, "ALS_N_Mantle_1m_LH");
+                int mantleIdx = FindClip(db, "GASP_Mantle_1m_LH");
                 Check("clip.mantleExists", mantleIdx >= 0);
                 if (mantleIdx >= 0)
                 {
@@ -1179,7 +1581,7 @@ namespace GaspHarness
 
             // 5.6a) 待机候选：SecondaryMotion 是否全身直立、首尾是否闭合（可循环）。
             {
-                int si = FindClip(db, "ALS_N_SecondaryMotion");
+                int si = FindClip(db, "M_Neutral_Stand_Idle_Loop");
                 Check("idle.secondaryExists", si >= 0);
                 if (si >= 0)
                 {
@@ -1259,7 +1661,7 @@ namespace GaspHarness
 
             // 5.7) 脚掌对齐地面：脚底法线（Ada 脚骨局部 X 轴）对齐地面、平移保持、最大倾角钳制。
             {
-                int ci = FindClip(db, "ALS_N_Walk_F");
+                int ci = FindClip(db, "M_Neutral_Walk_Loop_F");
                 if (ci >= 0 && skel.FootL >= 0)
                 {
                     var clip = db.Clips[ci];
@@ -1387,6 +1789,580 @@ namespace GaspHarness
                     afterCancelBlocked && afterHalfBlocked && afterDecayOk,
                     $"blocked={afterCancelBlocked} half={afterHalfBlocked} ok={afterDecayOk} reason={tc.LastReason}");
                 tc.Cancel();
+
+                // UE5 GASP Traversal 全动作族：Mantle/Vault/Hurdle/Climb/Catch 自动分类与剪辑匹配。
+                var lHurdle = ledge; lHurdle.Height = 70f; lHurdle.Side = 0;
+                GaspTraversalClassifier.Classify(ref lHurdle, 400f, true, 200f, 400f, 600f);
+                int cHurdle = GaspTraversalSelector.Select(db, lHurdle, out _);
+                var lVault = ledge; lVault.Height = 100f; lVault.Side = 0;
+                GaspTraversalClassifier.Classify(ref lVault, 400f, true, 200f, 400f, 600f);
+                int cVault = GaspTraversalSelector.Select(db, lVault, out _);
+                var lMantle = ledge; lMantle.Height = 100f; lMantle.Side = 0;
+                GaspTraversalClassifier.Classify(ref lMantle, 0f, true);
+                int cMantle = GaspTraversalSelector.Select(db, lMantle, out _);
+                var lClimb = ledge; lClimb.Height = 230f;
+                GaspTraversalClassifier.Classify(ref lClimb, 0f, true);
+                int cClimb = GaspTraversalSelector.Select(db, lClimb, out _);
+                var lCatch = ledge; lCatch.Height = 100f;
+                GaspTraversalClassifier.Classify(ref lCatch, 0f, false);
+                int cCatch = GaspTraversalSelector.Select(db, lCatch, out _);
+                string nH = cHurdle >= 0 ? db.Clips[cHurdle].Name : "none";
+                string nV = cVault >= 0 ? db.Clips[cVault].Name : "none";
+                string nM = cMantle >= 0 ? db.Clips[cMantle].Name : "none";
+                string nC = cClimb >= 0 ? db.Clips[cClimb].Name : "none";
+                string nCh = cCatch >= 0 ? db.Clips[cCatch].Name : "none";
+                bool actionsOk = lHurdle.Action == (byte)GaspTraversalAction.Hurdle && nH.Contains("Hurdle_1_0_run") &&
+                                 lVault.Action == (byte)GaspTraversalAction.Vault && nV.Contains("Vault_1_0_run") &&
+                                 lMantle.Action == (byte)GaspTraversalAction.Mantle && nM.Contains("Mantle_1m_LH") &&
+                                 lClimb.Action == (byte)GaspTraversalAction.Climb && nC.Contains("Climb_Start_2_5") &&
+                                 lCatch.Action == (byte)GaspTraversalAction.Catch && nCh.Contains("Catch_");
+                Check("traversal.actions", actionsOk, $"hurdle={nH} vault={nV} mantle={nM} climb={nC} catch={nCh}");
+
+                // distance_from_ledge 曲线做运动扭曲：25% 时间点的空间进度应偏离纯 smoothstep。
+                var tcDetail = new GaspTraversalController { Database = db };
+                tcDetail.Settings.MaxHeight = 250f;
+                bool startedDetail = tcDetail.TryStart(lHurdle, Vector3.Zero, Quaternion.Identity, 10f);
+                float warped = -1f, smooth = Mathf.SmoothStep(0f, 1f, 0.25f);
+                if (startedDetail && tcDetail.Plan != null)
+                {
+                    tcDetail.Plan.Elapsed = tcDetail.Plan.Duration * 0.25f;
+                    warped = tcDetail.Plan.EvaluateWarpedAlpha();
+                }
+                Check("traversal.distanceWarp",
+                    startedDetail && tcDetail.Plan != null && tcDetail.Plan.DistanceCurve != null &&
+                    tcDetail.Plan.DistanceCurve.Length > 2 && Mathf.Abs(warped - smooth) > 0.02f,
+                    $"clip={tcDetail.Plan?.ClipName} curve={(tcDetail.Plan?.DistanceCurve?.Length ?? 0)} warped={warped:F3} smooth={smooth:F3}");
+            }
+
+            // 6b) Orientation Warping：转向角按上半身/下半身分流，strafeScale=0 退化为刚性旋转。
+            {
+                float total = 0.5f;
+                GaspPoseWarp.SplitOrientationWarp(total, 0.35f, 1f, out float upper, out float lower);
+                GaspPoseWarp.SplitOrientationWarp(total, 0.35f, 0f, out float upperRigid, out float lowerRigid);
+                bool ok = Mathf.Abs(upper - total * 0.35f) < 1e-4f &&
+                          Mathf.Abs(upper + lower - total) < 1e-4f &&
+                          lower > 0f && Mathf.Abs(upperRigid - total) < 1e-4f &&
+                          Mathf.Abs(lowerRigid) < 1e-4f;
+                Check("warp.orientationSplit", ok,
+                    $"upper={upper:F3} lower={lower:F3} rigid=({upperRigid:F3},{lowerRigid:F3})");
+            }
+
+            // 7) PoseSearch Chooser 路由 + 状态机层。
+            {
+                var sm = new GaspStateMachine();
+                var s0 = sm.Tick(new GaspStateInput { Grounded = true });
+                var s1 = sm.Tick(new GaspStateInput { Grounded = true, Sliding = true });
+                var s2 = sm.Tick(new GaspStateInput { Grounded = true, Crouching = true });
+                var s3 = sm.Tick(new GaspStateInput { Grounded = true, Crouching = true, Interaction = true });
+                var s4 = sm.Tick(new GaspStateInput { Grounded = true, Ragdoll = true });
+                var s5 = sm.Tick(new GaspStateInput { Grounded = false, Ragdoll = true });
+                var s6 = sm.Tick(new GaspStateInput { Grounded = false });
+                var router = new GaspPoseSearchRouter();
+                router.RegisterDatabase(GaspState.Ground, mdb);
+                router.RegisterDatabase(GaspState.Crouch, mdb);
+                int airClip = router.ChooseFirstClip(db, GaspState.Air, "Fall");
+                int ragClip = router.ChooseFirstClip(db, GaspState.Ragdoll, "flail");
+                bool ok = s0 == GaspState.Ground && s1 == GaspState.Slide && s2 == GaspState.Crouch &&
+                          s3 == GaspState.Interaction && s4 == GaspState.Ragdoll && s5 == GaspState.Ragdoll &&
+                          s6 == GaspState.Air && sm.TransitionCount >= 5 &&
+                          router.UseMotionMatching(GaspState.Ground) && router.UseMotionMatching(GaspState.Crouch) &&
+                          !router.UseMotionMatching(GaspState.Air) && !router.UseMotionMatching(GaspState.Slide) &&
+                          router.GetClipTag(GaspState.Air) == GaspClipTag.Air &&
+                          router.GetDatabase(GaspState.Crouch) == mdb &&
+                          airClip >= 0 && ragClip >= 0;
+                Check("chooser.route", ok,
+                    $"transitions={sm.TransitionCount} air={airClip} rag={ragClip} current={sm.Current}");
+            }
+
+            // 8) Inertialization BlendStack 曲线。
+            {
+                float i0 = GaspBlendCurves.EvaluateInertial(0f);
+                float i1 = GaspBlendCurves.EvaluateInertial(1f);
+                float iq = GaspBlendCurves.EvaluateInertial(0.25f);
+                float ih = GaspBlendCurves.EvaluateInertial(0.5f);
+                float dec = GaspBlendCurves.DecayPoseOffset(0.1f, 0.4f);
+                bool ok = Mathf.Abs(i0) < 1e-5f && Mathf.Abs(i1 - 1f) < 1e-5f &&
+                          iq > 0.25f && ih > iq && ih < 1f &&
+                          dec > 0f && dec < 1f &&
+                          Mathf.Abs(GaspBlendCurves.DecayPoseOffset(0f, 0.3f) - 1f) < 1e-5f &&
+                          Mathf.Abs(GaspBlendCurves.DecayPoseOffset(0.3f, 0.3f)) < 1e-5f;
+                Check("blend.inertial", ok, $"w(0.25)={(iq):F3} w(0.5)={ih:F3} decay={dec:F3}");
+            }
+
+            // 9) SmartObject 注册/占用 + 交互 Montage 分段 Chooser。
+            {
+                var reg = new GaspSmartObjectRegistry();
+                var a = new GaspSmartObject { Name = "BenchA", Type = GaspInteractionType.BenchSit, Position = new Vector3(100, 0, 0) };
+                var b = new GaspSmartObject { Name = "BenchB", Type = GaspInteractionType.BenchSit, Position = new Vector3(1000, 0, 0) };
+                reg.Register(a);
+                reg.Register(b);
+                var found = reg.FindBest(new Vector3(90, 0, 0), GaspInteractionType.BenchSit, 600f);
+                bool reserve1 = reg.TryReserve(a, 1);
+                bool reserve2 = reg.TryReserve(a, 2);
+                var foundOther = reg.FindBest(new Vector3(90, 0, 0), GaspInteractionType.BenchSit, 600f, 2);
+                reg.Release(a, 1);
+                var foundAfter = reg.FindBest(new Vector3(90, 0, 0), GaspInteractionType.BenchSit, 600f);
+                int into = GaspInteractionChooser.Select(db, GaspInteractionType.BenchSit, GaspInteractionSection.Into, 0, 0);
+                int idle = GaspInteractionChooser.Select(db, GaspInteractionType.BenchSit, GaspInteractionSection.IdleLoop);
+                int outStand = GaspInteractionChooser.Select(db, GaspInteractionType.BenchSit, GaspInteractionSection.OutStand);
+                int outWalk = GaspInteractionChooser.Select(db, GaspInteractionType.BenchSit, GaspInteractionSection.OutWalk);
+                int outRun = GaspInteractionChooser.Select(db, GaspInteractionType.BenchSit, GaspInteractionSection.OutRun);
+                string nInto = into >= 0 ? db.Clips[into].Name : "none";
+                string nIdle = idle >= 0 ? db.Clips[idle].Name : "none";
+                bool ok = found == a && reserve1 && !reserve2 && foundOther == null && foundAfter == a &&
+                          into >= 0 && nInto.Contains("bench_into") &&
+                          idle >= 0 && nIdle.Contains("bench_idle_loop") &&
+                          outStand >= 0 && db.Clips[outStand].Name.Contains("bench_out_to_stand") &&
+                          outWalk >= 0 && db.Clips[outWalk].Name.Contains("bench_out_to_walk") &&
+                          outRun >= 0 && db.Clips[outRun].Name.Contains("bench_out_to_run");
+                Check("smartobject.interaction", ok,
+                    $"into={nInto} idle={nIdle} out={outStand}/{outWalk}/{outRun}");
+            }
+
+            // 9.5) 真实交互资产（Shove/Tackle/Takedown）+ AnimMontage 元数据（GASPMNT1）。
+            {
+                int shoveClips = 0, tackleClips = 0, takedownClips = 0;
+                foreach (var c in db.Clips)
+                {
+                    if (c.Tag != GaspClipTag.Interaction) continue;
+                    if (c.Name.IndexOf("ragdoll_shove_stand_", StringComparison.OrdinalIgnoreCase) >= 0) shoveClips++;
+                    else if (c.Name.IndexOf("ragdoll_tackle_run_", StringComparison.OrdinalIgnoreCase) >= 0) tackleClips++;
+                    else if (c.Name.IndexOf("takedown_", StringComparison.OrdinalIgnoreCase) >= 0) takedownClips++;
+                }
+                int atkShove = GaspInteractionChooser.Select(db, GaspInteractionType.Shove, GaspInteractionSection.Into, 0, 0, GaspInteractionRole.Attacker, 0);
+                int vicShoveB = GaspInteractionChooser.Select(db, GaspInteractionType.Shove, GaspInteractionSection.Into, 0, 1, GaspInteractionRole.Victim, 0);
+                int tackle = GaspInteractionChooser.Select(db, GaspInteractionType.Tackle, GaspInteractionSection.Into, 1, 0, GaspInteractionRole.Attacker, 0);
+                int takedownRun = GaspInteractionChooser.Select(db, GaspInteractionType.Takedown, GaspInteractionSection.Into, 0, 0, GaspInteractionRole.Attacker, 2);
+                int takedownVic = GaspInteractionChooser.Select(db, GaspInteractionType.Takedown, GaspInteractionSection.Into, 0, 3, GaspInteractionRole.Victim, 0);
+                int attackOut = GaspInteractionChooser.Select(db, GaspInteractionType.Shove, GaspInteractionSection.OutStand, 0, 0, GaspInteractionRole.Attacker, 0);
+                string nAtkShove = atkShove >= 0 ? db.Clips[atkShove].Name : "none";
+                string nVicShoveB = vicShoveB >= 0 ? db.Clips[vicShoveB].Name : "none";
+                string nTackle = tackle >= 0 ? db.Clips[tackle].Name : "none";
+                string nTakedownRun = takedownRun >= 0 ? db.Clips[takedownRun].Name : "none";
+                string nTakedownVic = takedownVic >= 0 ? db.Clips[takedownVic].Name : "none";
+                var shoveMontage = GaspInteractionChooser.FindMontage(db, atkShove);
+                bool ok = shoveClips >= 8 && tackleClips >= 16 && takedownClips >= 24 &&
+                          atkShove >= 0 && nAtkShove.Contains("ragdoll_shove_stand_F_A") &&
+                          vicShoveB >= 0 && nVicShoveB.Contains("ragdoll_shove_stand_B_V") &&
+                          tackle >= 0 && nTackle.Contains("ragdoll_tackle_run_F_Rfoot_A") &&
+                          takedownRun >= 0 && nTakedownRun.IndexOf("takedown_run_F_A", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                          takedownVic >= 0 && nTakedownVic.Contains("takedown_stand_R_V") &&
+                          attackOut < 0 &&
+                          shoveMontage != null && shoveMontage.Name == "AM_M_relaxed_ragdoll_shove_stand_F_A";
+                Check("interaction.attackChooser", ok,
+                    $"clips(shove={shoveClips} tackle={tackleClips} takedown={takedownClips}) "
+                    + $"shove={nAtkShove}/{nVicShoveB} tackle={nTackle} takedown={nTakedownRun}/{nTakedownVic} "
+                    + $"montage={shoveMontage?.Name ?? "none"}");
+            }
+            {
+                var shoveM = db.FindMontage("AM_M_relaxed_ragdoll_shove_stand_F_A");
+                var tackleM = db.FindMontage("AM_M_relaxed_ragdoll_tackle_run_F_Lfoot_V");
+                var benchM = db.FindMontage("M_interaction_bench_into_F_Lfoot_Montage");
+                var tdM = db.FindMontage("AM_M_relaxed_takedown_stand_B_A");
+                bool shoveOk = shoveM != null && Mathf.Abs(shoveM.Length - 3.3333f) < 0.05f &&
+                               shoveM.Sections.Count == 1 && shoveM.Sections[0].Name == "Default" &&
+                               shoveM.PrimarySegment != null &&
+                               shoveM.PrimarySegment.AnimReference == "M_relaxed_ragdoll_shove_stand_F_A" &&
+                               shoveM.TryGetNotifyWindow("MotionWarping", out float mwStart, out float mwDur) &&
+                               mwDur > 0.3f && shoveM.IsNotifyActive("MotionWarping", mwStart + mwDur * 0.5f) &&
+                               !shoveM.IsNotifyActive("MotionWarping", mwStart + mwDur + 0.5f) &&
+                               shoveM.HasNotify("Foley") && shoveM.HasNotify("MontageBlendOut");
+                bool tackleOk = tackleM != null && tackleM.HasNotify("TriggerRagdoll") &&
+                                tackleM.TryGetNotifyWindow("TriggerRagdoll", out float rgStart, out _) &&
+                                rgStart > 1f && rgStart < tackleM.Length &&
+                                tackleM.IsNotifyActive("OverrideMovementMode", rgStart - 0.1f);
+                bool benchOk = benchM != null && Mathf.Abs(benchM.Length - 10.8667f) < 0.05f &&
+                               Mathf.Abs(benchM.BlendOutTime - 0.35f) < 0.01f &&
+                               benchM.TryGetNotifyWindow("PoseSearchBlockTransition", out _, out float blockDur) &&
+                               blockDur > 8f;
+                bool tdOk = tdM != null && Mathf.Abs(tdM.RateScale - 1.2f) < 0.01f &&
+                            Mathf.Abs(tdM.Length - 5.7333f) < 0.05f &&
+                            tdM.FindSection("Default") != null && tdM.Sections[0].LinkedSequence.EndsWith("_") &&
+                            tdM.HasNotify("Punch") && tdM.HasNotify("CameraShake");
+                Check("montage.data", db.Montages.Count >= 55 && shoveOk && tackleOk && benchOk && tdOk,
+                    $"montages={db.Montages.Count} shove={shoveOk} tackle={tackleOk} bench={benchOk} takedown={tdOk}");
+            }
+
+            // 9.6) CHT/PSD/PSIA 烘焙数据（GASPPSD1）、根运动（GASPROOT1）、多段分支跳转、MotionWarping 修正。
+            {
+                // --- UE 源空间 → Flax 角色局部换算约定 ---
+                var ueLocal = GaspUeSpace.ToFlaxLocal(new Vector3(1f, 2f, 3f));
+                float ueYaw = GaspUeSpace.UeQuatYawDegrees(new Quaternion(0f, 0f, 0.7071068f, 0.7071068f));
+                bool spaceOk = (ueLocal - new Vector3(-1f, 3f, 2f)).Length < 1e-4f &&
+                               Mathf.Abs(ueYaw - 90f) < 0.05f &&
+                               Mathf.Abs(GaspUeSpace.FlaxYawDegrees(GaspUeSpace.FlaxYawQuaternion(35f)) - 35f) < 0.05f;
+                Check("gasp.ueSpace", spaceOk, $"local=({ueLocal.X},{ueLocal.Y},{ueLocal.Z}) yaw90={ueYaw:F2}");
+
+                // --- CHT：真实 ChooserTable 规则（InteractionType + Speed 区间）---
+                var cht = db.FindChooser("CHT_CharacterInteractionPSDs");
+                bool chtOk = db.Choosers.Count == 1 && cht != null && cht.Results.Count == 5 &&
+                             cht.Results.Contains("PSD_Interaction_Shove") &&
+                             cht.Results.Contains("PSD_Interaction_Tackle") &&
+                             cht.Results.Contains("PSD_Interaction_takedown_stand") &&
+                             cht.Results.Contains("PSD_Interaction_takedown_Walk") &&
+                             cht.Results.Contains("PSD_Interaction_takedown_Run") &&
+                             cht.EvaluateResult("Shove", 0f) == "PSD_Interaction_Shove" &&
+                             cht.EvaluateResult("Shove", 199.9f) == "PSD_Interaction_Shove" &&
+                             // 区间闭区间且按行序首个匹配：恰好 200 仍命中 Shove 行，>200 才落 Tackle 行；
+                             // Takedown 同理（150 命中 stand、200 命中 Walk）。
+                             cht.EvaluateResult("Shove", 200f) == "PSD_Interaction_Shove" &&
+                             cht.EvaluateResult("Shove", 200.1f) == "PSD_Interaction_Tackle" &&
+                             cht.EvaluateResult("Shove", 350f) == "PSD_Interaction_Tackle" &&
+                             cht.EvaluateResult("Takedown", 100f) == "PSD_Interaction_takedown_stand" &&
+                             cht.EvaluateResult("Takedown", 149.9f) == "PSD_Interaction_takedown_stand" &&
+                             cht.EvaluateResult("Takedown", 150f) == "PSD_Interaction_takedown_stand" &&
+                             cht.EvaluateResult("Takedown", 150.1f) == "PSD_Interaction_takedown_Walk" &&
+                             cht.EvaluateResult("Takedown", 175f) == "PSD_Interaction_takedown_Walk" &&
+                             cht.EvaluateResult("Takedown", 200f) == "PSD_Interaction_takedown_Walk" &&
+                             cht.EvaluateResult("Takedown", 200.1f) == "PSD_Interaction_takedown_Run" &&
+                             cht.EvaluateResult("Takedown", 400f) == "PSD_Interaction_takedown_Run";
+                Check("interaction.chtRules", chtOk,
+                    cht == null ? "no cht"
+                        : $"results={cht.Results.Count} cols={cht.Columns.Count} "
+                          + $"shove0={cht.EvaluateResult("Shove", 0f)} shove250={cht.EvaluateResult("Shove", 250f)} "
+                          + $"td={cht.EvaluateResult("Takedown", 100f)}/{cht.EvaluateResult("Takedown", 175f)}/{cht.EvaluateResult("Takedown", 300f)}");
+
+                // --- PSD：PoseSearchDatabase 采样表 ---
+                var psdShove = db.FindPoseSearchDatabase("PSD_Interaction_Shove");
+                var psdTackle = db.FindPoseSearchDatabase("PSD_Interaction_Tackle");
+                var psdTdRun = db.FindPoseSearchDatabase("PSD_Interaction_takedown_Run");
+                bool psdOk = db.PoseSearchDatabases.Count == 5 &&
+                             psdShove != null && psdShove.Assets.Count == 4 &&
+                             psdTackle != null && psdTackle.Assets.Count == 8 &&
+                             psdTdRun != null && psdTdRun.Assets.Count == 4 &&
+                             psdShove.Schema == "PSS_CharacterInteraction" && psdShove.PoseSearchMode == "BruteForce" &&
+                             psdShove.Assets[0].NumberOfHorizontalSamples == 9 &&
+                             psdShove.Assets[0].NumberOfVerticalSamples == 2 &&
+                             psdShove.Assets[0].Enabled && !psdShove.Assets[0].DisableReselection &&
+                             psdShove.Assets[0].MirrorOption == "UnmirroredOnly" && psdShove.Assets[0].BranchInId == 0 &&
+                             Mathf.Abs(psdShove.Assets[0].BlendParamX) < 1e-4f &&
+                             Mathf.Abs(psdShove.Assets[0].BlendParamY) < 1e-4f &&
+                             Mathf.Abs(psdShove.Assets[0].SamplingRangeMin) < 1e-4f &&
+                             Mathf.Abs(psdShove.Assets[0].SamplingRangeMax) < 1e-4f;
+                Check("interaction.psdSampling", psdOk,
+                    $"psd={db.PoseSearchDatabases.Count} shove={(psdShove?.Assets.Count ?? 0)} tackle={(psdTackle?.Assets.Count ?? 0)} "
+                    + $"tdRun={(psdTdRun?.Assets.Count ?? 0)} schema={psdShove?.Schema} mode={psdShove?.PoseSearchMode} "
+                    + $"samples={(psdShove != null && psdShove.Assets.Count > 0 ? psdShove.Assets[0].NumberOfHorizontalSamples : 0)}x{(psdShove != null && psdShove.Assets.Count > 0 ? psdShove.Assets[0].NumberOfVerticalSamples : 0)}");
+
+                // --- PSIA：角色 Warping 权重与 Origin 相对摆放 ---
+                var psiaShoveF = db.FindInteractionAsset("PSIA_M_relaxed_ragdoll_shove_stand_F");
+                var psiaTackleF = db.FindInteractionAsset("PSIA_M_relaxed_ragdoll_tackle_stand_F_Lfoot");
+                var psiaTdRunF = db.FindInteractionAsset("PSIA_M_relaxed_takedown_Run_F");
+                var psiaTdRunL = db.FindInteractionAsset("PSIA_M_relaxed_takedown_Run_L");
+                bool psiaOk = db.InteractionAssets.Count == 24 &&
+                              psiaShoveF != null && psiaShoveF.Items.Count == 2 &&
+                              psiaShoveF.Attacker != null && psiaShoveF.Victim != null &&
+                              psiaShoveF.Attacker.Animation == "AM_M_relaxed_ragdoll_shove_stand_F_A" &&
+                              psiaShoveF.Victim.Animation == "AM_M_relaxed_ragdoll_shove_stand_F_V" &&
+                              Mathf.Abs(psiaShoveF.Attacker.WarpingWeightTranslation) < 1e-4f &&
+                              Mathf.Abs(psiaShoveF.Victim.WarpingWeightTranslation - 1f) < 1e-4f &&
+                              Mathf.Abs(psiaShoveF.Victim.WarpingWeightRotation) < 1e-4f &&
+                              Mathf.Abs(psiaShoveF.MinimalTranslationWeight - 1f) < 1e-4f &&
+                              Mathf.Abs(psiaShoveF.Victim.OriginTranslation.Y - 85.64f) < 0.1f &&
+                              (psiaShoveF.Victim.LocalOriginTranslation - new Vector3(0f, 0f, 85.64f)).Length < 0.1f &&
+                              Mathf.Abs(Mathf.Abs(psiaShoveF.Victim.LocalOriginYawDegrees) - 180f) < 0.1f &&
+                              psiaTackleF != null && psiaTackleF.Attacker != null &&
+                              Mathf.Abs(psiaTackleF.Attacker.OriginTranslation.Y + 469.53f) < 1f &&
+                              psiaTdRunF != null && psiaTdRunF.Victim != null &&
+                              (psiaTdRunF.Victim.LocalOriginTranslation - new Vector3(0f, 0f, 600f)).Length < 0.1f &&
+                              psiaTdRunL != null && Mathf.Abs(psiaTdRunL.MinimalTranslationWeight) < 1e-4f &&
+                              Mathf.Abs(psiaTdRunL.Victim.WarpingWeightTranslation - 1f) < 1e-4f &&
+                              (psiaTdRunL.Victim.LocalOriginTranslation - new Vector3(6.79f, 0f, 324.01f)).Length < 0.1f;
+                Check("interaction.psiaWeights", psiaOk,
+                    $"psia={db.InteractionAssets.Count} shoveAtk={(psiaShoveF?.Attacker?.Animation)} "
+                    + $"vicOrigin={(psiaShoveF?.Victim?.LocalOriginTranslation)} vicYaw={(psiaShoveF?.Victim?.LocalOriginYawDegrees ?? 0f):F1} "
+                    + $"tackleAtkY={(psiaTackleF?.Attacker?.OriginTranslation.Y ?? 0f):F1} tdRunF={(psiaTdRunF?.Victim?.LocalOriginTranslation.Z ?? 0f):F1}");
+
+                // --- CHT→PSD→PSIA 真实路由（Resolve / SelectFromChooser）---
+                var bShoveF = GaspInteractionChooser.Resolve(db, GaspInteractionType.Shove, GaspInteractionSection.Into, 0, 0, GaspInteractionRole.Attacker, 0);
+                var bShoveV = GaspInteractionChooser.Resolve(db, GaspInteractionType.Shove, GaspInteractionSection.Into, 0, 0, GaspInteractionRole.Victim, 0);
+                var bTackle = GaspInteractionChooser.Resolve(db, GaspInteractionType.Tackle, GaspInteractionSection.Into, 1, 0, GaspInteractionRole.Attacker, 0);
+                var bTdWalk = GaspInteractionChooser.Resolve(db, GaspInteractionType.Takedown, GaspInteractionSection.Into, 0, 0, GaspInteractionRole.Attacker, 1);
+                var bTdRun = GaspInteractionChooser.Resolve(db, GaspInteractionType.Takedown, GaspInteractionSection.Into, 0, 1, GaspInteractionRole.Attacker, 2);
+                var bTdVicR = GaspInteractionChooser.Resolve(db, GaspInteractionType.Takedown, GaspInteractionSection.Into, 0, 3, GaspInteractionRole.Victim, 0);
+                string Rn(GaspInteractionBinding b) => b != null && b.ClipIndex >= 0 ? db.Clips[b.ClipIndex].Name : "none";
+                bool routeOk =
+                    bShoveF != null && bShoveF.FromChooser && Rn(bShoveF).Contains("ragdoll_shove_stand_F_A") &&
+                    bShoveF.PsdName == "PSD_Interaction_Shove" && bShoveF.MontageName == "AM_M_relaxed_ragdoll_shove_stand_F_A" &&
+                    bShoveF.InteractionAsset != null && bShoveF.InteractionAsset.Name == "PSIA_M_relaxed_ragdoll_shove_stand_F" &&
+                    bShoveF.Item != null && Mathf.Abs(bShoveF.Item.WarpingWeightTranslation) < 1e-4f &&
+                    bShoveV != null && bShoveV.FromChooser && Rn(bShoveV).Contains("ragdoll_shove_stand_F_V") &&
+                    bShoveV.PsdName == "PSD_Interaction_Shove" &&
+                    bShoveV.Item != null && Mathf.Abs(bShoveV.Item.WarpingWeightTranslation - 1f) < 1e-4f &&
+                    bTackle != null && bTackle.FromChooser && bTackle.PsdName == "PSD_Interaction_Tackle" &&
+                    Rn(bTackle).Contains("ragdoll_tackle_run_F_Rfoot_A") &&
+                    bTdWalk != null && bTdWalk.FromChooser && bTdWalk.PsdName == "PSD_Interaction_takedown_Walk" &&
+                    Rn(bTdWalk).IndexOf("takedown_walk_F_A", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    bTdRun != null && bTdRun.FromChooser && bTdRun.PsdName == "PSD_Interaction_takedown_Run" &&
+                    Rn(bTdRun).IndexOf("takedown_run_B_A", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    bTdVicR != null && bTdVicR.FromChooser && bTdVicR.PsdName == "PSD_Interaction_takedown_stand" &&
+                    Rn(bTdVicR).Contains("takedown_stand_R_V") &&
+                    bTdVicR.Item != null && Mathf.Abs(bTdVicR.Item.WarpingWeightTranslation - 1f) < 1e-4f;
+                int benchChooser = GaspInteractionChooser.SelectFromChooser(db, GaspInteractionType.BenchSit, 0, 0, GaspInteractionRole.Attacker, 0);
+                bool benchFallback = benchChooser < 0 &&
+                                     GaspInteractionChooser.Select(db, GaspInteractionType.BenchSit, GaspInteractionSection.Into, 0, 0) >= 0;
+                Check("interaction.chooserRoute", routeOk && benchFallback,
+                    $"shove={Rn(bShoveF)}/{Rn(bShoveV)} tackle={Rn(bTackle)} tdWalk={Rn(bTdWalk)} tdRun={Rn(bTdRun)} tdVic={Rn(bTdVicR)} "
+                    + $"psd={bShoveF?.PsdName}/{bTackle?.PsdName}/{bTdWalk?.PsdName} wT={bShoveF?.Item?.WarpingWeightTranslation}/{bShoveV?.Item?.WarpingWeightTranslation}");
+
+                // --- GASPROOT1 根运动烘焙（源控制空间：X=左、Y=前、Z=上）---
+                int walkIdx = db.FindClipIndex("M_Neutral_Walk_Loop_F");
+                int runIdx = db.FindClipIndex("M_Neutral_Run_Loop_F");
+                int mantleIdx = db.FindClipIndex("GASP_Mantle_1m_LH");
+                int tackleIdx = db.FindClipIndex("M_relaxed_ragdoll_tackle_run_F_Lfoot_A");
+                int shoveAIdx = db.FindClipIndex("M_relaxed_ragdoll_shove_stand_F_A");
+                int shoveVIdx = db.FindClipIndex("M_relaxed_ragdoll_shove_stand_F_V");
+                Vector3 walkRoot = walkIdx >= 0 ? db.Clips[walkIdx].SampleRootMotionSourcePosition(db.Clips[walkIdx].Length) : Vector3.Zero;
+                Vector3 runRoot = runIdx >= 0 ? db.Clips[runIdx].SampleRootMotionSourcePosition(db.Clips[runIdx].Length) : Vector3.Zero;
+                Vector3 mantleRoot = mantleIdx >= 0 ? db.Clips[mantleIdx].SampleRootMotionSourcePosition(db.Clips[mantleIdx].Length) : Vector3.Zero;
+                Vector3 tackleRoot = tackleIdx >= 0 ? db.Clips[tackleIdx].SampleRootMotionSourcePosition(db.Clips[tackleIdx].Length) : Vector3.Zero;
+                Vector3 shoveVRoot = shoveVIdx >= 0 ? db.Clips[shoveVIdx].SampleRootMotionSourcePosition(db.Clips[shoveVIdx].Length) : Vector3.Zero;
+                Vector3 shoveVLocal = GaspUeSpace.ToFlaxLocal(shoveVRoot);
+                int tackleVIdx = db.FindClipIndex("M_relaxed_ragdoll_tackle_run_F_Lfoot_V");
+                Vector3 tackleVRoot = tackleVIdx >= 0 ? db.Clips[tackleVIdx].SampleRootMotionSourcePosition(db.Clips[tackleVIdx].Length) : Vector3.Zero;
+                Vector3 tackleVLocal = GaspUeSpace.ToFlaxLocal(tackleVRoot);
+                Vector3 tackleLocal = GaspUeSpace.ToFlaxLocal(tackleRoot);
+                int rotClips = 0;
+                float maxYaw = 0f;
+                foreach (var c in db.Clips)
+                {
+                    if (!c.HasRootMotionRotation) continue;
+                    rotClips++;
+                    float yw = Mathf.Abs(c.SampleRootMotionSourceYaw(c.Length));
+                    if (yw > maxYaw) maxYaw = yw;
+                }
+                bool rootOk = walkIdx >= 0 && db.Clips[walkIdx].HasRootMotionTranslation &&
+                              Mathf.Abs(walkRoot.Y - 793.34f) < 8f && Mathf.Abs(walkRoot.X) < 3f && Mathf.Abs(walkRoot.Z) < 3f &&
+                              runIdx >= 0 && db.Clips[runIdx].HasRootMotionTranslation &&
+                              Mathf.Abs(runRoot.Y - 1233.33f) < 15f &&
+                              mantleIdx >= 0 && db.Clips[mantleIdx].HasRootMotionTranslation &&
+                              Mathf.Abs(mantleRoot.Y - 116f) < 5f && Mathf.Abs(mantleRoot.Z - 98.3f) < 5f &&
+                              tackleIdx >= 0 && tackleLocal.Z > 600f && Mathf.Abs(tackleLocal.Y) < 5f &&
+                              shoveAIdx >= 0 && !db.Clips[shoveAIdx].HasRootMotionTranslation &&
+                              // 交互受害者根运动按 PSIA Victim Origin 偏航逆旋转到角色局部空间（F 变体 180°：击退为局部后向）
+                              shoveVIdx >= 0 && Mathf.Abs(shoveVLocal.Z + 110.42f) < 3f &&
+                              tackleVIdx >= 0 && Mathf.Abs(tackleVLocal.Z + 123.27f) < 3f &&
+                              rotClips >= 100 && maxYaw > 150f;
+                Check("rootmotion.baked", rootOk,
+                    $"walk=({walkRoot.X:F1},{walkRoot.Y:F1},{walkRoot.Z:F1}) run=({runRoot.X:F1},{runRoot.Y:F1},{runRoot.Z:F1}) "
+                    + $"mantle=({mantleRoot.X:F1},{mantleRoot.Y:F1},{mantleRoot.Z:F1}) tackleLocal=({tackleLocal.X:F1},{tackleLocal.Y:F1},{tackleLocal.Z:F1}) "
+                    + $"shoveVLocal=({shoveVLocal.X:F1},{shoveVLocal.Y:F1},{shoveVLocal.Z:F1}) tackleVLocal.Z={tackleVLocal.Z:F1} "
+                    + $"rotClips={rotClips} maxYaw={maxYaw:F1}");
+
+                // --- MotionWarping SkewWarp 求解器（真实 Tackle 根运动）---
+                bool warpOk = false;
+                string warpDetail = "no tackle clip";
+                if (tackleIdx >= 0 && db.Clips[tackleIdx].HasRootMotionTranslation)
+                {
+                    var tackleData = db.Clips[tackleIdx];
+                    Vector3 target = new Vector3(0f, 0f, 250f);
+                    const float dt = 1f / 60f;
+                    float wStart = 0.1f, wEnd = 1.1f;
+
+                    var s1 = new GaspMotionWarping();
+                    bool b1 = s1.Begin(tackleData, wStart, wEnd, Vector3.Zero, 0f, target, 35f, 1f, 1f, false);
+                    Vector3 sum1 = Vector3.Zero, rawSum1 = Vector3.Zero;
+                    float yawSum1 = 0f;
+                    float t = wStart;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        var o = s1.Step(t, t + dt);
+                        sum1 += o.LocalTranslationDelta;
+                        rawSum1 += o.RawLocalTranslationDelta;
+                        yawSum1 += o.YawDeltaDegrees;
+                        t += dt;
+                    }
+                    var oAfter = s1.Step(wEnd, wEnd + 0.1f);
+                    var oBefore = new GaspMotionWarping();
+                    bool bPre = oBefore.Begin(tackleData, wStart, wEnd, Vector3.Zero, 0f, target, 35f, 1f, 1f, false);
+                    var oPre = oBefore.Step(0f, 0.05f); // 窗口前：只输出原始根运动
+
+                    var s0 = new GaspMotionWarping();
+                    bool b0 = s0.Begin(tackleData, wStart, wEnd, Vector3.Zero, 0f, target, 35f, 0f, 0f, false);
+                    Vector3 sum0 = Vector3.Zero;
+                    t = wStart;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        var o = s0.Step(t, t + dt);
+                        sum0 += o.LocalTranslationDelta;
+                        t += dt;
+                    }
+
+                    var sZ = new GaspMotionWarping();
+                    bool bZ = sZ.Begin(tackleData, wStart, wEnd, Vector3.Zero, 0f, new Vector3(0f, 150f, 300f), 0f, 1f, 0f, true);
+                    Vector3 sumZ = Vector3.Zero;
+                    t = wStart;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        var o = sZ.Step(t, t + dt);
+                        sumZ += o.LocalTranslationDelta;
+                        t += dt;
+                    }
+
+                    // 世界空间目标：Actor 起点 (100,0,0) 偏航 90°（面向 +X），目标 (300,0,0) 在正前方 200cm → 局部前向 200。
+                    var sW = new GaspMotionWarping();
+                    bool bW = sW.Begin(tackleData, wStart, wEnd, new Vector3(100f, 0f, 0f), 90f,
+                        new Vector3(300f, 0f, 0f), 90f, 1f, 0f, false);
+                    Vector3 sumW = Vector3.Zero;
+                    t = wStart;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        var o = sW.Step(t, t + dt);
+                        sumW += o.LocalTranslationDelta;
+                        t += dt;
+                    }
+
+                    bool okT = b1 && b0 && bZ && bPre && bW &&
+                               (sum1 - target).Length < 0.5f &&
+                               (sum0 - rawSum1).Length < 0.01f &&
+                               Mathf.Abs(sum1.Y) < 0.01f &&
+                               yawSum1 > 34.5f && yawSum1 < 35.5f &&
+                               (oAfter.LocalTranslationDelta - oAfter.RawLocalTranslationDelta).Length < 0.01f &&
+                               oAfter.TargetReached &&
+                               (oPre.LocalTranslationDelta - oPre.RawLocalTranslationDelta).Length < 1e-4f && !oPre.InWindow &&
+                               Mathf.Abs(sumZ.Z - 300f) < 0.5f && Mathf.Abs(sumZ.Y) < 0.01f &&
+                               (sumW - new Vector3(0f, 0f, 200f)).Length < 0.5f;
+                    warpOk = okT;
+                    warpDetail = $"warp=({sum1.X:F1},{sum1.Y:F1},{sum1.Z:F1}) raw=({rawSum1.X:F1},{rawSum1.Y:F1},{rawSum1.Z:F1}) "
+                                 + $"yaw={yawSum1:F2} w0err={(sum0 - rawSum1).Length:F4} ignoreZ=({sumZ.X:F1},{sumZ.Y:F1},{sumZ.Z:F1}) "
+                                 + $"world90=({sumW.X:F1},{sumW.Y:F1},{sumW.Z:F1}) afterRawErr={(oAfter.LocalTranslationDelta - oAfter.RawLocalTranslationDelta).Length:F4}";
+                }
+                Check("motionwarp.skewSolver", warpOk, warpDetail);
+
+                // --- 多段分支跳转：MontagePlayer（合成三段 + 真实单段 Montage）---
+                bool multiOk = false;
+                string multiDetail = "missing clips";
+                if (walkIdx >= 0 && runIdx >= 0 && shoveVIdx >= 0)
+                {
+                    var clipA = db.Clips[walkIdx];
+                    var clipB = db.Clips[runIdx];
+                    var clipC = db.Clips[shoveVIdx];
+                    float aLen = clipA.Length, bLen = clipB.Length, cLen = clipC.Length;
+                    var syn = new GaspMontage
+                    {
+                        Name = "SYN_MultiSection",
+                        Length = aLen + bLen + cLen,
+                        RateScale = 1f,
+                        BlendInTime = 0.1f,
+                        BlendOutTime = 0.2f,
+                    };
+                    syn.Sections.Add(new GaspMontageSection { Name = "A", BeginTime = 0f, Length = aLen, NextSection = "B", LinkedSequence = clipA.Name });
+                    syn.Sections.Add(new GaspMontageSection { Name = "B", BeginTime = aLen, Length = bLen, NextSection = "", LinkedSequence = clipB.Name });
+                    syn.Sections.Add(new GaspMontageSection { Name = "C", BeginTime = aLen + bLen, Length = cLen, NextSection = "", LinkedSequence = clipC.Name });
+                    syn.Segments.Add(new GaspMontageSegment { SlotName = "DefaultSlot", AnimReference = clipA.Name, AnimStartTime = 0f, AnimEndTime = aLen, StartPos = 0f, LoopingCount = 1 });
+                    syn.Segments.Add(new GaspMontageSegment { SlotName = "DefaultSlot", AnimReference = clipB.Name, AnimStartTime = 0f, AnimEndTime = bLen, StartPos = aLen, LoopingCount = 1 });
+                    syn.Segments.Add(new GaspMontageSegment { SlotName = "DefaultSlot", AnimReference = clipC.Name, AnimStartTime = 0f, AnimEndTime = cLen, StartPos = aLen + bLen, LoopingCount = 1 });
+                    syn.Notifies.Add(new GaspMontageNotify { Name = "SynNotifyB", TriggerTime = aLen + 0.25f, Duration = 0.2f, IsState = true });
+
+                    var player = new GaspMontagePlayer();
+                    var transitions = new List<string>();
+                    bool completed = false;
+                    player.SectionChanged += (from, to) => transitions.Add((from != null ? from.Name : "-") + ">" + (to != null ? to.Name : "-"));
+                    player.Completed += _ => completed = true;
+                    bool started = player.Play(syn, db, "Default", -1f);
+                    bool curA = player.TryGetCurrentClip(out int cA, out float tA) && cA == walkIdx && Mathf.Abs(tA) < 1e-3f;
+                    player.Update(1.0f);
+                    bool midA = player.Section != null && player.Section.Name == "A" &&
+                                player.TryGetCurrentClip(out int cA2, out float tA2) && cA2 == walkIdx && Mathf.Abs(tA2 - 1.0f) < 0.02f;
+                    // 推进到 A 结束 → 沿 NextSection 自动进 B
+                    int guard = 0;
+                    while (player.SectionIndex == 0 && guard++ < 200)
+                        player.Update(0.05f);
+                    bool autoB = player.SectionIndex == 1 && player.Section != null && player.Section.Name == "B" &&
+                                 player.TryGetCurrentClip(out int cB, out float tB) && cB == runIdx && tB < 0.1f &&
+                                 transitions.Contains("A>B");
+                    // 动态改分支：B 播完改跳 C（覆盖 NextSection=""）
+                    player.SetNextSection("C");
+                    guard = 0;
+                    while (player.SectionIndex == 1 && guard++ < 200)
+                        player.Update(0.05f);
+                    bool branchC = player.SectionIndex == 2 && player.Section != null && player.Section.Name == "C" &&
+                                   player.TryGetCurrentClip(out int cC, out _) && cC == shoveVIdx &&
+                                   transitions.Contains("B>C") &&
+                                   syn.IsNotifyActive("SynNotifyB", player.Time) == false;
+                    // JumpToSection 回 A：时间归零、剪辑回到 walk
+                    bool jumpedA = player.JumpToSection("A") && player.SectionIndex == 0 && Mathf.Abs(player.Time) < 1e-4f &&
+                                   player.TryGetCurrentClip(out int cJ, out float tJ) && cJ == walkIdx && Mathf.Abs(tJ) < 1e-4f;
+                    bool badJump = !player.JumpToSection("NoSuchSection");
+                    // 跳到 C 播到末尾（NextSection 为空）→ Finished
+                    bool jumpedC = player.JumpToSection("C");
+                    guard = 0;
+                    while (!player.Finished && guard++ < 200)
+                        player.Update(0.05f);
+                    bool finishedC = player.Finished && completed && Mathf.Abs(player.Time - (aLen + bLen + cLen)) < 0.1f;
+
+                    // 真实单段 Montage：Play 后映射到对应剪辑，JumpToSection("Default") 回到 0，非法段拒绝。
+                    var shoveM = db.FindMontage("AM_M_relaxed_ragdoll_shove_stand_F_A");
+                    var player2 = new GaspMontagePlayer();
+                    bool playedReal = shoveM != null && player2.Play(shoveM, db, "Default", -1f) &&
+                                      player2.Section != null && player2.Section.Name == "Default" &&
+                                      player2.TryGetCurrentClip(out int rc, out float rt) && rc == shoveAIdx && Mathf.Abs(rt) < 1e-3f;
+                    player2.Update(shoveM != null ? shoveM.Length * 0.5f : 0f);
+                    bool realMid = shoveM != null && player2.TryGetCurrentClip(out int rc2, out float rt2) &&
+                                   rc2 == shoveAIdx && Mathf.Abs(rt2 - shoveM.Length * 0.5f) < 0.05f;
+                    bool realJump = player2.JumpToSection("Default") && Mathf.Abs(player2.Time) < 1e-4f && !player2.Finished;
+
+                    multiOk = started && curA && midA && autoB && branchC && jumpedA && badJump && jumpedC && finishedC &&
+                              playedReal && realMid && realJump;
+                    multiDetail = $"transitions={string.Join(",", transitions)} autoB={autoB} branchC={branchC} jumpA={jumpedA} "
+                                  + $"finishC={finishedC} real={playedReal}/{realMid}/{realJump}";
+                }
+                Check("montage.multiSectionBranch", multiOk, multiDetail);
+
+                // BlendStack.SetMainTime：同剪辑跳时（不触发 Play 的 0.12s 忽略逻辑）。
+                if (walkIdx >= 0)
+                {
+                    var bs = new GaspBlendStack();
+                    bs.Play(walkIdx, 0.5f, true, 0.05f, 0.1f);
+                    bs.Update(0.016f, db);
+                    bs.SetMainTime(2.0f);
+                    bs.Update(0.016f, db);
+                    Check("blend.setMainTime", Mathf.Abs(bs.MainTime - 2.016f) < 0.02f, $"mainTime={bs.MainTime:F3}");
+                }
+            }
+
+            // 10) Ragdoll Verlet 求解器 + flail/getup Chooser。
+            {
+                var solver = new GaspRagdollSolver();
+                solver.Begin(Vector3.Zero, 0f);
+                solver.AddImpulse(new Vector3(260f, 300f, 0f));
+                float restLen = Vector3.Distance(solver.GetPoint(GaspRagdollSolver.Pelvis), solver.GetPoint(GaspRagdollSolver.Head));
+                float startPelvisY = solver.GetPoint(GaspRagdollSolver.Pelvis).Y;
+                for (int i = 0; i < 240; i++)
+                    solver.Step(1f / 60f);
+                var pelvis = solver.GetPoint(GaspRagdollSolver.Pelvis);
+                var head = solver.GetPoint(GaspRagdollSolver.Head);
+                var footL = solver.GetPoint(GaspRagdollSolver.FootL);
+                float endJoint = Vector3.Distance(pelvis, head);
+                float dbgMaxY = 0f, dbgMaxSpeed = 0f;
+                for (int i = 0; i < GaspRagdollSolver.PointCount; i++)
+                {
+                    dbgMaxY = Mathf.Max(dbgMaxY, solver.GetPoint(i).Y);
+                    dbgMaxSpeed = Mathf.Max(dbgMaxSpeed, solver.GetSpeed(i));
+                }
+                int flail = GaspRagdollChooser.SelectFlail(db, new Vector3(0f, 300f, 0f), -200f);
+                int getup = GaspRagdollChooser.SelectGetUp(db, Vector3.Forward, Vector3.Forward, 0);
+                string nFlail = flail >= 0 ? db.Clips[flail].Name : "none";
+                string nGetUp = getup >= 0 ? db.Clips[getup].Name : "none";
+                bool ok = startPelvisY > 80f && pelvis.Y >= 0f && footL.Y >= 0f &&
+                          Mathf.Abs(endJoint - restLen) < 12f &&
+                          nFlail.Contains("flail_armsFirst") && nGetUp.Contains("getup_stand_F") &&
+                          solver.IsSettled;
+                Check("ragdoll.physics", ok,
+                    $"pelvisY={pelvis.Y:F1} maxY={dbgMaxY:F1} maxSpd={dbgMaxSpeed:F1} joint={endJoint:F1}/{restLen:F1} settled={solver.IsSettled} flail={nFlail} getup={nGetUp}");
+
+                // Flax 刚体+球形关节逐骨布娃娃计划（真实运行时由 RigidBody/SphereCollider/SphericalJoint 执行）。
+                var plan = GaspFlaxRagdoll.BuildPlan(skel);
+                bool hasPelvis = false, hasHead = false, hasLimb = false, parentOk = true;
+                for (int i = 0; i < plan.Count; i++)
+                {
+                    if (plan[i].Name == "pelvis") hasPelvis = true;
+                    if (plan[i].Name == "head") hasHead = true;
+                    if (plan[i].Name == "upperarm_l" || plan[i].Name == "thigh_r" || plan[i].Name == "foot_r") hasLimb = true;
+                    if (plan[i].ParentBody < -1 || plan[i].ParentBody >= i) parentOk = false;
+                }
+                Check("ragdoll.flaxPlan", plan.Count >= 12 && hasPelvis && hasHead && hasLimb && parentOk,
+                    $"bodies={plan.Count} joints={Mathf.Max(0, plan.Count - 1)} pelvis={hasPelvis} head={hasHead} limbs={hasLimb} parentOk={parentOk}");
             }
 
             Console.WriteLine($"summary pass={_pass} fail={_fail}");
@@ -1423,7 +2399,8 @@ namespace GaspHarness
             if (name.IndexOf("Turn", StringComparison.OrdinalIgnoreCase) >= 0) return "turn";
             if (name.IndexOf("Stop", StringComparison.OrdinalIgnoreCase) >= 0) return "stop";
             if (name.IndexOf("Transition", StringComparison.OrdinalIgnoreCase) >= 0) return "transition";
-            if (name.IndexOf("Secondary", StringComparison.OrdinalIgnoreCase) >= 0) return "idle";
+            if (name.IndexOf("Secondary", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                name.IndexOf("Idle", StringComparison.OrdinalIgnoreCase) >= 0) return "idle";
             return "other";
         }
     }

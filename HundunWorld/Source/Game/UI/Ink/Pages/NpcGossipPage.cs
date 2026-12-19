@@ -200,7 +200,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             switch (kind)
             {
                 case 1:
-                    Network.ShopClientService.Instance.RequestOpen(request.EntityId);
+                    Network.ShopClientService.Instance.RequestOpen(request.EntityId, request.DisplayName);
                     NavigationRequested?.Invoke(InkPageDomIds.NavSocialShop);
                     break;
                 case 2:

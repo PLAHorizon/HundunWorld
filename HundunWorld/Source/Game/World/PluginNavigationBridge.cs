@@ -97,8 +97,12 @@ namespace HundunWorld.Game.Navigation
         private static float _mapWidth;
         private static bool _mapValid;
 
-        /// <summary>范围最短边长（cm）：点位过于集中时也不把地图放到贴脸，保证标记可读。</summary>
-        private const float MinWorldMapSpanCm = 20000f;
+        /// <summary>
+        /// 范围最短边长（cm）。局部世界地图（World.scene）本体只有约 40 m 见方，POI 全部落在
+        /// 2000~3000 cm 的包围盒内；这里若取几百米，画面里所有标记会缩成纸面中心的一小团，
+        /// 四周全是空黑。取 40 m 与场景基准 MapWidth 对齐：点位再集中也不会贴脸，同时能铺满画布。
+        /// </summary>
+        private const float MinWorldMapSpanCm = 4000f;
 
         /// <summary>让下一次投影按当前内容重新计算范围（舆图开页、玩家接近图边时调用）。</summary>
         public static void InvalidateMapProjection() => _mapValid = false;

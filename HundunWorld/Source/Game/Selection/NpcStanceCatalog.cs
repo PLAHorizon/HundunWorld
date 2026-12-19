@@ -83,6 +83,9 @@ namespace HundunWorld.Game.Selection
             public int NpcId;
             public int Stance;
 
+            /// <summary>展示名（客户端仅用于界面标注，如商店货源标签；空串 = 表里没配）。</summary>
+            public string Name;
+
             /// <summary>服务位图（与 <c>NpcServiceCore</c> 同位值；客户端只用来决定"有没有商店入口"）。</summary>
             public uint Services;
 
@@ -119,9 +122,9 @@ namespace HundunWorld.Game.Selection
             // 也不要让"表还没导"变成"老任务 NPC 变红名"。
             // 服务位与 022 种子/CLI 兜底同值：1 铁匠（对话/商人/训练/配方/设施=121）、
             // 2 守门人（对话/发布/交付=7）、3 行商（对话/商人=9）。
-            Add(1, "npc_smith", StanceFriendly, 121u);
-            Add(2, "npc_gatekeeper", StanceFriendly, 7u);
-            Add(3, "npc_merchant", StanceFriendly, 9u);
+            Add(1, "npc_smith", StanceFriendly, 121u, name: "铸剑师");
+            Add(2, "npc_gatekeeper", StanceFriendly, 7u, name: "守门人");
+            Add(3, "npc_merchant", StanceFriendly, 9u, name: "游方商队");
 
             // 训练师兜底：与 022 种子同值（1001=200 金、1002=500 金、配方 900001=800 金）。
             // 没导表时至少能看见"这位铁匠教什么"，而不是一个只有"习得"按钮的空页。
@@ -182,7 +185,8 @@ namespace HundunWorld.Game.Selection
                     var services = ReadUInt(item, "services", 0u);
                     var prefab = ReadString(item, "prefab");
                     var gossipGroupId = ReadInt(item, "gossipGroupId", 0);
-                    Add(npcId, modelKey, stance, services, prefab, gossipGroupId);
+                    var npcName = ReadString(item, "name");
+                    Add(npcId, modelKey, stance, services, prefab, gossipGroupId, npcName);
 
                     // 训练条目：缺这一栏不算坏表（老版本导出的表没有它），只是没有"师承"可显示。
                     if (item.TryGetProperty("trainerRows", out var trainerRows)
@@ -242,7 +246,7 @@ namespace HundunWorld.Game.Selection
         }
 
         private static void Add(int npcId, string modelKey, int stance, uint services, string prefab = "",
-            int gossipGroupId = 0)
+            int gossipGroupId = 0, string name = "")
         {
             if (npcId <= 0) return;
             if (stance < StanceFriendly || stance > StanceHostile) stance = StanceFriendly;
@@ -251,6 +255,7 @@ namespace HundunWorld.Game.Selection
             {
                 NpcId = npcId,
                 Stance = stance,
+                Name = name ?? string.Empty,
                 Services = services,
                 Prefab = prefab ?? string.Empty,
                 GossipGroupId = gossipGroupId,
@@ -258,6 +263,36 @@ namespace HundunWorld.Game.Selection
             ByNpcId[npcId] = entry;
             if (!string.IsNullOrEmpty(modelKey)) ByModelKey[modelKey] = entry;
         }
+
+        /// <summary>
+        /// 这只 NPC 的展示名（来自导出外观表的 <c>name</c> 栏）。
+        /// <para>只做界面标注用（例如商店货源胶囊显示 NPC 名而不是编号）；查不到返回空串，调用方自行回退。</para>
+        /// </summary>
+        public static bool TryGetName(int npcId, string? modelKey, out string name)
+        {
+            EnsureLoaded();
+            name = string.Empty;
+
+            Entry hit;
+            if (npcId > 0 && ByNpcId.TryGetValue(npcId, out hit) && !string.IsNullOrEmpty(hit.Name))
+            {
+                name = hit.Name;
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(modelKey) && ByModelKey.TryGetValue(modelKey!, out hit)
+                && !string.IsNullOrEmpty(hit.Name))
+            {
+                name = hit.Name;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>按 NPC 编号取展示名；查不到返回空串。</summary>
+        public static string GetName(int npcId)
+            => TryGetName(npcId, null, out var name) ? name : string.Empty;
 
         /// <summary>
         /// 这只 NPC 逐只指认的预制体 GUID（空/未登记 = 没配，调用方回退占位人形）。

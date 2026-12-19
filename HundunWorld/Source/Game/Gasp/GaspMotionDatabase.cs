@@ -30,10 +30,46 @@ namespace HundunWorld.Game.Gasp
     {
         public GaspAnimationDatabase Anim;
         public GaspSkeleton Skeleton;
+        /// <summary>本特征库消费的剪辑 Tag（默认 Ground；Crouch 模式可构建独立特征库）。</summary>
+        public GaspClipTag ModeTag { get; private set; } = GaspClipTag.Ground;
         public readonly List<GaspDatabasePose> Poses = new List<GaspDatabasePose>();
 
-        /// <summary>特征空间 KD 树：把全库检索收敛到 top-K 候选（上层再按步态/续播/近期惩罚重排）。</summary>
-        public GaspFeatureKdTree KdTree { get; private set; }
+        private GaspFeatureKdTree _kdTree;
+        private readonly object _kdLock = new object();
+
+        /// <summary>
+        /// 特征空间 KD 树：把全库检索收敛到 top-K 候选（上层再按步态/续播/近期惩罚重排）。
+        /// 按需延迟构建：首次访问或首次带 candidateLimit 的检索时才构建，避免进世界初始化阶段白等。
+        /// </summary>
+        public GaspFeatureKdTree KdTree => EnsureKdTree();
+
+        /// <summary>KD 树是否已经构建（诊断/延迟构建验证用）。</summary>
+        public bool IsKdTreeBuilt => _kdTree != null && _kdTree.IsBuilt;
+
+        /// <summary>延迟构建 KD 树实际花费的毫秒数（诊断用）。</summary>
+        public float KdTreeBuildMilliseconds { get; private set; }
+
+        private GaspFeatureKdTree EnsureKdTree()
+        {
+            if (_kdTree != null && _kdTree.IsBuilt)
+                return _kdTree;
+            if (Poses.Count == 0)
+                return null;
+            lock (_kdLock)
+            {
+                if (_kdTree != null && _kdTree.IsBuilt)
+                    return _kdTree;
+                var features = new float[Poses.Count][];
+                for (int i = 0; i < features.Length; i++)
+                    features[i] = Poses[i].Features;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var tree = new GaspFeatureKdTree();
+                tree.Build(features);
+                KdTreeBuildMilliseconds = (float)sw.Elapsed.TotalMilliseconds;
+                _kdTree = tree;
+                return _kdTree;
+            }
+        }
 
         /// <summary>逐剪辑“净转向”（终点朝向 − 起点朝向，弧度，绕竖轴）：静止查询据此避开转身剪辑。</summary>
         public float[] ClipYawDelta = Array.Empty<float>();
@@ -75,10 +111,48 @@ namespace HundunWorld.Game.Gasp
         private Matrix[] _tmpLocal;
         private Matrix[] _tmpWorld;
 
+        /// <summary>
+        /// 地面剪辑逐帧采样缓存：只保存特征真正用到的 6 个世界坐标/朝向。
+        /// 此前每帧特征会重复采样 9 次（基础姿态 + 4 次朝向根骨 + 双脚前后帧），
+        /// 且标称速度还要再完整采样两遍，全量 979 剪辑下构建约 24s；缓存后每帧只采样一次。
+        /// </summary>
+        private sealed class ClipFrameCache
+        {
+            public int Count;
+            public float Rate;
+            public bool Loop;
+            public Vector3[] PelvisPos;
+            public float[] PelvisYaw;
+            public Vector3[] FootL;
+            public Vector3[] FootR;
+            public Vector3[] Head;
+            public Vector3[] HandL;
+            public Vector3[] HandR;
+
+            /// <summary>把帧号按剪辑循环/钳制语义映射到目标帧（与 GaspClip.Sample 的时间回绕一致）。</summary>
+            public int FrameIndex(int frame, int offset)
+            {
+                int idx = frame + offset;
+                if (Loop)
+                {
+                    idx %= Count;
+                    if (idx < 0) idx += Count;
+                    return idx;
+                }
+                if (idx < 0) return 0;
+                if (idx >= Count) return Count - 1;
+                return idx;
+            }
+        }
+
         public bool Build(GaspAnimationDatabase anim, GaspSkeleton skeleton)
+            => Build(anim, skeleton, GaspClipTag.Ground);
+
+        public bool Build(GaspAnimationDatabase anim, GaspSkeleton skeleton, GaspClipTag modeTag)
         {
             Anim = anim;
             Skeleton = skeleton;
+            ModeTag = modeTag;
             Error = null;
             IsBuilt = false;
             if (anim == null || !anim.IsLoaded)
@@ -121,17 +195,32 @@ namespace HundunWorld.Game.Gasp
             for (int ci0 = 0; ci0 < clips; ci0++)
                 skeleton.BindClipChannels(anim.Clips[ci0]);
 
+            // 把源剪辑旋转对齐到目标骨架局部轴系（每骨一次基变换；必须在任何采样/标定之前）。
+            anim.AlignToSkeleton(skeleton);
+
             // 帧修正标定必须在所有逐帧特征之前：它决定整具骨架的朝向（换身体资产后固定角度会躺倒）。
             CalibrateFrameFix(anim, skeleton);
 
             // 第一遍：原地剪辑没有骨盆位移，用“支撑脚”速度推断标称移动速度。
+            // 同时缓存每个 Ground 剪辑的逐帧关键骨骼世界坐标，后续特征构建直接复用，
+            // 不再为每个姿态重复采样 9 次（全量库构建耗时的主要来源）。
+            var frameCaches = new ClipFrameCache[clips];
             for (int ci = 0; ci < clips; ci++)
             {
                 var clip = anim.Clips[ci];
-                if (clip.Tag != GaspClipTag.Ground)
+                if (clip.Tag != ModeTag)
                     continue;
-                ClipNominalVelocity[ci] = ComputeNominalVelocity(clip);
+                var cache = BuildClipFrameCache(clip);
+                frameCaches[ci] = cache;
+                ClipNominalVelocity[ci] = ComputeNominalVelocity(clip, cache);
                 ClipNominalSpeed[ci] = ClipNominalVelocity[ci].Length;
+                // GASP 库带 movedata_speed 元数据：方向沿用支撑脚推断，速度大小用动画自带的权威值。
+                if (clip.MetadataSpeed > 20f)
+                {
+                    if (ClipNominalSpeed[ci] > 1f)
+                        ClipNominalVelocity[ci] = ClipNominalVelocity[ci].Normalized * clip.MetadataSpeed;
+                    ClipNominalSpeed[ci] = clip.MetadataSpeed;
+                }
             }
 
             // 模型前向 = **绑定姿态的解剖朝向**（脚尖/髋线），不能从支撑脚滑动方向推断：
@@ -143,9 +232,22 @@ namespace HundunWorld.Game.Gasp
                 ? -Mathf.Atan2(bindForwardDir.X, bindForwardDir.Z)
                 : 0f;
 
-            WalkSpeed = FamilyMedianSpeed("Walk");
-            RunSpeed = FamilyMedianSpeed("Run");
-            SprintSpeed = FamilyMedianSpeed("Sprint");
+            if (ModeTag == GaspClipTag.Crouch)
+            {
+                // Crouch 剪辑命名是 Crouch_Loop_*，没有 Walk/Run/Sprint 前缀，按蹲伏移动循环取标称速度。
+                float crouchWalk = FamilyMedianSpeed("Crouch_Loop");
+                if (crouchWalk <= 20f)
+                    crouchWalk = FamilyMedianSpeed("Loop");
+                WalkSpeed = crouchWalk;
+                RunSpeed = crouchWalk;
+                SprintSpeed = crouchWalk;
+            }
+            else
+            {
+                WalkSpeed = FamilyMedianSpeed("Walk");
+                RunSpeed = FamilyMedianSpeed("Run");
+                SprintSpeed = FamilyMedianSpeed("Sprint");
+            }
 
             // 原地剪辑的支撑脚方向对后退/斜向不可靠；方向直接取自剪辑名，速度取族中位数。
             // 注意 ForwardYaw 是"模型前向 → 世界 +Z"的偏航（旋转方向），模型前向本身是它的反向角：
@@ -155,7 +257,7 @@ namespace HundunWorld.Game.Gasp
             for (int ci = 0; ci < clips; ci++)
             {
                 var c = anim.Clips[ci];
-                if (c.Tag != GaspClipTag.Ground)
+                if (c.Tag != ModeTag)
                     continue;
                 float familySpeed = c.Name.IndexOf("Sprint", StringComparison.OrdinalIgnoreCase) >= 0 ? SprintSpeed
                     : c.Name.IndexOf("Run", StringComparison.OrdinalIgnoreCase) >= 0 ? RunSpeed
@@ -171,15 +273,16 @@ namespace HundunWorld.Game.Gasp
             for (int ci = 0; ci < clips; ci++)
             {
                 var clip = anim.Clips[ci];
-                if (clip.Tag != GaspClipTag.Ground)
+                if (clip.Tag != ModeTag)
                     continue;
                 ClipFirstPose[ci] = Poses.Count;
                 GroundClips.Add(ci);
+                var cache = frameCaches[ci];
                 for (int f = 0; f < clip.FrameCount; f++)
                 {
                     float t = f / (float)clip.SampleRate;
                     var features = new float[GaspFeatureSchema.Dimension];
-                    BuildFeatures(clip, ClipNominalVelocity[ci], t, features);
+                    BuildFeatures(clip, ClipNominalVelocity[ci], f, cache, features);
                     Poses.Add(new GaspDatabasePose
                     {
                         Clip = ci,
@@ -191,12 +294,12 @@ namespace HundunWorld.Game.Gasp
                 }
             }
 
-            sw.Stop();
-            BuildMilliseconds = (float)sw.Elapsed.TotalMilliseconds;
             IsBuilt = Poses.Count > 0;
             if (!IsBuilt)
             {
-                Error = "没有可用的地面剪辑";
+                sw.Stop();
+                BuildMilliseconds = (float)sw.Elapsed.TotalMilliseconds;
+                Error = "没有可用的动画剪辑: " + ModeTag;
                 return false;
             }
 
@@ -224,8 +327,11 @@ namespace HundunWorld.Game.Gasp
             for (int i = 0; i < _allIdx.Length; i++)
                 _allIdx[i] = i;
 
-            KdTree = new GaspFeatureKdTree();
-            KdTree.Build(Poses.ConvertAll(p => p.Features));
+            // KD 树延迟到首次需要候选裁剪的检索再构建（见 EnsureKdTree）。
+            _kdTree = null;
+            sw.Stop();
+            // 启动耗时口径：逐帧特征、标称速度、落脚点等基础数据构建（不含按需延迟的 KD 树）。
+            BuildMilliseconds = (float)sw.Elapsed.TotalMilliseconds;
             return true;
         }
 
@@ -259,7 +365,9 @@ namespace HundunWorld.Game.Gasp
                 if (c.Name.IndexOf("SecondaryMotion", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     c.Name.IndexOf("Idle", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     c.Name.IndexOf("Walk_F", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    c.Name.IndexOf("Run_F", StringComparison.OrdinalIgnoreCase) >= 0)
+                    c.Name.IndexOf("Run_F", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    c.Name.IndexOf("Walk_Loop_F", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    c.Name.IndexOf("Run_Loop_F", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     probes.Add(c);
                 }
@@ -381,16 +489,33 @@ namespace HundunWorld.Game.Gasp
         private float FamilyMedianSpeed(string token)
         {
             var list = new List<float>();
+            var metaLoops = new List<float>();
+            float forwardLoop = 0f;
             for (int i = 0; i < Anim.Clips.Count; i++)
             {
                 var c = Anim.Clips[i];
-                if (c.Tag != GaspClipTag.Ground)
+                if (c.Tag != ModeTag)
                     continue;
                 if (c.Name.IndexOf(token, StringComparison.OrdinalIgnoreCase) < 0)
                     continue;
+                // GASP 库：优先用剪辑自带 movedata_speed 的循环剪辑速度（正向 *_F 最准），
+                // 避免把起步/停步/过渡等变速剪辑混进中位数。
+                if (c.MetadataSpeed > 20f && c.Loop)
+                {
+                    metaLoops.Add(c.MetadataSpeed);
+                    if (c.Name.EndsWith("_F", StringComparison.OrdinalIgnoreCase))
+                        forwardLoop = c.MetadataSpeed;
+                }
                 if (ClipNominalSpeed[i] < 20f)
                     continue;
                 list.Add(ClipNominalSpeed[i]);
+            }
+            if (metaLoops.Count > 0)
+            {
+                if (forwardLoop > 20f)
+                    return forwardLoop;
+                metaLoops.Sort();
+                return metaLoops[metaLoops.Count / 2];
             }
             if (list.Count == 0)
                 return 0f;
@@ -411,10 +536,15 @@ namespace HundunWorld.Game.Gasp
             left.Normalize();
 
             dir = Vector3.Zero;
-            if (clipName.EndsWith("_LF", StringComparison.OrdinalIgnoreCase)) { dir = fwd + left; }
-            else if (clipName.EndsWith("_RF", StringComparison.OrdinalIgnoreCase)) { dir = fwd - left; }
-            else if (clipName.EndsWith("_LB", StringComparison.OrdinalIgnoreCase)) { dir = -fwd + left; }
-            else if (clipName.EndsWith("_RB", StringComparison.OrdinalIgnoreCase)) { dir = -fwd - left; }
+            // 旧 ALS 命名（方向后缀 _LF/_RF/_LB/_RB）与 GASP 命名（_FL/_FR/_BL/_BR）都支持。
+            if (clipName.EndsWith("_LF", StringComparison.OrdinalIgnoreCase) ||
+                clipName.EndsWith("_FL", StringComparison.OrdinalIgnoreCase)) { dir = fwd + left; }
+            else if (clipName.EndsWith("_RF", StringComparison.OrdinalIgnoreCase) ||
+                     clipName.EndsWith("_FR", StringComparison.OrdinalIgnoreCase)) { dir = fwd - left; }
+            else if (clipName.EndsWith("_LB", StringComparison.OrdinalIgnoreCase) ||
+                     clipName.EndsWith("_BL", StringComparison.OrdinalIgnoreCase)) { dir = -fwd + left; }
+            else if (clipName.EndsWith("_RB", StringComparison.OrdinalIgnoreCase) ||
+                     clipName.EndsWith("_BR", StringComparison.OrdinalIgnoreCase)) { dir = -fwd - left; }
             else if (clipName.EndsWith("_F", StringComparison.OrdinalIgnoreCase)) { dir = fwd; }
             else if (clipName.EndsWith("_B", StringComparison.OrdinalIgnoreCase)) { dir = -fwd; }
             else if (clipName.EndsWith("_L", StringComparison.OrdinalIgnoreCase)) { dir = left; }
@@ -424,42 +554,76 @@ namespace HundunWorld.Game.Gasp
             return true;
         }
 
-        private Vector3 ComputeNominalVelocity(GaspClip clip)
+        /// <summary>
+        /// 逐帧采样一个 Ground 剪辑，只计算特征所需的关键骨骼世界坐标与骨盆朝向。
+        /// 使用 GetNodeWorld 只合成目标节点的祖先链（约 40 次矩阵变换），避免每帧铺满 343 根骨。
+        /// </summary>
+        private ClipFrameCache BuildClipFrameCache(GaspClip clip)
         {
-            float dt = clip.TimePerFrame;
-            // 先找整段里最低的脚高，只采“贴地”帧的速度（支撑相）；摆动相不应参与平均。
-            float minY = float.MaxValue;
-            for (int f = 0; f < clip.FrameCount; f++)
+            int n = clip.FrameCount;
+            var cache = new ClipFrameCache
+            {
+                Count = n,
+                Rate = clip.SampleRate,
+                Loop = clip.Loop,
+                PelvisPos = new Vector3[n],
+                PelvisYaw = new float[n],
+                FootL = new Vector3[n],
+                FootR = new Vector3[n],
+                Head = new Vector3[n],
+                HandL = new Vector3[n],
+                HandR = new Vector3[n],
+            };
+            int pelvis = Skeleton.Pelvis;
+            int footL = Skeleton.FootL, footR = Skeleton.FootR;
+            int head = Skeleton.Head, handL = Skeleton.HandL, handR = Skeleton.HandR;
+            for (int f = 0; f < n; f++)
             {
                 float t = f / (float)clip.SampleRate;
                 GaspPoseUtil.SampleClip(clip, t, Skeleton, _pose, _scratch);
-                GaspPoseUtil.BuildWorld(_pose, Skeleton, _local, _world);
-                if (Skeleton.FootL >= 0)
-                    minY = Mathf.Min(minY, _world[Skeleton.FootL].TranslationVector.Y);
-                if (Skeleton.FootR >= 0)
-                    minY = Mathf.Min(minY, _world[Skeleton.FootR].TranslationVector.Y);
+                var pelvisWorld = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, pelvis, _chain);
+                cache.PelvisPos[f] = pelvisWorld.TranslationVector;
+                cache.PelvisYaw[f] = GaspSkeleton.YawFromMatrix(pelvisWorld);
+                if (footL >= 0)
+                    cache.FootL[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, footL, _chain).TranslationVector;
+                if (footR >= 0)
+                    cache.FootR[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, footR, _chain).TranslationVector;
+                if (head >= 0)
+                    cache.Head[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, head, _chain).TranslationVector;
+                if (handL >= 0)
+                    cache.HandL[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, handL, _chain).TranslationVector;
+                if (handR >= 0)
+                    cache.HandR[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, handR, _chain).TranslationVector;
+            }
+            return cache;
+        }
+
+        private Vector3 ComputeNominalVelocity(GaspClip clip, ClipFrameCache cache)
+        {
+            int n = cache.Count;
+            // 先找整段里最低的脚高，只采“贴地”帧的速度（支撑相）；摆动相不应参与平均。
+            float minY = float.MaxValue;
+            for (int f = 0; f < n; f++)
+            {
+                minY = Mathf.Min(minY, cache.FootL[f].Y);
+                minY = Mathf.Min(minY, cache.FootR[f].Y);
             }
             if (minY == float.MaxValue)
                 return Vector3.Zero;
 
-            var vx = new List<float>(clip.FrameCount * 2);
-            var vz = new List<float>(clip.FrameCount * 2);
-            for (int f = 0; f < clip.FrameCount; f++)
+            var vx = new List<float>(n * 2);
+            var vz = new List<float>(n * 2);
+            for (int f = 0; f < n; f++)
             {
-                float t = f / (float)clip.SampleRate;
-                GaspPoseUtil.SampleClip(clip, t, Skeleton, _pose, _scratch);
-                GaspPoseUtil.BuildWorld(_pose, Skeleton, _local, _world);
+                int next = cache.FrameIndex(f, 1);
+                int prev = cache.FrameIndex(f, -1);
                 for (int k = 0; k < 2; k++)
                 {
-                    int foot = k == 0 ? Skeleton.FootL : Skeleton.FootR;
-                    if (foot < 0)
+                    var foot = k == 0 ? cache.FootL : cache.FootR;
+                    if (foot[f].Y > minY + 5f)
                         continue;
-                    if (_world[foot].TranslationVector.Y > minY + 5f)
-                        continue;
-                    GetNodeAt(clip, t + dt, foot, out Vector3 next);
-                    GetNodeAt(clip, t - dt, foot, out Vector3 prev);
-                    vx.Add(-(next.X - prev.X) * clip.SampleRate * 0.5f);
-                    vz.Add(-(next.Z - prev.Z) * clip.SampleRate * 0.5f);
+                    vx.Add(-(foot[next].X - foot[prev].X) * clip.SampleRate * 0.5f);
+                    vz.Add(-(foot[next].Z - foot[prev].Z) * clip.SampleRate * 0.5f);
                 }
             }
             if (vx.Count == 0)
@@ -474,12 +638,10 @@ namespace HundunWorld.Game.Gasp
             return v;
         }
 
-        private void BuildFeatures(GaspClip clip, Vector3 nominalVelocity, float time, float[] outValues)
+        private void BuildFeatures(GaspClip clip, Vector3 nominalVelocity, int frame, ClipFrameCache cache, float[] outValues)
         {
-            GaspPoseUtil.SampleClip(clip, time, Skeleton, _pose, _scratch);
-            GaspPoseUtil.BuildWorld(_pose, Skeleton, _local, _world);
-            Vector3 root = _world[Skeleton.Pelvis].TranslationVector;
-            float yaw = GaspSkeleton.YawFromMatrix(_world[Skeleton.Pelvis]);
+            Vector3 root = cache.PelvisPos[frame];
+            float yaw = cache.PelvisYaw[frame];
 
             int o = 0;
             for (int i = 0; i < GaspFeatureSchema.TrajectoryTimes.Length; i++)
@@ -490,8 +652,8 @@ namespace HundunWorld.Game.Gasp
                 outValues[o++] = nominalVelocity.Z * t;
                 if (MatchesFacingTime(t))
                 {
-                    GetRootAt(clip, time + t, out _, out float y);
-                    float rel = GaspSkeleton.WrapAngle(y - yaw);
+                    int targetFrame = cache.FrameIndex(frame, Mathf.RoundToInt(t * clip.SampleRate));
+                    float rel = GaspSkeleton.WrapAngle(cache.PelvisYaw[targetFrame] - yaw);
                     int f = GaspFeatureSchema.TrajectoryDim + FacingSlot(t) * 2;
                     outValues[f] = Mathf.Sin(rel);
                     outValues[f + 1] = Mathf.Cos(rel);
@@ -502,60 +664,46 @@ namespace HundunWorld.Game.Gasp
             outValues[o++] = nominalVelocity.X;
             outValues[o++] = nominalVelocity.Z;
 
-            WriteFoot(clip, time, Skeleton.FootL, root, ref o, outValues);
-            WriteFoot(clip, time, Skeleton.FootR, root, ref o, outValues);
+            WriteFoot(cache, frame, Skeleton.FootL, cache.FootL, root, ref o, outValues);
+            WriteFoot(cache, frame, Skeleton.FootR, cache.FootR, root, ref o, outValues);
 
-            WriteRelative(_world, Skeleton.Head, root, ref o, outValues);
-            WriteRelative(_world, Skeleton.HandL, root, ref o, outValues);
-            WriteRelative(_world, Skeleton.HandR, root, ref o, outValues);
+            WriteRelative(cache.Head, Skeleton.Head, frame, root, ref o, outValues);
+            WriteRelative(cache.HandL, Skeleton.HandL, frame, root, ref o, outValues);
+            WriteRelative(cache.HandR, Skeleton.HandR, frame, root, ref o, outValues);
 
             GaspFeatureSchema.ApplyWeights(outValues);
         }
 
-        private void WriteFoot(GaspClip clip, float time, int node, Vector3 root, ref int o, float[] values)
+        private static void WriteFoot(ClipFrameCache cache, int frame, int node, Vector3[] positions,
+            Vector3 root, ref int o, float[] values)
         {
             if (node < 0)
             {
                 o += 5;
                 return;
             }
-            Vector3 p = _world[node].TranslationVector - root;
+            Vector3 p = positions[frame] - root;
             values[o++] = p.X;
             values[o++] = p.Y;
             values[o++] = p.Z;
-            float dt = clip.TimePerFrame;
-            GetNodeAt(clip, time + dt, node, out Vector3 next);
-            GetNodeAt(clip, time - dt, node, out Vector3 prev);
-            values[o++] = (next.X - prev.X) * clip.SampleRate * 0.5f;
-            values[o++] = (next.Z - prev.Z) * clip.SampleRate * 0.5f;
+            int next = cache.FrameIndex(frame, 1);
+            int prev = cache.FrameIndex(frame, -1);
+            values[o++] = (positions[next].X - positions[prev].X) * cache.Rate * 0.5f;
+            values[o++] = (positions[next].Z - positions[prev].Z) * cache.Rate * 0.5f;
         }
 
-        private static void WriteRelative(Matrix[] world, int node, Vector3 root, ref int o, float[] values)
+        private static void WriteRelative(Vector3[] positions, int node, int frame, Vector3 root,
+            ref int o, float[] values)
         {
             if (node < 0)
             {
                 o += 3;
                 return;
             }
-            Vector3 p = world[node].TranslationVector - root;
+            Vector3 p = positions[frame] - root;
             values[o++] = p.X;
             values[o++] = p.Y;
             values[o++] = p.Z;
-        }
-
-        private void GetRootAt(GaspClip clip, float time, out Vector3 position, out float yaw)
-        {
-            GaspPoseUtil.SampleClip(clip, time, Skeleton, _tmpPose, _tmpScratch);
-            var m = GaspPoseUtil.GetNodeWorld(_tmpPose, Skeleton, Skeleton.Pelvis, _chain);
-            position = m.TranslationVector;
-            yaw = GaspSkeleton.YawFromMatrix(m);
-        }
-
-        private void GetNodeAt(GaspClip clip, float time, int node, out Vector3 position)
-        {
-            GaspPoseUtil.SampleClip(clip, time, Skeleton, _tmpPose, _tmpScratch);
-            var m = GaspPoseUtil.GetNodeWorld(_tmpPose, Skeleton, node, _chain);
-            position = m.TranslationVector;
         }
 
         private static bool MatchesFacingTime(float time)
@@ -607,7 +755,8 @@ namespace HundunWorld.Game.Gasp
 
             int[] candidates;
             int candidateCount;
-            bool useTree = candidateLimit > 0 && KdTree != null && KdTree.IsBuilt;
+            var tree = candidateLimit > 0 ? EnsureKdTree() : null;
+            bool useTree = tree != null && tree.IsBuilt;
             if (useTree)
             {
                 int k = Math.Min(candidateLimit, Poses.Count);
@@ -616,7 +765,7 @@ namespace HundunWorld.Game.Gasp
                     _candIdx = new int[k];
                     _candDist = new float[k];
                 }
-                candidateCount = KdTree.QueryKnn(query, k, _candIdx, _candDist);
+                candidateCount = tree.QueryKnn(query, k, _candIdx, _candDist);
                 candidates = _candIdx;
             }
             else
@@ -703,6 +852,13 @@ namespace HundunWorld.Game.Gasp
         /// </summary>
         private void BuildFootPlants(GaspClip clip)
         {
+            // GASP 库直接带 contact_l/contact_r 烘焙的权威落脚点（接触曲线 0→1 上升沿）。
+            if (clip.BakedPlantTimes != null)
+            {
+                ClipPlantTimes.Add(clip.BakedPlantTimes);
+                ClipPlantSides.Add(clip.BakedPlantSides ?? Array.Empty<byte>());
+                return;
+            }
             var times = new List<float>();
             var sides = new List<byte>();
             int n = clip.FrameCount;

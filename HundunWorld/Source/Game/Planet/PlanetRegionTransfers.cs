@@ -320,7 +320,11 @@ namespace HundunWorld.Game.Planet
                 return false;
             }
 
-            var ecef = EcefCentimeters.FromVector(globalCm);
+            // 与换区上行同一条地面修正：落位点如果在地下（世界形态用区域中心/玩家局部点反查的全局点，
+            // 海拔为 0 时几乎一定低于 DEM 地面），服务端 GroundRejection 会直接拒绝，之后区域订阅、
+            // 天气快照、PCG 群落演进整条链都接不上。抬位口径统一走 LiftAboveGround。
+            var point = LiftBeforeSend(globalCm);
+            var ecef = EcefCentimeters.FromVector(point);
             var message = new PlanetRegionBindRequest
             {
                 CharacterId = characterId,

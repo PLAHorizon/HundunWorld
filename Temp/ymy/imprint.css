@@ -1,0 +1,76 @@
+/* 三处共用同一行落款。分隔线不进入可读文本，链接保留触控高度。 */
+.imprint{
+  --space:clamp(28px,2.55vw,60px);
+  position:absolute;
+  display:flex;
+  align-items:center;
+  width:max-content;
+  height:max-content;
+  gap:var(--space);
+  color:#d9d1bd;
+  text-shadow:0 1px 3px #081313a8;
+  pointer-events:none;
+}
+.imprint a{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  gap:.7em;
+  min-height:44px;
+  color:inherit;
+  white-space:nowrap;
+  text-decoration:none;
+  font:400 clamp(14px,.875vw,21px)/1.4 Georgia,"Songti SC",STSong,"Noto Serif CJK SC",serif;
+  letter-spacing:.075em;
+  pointer-events:auto;
+  transition:color .22s ease;
+}
+.imprint .roman{font-size:.87em;letter-spacing:.2em}
+.imprint a+a:before{
+  position:absolute;
+  content:"";
+  top:50%;
+  left:calc(var(--space) * -.5);
+  width:1px;
+  height:.9em;
+  background:currentColor;
+  opacity:.43;
+  transform:translateY(-50%);
+  pointer-events:none;
+}
+.imprint a:is(:hover,:focus-visible){color:#fff5da}
+.imprint a:focus-visible{outline:1px solid #e7d9bf93;outline-offset:3px}
+.imprint a:active{color:#d0bc98}
+#splash .imprint{
+  top:max(4.1vh,env(safe-area-inset-top));
+  right:max(var(--inset),env(safe-area-inset-right));
+  z-index:2;
+  color:#f2e9d5;
+  text-shadow:0 1px 4px #211a15,0 0 11px #34271ec9;
+}
+#pause .imprint{left:var(--left,8vw);bottom:max(5.5vh,env(safe-area-inset-bottom))}
+#footer .links{position:relative}
+#footer .imprint{left:50%;transform:translateX(-50%)}
+body:has(:is(#cinema,#inspect,#picker)[open]) .imprint{display:none}
+@media(max-height:700px) and (orientation:landscape){
+  #pause .imprint{bottom:3.3vh}
+}
+@media(max-height:555px) and (orientation:landscape){
+  #pause .imprint{left:39vw;bottom:auto;top:max(3vh,env(safe-area-inset-top))}
+}
+@media(max-width:620px) and (orientation:landscape){
+  #pause .imprint{left:auto;right:14vw;top:1vh}
+}
+@media(max-width:1100px){
+  .imprint{--space:26px}
+  .imprint a{gap:.48em;font-size:13px}
+  #footer .links{gap:clamp(8px,1.2vw,14px)}
+  #footer .imprint{position:relative;left:auto;margin-inline:auto;transform:none;flex:none}
+  #footer .links #technical{margin-left:0}
+  #footer .links :is(#counter,#technical){gap:.5em}
+}
+@media(max-width:739px){
+  #footer .imprint{position:fixed;top:calc(max(env(safe-area-inset-top),4.4vh) + 42px);left:var(--edge)}
+  #footer .links #technical{margin-left:auto}
+}
+@media(prefers-reduced-motion:reduce){.imprint a{transition:none}}

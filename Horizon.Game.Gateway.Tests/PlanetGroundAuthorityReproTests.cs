@@ -163,6 +163,65 @@ public class PlanetGroundAuthorityReproTests
         Assert.Equal(0, corrAfter);
     }
 
+    [Fact]
+    public void NoSampler_SlopeMove_ClientGroundedBit7_StaysGrounded_WithoutBit7_Falls()
+    {
+        // 2026-12-19 实机“上下坡像在空中滑移”离线复现：
+        // 生产装配的 DsHost SimWorld 没注入地面采样器，退化分支用 |predictedZ-prevZ|<0.05 判接地；
+        // 角色沿 1:2 斜坡每帧 Z 变化 3cm（水平 6cm/tick）→ 被误判成腾空 → IsGrounded=false、
+        // 重力在 nvz 里累积 → 客户端空控减速（500→150）并播 GASP_FallLoop。
+        // 修复：客户端 LocalSimulationSystem 的本地接地经 InputBits bit7 上报，退化分支见 bit7 即视为接地。
+        var validator = new MovementValidator(new MovementValidator.Options
+        {
+            TickDtSeconds = 1f / 60f,
+            WorldFloorZ = 0f,
+        });
+
+        const int ticks = 90;
+        WorldPosition pos = new(0f, 0f, 0f);
+        float vz = 0f;
+        int correctionsWithBit = 0;
+        for (int i = 0; i < ticks; i++)
+        {
+            var predictedEnd = new WorldPosition(pos.X, pos.Y + 6f, pos.Z + 3f);
+            var input = new InputPacket
+            {
+                ClientTick = i + 1,
+                InputBits = 1u << 7, // 客户端本地模拟：坡面贴地
+                MoveX = 0f,
+                MoveY = 1f,
+                MaxSpeed = 360f,
+                PredictedEndX = predictedEnd.X,
+                PredictedEndY = predictedEnd.Y,
+                PredictedEndZ = predictedEnd.Z,
+            };
+            var result = validator.Validate(39, pos, vz, new[] { input }, predictedEnd, 1000 + i);
+            Assert.True(result.IsGrounded, $"第 {i} tick 坡面移动应判接地（bit7），实际 IsGrounded=false Vz={result.AuthoritativeVz:F3}");
+            Assert.Equal(0f, result.AuthoritativeVz);
+            pos = result.AuthoritativeEnd;
+            vz = result.AuthoritativeVz;
+            if (result.Correction != null) correctionsWithBit++;
+        }
+        Assert.Equal(0, correctionsWithBit);
+        Assert.Equal(ticks * 3f, pos.Z, 3);
+
+        // 对照：旧客户端不带 bit7 时仍沿用旧启发式（坡面被误判腾空）——确认兼容分支保持原语义。
+        var legacyEnd = new WorldPosition(0f, 6f, 3f);
+        var legacyInput = new InputPacket
+        {
+            ClientTick = 1,
+            InputBits = 0,
+            MoveX = 0f,
+            MoveY = 1f,
+            MaxSpeed = 360f,
+            PredictedEndX = legacyEnd.X,
+            PredictedEndY = legacyEnd.Y,
+            PredictedEndZ = legacyEnd.Z,
+        };
+        var legacy = validator.Validate(39, new WorldPosition(0f, 0f, 0f), 0f, new[] { legacyInput }, legacyEnd, 1000);
+        Assert.False(legacy.IsGrounded);
+    }
+
     private static void AssertBitwise(float expected, float actual)
         => Assert.Equal(BitConverter.SingleToInt32Bits(expected), BitConverter.SingleToInt32Bits(actual));
 }

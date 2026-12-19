@@ -238,12 +238,17 @@ namespace HundunWorld.Game.Gasp
         public float LastSwitchTime = -10f;
         public int LastQueryClip = -1;
 
-        public bool Update(float[] query, float dt, float now, float continuationBias, float switchThreshold, byte desiredGait = 0, float desiredYawRate = 0f)
+        /// <param name="timeScale">
+        /// 当前主剪辑的播放速率（BlendStack 可能按实际速度缩放剪辑播放速率）。
+        /// 匹配器的续播时间必须按同一速率推进，否则查询姿态（BlendStack 实际输出）与检索预测帧会错相，
+        /// 续播成本虚高 → 每帧重新选帧/换剪辑，实机表现为走路时原地反复换步态。
+        /// </param>
+        public bool Update(float[] query, float dt, float now, float continuationBias, float switchThreshold, byte desiredGait = 0, float desiredYawRate = 0f, float timeScale = 1f)
         {
             if (Database == null || !Database.IsBuilt)
                 return false;
 
-            float predicted = CurrentTime + dt;
+            float predicted = CurrentTime + dt * Mathf.Max(0.05f, timeScale);
             if (HasCurrent)
             {
                 var cc = Database.Anim.Clips[Current.Clip];

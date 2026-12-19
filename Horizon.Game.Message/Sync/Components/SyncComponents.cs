@@ -428,6 +428,9 @@ public enum MovementMode : byte
 
     /// <summary>蹲伏。</summary>
     Crouch = 5,
+
+    /// <summary>滑铲（地面高速滑行，客户端 GASP Slide 模式）。</summary>
+    Slide = 6,
 }
 
 /// <summary>

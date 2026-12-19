@@ -63,6 +63,11 @@
                     <TextBlock Text="{Binding Album}" FontSize="12"
                                HorizontalAlignment="Center"
                                Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                    <TextBlock Text="{Binding SourceNotice}" FontSize="11"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource GdBrand400Brush}"
+                               IsVisible="{Binding HasSourceNotice}"
+                               TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" />
                 </StackPanel>
 
                 <Border IsVisible="{Binding ShowLoadingIndicator}"

@@ -154,6 +154,13 @@ namespace HundunWorld.Game.Planet
         private const int SettleLimitFrames = 400;
         private string _markerPath;
 
+        // ---- 常驻形态：服务端区域归属 / 订阅（天气 → 节气/时辰 → PCG 群落演进链路的入口） ----
+        private long _worldBindRegionId;
+        private long _worldBindRequestedRegionId;
+        private bool _worldBindConfirmed;
+        private bool _worldBindRejectLogged;
+        private float _worldBindNextTryAt;
+
         // ---- 统计 ----
         private int _uploaded, _unloaded, _uploadFailures, _requestsRejected;
         private double _uploadSumMs, _uploadMaxMs, _workSumMs, _workMaxMs;
@@ -1024,8 +1031,63 @@ namespace HundunWorld.Game.Planet
             if (!double.IsFinite(p.X) || !double.IsFinite(p.Z)) return;
             _localX = p.X;
             _localZ = p.Z;
+            // 常驻形态没有"跨区"这一步，之前从不发落位/快照：服务端区域权威表里没有本角色，
+            // 网关也就不会把本区域的天气/时辰快照推过来（WeatherDirector 永远停在本地预览，
+            // PCG 桥因 OwnerRegionId=0 拒绝评估群落演进）。先落位，再问一次区域快照。
+            EnsureWorldRegionBinding();
             MaybeRequestWatch(crossedRegionId: 0);
             MaybeCross(_frame.GlobalFromLocalCm(new PlanetVector3(_localX, 0, _localZ)));
+        }
+
+        /// <summary>
+        /// 常驻形态接入服务端区域权威：发 <c>PlanetRegionBind</c> 让服务端写下本角色归属、建立区域订阅并补发
+        /// 天气快照；落位被受理后把归属登记到 <see cref="PlanetRegionWatches"/>，再补一次区域快照与天气查询。
+        /// <para>这条链是「时辰/节气 → 天气 → PCG 群落演进」在客户端的唯一入口：
+        /// 缺了它，<see cref="WorldWeatherRuntimeBootstrap"/> 会一直走本地预览，PCG 桥也不会按权威环境重建。</para>
+        /// </summary>
+        private void EnsureWorldRegionBinding()
+        {
+            if (_frame.RadiusCm <= 0) return;
+            long regionId = _frame.Key.ToId();
+            if (_worldBindRegionId != regionId)
+            {
+                _worldBindRegionId = regionId;
+                _worldBindRequestedRegionId = 0;
+                _worldBindConfirmed = false;
+                _worldBindRejectLogged = false;
+                _worldBindNextTryAt = 0f;
+            }
+            if (_worldBindConfirmed) return;
+
+            // 1) 本次落位回执已受理：登记归属、请求区域快照（确认订阅集）、查一次天气（拿对齐与穿行权限）。
+            if (PlanetRegionTransfers.BindAccepted == true && _worldBindRequestedRegionId == regionId)
+            {
+                _worldBindConfirmed = true;
+                PlanetRegionWatches.NoteCrossed(regionId);
+                _ = PlanetRegionWatches.TryRequestAsync(regionId, true);
+                _ = HundunWorld.Game.Network.MessageHandlers.WeatherClientBridge.QueryAsync(regionId);
+                Say(string.Format(Inv, "world_bind_confirmed region={0} owner={1}",
+                                  regionId, PlanetRegionWatches.OwnerRegionId));
+                return;
+            }
+
+            if (PlanetRegionTransfers.BindAccepted == false && !_worldBindRejectLogged)
+            {
+                _worldBindRejectLogged = true;
+                Say(string.Format(Inv, "world_bind_rejected region={0} reason={1}",
+                                  regionId, OneLine(PlanetRegionTransfers.BindReason)));
+            }
+
+            // 2) 节流重试：角色号未就绪时下一帧再试（不占节流）；已发出/被拒按 4s→10s 间隔重试。
+            float now = Time.UnscaledGameTime;
+            if (now < _worldBindNextTryAt) return;
+            ulong character = PlanetRegionTransfers.CharacterIdProvider?.Invoke() ?? 0UL;
+            if (character == 0UL) return;
+            _worldBindNextTryAt = now + (_worldBindRejectLogged ? 10f : 4f);
+            _worldBindRequestedRegionId = regionId;
+            var bindPoint = _frame.GlobalFromLocalCm(new PlanetVector3(_localX, 0, _localZ));
+            long bindTick = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+            _ = PlanetRegionTransfers.SendBindAsync(bindPoint, bindTick);
         }
 
         private void AdvancePlayer()

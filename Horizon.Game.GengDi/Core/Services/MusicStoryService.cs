@@ -92,16 +92,19 @@ namespace Horizon.Game.GengDi.Core.Services
                 if (songs == null || songs.Count == 0) return null;
 
                 var songDetail = songs[0];
-                var artistName = string.Join("/", songDetail["ar"]?.Select(a => a["name"]?.ToString()) ?? Array.Empty<string>());
+                // 官方 /api/song/detail 使用旧字段（artists/album），第三方实例使用新字段（ar/al）
+                var artistsToken = songDetail["ar"] ?? songDetail["artists"];
+                var albumToken = songDetail["al"] ?? songDetail["album"];
+                var artistName = string.Join("/", artistsToken?.Select(a => a["name"]?.ToString()) ?? Array.Empty<string>());
                 if (string.IsNullOrWhiteSpace(artistName)) artistName = song.ArtistName;
-                var albumName = songDetail["al"]?["name"]?.ToString() ?? song.AlbumName;
-                var albumPicUrl = songDetail["al"]?["picUrl"]?.ToString() ?? "";
+                var albumName = albumToken?["name"]?.ToString() ?? song.AlbumName;
+                var albumPicUrl = albumToken?["picUrl"]?.ToString() ?? albumToken?["blurPicUrl"]?.ToString() ?? "";
                 var publishTime = songDetail["publishTime"]?.Value<long>() ?? 0;
                 var publishDate = publishTime > 0
                     ? DateTimeOffset.FromUnixTimeMilliseconds(publishTime).ToString("yyyy年MM月dd日")
                     : "未知";
 
-                var artistId = songDetail["ar"]?.FirstOrDefault()?["id"]?.ToString() ?? "";
+                var artistId = artistsToken?.FirstOrDefault()?["id"]?.ToString() ?? "";
 
                 string artistDesc = "";
                 if (!string.IsNullOrEmpty(artistId))

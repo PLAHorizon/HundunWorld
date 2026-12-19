@@ -40,6 +40,10 @@
                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium"
                                Foreground="{DynamicResource GdForegroundBrush}"
                                MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding SourceNotice}" FontSize="10"
+                               Foreground="{DynamicResource GdBrand400Brush}"
+                               IsVisible="{Binding HasSourceNotice}"
+                               MaxWidth="200" TextTrimming="CharacterEllipsis" />
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <TextBlock Text="{Binding Artist}" FontSize="11"
                                    Foreground="{DynamicResource GdMutedForegroundBrush}"

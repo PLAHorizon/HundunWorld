@@ -43,15 +43,40 @@ namespace HundunWorld.Game.Gasp
         /// <summary>某层淡出完毕并被移除。</summary>
         public event Action<string> BlendFinished;
 
+        /// <summary>启用 Inertialization 权重曲线：淡入/淡出按临界阻尼惯性化响应而非线性权重。</summary>
+        public bool InertializationEnabled;
+
         public int MainClip => _players.Count > 0 ? _players[_players.Count - 1].Clip : -1;
         public float MainTime => _players.Count > 0 ? _players[_players.Count - 1].Time : 0f;
         public int PlayerCount => _players.Count;
+
+        /// <summary>当前主播放器的有效权重（Inertialization 开启时为曲线权重）。</summary>
+        public float MainWeight => _players.Count > 0 ? EffectiveWeight(_players[_players.Count - 1]) : 0f;
+
+        private float EffectiveWeight(Player p)
+        {
+            if (!InertializationEnabled)
+                return p.Weight;
+            if (p.Target >= p.Weight)
+                return GaspBlendCurves.EvaluateInertial(p.Weight);
+            return 1f - GaspBlendCurves.EvaluateInertial(1f - p.Weight);
+        }
 
         /// <summary>设置主播放器播放速率（用于按实际移动速度抵消滑步）。</summary>
         public void SetMainPlayRate(float rate)
         {
             if (_players.Count > 0)
                 _players[_players.Count - 1].PlayRate = Mathf.Clamp(rate, 0.2f, 2.5f);
+        }
+
+        /// <summary>
+        /// 直接定位主播放器时间（同一剪辑内跳转分段/根运动同步用；Play 对同剪辑小幅时间差会忽略，
+        /// 需要显式跳转时调用本方法）。
+        /// </summary>
+        public void SetMainTime(float time)
+        {
+            if (_players.Count > 0)
+                _players[_players.Count - 1].Time = Mathf.Max(0f, time);
         }
 
         public void Init(GaspSkeleton skeleton, int stride)
@@ -213,7 +238,8 @@ namespace HundunWorld.Game.Gasp
                 for (int i = 0; i < _players.Count; i++)
                 {
                     var p = _players[i];
-                    if (p.Weight <= 0f)
+                    float w = EffectiveWeight(p);
+                    if (w <= 0f)
                         continue;
                     var pose = _poses[p.Slot];
                     if (p.Mask != null && !p.Mask[node])
@@ -221,18 +247,18 @@ namespace HundunWorld.Game.Gasp
                     if (!pose.Covered[node])
                         continue;
                     var t = pose.Local[node];
-                    trans += t.Translation * p.Weight;
-                    scale += new Vector3(t.Scale.X, t.Scale.Y, t.Scale.Z) * p.Weight;
+                    trans += t.Translation * w;
+                    scale += new Vector3(t.Scale.X, t.Scale.Y, t.Scale.Z) * w;
                     if (!hasRot)
                     {
                         rot = t.Orientation;
                         hasRot = true;
-                        total = p.Weight;
+                        total = w;
                     }
                     else
                     {
-                        total += p.Weight;
-                        rot = Quaternion.Slerp(rot, t.Orientation, p.Weight / Mathf.Max(total, 1e-5f));
+                        total += w;
+                        rot = Quaternion.Slerp(rot, t.Orientation, w / Mathf.Max(total, 1e-5f));
                     }
                 }
                 if (!hasRot || total <= 0f)

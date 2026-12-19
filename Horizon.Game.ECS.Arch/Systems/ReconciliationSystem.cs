@@ -499,6 +499,10 @@ public sealed class ReconciliationSystem : ArchSystemBase
                         replayZ = nz;
                         replayVz = nvz;
                     }
+                    // 重放最后一帧的接地判定回写预测组件，供下一条上行输入带 bit7，
+                    // 避免修正后本地接地状态滞后导致坡面再次被判成腾空。
+                    if (unconfirmedInputs.Count > 0)
+                        pred.Grounded = isGrounded;
                 }
 
                 // 修复（角色移动后仍被吸附回原地）：原实现使用平滑插值（tSmooth=0.25），

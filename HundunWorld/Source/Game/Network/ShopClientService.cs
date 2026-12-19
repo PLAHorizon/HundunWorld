@@ -36,6 +36,12 @@ namespace HundunWorld.Game.Network
         /// <summary>下一页商店应绑定的商人实体 id（交互入口写入，页面取走后清零）。</summary>
         private ulong _requestedVendorEntity;
 
+        /// <summary>交互入口随请求带来的商人展示名（空串 = 没带，页面按编号查外观表回退）。</summary>
+        private string _requestedVendorName = string.Empty;
+
+        /// <summary>当前商店对应的商人展示名（来自交互目标 <c>DisplayName</c>）。</summary>
+        private string _vendorName = string.Empty;
+
         private ShopClientService() { }
 
         /// <summary>数据版本号（回执到达时 +1，页面据此重绘）。</summary>
@@ -43,6 +49,9 @@ namespace HundunWorld.Game.Network
 
         /// <summary>服务端认定的商人 NPC 编号（0 = 还没开过窗）。</summary>
         public int NpcId { get { lock (_gate) return _npcId; } }
+
+        /// <summary>当前商人的展示名（交互入口传入；未传时为空串）。</summary>
+        public string VendorName { get { lock (_gate) return _vendorName; } }
 
         /// <summary>服务端给的当前金币。</summary>
         public long Gold { get { lock (_gate) return _gold; } }
@@ -157,7 +166,7 @@ namespace HundunWorld.Game.Network
         }
 
         /// <summary>打开某个商人的窗口（entityId = 世界里那个 NPC 的运行时实体 id）。</summary>
-        public bool Open(ulong entityId)
+        public bool Open(ulong entityId, string vendorName = null)
         {
             EnsureAttached();
             var game = HundunWorldGame.Instance;
@@ -167,6 +176,7 @@ namespace HundunWorld.Game.Network
             lock (_gate)
             {
                 _pending = true;
+                _vendorName = vendorName ?? string.Empty;
                 _items = Array.Empty<ShopItemDto>();
                 _lastNotice = "正在读取商人货架…";
                 _lastReason = string.Empty;
@@ -182,9 +192,13 @@ namespace HundunWorld.Game.Network
         /// <para>分开记是因为页面可能已经被路由缓存：页面在自己的 Update 里取走这个值再绑，
         /// 这样"第一次打开"和"复用一个旧页面"走同一条路。</para>
         /// </summary>
-        public void RequestOpen(ulong entityId)
+        public void RequestOpen(ulong entityId, string vendorName = null)
         {
-            lock (_gate) _requestedVendorEntity = entityId;
+            lock (_gate)
+            {
+                _requestedVendorEntity = entityId;
+                _requestedVendorName = vendorName ?? string.Empty;
+            }
         }
 
         /// <summary>取走待绑定的商人实体（取一次即清；0 = 没有待绑定）。</summary>
@@ -194,6 +208,17 @@ namespace HundunWorld.Game.Network
             {
                 var value = _requestedVendorEntity;
                 _requestedVendorEntity = 0;
+                return value;
+            }
+        }
+
+        /// <summary>取走随待绑定请求一起写入的商人展示名（取一次即清）。</summary>
+        public string TakeRequestedVendorName()
+        {
+            lock (_gate)
+            {
+                var value = _requestedVendorName;
+                _requestedVendorName = string.Empty;
                 return value;
             }
         }

@@ -10,6 +10,11 @@ namespace HundunWorld.Game.Gasp
         public Transform[] Local;
         public bool[] Covered;
 
+        private GaspSkeleton _bindSkeleton;
+        private bool _bindInitialized;
+        private int[] _coveredIndices;
+        private int _coveredCount;
+
         public GaspPoseBuffer(int count)
         {
             Resize(count);
@@ -22,12 +27,48 @@ namespace HundunWorld.Game.Gasp
             Count = count;
             Local = new Transform[count];
             Covered = new bool[count];
+            _coveredIndices = new int[count];
+            _coveredCount = 0;
+            _bindSkeleton = null;
+            _bindInitialized = false;
         }
 
         public void ResetFromBind(GaspSkeleton skel)
         {
             Array.Copy(skel.Bind, Local, Count);
             Array.Clear(Covered, 0, Count);
+            _bindSkeleton = skel;
+            _bindInitialized = true;
+            _coveredCount = 0;
+        }
+
+        /// <summary>
+        /// SampleClip 专用的增量复位：只把上一次被通道覆盖过的骨骼（约 60~80 根）还原成绑定值，
+        /// 避免每帧整表 Array.Copy + Array.Clear（全骨架 343 根）与逐位扫描 Covered。
+        /// </summary>
+        internal void ResetForSample(GaspSkeleton skel)
+        {
+            if (!_bindInitialized || !ReferenceEquals(_bindSkeleton, skel))
+            {
+                ResetFromBind(skel);
+                return;
+            }
+            for (int i = 0; i < _coveredCount; i++)
+            {
+                int node = _coveredIndices[i];
+                Local[node] = skel.Bind[node];
+                Covered[node] = false;
+            }
+            _coveredCount = 0;
+        }
+
+        /// <summary>记录本帧被通道改写的骨骼，供下一次 ResetForSample 精确还原。</summary>
+        internal void MarkCovered(int node)
+        {
+            if (Covered[node])
+                return;
+            Covered[node] = true;
+            _coveredIndices[_coveredCount++] = node;
         }
     }
 
@@ -57,7 +98,7 @@ namespace HundunWorld.Game.Gasp
         public static void SampleClip(GaspClip clip, float time, GaspSkeleton skel, GaspPoseBuffer dst, float[] scratch,
             GaspRetargetMode mode, float pelvisMotionScale)
         {
-            dst.ResetFromBind(skel);
+            dst.ResetForSample(skel);
             clip.Sample(time, scratch);
             for (int i = 0; i < clip.Channels.Length; i++)
             {
@@ -149,7 +190,7 @@ namespace HundunWorld.Game.Gasp
                     t.Scale = new Float3(scratch[o], scratch[o + 1], scratch[o + 2]);
                 }
                 dst.Local[node] = t;
-                dst.Covered[node] = true;
+                dst.MarkCovered(node);
             }
         }
 

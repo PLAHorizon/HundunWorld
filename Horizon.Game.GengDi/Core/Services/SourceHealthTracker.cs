@@ -70,6 +70,7 @@ namespace Horizon.Game.GengDi.Core.Services
                 var record = _records[sourceName];
                 record.TotalRequests++;
                 record.SuccessRequests++;
+                record.FailedRequests = 0; // 连续失败计数：一次成功即恢复可用
                 record.LastSuccessTime = DateTime.UtcNow;
                 record.IsAvailable = true;
                 record.LastCheckTime = DateTime.UtcNow;

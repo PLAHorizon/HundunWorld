@@ -65,6 +65,9 @@ namespace Horizon.Game.GengDi.Core.Services
         {
             Register(new LocalMusicSourceProvider());
             Register(NeteaseMusicApiService.Instance);
+            // CC0 网络曲库：音频走 GitHub CDN 直链，不随包发布。
+            // 网易云等第三方 API 不可用时，由 MusicSourceSelector 自动回退到此源。
+            Register(Cc0NetworkMusicSourceProvider.Instance);
         }
     }
 }

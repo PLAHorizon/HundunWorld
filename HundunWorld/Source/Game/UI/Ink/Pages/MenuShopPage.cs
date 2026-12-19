@@ -201,6 +201,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
         /// <summary>当前商人对应的运行时实体 id；0 = 没有商人上下文（页面仍是目录样例）。</summary>
         private ulong _vendorEntityId;
 
+        /// <summary>随本次交互带来的商人展示名（用于回执到达前就显示名字）。</summary>
+        private string _pendingVendorName = string.Empty;
+
         /// <summary>已渲染的商店数据版本（与服务端回执对账）。</summary>
         private int _lastShopRevision = -1;
 
@@ -1073,9 +1076,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
         /// 打开某个 NPC 的货架（由世界交互入口调用）。
         /// <para>连接不上时清空旧货架并显示失败原因，不把演示数据冒充商人商品。</para>
         /// </summary>
-        public void OpenVendor(ulong entityId)
+        public void OpenVendor(ulong entityId, string vendorName = null)
         {
             _vendorEntityId = entityId;
+            _pendingVendorName = vendorName ?? string.Empty;
             _lastShopRevision = -1;
             _selectedTab = 0;
             _selected = null;
@@ -1090,7 +1094,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
             UpdateVendorHint();
 
-            if (!HundunWorld.Game.Network.ShopClientService.Instance.Open(entityId))
+            if (!HundunWorld.Game.Network.ShopClientService.Instance.Open(entityId, vendorName))
             {
                 _emptyLabel.Visible = true;
                 _emptyLabel.Text = "未连接服务器：暂时无法读取商人货架";
@@ -1116,10 +1120,35 @@ namespace HundunWorld.Game.UI.Ink.Pages
             }
 
             var service = HundunWorld.Game.Network.ShopClientService.Instance;
-            _vendorLabel.Text = service.NpcId > 0 ? "商人 #" + service.NpcId : "商人货架";
+            var vendorName = ResolveVendorName(service);
+            _vendorLabel.Text = !string.IsNullOrEmpty(vendorName)
+                ? vendorName
+                : (service.NpcId > 0 ? "商人 #" + service.NpcId : "商人货架");
             _vendorLabel.TextColor = InkFlatTokens.TextPrimary;
             _vendorPill.BorderColor = InkFlatTokens.Hairline;
             _vendorPill.BackgroundColor = InkFlatTokens.Surface3;
+        }
+
+        /// <summary>
+        /// 货源标签上的商人名称：优先用交互时带过来的目标 <c>DisplayName</c>，
+        /// 其次按服务端认定的 NPC 编号查导出外观表，最后才退回编号/占位文案。
+        /// </summary>
+        private string ResolveVendorName(HundunWorld.Game.Network.ShopClientService service)
+        {
+            if (!string.IsNullOrEmpty(service.VendorName))
+                return service.VendorName;
+
+            if (!string.IsNullOrEmpty(_pendingVendorName))
+                return _pendingVendorName;
+
+            if (service.NpcId > 0)
+            {
+                var catalogName = HundunWorld.Game.Selection.NpcStanceCatalog.GetName(service.NpcId);
+                if (!string.IsNullOrEmpty(catalogName))
+                    return catalogName;
+            }
+
+            return string.Empty;
         }
 
         /// <summary>
@@ -1212,7 +1241,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             // 交互入口可能已经把页面打开（路由会复用实例），这里取走"这次要绑定哪个商人"
             var requestedVendor = HundunWorld.Game.Network.ShopClientService.Instance.TakeRequestedVendor();
             if (requestedVendor != 0)
-                OpenVendor(requestedVendor);
+                OpenVendor(requestedVendor, HundunWorld.Game.Network.ShopClientService.Instance.TakeRequestedVendorName());
 
             var service = HundunWorld.Game.Network.ShopClientService.Instance;
 

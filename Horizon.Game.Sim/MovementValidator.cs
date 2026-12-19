@@ -296,9 +296,12 @@ public sealed class MovementValidator
                     // （2026-11-08 实测根因，离线复现 210/210 漂移）。防作弊仍由水平速度/加速度/
                     // 跳跃次数/drift 兜底；垂直位置在此退化模式下以客户端为准。
                     nz = predictedZ;
-                    // 接地状态按 Z 变化判断，保留多段跳：变化小=地面，变化大=跳跃/下落/陡坡。
-                    var zChange = predictedZ - prevZ;
-                    if (MathF.Abs(zChange) < 0.05f)
+                    // 客户端本地模拟接地位（InputBits bit7）：客户端用真实地形采样做过贴地/下坡吸附，
+                    // 坡面移动在客户端就是接地的（Z 每帧随坡面变化），不能再用 |zChange| 判定成腾空。
+                    // 旧判定把任何斜坡都当跳跃/下落 → 服务器 IsGrounded=false → 客户端空控减速+播坠落动画
+                    // （表现为上下坡“像在空中滑移”）。无该位（旧客户端/离线回放）时仍走原 Z 变化启发式。
+                    var clientGrounded = (input.InputBits & (1u << 7)) != 0;
+                    if (clientGrounded)
                     {
                         nvz = 0f;
                         isGrounded = true;
@@ -307,7 +310,19 @@ public sealed class MovementValidator
                     }
                     else
                     {
-                        isGrounded = false;
+                        // 接地状态按 Z 变化判断，保留多段跳：变化小=地面，变化大=跳跃/下落。
+                        var zChange = predictedZ - prevZ;
+                        if (MathF.Abs(zChange) < 0.05f)
+                        {
+                            nvz = 0f;
+                            isGrounded = true;
+                            jumpCount = 0;
+                            jumpCountExceeded = false;
+                        }
+                        else
+                        {
+                            isGrounded = false;
+                        }
                     }
                 }
             }

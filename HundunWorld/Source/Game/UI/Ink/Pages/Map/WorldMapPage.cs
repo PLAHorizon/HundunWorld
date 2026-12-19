@@ -86,13 +86,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
         // 右信息
         private InkPanel _info;
+        private Label _infoAreaCaption;
         private Label _infoRegName;
         private Label _infoCoordLabel;
+        private Label _infoFameLabel;
+        private Label _infoTaskLabel;
+        private Label _infoOverviewTitle;
+        private Label _infoOverviewText;
+        private RuleLine _infoRule1;
+        private RuleLine _infoRule2;
         private InkTextBlock _infoExploreTitle;
         private InkStatCell _infoProgress;
         private InkTextBlock _infoCategories1;
         private InkTextBlock _infoCategories2;
         private InkButton _infoExploreBtn;
+        private bool _infoRegNameHasValue;
         private float _coordRefreshTimer;
         private float _terrainLogTimer;
         private bool _terrainLogged;
@@ -593,16 +601,29 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             _info = new InkPanel { AnchorPreset = AnchorPresets.TopLeft, BackgroundColor = MapPanelBg };
             AddChild(_info);
 
-            _info.AddChild(MakeInfoLabel("当前区域", InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body));
-            // 区域名 / 名望 / 任务数 / 区域简介都没有服务端来源：一律「—」，不摆「X:1234 Y:5678 / 3 个可接」
-            _infoRegName = MakeInfoLabel("—", InkWashTheme.GoldPrimary, 32f, InkWashTheme.FontRole.Display);
+            _infoAreaCaption = MakeInfoLabel("当前区域", InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body);
+            _info.AddChild(_infoAreaCaption);
+            // 区域名 / 名望 / 任务数 / 区域简介都没有服务端来源：一律不编造。
+            // 区域名未就绪时显示「未知区域」（而不是 32px 的一根金横线——那会被读成装饰分隔线）。
+            _infoRegName = MakeInfoLabel("未知区域", InkWashTheme.TextSecondary, 22f, InkWashTheme.FontRole.Display);
             _info.AddChild(_infoRegName);
             _infoCoordLabel = MakeInfoLabel("◎ 坐标    —", InkWashTheme.TextDefault, 13f, InkWashTheme.FontRole.Body);
             _info.AddChild(_infoCoordLabel);
-            _info.AddChild(MakeInfoLabel("◆ 名望等级    —", InkWashTheme.TextSecondary, 13f, InkWashTheme.FontRole.Body));
-            _info.AddChild(MakeInfoLabel("◆ 众生任务    —", InkWashTheme.GoldBright, 13f, InkWashTheme.FontRole.Number));
-            _info.AddChild(MakeInfoLabel("区域概览", InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body));
-            _info.AddChild(MakeInfoLabel("区域简介尚未接入服务端", InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body));
+            _infoFameLabel = MakeInfoLabel("◆ 名望等级    —", InkWashTheme.TextSecondary, 13f, InkWashTheme.FontRole.Body);
+            _info.AddChild(_infoFameLabel);
+            _infoTaskLabel = MakeInfoLabel("◆ 众生任务    —", InkWashTheme.GoldBright, 13f, InkWashTheme.FontRole.Number);
+            _info.AddChild(_infoTaskLabel);
+
+            _infoRule1 = new RuleLine { AnchorPreset = AnchorPresets.TopLeft };
+            _info.AddChild(_infoRule1);
+
+            _infoOverviewTitle = MakeInfoLabel("区域概览", InkWashTheme.TextTertiary, 11f, InkWashTheme.FontRole.Body);
+            _info.AddChild(_infoOverviewTitle);
+            _infoOverviewText = MakeInfoLabel("此地方志尚待补录", InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body);
+            _info.AddChild(_infoOverviewText);
+
+            _infoRule2 = new RuleLine { AnchorPreset = AnchorPresets.TopLeft };
+            _info.AddChild(_infoRule2);
 
             _infoExploreTitle = new InkTextBlock(InkTextStyle.Heading)
             {
@@ -615,7 +636,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             _infoExploreTitle.Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 14f);
             _info.AddChild(_infoExploreTitle);
 
-            _infoProgress = new InkStatCell("完成度", "—", "收集/探索服务未接入", InkWashTheme.GoldBright);
+            _infoProgress = new InkStatCell("探索块数", "—", "正在同步探索记录", InkWashTheme.GoldBright);
             _info.AddChild(_infoProgress);
 
             _infoCategories1 = new InkTextBlock(InkTextStyle.Caption)
@@ -1178,6 +1199,27 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             return text.Length <= max ? text : text.Substring(0, max) + "…";
         }
 
+        /// <summary>面板内的细分隔线：两端淡、中间亮的金线，用来把「区域信息 / 区域概览 / 区域探索」分段。</summary>
+        private sealed class RuleLine : Control
+        {
+            public RuleLine()
+            {
+                AutoFocus = false;
+            }
+
+            public override void Draw()
+            {
+                base.Draw();
+                if (Width <= 0f) return;
+                var g = InkWashTheme.GoldPrimary;
+                float seg = Width / 3f;
+                float y = Height * 0.5f;
+                Render2D.FillRectangle(new Rectangle(0f, y, seg, 1f), new Color(g.R, g.G, g.B, 0f));
+                Render2D.FillRectangle(new Rectangle(seg, y, seg, 1f), new Color(g.R, g.G, g.B, 0.28f));
+                Render2D.FillRectangle(new Rectangle(seg * 2f, y, seg, 1f), new Color(g.R, g.G, g.B, 0f));
+            }
+        }
+
         /// <summary>全屏透明遮罩：吃掉点击，用于"点菜单外收起"与"弹层不穿透"。</summary>
         private sealed class ClickCatcher : Control
         {
@@ -1401,8 +1443,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     if (_canvas != null) Debug.Log("[WorldMapPage] 舆图地形：" + _canvas.TerrainStatus);
                 }
             }
-            // 玩家走到地图边缘附近就按当前内容重算一次范围（重锚定，让玩家和 POI 始终都在图内）。
-            // 平时缓存不变，地图不会随每一步移动而缩放抖动。
+            // 玩家走出地图（贴到 2% 边内）就按当前内容重算一次范围（重锚定，让玩家和 POI 始终都在图内）。
+            // 阈值必须小于自适应范围的 15% 留边（玩家即使在包围盒最外侧也会落在 6.5% 处）：
+            // 旧阈值 12% 会导致玩家恰在包围盒边缘时每秒重锚定一次、把用户的缩放/平移一直重置。
             if (_mapForm == MapForm.Ink && _canvas != null)
             {
                 _projectionRefreshTimer += dt;
@@ -1410,7 +1453,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 {
                     _projectionRefreshTimer = 0f;
                     if (PluginNavigationBridge.TryGetPlayerNormalizedPosition(out var playerN)
-                        && (playerN.X < 0.12f || playerN.X > 0.88f || playerN.Y < 0.12f || playerN.Y > 0.88f))
+                        && (playerN.X < 0.02f || playerN.X > 0.98f || playerN.Y < 0.02f || playerN.Y > 0.98f))
                     {
                         PluginNavigationBridge.InvalidateMapProjection();
                         _canvas.ShowWholeMap();
@@ -1434,7 +1477,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             var mapState = PlanetMapStateClientService.Instance;
             if (_infoRegName != null)
             {
-                _infoRegName.Text = mapState.TryGetCurrentRegionName(out var areaName) ? areaName : "—";
+                bool hasName = mapState.TryGetCurrentRegionName(out var areaName)
+                               && !string.IsNullOrWhiteSpace(areaName);
+                string next = hasName ? areaName : "未知区域";
+                if (_infoRegName.Text != next || _infoRegNameHasValue != hasName)
+                {
+                    _infoRegNameHasValue = hasName;
+                    _infoRegName.Text = next;
+                    // 有名字：32px 金；没名字：22px 次级色，避免大字号一根「—」被当成装饰线
+                    _infoRegName.Font = InkRenderHelper.GetFontRef(
+                        InkWashTheme.FontRole.Display, hasName ? 32f : 22f);
+                    _infoRegName.TextColor = hasName ? InkWashTheme.GoldPrimary : InkWashTheme.TextSecondary;
+                }
             }
 
             if (_infoProgress != null)
@@ -1442,7 +1496,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 if (mapState.HasSnapshot)
                 {
                     _infoProgress.SetValue($"{mapState.ExploredCount} 块",
-                        $"迷雾 L{mapState.FogLevel} · 服务端记录");
+                        $"迷雾 L{mapState.FogLevel} · 已同步");
                 }
                 else
                 {
@@ -1677,53 +1731,106 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             _info.Location = new Float2(px + pw - InfoW, contentTop);
             _info.Size = new Float2(InfoW, contentH);
 
-            float iy = 18f;
-            var labels = new List<Label>();
-            for (int i = 0; i < _info.ChildrenCount; i++)
-            {
-                // 新增的 InkTextBlock/InkStatCell/InkButton 单独布局，不参与旧标签的索引规则。
-                if (_info.GetChild(i) is Label lbl && _info.GetChild(i) is not InkTextBlock)
-                    labels.Add(lbl);
-            }
+            // 显式按块排版（不再按「第几个 Label」猜行高）：区域名有无名字时字号会变，
+            // 索引式布局一旦增删控件就会整体错位。
+            float w = InfoW - 32f;
+            float y = 18f;
 
-            for (int i = 0; i < labels.Count; i++)
+            if (_infoAreaCaption != null)
             {
-                float lh;
-                if (i == 1) lh = 46f;                 // 区域名 32px
-                else if (i == labels.Count - 1) lh = 90f; // 描述
-                else lh = 22f;
-                labels[i].Location = new Float2(16f, iy);
-                labels[i].Size = new Float2(InfoW - 32f, lh);
-                iy += lh + (i == 1 ? 10f : 8f);
+                _infoAreaCaption.Location = new Float2(16f, y);
+                _infoAreaCaption.Size = new Float2(w, 16f);
             }
+            y += 22f;
+
+            if (_infoRegName != null)
+            {
+                _infoRegName.Location = new Float2(16f, y);
+                _infoRegName.Size = new Float2(w, 40f);
+            }
+            y += 48f;
+
+            if (_infoCoordLabel != null)
+            {
+                _infoCoordLabel.Location = new Float2(16f, y);
+                _infoCoordLabel.Size = new Float2(w, 20f);
+            }
+            y += 26f;
+
+            if (_infoFameLabel != null)
+            {
+                _infoFameLabel.Location = new Float2(16f, y);
+                _infoFameLabel.Size = new Float2(w, 20f);
+            }
+            y += 22f;
+
+            if (_infoTaskLabel != null)
+            {
+                _infoTaskLabel.Location = new Float2(16f, y);
+                _infoTaskLabel.Size = new Float2(w, 20f);
+            }
+            y += 24f;
+
+            if (_infoRule1 != null)
+            {
+                _infoRule1.Location = new Float2(16f, y);
+                _infoRule1.Size = new Float2(w, 1f);
+            }
+            y += 16f;
+
+            if (_infoOverviewTitle != null)
+            {
+                _infoOverviewTitle.Location = new Float2(16f, y);
+                _infoOverviewTitle.Size = new Float2(w, 16f);
+            }
+            y += 22f;
+
+            if (_infoOverviewText != null)
+            {
+                _infoOverviewText.Location = new Float2(16f, y);
+                _infoOverviewText.Size = new Float2(w, 36f);
+            }
+            y += 48f;
+
+            if (_infoRule2 != null)
+            {
+                _infoRule2.Location = new Float2(16f, y);
+                _infoRule2.Size = new Float2(w, 1f);
+            }
+            y += 18f;
 
             if (_infoExploreTitle != null)
             {
-                _infoExploreTitle.Location = new Float2(16f, iy + 2f);
-                _infoExploreTitle.Size = new Float2(InfoW - 32f, 20f);
-                iy += 26f;
+                _infoExploreTitle.Location = new Float2(16f, y);
+                _infoExploreTitle.Size = new Float2(w, 20f);
             }
+            y += 30f;
+
             if (_infoProgress != null)
             {
-                _infoProgress.Location = new Float2(16f, iy);
-                _infoProgress.Size = new Float2(InfoW - 32f, 64f);
-                iy += 72f;
+                // 高 74：InkStatCell 的副标在内部 y=48 起排 14px，64 高时会被圆角底边裁掉半行
+                _infoProgress.Location = new Float2(16f, y);
+                _infoProgress.Size = new Float2(w, 74f);
             }
+            y += 86f;
+
             if (_infoCategories1 != null)
             {
-                _infoCategories1.Location = new Float2(16f, iy);
-                _infoCategories1.Size = new Float2(InfoW - 32f, 16f);
-                iy += 18f;
+                _infoCategories1.Location = new Float2(16f, y);
+                _infoCategories1.Size = new Float2(w, 16f);
             }
+            y += 20f;
+
             if (_infoCategories2 != null)
             {
-                _infoCategories2.Location = new Float2(16f, iy);
-                _infoCategories2.Size = new Float2(InfoW - 32f, 16f);
-                iy += 22f;
+                _infoCategories2.Location = new Float2(16f, y);
+                _infoCategories2.Size = new Float2(w, 16f);
             }
+            y += 30f;
+
             if (_infoExploreBtn != null)
             {
-                _infoExploreBtn.Location = new Float2(16f, iy);
+                _infoExploreBtn.Location = new Float2(16f, y);
                 _infoExploreBtn.Size = new Float2(110f, 28f);
             }
 
@@ -2192,7 +2299,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             private const float PanDragThreshold = 6f;
 
             /// <summary>地名标签最大数量（避免 POI 过多时标签堆叠、破坏留白设计）</summary>
-            private const int MaxPlaceLabels = 6;
+            private const int MaxPlaceLabels = 10;
+
+            /// <summary>地名标签字号（px）。16px 在 4.5× 展开后的舆图上足够醒目，又不会压住标记。</summary>
+            private const float PlaceLabelFontSize = 16f;
+
+            /// <summary>舆图格网/比例尺可选的「整数米」步长（由小到大）。</summary>
+            private static readonly float[] NiceScaleMeters =
+                { 1f, 2f, 5f, 10f, 20f, 50f, 100f, 200f, 500f, 1000f, 2000f, 5000f, 10000f, 20000f, 50000f, 100000f };
 
             /// <summary>
             /// 完整标记/地名（未过滤）。筛选只改下面两份"可见"副本，
@@ -2854,11 +2968,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
                 _markers = visibleMarkers.ToArray();
 
+                // 这里不截断：哪些地名最终能画下由 DrawPlaces 的避让排版决定
+                // （前几个若互相压住会被跳过，截断会让后面的地名永远没机会出现）。
                 var visiblePlaces = new List<(string text, float x, float y)>(_rawPlaces.Length);
                 for (int i = 0; i < _rawPlaces.Length; i++)
                 {
-                    if (visiblePlaces.Count >= MaxPlaceLabels) break;
-
                     var p = _rawPlaces[i];
                     if (IsKindVisible(p.kind) && MatchesQuery(p.text))
                         visiblePlaces.Add((p.text, p.x, p.y));
@@ -2915,8 +3029,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             {
                 // 右下缩放：宽 40、高 84，距边 12
                 if (location.X >= Width - 52f && location.Y >= Height - 96f) return true;
-                // 左下图例：非多人 290 / 多人 340，高 28，距边 12
-                if (location.X <= (_multiplayerMode ? 352f : 302f) && location.Y >= Height - 40f) return true;
+                // 左下图例：非多人 352 / 多人 406，高 28，距边 12
+                if (location.X <= (_multiplayerMode ? 420f : 366f) && location.Y >= Height - 40f) return true;
                 // 右上罗盘：46×46，距边 12
                 if (location.X >= Width - 58f && location.Y <= 58f) return true;
                 return false;
@@ -3182,8 +3296,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 float mw = Width - Pad * 2f, mh = Height - Pad * 2f;
                 if (mw <= 0f || mh <= 0f) return;
 
-                // 先铺真实地形，再用晕影把它压回水墨调：标记必须比底图更抢眼。
+                // 基础层（墨晕 + 格网）托底，真实地形瓦片就绪后盖住它。
+                DrawChartBackdrop(mx, my, mw, mh);
+                // 再铺游戏真实地形（PlanetMapTileSource 的 L0~L15 瓦片）。
                 DrawTerrain(mx, my, mw, mh);
+                // 真实地形上叠一层淡格网：平移/缩放时能看出地图在动，也不抢地形本身。
+                if (_terrain.LastDrawnCount > 0) DrawTerrainGraticule(mx, my, mw, mh);
                 DrawVeil();
 
                 if (_showPlacesLayer) DrawPlaces(mx, my, mw, mh);
@@ -3237,6 +3355,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
                 DrawCompass();
                 DrawZoom();
+                DrawScaleBar();
                 DrawLegend();
                 DrawMoveHint();
 
@@ -3263,21 +3382,235 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             }
 
             /// <summary>
-            /// 晕影与水墨罩色：压在真实地形之上，让底图保持水墨调、边缘收进暗部。
-            /// 纯水墨底（无地形）时它同时也是原来那层唯一的"画面呼吸感"。
+            /// 舆图基础层（墨晕 + 米制格网）：在真实地形瓦片就绪前托底，避免画布纯黑；
+            /// 真实地形一旦绘制会盖住这一层，改由 <see cref="DrawTerrainGraticule"/> 在其上叠更淡的格网。
+            /// </summary>
+            private void DrawChartBackdrop(float mx, float my, float mw, float mh)
+            {
+                var clip = new Rectangle(mx, my, mw, mh);
+                Render2D.PushClip(clip);
+                try
+                {
+                    DrawWash(new Float2(0.30f, 0.34f), 0.42f, InkWashTheme.JadeDeep, 0.16f, mx, my, mw, mh);
+                    DrawWash(new Float2(0.74f, 0.62f), 0.46f, InkWashTheme.ElementWater, 0.16f, mx, my, mw, mh);
+                    DrawWash(new Float2(0.52f, 0.24f), 0.30f, InkWashTheme.GoldPrimary, 0.10f, mx, my, mw, mh);
+                    DrawWash(new Float2(0.38f, 0.78f), 0.38f, InkWashTheme.SpringGreenPrimary, 0.11f, mx, my, mw, mh);
+
+                    if (!PluginNavigationBridge.TryGetMapProjection(out _, out var worldWidth)
+                        || worldWidth <= 0f || _zoom <= 0f)
+                        return;
+                    DrawGraticuleLines(mx, my, mw, mh, worldWidth, 0.09f, 0.20f);
+                }
+                finally
+                {
+                    Render2D.PopClip();
+                }
+            }
+
+            /// <summary>真实地形已绘制时叠在其上的淡格网（平移/缩放时能看出地图在动，同时不抢地形颜色）。</summary>
+            private void DrawTerrainGraticule(float mx, float my, float mw, float mh)
+            {
+                if (!PluginNavigationBridge.TryGetMapProjection(out _, out var worldWidth)
+                    || worldWidth <= 0f || _zoom <= 0f) return;
+                var clip = new Rectangle(mx, my, mw, mh);
+                Render2D.PushClip(clip);
+                try
+                {
+                    DrawGraticuleLines(mx, my, mw, mh, worldWidth, 0.055f, 0.12f);
+                }
+                finally
+                {
+                    Render2D.PopClip();
+                }
+            }
+
+            /// <summary>米制格网：按「整数米」步长对齐世界坐标，缩放/平移时跟着地图走。</summary>
+            private void DrawGraticuleLines(float mx, float my, float mw, float mh,
+                                            float worldWidth, float minorAlpha, float majorAlpha)
+            {
+                {
+                    // 一枚像素代表多少米：归一化 1 个单位 = worldWidth 厘米，铺满 mw 像素再乘 zoom
+                    float metersPerPx = worldWidth / (_zoom * mw * 100f);
+                    if (!(metersPerPx > 0f) || !float.IsFinite(metersPerPx)) return;
+
+                    float stepMeters = 0f;
+                    for (int i = 0; i < NiceScaleMeters.Length; i++)
+                    {
+                        if (NiceScaleMeters[i] / metersPerPx >= 72f)
+                        {
+                            stepMeters = NiceScaleMeters[i];
+                            break;
+                        }
+                    }
+                    if (stepMeters <= 0f) return;
+
+                    float stepNorm = stepMeters * 100f / worldWidth;
+                    if (stepNorm < 0.004f) return; // 过密不出线，宁可留白
+
+                    var c0 = FromView(new Float2(0f, 0f));
+                    var c1 = FromView(new Float2(1f, 1f));
+                    var gold = InkWashTheme.GoldPrimary;
+
+                    int kx0 = (int)System.Math.Floor((c0.X - 0.5f) / stepNorm);
+                    int kx1 = (int)System.Math.Ceiling((c1.X - 0.5f) / stepNorm);
+                    if (kx1 - kx0 > 80) kx1 = kx0 + 80;
+                    for (int k = kx0; k <= kx1; k++)
+                    {
+                        float n = 0.5f + k * stepNorm;
+                        float px = mx + ToView(new Float2(n, 0f)).X * mw;
+                        if (px < mx || px > mx + mw) continue;
+                        float a = (k % 5 == 0) ? majorAlpha : minorAlpha;
+                        Render2D.FillRectangle(new Rectangle(px, my, 1f, mh), new Color(gold.R, gold.G, gold.B, a));
+                    }
+
+                    int ky0 = (int)System.Math.Floor((c0.Y - 0.5f) / stepNorm);
+                    int ky1 = (int)System.Math.Ceiling((c1.Y - 0.5f) / stepNorm);
+                    if (ky1 - ky0 > 80) ky1 = ky0 + 80;
+                    for (int k = ky0; k <= ky1; k++)
+                    {
+                        float n = 0.5f + k * stepNorm;
+                        float py = my + ToView(new Float2(0f, n)).Y * mh;
+                        if (py < my || py > my + mh) continue;
+                        float a = (k % 5 == 0) ? majorAlpha : minorAlpha;
+                        Render2D.FillRectangle(new Rectangle(mx, py, mw, 1f), new Color(gold.R, gold.G, gold.B, a));
+                    }
+                }
+            }
+
+            /// <summary>一团锚定归一化坐标的柔光墨晕（中心透明度 a，外缘 0）。</summary>
+            private void DrawWash(Float2 anchor, float radiusNorm, Color color, float alpha,
+                                  float mx, float my, float mw, float mh)
+            {
+                var view = ToView(anchor);
+                var center = ViewToPixel(view, mx, my, mw, mh);
+                float radius = Mathf.Clamp(radiusNorm * mw * _zoom, 70f, 620f);
+                // 完全在画布外就不画
+                if (center.X + radius < mx || center.X - radius > mx + mw ||
+                    center.Y + radius < my || center.Y - radius > my + mh) return;
+
+                // 同样用逐顶点扇面（叠圆式 FillRadialGradient 在中心会累加到 ~0.8 不透明度，糊成硬块）
+                var core = new Color(color.R, color.G, color.B, alpha);
+                var mid = new Color(color.R, color.G, color.B, alpha * 0.45f);
+                var edge = new Color(color.R, color.G, color.B, 0f);
+                FillRadialFan(center, radius, 0.42f, core, mid, edge);
+            }
+
+            /// <summary>右下比例尺（贴在缩放控件左侧）：选一个不超过 140px 的整数米长度，标出公里/米。</summary>
+            private void DrawScaleBar()
+            {
+                if (!PluginNavigationBridge.TryGetMapProjection(out _, out var worldWidth)
+                    || worldWidth <= 0f || _zoom <= 0f) return;
+                float mw = Width - Pad * 2f;
+                if (mw <= 0f) return;
+
+                float metersPerPx = worldWidth / (_zoom * mw * 100f);
+                if (!(metersPerPx > 0f) || !float.IsFinite(metersPerPx)) return;
+
+                float chosen = 0f;
+                for (int i = NiceScaleMeters.Length - 1; i >= 0; i--)
+                {
+                    if (NiceScaleMeters[i] / metersPerPx <= 140f)
+                    {
+                        chosen = NiceScaleMeters[i];
+                        break;
+                    }
+                }
+                if (chosen <= 0f) return;
+                float barPx = chosen / metersPerPx;
+                if (barPx < 24f) return;
+
+                string label = chosen >= 1000f ? $"{chosen / 1000f:0.#} 公里" : $"{chosen:0} 米";
+                float plateW = Mathf.Max(barPx + 24f, 76f);
+                const float plateH = 32f;
+                float plateX = Width - 12f - 40f - 8f - plateW; // 紧邻右下缩放控件（宽 40，距右 12）
+                float plateY = Height - 12f - plateH;
+                if (plateX < 8f) return;
+
+                DrawHintBackdrop(new Rectangle(plateX, plateY, plateW, plateH));
+
+                float bx = plateX + (plateW - barPx) * 0.5f;
+                float by = plateY + plateH - 8f;
+                var line = InkWashTheme.TextSecondary;
+                Render2D.FillRectangle(new Rectangle(bx, by, barPx, 1.5f), line);
+                Render2D.FillRectangle(new Rectangle(bx, by - 4f, 1.5f, 6f), line);
+                Render2D.FillRectangle(new Rectangle(bx + barPx - 1.5f, by - 4f, 1.5f, 6f), line);
+
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 10f).GetFont();
+                if (font != null)
+                {
+                    Render2D.DrawText(font, label, new Rectangle(plateX, plateY + 3f, plateW, 14f),
+                        InkWashTheme.TextSecondary, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                }
+            }
+
+            /// <summary>
+            /// 晕影：中心透明、四周压暗到 <see cref="InkWashTheme.Abyss"/> 0.55。
+            /// <para>
+            /// <b>必须走逐顶点色的三角扇，不能复用 <c>InkRenderHelper.FillRadialGradient</c>：</b>
+            /// 后者是「由外向内叠画 24 个半透明圆」，中心会被 24 层叠加到 alpha≈0.999——
+            /// 等于在画布上盖一张近乎不透明的 Abyss 黑布，把地形与画卷底图全遮死
+            /// （实测画布像素恒为 Abyss(11,12,17)，标记却照常可见）。这里每个顶点只带一份颜色，
+            /// 不重叠、不累加，底图在中心区域完整透出。
+            /// </para>
             /// </summary>
             private void DrawVeil()
             {
                 var ab = InkWashTheme.Abyss;
-                InkRenderHelper.FillRadialGradient(
-                    new Float2(Width * 0.5f, Height * 0.4f),
-                    Mathf.Max(Width, Height) * 0.75f,
-                    new Color(ab.R, ab.G, ab.B, 0f), new Color(ab.R, ab.G, ab.B, 0.55f), 24);
+                var clear = new Color(ab.R, ab.G, ab.B, 0f);
+                var edge = new Color(ab.R, ab.G, ab.B, 0.55f);
+                float radius = Mathf.Max(Width, Height) * 0.82f;
+                FillRadialFan(new Float2(Width * 0.5f, Height * 0.42f), radius, 0.46f,
+                    clear, clear, edge);
+            }
+
+            /// <summary>径向渐变扇面的复用缓冲（32 段 × 9 顶点，定长：Render2D.FillTriangles 按整段数组长度绘制）。</summary>
+            private readonly Float2[] _fanVerts = new Float2[32 * 9];
+            private readonly Color[] _fanColors = new Color[32 * 9];
+
+            /// <summary>
+            /// 真正的径向渐变（逐顶点色三角扇）：中心色 → 内环色（<paramref name="innerFrac"/> 半径处）
+            /// → 外缘色。与叠圆式渐变不同，各圈不重叠累加，透明处就是真透明，不会盖死下层底图。
+            /// </summary>
+            private void FillRadialFan(Float2 center, float radius, float innerFrac,
+                                       Color centerColor, Color innerColor, Color edgeColor)
+            {
+                if (radius <= 0.5f) return;
+                const int segments = 32;
+                var verts = _fanVerts;
+                var cols = _fanColors;
+                float inner = Mathf.Clamp(innerFrac, 0.05f, 0.95f);
+
+                for (int i = 0; i < segments; i++)
+                {
+                    float a0 = Mathf.TwoPi * i / segments;
+                    float a1 = Mathf.TwoPi * (i + 1) / segments;
+                    float c0 = Mathf.Cos(a0), s0 = Mathf.Sin(a0);
+                    float c1 = Mathf.Cos(a1), s1 = Mathf.Sin(a1);
+                    var i0 = new Float2(center.X + c0 * radius * inner, center.Y + s0 * radius * inner);
+                    var i1 = new Float2(center.X + c1 * radius * inner, center.Y + s1 * radius * inner);
+                    var o0 = new Float2(center.X + c0 * radius, center.Y + s0 * radius);
+                    var o1 = new Float2(center.X + c1 * radius, center.Y + s1 * radius);
+
+                    int k = i * 9;
+                    // 中心 → 内环
+                    verts[k + 0] = center; cols[k + 0] = centerColor;
+                    verts[k + 1] = i0;     cols[k + 1] = innerColor;
+                    verts[k + 2] = i1;     cols[k + 2] = innerColor;
+                    // 内环 → 外缘
+                    verts[k + 3] = i0;     cols[k + 3] = innerColor;
+                    verts[k + 4] = o0;     cols[k + 4] = edgeColor;
+                    verts[k + 5] = o1;     cols[k + 5] = edgeColor;
+                    verts[k + 6] = i0;     cols[k + 6] = innerColor;
+                    verts[k + 7] = o1;     cols[k + 7] = edgeColor;
+                    verts[k + 8] = i1;     cols[k + 8] = innerColor;
+                }
+
+                Render2D.FillTriangles(verts, cols, true);
             }
 
             /// <summary>
-            /// 真实地形底图：把当前舆图窗口交给瓦片层去铺。窗口口径就是标记用的那一套
-            /// （同一 origin / 边长 / 缩放 / 平移），因此地形与标记必然对齐。
+            /// 真实地形底图：把当前舆图窗口交给星球瓦片层去铺。窗口口径就是标记用的那一套
+            /// （同一 origin / 边长 / 缩放 / 平移），地形与标记共用同一条「区域局部厘米 → 归一化」映射。
             /// </summary>
             private void DrawTerrain(float mx, float my, float mw, float mh)
             {
@@ -3285,64 +3618,112 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
 
                 if (!PluginNavigationBridge.TryGetMapProjection(out var origin, out var mapWidth)) return;
                 if (!PluginNavigationBridge.TryGetLocalRegionFrame(out var frame)) return;
-                // 区域帧原点在区域中心的海平面点，舆图标记用的是 Flax 场景坐标；
-                // 两者差一个「玩家在场景里的位置」。没有这个锚点，地形会被整体推到画布外。
-                if (!PluginNavigationBridge.TryGetPlayerPose(out var playerPose, out _)) return;
 
                 var projection = new InkMapProjection(origin, mapWidth, _viewCenterNormalized,
                                                       _zoom, _pan, new Rectangle(mx, my, mw, mh));
-                _terrain.Draw(in projection, in frame, new Float2(playerPose.X, playerPose.Z));
+                _terrain.Draw(in projection, in frame);
             }
 
 
             /// <summary>地名标签已经占用的矩形（每帧重置，用于跳过重叠标签）。</summary>
-            private readonly List<Rectangle> _labelRects = new List<Rectangle>(MaxPlaceLabels);
+            private readonly List<Rectangle> _labelRects = new List<Rectangle>(MaxPlaceLabels + 16);
 
             /// <summary>
-            /// 地名标签。标记密集时（同一片村镇的 POI 彼此只差几十米）十几个名字会叠成一团黑字，
-            /// 谁也读不出来——所以按顺序只画<em>不重叠</em>的前若干个，其余略过。
-            /// 名字本身仍在标记的地点卡里，不会丢信息。
+            /// 地名标签。标记密集时（同一片村镇的 POI 彼此只差几十米）十几个名字会叠成一团，
+            /// 谁也读不出来——这里按「候选位置避让」排：
+            /// 先登记所有可见标记的占位，再给每个地名依次尝试 下 / 上 / 右 / 左 / 四个斜角，
+            /// 选第一个既不压住别的图标、也不与已画标签相交、且不出绘图区的位置；都放不下就略过。
+            /// 名字本身仍可在点击标记后的地点卡里看到，不会丢信息。
             /// </summary>
             private void DrawPlaces(float mx, float my, float mw, float mh)
             {
-                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 20f).GetFont();
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, PlaceLabelFontSize).GetFont();
                 if (font == null) return;
-                var c = new Color(InkWashTheme.TextDefault.R, InkWashTheme.TextDefault.G, InkWashTheme.TextDefault.B, 0.55f);
+
+                var textColor = InkWashTheme.Paper;
+                var shadowColor = new Color(0f, 0f, 0f, 0.85f);
+                var area = new Rectangle(mx + 2f, my + 2f, mw - 4f, mh - 4f);
 
                 _labelRects.Clear();
-                foreach (var p in _places)
+                // 先占住所有可见标记（图标半径 ~11px）：标签不允许压到别的点位图标上
+                for (int i = 0; i < _markers.Length; i++)
                 {
-                    if (_labelRects.Count >= MaxPlaceLabels) break;
+                    var m = _markers[i];
+                    var view = ToView(new Float2(m.X, m.Y));
+                    if (!IsViewVisible(view)) continue;
+                    var pos = ViewToPixel(view, mx, my, mw, mh);
+                    _labelRects.Add(new Rectangle(pos.X - 11f, pos.Y - 11f, 22f, 22f));
+                }
 
+                int placed = 0;
+                for (int i = 0; i < _places.Length && placed < MaxPlaceLabels; i++)
+                {
+                    var p = _places[i];
                     var view = ToView(new Float2(p.x, p.y));
                     if (!IsViewVisible(view)) continue;
 
                     var pos = ViewToPixel(view, mx, my, mw, mh);
-                    // 地名画在标记图标下方：图标占半径 ~7px，居中的旧写法会让图标压住名字中间的字。
-                    // 地形底图可能很亮，先描一层暗影再写正文。
-                    var rect = new Rectangle(pos.X - 60f, pos.Y + 9f, 120f, 26f);
+                    var measured = font.MeasureText(p.text);
+                    float tw = (float)System.Math.Ceiling(measured.X) + 8f;
+                    float th = PlaceLabelFontSize + 4f;
 
-                    // 与已画标签相交就跳过（标签高度按字号算，不用整块 rect——整块会过度保守）
-                    var occupy = new Rectangle(rect.X, rect.Y, rect.Width, 22f);
-                    bool overlap = false;
-                    for (int i = 0; i < _labelRects.Count; i++)
+                    if (!TryPlaceLabel(pos, tw, th, area, out var rect)) continue;
+
+                    _labelRects.Add(rect);
+                    placed++;
+
+                    Render2D.DrawText(font, p.text,
+                        new Rectangle(rect.X + 1f, rect.Y + 1f, rect.Width, rect.Height),
+                        shadowColor, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                    Render2D.DrawText(font, p.text, rect, textColor,
+                        TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                }
+            }
+
+            /// <summary>为地名在锚点周围找一个不冲突的矩形位置（下 → 上 → 右 → 左 → 四个斜角）。</summary>
+            private bool TryPlaceLabel(Float2 pos, float w, float h, Rectangle area, out Rectangle chosen)
+            {
+                const float gap = 12f;   // 离锚点图标边缘的间距（要大于标记占位半径 11px，否则斜角候选恒与自身图标冲突）
+
+                // 候选顺序：正下优先（与旧版一致），其次正上，再左右，最后四个斜角
+                for (int i = 0; i < 8; i++)
+                {
+                    float x, y;
+                    switch (i)
                     {
-                        var other = _labelRects[i];
-                        if (occupy.X < other.X + other.Width && occupy.X + occupy.Width > other.X &&
-                            occupy.Y < other.Y + other.Height && occupy.Y + occupy.Height > other.Y)
+                        case 0: x = pos.X - w * 0.5f; y = pos.Y + gap; break;
+                        case 1: x = pos.X - w * 0.5f; y = pos.Y - gap - h; break;
+                        case 2: x = pos.X + gap; y = pos.Y - h * 0.5f; break;
+                        case 3: x = pos.X - gap - w; y = pos.Y - h * 0.5f; break;
+                        case 4: x = pos.X + gap; y = pos.Y + gap; break;
+                        case 5: x = pos.X - gap - w; y = pos.Y + gap; break;
+                        case 6: x = pos.X + gap; y = pos.Y - gap - h; break;
+                        default: x = pos.X - gap - w; y = pos.Y - gap - h; break;
+                    }
+
+                    var rect = new Rectangle(x, y, w, h);
+                    if (rect.X < area.X || rect.Y < area.Y || rect.Right > area.Right || rect.Bottom > area.Bottom)
+                        continue;
+
+                    bool overlap = false;
+                    for (int k = 0; k < _labelRects.Count; k++)
+                    {
+                        var other = _labelRects[k];
+                        if (rect.X < other.Right && rect.Right > other.X &&
+                            rect.Y < other.Bottom && rect.Bottom > other.Y)
                         {
                             overlap = true;
                             break;
                         }
                     }
                     if (overlap) continue;
-                    _labelRects.Add(occupy);
 
-                    Render2D.DrawText(font, p.text, new Rectangle(rect.X + 1f, rect.Y + 1f, rect.Width, rect.Height),
-                        new Color(0f, 0f, 0f, 0.62f), TextAlignment.Center, TextAlignment.Near, TextWrapping.NoWrap);
-                    Render2D.DrawText(font, p.text, rect, c,
-                        TextAlignment.Center, TextAlignment.Near, TextWrapping.NoWrap);
+                    chosen = rect;
+                    return true;
                 }
+
+                chosen = default;
+                return false;
             }
 
             /// <summary>导航路径的画布像素坐标缓冲（每帧复用）</summary>
@@ -3534,25 +3915,34 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 Render2D.FillTriangle(a1, a2, a3, InkWashTheme.JadeBright);
             }
 
-            /// <summary>罗盘（右上 46x46 圆，面板底 + 金边 + 北字 + 指针）。</summary>
+            /// <summary>罗盘（右上 46x46 圆，面板底 + 金边 + 四向刻度 + 北字 + 指针）。</summary>
             private void DrawCompass()
             {
-                float cx = Width - 12f - 46f;
+                const float size = 46f;
+                float cx = Width - 12f - size;
                 float cy = 12f;
-                var center = new Float2(cx + 23f, cy + 23f);
+                var center = new Float2(cx + size * 0.5f, cy + size * 0.5f);
+
                 InkRenderHelper.FillCircle(center, 23f, InkWashTheme.Panel);
                 InkRenderHelper.DrawCircle(center, 23f, InkWashTheme.BorderGold, 1f);
+                InkRenderHelper.DrawCircle(center, 17.5f, InkWashTheme.GoldFaint, 1f);
 
-                var nf = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 11f).GetFont();
+                // 东西向刻度短线
+                var tick = InkWashTheme.GoldDim;
+                Render2D.FillRectangle(new Rectangle(center.X - 14f, center.Y - 0.5f, 4f, 1f), tick);
+                Render2D.FillRectangle(new Rectangle(center.X + 10f, center.Y - 0.5f, 4f, 1f), tick);
+
+                // 北针（金，朝上）与南针（青玉，朝下）
+                Render2D.FillTriangle(center + new Float2(0f, -7f), center + new Float2(4.2f, 4f),
+                    center + new Float2(-4.2f, 4f), InkWashTheme.GoldBright);
+                Render2D.FillTriangle(center + new Float2(0f, 14f), center + new Float2(3.4f, 4f),
+                    center + new Float2(-3.4f, 4f), InkWashTheme.JadeDeep);
+                InkRenderHelper.FillCircle(center, 2.2f, InkWashTheme.GoldBright);
+
+                var nf = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Display, 9f).GetFont();
                 if (nf != null)
-                    Render2D.DrawText(nf, "北", new Rectangle(cx, cy + 4f, 46f, 16f), InkWashTheme.GoldBright,
+                    Render2D.DrawText(nf, "北", new Rectangle(cx, cy + 2f, size, 12f), InkWashTheme.GoldBright,
                         TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
-
-                // 指针（东北向三角）
-                var p1 = center + new Float2(6f, 2f);
-                var p2 = center + new Float2(-4f, 10f);
-                var p3 = center + new Float2(2f, -2f);
-                Render2D.FillTriangle(p1, p2, p3, InkWashTheme.GoldPrimary);
             }
 
             /// <summary>缩放控件（右下竖列：+ / 108% / -）。</summary>
@@ -3626,16 +4016,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 if (font == null) return;
 
                 DrawHintBackdrop(new Rectangle(Width * 0.5f - 304f, Height - 12f - 23f, 608f, 24f));
-                Render2D.DrawText(font, "左键点标记传送 / 点空地插旗 · 双击空地寻路 · 右键点标记编辑或删除 · 右键拖动平移",
+                Render2D.DrawText(font, "左键点标记查看 / 点空地插旗 · 双击空地寻路 · 右键我的标记可编辑删除 · 右键拖动平移",
                     new Rectangle(Width * 0.5f - 300f, Height - 12f - 20f, 600f, 20f),
                     InkWashTheme.TextSecondary,
                     TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
             }
 
-            /// <summary>图例（左下横排：界碑/故人/妖魔）。</summary>
+            /// <summary>图例（左下横排：界碑/故人/妖魔/蹊跷/我的标记）。</summary>
             private void DrawLegend()
             {
-                float lw = _multiplayerMode ? 336f : 290f, lh = 28f;
+                float lw = _multiplayerMode ? 406f : 352f, lh = 28f;
                 float lx = 12f, ly = Height - 12f - lh;
                 var rect = new Rectangle(lx, ly, lw, lh);
                 InkRenderHelper.FillRoundedRectangle(rect, 4f, InkWashTheme.Panel);
@@ -3662,21 +4052,27 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                     Render2D.DrawText(font, "妖魔", new Rectangle(lx + 158f, ly, 40f, lh), InkWashTheme.TextSecondary,
                         TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
 
-                // 我的标记（金杆红旗）
-                Render2D.DrawLine(new Float2(lx + 206f, cy - 6f), new Float2(lx + 206f, cy + 5f), InkWashTheme.GoldBright, 1.5f);
-                Render2D.FillTriangle(new Float2(lx + 207f, cy - 6f), new Float2(lx + 215f, cy - 3f),
-                    new Float2(lx + 207f, cy), InkWashTheme.BloodBright);
+                // 蹊跷（玉青点：与地图上「未发现的异闻」同形）
+                InkRenderHelper.FillCircle(new Float2(lx + 214f, cy), 4f, InkWashTheme.JadeBright);
                 if (font != null)
-                    Render2D.DrawText(font, "我的标记", new Rectangle(lx + 220f, ly, 56f, lh), InkWashTheme.TextSecondary,
+                    Render2D.DrawText(font, "蹊跷", new Rectangle(lx + 224f, ly, 40f, lh), InkWashTheme.TextSecondary,
+                        TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
+
+                // 我的标记（金杆红旗）
+                Render2D.DrawLine(new Float2(lx + 274f, cy - 6f), new Float2(lx + 274f, cy + 5f), InkWashTheme.GoldBright, 1.5f);
+                Render2D.FillTriangle(new Float2(lx + 275f, cy - 6f), new Float2(lx + 283f, cy - 3f),
+                    new Float2(lx + 275f, cy), InkWashTheme.BloodBright);
+                if (font != null)
+                    Render2D.DrawText(font, "我的标记", new Rectangle(lx + 288f, ly, 56f, lh), InkWashTheme.TextSecondary,
                         TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
 
                 // 同游（青点金环，仅多人层）
                 if (_multiplayerMode)
                 {
-                    InkRenderHelper.FillCircle(new Float2(lx + 284f, cy), 4f, InkWashTheme.JadeBright);
-                    InkRenderHelper.DrawCircle(new Float2(lx + 284f, cy), 6f, InkWashTheme.GoldPrimary, 1f);
+                    InkRenderHelper.FillCircle(new Float2(lx + 350f, cy), 4f, InkWashTheme.JadeBright);
+                    InkRenderHelper.DrawCircle(new Float2(lx + 350f, cy), 6f, InkWashTheme.GoldPrimary, 1f);
                     if (font != null)
-                        Render2D.DrawText(font, "同游", new Rectangle(lx + 294f, ly, 40f, lh), InkWashTheme.TextSecondary,
+                        Render2D.DrawText(font, "同游", new Rectangle(lx + 360f, ly, 40f, lh), InkWashTheme.TextSecondary,
                             TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
                 }
             }

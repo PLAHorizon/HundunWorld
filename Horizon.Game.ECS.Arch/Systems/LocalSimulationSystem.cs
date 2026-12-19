@@ -231,11 +231,13 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             // 未注入时不约束；返回 NaN（此处地面高度未知）时悬停，见下方说明。
             var sampler = GroundHeightSampler;
             bool isGroundedNow = false;
+            bool groundedKnown = false;
             if (sampler != null)
             {
                 var groundZ = sampler(nx, ny);
                 if (!float.IsNaN(groundZ))
                 {
+                    groundedKnown = true;
                     if (nz < groundZ)
                     {
                         nz = groundZ;
@@ -272,6 +274,9 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             }
 
             _grounded[entity.Id] = isGroundedNow;
+            // 上报给服务端的本地接地状态：地面已知时用本轮贴地/下坡吸附结果（坡面移动=接地）；
+            // 地面未知（采样 NaN 或无采样器）时保持上一帧判定，避免把“未知”误报成腾空。
+            pred.Grounded = groundedKnown ? isGroundedNow : wasGrounded;
 
             pred.X = nx;
             pred.Y = ny;
@@ -317,6 +322,7 @@ public sealed class LocalSimulationSystem : ArchSystemBase
         pred.Y = step.Y;
         pred.Z = step.Z;
         pred.Vz = 0f;
+        pred.Grounded = true;
 
         // 翻越期间不允许带着跳跃计数（空中段落数会跨到落点后）。
         _jumpCounts[entity.Id] = 0;

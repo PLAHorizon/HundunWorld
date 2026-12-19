@@ -162,7 +162,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="MetaHuman.csproj">
-      <Project>{6EAA8ED7-3ED2-495D-9B71-A3D346475417}</Project>
+      <Project>{2D1CC78C-5CED-4F95-A508-75DB1F1329C0}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
   </ItemGroup>

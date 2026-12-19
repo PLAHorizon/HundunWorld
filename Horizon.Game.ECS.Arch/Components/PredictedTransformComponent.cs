@@ -26,6 +26,13 @@ public struct PredictedTransformComponent
     /// <summary>产生此预测的客户端 tick 序号。</summary>
     public long ClientTick;
 
+    /// <summary>
+    /// 本地模拟判定：脚底是否贴合地面（LocalSimulationSystem 经 GroundHeightSampler 的接地/下坡吸附结果）。
+    /// 上/下坡时角色沿坡面移动，这里为 true；跳跃、自由落体为 false。
+    /// InputSendSystem 将其作为 InputBits bit7 上报，服务端据此判定 IsGrounded，避免坡面被误判成滞空。
+    /// </summary>
+    public bool Grounded;
+
     /// <summary>是否需要服务器校正（收到 correction 后标记为 true）。</summary>
     public bool NeedsReconciliation;
 

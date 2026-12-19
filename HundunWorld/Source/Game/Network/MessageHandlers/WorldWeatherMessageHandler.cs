@@ -76,8 +76,13 @@ public static class WeatherClientBridge
 {
     private static long _requestSequence;
     private static int _controlAccess;
+    private static WorldWeatherSolarTermDate[] _solarTerms = Array.Empty<WorldWeatherSolarTermDate>();
     /// <summary>0=未知（等待主动查询），1=可控制，2=只读；只由当前角色的主动查询/回执更新。</summary>
     public static int ControlAccess => _controlAccess;
+
+    /// <summary>服务端最近下发的 24 节气月日表（空 = 尚未收到快照，可回退客户端默认表）。</summary>
+    public static WorldWeatherSolarTermDate[] SolarTerms => _solarTerms;
+
     public static event Action<WorldWeatherControlResultMessage>? ControlCompleted;
 
     public static void NotifyControlCompleted(WorldWeatherControlResultMessage result)
@@ -103,6 +108,7 @@ public static class WeatherClientBridge
     {
         _controlAccess = 0;
         RequestedRegionId = 0;
+        _solarTerms = Array.Empty<WorldWeatherSolarTermDate>();
     }
 
     public static Task<bool> ControlAsync(WorldWeatherControlMessage message)
@@ -120,17 +126,31 @@ public static class WeatherClientBridge
         if (message.ControlAccess is 1 or 2) _controlAccess = message.ControlAccess;
         var director = WeatherDirector.Instance;
         if (director != null) director.Cache.SetWorldSeed(message.WorldSeed);
-        if (director != null && message.SolarTerms is { Length: > 0 })
+        if (message.SolarTerms is { Length: > 0 })
         {
-            var dates = new List<SolarTermDate>(message.SolarTerms.Length);
-            foreach (var term in message.SolarTerms)
+            // 缓存一份服务端节气日期表：UI 的“按节气穿行四季”必须按服务端日历选目标日期，
+            // 不能只认客户端默认表（服务端可配置自定义节气月日）。
+            var termsCopy = new WorldWeatherSolarTermDate[message.SolarTerms.Length];
+            for (int i = 0; i < message.SolarTerms.Length; i++)
             {
-                if (term == null || !Enum.IsDefined((SolarTerm)term.Term)) continue;
-                dates.Add(new SolarTermDate((SolarTerm)term.Term, term.Month, term.Day,
-                    ((SolarTerm)term.Term).ToString()));
+                var term = message.SolarTerms[i];
+                if (term == null) continue;
+                termsCopy[i] = new WorldWeatherSolarTermDate { Term = term.Term, Month = term.Month, Day = term.Day };
             }
-            if (!director.Cache.TryConfigureCalendar(message.SolarTermsVersion, dates))
-                Debug.LogWarning("[WorldWeather] 服务端节气表未通过客户端校验；保留上一份有效日历并等待下次校准。");
+            _solarTerms = termsCopy;
+
+            if (director != null)
+            {
+                var dates = new List<SolarTermDate>(message.SolarTerms.Length);
+                foreach (var term in message.SolarTerms)
+                {
+                    if (term == null || !Enum.IsDefined((SolarTerm)term.Term)) continue;
+                    dates.Add(new SolarTermDate((SolarTerm)term.Term, term.Month, term.Day,
+                        ((SolarTerm)term.Term).ToString()));
+                }
+                if (!director.Cache.TryConfigureCalendar(message.SolarTermsVersion, dates))
+                    Debug.LogWarning("[WorldWeather] 服务端节气表未通过客户端校验；保留上一份有效日历并等待下次校准。");
+            }
         }
         if (director == null)
         {

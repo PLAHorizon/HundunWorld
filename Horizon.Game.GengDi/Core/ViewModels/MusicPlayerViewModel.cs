@@ -74,6 +74,10 @@ namespace Horizon.Game.GengDi.Core.ViewModels
                 case nameof(MusicPlayerService.StatusMessage):
                     OnPropertyChanged(nameof(StatusMessage));
                     break;
+                case nameof(MusicPlayerService.SourceNotice):
+                    OnPropertyChanged(nameof(SourceNotice));
+                    OnPropertyChanged(nameof(HasSourceNotice));
+                    break;
                 case nameof(MusicPlayerService.Progress):
                     OnPropertyChanged(nameof(Progress));
                     break;
@@ -114,6 +118,8 @@ namespace Horizon.Game.GengDi.Core.ViewModels
         public bool IsLoading => _playerService.IsLoading;
         public bool IsError => _playerService.IsError;
         public string StatusMessage => _playerService.StatusMessage;
+        public string SourceNotice => _playerService.SourceNotice;
+        public bool HasSourceNotice => !string.IsNullOrWhiteSpace(SourceNotice);
         public bool ShowLoadingIndicator => _playerService.IsLoading && _playerService.HasCurrentSong;
         public bool ShowErrorBanner => _playerService.IsError && _playerService.HasCurrentSong;
         public double Progress => _playerService.Progress;

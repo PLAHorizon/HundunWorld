@@ -1359,6 +1359,14 @@ namespace HundunWorld.Game
                     else if (!skipAnimation && _archWorld.Has<MovementStateAuthComponent>(entity))
                     {
                         ref var movement = ref _archWorld.Get<MovementStateAuthComponent>(entity);
+                        // 远端 GASP Animator：把服务端权威蹲伏/滑铲状态同步过去，驱动 Crouch/Slide 动画模式。
+                        var remoteGasp = actor != null ? actor.GetScript<HundunWorld.Game.Gasp.GaspAnimator>() : null;
+                        if (remoteGasp != null)
+                        {
+                            remoteGasp.SetNetworkMoveState(
+                                movement.MovementMode == MovementMode.Crouch,
+                                movement.MovementMode == MovementMode.Slide);
+                        }
 
                         // 使用 CharacterAnimationController 设置精细动画状态
                         if (animationController != null)
@@ -1376,6 +1384,7 @@ namespace HundunWorld.Game
                                 MovementMode.Walk => CharacterAnimationState.Walk,
                                 MovementMode.Run => CharacterAnimationState.Run,
                                 MovementMode.Crouch => CharacterAnimationState.Crouch,
+                                MovementMode.Slide => CharacterAnimationState.Run,
                                 MovementMode.Jump => CharacterAnimationState.Jump,
                                 MovementMode.Fall => CharacterAnimationState.Fall,
                                 _ => CharacterAnimationState.Idle
@@ -1410,7 +1419,8 @@ namespace HundunWorld.Game
                             {
                                 bool isMoving = movement.MovementMode == MovementMode.Walk
                                             || movement.MovementMode == MovementMode.Run
-                                            || movement.MovementMode == MovementMode.Crouch;
+                                            || movement.MovementMode == MovementMode.Crouch
+                                            || movement.MovementMode == MovementMode.Slide;
                                 isWalkingParam.Value = isMoving;
                             }
                         }

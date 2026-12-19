@@ -2,6 +2,18 @@ using FlaxEngine;
 
 namespace HundunWorld.Game.Gasp
 {
+    /// <summary>UE5 GASP Traversal 动作类型。</summary>
+    public enum GaspTraversalAction : byte
+    {
+        /// <summary>自动分类（默认按高度/手侧选 Mantle，兼容旧行为）。</summary>
+        Auto = 0,
+        Mantle = 1,
+        Vault = 2,
+        Hurdle = 3,
+        Climb = 4,
+        Catch = 5,
+    }
+
     /// <summary>翻越检测结果（世界空间，厘米）。</summary>
     public struct GaspLedgeInfo
     {
@@ -12,7 +24,62 @@ namespace HundunWorld.Game.Gasp
         public float Height;
         /// <summary>0=左手, 1=右手（按角色右向量判定）。</summary>
         public byte Side;
+        /// <summary>动作类型（见 <see cref="GaspTraversalAction"/>）；0=Auto 走传统 Mantle 高度/手侧选库。</summary>
+        public byte Action;
+        /// <summary>步态：0=stand,1=walk,2=run,3=sprint。</summary>
+        public byte Gait;
+        /// <summary>是否从空中触发（用于 Catch 抓边）。</summary>
+        public bool FromAir;
         public bool IsValid => Found;
+    }
+
+    /// <summary>
+    /// 翻越动作分类器：把 GASP Traversal 剪辑族（Mantle/Vault/Hurdle/Climb/Catch）对应到检测结果。
+    /// 仅设置 Action/Gait/FromAir，不改变高度/手侧等既有几何字段。
+    /// </summary>
+    public static class GaspTraversalClassifier
+    {
+        public const float ClimbMinHeight = 200f;
+        public const float RunVaultMinHeight = 80f;
+        public const float RunVaultMaxHeight = 115f;
+
+        public static byte GaitFromSpeed(float planarSpeed, float walkRef, float runRef, float sprintRef)
+        {
+            if (planarSpeed <= 1f || walkRef <= 0.01f)
+                return 0;
+            if (planarSpeed < walkRef * 0.25f)
+                return 0;
+            if (planarSpeed < (walkRef + runRef) * 0.5f)
+                return 1;
+            if (planarSpeed < (runRef + sprintRef) * 0.5f)
+                return 2;
+            return 3;
+        }
+
+        public static void Classify(ref GaspLedgeInfo ledge, float planarSpeed, bool grounded,
+            float walkRef = 200f, float runRef = 400f, float sprintRef = 600f)
+        {
+            ledge.FromAir = !grounded;
+            ledge.Gait = GaitFromSpeed(planarSpeed, walkRef, runRef, sprintRef);
+            if (!grounded)
+            {
+                ledge.Action = (byte)GaspTraversalAction.Catch;
+                return;
+            }
+            if (ledge.Height >= ClimbMinHeight)
+            {
+                ledge.Action = (byte)GaspTraversalAction.Climb;
+                return;
+            }
+            if (ledge.Gait >= 2 && ledge.Height <= RunVaultMaxHeight)
+            {
+                ledge.Action = (byte)(ledge.Height <= RunVaultMinHeight
+                    ? GaspTraversalAction.Hurdle
+                    : GaspTraversalAction.Vault);
+                return;
+            }
+            ledge.Action = (byte)GaspTraversalAction.Mantle;
+        }
     }
 
     /// <summary>引擎侧翻越探测器接口（射线实现见 FlaxTraversalProbe；测试可替换）。</summary>
@@ -30,6 +97,8 @@ namespace HundunWorld.Game.Gasp
         public float LandingOffset = 45f;
         public float CooldownSeconds = 0.4f;
         public float ArcHeight = 8f;
+        /// <summary>翻越计划最长时长（与权威 TraversalLimits.MaxDuration=2s 对齐）；超出时通过播放倍率压缩动画。</summary>
+        public float MaxDuration = 2.0f;
     }
 
     /// <summary>
@@ -47,13 +116,39 @@ namespace HundunWorld.Game.Gasp
         public Quaternion EndRotation;
         public float ArcHeight = 8f;
         public float Elapsed;
+        /// <summary>动画播放倍率 = 原始剪辑时长 / 计划时长（计划被 MaxDuration 压缩时同步加速动画）。</summary>
+        public float PlayRate = 1f;
+        /// <summary>剪辑的 distance_from_ledge 曲线（非空时用它做时间/位移扭曲）。</summary>
+        public float[] DistanceCurve;
+        public float DistanceCurveMin;
+        public float DistanceCurveMax;
 
         public bool Done => Elapsed >= Duration;
         public float Alpha => Mathf.Saturate(Duration <= 1e-4f ? 1f : Elapsed / Duration);
 
+        /// <summary>
+        /// 把当前时间进度映射成空间进度：有 distance_from_ledge 曲线时按曲线归一化值推进
+        /// （贴近/离开边缘的速度跟随 UE 资产曲线），无曲线时回退到 smoothstep。
+        /// </summary>
+        public float EvaluateWarpedAlpha()
+        {
+            float a = Alpha;
+            if (DistanceCurve == null || DistanceCurve.Length < 2)
+                return Mathf.SmoothStep(0f, 1f, a);
+            float range = DistanceCurveMax - DistanceCurveMin;
+            if (range < 1e-4f)
+                return Mathf.SmoothStep(0f, 1f, a);
+            float pos = a * (DistanceCurve.Length - 1);
+            int i0 = Mathf.Clamp((int)Mathf.Floor(pos), 0, DistanceCurve.Length - 1);
+            int i1 = Mathf.Min(i0 + 1, DistanceCurve.Length - 1);
+            float frac = pos - i0;
+            float v = DistanceCurve[i0] + (DistanceCurve[i1] - DistanceCurve[i0]) * frac;
+            return Mathf.Clamp((v - DistanceCurveMin) / range, 0f, 1f);
+        }
+
         public Vector3 EvaluatePosition()
         {
-            float t = Mathf.SmoothStep(0f, 1f, Alpha);
+            float t = EvaluateWarpedAlpha();
             var p = Vector3.Lerp(StartPosition, EndPosition, t);
             p.Y += ArcHeight * Mathf.Sin(Alpha * Mathf.Pi);
             return p;
@@ -79,7 +174,7 @@ namespace HundunWorld.Game.Gasp
         }
     }
 
-    /// <summary>按高度/手侧选择 Mantle 剪辑。</summary>
+    /// <summary>按动作类型/步态/左右脚/高度选择 Traversal 剪辑；Auto 保持传统 Mantle 高度+手侧语义。</summary>
     public static class GaspTraversalSelector
     {
         public static int Select(GaspAnimationDatabase db, in GaspLedgeInfo ledge, out string reason)
@@ -95,7 +190,21 @@ namespace HundunWorld.Game.Gasp
                 reason = "没有检测到边缘";
                 return -1;
             }
+            var action = (GaspTraversalAction)ledge.Action;
+            if (action == GaspTraversalAction.Auto || action == GaspTraversalAction.Mantle)
+                return SelectMantleAlias(db, in ledge, out reason);
 
+            int clip = SelectDetailed(db, in ledge, action, out reason);
+            if (clip >= 0)
+                return clip;
+            // 细分动作缺剪辑时回退到传统 Mantle，避免整条翻越链路不可用。
+            return SelectMantleAlias(db, in ledge, out reason);
+        }
+
+        /// <summary>传统 GASP_Mantle_1m/2m 别名选库（Auto/Mantle 与降级回退共用）。</summary>
+        private static int SelectMantleAlias(GaspAnimationDatabase db, in GaspLedgeInfo ledge, out string reason)
+        {
+            reason = null;
             bool oneMeter = ledge.Height <= 120f;
             string heightToken = oneMeter ? "Mantle_1m" : "Mantle_2m";
             string sideToken = ledge.Side == 0 ? "LH" : "RH";
@@ -120,6 +229,65 @@ namespace HundunWorld.Game.Gasp
                 return fallback;
             }
             reason = "没有高度匹配的 Mantle 剪辑";
+            return -1;
+        }
+
+        private static int SelectDetailed(GaspAnimationDatabase db, in GaspLedgeInfo ledge,
+            GaspTraversalAction action, out string reason)
+        {
+            string token;
+            switch (action)
+            {
+                case GaspTraversalAction.Vault: token = "_Vault_"; break;
+                case GaspTraversalAction.Hurdle: token = "_Hurdle_"; break;
+                case GaspTraversalAction.Climb: token = "_Climb_Start_"; break;
+                case GaspTraversalAction.Catch: token = "_Catch_"; break;
+                default: token = ""; break;
+            }
+            if (string.IsNullOrEmpty(token))
+            {
+                reason = "未知 Traversal 动作类型";
+                return -1;
+            }
+
+            string gaitWord = ledge.Gait >= 3 ? "run" : (ledge.Gait == 2 ? "run" : (ledge.Gait == 1 ? "walk" : "stand"));
+            string foot = ledge.Side == 0 ? "Lfoot" : "Rfoot";
+            string altFoot = ledge.Side == 0 ? "Rfoot" : "Lfoot";
+            string catchStyle = ledge.Height < 90f ? "low" : (ledge.Height < 150f ? "med" : "high");
+
+            int best = -1;
+            int bestScore = int.MinValue;
+            for (int i = 0; i < db.Clips.Count; i++)
+            {
+                var clip = db.Clips[i];
+                if (clip.Tag != GaspClipTag.Traversal)
+                    continue;
+                string n = clip.Name;
+                if (n.IndexOf(token, System.StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                int score = 10;
+                if (n.IndexOf(gaitWord, System.StringComparison.OrdinalIgnoreCase) >= 0) score += 6;
+                if (n.EndsWith(foot, System.StringComparison.OrdinalIgnoreCase)) score += 4;
+                else if (n.EndsWith(altFoot, System.StringComparison.OrdinalIgnoreCase)) score += 1;
+                if (action == GaspTraversalAction.Catch)
+                {
+                    if (n.IndexOf(catchStyle, System.StringComparison.OrdinalIgnoreCase) >= 0) score += 8;
+                    else if (n.IndexOf("Cliff", System.StringComparison.OrdinalIgnoreCase) >= 0 && catchStyle == "high") score += 5;
+                }
+                // 标准版优先于 V2 变体。
+                if (n.IndexOf("_V2_", System.StringComparison.OrdinalIgnoreCase) >= 0) score -= 1;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            if (best >= 0)
+            {
+                reason = $"action={action} gait={gaitWord} side={foot} score={bestScore}";
+                return best;
+            }
+            reason = $"没有匹配的 {action} 剪辑";
             return -1;
         }
     }
@@ -188,10 +356,26 @@ namespace HundunWorld.Game.Gasp
 
             var end = ledge.TopPoint - n * Settings.LandingOffset;
             end.Y = ledge.TopPoint.Y;
+            float clipLength = Database.Clips[clip].Length;
+            float maxDuration = Settings.MaxDuration > 0.2f ? Settings.MaxDuration : 2.0f;
             float duration = clipDurationOverride > 0f
                 ? clipDurationOverride
-                : Database.Clips[clip].Length;
+                : Mathf.Min(clipLength, maxDuration);
+            duration = Mathf.Clamp(duration, 0.2f, maxDuration);
+            float playRate = clipLength > 0.01f ? Mathf.Clamp(clipLength / duration, 1f, 4f) : 1f;
 
+            var curve = Database.Clips[clip].DistanceFromLedge;
+            float curveMin = 0f, curveMax = 0f;
+            if (curve != null && curve.Length >= 2)
+            {
+                curveMin = curve[0];
+                curveMax = curve[0];
+                for (int i = 1; i < curve.Length; i++)
+                {
+                    if (curve[i] < curveMin) curveMin = curve[i];
+                    if (curve[i] > curveMax) curveMax = curve[i];
+                }
+            }
             Plan = new GaspTraversalPlan
             {
                 Clip = clip,
@@ -203,6 +387,10 @@ namespace HundunWorld.Game.Gasp
                 EndRotation = rotation,
                 ArcHeight = Settings.ArcHeight,
                 Elapsed = 0f,
+                PlayRate = playRate,
+                DistanceCurve = curve != null && curve.Length >= 2 ? curve : null,
+                DistanceCurveMin = curveMin,
+                DistanceCurveMax = curveMax,
             };
             Ledge = ledge;
             Active = true;

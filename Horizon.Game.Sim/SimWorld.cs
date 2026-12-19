@@ -388,6 +388,7 @@ public sealed class SimWorld
         {
             // 朝向取本 tick 积压的最后一个输入（批量回放期间的朝向刷新语义）。
             e.Yaw = e.PendingInputs[e.PendingInputs.Count - 1].LookYaw;
+            e.LastInputBits = e.PendingInputs[e.PendingInputs.Count - 1].InputBits;
 
             e.EnsureInputBuffer(e.PendingInputs.Count);
             e.PendingInputs.CopyTo(e.PendingInputBuffer!, 0);
@@ -450,12 +451,22 @@ public sealed class SimWorld
         e.VelocityXZ_X = velX;
         e.VelocityXZ_Y = velY;
 
-        // 根据速度推导移动模式：区分 Jump（上升）与 Fall（下降），供客户端动画状态机。
+        // 根据速度与客户端状态位推导移动模式：
+        // 空中区分 Jump（上升）/Fall（下降）；地面优先采用客户端 GASP 移动模式位
+        // （bit5=Crouch、bit6=Slide），其余按速度区分 Walk/Run，供客户端动画状态机。
         var speedSq = velX * velX + velY * velY;
         MovementMode movementMode;
         if (!e.IsGrounded)
         {
             movementMode = e.Vz > 0f ? MovementMode.Jump : MovementMode.Fall;
+        }
+        else if ((e.LastInputBits & (1u << 6)) != 0)
+        {
+            movementMode = MovementMode.Slide;
+        }
+        else if ((e.LastInputBits & (1u << 5)) != 0)
+        {
+            movementMode = MovementMode.Crouch;
         }
         else if (speedSq > 0.1f)
         {
@@ -681,6 +692,9 @@ public sealed class SimWorldEntity
 
     /// <summary>本帧推导移动模式（广播用）。</summary>
     public MovementMode MovementMode;
+
+    /// <summary>最近一帧客户端输入的 InputBits（bit5=Crouch、bit6=Slide 等状态位来源）。</summary>
+    public uint LastInputBits;
 
     /// <summary>估算的客户端→服务端单向延迟（毫秒），EMA 平滑，供动态阈值放宽。</summary>
     public float EstimatedRttMs;

@@ -127,5 +127,15 @@ namespace Horizon.Game.GengDi.Models
             _songs.Clear();
             CurrentIndex = -1;
         }
+
+        /// <summary>替换当前正在播放的曲目（如网易云失效时切换为 CC0 稳定曲库曲目）。</summary>
+        public void ReplaceCurrentSong(Song song)
+        {
+            if (song == null) return;
+            if (_currentIndex < 0 || _currentIndex >= _songs.Count) return;
+            _songs[_currentIndex] = song;
+            OnPropertyChanged(nameof(CurrentSong));
+            OnPropertyChanged(nameof(HasCurrentSong));
+        }
     }
 }

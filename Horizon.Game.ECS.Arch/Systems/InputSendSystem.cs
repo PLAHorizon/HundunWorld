@@ -240,7 +240,9 @@ public sealed class InputSendSystem : ArchSystemBase
             var packet = new InputPacket
             {
                 ClientTick = pred.ClientTick,
-                InputBits = input.InputBits,
+                // bit7：本地模拟接地状态（坡面移动亦为接地）。服务端无高度场时用它区分坡面与滞空，
+                // 否则上/下坡的每帧 Z 变化会被判成腾空 → 客户端进空中控制（减速）并播坠落动画。
+                InputBits = input.InputBits | (pred.Grounded ? (1u << 7) : 0u),
                 LookYaw = input.LookYaw,
                 LookPitch = input.LookPitch,
                 MoveX = input.MoveX,
