@@ -1,10 +1,14 @@
 using Horizon.Game.Message;
+using Horizon.Game.Core.Handlers;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Sim.Economy;
+using Horizon.Orleans.Interface;
 using K4os.Compression.LZ4;
 using MemoryPack;
 using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Logging;
+using System.Linq;
 using TouchSocket.Sockets;
 
 namespace Horizon.Game.Core;
@@ -83,66 +87,215 @@ public abstract class MessageHandlerBase : IMessageHandler
         /// <param name="templateId">装备定义 ID（客户端编号）；非 0 时优先按它解析。</param>
         /// <param name="slot">装备槽位（0..15，边界由 grain 侧校验；15 = 外观）。</param>
         /// <param name="unequip">true = 卸下该槽位。</param>
-        protected async Task<(bool Success, string Message)> ApplyEquipCommandAsync(
-            ulong characterId, long itemId, int templateId, int slot, bool unequip)
+        /// <param name="operationId">客户端幂等操作号（空 = 不做幂等记录；由 Grain 记录/回放）。</param>
+        protected async Task<(bool Success, string Message, EquipVerdictInfo Verdict)> ApplyEquipCommandAsync(
+            ulong characterId, long itemId, int templateId, int slot, bool unequip, string operationId = "",
+            Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier? playerProgress = null)
         {
             if (characterId == 0UL)
-                return (false, "角色ID无效");
+            {
+                return (false, "角色ID无效", new EquipVerdictInfo
+                {
+                    Code = 0, Text = "角色ID无效", TargetSlot = -1, EvictSlot = -1, EquipVersion = 0,
+                });
+            }
 
             // 背包 grain 以 Guid 为键；换算集中在 GrainKeyMapper（勿另写一套）。
             var inventory = OrleansClient.GetGrain<Horizon.Orleans.Interface.IInventoryGrain>(
                 Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(characterId));
 
-            // 本作不分职业：装备门槛只由等级 + 力量/敏捷/体质/智力判定。
-            // 模板没有门槛或画像取不到时 fail-open，避免老装备/瞬时故障被误判成"穿不上"。
-            if (!unequip && templateId > 0)
+            // 角色门槛事实（等级 + 四维总量）从角色画像取；画像取不到时传未解析事实，
+            // 由 Grain 跳过角色门槛（fail-open），不把瞬时故障判成"穿不上"。
+            var characterFacts = new Horizon.Orleans.Interface.EquipCharacterFactsInfo();
+            if (!unequip)
             {
-                var requirement = await inventory.GetEquipRequirementAsync(templateId);
-                if (requirement != null)
+                try
                 {
                     var profile = await OrleansClient
                         .GetGrain<Horizon.Orleans.Interface.ICharacterGrain>((long)characterId)
                         .GetCombatProfileSnapshotAsync();
                     if (profile is { Success: true })
                     {
-                        var required = new Horizon.Game.Sim.Items.ForgeEquipRequirement(
-                            requirement.Level,
-                            requirement.Constitution,
-                            requirement.Agility,
-                            requirement.Strength,
-                            requirement.Intelligence);
-                        if (!Horizon.Game.Sim.Items.ForgeCore.CanEquip(
-                                required,
-                                profile.Level,
-                                profile.ConstitutionTotal,
-                                profile.AgilityTotal,
-                                profile.StrengthTotal,
-                                profile.IntelligenceTotal,
-                                out var reason))
-                        {
-                            return (false, "装备条件不足：" + reason);
-                        }
+                        characterFacts.Resolved = true;
+                        characterFacts.Level = profile.Level;
+                        characterFacts.Constitution = profile.ConstitutionTotal;
+                        characterFacts.Agility = profile.AgilityTotal;
+                        characterFacts.Strength = profile.StrengthTotal;
+                        characterFacts.Intelligence = profile.IntelligenceTotal;
                     }
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "读取角色 {CharacterId} 画像失败，本次穿戴跳过角色门槛。", characterId);
                 }
             }
 
-            bool ok;
+            // 全部规则（槽位/门槛/唯一/双手/背包空间）与幂等回放由背包 Grain 内的共享规则引擎裁决，
+            // 网关不再自己判一遍门槛——单一咽喉，任何入口都绕不过。
+            var opId = operationId ?? string.Empty;
+            Horizon.Orleans.Interface.EquipVerdictInfo verdict;
             if (unequip)
-                ok = await inventory.UnequipItemAsync(slot);
+                verdict = await inventory.UnequipItemWithResultAsync(slot, opId);
             else if (templateId > 0)
-                ok = await inventory.EquipByTemplateAsync(templateId, slot);
+                verdict = await inventory.EquipByTemplateWithResultAsync(templateId, slot, characterFacts, opId);
             else
-                ok = await inventory.EquipItemAsync(itemId, slot);
+                verdict = await inventory.EquipItemWithResultAsync(itemId, slot, characterFacts, opId);
+
+            if (verdict is not { Ok: true })
+            {
+                var failed = string.IsNullOrEmpty(verdict?.Text)
+                    ? (unequip ? "卸下失败" : "装备失败")
+                    : verdict!.Text;
+                return (false, failed, verdict ?? new EquipVerdictInfo { TargetSlot = -1, EvictSlot = -1 });
+            }
 
             // 必须 await：客户端收到"装备成功"后马上会拉画像快照，
             // 若这里仍是 fire-and-forget，读请求可能先到、读到穿装前的缓存——
             // 表现就是"装备了但攻击/防御没变"（要等下一次事件才刷新）。
-            if (ok) await RefreshCombatProfileAsync(characterId);
+            await RefreshCombatProfileAsync(characterId);
 
-            return ok
-                ? (true, unequip ? "卸下成功" : "装备成功")
-                : (false, unequip ? "卸下失败：槽位为空或背包已满" : "装备失败：物品不存在或槽位无效");
+            // E4：装备版本递增后立即通知承载该角色的 DS 重拉权威属性（kind=20）；失败只记日志，
+            // 既有 2 秒周期重拉仍会兜底。
+            if (playerProgress != null && verdict != null)
+            {
+                try { playerProgress.NotifyCharacterStatsRefresh((long)characterId, verdict.EquipVersion); }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "穿戴/卸下后通知 DS 刷新战斗属性失败（操作已生效）。CharacterId={CharacterId}", characterId);
+                }
+            }
+
+            return (true, unequip ? "卸下成功" : "装备成功", verdict);
         }
+
+        /// <summary>
+        /// 穿/卸/镶嵌成功后由服务端主动推送两份权威快照（背包 + 穿戴），
+        /// 让客户端「成功即可见」而不必等下次主动拉取；推送带 EquipVersion 供乱序丢弃。
+        /// </summary>
+        protected async Task PushEquipSnapshotsAsync(ulong characterId, IPlayerPushService? pushService)
+        {
+            if (pushService == null || characterId == 0UL) return;
+
+            try
+            {
+                var inventory = OrleansClient.GetGrain<IInventoryGrain>(
+                    Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(characterId));
+                var info = await inventory.GetInventoryAsync();
+                var snapshot = await inventory.GetEquippedSnapshotAsync();
+                var version = snapshot?.EquipVersion ?? info?.EquipVersion ?? 0;
+
+                var invMessage = new RoleInventorySyncMessage
+                {
+                    CharacterId = characterId,
+                    Success = true,
+                    Items = info?.Items ?? new List<ItemInfo>(),
+                    Capacity = info?.Capacity ?? 0,
+                    EquipVersion = version,
+                };
+                try
+                {
+                    var wallet = OrleansClient.GetGrain<ICurrencyGrain>((long)characterId);
+                    invMessage.Gold = await wallet.GetBalanceAsync(WalletCurrency.Gold);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "推送装备后背包快照时读取金币失败 CharacterId={CharacterId}", characterId);
+                }
+
+                var entries = BuildEquippedEntries(snapshot?.Slots ?? new Dictionary<int, ItemInfo>());
+                // E4：贡献明细/套装档/汇总与结算同源（CharacterGrain 聚合结果）；取不到时保持 null 让客户端降级。
+                var contribution = await GetEquipmentContributionAsync(characterId);
+                ApplyContribution(entries, contribution);
+
+                var equipMessage = new RoleEquipmentSyncMessage
+                {
+                    CharacterId = characterId,
+                    Success = true,
+                    Version = version,
+                    Entries = entries,
+                    SetTiers = contribution?.SetTiers ?? new List<EquipSetTierInfo>(),
+                    Totals = contribution?.Totals,
+                };
+
+                var targets = new[] { characterId };
+                await pushService.PushAsync(invMessage, targets);
+                await pushService.PushAsync(equipMessage, targets);
+            }
+            catch (Exception ex)
+            {
+                // 推送失败不影响回执：客户端收到成功回执后仍可自行拉取，且下次操作会再推。
+                Logger.LogWarning(ex, "穿戴后主动推送快照失败 CharacterId={CharacterId}", characterId);
+            }
+        }
+
+        /// <summary>
+        /// E4：读取角色权威贡献快照（汇总 + 套装档 + 逐件明细）。
+        /// 读取失败返回 null，由调用方保持旧端语义（客户端回落本地目录自算），不阻断穿卸回执与推送。
+        /// </summary>
+        protected async Task<EquipmentContributionInfo?> GetEquipmentContributionAsync(ulong characterId)
+        {
+            if (characterId == 0UL) return null;
+            try
+            {
+                var character = OrleansClient.GetGrain<Horizon.Orleans.Interface.ICharacterGrain>((long)characterId);
+                return await character.GetEquipmentContributionAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "读取装备贡献快照失败（本次不下发明细，客户端回落本地目录）。CharacterId={CharacterId}", characterId);
+                return null;
+            }
+        }
+
+        /// <summary>把贡献快照按槽位回填到穿戴条目上（<see cref="EquippedSlotEntry.Contribution"/>）。</summary>
+        protected static void ApplyContribution(List<EquippedSlotEntry> entries, EquipmentContributionInfo? contribution)
+        {
+            if (entries == null || contribution?.Pieces == null || contribution.Pieces.Count == 0) return;
+            var bySlot = new Dictionary<int, EquipPieceContributionInfo>();
+            foreach (var piece in contribution.Pieces)
+            {
+                if (piece != null) bySlot[piece.Slot] = piece;
+            }
+            foreach (var entry in entries)
+            {
+                if (entry != null && bySlot.TryGetValue(entry.Slot, out var piece))
+                    entry.Contribution = piece;
+            }
+        }
+
+        /// <summary>槽位快照 → 协议条目（含 E3 实例字段）。</summary>
+        protected static List<EquippedSlotEntry> BuildEquippedEntries(Dictionary<int, ItemInfo> slots)
+        {
+            var entries = new List<EquippedSlotEntry>();
+            if (slots == null) return entries;
+            foreach (var kv in slots)
+            {
+                if (kv.Value == null) continue;
+                entries.Add(ToEquippedSlotEntry(kv.Key, kv.Value));
+            }
+            return entries;
+        }
+
+        /// <summary>单件已穿装备 → 协议条目（含 E3 实例字段）。</summary>
+        protected static EquippedSlotEntry ToEquippedSlotEntry(int slot, ItemInfo item) => new()
+        {
+            Slot = slot,
+            ItemId = item.ItemId,
+            TemplateId = item.TemplateId,
+            Count = item.Count,
+            Quality = item.Quality,
+            Name = item.Name ?? string.Empty,
+            Gems = item.Gems ?? new List<int>(),
+            ItemLevel = item.ItemLevel,
+            SetId = item.SetId,
+            EnhanceLevel = item.EnhanceLevel,
+            Durability = item.Durability,
+            Affixes = item.Affixes != null
+                ? item.Affixes.Where(a => a != null)
+                    .Select(a => new ItemAffixLine { AffixId = a.AffixId, StatType = a.StatType, Value = a.Value })
+                    .ToList()
+                : new List<ItemAffixLine>(),
+        };
 
         /// <summary>
         /// 让角色侧的权威战斗画像失效并<b>立即重算</b>（含装备生命折入血池上限）。

@@ -20,12 +20,19 @@ namespace HundunWorld.Game.Services
         public ItemOperationKind Operation { get; }
         public bool Success { get; }
         public string Message { get; }
+        /// <summary>穿戴/卸下失败时的结构化原因码（0 = 成功或无码；取值同 EquipReject）。</summary>
+        public int RejectCode { get; }
+        /// <summary>穿戴/卸下失败时的全部未达标项。</summary>
+        public IReadOnlyList<EquipRejectReason> Reasons { get; }
 
-        public ItemOperationResult(ItemOperationKind operation, bool success, string message)
+        public ItemOperationResult(ItemOperationKind operation, bool success, string message,
+            int rejectCode = 0, IReadOnlyList<EquipRejectReason> reasons = null)
         {
             Operation = operation;
             Success = success;
             Message = message ?? "";
+            RejectCode = rejectCode;
+            Reasons = reasons;
         }
     }
 
@@ -45,6 +52,37 @@ namespace HundunWorld.Game.Services
 
         private readonly List<ItemInfo> _items = new List<ItemInfo>();
         private readonly Dictionary<int, EquippedSlotEntry> _equippedSlots = new Dictionary<int, EquippedSlotEntry>();
+
+        /// <summary>
+        /// 已应用的最高装备版本号（来自服务端 InventoryState.EquipVersion）。
+        /// 乱序到达的旧快照（版本 &lt; 当前值）直接丢弃，避免界面回退。
+        /// </summary>
+        public long EquipVersion { get; private set; }
+
+        /// <summary>E4：服务端权威装备贡献汇总（null = 旧服务端未下发，桥接回落本地目录自算）。</summary>
+        public EquipmentTotalsInfo EquipmentTotals { get; private set; }
+
+        /// <summary>E4：套装激活档（来自 RoleEquipmentSyncMessage.SetTiers）。</summary>
+        private readonly List<EquipSetTierInfo> _setTiers = new List<EquipSetTierInfo>();
+        public IReadOnlyList<EquipSetTierInfo> SetTiers => _setTiers;
+
+        /// <summary>是否已拿到服务端权威贡献汇总（true 时属性桥不再自算）。</summary>
+        public bool HasAuthoritativeTotals => EquipmentTotals != null;
+
+        /// <summary>查某套装的权威激活档；未查到返回 false。</summary>
+        public bool TryGetSetTier(int setId, out EquipSetTierInfo tier)
+        {
+            for (int i = 0; i < _setTiers.Count; i++)
+            {
+                if (_setTiers[i] != null && _setTiers[i].SetId == setId)
+                {
+                    tier = _setTiers[i];
+                    return true;
+                }
+            }
+            tier = null;
+            return false;
+        }
 
         /// <summary>快照（背包/装备槽/容量）发生变化，UI 应整体重取。</summary>
         public event Action Changed;
@@ -75,8 +113,24 @@ namespace HundunWorld.Game.Services
         // 快照写入（由同步处理器的回包调用，须在主线程）
         // ===================================================================
 
-        public void ApplyInventorySnapshot(List<ItemInfo> items, int capacity)
+        /// <summary>版本号是否比已应用版本旧（0 = 旧服务端未下发，按不比较处理）。</summary>
+        private bool IsStaleSnapshot(long version) => version > 0 && version < EquipVersion;
+
+        private void AdvanceEquipVersion(long version)
         {
+            if (version > EquipVersion) EquipVersion = version;
+        }
+
+        /// <summary>应用背包快照；返回 false 表示因版本过旧被丢弃。</summary>
+        public bool ApplyInventorySnapshot(List<ItemInfo> items, int capacity, long equipVersion = 0)
+        {
+            if (IsStaleSnapshot(equipVersion))
+            {
+                Debug.LogWarning($"[PlayerInventory] 丢弃乱序旧背包快照: v{equipVersion} < v{EquipVersion}");
+                return false;
+            }
+            AdvanceEquipVersion(equipVersion);
+
             _items.Clear();
             if (items != null)
             {
@@ -86,20 +140,59 @@ namespace HundunWorld.Game.Services
             if (capacity > 0) Capacity = capacity;
             HasServerData = true;
             Changed?.Invoke();
+            return true;
         }
 
-        public void ApplyEquipmentSnapshot(List<EquippedSlotEntry> entries)
+        /// <summary>应用穿戴快照；返回 false 表示因版本过旧被丢弃。</summary>
+        public bool ApplyEquipmentSnapshot(List<EquippedSlotEntry> entries, long version = 0,
+            EquipmentTotalsInfo totals = null, List<EquipSetTierInfo> setTiers = null)
         {
+            if (IsStaleSnapshot(version))
+            {
+                Debug.LogWarning($"[PlayerInventory] 丢弃乱序旧穿戴快照: v{version} < v{EquipVersion}");
+                return false;
+            }
+            AdvanceEquipVersion(version);
+
             _equippedSlots.Clear();
             if (entries != null)
             {
                 foreach (var entry in entries)
                     if (entry != null) _equippedSlots[entry.Slot] = entry;
             }
+
+            // E4：权威贡献汇总与套装档随快照落地；null 表示旧服务端，桥接回落本地目录自算。
+            EquipmentTotals = totals;
+            _setTiers.Clear();
+            if (setTiers != null)
+            {
+                foreach (var tier in setTiers)
+                    if (tier != null) _setTiers.Add(tier);
+            }
+
             // 穿戴快照即权威装备态：先重算属性加成，再发 Changed，
             // 保证 UI 刷新时读到的组件数值已经包含本次穿戴/卸下。
             HundunWorld.Game.Character.EquipmentAttributeBridge.RefreshFromEquipped();
             Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>
+        /// 应用权威画像是下行的装备汇总（<c>CharacterAttributeRefreshResponse.EquipTotals</c>）。
+        /// 仅更新汇总不改动槽位列表；版本更旧（&lt; 已应用版本）时丢弃，避免旧画像盖回新装备。
+        /// </summary>
+        public bool ApplyEquipmentTotals(long equipVersion, EquipmentTotalsInfo totals)
+        {
+            if (totals == null) return false;
+            if (equipVersion > 0 && equipVersion < EquipVersion)
+            {
+                Debug.LogWarning($"[PlayerInventory] 丢弃乱序旧装备汇总: v{equipVersion} < v{EquipVersion}");
+                return false;
+            }
+            EquipmentTotals = totals;
+            HundunWorld.Game.Character.EquipmentAttributeBridge.RefreshFromEquipped();
+            Changed?.Invoke();
+            return true;
         }
 
         /// <summary>服务端权威金币余额（与行囊同一份快照下发；GM 发钱后由推送刷新）。</summary>
@@ -286,9 +379,12 @@ namespace HundunWorld.Game.Services
         public void OnEquipResponse(EquipItemMessage response)
         {
             var operation = response.Unequip ? ItemOperationKind.Unequip : ItemOperationKind.Equip;
-            OperationFinished?.Invoke(new ItemOperationResult(operation, response.Success, response.Message));
+            // 回执同样带版本号：先推进版本，确保随后到达的旧快照被丢弃。
+            AdvanceEquipVersion(response.EquipVersion);
+            OperationFinished?.Invoke(new ItemOperationResult(
+                operation, response.Success, response.Message, response.RejectCode, response.Reasons));
             if (response.Success)
-                RequestFullRefresh();
+                RequestFullRefresh();   // 服务端已主动推送快照；此处保留一次兜底拉取（推送丢失时自愈）
         }
 
         /// <summary>

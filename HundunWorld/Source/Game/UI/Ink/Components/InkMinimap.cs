@@ -1,8 +1,10 @@
 using System;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using HundunWorld.Game.Map;
 using HundunWorld.Game.Navigation;
 using HundunWorld.Game.Network;
+using HundunWorld.Game.Planet;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.StyleSystem;
 
@@ -15,7 +17,7 @@ namespace HundunWorld.Game.UI.Ink.Components
     /// </summary>
     public enum InkMinimapEntityType
     {
-        /// <summary>玩家本体 — 鎏金主色</summary>
+        /// <summary>玩家本体 — 青色（固定钉在小地图圆心）</summary>
         Player,
 
         /// <summary>友方 — 翡翠亮色</summary>
@@ -95,9 +97,10 @@ namespace HundunWorld.Game.UI.Ink.Components
 
         /// <summary>
         /// 视野外但仍要指路的标记（POI 勾了 <c>bPinToMapEdge</c>）：
-        /// 单位方向向量（屏幕空间，x 右 y 下）+ 样式。绘制时贴到圆盘内缘画一个朝外的箭头。
+        /// 刷新时刻相对锚点的归一化坐标（x=东/右，z=南/下，已除以 NavigationRange）+ 样式。
+        /// 绘制时再扣除玩家从锚点位移的差值，贴到圆盘内缘画朝外箭头；若已进入范围则直接画点位。
         /// </summary>
-        private readonly System.Collections.Generic.List<(InkMinimapEntityType type, float dirX, float dirY)> _edgeMarkers
+        private readonly System.Collections.Generic.List<(InkMinimapEntityType type, float relX, float relZ)> _edgeMarkers
             = new System.Collections.Generic.List<(InkMinimapEntityType, float, float)>();
 
         /// <summary>贴边箭头距圆盘边缘的内缩像素（给三角留出图形空间）。</summary>
@@ -126,6 +129,9 @@ namespace HundunWorld.Game.UI.Ink.Components
             ClipChildren = false;
             Size = new Float2(160f, 160f);
             AutoFocus = false;
+
+            for (int i = 0; i < _terrainColors.Length; i++)
+                _terrainColors[i] = TerrainTint;
         }
 
         /// <summary>
@@ -137,8 +143,19 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <param name="relativeZ">相对 Z 坐标，-1=最上，1=最下（映射到屏幕 Y 轴）</param>
         public void AddEntity(InkMinimapEntityType type, float relativeX, float relativeZ)
         {
-            float x = Mathf.Clamp(relativeX, -1f, 1f);
-            float z = Mathf.Clamp(relativeZ, -1f, 1f);
+            if (!float.IsFinite(relativeX) || !float.IsFinite(relativeZ)) return;
+
+            // 按圆周钳制而不是逐轴钳制：正方形四角（如 1,1）离圆心 1.414，
+            // 逐轴钳制会把它原样留在角落，绘制时点位会落到圆盘外。
+            float x = relativeX;
+            float z = relativeZ;
+            float lenSq = x * x + z * z;
+            if (lenSq > 1f)
+            {
+                float inv = 1f / Mathf.Sqrt(lenSq);
+                x *= inv;
+                z *= inv;
+            }
             _entities.Add((type, x, z));
         }
 
@@ -185,7 +202,163 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>从 NarrativePro 导航刷新点位的时间间隔（秒）。</summary>
         public float NavigationRefreshInterval { get; set; } = 0.5f;
 
+        /// <summary>
+        /// 是否显示实时地形底图（默认开启）。地形由 <see cref="MinimapTerrainRenderer"/> 的
+        /// 俯视正交相机渲染正式场景（地形网格 / 植被 / 建筑）得到，不是行星瓦片的纯色放大版本。
+        /// </summary>
+        public bool TerrainEnabled { get; set; } = true;
+
+        /// <summary>最近一次 <see cref="RefreshFromNavigation"/> 成功取得的玩家位置，作为点位刷新时的锚点。</summary>
+        private Vector3 _navPlayerAnchor;
+        private bool _hasNavPlayerAnchor;
+
+        /// <summary>每帧实时取得的玩家位置：地形相机用它连续跟随，点位/路径用它与锚点的差值做帧间平移。</summary>
+        private Vector3 _livePlayerPos;
+        private bool _hasLivePlayerPos;
+
+        /// <summary>小地图地形圆盘扇形顶点缓冲（每帧复用，避免逐帧分配）。</summary>
+        private readonly Float2[] _terrainVerts = new Float2[CircleSegments + 1];
+        private readonly Float2[] _terrainUvs = new Float2[CircleSegments + 1];
+        private readonly Color[] _terrainColors = new Color[CircleSegments + 1];
+        private readonly ushort[] _terrainIndices = CreateTerrainFanIndices();
+
+        /// <summary>实时地形贴图略压成偏冷的墨绿调（0.88/0.90/0.88），与暗色 HUD 协调。</summary>
+        private static readonly Color TerrainTint = new Color(0.88f, 0.90f, 0.88f, 1f);
+
+        /// <summary>
+        /// 本地角色图标颜色：青色（与友方翡翠绿、NPC 金、敌人朱红区分开）。
+        /// </summary>
+        private static readonly Color PlayerCyan = new Color(52f / 255f, 227f / 255f, 240f / 255f, 1f);
+
+        /// <summary>
+        /// 实时正交相机底图的最大可视半径（cm）。
+        /// <para>
+        /// 近景地形常驻窗口只有 5×5 patch（约 2.54 km，半宽 1.27 km），再往外壳层当前在 PIE 里
+        /// 建不出 Model（<c>new Model()</c> 失败），会直接露出天空/浅色背景 —— 就是缩小到最后
+        /// 三档时整盘变白的原因。因此视野超过近景窗口覆盖范围前就切到行星瓦片底图（与大地图同源的真实地形）。
+        /// 950 m 时正交相机视野半宽 950×1.25 = 1.1875 km，仍在窗口内。
+        /// </para>
+        /// </summary>
+        private const float MaxLiveTerrainRange = 95000f;
+
+        /// <summary>远距离底图：行星瓦片演化地形图层（与大地图同一份 <see cref="PlanetMapTileSource"/>）。</summary>
+        private readonly InkMapTerrainLayer _terrain = new InkMapTerrainLayer();
+
+        private float _terrainRetryTimer;
+        private bool _terrainInitFailureLogged;
+
+        /// <summary>
+        /// 小地图共用的行星瓦片服务：同一时间只保留一份（64 槽 GPU 纹理 + 常驻 worker + DEM 栅格）。
+        /// 仅在缩小到需要远距离底图时装配，离开 GameWorld / 打开大地图时由宿主释放。
+        /// </summary>
+        private static PlanetMapTileSource _sharedTerrainSource;
+        private static uint _sharedTerrainVersion;
+
+        private static ushort[] CreateTerrainFanIndices()
+        {
+            var indices = new ushort[CircleSegments * 3];
+            for (int i = 0; i < CircleSegments; i++)
+            {
+                int ringA = i + 1;
+                int ringB = i + 1 == CircleSegments ? 1 : i + 2;
+                indices[i * 3] = 0;
+                indices[i * 3 + 1] = (ushort)ringA;
+                indices[i * 3 + 2] = (ushort)ringB;
+            }
+            return indices;
+        }
+
+        /// <summary>
+        /// 释放小地图共用的地形资源（幂等）：实时正交相机贴图 + 远距离行星瓦片服务。
+        /// 保留旧方法名以兼容现有调用点（离开 GameWorld / 打开全屏大地图时回收）。
+        /// </summary>
+        public static void ReleaseSharedTerrainSource()
+        {
+            try
+            {
+                MinimapTerrainRenderer.ReleaseShared();
+            }
+            catch (Exception e)
+            {
+                FlaxEngine.Debug.LogWarning("[InkMinimap] 释放实时地形相机失败：" + e.Message);
+            }
+
+            var source = _sharedTerrainSource;
+            _sharedTerrainSource = null;
+            _sharedTerrainVersion = 0;
+            if (source == null) return;
+
+            try
+            {
+                source.Dispose();
+            }
+            catch (Exception e)
+            {
+                FlaxEngine.Debug.LogWarning("[InkMinimap] 释放远距离地形瓦片服务失败：" + e.Message);
+            }
+        }
+
+        private static PlanetMapTileSource GetOrCreateSharedTerrainSource(uint terrainVersion)
+        {
+            if (_sharedTerrainSource != null &&
+                _sharedTerrainVersion == terrainVersion &&
+                !_sharedTerrainSource.IsFailed)
+                return _sharedTerrainSource;
+
+            ReleaseSharedTerrainSource();
+
+            var source = PlanetMapTileSource.CreateFromDem(terrainVersion);
+            _sharedTerrainSource = source;
+            _sharedTerrainVersion = terrainVersion;
+            return source;
+        }
+
+        /// <summary>
+        /// 缩小到近景窗口之外后，按需装配行星瓦片底图服务（与大地图共用）。失败时保留墨色圆底并按节流重试。
+        /// </summary>
+        private void EnsureTerrainSource(float dt)
+        {
+            if (!TerrainEnabled)
+            {
+                if (_terrain.Source != null) _terrain.Source = null;
+                return;
+            }
+
+            uint terrainVersion = PlanetRegionTransfers.Caliber.TerrainVersion;
+            if (terrainVersion == 0) terrainVersion = 1;
+
+            if (_terrain.Source != null)
+            {
+                if (ReferenceEquals(_terrain.Source, _sharedTerrainSource) &&
+                    _sharedTerrainVersion == terrainVersion &&
+                    !_terrain.Source.IsFailed)
+                    return;
+                _terrain.Source = null;
+            }
+
+            _terrainRetryTimer -= dt;
+            if (_terrainRetryTimer > 0f) return;
+            _terrainRetryTimer = 5f;
+
+            try
+            {
+                _terrain.Source = GetOrCreateSharedTerrainSource(terrainVersion);
+                _terrainRetryTimer = 0f;
+            }
+            catch (Exception e)
+            {
+                _terrain.Source = null;
+                _terrainRetryTimer = 30f;
+                if (!_terrainInitFailureLogged)
+                {
+                    _terrainInitFailureLogged = true;
+                    FlaxEngine.Debug.LogWarning("[InkMinimap] 远距离地形底图装配失败（保留墨色圆底）：" + e.Message);
+                }
+            }
+        }
+
         private float _navRefreshTimer;
+        private bool _navInitialized;
 
         /// <summary>投影后的路径像素坐标（每帧复用，避免逐帧分配）</summary>
         private readonly System.Collections.Generic.List<Float2> _navPathScreen
@@ -197,6 +370,36 @@ namespace HundunWorld.Game.UI.Ink.Components
         public override void Update(float dt)
         {
             base.Update(dt);
+
+            // 首次更新立刻投影一次：否则玩家点与地形要等半个刷新周期才出现。
+            if (!_navInitialized)
+            {
+                _navInitialized = true;
+                _navRefreshTimer = NavigationRefreshInterval;
+            }
+
+            // 每帧取实时玩家位置：地形相机连续跟随、实体/路径按帧间位移平移，
+            // 不等 0.5s 的导航刷新节拍（否则小地图会一格一格地跳）。
+            _hasLivePlayerPos = PluginNavigationBridge.TryGetPlayerPose(out var livePos, out var liveYaw);
+            if (_hasLivePlayerPos)
+            {
+                _livePlayerPos = livePos;
+                PlayerYaw = liveYaw;
+            }
+
+            float range = NavigationRange > 0f ? NavigationRange : 1f;
+            bool terrainActive = TerrainEnabled && Visible && VisibleInHierarchy && _hasLivePlayerPos;
+            if (terrainActive && range <= MaxLiveTerrainRange)
+            {
+                // 近中景：俯视正交相机实时渲染正式场景（地形/植被/建筑）。
+                MinimapTerrainRenderer.Shared.Tick(_livePlayerPos, range, dt);
+            }
+            else
+            {
+                // 远景（超出近景地形窗口）或不可见：停掉实时相机，远景改走行星瓦片底图。
+                MinimapTerrainRenderer.Shared.Pause();
+                if (terrainActive) EnsureTerrainSource(dt);
+            }
 
             _navRefreshTimer += dt;
             if (_navRefreshTimer < NavigationRefreshInterval) return;
@@ -267,6 +470,8 @@ namespace HundunWorld.Game.UI.Ink.Components
             bool hasNavigationMarkers = PluginNavigationBridge.TryGetMarkers(views);
             if (!PluginNavigationBridge.TryGetPlayerPose(out var playerPos, out var yaw)) return false;
 
+            _navPlayerAnchor = playerPos;
+            _hasNavPlayerAnchor = true;
             PlayerYaw = yaw;
             ClearEntities();
 
@@ -289,14 +494,16 @@ namespace HundunWorld.Game.UI.Ink.Components
                         ? InkMinimapEntityType.Destination
                         : (v.SupportsFastTravel ? InkMinimapEntityType.Friendly : InkMinimapEntityType.NPC);
 
-                    if (x < -1f || x > 1f || z < -1f || z > 1f)
+                    // 圆盘范围判定必须用圆周而不是外接正方形：落在正方形四角、但
+                    // 离圆心超过 NavigationRange 的目标若按点位画，会被画到圆盘外。
+                    if (x * x + z * z > 1f)
                     {
                         // 视野外：只有显式要求贴边的标记（界碑等）才在圆盘内缘挂一个方向箭头。
                         // 方向仍是"玩家→标记"的平面方向：同区（区域边长 ≈ 6.1 km）内
                         // 局地平面与大圆方位的差可以忽略，跨区标记目前没有数据源。
                         if (!v.PinToMapEdge) continue;
-                        if (!TryGetUnitDirection(x, z, out float ux, out float uz)) continue;
-                        _edgeMarkers.Add((type, ux, uz));
+                        if (!TryGetUnitDirection(x, z, out _, out _)) continue;
+                        _edgeMarkers.Add((type, x, z));
                         continue;
                     }
 
@@ -344,7 +551,7 @@ namespace HundunWorld.Game.UI.Ink.Components
 
                 float x = (actor.Position.X - playerPos.X) / range;
                 float z = (actor.Position.Z - playerPos.Z) / range;
-                if (x < -1f || x > 1f || z < -1f || z > 1f) continue;
+                if (x * x + z * z > 1f) continue;
                 AddEntity(InkMinimapEntityType.Friendly, x, z);
             }
         }
@@ -393,7 +600,11 @@ namespace HundunWorld.Game.UI.Ink.Components
             var discBase = InkWashTheme.BaseDefault;
             InkRenderHelper.FillCircle(center, radius, new Color(discBase.R, discBase.G, discBase.B, 0.50f));
 
-            // 1. 雷达样式专属：四方位点 + 同心圆网格（普通圆形不画，保持圆内干净）
+            // 1.5 实时地形底图：俯视正交相机渲染的玩家周围正式场景，圆内按玩家中心与
+            //     NavigationRange 采样，和下面的点位共用同一范围口径；未就绪时自然露出上面的水墨圆底。
+            DrawTerrain(center, entityRadius);
+
+            // 2. 雷达样式专属：四方位点 + 同心圆网格（普通圆形不画，保持圆内干净）
             if (FrameStyle == InkMinimapFrameStyle.Radar)
             {
                 DrawCompassMarks(center, radius);
@@ -414,12 +625,43 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 3. 导航路径（自动移动中）：线画在点位之下，目的地圆点压在线端上
             DrawNavPath(center, entityRadius);
 
-            // 4. 实体点位
+            // 4. 实体点位：点位坐标是 RefreshFromNavigation 时刻相对锚点的；玩家随后走出去的位移
+            //    在这里按帧间差值扣掉，使点位与实时地形/路径保持同步而不必每帧重建导航数据。
+            float shiftX = 0f, shiftZ = 0f;
+            if (_hasLivePlayerPos && _hasNavPlayerAnchor)
+            {
+                float range = NavigationRange <= 0f ? 1f : NavigationRange;
+                shiftX = (_livePlayerPos.X - _navPlayerAnchor.X) / range;
+                shiftZ = (_livePlayerPos.Z - _navPlayerAnchor.Z) / range;
+            }
+
             for (int i = 0; i < _entities.Count; i++)
             {
                 var entity = _entities[i];
-                float px = center.X + entity.x * entityRadius;
-                float py = center.Y + entity.z * entityRadius;
+                float entityX = entity.x;
+                float entityZ = entity.z;
+                if (entity.type == InkMinimapEntityType.Player)
+                {
+                    // 本地角色永远钉在圆盘正中央：不参与锚点差值平移，也不信任外部传入的坐标。
+                    entityX = 0f;
+                    entityZ = 0f;
+                }
+                else
+                {
+                    entityX -= shiftX;
+                    entityZ -= shiftZ;
+                    // 按圆周钳制：逐轴钳制到 [-1,1] 仍会落在正方形四角，点位会画到圆盘外。
+                    float lenSq = entityX * entityX + entityZ * entityZ;
+                    if (lenSq > 1f)
+                    {
+                        float inv = 1f / Mathf.Sqrt(lenSq);
+                        entityX *= inv;
+                        entityZ *= inv;
+                    }
+                }
+
+                float px = center.X + entityX * entityRadius;
+                float py = center.Y + entityZ * entityRadius;
                 var pos = new Float2(px, py);
 
                 Color color = GetEntityColor(entity.type);
@@ -432,7 +674,7 @@ namespace HundunWorld.Game.UI.Ink.Components
                 {
                     Color glow = new Color(color.R, color.G, color.B, 0.35f);
                     InkRenderHelper.FillCircle(pos, dotRadius + 4f, glow);
-                    DrawPlayerDirection(pos, dotRadius + 2f, PlayerYaw);
+                    DrawPlayerDirection(pos, dotRadius + 2f, PlayerYaw, color);
                 }
 
                 InkRenderHelper.FillCircle(pos, dotRadius, color);
@@ -442,8 +684,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                     DrawCircleOutline(pos, dotRadius + 4f, color, 1.5f);
             }
 
-            // 4.5 视野外标记的贴边箭头（画在点位上、外框下）
-            DrawEdgeMarkers(center, radius);
+            // 4.5 视野外标记的贴边箭头（画在点位上、外框下；跟随玩家帧间位移实时校正）
+            DrawEdgeMarkers(center, radius, entityRadius, shiftX, shiftZ);
 
             // 5. 外框（最上层，覆盖所有内容）：优先用贴图，否则细圆环
             if (FrameStyle == InkMinimapFrameStyle.Texture && FrameTexture != null)
@@ -462,11 +704,103 @@ namespace HundunWorld.Game.UI.Ink.Components
         }
 
         /// <summary>
+        /// 在圆盘内画实时地形：把 <see cref="MinimapTerrainRenderer"/> 输出的贴图按
+        /// 「玩家当前 X/Z ± <see cref="NavigationRange"/>」映射到圆盘（与实体点位同一条
+        /// <c>(world - player) / range × drawRadius</c> 口径）。
+        /// <para>
+        /// 贴图始终以玩家当前 X/Z 为正交相机中心渲染（玩家一动就重渲染），因此圆盘圆心固定采样
+        /// 贴图中心，本地角色当前位置永远处于小地图正中；再乘上由投影矩阵标定的 U/V 方向符号，
+        /// 保证北朝上、东朝右且与点位严格对齐。
+        /// </para>
+        /// </summary>
+        private void DrawTerrain(Float2 center, float drawRadius)
+        {
+            if (!TerrainEnabled || drawRadius <= 0f) return;
+
+            bool hasPlayerPos = _hasLivePlayerPos || _hasNavPlayerAnchor;
+            if (!hasPlayerPos) return;
+
+            Vector3 playerPos = _hasLivePlayerPos ? _livePlayerPos : _navPlayerAnchor;
+            float range = NavigationRange <= 0f ? 1f : NavigationRange;
+
+            // 远景：视野超出近景常驻地形窗口，改画行星瓦片底图（真实 DEM/混合地形，和大地图同源），
+            // 避免窗口外没有几何时露出浅色天空（缩小到最后三档整盘变白）。
+            if (range > MaxLiveTerrainRange)
+            {
+                DrawTerrainAtlas(center, drawRadius, playerPos, range);
+                return;
+            }
+
+            var renderer = MinimapTerrainRenderer.Shared;
+            var texture = renderer.Texture;
+            if (texture == null || !renderer.IsReady) return;
+
+            float renderedRange = renderer.RenderedRange;
+            if (!(renderedRange > 0f) || !float.IsFinite(renderedRange)) return;
+
+            float uSign = renderer.UAxisSign;
+            float northSign = renderer.NorthNdcSign;
+
+            // 贴图每帧以玩家当前 X/Z 为相机中心渲染（MinimapTerrainRenderer.Tick 只要玩家挪动
+            // 超过 0.5cm 就立刻重渲染），所以圆盘圆心固定采样贴图正中心，不再做帧间 UV 平移补偿：
+            // 本地角色当前位置永远对应小地图圆心，不会出现地形滞后/偏移。
+            //
+            // Flax 离屏 SceneRenderTask 的 GPUTexture 经 Render2D 采样时的坐标翻转与投影 NDC 不一致：
+            // 实测 U 方向需取反（否则东西对调），V 方向保持投影符号（否则南北对调）：
+            //   圆盘右（+X 东）→ u = 0.5 - radiusUv·uSign
+            //   圆盘上（-Z 北）→ v = 0.5 - radiusUv·northSign
+            _terrainVerts[0] = center;
+            _terrainUvs[0] = new Float2(0.5f, 0.5f);
+
+            float radiusUv = 0.5f * range / renderedRange;
+            float step = Mathf.TwoPi / CircleSegments;
+            for (int i = 0; i < CircleSegments; i++)
+            {
+                float angle = i * step;
+                float cos = Mathf.Cos(angle);
+                float sin = Mathf.Sin(angle);
+                _terrainVerts[i + 1] = center + new Float2(cos * drawRadius, sin * drawRadius);
+
+                // 圆盘上该像素对应的世界点：玩家 + (cos·range, 0, sin·range)（屏幕 y 向下 = 世界 +Z 南）
+                _terrainUvs[i + 1] = new Float2(
+                    0.5f - cos * radiusUv * uSign,
+                    0.5f - sin * radiusUv * northSign);
+            }
+
+            Render2D.DrawTexturedTriangles(texture, _terrainIndices, _terrainVerts, _terrainUvs, _terrainColors);
+
+            // 轻墨罩：让实时地形压进水墨 HUD，不抢实体点位与路径。
+            var discBase = InkWashTheme.BaseDefault;
+            InkRenderHelper.FillCircle(center, drawRadius, new Color(discBase.R, discBase.G, discBase.B, 0.14f));
+        }
+
+        /// <summary>
+        /// 远景底图：与大地图同一套行星瓦片地形（<see cref="InkMapTerrainLayer.DrawInDisc"/>），
+        /// 以玩家实时位置为圆心、<paramref name="range"/> 为半径裁成圆盘。
+        /// </summary>
+        private void DrawTerrainAtlas(Float2 center, float drawRadius, Vector3 playerPos, float range)
+        {
+            if (_terrain.Source == null || !_terrain.IsAvailable) return;
+            if (!PluginNavigationBridge.TryGetLocalRegionFrame(out var frame)) return;
+
+            float side = drawRadius * 2f;
+            var rect = new Rectangle(center.X - drawRadius, center.Y - drawRadius, side, side);
+            var projection = new InkMapProjection(
+                new Float2(playerPos.X, playerPos.Z),
+                range * 2f,
+                new Float2(0.5f, 0.5f),
+                1f,
+                Float2.Zero,
+                rect);
+            _terrain.DrawInDisc(in projection, in frame, center, drawRadius, 0.16f);
+        }
+
+        /// <summary>
         /// 绘制视野外标记的贴边箭头：贴在圆盘内缘、尖端朝外指向目标。
         /// 颜色沿用标记样式（界碑翡翠 / NPC 金 / 目的地纸白），形状与圆内点位区分开，
         /// 让玩家一眼看出"这个还没走到，在地图外面那个方向"。
         /// </summary>
-        private void DrawEdgeMarkers(Float2 center, float radius)
+        private void DrawEdgeMarkers(Float2 center, float radius, float entityRadius, float shiftX, float shiftZ)
         {
             if (_edgeMarkers.Count == 0) return;
 
@@ -476,8 +810,30 @@ namespace HundunWorld.Game.UI.Ink.Components
             for (int i = 0; i < _edgeMarkers.Count; i++)
             {
                 var marker = _edgeMarkers[i];
-                var dir = new Float2(marker.dirX, marker.dirY);
-                var perp = new Float2(-marker.dirY, marker.dirX);
+
+                // 扣掉玩家相对锚点的位移：目标方向/是否已进入范围都按当前帧算，
+                // 不能停在刷新那一刻的位置，否则走动时箭头方向会滞后甚至指向旧方位。
+                float rx = marker.relX - shiftX;
+                float rz = marker.relZ - shiftZ;
+                float lenSq = rx * rx + rz * rz;
+
+                if (lenSq <= 1f)
+                {
+                    // 已进入圆盘范围但还没到下一次刷新：直接按实时位置画点位（不等 0.5s）。
+                    if (entityRadius > 0f)
+                    {
+                        var pos = new Float2(center.X + rx * entityRadius, center.Y + rz * entityRadius);
+                        Color color = GetEntityColor(marker.type);
+                        InkRenderHelper.FillCircle(pos, EntityDotRadius, color);
+                        if (marker.type == InkMinimapEntityType.Destination)
+                            DrawCircleOutline(pos, EntityDotRadius + 4f, color, 1.5f);
+                    }
+                    continue;
+                }
+
+                if (!TryGetUnitDirection(rx, rz, out float dirX, out float dirZ)) continue;
+                var dir = new Float2(dirX, dirZ);
+                var perp = new Float2(-dirZ, dirX);
                 var baseCenter = center + dir * ringRadius;
 
                 _edgeArrowTriangle[0] = baseCenter + dir * EdgeArrowSize;
@@ -500,11 +856,13 @@ namespace HundunWorld.Game.UI.Ink.Components
             float range = NavigationRange <= 0f ? 1f : NavigationRange;
             _navPathScreen.Clear();
 
+            // 路径世界点用实时玩家位置投影（与地形平移/点位位移保持同一帧口径）
+            Vector3 pathOrigin = _hasLivePlayerPos ? _livePlayerPos : _navPathOrigin;
             for (int i = 0; i < _navPathWorld.Count; i++)
             {
                 var world = _navPathWorld[i];
-                float x = (world.X - _navPathOrigin.X) / range;
-                float z = (world.Z - _navPathOrigin.Z) / range;
+                float x = (world.X - pathOrigin.X) / range;
+                float z = (world.Z - pathOrigin.Z) / range;
                 _navPathScreen.Add(center + new Float2(x, z) * drawRadius);
             }
 
@@ -568,7 +926,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>
         /// 绘制玩家朝向三角。
         /// </summary>
-        private static void DrawPlayerDirection(Float2 center, float radius, float yawDeg)
+        private static void DrawPlayerDirection(Float2 center, float radius, float yawDeg, Color color)
         {
             if (radius <= 0f)
                 return;
@@ -587,8 +945,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             var base2 = baseCenter - perp;
 
             var vertices = new Float2[] { tip, base1, base2 };
-            Render2D.FillTriangles(vertices,
-                InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.GoldBright);
+            Render2D.FillTriangles(vertices, color);
         }
 
         /// <summary>
@@ -646,8 +1003,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         {
             return type switch
             {
-                InkMinimapEntityType.Player => InkFlatTokens.Enabled
-                    ? InkFlatTokens.TextPrimary : InkWashTheme.GoldPrimary,
+                InkMinimapEntityType.Player => PlayerCyan,
                 InkMinimapEntityType.Friendly => InkWashTheme.JadeBright,
                 InkMinimapEntityType.Enemy => InkWashTheme.VermilionBright,
                 InkMinimapEntityType.NPC => InkWashTheme.GoldBright,

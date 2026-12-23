@@ -763,7 +763,7 @@ namespace Horizon.Game.Core.Handlers
                 PushLuckToDs(result);
                 if (result is { Success: true } && _playerProgress != null)
                 {
-                    try { _playerProgress.NotifyCombatStatsChanged((long)result.CharacterId); }
+                    try { _playerProgress.NotifyCharacterStatsRefresh((long)result.CharacterId, 0); }
                     catch (Exception ex)
                     {
                         Logger.LogWarning(ex, "加点后通知 DS 刷新战斗属性失败（加点已生效）。CharacterId={CharacterId}",
@@ -1122,10 +1122,10 @@ namespace Horizon.Game.Core.Handlers
             try
             {
                 EquipItemMessage equipItemMessage = message.Body as EquipItemMessage;
-                // 落到权威背包；失败时如实回传，不再无条件报"装备成功"。
-                var (ok, text) = await ApplyEquipCommandAsync(
+                // 落到权威背包；失败时如实回传，并带回结构化原因码/未达标项/版本号。
+                var (ok, text, verdict) = await ApplyEquipCommandAsync(
                     equipItemMessage.CharacterId, equipItemMessage.ItemId, equipItemMessage.TemplateId,
-                    equipItemMessage.Slot, equipItemMessage.Unequip);
+                    equipItemMessage.Slot, equipItemMessage.Unequip, equipItemMessage.OperationId, _playerProgress);
 
                 var response = new EquipItemMessage
                 {
@@ -1135,8 +1135,26 @@ namespace Horizon.Game.Core.Handlers
                     Unequip = equipItemMessage.Unequip,
                     TemplateId = equipItemMessage.TemplateId,
                     Success = ok,
-                    Message = text
+                    Message = text,
+                    OperationId = equipItemMessage.OperationId ?? string.Empty,
+                    RejectCode = verdict?.Code ?? 0,
+                    EquipVersion = verdict?.EquipVersion ?? 0,
                 };
+                if (verdict?.Reasons != null)
+                {
+                    foreach (var r in verdict.Reasons)
+                    {
+                        if (r == null) continue;
+                        response.Reasons.Add(new EquipRejectReason
+                        {
+                            Kind = r.Kind, Required = r.Required, Current = r.Current,
+                        });
+                    }
+                }
+
+                if (ok)
+                    await PushEquipSnapshotsAsync(equipItemMessage.CharacterId, _pushService);
+
                 var tem = CreateHorizonMessage(response);
                 return (true, tem);
             }

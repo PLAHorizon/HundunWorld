@@ -31,7 +31,7 @@ namespace Horizon.Game.Gateway.Services;
 /// 避免网络抖动导致路由表频繁抖动（抖动会让玩家在两个权威之间反复横跳）。
 /// </para>
 /// </summary>
-public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Server.IDsSessionNotifier, Horizon.Game.Core.Sim.Server.IDsScriptDispatcher, Horizon.Game.Core.Sim.Server.IDsEcologyDispatcher, Horizon.Game.Core.Sim.Server.IDsPoiDispatcher, IAsyncDisposable
+public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Server.IDsSessionNotifier, Horizon.Game.Core.Sim.Server.IDsScriptDispatcher, Horizon.Game.Core.Sim.Server.IDsEcologyDispatcher, Horizon.Game.Core.Sim.Server.IDsPoiDispatcher, Horizon.Game.Core.Sim.Server.IDsPlanetLocalFrameDispatcher, IAsyncDisposable
 {
     private readonly IOptionsMonitor<Configuration.GatewayOptions> _options;
     private readonly DsControlPlane _controlPlane;
@@ -185,6 +185,52 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
     /// <summary>累计下发的玩家进度通知数。</summary>
     public long PlayerProgressNoticeCount { get; private set; }
 
+    /// <summary>累计下发的装备属性即时刷新通知数（kind=20）。</summary>
+    public long CharacterStatsRefreshNoticeCount { get; private set; }
+
+    /// <summary>
+    /// E4：装备版本递增后通知承载该角色的 DS 立即重拉权威战斗属性（kind=20）。
+    /// <para>只带角色与版本号，不携带任何属性数值；DS 下一拍走既有按角色取属性通道重拉。</para>
+    /// </summary>
+    public bool NotifyCharacterStatsRefresh(long shardId, long characterId, long equipVersion)
+    {
+        if (characterId <= 0) return false;
+
+        var opts = _options.CurrentValue;
+        if (!opts.UseDS) return false;
+
+        if (_registry.TryResolve(shardId, opts.Region, opts.StrictEmptyRegionMode, out var ep)
+            != DsResolveStatus.Ok)
+        {
+            return false;
+        }
+
+        if (!_clientsByDsId.TryGetValue(ep.DsId, out var client)) return false;
+
+        try
+        {
+            var frame = Horizon.Game.Core.Sim.Server.DsUplinkCodec.EncodeFrame(
+                Horizon.Game.Core.Sim.Server.DsUplinkMessageKind.CharacterStatsRefresh,
+                new Horizon.Game.Core.Sim.Server.DsCharacterStatsRefreshNotice
+                {
+                    CharacterId = characterId,
+                    EquipVersion = equipVersion,
+                });
+
+            _ = client.SendAsync(frame).ContinueWith(
+                t => _logger.LogWarning(t.Exception, "DsUplinkServer：下发装备属性刷新通知失败。DsId={DsId}", ep.DsId),
+                System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+
+            CharacterStatsRefreshNoticeCount++;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "DsUplinkServer：下发装备属性刷新通知失败。DsId={DsId}", ep.DsId);
+            return false;
+        }
+    }
+
     /// <summary>
     /// 队伍名册帧的单调序号（同一连接内递增）。
     /// <para>入队/离队可能背靠背发生，两帧各走一次异步写；没有序号时后发的"离队"可能先到，
@@ -241,6 +287,55 @@ public sealed class DsUplinkServer : IHostedService, Horizon.Game.Core.Sim.Serve
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "DsUplinkServer：下发队伍名册失败。DsId={DsId}", ep.DsId);
+            return false;
+        }
+    }
+
+    /// <summary>累计下发的星球局部帧数（诊断；0 而 DS 判玩家悬空/抖动 = 这条通道没接上）。</summary>
+    public long PlanetLocalFrameNoticeCount { get; private set; }
+
+    /// <inheritdoc cref="Horizon.Game.Core.Sim.Server.IDsPlanetLocalFrameDispatcher.NotifyPlanetLocalFrame"/>
+    public bool NotifyPlanetLocalFrame(long shardId, ulong entityId, long regionId,
+        float anchorX, float anchorY, float anchorZ)
+    {
+        if (entityId == 0UL || regionId == 0) return false;
+
+        var opts = _options.CurrentValue;
+        if (!opts.UseDS) return false;
+
+        if (_registry.TryResolve(shardId, opts.Region, opts.StrictEmptyRegionMode, out var ep)
+            != DsResolveStatus.Ok)
+        {
+            return false;
+        }
+
+        if (!_clientsByDsId.TryGetValue(ep.DsId, out var client)) return false;
+
+        try
+        {
+            var frame = Horizon.Game.Core.Sim.Server.DsUplinkCodec.EncodeFrame(
+                Horizon.Game.Core.Sim.Server.DsUplinkMessageKind.PlanetLocalFrame,
+                new Horizon.Game.Core.Sim.Server.DsPlanetLocalFrameNotice
+                {
+                    EntityId = entityId,
+                    RegionId = regionId,
+                    AnchorX = anchorX,
+                    AnchorY = anchorY,
+                    AnchorZ = anchorZ,
+                });
+
+            // 非阻塞下发：本接口是同步的（由消息处理器调用），失败只记日志——
+            // 局部帧是每 5s 重发的幂等状态上报，单次失败由下一周期自愈。
+            _ = client.SendAsync(frame).ContinueWith(
+                t => _logger.LogWarning(t.Exception, "DsUplinkServer：下发星球局部帧失败。DsId={DsId}", ep.DsId),
+                System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+
+            PlanetLocalFrameNoticeCount++;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "DsUplinkServer：下发星球局部帧失败。DsId={DsId}", ep.DsId);
             return false;
         }
     }

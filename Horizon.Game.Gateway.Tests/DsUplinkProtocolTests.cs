@@ -248,6 +248,26 @@ public class DsUplinkProtocolTests
     }
 
     [Fact]
+    public void CharacterStatsRefresh_RoundTrip_PreservesCharacterAndEquipVersion()
+    {
+        // E4：网关 → DS 的 kind=20 通道只携带角色与装备版本，不携带任何属性数值。
+        var notice = new DsCharacterStatsRefreshNotice { CharacterId = 9001, EquipVersion = 17 };
+        var frame = DsUplinkCodec.EncodeFrame(DsUplinkMessageKind.CharacterStatsRefresh, notice);
+
+        var reader = new DsFrameReader();
+        reader.Append(frame);
+        Assert.True(reader.TryReadFrame(out var payload));
+        reader.ConsumeFrame();
+
+        Assert.True(DsUplinkCodec.TryDecode<DsCharacterStatsRefreshNotice>(payload, out var kind, out var decoded));
+        Assert.Equal(DsUplinkMessageKind.CharacterStatsRefresh, kind);
+        Assert.Equal((byte)20, (byte)kind);
+        Assert.NotNull(decoded);
+        Assert.Equal(9001, decoded!.CharacterId);
+        Assert.Equal(17, decoded.EquipVersion);
+    }
+
+    [Fact]
     public void ControlAck_RoundTrip_PreservesFailureReason()
     {
         var ack = new DsControlAck { Ok = false, Reason = "no_ds_route" };

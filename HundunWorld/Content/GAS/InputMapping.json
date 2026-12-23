@@ -1,0 +1,10 @@
+{
+  "mappings": [
+    { "action": "Jump", "inputTag": "Input.Jump", "key": "" },
+    { "action": "Sprint", "inputTag": "Input.Sprint", "key": "" },
+    { "action": "Crouch", "inputTag": "Input.Crouch", "key": "" },
+    { "action": "Traversal", "inputTag": "Input.Traversal", "key": "F" },
+    { "action": "Interaction", "inputTag": "Input.Interact", "key": "Z" },
+    { "action": "Ragdoll", "inputTag": "Input.Ragdoll", "key": "P" }
+  ]
+}

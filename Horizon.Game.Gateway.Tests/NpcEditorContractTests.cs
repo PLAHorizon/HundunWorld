@@ -657,14 +657,16 @@ public class NpcEditorContractTests
             stanceById[id] = row.GetProperty("stance").GetInt32();
         }
 
-        // 服务位与 022 种子同值：铁匠 121（含商人）、守门人 7（无商人）、行商 9（含商人）、
-        // 货郎 9、山贼 0（**0 不是"未下发"**，客户端据此不会给它长对话按钮）。
+        // 服务位按内容剪枝后的导出值：铁匠 127（有货架+教学）、守门人 7（无商人）、
+        // 行商 79（有货架，无教学/制作）、货郎 9、医者 79（有货架，无教学/制作）、山贼 0
+        // （**0 不是"未下发"**，客户端据此不会给它长对话按钮）。
         Assert.Equal(127, byId[1]);   // 1 号挂着发布/交付 10001，位图必须含 QuestGiver|QuestTurnIn
 
-        // 医者声明 127，但货架/教学活动为空，导出按既有剪枝只剩 71（svc_pruned=3）。
-        Assert.Equal(71, byId[400002]);
+        // 医者声明 127，有货架但无教学活动，导出按既有剪枝去掉 Trainer|CraftTrainer 后剩 79。
+        Assert.Equal(79, byId[400002]);
         Assert.Equal(7, byId[2]);
-        Assert.Equal(9, byId[3]);
+        // 行商声明 127，有货架但无教学活动，剪枝后同样剩 79。
+        Assert.Equal(79, byId[3]);
         Assert.Equal(9, byId[400001]);
         Assert.Equal(0, byId[500001]);
 
@@ -675,9 +677,16 @@ public class NpcEditorContractTests
         Assert.Equal(0, stanceById[400001]);
         Assert.Equal(2, stanceById[500001]);
 
-        // 现有五只都还没指认美术：prefab 必须是空串（键在、值空），客户端据此回退占位人形。
+        // 美术：行商 3 已指认 NPC-3 Variant 预制体；其余五只还没指认美术，prefab 必须是空串（键在、值空），客户端据此回退占位人形。
         foreach (var row in committedRows.EnumerateArray())
-            Assert.Equal(string.Empty, row.GetProperty("prefab").GetString());
+        {
+            var id = row.GetProperty("npcId").GetInt32();
+            var prefab = row.GetProperty("prefab").GetString();
+            if (id == 3)
+                Assert.Equal("a479c9da4b13ca400688eb974e99e206", prefab);
+            else
+                Assert.Equal(string.Empty, prefab);
+        }
 
         // 训练师窗口的展示行：铁匠教 1001(200 金)/1002(500 金)/配方 900001(800 金)，按 seq 排。
         var smith = committedRows.EnumerateArray().Single(r => r.GetProperty("npcId").GetInt32() == 1);
@@ -692,7 +701,8 @@ public class NpcEditorContractTests
         Assert.Equal("锻造·玄铁重铠", taught[2].GetProperty("label").GetString());
         Assert.Equal(string.Empty, taught[0].GetProperty("label").GetString());
 
-        // 对话菜单：铁匠 0(文本)/1(商店)/3(制作)，行商 0/1，任务 NPC 与敌对 NPC 无菜单。
+        // 对话菜单：铁匠 0(文本)/1(商店)/3(制作)/4(交任务)，行商 0(文本)/1(商店)/4(交任务)/3(制作)，
+        // 任务 NPC 与敌对 NPC 无菜单。
         int[] GossipKinds(int npcId)
         {
             var row = committedRows.EnumerateArray().Single(r => r.GetProperty("npcId").GetInt32() == npcId);
@@ -702,7 +712,7 @@ public class NpcEditorContractTests
 
         // 1 号：闲聊/商店/制作 + 交付（2026-11-01 补 TurnInQuest，否则"交付"没有入口）。
         Assert.Equal(new[] { 0, 1, 3, 4 }, GossipKinds(1));
-        Assert.Equal(new[] { 0, 1 }, GossipKinds(3));
+        Assert.Equal(new[] { 0, 1, 4, 3 }, GossipKinds(3));
         // 2 号守门人：闲聊 + 交付（它是 90006 的任务链参与者，2026-11-01 补的行）。
         Assert.Equal(new[] { 0, 4 }, GossipKinds(2));
         Assert.Empty(GossipKinds(500001));

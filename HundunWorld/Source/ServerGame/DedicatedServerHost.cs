@@ -193,6 +193,7 @@ namespace HundunWorld.Server
             //    宿主层**无需**再做一次转投。
             _runner = new DsHostRunner(options, _uplink, Log);
             _uplink.SessionEndReceived += _runner.NotifySessionEnded;
+            _uplink.PlanetLocalFrameReceived += _runner.NotifyPlanetLocalFrame;
 
             // ⚠️ 必须用 StartDataPlaneAsync（而不是 StartAsync）：StartAsync 会额外起一条
             //    内部 TickLoopAsync，与宿主的 TickLoop 竞争同一个非线程安全的 DsWorldSession。
@@ -223,6 +224,19 @@ namespace HundunWorld.Server
             if (tickRate <= 0) tickRate = 60;
             var port = ListenPort > 0 ? ListenPort : EnvInt("HORIZON_DS_LISTEN_PORT", 19870);
 
+            // 星球地面（DEM）：与客户端近景地形同一份高度场；未找到时退回无地形兜底。
+            var planetGround = DsPlanetGroundLoader.TryCreate(
+                Env("PLANET_DEM_ROOT", string.Empty), out var demSearched);
+            if (planetGround is null)
+            {
+                Log("未找到星球 DEM 地形数据，DS 无地形（权威 Z 将退回客户端垂直参考兜底）。已搜索：" + demSearched);
+            }
+            else
+            {
+                _ = planetGround.TerrainVersion;
+                Log("星球地形已装载：" + planetGround.Describe());
+            }
+
             var options = new DsHostOptions
             {
                 DsId = dsId,
@@ -232,6 +246,7 @@ namespace HundunWorld.Server
                 ListenAddress = Env("HORIZON_DS_LISTEN_ADDRESS", "0.0.0.0"),
                 AdvertiseHost = Resolve(AdvertiseHost, "HORIZON_DS_ADVERTISE_HOST", "127.0.0.1"),
                 Region = Resolve(Region, "HORIZON_DS_REGION", string.Empty),
+                PlanetGroundSource = planetGround,
                 EnableAoiFilter = EnableAoiFilter,
                 AoiChunkSize = AoiChunkSize > 0 ? AoiChunkSize : 16,
                 AoiRadiusChunks = AoiRadiusChunks > 0 ? AoiRadiusChunks : 28,

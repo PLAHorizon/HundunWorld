@@ -159,7 +159,7 @@ namespace HundunWorld.Game
                 { "Jump", new KeyMappingData { PrimaryKey = KeyboardKeys.Spacebar } },
                 { "Run", new KeyMappingData { PrimaryKey = KeyboardKeys.Shift } },
                 { "Sprint", new KeyMappingData { PrimaryKey = KeyboardKeys.Shift } },
-                { "Crouch", new KeyMappingData { PrimaryKey = KeyboardKeys.C } },
+                { "Crouch", new KeyMappingData { PrimaryKey = KeyboardKeys.X } },
                 { "CameraControl", new KeyMappingData { PrimaryMouseButton = MouseButton.Right } },
                 { "ToggleFollowRotation", new KeyMappingData { PrimaryKey = KeyboardKeys.Alt } },
                 { "SwitchCameraMode", new KeyMappingData { PrimaryKey = KeyboardKeys.V } },

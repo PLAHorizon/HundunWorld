@@ -884,6 +884,9 @@ namespace Horizon.Game.Gateway
                     // 区域 POI 权威锚点计划（M4）：同生态，经同一条连接扇出到全部 DS。
                     services.AddSingleton<Horizon.Game.Core.Sim.Server.IDsPoiDispatcher>(
                         sp => sp.GetRequiredService<Services.DsUplinkServer>());
+                    // 星球局部帧（区域号 + 锚点）：DS 权威会话的移动靠它重建权威地面。
+                    services.AddSingleton<Horizon.Game.Core.Sim.Server.IDsPlanetLocalFrameDispatcher>(
+                        sp => sp.GetRequiredService<Services.DsUplinkServer>());
                     // 击杀经验落库后的权威进度回推（等级 + 累计经验）：客户端经验条读的是 DS 快照。
                     // DsUplinkServer 必须延迟解析：DsUplinkServer → DsControlPlane → IDsGameplayEventSink
                     // → 本类 构成 DI 环，构造期解析会让宿主启动时在工厂的 StackGuard 上互等死锁。

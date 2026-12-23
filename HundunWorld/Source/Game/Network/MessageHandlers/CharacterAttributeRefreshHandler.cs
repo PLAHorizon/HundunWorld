@@ -118,6 +118,19 @@ namespace HundunWorld.Game.Network.MessageHandlers
             HundunWorld.Game.Services.AttributeAllocationService.Instance.ApplyAuthoritativeProfile(
                 response.Allocation, response.AllocationPointsTotal, response.AllocationAvailablePoints);
 
+            // E4：画像同拍带回装备贡献版本与汇总（与 RoleEquipmentSync 同源）。
+            // 装备快照晚到/丢失时，面板仍能读权威装备加成；版本更旧会被服务层丢弃。
+            if (response.EquipVersion > 0 || response.EquipTotals != null)
+            {
+                HundunWorld.Game.Services.PlayerInventoryService.Instance
+                    .ApplyEquipmentTotals(response.EquipVersion, response.EquipTotals);
+            }
+
+            // E4：装备四维/等级门槛比对需要的权威总值（未到达前条件块只比等级）。
+            component.ApplyAuthoritativeTotals(
+                response.StrengthTotal, response.ConstitutionTotal,
+                response.IntelligenceTotal, response.AgilityTotal);
+
             // 宠物栏是同行下行的另一份账：它不是"合算后的攻防"，而是"攻防里宠物占多少"。
             // 逐字段赋值（不是按位置传八个整数），并把 Issues 原样带上——
             // "有名册但没出战宠"与"名册没读到"必须能在界面上分开。

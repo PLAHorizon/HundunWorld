@@ -271,9 +271,8 @@ namespace HundunWorld.Game.ECS.Systems
         private static int GetBagExtraSlots(EquipmentData data)
         {
             if (data == null) return 0;
-            if (data.BaseStats != null && data.BaseStats.TryGetValue("ExtraSlots", out float val) && val > 0)
-                return (int)val;
-            return 12;
+            // E5 去数值化：背包扩展格数只读表内元数据字段，不再从 BaseStats 硬编码字典里取。
+            return data.ExtraSlots > 0 ? data.ExtraSlots : 12;
         }
 
         /// <summary>

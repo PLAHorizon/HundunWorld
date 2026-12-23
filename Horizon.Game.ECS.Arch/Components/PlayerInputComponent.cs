@@ -39,4 +39,14 @@ public struct PlayerInputComponent
     /// 取值 &lt;= 0 时由 MovementFormula 内部兜底为 DefaultMaxSpeed（向后兼容）。
     /// </summary>
     public float MaxSpeed;
+
+    /// <summary>
+    /// 移动速度倍率（1 = 正常；被减速时 &lt; 1，例如 0.5）。由 PlayerController 从本地玩家的
+    /// <c>EntityStateAuthComponent.MoveSlowBps</c>（服务端 <c>MonsterStatusCore.SlowMagnitudeBps</c> 同源）
+    /// 换算后写入，换算公式共用 <c>SlowMoveFormula</c>。
+    /// <para>只作用于本地预测（LocalSimulationSystem 步进与 ReconciliationSystem 重放）；
+    /// 上行 InputPacket 仍携带原始 MoveX/MoveY，由服务端按同一倍率缩放并回放，
+    /// 两端逐帧一致才不会在减速期间被反复纠偏。取值 &lt;= 0 视为 1（未下发/默认值）。</para>
+    /// </summary>
+    public float MoveSpeedScale;
 }

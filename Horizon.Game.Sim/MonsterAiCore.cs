@@ -9,6 +9,7 @@ using MonsterPatrolRoute = Horizon.Game.Sim.Monsters.MonsterPatrolRoute;
 using MonsterPatrolSelf = Horizon.Game.Sim.Monsters.MonsterPatrolSelf;
 using MonsterNavGrid = Horizon.Game.Sim.Monsters.MonsterNavGrid;
 using MonsterPathCore = Horizon.Game.Sim.Monsters.MonsterPathCore;
+using MonsterPursuitCore = Horizon.Game.Sim.Monsters.MonsterPursuitCore;
 
 namespace Horizon.Game.Sim;
 
@@ -84,6 +85,12 @@ public struct MonsterAiConfig
 
     /// <summary>巡逻游荡半径（距出生点）。</summary>
     public float WanderRadius;
+
+    /// <summary>
+    /// 游荡半径是刷怪点显式指定的（GM 常驻点），内容投影时不得覆盖。
+    /// <para>缺省 false 与旧内容/旧夹具逐字同形：只有显式置位的点位才压过行为表。</para>
+    /// </summary>
+    public bool HasExplicitWanderRadius;
 
     /// <summary>仇恨半径：目标进入即开始追击。</summary>
     public float AggroRadius;
@@ -363,6 +370,16 @@ public struct MonsterAiTarget
     /// 本来就该有两个可见半径——把等级塞进配置会把"逐候选"这一半抹掉。</para>
     /// </summary>
     public int Level;
+
+    /// <summary>
+    /// 目标此刻的水平速度 X（米/秒，Z-up 水平面）。**0 = 宿主持没带速度 ⇒ 不预测**（旧夹具与金轨迹逐字不变）。
+    /// <para>追击预测（Lead Pursuit）唯一用途：让怪走截击落点而不是追着玩家尾巴。
+    /// 判据与公式住在 <see cref="Horizon.Game.Sim.Monsters.MonsterPursuitCore"/>，v1/v2 共用同一份。</para>
+    /// </summary>
+    public float VelocityX;
+
+    /// <summary>目标此刻的水平速度 Y（米/秒）。0 = 不参与追击预测（同 <see cref="VelocityX"/>）。</summary>
+    public float VelocityY;
 }
 
 /// <summary>AI 单 tick 决策结果，由宿主应用。</summary>
@@ -510,8 +527,13 @@ public static class MonsterAiCore
     /// 判据只有一个主人 <c>MonsterAiGate.EffectiveAggroRadius</c>，v1/v2 都<b>逐候选</b>问它。
     /// <b>任一侧等级为 0（＝这一路没带等级）就整条不调</b> ⇒ 旧内容、旧夹具与金轨迹逐字不变，
     /// 涨的是"高等级玩家更容易被先看见"这条 WoW 手感终于对两条通路都成立。</para>
+    /// <para>v11：追击接入<b>落点预测（Lead Pursuit）</b>——目标带 <see cref="MonsterAiTarget.VelocityX"/>/
+    /// <see cref="MonsterAiTarget.VelocityY"/> 时按 <c>MonsterPursuitCore.PredictIntercept</c> 取截击点；
+    /// 速度为零（旧夹具、金轨迹的静止玩家、宿主没带速度）时<b>逐位原样</b>走旧路径。
+    /// 在此之前怪每 tick 只朝玩家"此刻的坐标"直线追：玩家横移时怪走弧线追尾，加上客户端按错误速度外推，
+    /// 表现是追击路线上前后闪动。</para>
     /// </summary>
-    public const int Version = 10;
+    public const int Version = 11;
 
     /// <summary>
     /// 推进一 tick 的怪物 AI 决策。
@@ -731,7 +753,12 @@ public static class MonsterAiCore
                 }
 
                 decision.NextState = MonsterAiState.Chase;
-                var (dx, dy) = StepTowards(self.X, self.Y, t.X, t.Y, MonsterAiConfig.ChaseSpeed(in config), dt);
+                var chaseSpeed = MonsterAiConfig.ChaseSpeed(in config);
+                // 落点预测（Lead Pursuit）：目标有速度时朝截击点走，静止时函数原样返回 (t.X, t.Y)。
+                // 攻击判定仍在上面按真实距离做——预测只改移动方向，不改"何时开打"。
+                var (aimX, aimY) = MonsterPursuitCore.PredictIntercept(
+                    self.X, self.Y, t.X, t.Y, t.VelocityX, t.VelocityY, chaseSpeed, config.AttackRange);
+                var (dx, dy) = StepTowards(self.X, self.Y, aimX, aimY, chaseSpeed, dt);
                 decision.DeltaX = dx;
                 decision.DeltaY = dy;
                 decision.Moved = dx != 0f || dy != 0f;

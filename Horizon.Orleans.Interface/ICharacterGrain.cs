@@ -166,6 +166,16 @@ namespace Horizon.Orleans.Interface
         /// </summary>
         Task<Horizon.Game.Message.Network.CharacterAttributeRefreshResponse> GetCombatProfileSnapshotAsync();
 
+        /// <summary>
+        /// E4：取当前穿戴装备的权威贡献快照（汇总 + 套装档 + 逐件明细 + 装备版本号）。
+        /// <para>
+        /// 与受击裁决共用同一份 <c>EquipmentStatAggregator</c> 结果：网关回填
+        /// <c>RoleEquipmentSyncMessage.Totals/SetTiers/Entries[i].Contribution</c>，
+        /// 保证客户端面板/明细与战斗结算同源。
+        /// </para>
+        /// </summary>
+        Task<Horizon.Game.Message.Network.EquipmentContributionInfo?> GetEquipmentContributionAsync();
+
         // ===== 角色位置缓存（用于 ZoneShardGrain 重激活后恢复实体位置） =====
 
         /// <summary>

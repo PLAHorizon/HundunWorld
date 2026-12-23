@@ -161,7 +161,7 @@ namespace HundunWorld.Game.Network
             {
                 GatewayList = new List<GatewayConfig>
                 {
-                    new GatewayConfig { IP = "192.168.1.78", Port = 7789, Region = "华东" },
+                    new GatewayConfig { IP = "192.168.88.100", Port = 7789, Region = "华东" },
                     new GatewayConfig { IP = "192.168.2.78", Port = 7789, Region = "华南" },
                     new GatewayConfig { IP = "192.168.3.78", Port = 7789, Region = "华北" }
                 },

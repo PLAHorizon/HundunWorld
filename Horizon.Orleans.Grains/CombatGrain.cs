@@ -63,6 +63,9 @@ namespace Horizon.Orleans.Grains
         /// <summary>物品模板缓存，可空理由同 <see cref="_skillTemplateCache"/>。</summary>
         private Dictionary<int, ItemTemplateEntity?>? _itemTemplateCache;
 
+        /// <summary>装备插槽/套装内容缓存，可空理由同 <see cref="_skillTemplateCache"/>。</summary>
+        private CombatEquipmentSource.EquipmentContentCache? _equipmentContentCache;
+
         private readonly IMapper _mapper;
 
         /// <summary>
@@ -898,7 +901,8 @@ namespace Horizon.Orleans.Grains
                 ? ItemAttributeContract.Combine(Array.Empty<ItemAttributeContract.ParsedItemAttributes>())
                 : await CombatEquipmentSource.GatherAsync(
                     GrainFactory, _itemTemplateContext, characterId,
-                _itemTemplateCache ??= new Dictionary<int, ItemTemplateEntity?>(), _logger);
+                    _itemTemplateCache ??= new Dictionary<int, ItemTemplateEntity?>(), _logger,
+                    _equipmentContentCache ??= new CombatEquipmentSource.EquipmentContentCache());
 
             // 权威画像：通用攻防基值 + 五行三行（攻=各来源求和，防/破防=已高者计）。
             // AttackPower/Defense 直接取画像结果，避免与加点派生各算一遍产生漂移。

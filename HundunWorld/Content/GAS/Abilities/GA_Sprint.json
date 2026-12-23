@@ -1,0 +1,37 @@
+{
+  "ability": "GA_Sprint",
+  "type": "Sprint",
+  "priority": 20,
+  "inputTag": "Input.Sprint",
+  "abilityTags": [
+    "State.Sprinting"
+  ],
+  "activationRequiredTags": [],
+  "activationBlockedTags": [
+    "State.Sliding"
+  ],
+  "commitOnActivate": false,
+  "activateOnGranted": false,
+  "cancelOnInputReleased": true,
+  "cost": {
+    "attribute": "Stamina",
+    "amount": 0,
+    "perSecond": 20,
+    "minAttribute": 10
+  },
+  "cooldown": {
+    "duration": 0,
+    "tag": ""
+  },
+  "motion": {
+    "mode": "Locomotion",
+    "matcher": "Ground",
+    "gaitOverride": 3,
+    "continuationBias": 150,
+    "playRateScale": 1.0,
+    "trajectoryScale": 1.0
+  },
+  "effectsOnActivate": [ "GE_SprintActive" ],
+  "effectsToRemoveOnEnd": [ "GE_SprintActive" ],
+  "parameters": {}
+}

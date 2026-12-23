@@ -301,6 +301,9 @@
   <ItemGroup>
     <Compile Include="Weather.Gen.cs" />
     <Compile Include="Weather\Runtime\RegionWeatherCache.cs" />
+    <Compile Include="Weather\Runtime\SnowAtlasData.cs" />
+    <Compile Include="Weather\Runtime\SnowOverlay.cs" />
+    <Compile Include="Weather\Runtime\SnowParticleField.cs" />
     <Compile Include="Weather\Runtime\WeatherDirector.cs" />
     <Compile Include="Weather\Runtime\WeatherEffects.cs" />
     <Compile Include="Weather\Runtime\WeatherRebuildQueue.cs" />

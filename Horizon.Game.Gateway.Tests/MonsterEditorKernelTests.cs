@@ -33,6 +33,9 @@ public class MonsterEditorKernelTests
 
     public MonsterEditorKernelTests(ITestOutputHelper log) => _log = log;
 
+    /// <summary>米 → DS 世界坐标（厘米）。DS 权威坐标口径是厘米，AI 内核才是米。</summary>
+    private static float W(float meters) => meters * DsWorldSession.WorldUnitsPerMeter;
+
     private static string RepoRoot()
     {
         // 测试宿主的工作目录是二进制目录，向上找 .git 所在处。
@@ -3088,7 +3091,7 @@ public class MonsterEditorKernelTests
             pointB.SpawnPointId = 2;
             pointB.MonsterTemplateId = templateB;
             pointB.MaxAlive = 1;
-            pointB.X = 8f; pointB.Y = 0f; pointB.Z = 0f;
+            pointB.X = W(8f); pointB.Y = 0f; pointB.Z = 0f;   // 米制夹具 → 世界厘米
             pointB.AggroRadius = 0f;      // B 自己不索敌：它动只能是因为听见了同族的求援
             pointB.MoveSpeed = 4f;
 
@@ -3099,14 +3102,14 @@ public class MonsterEditorKernelTests
                 SnapshotIntervalTicks = 3,
             });
             world.ConfigureSpawnPoints(new List<SpawnPointConfig> { pointA, pointB });
-            Assert.True(world.AddPlayer(6001, 6001, 4f, 0f, 0f, out var reason), reason);
+            Assert.True(world.AddPlayer(6001, 6001, W(4f), 0f, 0f, out var reason), reason);
 
             var monsterA = 0UL;
             var monsterB = 0UL;
             var spawnXA = 0f;
-            var spawnXB = 8f;
+            var spawnXB = W(8f);
             var lastXA = 0f;
-            var lastX = 8f;
+            var lastX = W(8f);
             for (var i = 0; i < 240; i++)
             {
                 var r = world.Tick();
@@ -3151,7 +3154,10 @@ public class MonsterEditorKernelTests
             var diag = $"hit={hit.Outcome}/dmg={hit.Damage} A={(world.TryGetMonster(monsterA, out var mA2) && mA2 != null ? mA2.Ai.X : float.NaN):F1} "
                        + $"B={(world.TryGetMonster(monsterB, out var mB2) && mB2 != null ? mB2.Ai.X : float.NaN):F1} "
                        + $"playerDead={(world.TryGetMonster(monsterA, out var mA3) && mA3 != null && mA3.Ai.Hp <= 0)}";
-            return (Math.Abs(lastXA - spawnXA), Math.Abs(lastX - spawnXB), world.MonsterAssistSeeds,
+            // 位移是快照里的世界厘米，调用方按米判（>1f 米），这里换回米。
+            return (Math.Abs(lastXA - spawnXA) / DsWorldSession.WorldUnitsPerMeter,
+                    Math.Abs(lastX - spawnXB) / DsWorldSession.WorldUnitsPerMeter,
+                    world.MonsterAssistSeeds,
                     groupA, groupB, linked, bShared, world.MonsterLeashSharedRefreshes, diag);
         }
         finally
@@ -3224,8 +3230,8 @@ public class MonsterEditorKernelTests
             fillerPoint.SpawnPointId = 1;
             fillerPoint.MonsterTemplateId = templateFiller;
             fillerPoint.MaxAlive = fillerCount;
-            fillerPoint.SlotSpacing = 0.6f;
-            fillerPoint.X = 38f; fillerPoint.Y = 0f; fillerPoint.Z = 0f;
+            fillerPoint.SlotSpacing = W(0.6f);
+            fillerPoint.X = W(38f); fillerPoint.Y = 0f; fillerPoint.Z = 0f;
             fillerPoint.AggroRadius = 0f;
             fillerPoint.MoveSpeed = 4f;
 
@@ -3233,7 +3239,7 @@ public class MonsterEditorKernelTests
             fighterPoint.SpawnPointId = 2;
             fighterPoint.MonsterTemplateId = templateFighter;
             fighterPoint.MaxAlive = 1;
-            fighterPoint.X = 5f; fighterPoint.Y = 0f; fighterPoint.Z = 0f;
+            fighterPoint.X = W(5f); fighterPoint.Y = 0f; fighterPoint.Z = 0f;
             fighterPoint.AggroRadius = 20f;
             fighterPoint.MoveSpeed = 4f;
 
@@ -3252,14 +3258,14 @@ public class MonsterEditorKernelTests
                 SnapshotIntervalTicks = 3,
             });
             world.ConfigureSpawnPoints(new List<SpawnPointConfig> { fillerPoint, fighterPoint, selfPoint });
-            Assert.True(world.AddPlayer(7001, 7001, 14f, 0f, 0f, out var reason), reason);
+            Assert.True(world.AddPlayer(7001, 7001, W(14f), 0f, 0f, out var reason), reason);
 
             var monsterSelf = 0UL;
             var monsterFighter = 0UL;
             var spawnXS = 0f;
-            var spawnXF = 5f;
+            var spawnXF = W(5f);
             var lastXS = 0f;
-            var lastXF = 5f;
+            var lastXF = W(5f);
             for (var i = 0; i < 240; i++)
             {
                 var r = world.Tick();
@@ -3283,8 +3289,11 @@ public class MonsterEditorKernelTests
 
             Assert.True(monsterSelf != 0UL && monsterFighter != 0UL,
                 $"被动怪或开战的怪没 Spawn（self={monsterSelf} fighter={monsterFighter}）——点位没装配起来");
+            // 快照位移是世界厘米，调用方按米判（>1f 米），换回米。
             return (world.MonsterAssistSeeds, world.MonsterAssistAlliesTruncated,
-                    lastXS - spawnXS, lastXF - spawnXF, world.MonsterCount);
+                    (lastXS - spawnXS) / DsWorldSession.WorldUnitsPerMeter,
+                    (lastXF - spawnXF) / DsWorldSession.WorldUnitsPerMeter,
+                    world.MonsterCount);
         }
         finally
         {
@@ -3732,7 +3741,8 @@ public class MonsterEditorKernelTests
             world.ConfigureSpawnPoints(new List<SpawnPointConfig> { point });
             // 站在怪的 −X 侧 12 米：默认朝向 +X ⇒ 面向怪（这条夹具坑见记忆），
             // 而 12 米**恰好落在**"同级看不见 / 高 4 级看得见"的缝上（10 米 vs 10+4×0.9144=13.66 米）。
-            Assert.True(world.AddPlayer(playerEntityId, playerEntityId, -12f, 0f, 0f, out var reason, "检验员", playerLevel), reason);
+            // DS 世界坐标是厘米（AI 内核才是米），所以米制夹具必须先换算进世界坐标。
+            Assert.True(world.AddPlayer(playerEntityId, playerEntityId, W(-12f), 0f, 0f, out var reason, "检验员", playerLevel), reason);
             return world;
         }
 
@@ -3994,11 +4004,12 @@ public class MonsterEditorKernelTests
             point.AggroRadius = 12f;
             point.MoveSpeed = 0f;
 
+            const float M = DsWorldSession.WorldUnitsPerMeter;   // 夹具坐标按米写，DS 世界坐标是厘米
             var v1Point = SpawnPointConfig.Default;
             v1Point.SpawnPointId = 2;
             v1Point.MonsterTemplateId = templateV1;
             v1Point.MaxAlive = 1;
-            v1Point.X = 40f; v1Point.Y = 0f; v1Point.Z = 0f;
+            v1Point.X = 40f * M; v1Point.Y = 0f; v1Point.Z = 0f;
             v1Point.AggroRadius = 0f;      // 它自己不索敌：目标变化只能来自嘲讽
             v1Point.LeashRadius = 200f;
             v1Point.MoveSpeed = 0f;
@@ -4010,8 +4021,8 @@ public class MonsterEditorKernelTests
                 SnapshotIntervalTicks = 3,
             });
             world.ConfigureSpawnPoints(new List<SpawnPointConfig> { point, v1Point });
-            Assert.True(world.AddPlayer(8001, 8001, 20f, 0f, 0f, out var rTank), rTank);   // 坦克（远，超出普攻距离）
-            Assert.True(world.AddPlayer(8002, 8002, -2f, 0f, 0f, out var rDps), rDps);      // DPS（贴身 2 米，且** facing 朝 +X 正好对着怪**）
+            Assert.True(world.AddPlayer(8001, 8001, 20f * M, 0f, 0f, out var rTank), rTank);   // 坦克（远，超出普攻距离）
+            Assert.True(world.AddPlayer(8002, 8002, -2f * M, 0f, 0f, out var rDps), rDps);      // DPS（贴身 2 米，且** facing 朝 +X 正好对着怪**）
 
             var monsterId = 0UL;
             var monsterIdV1 = 0UL;
@@ -4080,7 +4091,7 @@ public class MonsterEditorKernelTests
             Assert.Equal(0UL, mob.Runtime!.TauntTargetId);  // 撤锁要真的撤，不能只靠"下次不再进这个分支"
 
             // ② 够不着：100 米外的人喊，拒且计数（这一条不改动怪，可以接着往下测）。
-            Assert.True(world.AddPlayer(8003, 8003, 100f, 0f, 0f, out var rFar), rFar);
+            Assert.True(world.AddPlayer(8003, 8003, 100f * M, 0f, 0f, out var rFar), rFar);
             var tooFar = world.SubmitCombatAction(8003, new Horizon.Game.Message.Sync.CombatActionPacket
             {
                 AttackerId = 8003, TargetId = monsterId,
@@ -4196,11 +4207,11 @@ public class MonsterEditorKernelTests
                 TicksPerSecond = 60,
                 SnapshotIntervalTicks = 3,
             });
-            world.ConfigureSpawnPoints(new List<SpawnPointConfig> { MakePoint(1, templateV2, 0f), MakePoint(2, templateV1, 40f) });
+            world.ConfigureSpawnPoints(new List<SpawnPointConfig> { MakePoint(1, templateV2, 0f), MakePoint(2, templateV1, W(40f)) });
             // 两个攻击者都站在怪的 -X 侧 2 米：玩家默认朝 +X，所以这个位置是**面对**怪的（上一轮就踩过
             // "站 +X 侧等于背对、攻击全被朝向扇区判负"那个坑，红了会归因错地方）。
-            Assert.True(world.AddPlayer(9001, 9001, -2f, 0f, 0f, out var r1), r1);
-            Assert.True(world.AddPlayer(9002, 9002, 38f, 0f, 0f, out var r2), r2);
+            Assert.True(world.AddPlayer(9001, 9001, W(-2f), 0f, 0f, out var r1), r1);
+            Assert.True(world.AddPlayer(9002, 9002, W(38f), 0f, 0f, out var r2), r2);
 
             ulong idV2 = 0UL, idV1 = 0UL;
             for (var i = 0; i < 180; i++)
@@ -4243,8 +4254,8 @@ public class MonsterEditorKernelTests
             //    两格的窗口起点都要先清成 0："刚刚那一刀"在新口径下会开风筝宽限窗（AC 的 leash 计时器），
             //    窗内**故意**不查回家距离——那是玩家能把它拉走的那 11 秒。这条用例要测的是"不在窗里"，
             //    所以显式把它写成 0（= 从没挨过打）；"伤害会把这格写成当前 tick"由 `挨打的那一拍…起点` 那条守。
-            var s2 = mob.Ai; s2.SpawnX = 60f; s2.LastLeashExtensionTick = 0; mob.Ai = s2;
-            var s1 = mobV1.Ai; s1.SpawnX = 100f; s1.LastLeashExtensionTick = 0; mobV1.Ai = s1;
+            var s2 = mob.Ai; s2.SpawnX = W(60f); s2.LastLeashExtensionTick = 0; mob.Ai = s2;
+            var s1 = mobV1.Ai; s1.SpawnX = W(100f); s1.LastLeashExtensionTick = 0; mobV1.Ai = s1;
             world.Tick();
             Assert.True(MonsterAiGate.ReturningHome(mob.Ai.State),
                         $"v2 那只没进回位态（State={mob.Ai.State}）：拒伤的前提没成立");
@@ -4380,15 +4391,15 @@ public class MonsterEditorKernelTests
                 TicksPerSecond = 60,
                 SnapshotIntervalTicks = 3,
             });
-            world.ConfigureSpawnPoints(new List<SpawnPointConfig> { MakePoint(1, templateStatic, 0f), MakePoint(2, templateWalk, 20f) });
+            world.ConfigureSpawnPoints(new List<SpawnPointConfig> { MakePoint(1, templateStatic, 0f), MakePoint(2, templateWalk, W(20f)) });
 
             // 两个"开局就在场"的人：远端那个专门给站桩那只锁（它追不到，因此一直停在 Chase 这一支
             // ——那正是"会写位移"的分支，才有东西可对照），近端那个给步行那只锁（2 米内 ⇒ Attack，
             // 不动、也不会因为追出去而先把自己脱战回家）。
             // 踩过的坑：两只都放 40 米外时，步行那只真的追出去了，追到超出脱战半径 → 自己回位、
             // 到家清威胁并开免疫窗 ⇒ 到读数那一步它 threat=0/state=Idle，对照组根本没在打谁。
-            Assert.True(world.AddPlayer(9101, 9101, 40f, 0f, 0f, out var rFar), rFar);
-            Assert.True(world.AddPlayer(9102, 9102, 22f, 0f, 0f, out var rNearB), rNearB);
+            Assert.True(world.AddPlayer(9101, 9101, W(40f), 0f, 0f, out var rFar), rFar);
+            Assert.True(world.AddPlayer(9102, 9102, W(22f), 0f, 0f, out var rNearB), rNearB);
 
             ulong idStatic = 0UL, idWalk = 0UL;
             for (var i = 0; i < 120; i++)
@@ -4420,8 +4431,8 @@ public class MonsterEditorKernelTests
                         $"对照组在挪锚点之前就已经在回位（State={mobWalk.Ai.State}）：夹具自己把自己脱战了");
 
             // 把两只的出生锚点都挪到 60/80 米外，而脱战半径只有 3 米。
-            var s1 = mobStatic.Ai; s1.SpawnX = 60f; mobStatic.Ai = s1;
-            var s2 = mobWalk.Ai; s2.SpawnX = 100f; mobWalk.Ai = s2;
+            var s1 = mobStatic.Ai; s1.SpawnX = W(60f); mobStatic.Ai = s1;
+            var s2 = mobWalk.Ai; s2.SpawnX = W(100f); mobWalk.Ai = s2;
 
             var xStaticBefore = mobStatic.Ai.X;
             var xWalkBefore = mobWalk.Ai.X;
@@ -5575,7 +5586,8 @@ public class MonsterEditorKernelTests
                 moved += System.Math.Abs(cur.Ai.X - before);
                 patrolling = cur;
             }
-            return moved;
+            // 宿主实体坐标是厘米；这个辅助函数的名字与断言口径都是米。
+            return moved / DsWorldSession.WorldUnitsPerMeter;
         }
         finally
         {
@@ -7504,7 +7516,9 @@ public class MonsterEditorKernelTests
 
             Assert.True(world.TryGetMonster(SpawnDirectorCore.ComputeEntityId(1, 0), out var monster) && monster != null,
                         "400 tick 后这只怪不在世界里，位移无从谈起");
-            return (monster!.Ai.X, monster.Ai.Y);
+            // Ai.X/Y 是世界厘米；调用方按米判（>8f），换回米。
+            return (monster!.Ai.X / DsWorldSession.WorldUnitsPerMeter,
+                    monster.Ai.Y / DsWorldSession.WorldUnitsPerMeter);
         }
         finally
         {
@@ -7694,7 +7708,7 @@ public class MonsterEditorKernelTests
             point.SpawnPointId = 1;
             point.MonsterTemplateId = templateId;
             point.MaxAlive = 1;
-            point.X = 3f; point.Y = 3f; point.Z = 0f;
+            point.X = W(3f); point.Y = W(3f); point.Z = 0f;   // 米制夹具 → 世界厘米
             point.AggroRadius = 1f;
             point.MoveSpeed = 4f;
 
@@ -7723,7 +7737,8 @@ public class MonsterEditorKernelTests
                 }
             }
             Assert.True(maxY > float.MinValue && maxX > float.MinValue, "900 tick 里一次都没读到这只怪");
-            return (maxY, maxX);
+            // 读数是世界厘米；调用方按米判（>=10f / <=5f / >9f），换回米。
+            return (maxY / DsWorldSession.WorldUnitsPerMeter, maxX / DsWorldSession.WorldUnitsPerMeter);
         }
         finally
         {
@@ -9687,8 +9702,8 @@ public class MonsterEditorKernelTests
                 point.SpawnPointId = 1;
                 point.MonsterTemplateId = 4;
                 point.MaxAlive = 1;
-                point.X = 200f; point.Y = 0f; point.Z = 0f;
-                point.SlotSpacing = 6f;
+                point.X = W(200f); point.Y = 0f; point.Z = 0f;   // 米制夹具 → 世界厘米（网格/路线仍是米）
+                point.SlotSpacing = W(6f);
                 point.AggroRadius = 1f;      // 被动：没有玩家，全程只在巡逻
                 point.LeashRadius = 60f;
                 point.MoveSpeed = 4f;
@@ -9709,17 +9724,20 @@ public class MonsterEditorKernelTests
                 {
                     world.Tick();
                     if (!world.TryGetMonster(id, out var m) || m == null) continue;
-                    if (withGrid ? InBlockedCell(m.Ai.X, m.Ai.Y) : InBand(m.Ai.X, m.Ai.Y))
+                    // m.Ai.X/Y 是世界厘米，网格/挡路带判据是米 — 采样前先换回米。
+                    var mx = m.Ai.X / DsWorldSession.WorldUnitsPerMeter;
+                    var my = m.Ai.Y / DsWorldSession.WorldUnitsPerMeter;
+                    if (withGrid ? InBlockedCell(mx, my) : InBand(mx, my))
                     {
                         inBand++;
                         if (inBand <= 3)
-                            trace.Append($"[进带@{i}:({m.Ai.X:0.##},{m.Ai.Y:0.##}){m.Ai.State}]");
+                            trace.Append($"[进带@{i}:({mx:0.##},{my:0.##}){m.Ai.State}]");
                     }
                     if (m.Ai.State == MonsterAiState.Patrol) patrolSamples++;
-                    var dx = MathF.Abs(m.Ai.X - 200f);
+                    var dx = MathF.Abs(mx - 200f);
                     if (dx > maxDx) maxDx = dx;
                     if (i % 300 == 0)
-                        trace.Append($"t{i}:({m.Ai.X:0.#},{m.Ai.Y:0.#}){m.Ai.State} ");
+                        trace.Append($"t{i}:({mx:0.#},{my:0.#}){m.Ai.State} ");
                 }
                 return (inBand, world.MonsterPatrolPointsReached, maxDx,
                         $"{trace} patrolSamples={patrolSamples}");
@@ -10973,7 +10991,7 @@ public class MonsterEditorKernelTests
             // （这一条在本仓的夹具里反复踩过，别退回）。
             // 距离取 60 米：怪在整段用例里都还在**赶路**，于是"停住/恢复"才有位移可看——
             // 贴着打时它一到位就进入 Attack 状态（本来就不动），那种读数证明不了闸口。
-            Assert.True(world.AddPlayer(88011, 88011, -60f, 0f, 0f, out var why, "控怪证人", 10), why);
+            Assert.True(world.AddPlayer(88011, 88011, W(-60f), 0f, 0f, out var why, "控怪证人", 10), why);
 
             var monsterId = Horizon.Game.Sim.SpawnDirectorCore.ComputeEntityId(7101, 0);
             var lastMonsterX = 0f;
@@ -11035,7 +11053,10 @@ public class MonsterEditorKernelTests
                 }
             }
             Assert.True(hitTick >= 0 || applied == 0, $"施加计数 {applied} 涨了却没定位到命中的那一拍");
-            return (applied, rejected, unsupported, movedDuringStun, movedAfterExpiry);
+            // 快照位移是世界厘米；调用方按米判（<1f / >1f 米），换回米。
+            return (applied, rejected, unsupported,
+                    movedDuringStun / DsWorldSession.WorldUnitsPerMeter,
+                    movedAfterExpiry / DsWorldSession.WorldUnitsPerMeter);
         }
         finally
         {
@@ -11383,6 +11404,115 @@ public class MonsterEditorKernelTests
                 Assert.True(ratioAfter > 0.85f && ratioAfter < 1.15f,
                     $"到期后每拍 {perAfter:0.#####} vs 减速前 {perBefore:0.#####}（比值 {ratioAfter:0.###}，期望≈1）");
             }
+        }
+        finally
+        {
+            MonsterContent.ResetToHardcoded();
+        }
+    }
+
+    [Fact]
+    public void 减速幅度随快照下发且客户端按同倍率预测时不再触发漂移纠偏()
+    {
+        // 回归：怪物施放减速技能后，服务端按减速倍率回放权威位置；客户端必须能从快照拿到同一减速幅度
+        // （EntityStateAuthComponent.MoveSlowBps）并用 SlowMoveFormula 换算后缩放本地预测。
+        // 旧实现客户端不知道减速：服务端按半速推进、客户端按全速预测 → 每帧分叉 → 反复下发
+        // CorrectionPacket 把角色拽回 → 被怪物追击/攻击时沿移动方向前后闪动。
+        const int templateId = 12572;
+        var cfg = new MonsterRuntimeConfig
+        {
+            TemplateId = templateId, Name = "玩家减速闪动检验兽", Rank = MonsterRank.Normal, Species = 17,
+            LevelBase = 10, LevelMin = 10, LevelMax = 10, ModelKey = "slow_jitter",
+            Stats = new MonsterStatsConfig { HpBase = 100000, HpPerLevel = 0, AtkBase = 1, AtkPerLevel = 0 },
+            Xp = new MonsterXpConfig(10, 1, new[] { 1.0 }),
+        };
+        var beh = MonsterBehaviorConfig.Default;
+        beh.Flags = MonsterAiFlags.Resolve(MonsterAiProfile.Skilled, 1, 1, 0, 0, 0);
+        beh.IsAggressive = true;
+        beh.AggroRadius = 40f;
+        beh.AggroConeDegrees = 360f;
+        beh.LeashRadius = 120f;
+        beh.WanderRadius = 0f;
+        beh.IdleToPatrolSeconds = 0f;
+        beh.MoveSpeed = 4f;
+        cfg.Behavior = beh;
+        cfg.Skills = new[]
+        {
+            new MonsterSkillMount
+            {
+                SkillId = 20992, Slot = MonsterSkillSlot.Combat,
+                ChanceBasisPoints = MonsterCastingCore.ChanceBasisPointsMax,
+                CastMs = 300, CooldownMs = 60000, MaxRange = 30f, AllowMovement = true,
+                StatusId = (int)MonsterStatusKind.Slow, StatusDurationSeconds = 2f,
+                StatusMagnitudeBps = 5000,
+            },
+        };
+        var bundle = new MonsterContentBundle { ContentRevision = 1 };
+        bundle.ByTemplateId[templateId] = cfg;
+        MonsterContent.Install(bundle);
+        try
+        {
+            var pt = SpawnPointConfig.Default;
+            pt.SpawnPointId = 7602;
+            pt.MonsterTemplateId = templateId;
+            pt.MaxAlive = 1;
+            pt.X = 0f; pt.Y = 0f; pt.Z = 0f;
+            pt.AggroRadius = 40f;
+            var w = new DsWorldSession(new DsWorldSessionOptions
+            {
+                ShardId = 0, TicksPerSecond = 60, SnapshotIntervalTicks = 1, PlayerDefaultMaxHp = 1000000,
+            });
+            w.ConfigureSpawnPoints(new List<SpawnPointConfig> { pt });
+            Assert.True(w.AddPlayer(91012, 91012, 6f, 0f, 0f, out var why, "减速闪动证人", 10), why);
+
+            // 客户端预测位置：与修复后的真实客户端一致——上行仍带原始 MoveX/MaxSpeed，
+            // 本地预测按快照下发的 MoveSlowBps 用 SlowMoveFormula 缩放同一份输入。
+            var clientX = 6f;
+            var serverX = 6f;
+            var slowBps = 0;
+            var slowSeen = false;
+            var slowCleared = false;
+            var driftCorrections = 0;
+            var totalCorrections = 0;
+            for (var t = 0; t < 480; t++)
+            {
+                clientX += 4f / 60f * SlowMoveFormula.SpeedScaleFromMagnitudeBps(slowBps);
+                w.SubmitInput(91012, new Horizon.Game.Message.Sync.InputPacket
+                {
+                    CharacterId = 91012UL, ClientTick = t + 1, InputBits = 0u,
+                    MoveX = 1f, MoveY = 0f,
+                    PredictedEndX = clientX, PredictedEndY = 0f, PredictedEndZ = 0f, MaxSpeed = 4f,
+                });
+                var r = w.Tick();
+                totalCorrections += r.Corrections.Count;
+                foreach (var (_, packet) in r.Corrections)
+                {
+                    if (packet.EntityId == 91012UL && packet.Reason == CorrectionReason.PredictionDrift)
+                        driftCorrections++;
+                }
+                if (r.WorldSnapshot != null)
+                {
+                    foreach (var d in r.WorldSnapshot.Deltas)
+                    {
+                        if (d.EntityId != 91012UL) continue;
+                        if (d.Transform.HasValue) serverX = d.Transform.Value.X;
+                        if (d.State.HasValue)
+                        {
+                            slowBps = d.State.Value.MoveSlowBps;
+                            if (slowBps == 5000) slowSeen = true;
+                            if (slowSeen && slowBps == 0) slowCleared = true;
+                        }
+                    }
+                }
+            }
+            _log.WriteLine($"减速闪动检验：终 serverX={serverX:0.###} clientX={clientX:0.###}、" +
+                           $"漂移纠偏 {driftCorrections} 次、全部纠偏 {totalCorrections} 次");
+            Assert.True(slowSeen, "快照里一次都没出现 MoveSlowBps=5000：客户端拿不到减速幅度，无法同步预测");
+            Assert.True(slowCleared, "减速到期后 MoveSlowBps 没回到 0：客户端会一直按减速预测");
+            Assert.Equal(0, driftCorrections);
+            Assert.True(MathF.Abs(serverX - clientX) < 0.5f,
+                $"服务端权威 X={serverX:0.###} 与客户端预测 X={clientX:0.###} 偏离过大：预测与权威仍在分叉");
+            Assert.True(serverX > 6f, $"玩家没有前进（serverX={serverX:0.###}）：判据在空集上");
         }
         finally
         {

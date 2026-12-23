@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="HundunAgent.csproj">
-      <Project>{F4D9C830-4039-48EA-82A5-4BA28D532730}</Project>
+      <Project>{090E604A-B5FE-47CD-8013-E01AA6B90B7E}</Project>
       <Name>HundunAgent</Name>
     </ProjectReference>
   </ItemGroup>
@@ -327,11 +327,13 @@
     <Compile Include="HundunAgentEditor\Tools\MetaHumanTools.cs" />
     <Compile Include="HundunAgentEditor\Tools\ModelBoxProbeTool.cs" />
     <Compile Include="HundunAgentEditor\Tools\ModelMaterialSlotTools.cs" />
+    <Compile Include="HundunAgentEditor\Tools\ModelMeshExportTool.cs" />
     <Compile Include="HundunAgentEditor\Tools\ModelPreviewTools.cs" />
     <Compile Include="HundunAgentEditor\Tools\ModelSkinProbeTool.cs" />
     <Compile Include="HundunAgentEditor\Tools\PCGTools.cs" />
     <Compile Include="HundunAgentEditor\Tools\SceneActorTools.cs" />
     <Compile Include="HundunAgentEditor\Tools\SimulationTools.cs" />
+    <Compile Include="HundunAgentEditor\Tools\SkeletonRetargetTools.cs" />
     <Compile Include="HundunAgentEditor\Tools\TaskTools.cs" />
     <Compile Include="HundunAgentEditor\Tools\TextureStatsTool.cs" />
     <Compile Include="HundunAgentEditor\Tools\UiDesignAuditTools.cs" />

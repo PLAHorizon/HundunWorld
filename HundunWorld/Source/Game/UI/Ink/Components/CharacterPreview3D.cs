@@ -1,6 +1,7 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
+using Horizon.Game.Message.Network;
 using HundunWorld.Game.Equipment;
 using HundunWorld.Game.UI.Ink.Pages.CharacterCreation;
 using HundunWorld.Game.UI.StyleSystem;
@@ -120,15 +121,15 @@ namespace HundunWorld.Game.UI.Ink.Components
 
         /// <summary>角色模型资产 GUID（来自 HundunWorldGame.cs）</summary>
         /// <remarks>
-        /// 2026-09 修正：原写死的 ceded67f4bb2623f40b4dcb493b0d419 是**错误的 GUID**
-        /// （Content/Character/Models/Animation Graph.flax 头部实际 ID 为
-        /// ceded67f623f4bb2b4dcb44019d4b093），会导致 Content.Load 报
-        /// "Invalid or missing asset (... AnimationGraph)"。现与资产真实 GUID 对齐。
+        /// 2026-12 修正：资产实际路径为 Content/Animations/Animation Graph.flax，
+        /// GUID = 0cf5b1bb-db24-4406-938d-b73002fcd1c7（文件头部提取）。
+        /// 原 Content/Character/Models/Animation Graph.flax 路径根本不存在，导致 AnimationGraph
+        /// 预加载永远失败、角色无动画图、PlayerController.IsWalking 参数初始化 30s 后放弃。
         /// </remarks>
-        private static readonly Guid CharacterAnimGraphGuid = new Guid("ceded67f623f4bb2b4dcb44019d4b093");
+        private static readonly Guid CharacterAnimGraphGuid = new Guid("0cf5b1bb-db24-4406-938d-b73002fcd1c7");
 
         /// <summary>角色 AnimationGraph 资产路径</summary>
-        private const string CharacterAnimGraphPath = "Content/Character/Models/Animation Graph.flax";
+        private const string CharacterAnimGraphPath = "Content/Animations/Animation Graph.flax";
 
         // ===================================================================
         // 渲染资源
@@ -172,6 +173,23 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// </para>
         /// </summary>
         private AnimatedModel _headModel;
+
+        /// <summary>装备头部外观（头盔蒙皮模型）的预览镜像：跟随世界角色挂件同步头/颈骨。</summary>
+        private AnimatedModel _equipmentHelmetModel;
+        private SkinnedModel _appliedEquipmentHelmetModel;
+        private SkinnedModel _equipmentHelmetRatioMainModel;
+        private float _equipmentHelmetScaleRatio = 1f;
+        private Matrix _equipmentHelmetInvBindHead;
+
+        /// <summary>程序化装备外观的预览镜像（每件一个 StaticModel，跟随主模型骨骼同步）。</summary>
+        private readonly List<HundunWorld.Game.Character.CharacterAttachmentSlot> _equipmentMirrors =
+            new List<HundunWorld.Game.Character.CharacterAttachmentSlot>();
+
+        /// <summary>静态网格挂件镜像（带贴图的剑等），按预览主模型骨骼每帧同步。</summary>
+        private readonly List<HundunWorld.Game.Character.CharacterAttachmentSlot> _staticMirrors =
+            new List<HundunWorld.Game.Character.CharacterAttachmentSlot>();
+        private readonly List<HundunWorld.Game.Character.SkinnedAttachment> _skinnedMirrors =
+            new List<HundunWorld.Game.Character.SkinnedAttachment>();
 
         /// <summary>预览用头发卡片：挂在 Ada 头下、零变换，与世界侧同一条约定（HundunWorldGame 世界头发段）。</summary>
         private StaticModel _previewHair;
@@ -304,6 +322,12 @@ namespace HundunWorld.Game.UI.Ink.Components
 
         /// <summary>轮廓光（方向光）</summary>
         private DirectionalLight _rimLight;
+
+        /// <summary>底部反弹光（方向光）：自角色前下方托一层暖白，照亮下巴、胸甲下缘与暗部</summary>
+        private DirectionalLight _bounceLight;
+
+        /// <summary>正面氛围光（方向光）：近似环境天光，均匀抬亮正面整体</summary>
+        private DirectionalLight _ambientLight;
 
         // ===================================================================
         // 宿主场景与背景板
@@ -511,6 +535,30 @@ namespace HundunWorld.Game.UI.Ink.Components
         private Vector3 _modelLocalOffset;
 
         // ===================================================================
+        // 选角预览装备（服务端权威穿戴快照 → 身体/头盔/挂件）
+        // =======================================================================
+
+        /// <summary>已穿戴快照中解析出的身体槽/外观槽/头部槽模板编号（0 = 未穿）。</summary>
+        private int _equippedBodyTemplateId;
+        private int _equippedAppearanceTemplateId;
+        private int _equippedHeadTemplateId;
+
+        /// <summary>装备外观解析出的替换身体模型路径（null = 按性别/体型取基础身体）。</summary>
+        private string _equippedBodyModelPath;
+        private Vector3 _equippedBodyScale = Vector3.One;
+        private MaterialBase _equippedBodyMaterial;
+
+        /// <summary>已装到 <see cref="_skinnedBody"/> 的模型资源路径（换装判重/回切基础身体用）。</summary>
+        private string _appliedSkinnedBodyPath;
+
+        /// <summary>其余槽位（武器/配饰/防具件）的视觉条目，与 <see cref="CharacterEquipmentManager"/> 同口径解析。</summary>
+        private readonly List<EquippedSlotVisualEntry> _equippedPieces = new List<EquippedSlotVisualEntry>();
+
+        /// <summary>程序化挂件偏移解算所依据的身体模型（换身体模型时需重解算）。</summary>
+        private SkinnedModel _equipMirrorResolvedBodyModel;
+        private bool _equipMirrorResolveNeeded;
+
+        // ===================================================================
         // 水墨微粒（少量环境粒子）
         // =======================================================================
 
@@ -536,6 +584,8 @@ namespace HundunWorld.Game.UI.Ink.Components
 
         /// <summary>是否已初始化渲染资源（避免重复初始化）</summary>
         private bool _initialized;
+        /// <summary>控件正在销毁：Update 等每帧逻辑立即停跑，避免访问已释放的预览 Actor。</summary>
+        private bool _isDestroying;
 
         /// <summary>透明背景模式开关（嵌入宿主容器时使用）</summary>
         private bool _transparentBackground;
@@ -710,9 +760,21 @@ namespace HundunWorld.Game.UI.Ink.Components
                 AnimationGraph targetAnimGraph = null;
                 Vector3 targetScale = Vector3.One;
 
+                SkinnedModel sourceHelmetModel = null;
                 if (component != null && component.Actor != null)
                 {
-                    var source = component.Actor.GetChild<AnimatedModel>();
+                    AnimatedModel source = null;
+                    foreach (var child in component.Actor.Children)
+                    {
+                        if (child is not AnimatedModel model) continue;
+                        if (string.Equals(model.Name, "EquipmentHelmet", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (model.SkinnedModel != null && model.SkinnedModel.IsLoaded)
+                                sourceHelmetModel = model.SkinnedModel;
+                            continue;
+                        }
+                        if (source == null) source = model;
+                    }
                     if (source != null)
                     {
                         if (source.SkinnedModel != null && source.SkinnedModel.IsLoaded)
@@ -726,6 +788,8 @@ namespace HundunWorld.Game.UI.Ink.Components
                 }
 
                 ApplyModelResources(targetSkinnedModel, targetAnimGraph);
+                ApplyEquipmentHelmetResources(sourceHelmetModel);
+                RebuildEquipmentAttachmentMirrors(component);
 
                 if (_animatedModel != null && targetScale != Vector3.Zero)
                     _animatedModel.LocalScale = targetScale;
@@ -742,6 +806,389 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 FlaxEngine.Debug.LogError($"[CharacterPreview3D] SetCharacter 失败: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// 选角预览按服务端权威穿戴快照换装：身体/外观替换模型、头盔蒙皮、其余槽位挂件（蒙皮件/静态网格/程序化）。
+        /// <para>
+        /// 选角场景没有运行时世界角色 Actor，不能走 <see cref="SetCharacter(CharacterAttributesComponent)"/> 的
+        /// 世界镜像路径；这里按与服务端清单相同的槽位语义直接驱动预览的可见身体（MetaHuman 外观模式下是
+        /// <see cref="_skinnedBody"/>），保证「服务端说穿了什么，选角立绘就是什么」。
+        /// 传 <c>null</c>/空清单表示该角色没有已穿戴装备，恢复到基础身体并清空挂件。
+        /// </para>
+        /// </summary>
+        public void ApplyEquippedVisuals(IReadOnlyList<EquippedSlotEntry> entries)
+        {
+            try
+            {
+                int bodyId = 0, headId = 0, appearanceId = 0;
+                var pieces = new List<EquippedSlotVisualEntry>();
+                if (entries != null)
+                {
+                    foreach (var entry in entries)
+                    {
+                        if (entry == null || entry.TemplateId <= 0) continue;
+                        var slot = (EquipmentSlot)entry.Slot;
+                        switch (slot)
+                        {
+                            case EquipmentSlot.Body:
+                                bodyId = entry.TemplateId;
+                                break;
+                            case EquipmentSlot.Head:
+                                headId = entry.TemplateId;
+                                break;
+                            case EquipmentSlot.Appearance:
+                                appearanceId = entry.TemplateId;
+                                break;
+                            default:
+                                pieces.Add(new EquippedSlotVisualEntry(slot, entry.TemplateId));
+                                break;
+                        }
+                    }
+                }
+
+                _equippedBodyTemplateId = bodyId;
+                _equippedHeadTemplateId = headId;
+                _equippedAppearanceTemplateId = appearanceId;
+                _equippedPieces.Clear();
+                _equippedPieces.AddRange(pieces);
+
+                ReplayEquippedVisuals();
+
+                FlaxEngine.Debug.Log($"[CharacterPreview3D] 选角预览已应用穿戴: Body={bodyId}, Head={headId}, " +
+                                      $"Appearance={appearanceId}, Pieces={pieces.Count}");
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 应用选角穿戴外观失败: {ex.Message}");
+            }
+        }
+
+        /// <summary>按当前已记录的装备编号重放整套预览换装（初始化完成或快照变化后调用）。</summary>
+        private void ReplayEquippedVisuals()
+        {
+            ResolveEquippedBodyVisual();
+            ApplyEquippedBodyToPreview();
+            ResolveAndApplyEquippedHelmet();
+            RebuildEquippedAttachmentMirrors();
+            _framed = false;
+            _fitTimer = 0f;
+            Reframe();
+        }
+
+        /// <summary>解析身体/外观槽的替换模型与比例（优先级与世界观一致：外观 &gt; 身体装备 &gt; 基础身体）。</summary>
+        private void ResolveEquippedBodyVisual()
+        {
+            _equippedBodyModelPath = null;
+            _equippedBodyScale = Vector3.One;
+            _equippedBodyMaterial = null;
+
+            EquipmentData appearance = _equippedAppearanceTemplateId > 0
+                ? EquipmentDatabase.GetEquipment(_equippedAppearanceTemplateId)
+                : null;
+            if (appearance != null)
+            {
+                var model = ResolveBodyModelForPreview(appearance);
+                if (model != null && !string.IsNullOrEmpty(model.Path))
+                {
+                    _equippedBodyModelPath = model.Path;
+                    _equippedBodyScale = appearance.BodyScale;
+                    _equippedBodyMaterial = appearance.OverrideMaterial;
+                }
+            }
+
+            if (string.IsNullOrEmpty(_equippedBodyModelPath) && _equippedBodyTemplateId > 0)
+            {
+                var body = EquipmentDatabase.ResolveEquippedVisual(_equippedBodyTemplateId, EquipmentSlot.Body);
+                var model = ResolveBodyModelForPreview(body);
+                if (model != null && !string.IsNullOrEmpty(model.Path))
+                {
+                    _equippedBodyModelPath = model.Path;
+                    _equippedBodyScale = body.BodyScale;
+                    _equippedBodyMaterial = body.OverrideMaterial;
+                }
+            }
+        }
+
+        private static SkinnedModel ResolveBodyModelForPreview(EquipmentData data)
+        {
+            if (data == null) return null;
+            if (data.BodyModel != null) return data.BodyModel;
+            if (string.IsNullOrEmpty(data.BodyModelPath)) return null;
+            return EquipmentDatabase.RequestBodyModelByPath(data.BodyModelPath);
+        }
+
+        /// <summary>把身体/外观槽的替换结果应用到预览的蒙皮身体（MetaHuman 外观模式）。</summary>
+        private void ApplyEquippedBodyToPreview()
+        {
+            if (_skinnedBody == null) return;
+            ApplySkinnedBodyResources();
+            ApplyBodyVisibility();
+            Reframe();
+        }
+
+        /// <summary>解析并应用头部装备的头盔蒙皮模型（无模型资产的头部装备安全跳过）。</summary>
+        private void ResolveAndApplyEquippedHelmet()
+        {
+            SkinnedModel helmet = null;
+            if (_equippedHeadTemplateId > 0)
+            {
+                var data = EquipmentDatabase.ResolveEquippedVisual(_equippedHeadTemplateId, EquipmentSlot.Head);
+                var path = data?.AttachedSkinnedModelPath;
+                if (!string.IsNullOrEmpty(path))
+                {
+                    helmet = EquipmentDatabase.GetBodyModelByPath(path, 10000.0);
+                    if (helmet == null)
+                        FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 选角预览头盔模型加载失败: {path}");
+                }
+            }
+            ApplyEquipmentHelmetResources(helmet);
+        }
+
+        /// <summary>当前承载装备挂件的身体 Actor：外观模式用蒙皮身体，其余沿用角色身体。</summary>
+        private AnimatedModel GetEquipmentBodyActor()
+        {
+            if (_skinnedBodyVisible && _skinnedBody != null
+                && _skinnedBody.SkinnedModel != null && _appliedSkinnedBody != null && _skinnedBody.IsActive)
+            {
+                return _skinnedBody;
+            }
+            return _animatedModel;
+        }
+
+        /// <summary>按装备快照直接重建预览挂件镜像（无世界角色 Actor 的选角路径）。</summary>
+        private void RebuildEquippedAttachmentMirrors()
+        {
+            ClearEquipmentMirrors();
+            if (_modelRoot == null) return;
+
+            // 头部/身体槽也可能以「蒙皮拆件」提供外观（五行朝元：头=发型、身体=胸甲+内衬）。
+            // 世界侧 CharacterEquipmentManager 在头部/身体槽处理完头盔与整模后，仍会单独挂这些拆件；
+            // 预览早前只在非头/身/外观槽里处理 SkinnedPieces，导致选角预览缺发型、缺胸甲。
+            if (_equippedHeadTemplateId > 0)
+            {
+                var headData = ResolvePreviewPieceVisual(_equippedHeadTemplateId, EquipmentSlot.Head);
+                if (headData != null && headData.SkinnedPieces != null && headData.SkinnedPieces.Length > 0)
+                    AddSkinnedPieceMirrors(headData);
+            }
+            if (_equippedBodyTemplateId > 0)
+            {
+                var bodyData = ResolvePreviewPieceVisual(_equippedBodyTemplateId, EquipmentSlot.Body);
+                if (bodyData != null && bodyData.SkinnedPieces != null && bodyData.SkinnedPieces.Length > 0)
+                    AddSkinnedPieceMirrors(bodyData);
+            }
+
+            for (int i = 0; i < _equippedPieces.Count; i++)
+            {
+                var piece = _equippedPieces[i];
+                if (piece.TemplateId <= 0) continue;
+                var slot = piece.Slot;
+                if (slot == EquipmentSlot.Head || slot == EquipmentSlot.Body || slot == EquipmentSlot.Appearance)
+                    continue;
+
+                var data = ResolvePreviewPieceVisual(piece.TemplateId, slot);
+                if (data == null) continue;
+
+                // 1) 带贴图的蒙皮装备件（五行朝元护甲等）：每件一个镜像 AnimatedModel，逐骨复制预览身体姿态。
+                if (data.SkinnedPieces != null && data.SkinnedPieces.Length > 0)
+                {
+                    AddSkinnedPieceMirrors(data);
+                    continue;
+                }
+
+                // 2) 静态网格（带贴图的武器等）：按挂点骨骼/偏移/旋转/缩放跟随。
+                if (!string.IsNullOrEmpty(data.StaticMeshPath))
+                {
+                    var model = EquipmentDatabase.GetStaticModelByPath(data.StaticMeshPath);
+                    if (model == null || !model.IsLoaded) continue;
+                    var actor = _modelRoot.AddChild<StaticModel>();
+                    actor.Name = "CharacterPreview3D_EquipStatic_" + _staticMirrors.Count;
+                    actor.HideFlags = HideFlags.DontSave;
+                    actor.Model = model;
+                    if (!string.IsNullOrEmpty(data.StaticMaterialPath))
+                    {
+                        var material = EquipmentDatabase.GetMaterialByPath(data.StaticMaterialPath);
+                        if (material != null) actor.SetMaterial(0, material);
+                    }
+                    var entry = new HundunWorld.Game.Character.CharacterAttachmentSlot(
+                        slot, actor, data.AttachmentBoneName, data.AttachmentOffset, data.AttachmentRotation, data.AttachmentScale)
+                    {
+                        Type = data.Type,
+                        UseBoneScale = false,
+                    };
+                    // 按角色轴建模的静态网格（如面饰）：与世界挂载同口径，用 boneInv 抵消头骨朝向，
+                    // 否则预览里面具也会被转到右耳。
+                    if (data.AttachmentSpace == HundunWorld.Game.Equipment.EquipAttachSpace.Actor
+                        && !string.IsNullOrEmpty(data.AttachmentBoneName))
+                    {
+                        entry.ResolveActorSpace = true;
+                        entry.ProcSpace = HundunWorld.Game.Equipment.EquipAttachSpace.Actor;
+                        entry.SpecOffset = data.AttachmentOffset;
+                        entry.SpecRotation = data.AttachmentRotation;
+                        entry.SpecScale = data.AttachmentScale;
+                        _equipMirrorResolveNeeded = true;
+                    }
+                    _staticMirrors.Add(entry);
+                    continue;
+                }
+
+                // 3) 无正式资产的槽位走程序化占位外观（偏移在 Sync 时按预览骨架绑定姿态解算）。
+                var specs = EquipmentDatabase.GetAttachmentSpecs(slot);
+                if (specs == null) continue;
+                for (int s = 0; s < specs.Length; s++)
+                {
+                    var spec = specs[s];
+                    var model = EquipmentProceduralVisuals.GetModel(spec.Shape);
+                    if (model == null) continue;
+                    var actor = _modelRoot.AddChild<StaticModel>();
+                    actor.Name = $"CharacterPreview3D_EquipAttach_{slot}_{spec.BoneName}";
+                    actor.HideFlags = HideFlags.DontSave;
+                    actor.Model = model;
+                    var material = EquipmentProceduralVisuals.GetMaterial(spec.Shape);
+                    if (material != null)
+                    {
+                        var entries = actor.Entries;
+                        if (entries != null && entries.Length > 0)
+                        {
+                            entries[0].Material = material;
+                            actor.Entries = entries;
+                        }
+                    }
+                    var entry = new HundunWorld.Game.Character.CharacterAttachmentSlot(
+                        slot, actor, spec.BoneName, spec.Offset, spec.Rotation, spec.Scale)
+                    {
+                        Type = data.Type,
+                        IsProcedural = true,
+                        ProcShape = spec.Shape,
+                        ProcSpace = spec.Space,
+                        SpecOffset = spec.Offset,
+                        SpecRotation = spec.Rotation,
+                        SpecScale = spec.Scale,
+                    };
+                    _staticMirrors.Add(entry);
+                    _equipMirrorResolveNeeded = true;
+                }
+            }
+
+            if (_skinnedMirrors.Count > 0 || _staticMirrors.Count > 0)
+            {
+                FlaxEngine.Debug.Log($"[CharacterPreview3D] 选角穿戴镜像已重建: 蒙皮 {_skinnedMirrors.Count} 件，其余 {_staticMirrors.Count} 件");
+            }
+        }
+
+        /// <summary>把一件装备配置里的蒙皮拆件逐个挂成预览镜像（逐骨复制预览身体姿态）。</summary>
+        private void AddSkinnedPieceMirrors(EquipmentData data)
+        {
+            if (data?.SkinnedPieces == null) return;
+            for (int p = 0; p < data.SkinnedPieces.Length; p++)
+            {
+                var spec = data.SkinnedPieces[p];
+                if (spec == null || string.IsNullOrEmpty(spec.ModelPath)) continue;
+                var model = EquipmentDatabase.GetBodyModelByPath(spec.ModelPath, 10000.0);
+                if (model == null || !model.IsLoaded) continue;
+                var matPath = !string.IsNullOrEmpty(spec.MaterialPath) ? spec.MaterialPath : data.SkinnedMaterialPath;
+                var material = string.IsNullOrEmpty(matPath) ? null : EquipmentDatabase.GetMaterialByPath(matPath);
+                AddSkinnedMirror(model, material, spec.RigidBone, spec.Offset, spec.Rotation);
+            }
+        }
+
+        private static EquipmentData ResolvePreviewPieceVisual(int equipmentId, EquipmentSlot slot)
+        {
+            var known = EquipmentDatabase.GetEquipment(equipmentId);
+            if (known != null) return EquipmentDatabase.ApplyItemModelPath(known, slot);
+            var resolved = EquipmentDatabase.ResolveEquippedVisual(equipmentId, slot);
+            if (resolved != null) return resolved;
+            return new EquipmentData
+            {
+                Id = equipmentId,
+                Name = "装备#" + equipmentId,
+                Slot = slot,
+                Type = (slot == EquipmentSlot.RightHand || slot == EquipmentSlot.LeftHand)
+                    ? EquipmentType.Weapon
+                    : EquipmentType.Accessory,
+            };
+        }
+
+        /// <summary>创建一个蒙皮装备件镜像（与 <see cref="CharacterEquipmentManager"/> 的世界镜像同构）。</summary>
+        private void AddSkinnedMirror(SkinnedModel model, MaterialBase material, string rigidBone,
+            Vector3 rigidOffset = default, Quaternion? rigidRotation = null)
+        {
+            if (model == null || !model.IsLoaded || _modelRoot == null) return;
+            var mirror = _modelRoot.AddChild<AnimatedModel>();
+            mirror.Name = "CharacterPreview3D_EquipSkinned_" + _skinnedMirrors.Count;
+            mirror.HideFlags = HideFlags.DontSave;
+            mirror.AnimationGraph = null;
+            mirror.SkinnedModel = model;
+            mirror.UpdateWhenOffscreen = true;
+            mirror.PerBoneMotionBlur = false;
+            try
+            {
+                mirror.SetupSkinningData();
+                mirror.ResetAnimation();
+                mirror.UpdateAnimation();
+            }
+            catch (Exception) { }
+            if (material != null) mirror.SetMaterial(0, material);
+            var entry = new HundunWorld.Game.Character.SkinnedAttachment
+            {
+                Actor = mirror,
+                Model = model,
+                Material = material,
+                Slot = EquipmentSlot.Body,
+            };
+            if (!string.IsNullOrEmpty(rigidBone))
+                entry.SetRigid(rigidBone, rigidOffset, rigidRotation ?? Quaternion.Identity);
+            _skinnedMirrors.Add(entry);
+        }
+
+        /// <summary>销毁所有装备挂件镜像并重置解算状态。</summary>
+        private void ClearEquipmentMirrors()
+        {
+            for (int i = 0; i < _equipmentMirrors.Count; i++)
+            {
+                var old = _equipmentMirrors[i].AttachedActor;
+                if (old != null) FlaxEngine.Object.Destroy(old);
+            }
+            _equipmentMirrors.Clear();
+            for (int i = 0; i < _skinnedMirrors.Count; i++)
+            {
+                var old = _skinnedMirrors[i].Actor;
+                if (old != null) FlaxEngine.Object.Destroy(old);
+            }
+            _skinnedMirrors.Clear();
+            for (int i = 0; i < _staticMirrors.Count; i++)
+            {
+                var old = _staticMirrors[i].AttachedActor;
+                if (old != null) FlaxEngine.Object.Destroy(old);
+            }
+            _staticMirrors.Clear();
+            _equipMirrorResolvedBodyModel = null;
+            _equipMirrorResolveNeeded = false;
+        }
+
+        /// <summary>按预览当前骨架绑定姿态解算程序化挂件的骨骼本地偏移（换身体模型时重算）。</summary>
+        private void ResolveEquippedProceduralMirrors(AnimatedModel body)
+        {
+            if (body == null || body.SkinnedModel == null || !body.SkinnedModel.IsLoaded) return;
+            bool anyProcedural = false;
+            for (int i = 0; i < _staticMirrors.Count; i++)
+            {
+                if (_staticMirrors[i].IsProcedural || _staticMirrors[i].ResolveActorSpace) { anyProcedural = true; break; }
+            }
+            if (!anyProcedural) return;
+            if (!_equipMirrorResolveNeeded && ReferenceEquals(_equipMirrorResolvedBodyModel, body.SkinnedModel)) return;
+
+            var worldRot = _modelRoot != null
+                ? _modelRoot.Orientation * body.LocalOrientation
+                : body.Orientation;
+            for (int i = 0; i < _staticMirrors.Count; i++)
+            {
+                var slot = _staticMirrors[i];
+                if (!slot.IsProcedural && !slot.ResolveActorSpace) continue;
+                slot.ResolveProcedural(body, worldRot);
+            }
+            _equipMirrorResolvedBodyModel = body.SkinnedModel;
+            _equipMirrorResolveNeeded = false;
         }
 
         /// <summary>
@@ -911,6 +1358,17 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             FlaxEngine.Debug.Log($"[CharacterPreview3D] 场景已就绪: {scene.Name}，开始创建 Actor");
 
+            // 面板关闭时不再销毁预览 rig：上次关闭的 rig 收在 _pooledRig 池里，这里直接接管复用；
+            // 只有池里没有可用 rig 时才走下面的新建流程。
+            if (TryAdoptPooledRig())
+            {
+                FlaxEngine.Debug.Log("[CharacterPreview3D] 已接管池化的预览 rig（复用 Actor，不新建）");
+                // 接管的 rig 需重新挂回姿态事件（上次关闭时摘掉）
+                if (_animatedModel != null)
+                    _animatedModel.AnimationUpdated += ApplyProceduralIdle;
+                goto BindRenderTask;
+            }
+
             // ── 相机 Actor ──
             _cameraRoot = new EmptyActor { Name = "CharacterPreview3D_Camera" };
             Level.SpawnActor(_cameraRoot, scene);
@@ -956,6 +1414,16 @@ namespace HundunWorld.Game.UI.Ink.Components
             _headModel.UpdateWhenOffscreen = true;
             _headModel.PerBoneMotionBlur = false;
             ApplyHeadUpright();
+
+            // ── 装备头部外观（头盔）镜像 Actor ──
+            // 只负责跟随世界角色上的 EquipmentHelmet 挂件；默认隐藏，装备头部后由 SetCharacter 激活。
+            _equipmentHelmetModel = _modelRoot.AddChild<AnimatedModel>();
+            _equipmentHelmetModel.Name = "CharacterPreview3D_EquipmentHelmet";
+            _equipmentHelmetModel.SkinnedModel = null;
+            _equipmentHelmetModel.AnimationGraph = null;
+            _equipmentHelmetModel.UpdateWhenOffscreen = true;
+            _equipmentHelmetModel.PerBoneMotionBlur = false;
+            _equipmentHelmetModel.IsActive = false;
 
             // 外部面部追踪入口（Live Link 等价）：创角预览里也能被追踪驱动。
             // 默认不监听；动画器由本组件按父级链自动找（MetaHumanCharacter 会挂 FaceAnimator）。
@@ -1006,6 +1474,13 @@ namespace HundunWorld.Game.UI.Ink.Components
             _skinnedBody.UpdateWhenOffscreen = true;
             _skinnedBody.PerBoneMotionBlur = false;
 
+            // ── GAS 接入（与游戏世界同一套运行时）──
+            // 世界里的角色身体没有动画图，站立待机由 GAS 插件的 GaspAnimator（Motion Matching）驱动；
+            // 预览此前是绑定姿态 + 程序化微摆，与进世界后看到的站姿/呼吸不一致。
+            // 这里给预览的两具身体（完整角色身体 / 蒙皮身体）都挂上 GaspAnimator + GASAbilitySystemComponent。
+            AttachPreviewGas(_animatedModel);
+            AttachPreviewGas(_skinnedBody);
+
             // ── 模板头部 Actor（与模板身体同代 ⇒ 严丝合缝；静态网格，故用 StaticModel） ──
             _templateHead = _modelRoot.AddChild<StaticModel>();
             _templateHead.Name = "CharacterPreview3D_TemplateHead";
@@ -1021,12 +1496,13 @@ namespace HundunWorld.Game.UI.Ink.Components
             CreateStageRoot(scene);
             CreateStageBackdrop();
 
+        BindRenderTask:
             // ── 绑定渲染任务 ──
             _renderTask.Camera = _camera;
             _renderTask.ActorsSource = ActorsSources.CustomActors;
             // 关键修复：CustomActors 孤立渲染不包含场景原有灯光，
             // 必须将灯光组与天幕一并加入渲染列表，否则无光源导致渲染结果全黑 / 天幕不出现
-            _renderTask.CustomActors = new Actor[] { _modelRoot, _lightRoot, _headModel, _templateBody, _templateHead, _stageRoot };
+            _renderTask.CustomActors = new Actor[] { _modelRoot, _lightRoot, _headModel, _equipmentHelmetModel, _templateBody, _templateHead, _stageRoot };
             // 背景不再借用场景 Sky：天空来源取决于"此刻加载着哪些场景"，
             // 进了游戏世界就会拿到白天天空，UI 罩子怎么叠都压不住那股蓝。
             // 舞台是"天幕雾光 + 角色"，不再铺地台（用户 2026-10-28 要求移除地面）。
@@ -1059,7 +1535,166 @@ namespace HundunWorld.Game.UI.Ink.Components
                 SetBodyGender(gender);
             }
 
+            // 选角页可能在预览 Actor 就绪前就收到了穿戴快照：Actor 建好后重放一次装备外观。
+            if (_equippedBodyTemplateId > 0 || _equippedHeadTemplateId > 0
+                || _equippedAppearanceTemplateId > 0 || _equippedPieces.Count > 0)
+            {
+                ReplayEquippedVisuals();
+            }
+
             FlaxEngine.Debug.Log("[CharacterPreview3D] InitializeActors 成功");
+        }
+
+        /// <summary>
+        /// 面板关闭时收进池里的预览 rig（Actor 不销毁，下次打开面板直接复用）。
+        /// <para>
+        /// rig 全部建在常驻的 RootScene 下：关闭面板只停用模型根节点并收池，Actor 本身交给引擎
+        /// 在场景卸载/退出时统一销毁。"关闭面板"因此不再主动 Destroy 带托管脚本
+        /// （GaspAnimator / GASAbilitySystemComponent）的 Actor，避开脚本销毁窗口内的二次释放。
+        /// </para>
+        /// </summary>
+        private sealed class PooledPreviewRig
+        {
+            public FlaxEngine.Scene HostScene;
+            public EmptyActor CameraRoot;
+            public Camera Camera;
+            public EmptyActor ModelRoot;
+            public AnimatedModel AnimatedModel;
+            public AnimatedModel HeadModel;
+            public AnimatedModel EquipmentHelmetModel;
+            public StaticModel PreviewHair;
+            public MaterialInstance PreviewHairMat;
+            public StaticModel PreviewBrows;
+            public MaterialInstance PreviewBrowMat;
+            public StaticModel TemplateBody;
+            public AnimatedModel SkinnedBody;
+            public StaticModel TemplateHead;
+            // 灯光只带根节点：接管时会重建全部灯对象（见 RebuildPreviewLights）
+            public EmptyActor LightRoot;
+            public EmptyActor StageRoot;
+            // 已应用资源的记号原样带回：页面再次请求同一模型时走各组件的幂等早退
+            public SkinnedModel AppliedBodyModel;
+            public int AppliedBodyGender;
+            public int AppliedBodyShapeSlot;
+            public string AppliedSkinnedBodyPath;
+            public SkinnedModel AppliedHeadModel;
+            public SkinnedModel AppliedSkinnedBody;
+            public Model AppliedTemplateBody;
+            public Model AppliedTemplateHead;
+            public SkinnedModel AppliedEquipmentHelmetModel;
+        }
+
+        /// <summary>当前收在池里的预览 rig（同一时刻只留一套；多实例并发时多出的仍走销毁）。</summary>
+        private static PooledPreviewRig _pooledRig;
+
+        /// <summary>尝试接管池里的预览 rig；成功返回 true（Actor 字段与已应用记号已恢复）。</summary>
+        private bool TryAdoptPooledRig()
+        {
+            var rig = _pooledRig;
+            if (rig == null)
+                return false;
+            _pooledRig = null;
+
+            // 引擎退出 / rig 已随场景卸载销毁：引用已失效，丢弃后走新建
+            if (Engine.IsRequestingExit || rig.HostScene == null
+                || !rig.CameraRoot || !rig.Camera || !rig.ModelRoot || !rig.AnimatedModel
+                || !rig.HeadModel || !rig.TemplateBody || !rig.SkinnedBody || !rig.TemplateHead
+                || !rig.LightRoot || !rig.StageRoot)
+            {
+                return false;
+            }
+
+            _hostScene = rig.HostScene;
+            _cameraRoot = rig.CameraRoot;
+            _camera = rig.Camera;
+            _modelRoot = rig.ModelRoot;
+            _animatedModel = rig.AnimatedModel;
+            _headModel = rig.HeadModel;
+            _equipmentHelmetModel = rig.EquipmentHelmetModel;
+            _previewHair = rig.PreviewHair;
+            _previewHairMat = rig.PreviewHairMat;
+            _previewBrows = rig.PreviewBrows;
+            _previewBrowMat = rig.PreviewBrowMat;
+            _templateBody = rig.TemplateBody;
+            _skinnedBody = rig.SkinnedBody;
+            _templateHead = rig.TemplateHead;
+            _lightRoot = rig.LightRoot;
+            _stageRoot = rig.StageRoot;
+
+            _appliedBodyModel = rig.AppliedBodyModel;
+            _appliedBodyGender = rig.AppliedBodyGender;
+            _appliedBodyShapeSlot = rig.AppliedBodyShapeSlot;
+            _appliedSkinnedBodyPath = rig.AppliedSkinnedBodyPath;
+            _appliedHeadModel = rig.AppliedHeadModel;
+            _appliedSkinnedBody = rig.AppliedSkinnedBody;
+            _appliedTemplateBody = rig.AppliedTemplateBody;
+            _appliedTemplateHead = rig.AppliedTemplateHead;
+            _appliedEquipmentHelmetModel = rig.AppliedEquipmentHelmetModel;
+
+            // 收池时停用的根节点重新启用（恢复显示、灯光与预览身体上 GAS 脚本的 tick）
+            if (!_modelRoot.IsActive)
+                _modelRoot.IsActive = true;
+            if (!_lightRoot.IsActive)
+                _lightRoot.IsActive = true;
+            if (!_stageRoot.IsActive)
+                _stageRoot.IsActive = true;
+            if (!_cameraRoot.IsActive)
+                _cameraRoot.IsActive = true;
+
+            // 灯光不复用旧灯对象：池里停用过的灯跨场景接管后主光可能失效（画面只剩微弱补光）。
+            // 每次接管都销毁旧灯并按当前标定重建，保证和首次打开走同一条注册/布光路径。
+            RebuildPreviewLights();
+
+            return true;
+        }
+
+        /// <summary>把当前 rig 收进复用池（不 Destroy Actor，只清挂件镜像并停用各根节点）。</summary>
+        private void ParkRigToPool()
+        {
+            // 装备挂件镜像是本控件按快照重建出来的（纯网格、无脚本），必须清掉，
+            // 否则下次打开面板会在旧镜像上再叠一套。
+            ClearEquipmentMirrors();
+
+            // 停用各根节点（Actor 本身保留在 RootScene）：
+            // 模型根 —— 停掉预览身体上 GAS 脚本与动画的每帧 tick；
+            // 灯光/舞台/相机根 —— 池化期间不能继续照亮或出现在主场景里（旧实现是关闭即销毁，这里必须停用等效）。
+            if (_modelRoot != null && _modelRoot.IsActive)
+                _modelRoot.IsActive = false;
+            if (_lightRoot != null && _lightRoot.IsActive)
+                _lightRoot.IsActive = false;
+            if (_stageRoot != null && _stageRoot.IsActive)
+                _stageRoot.IsActive = false;
+            if (_cameraRoot != null && _cameraRoot.IsActive)
+                _cameraRoot.IsActive = false;
+
+            _pooledRig = new PooledPreviewRig
+            {
+                HostScene = _hostScene,
+                CameraRoot = _cameraRoot,
+                Camera = _camera,
+                ModelRoot = _modelRoot,
+                AnimatedModel = _animatedModel,
+                HeadModel = _headModel,
+                EquipmentHelmetModel = _equipmentHelmetModel,
+                PreviewHair = _previewHair,
+                PreviewHairMat = _previewHairMat,
+                PreviewBrows = _previewBrows,
+                PreviewBrowMat = _previewBrowMat,
+                TemplateBody = _templateBody,
+                SkinnedBody = _skinnedBody,
+                TemplateHead = _templateHead,
+                LightRoot = _lightRoot,
+                StageRoot = _stageRoot,
+                AppliedBodyModel = _appliedBodyModel,
+                AppliedBodyGender = _appliedBodyGender,
+                AppliedBodyShapeSlot = _appliedBodyShapeSlot,
+                AppliedSkinnedBodyPath = _appliedSkinnedBodyPath,
+                AppliedHeadModel = _appliedHeadModel,
+                AppliedSkinnedBody = _appliedSkinnedBody,
+                AppliedTemplateBody = _appliedTemplateBody,
+                AppliedTemplateHead = _appliedTemplateHead,
+                AppliedEquipmentHelmetModel = _appliedEquipmentHelmetModel,
+            };
         }
 
         /// <summary>
@@ -1081,34 +1716,98 @@ namespace HundunWorld.Game.UI.Ink.Components
         {
             _lightRoot = new EmptyActor { Name = "CharacterPreview3D_Lights" };
             Level.SpawnActor(_lightRoot, scene);
+            BuildPreviewLights();
+        }
 
-            // 光向约定：DirectionalLight 沿自身前向（+Z）照射；相机在 +Z 侧、角色正面朝 +Z，
-            // 因此 yaw≈180° 的光照射角色正面，yaw≈0° 的光照背面。
+        /// <summary>
+        /// 在 <see cref="_lightRoot"/> 下重建整套预览灯光（五点布光，全部不投射阴影）。
+        /// <para>
+        /// 光向约定：DirectionalLight 的「照向」为自身前向（+Z）；离屏相机带 180° 滚转且模型经
+        /// <c>Rx(180)</c> 扶正，所以屏幕上「上方」对应世界 −Y、正面朝 +Z：
+        /// <c>toLight = (-cosP·sinY, +sinP, -cosP·cosY)</c>，要让光来自屏幕前上方就取负 pitch。
+        /// </para>
+        /// <para>
+        /// 池化接管时也会调用本方法重建灯对象：旧灯在根节点停用→重新启用的跨场景流程里出现过
+        /// 只剩微弱补光、人物几乎全黑的情况（主光失效），重建灯对象走与首次创建完全相同的注册路径，
+        /// 同时把阴影关掉 —— 角色预览没有地面与外部遮挡，自阴影只会引入噪点/整片压黑。
+        /// </para>
+        /// </summary>
+        private void BuildPreviewLights()
+        {
+            if (_lightRoot == null)
+                return;
 
-            // 主光：相机前上方偏左（yaw 160°、俯角 -45°）—— 正面主体受光。
-            // 色温取工作台 Sun 的暖白，强度按孤立渲染（无 GI/SkyLight）实测标定：
-            // 纯背光位（Euler(-50,20,0)）下 MetaHuman 脸只有 1~7/255，捏脸页不可用，故主光留在正面。
-            _keyLight = _lightRoot.AddChild<DirectionalLight>();
-            _keyLight.Name = "PreviewKeyLight";
-            _keyLight.Orientation = Quaternion.Euler(-45f, 160f, 0f);
-            _keyLight.Color = new Color(1f, 0.97f, 0.90f);
-            _keyLight.Brightness = 7.0f;
+            // 主光（key）：相机前上方偏左，暖白，负责正面主体受光
+            _keyLight = AddPreviewLight("PreviewKeyLight", -38f, 158f,
+                new Color(1f, 0.96f, 0.88f), 9.0f);
 
-            // 天光（代替场景 SkyLight 2.5）：正面偏右、低角度，冷灰蓝，压住主光的硬阴影
-            _fillLight = _lightRoot.AddChild<DirectionalLight>();
-            _fillLight.Name = "PreviewFillLight";
-            _fillLight.Orientation = Quaternion.Euler(-15f, 200f, 0f);
-            _fillLight.Color = new Color(0.80f, 0.85f, 0.92f);
-            _fillLight.Brightness = 1.8f;
+            // 天光补光（fill）：正面偏右、低角度，冷灰蓝，补亮右侧暗部并与主光形成冷暖对比
+            _fillLight = AddPreviewLight("PreviewFillLight", -8f, 206f,
+                new Color(0.80f, 0.86f, 0.96f), 3.4f);
 
-            // 轮廓光：背后上方，勾肩线/头顶，把人物从暗天里剥出来
-            _rimLight = _lightRoot.AddChild<DirectionalLight>();
-            _rimLight.Name = "PreviewRimLight";
-            _rimLight.Orientation = Quaternion.Euler(-30f, 0f, 0f);
-            _rimLight.Brightness = 0.8f;
-            _rimLight.Color = new Color(0.90f, 0.92f, 1f);
+            // 正面氛围光（ambient）：近似环境天光，均匀抬亮正面，避免暗色装备/肤色沉进背景
+            _ambientLight = AddPreviewLight("PreviewAmbientLight", 0f, 180f,
+                new Color(0.84f, 0.89f, 0.97f), 1.2f);
 
-            FlaxEngine.Debug.Log("[PreviewStage] workbench-v5 lighting ready: key=7.0 sky=1.8 rim=0.8");
+            // 底部反弹光（bounce）：自前下方托一层暖白，照亮下巴、胸甲下缘与眼窝暗部
+            _bounceLight = AddPreviewLight("PreviewBounceLight", 33f, 168f,
+                new Color(0.96f, 0.93f, 0.88f), 1.5f);
+
+            // 轮廓光（rim）：背后上方，勾肩线/头顶，把人物从暗色天幕里剥出来
+            _rimLight = AddPreviewLight("PreviewRimLight", -28f, 4f,
+                new Color(0.90f, 0.93f, 1f), 2.4f);
+
+            FlaxEngine.Debug.Log("[PreviewStage] workbench-v6 lighting ready: key=9.0 fill=3.4 ambient=1.2 bounce=1.5 rim=2.4 (shadows off)");
+        }
+
+        /// <summary>在灯光根下创建一盏预览方向光（关闭阴影，指向角色正面一侧）。</summary>
+        private DirectionalLight AddPreviewLight(string name, float pitch, float yaw, Color color, float brightness)
+        {
+            var light = _lightRoot.AddChild<DirectionalLight>();
+            light.Name = name;
+            light.Orientation = Quaternion.Euler(pitch, yaw, 0f);
+            light.Color = color;
+            light.Brightness = brightness;
+            // 预览舞台没有地面/外部遮挡：关阴影避免自阴影噪点，也规避跨场景后阴影贴图异常整片压黑。
+            light.ShadowsMode = ShadowsCastingMode.None;
+            return light;
+        }
+
+        /// <summary>销毁灯光根下的旧灯并重建整套灯光（池化接管复用 / 灯光意外失效时自愈）。</summary>
+        private void RebuildPreviewLights()
+        {
+            if (_lightRoot == null)
+                return;
+
+            var children = _lightRoot.Children;
+            for (int i = 0; i < children.Length; i++)
+            {
+                if (children[i] is DirectionalLight oldLight && oldLight)
+                    FlaxEngine.Object.Destroy(oldLight);
+            }
+
+            BuildPreviewLights();
+        }
+
+        /// <summary>
+        /// 每帧巡检灯光是否还健在（池化接管 / 场景切换后可能失效）：
+        /// 根被停用则恢复启用，任一亮灯引用失效或不在激活状态则整套重建。
+        /// </summary>
+        private void EnsurePreviewLights()
+        {
+            if (_lightRoot == null || !_lightRoot)
+                return;
+
+            if (!_lightRoot.IsActive)
+                _lightRoot.IsActive = true;
+
+            bool broken = _keyLight == null || !_keyLight || !_keyLight.IsActive
+                || _fillLight == null || !_fillLight || !_fillLight.IsActive
+                || _ambientLight == null || !_ambientLight || !_ambientLight.IsActive
+                || _bounceLight == null || !_bounceLight || !_bounceLight.IsActive
+                || _rimLight == null || !_rimLight || !_rimLight.IsActive;
+            if (broken)
+                RebuildPreviewLights();
         }
 
         // ===================================================================
@@ -1505,6 +2204,208 @@ namespace HundunWorld.Game.UI.Ink.Components
             ApplyBodyVisibility();
 
             FlaxEngine.Debug.Log("[CharacterPreview3D] AnimatedModel 已激活");
+        }
+
+        /// <summary>
+        /// 同步预览用的头盔镜像：世界角色有 EquipmentHelmet 挂件就装载，否则隐藏。
+        /// </summary>
+        private void ApplyEquipmentHelmetResources(SkinnedModel helmetModel)
+        {
+            if (_equipmentHelmetModel == null) return;
+
+            if (helmetModel == null || !helmetModel.IsLoaded)
+            {
+                if (_equipmentHelmetModel.IsActive)
+                    _equipmentHelmetModel.IsActive = false;
+                _appliedEquipmentHelmetModel = null;
+                return;
+            }
+
+            // 选角角色外观模式（蒙皮身体可见）下头盔跟随蒙皮身体，其余路径沿用角色身体（_animatedModel）。
+            var currentMainModel = GetEquipmentBodyActor()?.SkinnedModel;
+            if (ReferenceEquals(_appliedEquipmentHelmetModel, helmetModel) && _equipmentHelmetModel.IsActive)
+            {
+                if (ReferenceEquals(_equipmentHelmetRatioMainModel, currentMainModel))
+                    return;
+                // 身体模型换了（护甲↔基础身体）：头盔模型没变，但骨架尺度比需要重算。
+                _equipmentHelmetRatioMainModel = currentMainModel;
+                _equipmentHelmetScaleRatio = EquipmentDatabase.ComputeNeckHeadScaleRatio(currentMainModel, helmetModel);
+                return;
+            }
+
+            var originalUpdateMode = _equipmentHelmetModel.UpdateMode;
+            _equipmentHelmetModel.UpdateMode = AnimatedModel.AnimationUpdateMode.Never;
+            if (_equipmentHelmetModel.IsActive)
+                _equipmentHelmetModel.IsActive = false;
+            _equipmentHelmetModel.AnimationGraph = null;
+            _equipmentHelmetModel.SkinnedModel = helmetModel;
+            try
+            {
+                _equipmentHelmetModel.SetupSkinningData();
+                _equipmentHelmetModel.ResetAnimation();
+                _equipmentHelmetModel.UpdateAnimation();
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 刷新头盔镜像失败: {ex.Message}");
+            }
+            _equipmentHelmetModel.UpdateMode = originalUpdateMode;
+            _appliedEquipmentHelmetModel = helmetModel;
+            _equipmentHelmetRatioMainModel = currentMainModel;
+            _equipmentHelmetScaleRatio = EquipmentDatabase.ComputeNeckHeadScaleRatio(currentMainModel, helmetModel);
+            _equipmentHelmetModel.IsActive = true;
+            try
+            {
+                // 三根头盔骨保持绑定姿势（不逐帧覆写），由外层 Actor 变换贴合主头骨；这里触发一次蒙皮缓冲初始化。
+                _equipmentHelmetModel.GetNodeTransformation("head", out Matrix _, false);
+            }
+            catch (Exception) { }
+            FlaxEngine.Debug.Log($"[CharacterPreview3D] 头盔镜像已装载: {helmetModel.Path} 缩放比={_equipmentHelmetScaleRatio:F3}");
+        }
+
+        /// <summary>
+        /// 每帧把主身体模型的整体变换与头/颈骨姿态同步到头盔镜像（头盔模型只有 3 根骨）。
+        /// </summary>
+        private void SyncEquipmentHelmetPose()
+        {
+            if (_equipmentHelmetModel == null || _appliedEquipmentHelmetModel == null) return;
+            var body = GetEquipmentBodyActor();
+            if (body == null || body.SkinnedModel == null || !body.SkinnedModel.IsLoaded)
+                return;
+            var helmet = _equipmentHelmetModel.SkinnedModel;
+            if (helmet == null || !helmet.IsLoaded) return;
+
+            bool wantActive = body.IsActive;
+            if (_equipmentHelmetModel.IsActive != wantActive)
+                _equipmentHelmetModel.IsActive = wantActive;
+            if (!wantActive) return;
+
+            var main = body.SkinnedModel;
+            if (!ReferenceEquals(_equipmentHelmetRatioMainModel, main))
+            {
+                _equipmentHelmetRatioMainModel = main;
+                _equipmentHelmetScaleRatio = EquipmentDatabase.ComputeNeckHeadScaleRatio(main, helmet);
+            }
+
+            if (EquipmentDatabase.TryGetBindNodeTransformation(helmet, "head", out var bindHelmetHead))
+                _equipmentHelmetInvBindHead = Matrix.Invert(bindHelmetHead);
+
+            var mainHeadBone = EquipmentDatabase.FindSkinnedNodeName(main, "head");
+            if (mainHeadBone == null) return;
+            body.GetNodeTransformation(mainHeadBone, out Matrix currentMainHead, false);
+            if (!IsFiniteMatrix(currentMainHead)) return;
+
+            // 与世界角色一致：头盔骨保持绑定姿势，把头盔从自身模型空间换算到头骨局部空间后套主头骨当前姿态。
+            var scaleMatrix = Matrix.Transformation(new Vector3(_equipmentHelmetScaleRatio), Quaternion.Identity, Vector3.Zero);
+            var helmetInMainSpace = _equipmentHelmetInvBindHead * scaleMatrix * currentMainHead;
+            var mainLocal = Matrix.Transformation(body.LocalScale, body.LocalOrientation, body.LocalPosition);
+            var combined = helmetInMainSpace * mainLocal;
+            combined.Decompose(out Float3 scale, out Quaternion orientation, out Float3 position);
+            _equipmentHelmetModel.LocalScale = new Vector3(scale.X, scale.Y, scale.Z);
+            _equipmentHelmetModel.LocalOrientation = orientation;
+            _equipmentHelmetModel.LocalPosition = new Vector3(position.X, position.Y, position.Z);
+        }
+
+        /// <summary>
+        /// 重建装备外观的预览镜像：从世界角色上的 <c>CharacterEquipmentManager</c> 取当前蒙皮装备件
+        /// （带贴图的护甲/武器件），每件建一个子 AnimatedModel，随后每帧把预览主模型的骨骼姿态复制过去
+        /// （与 <see cref="SyncEquipmentHelmetPose"/> 同属模型空间合成；这里按骨逐根迁移姿态）。
+        /// </summary>
+        private void RebuildEquipmentAttachmentMirrors(CharacterAttributesComponent component)
+        {
+            try
+            {
+                ClearEquipmentMirrors();
+
+                var manager = component?.Actor != null
+                    ? component.Actor.GetScript<HundunWorld.Game.Character.CharacterEquipmentManager>()
+                    : null;
+                if (manager == null || _modelRoot == null) return;
+
+                var views = manager.BuildSkinnedAttachmentViews();
+                if (views == null || views.Count == 0) return;
+
+                for (int i = 0; i < views.Count; i++)
+                {
+                    var view = views[i];
+                    if (view.Model == null || !view.Model.IsLoaded) continue;
+                    var mirror = _modelRoot.AddChild<AnimatedModel>();
+                    mirror.Name = "CharacterPreview3D_EquipSkinned_" + i;
+                    mirror.HideFlags = HideFlags.DontSave;
+                    mirror.AnimationGraph = null;
+                    mirror.SkinnedModel = view.Model;
+                    mirror.UpdateWhenOffscreen = true;
+                    mirror.PerBoneMotionBlur = false;
+                    try
+                    {
+                        mirror.SetupSkinningData();
+                        mirror.ResetAnimation();
+                        mirror.UpdateAnimation();
+                    }
+                    catch (Exception) { }
+                    if (view.Material != null) mirror.SetMaterial(0, view.Material);
+                    var entry = new HundunWorld.Game.Character.SkinnedAttachment
+                    {
+                        Actor = mirror,
+                        Model = view.Model,
+                        Material = view.Material,
+                    };
+                    if (!string.IsNullOrEmpty(view.RigidBone))
+                        entry.SetRigid(view.RigidBone, Vector3.Zero, Quaternion.Identity);
+                    _skinnedMirrors.Add(entry);
+                }
+                // 静态网格挂件（带贴图的剑等）：同一套骨骼偏移，每帧用预览主模型的骨骼世界矩阵重算。
+                var statics = manager.BuildAttachmentViews();
+                if (statics != null)
+                {
+                    for (int i = 0; i < statics.Count; i++)
+                    {
+                        var view = statics[i];
+                        if (view.Model == null || !view.Model.IsLoaded) continue;
+                        var actor = _modelRoot.AddChild<StaticModel>();
+                        actor.Name = "CharacterPreview3D_EquipStatic_" + i;
+                        actor.HideFlags = HideFlags.DontSave;
+                        actor.Model = view.Model;
+                        if (view.Material != null) actor.SetMaterial(0, view.Material);
+                        var entry = new HundunWorld.Game.Character.CharacterAttachmentSlot(
+                            HundunWorld.Game.Equipment.EquipmentSlot.RightHand,
+                            actor, view.BoneName, view.LocalOffset, view.LocalRotation, view.LocalScale)
+                        {
+                            UseBoneScale = false,
+                        };
+                        _staticMirrors.Add(entry);
+                    }
+                }
+                FlaxEngine.Debug.Log($"[CharacterPreview3D] 装备镜像已重建: 蒙皮 {_skinnedMirrors.Count} 件，静态 {_staticMirrors.Count} 件");
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 重建装备外观镜像失败: {ex.Message}");
+            }
+        }
+
+        /// <summary>每帧把蒙皮装备镜像同步到预览主模型的骨骼上（逐骨迁移姿态，世界/预览共用同一套算法）。</summary>
+        private void SyncEquipmentAttachmentMirrors()
+        {
+            if (_skinnedMirrors.Count == 0 && _staticMirrors.Count == 0) return;
+            var body = GetEquipmentBodyActor();
+            if (body == null || body.SkinnedModel == null || !body.SkinnedModel.IsLoaded) return;
+            ResolveEquippedProceduralMirrors(body);
+            bool wantActive = body.IsActive;
+            for (int i = 0; i < _skinnedMirrors.Count; i++)
+            {
+                var entry = _skinnedMirrors[i];
+                if (entry.Actor == null) continue;
+                if (entry.Actor.IsActive != wantActive) entry.Actor.IsActive = wantActive;
+                if (wantActive) entry.Sync(body);
+            }
+            for (int i = 0; i < _staticMirrors.Count; i++)
+            {
+                var entry = _staticMirrors[i];
+                if (entry.AttachedActor == null) continue;
+                if (entry.AttachedActor.IsActive != wantActive) entry.AttachedActor.IsActive = wantActive;
+                if (wantActive) entry.SyncToBone(body);
+            }
         }
 
         /// <summary>
@@ -1938,6 +2839,11 @@ namespace HundunWorld.Game.UI.Ink.Components
         {
             base.Update(deltaTime);
 
+            // 引擎已在退出流程（RequestingExit 之后引擎仍会再走一帧）：预览 Actor 及其 GAS 脚本
+            // 正随场景统一销毁，此时再读写它们（GetScript/Sync）会碰到已释放的托管包装。
+            if (_isDestroying || _modelRoot == null)
+                return;
+
             TickFocusAnimation(deltaTime);
 
             // 拖拽自转：读原始输入，不依赖 UI 事件派发/捕获（见 UpdateDragByRawInput 注释）。
@@ -1969,14 +2875,26 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             // 0b. 舞台地台在 InitializeActors 里建好（真实网格，跟随场景渲染），这里无需每帧重画。
 
+            // 1b. 预览灯光巡检：池化接管 / 跨场景后灯失效时自动恢复或重建。
+            EnsurePreviewLights();
+
             // 2. 姿态强制（每帧重申）：角色必须保持站立——
             //    仅允许绕自身垂直（左右对称）轴的 Yaw 自转；扶正与自转姿态在此强制生效，
             //    任何外部（动画根运动/残留拖拽/资产轴向）造成的倾倒都会被立即纠正为站立。
             ApplyModelUpright();
 
+            // 2a. 预览角色的 GAS 状态同步：GaspAnimator 换绑模型/重新初始化会清掉接地标记，
+            //     这里每帧重申（远端模式/脚部射线/关闭输入轮询/站在展示台上已接地）。
+            SyncPreviewGasState();
+
             // 2b. 程序化待机动画（每帧驱动）：关键——无动画图时 AnimationUpdated 事件不会触发，
             //     必须在此直接驱动骨骼（基于捕获的基准姿态 × 微小动态，无漂移）。
+            //     GAS 的 GaspAnimator 就绪后由它接管（见 ApplyProceduralIdle 内的让位判断）。
             ApplyProceduralIdle();
+
+            // 2c. 头部护甲与程序化装备外观预览镜像：在主身体姿态写完之后同步骨骼与整体变换。
+            SyncEquipmentHelmetPose();
+            SyncEquipmentAttachmentMirrors();
 
             // 3. 站立巡检自愈：若动画状态的根姿态把角色放倒（高度小于前后厚度即判定躺倒），
             //    禁用动画图回退到站立绑定姿态（工装姿态仍为站立 T-pose），并告警一次。
@@ -2148,6 +3066,16 @@ namespace HundunWorld.Game.UI.Ink.Components
             if (_headModel == null || _animatedModel == null)
                 return;
 
+            // 选角「完整 MetaHuman 外观」模式：可见身体是蒙皮身体 `_skinnedBody`（可能已被身体装备/外观
+            // 换成别的模型或缩放），头已 master pose 到它身上，Actor 变换必须逐帧跟随它，而不是隐藏的 _animatedModel。
+            if (_metaHumanLookMode && _skinnedBody != null && _skinnedBody.SkinnedModel != null)
+            {
+                _headModel.Orientation = _skinnedBody.Orientation;
+                _headModel.Scale = _skinnedBody.Scale;
+                _headModel.LocalPosition = _skinnedBody.LocalPosition;
+                return;
+            }
+
             if (TemplateBodyInUse)
             {
                 // 与模板身体**完全同一个变换**（同一个补偿姿态 + 同一个居中偏移，零额外补偿）。
@@ -2305,6 +3233,13 @@ namespace HundunWorld.Game.UI.Ink.Components
                 return;
 
             var path = HundunWorld.Game.Equipment.EquipmentDatabase.HeadModelPath;
+            if (string.IsNullOrEmpty(path))
+            {
+                // 头模型路径未配置（如 MetaHuman 捏脸头暂缓）属预期状态，静默停用且不再重试
+                _headLoadRetries = 30;
+                ApplyBodyVisibility();
+                return;
+            }
             SkinnedModel head = Content.Load<SkinnedModel>(path, 10000.0);
             if (head == null || !head.IsLoaded)
             {
@@ -2743,8 +3678,11 @@ namespace HundunWorld.Game.UI.Ink.Components
 
             // 体型档位必须参与取路径：男女各两档后，"蒙皮身体"不再是一具固定资产。
             // 固定取 TemplateSkinnedBodyModelPath 会让女性预览也显示男性身体（身高差 7~9cm，肉眼可见）。
-            string skinnedPath = HundunWorld.Game.Equipment.EquipmentDatabase
-                .GetBodyModelPath(_bodyGender, _bodyShapeSlot);
+            // 已穿戴身体装备/外观槽时优先用装备替换模型（如 Soldier_Outfit），与世界角色换装同口径。
+            string skinnedPath = !string.IsNullOrEmpty(_equippedBodyModelPath)
+                ? _equippedBodyModelPath
+                : HundunWorld.Game.Equipment.EquipmentDatabase.GetBodyModelPath(_bodyGender, _bodyShapeSlot);
+            Float3 desiredScale = !string.IsNullOrEmpty(_equippedBodyModelPath) ? (Float3)_equippedBodyScale : Float3.One;
 
             // 路径为空 = 身体资产还没重新导入（2026-12-12 角色资产目录清空）：不加载、不报错，
             // 预览退化成"只有头"，等路径填回后这里会自动接上。
@@ -2756,9 +3694,43 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 if (!ReferenceEquals(_appliedSkinnedBody, skinned))
                 {
+                    // 与 ApplyModelResources 同款竞态安全换绑：先停更新模式再改 SkinnedModel，避免运行期直接换模断言。
+                    var originalMode = _skinnedBody.UpdateMode;
+                    _skinnedBody.UpdateMode = AnimatedModel.AnimationUpdateMode.Never;
                     _skinnedBody.SkinnedModel = skinned;
+                    try
+                    {
+                        _skinnedBody.SetupSkinningData();
+                        _skinnedBody.ResetAnimation();
+                        _skinnedBody.UpdateAnimation();
+                    }
+                    catch (Exception ex)
+                    {
+                        FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 刷新蒙皮身体失败: {ex.Message}");
+                    }
+                    _skinnedBody.UpdateMode = originalMode;
                     _appliedSkinnedBody = skinned;
+                    _appliedSkinnedBodyPath = skinnedPath;
+                    _framed = false;
+                    _fitTimer = 0f;
                     FlaxEngine.Debug.Log($"[CharacterPreview3D] 蒙皮身体已装载: {skinnedPath}");
+                }
+                else if (_appliedSkinnedBodyPath != skinnedPath)
+                {
+                    _appliedSkinnedBodyPath = skinnedPath;
+                }
+
+                if (_skinnedBody.LocalScale != desiredScale)
+                {
+                    _skinnedBody.LocalScale = desiredScale;
+                    _framed = false;
+                    _fitTimer = 0f;
+                }
+
+                if (_equippedBodyMaterial != null && !string.IsNullOrEmpty(_equippedBodyModelPath))
+                {
+                    try { _skinnedBody.SetMaterial(0, _equippedBodyMaterial); }
+                    catch (Exception) { }
                 }
             }
             else
@@ -3003,6 +3975,80 @@ namespace HundunWorld.Game.UI.Ink.Components
         }
 
         /// <summary>
+        /// 给预览身体接入 GAS（与游戏世界同一套：GaspAnimator 负责 Motion Matching 姿态，
+        /// GASAbilitySystemComponent 负责能力/属性/标签）。重复调用无副作用。
+        /// </summary>
+        private static void AttachPreviewGas(AnimatedModel model)
+        {
+            if (model == null)
+                return;
+
+            bool added = false;
+            var gasp = model.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>();
+            if (gasp == null)
+            {
+                gasp = model.AddScript<HundunWorld.GAS.Gasp.GaspAnimator>();
+                added = gasp != null;
+            }
+            if (gasp != null)
+            {
+                // 与本地玩家同一条全质量路径（非远端 LOD）。
+                gasp.RemoteMode = false;
+                // 展示台上没有地面碰撞体，脚部贴地射线恒无命中；关掉省掉每帧无效射线（姿态与无命中时一致）。
+                gasp.EnableFootPlacement = false;
+                // 预览角色固定站在展示台上，没有 PlayerController 提供接地状态；显式告知已接地，
+                // 否则初始化首帧会因舞台坐标跳变（舞台在 1km 外）被误判成离地，先播一段空中/落地动画。
+                gasp.SetNetworkGrounded(true);
+            }
+
+            var gas = model.GetScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>();
+            if (gas == null)
+            {
+                gas = model.AddScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>();
+                added |= gas != null;
+            }
+            if (gas != null)
+            {
+                // 预览不是玩家：关掉键盘轮询，避免本机按键误触发预览角色的能力。
+                gas.EnableInputPolling = false;
+            }
+
+            if (added)
+            {
+                FlaxEngine.Debug.Log("[CharacterPreview3D] 预览身体已接入 GAS（GaspAnimator + GASAbilitySystemComponent）: "
+                                    + (model.SkinnedModel != null ? model.SkinnedModel.Path : model.Name));
+            }
+        }
+
+        /// <summary>
+        /// 每帧重申预览角色的 GAS 运行参数：GaspAnimator 在换绑模型/重新初始化时（ShutdownRuntime）
+        /// 会清掉接地标记，脚本若被引擎重建也会回到默认值；这里统一再落一次。
+        /// </summary>
+        private void SyncPreviewGasState()
+        {
+            SyncPreviewGasStateOn(_animatedModel);
+            SyncPreviewGasStateOn(_skinnedBody);
+        }
+
+        private static void SyncPreviewGasStateOn(AnimatedModel model)
+        {
+            if (model == null)
+                return;
+
+            var gasp = model.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>();
+            if (gasp != null)
+            {
+                gasp.RemoteMode = false;
+                gasp.EnableFootPlacement = false;
+                gasp.SetNetworkGrounded(true);
+            }
+
+            var gas = model.GetScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>();
+            if (gas != null)
+                gas.EnableInputPolling = false;
+        }
+
+        /// <summary>
         /// 程序化待机动画（基础角色动画）：在绑定姿态基础上叠加极小幅度的呼吸/摆动，
         /// 通过骨骼级 SetNodeTransformation 直接驱动（不依赖动画图资产）；
         /// 在 AnimationUpdated 事件中应用（引擎动画求值完成后），确保不被覆盖。
@@ -3010,6 +4056,12 @@ namespace HundunWorld.Game.UI.Ink.Components
         private void ApplyProceduralIdle()
         {
             if (!_idlePoseCaptured || _animatedModel == null)
+                return;
+
+            // GAS（GaspAnimator）就绪后骨骼姿态由它每帧写回（与游戏世界同一套 Motion Matching 待机），
+            // 程序化待机只在 GAS 数据缺失/未就绪时兜底；否则会把上半身拽回绑定姿态，预览与世界不一致。
+            var gasp = _animatedModel.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>();
+            if (gasp != null && gasp.IsReady)
                 return;
 
             float t = Time.GameTime;
@@ -3300,10 +4352,31 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// </summary>
         private void OnLevelSceneUnloading(FlaxEngine.Scene scene, Guid sceneId)
         {
+            // 池里的 rig 若属于正在卸载的场景：随场景销毁，直接丢池（下次打开走新建）
+            if (scene != null && _pooledRig != null && _pooledRig.HostScene == scene)
+                _pooledRig = null;
+
             if (_renderTask == null || scene == null || scene != _hostScene)
                 return;
 
             FlaxEngine.Debug.Log("[CharacterPreview3D] 宿主场景正在卸载，断开离屏渲染任务以防野指针崩溃");
+
+            // 预览身体 GAS 脚本先停跑，避免场景卸载销毁窗口内被 SceneTicking 调用。
+            try
+            {
+                var gaspA = _animatedModel != null ? _animatedModel.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>() : null;
+                var gasA = _animatedModel != null ? _animatedModel.GetScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>() : null;
+                var gaspS = _skinnedBody != null ? _skinnedBody.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>() : null;
+                var gasS = _skinnedBody != null ? _skinnedBody.GetScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>() : null;
+                // 只置托管销毁标志（各脚本 OnUpdate 立即返回），不再写 Enabled：
+                // 场景卸载窗口里这些脚本正被引擎销毁，写 Enabled 会触发脚本对象的二次释放
+                // （ScriptingObject::ChangeID ← ManagedScriptingObject::OnScriptingDispose）。
+                gaspA?.MarkDestroying();
+                gasA?.MarkDestroying();
+                gaspS?.MarkDestroying();
+                gasS?.MarkDestroying();
+            }
+            catch { }
 
             _renderTask.Enabled = false;
             _renderTask.CustomActors = null;
@@ -3316,11 +4389,29 @@ namespace HundunWorld.Game.UI.Ink.Components
             _keyLight = null;
             _fillLight = null;
             _rimLight = null;
+            _bounceLight = null;
+            _ambientLight = null;
             _modelRoot = null;
             _lightRoot = null;
             _cameraRoot = null;
             _stageRoot = null;
             _hostScene = null;
+            // 其余 Actor 引用与挂件镜像同样随场景销毁：只丢引用，不再 Destroy（含预览身体的 GAS 脚本）
+            _equipmentHelmetModel = null;
+            _skinnedBody = null;
+            _templateBody = null;
+            _templateHead = null;
+            _headModel = null;
+            _previewHair = null;
+            _previewHairMat = null;
+            _equipmentMirrors.Clear();
+            _skinnedMirrors.Clear();
+            _staticMirrors.Clear();
+            _appliedBodyModel = null;
+            _appliedSkinnedBody = null;
+            _appliedHeadModel = null;
+            _appliedTemplateHead = null;
+            _appliedEquipmentHelmetModel = null;
             _framed = false;
             _idlePoseCaptured = false;
             _uprightVerified = false;
@@ -3331,6 +4422,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         public override void OnDestroy()
         {
             _liveInstances--; // 临时诊断（虚影定位，查完即删）
+            _isDestroying = true;
             try
             {
                 Level.SceneUnloading -= OnLevelSceneUnloading;
@@ -3353,28 +4445,68 @@ namespace HundunWorld.Game.UI.Ink.Components
                     _renderTexture = null;
                 }
 
-                if (_modelRoot != null)
-                {
-                    FlaxEngine.Object.Destroy(_modelRoot);
-                    _modelRoot = null;
-                }
+                // 引擎退出（编辑器/PIE 运行中直接关编辑器）或宿主场景已卸载：Actor 由引擎随场景销毁，只丢引用。
+                bool actorsOwnedByEngine = Engine.IsRequestingExit || _hostScene == null;
 
-                if (_lightRoot != null)
-                {
-                    FlaxEngine.Object.Destroy(_lightRoot);
-                    _lightRoot = null;
-                }
+                // 正常关闭面板（场景还在、rig 完整、池还空着）：只把 rig 收进复用池，不 Destroy 任何 Actor。
+                bool canParkRig = !actorsOwnedByEngine
+                                  && _pooledRig == null
+                                  && _modelRoot != null && _modelRoot.Scene != null
+                                  && _cameraRoot != null && _lightRoot != null && _stageRoot != null
+                                  && _animatedModel != null && _skinnedBody != null;
 
-                if (_cameraRoot != null)
+                if (canParkRig)
                 {
-                    FlaxEngine.Object.Destroy(_cameraRoot);
-                    _cameraRoot = null;
+                    ParkRigToPool();
+                    FlaxEngine.Debug.Log("[CharacterPreview3D] 面板关闭：预览 rig 收进复用池（不销毁 Actor，下次打开接管）");
                 }
-
-                if (_stageRoot != null)
+                else
                 {
-                    FlaxEngine.Object.Destroy(_stageRoot);
-                    _stageRoot = null;
+                    // 真销毁路径（引擎退出/场景卸载/池已被占）：先把预览身体上的 GAS 脚本置销毁标志，
+                    // 使 OnUpdate 立即返回，避免延迟销毁窗口内被 SceneTicking 调用而踩到正在释放的句柄。
+                    try
+                    {
+                        var gaspA = _animatedModel != null ? _animatedModel.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>() : null;
+                        gaspA?.MarkDestroying();
+                        var gasA = _animatedModel != null ? _animatedModel.GetScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>() : null;
+                        gasA?.MarkDestroying();
+                        var gaspS = _skinnedBody != null ? _skinnedBody.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>() : null;
+                        gaspS?.MarkDestroying();
+                        var gasS = _skinnedBody != null ? _skinnedBody.GetScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>() : null;
+                        gasS?.MarkDestroying();
+                    }
+                    catch { }
+
+                    if (!actorsOwnedByEngine)
+                    {
+                        if (_modelRoot != null)
+                        {
+                            FlaxEngine.Object.Destroy(_modelRoot);
+                            _modelRoot = null;
+                        }
+
+                        if (_lightRoot != null)
+                        {
+                            FlaxEngine.Object.Destroy(_lightRoot);
+                            _lightRoot = null;
+                        }
+
+                        if (_cameraRoot != null)
+                        {
+                            FlaxEngine.Object.Destroy(_cameraRoot);
+                            _cameraRoot = null;
+                        }
+
+                        if (_stageRoot != null)
+                        {
+                            FlaxEngine.Object.Destroy(_stageRoot);
+                            _stageRoot = null;
+                        }
+                    }
+                    else if (_modelRoot != null || _lightRoot != null || _cameraRoot != null || _stageRoot != null)
+                    {
+                        FlaxEngine.Debug.Log("[CharacterPreview3D] 引擎退出/宿主场景卸载中：预览 Actor 随场景销毁，跳过二次 Destroy");
+                    }
                 }
 
                 if (_animatedModel != null)
@@ -3385,6 +4517,25 @@ namespace HundunWorld.Game.UI.Ink.Components
                 _keyLight = null;
                 _fillLight = null;
                 _rimLight = null;
+                _bounceLight = null;
+                _ambientLight = null;
+                _modelRoot = null;
+                _lightRoot = null;
+                _cameraRoot = null;
+                _stageRoot = null;
+                _hostScene = null;
+                _equipmentHelmetModel = null;
+                _skinnedBody = null;
+                _templateBody = null;
+                _templateHead = null;
+                _headModel = null;
+                _previewHair = null;
+                _previewHairMat = null;
+                _previewBrows = null;
+                _previewBrowMat = null;
+                _equipmentMirrors.Clear();
+                _skinnedMirrors.Clear();
+                _staticMirrors.Clear();
             }
             catch (Exception ex)
             {

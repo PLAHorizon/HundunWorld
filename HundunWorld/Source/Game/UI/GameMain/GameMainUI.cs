@@ -1202,8 +1202,7 @@ namespace HundunWorld.Game.UI.GameMain
                     PopulateSettingsPanel(panel, contentY, contentWidth, contentHeight);
                     break;
                 case "EquipCompare":
-                    var equipUI = new EquipmentComparisonUI();
-                    equipUI.PopulatePanel(panel, contentY, contentWidth, contentHeight);
+                    // 旧装备对比面板已下线：装备查看/穿戴统一走角色面板（Ink）。
                     break;
                 case "Guild":
                     var guildUI = new GuildManagementUI();
@@ -2182,16 +2181,33 @@ namespace HundunWorld.Game.UI.GameMain
         }
 
         /// <summary>
+        /// 旧主界面的装备预览占位：装备详情与穿戴已统一收口到角色面板（Ink），
+        /// 旧对比面板已下线；这里只给入口提示，避免面板空白。
+        /// </summary>
+        private void ShowLegacyEquipmentPreviewHint()
+        {
+            if (_previewPanel == null) return;
+            _previewPanel.DisposeChildren();
+            _previewPanel.AddChild(new Label
+            {
+                Text = "装备详情与穿戴请前往角色面板",
+                TextColor = new Color(0.75f, 0.75f, 0.75f),
+                Bounds = new Rectangle(8, 8, Mathf.Max(60f, _previewPanel.Width - 16f), 40f),
+                HorizontalAlignment = TextAlignment.Center,
+                VerticalAlignment = TextAlignment.Center,
+                Font = UIHelper.SetFont(size: 12)
+            });
+        }
+
+        /// <summary>
         /// 装备插槽点击事件 - 显示当前装备详情与卸下按钮
         /// </summary>
         private void OnEquipmentSlotClicked(EquipmentSlotView sender)
         {
-            var currentEquipment = GetEquippedData(sender.Slot);
             if (_previewPanel != null)
                 _previewPanel.Visible = true;
 
-            var comparisonUI = new EquipmentComparisonUI();
-            comparisonUI.PopulateEmbeddedPreview(_previewPanel, currentEquipment, currentEquipment, () => OnUnequip(sender.Slot), () => OnUnequip(sender.Slot));
+            ShowLegacyEquipmentPreviewHint();
         }
 
         /// <summary>
@@ -2202,12 +2218,10 @@ namespace HundunWorld.Game.UI.GameMain
             var selectedEquipment = EquipmentDatabase.GetEquipment(itemId);
             if (selectedEquipment == null) return;
 
-            var currentEquipment = GetEquippedData(selectedEquipment.Slot);
             if (_previewPanel != null)
                 _previewPanel.Visible = true;
 
-            var comparisonUI = new EquipmentComparisonUI();
-            comparisonUI.PopulateEmbeddedPreview(_previewPanel, currentEquipment, selectedEquipment, () => OnEquipItem(itemId), () => OnUnequip(selectedEquipment.Slot));
+            ShowLegacyEquipmentPreviewHint();
         }
 
         /// <summary>
@@ -2271,9 +2285,8 @@ namespace HundunWorld.Game.UI.GameMain
                 RefreshInventory();
                 RefreshWuxingRadar();
 
-                // 刷新预览面板为当前装备的单装备视图
-                var comparisonUI = new EquipmentComparisonUI();
-                comparisonUI.PopulateEmbeddedPreview(_previewPanel, equipment, equipment, () => OnUnequip(slot), () => OnUnequip(slot));
+                // 刷新预览面板为当前装备占位提示（旧对比面板已下线）
+                ShowLegacyEquipmentPreviewHint();
             }
             catch (Exception ex)
             {

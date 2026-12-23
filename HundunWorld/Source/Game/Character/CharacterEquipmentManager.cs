@@ -19,6 +19,45 @@ namespace HundunWorld.Game.Character
         private Dictionary<EquipmentSlot, int> _currentWeapons = new Dictionary<EquipmentSlot, int>();
         private Dictionary<EquipmentSlot, int> _currentAccessories = new Dictionary<EquipmentSlot, int>();
         private List<CharacterAttachmentSlot> _attachmentSlots = new List<CharacterAttachmentSlot>();
+        private readonly List<SkinnedAttachment> _skinnedAttachments = new List<SkinnedAttachment>();
+        private SkinnedModel _attachmentsResolvedModel;
+        private bool _suppressAppearanceChanged;
+
+        /// <summary>给 3D 预览镜像用的蒙皮装备件视图（模型 + 材质 + 刚性骨骼名）。</summary>
+        public readonly struct EquipmentSkinnedView
+        {
+            public readonly SkinnedModel Model;
+            public readonly MaterialBase Material;
+            public readonly string RigidBone;
+
+            public EquipmentSkinnedView(SkinnedModel model, MaterialBase material, string rigidBone)
+            {
+                Model = model;
+                Material = material;
+                RigidBone = rigidBone;
+            }
+        }
+
+        /// <summary>给 3D 预览镜像用的挂件视图（只含程序化外观：模型 + 骨骼本地偏移/旋转/缩放）。</summary>
+        public readonly struct EquipmentAttachmentView
+        {
+            public readonly Model Model;
+            public readonly MaterialBase Material;
+            public readonly string BoneName;
+            public readonly Vector3 LocalOffset;
+            public readonly Quaternion LocalRotation;
+            public readonly Vector3 LocalScale;
+
+            public EquipmentAttachmentView(Model model, MaterialBase material, string boneName, Vector3 localOffset, Quaternion localRotation, Vector3 localScale)
+            {
+                Model = model;
+                Material = material;
+                BoneName = boneName;
+                LocalOffset = localOffset;
+                LocalRotation = localRotation;
+                LocalScale = localScale;
+            }
+        }
 
         /// <summary>整体外形（外观装备）变化后触发，供 3D 预览等 UI 重新读取角色模型。</summary>
         public static event Action AppearanceChanged;
@@ -33,9 +72,43 @@ namespace HundunWorld.Game.Character
         /// 初始化角色装备，会先清空当前所有装备再重新挂载。
         /// </summary>
         public void Initialize(int bodyEquipmentId, List<int> accessoryIds, List<int> weaponIds,
-            int appearanceEquipmentId = 0)
+            int appearanceEquipmentId = 0, int headEquipmentId = 0)
         {
-            // 先清空配饰和武器
+            var pieces = new List<EquippedSlotVisualEntry>();
+            if (weaponIds != null)
+            {
+                foreach (var id in weaponIds)
+                {
+                    var data = EquipmentDatabase.GetEquipment(id);
+                    if (data != null) pieces.Add(new EquippedSlotVisualEntry(data.Slot, id));
+                }
+            }
+            if (accessoryIds != null)
+            {
+                foreach (var id in accessoryIds)
+                {
+                    var data = EquipmentDatabase.GetEquipment(id);
+                    if (data != null && data.Slot != EquipmentSlot.Head)
+                        pieces.Add(new EquippedSlotVisualEntry(data.Slot, id));
+                }
+            }
+            InitializeCore(bodyEquipmentId, headEquipmentId, appearanceEquipmentId, pieces);
+        }
+
+        /// <summary>服务端权威快照入口：按槽位逐件挂载（未在客户端硬编码表登记的装备号段走程序化外观）。</summary>
+        public void InitializeWithSlots(int bodyEquipmentId, List<EquippedSlotVisualEntry> pieces,
+            int appearanceEquipmentId = 0, int headEquipmentId = 0)
+        {
+            InitializeCore(bodyEquipmentId, headEquipmentId, appearanceEquipmentId, pieces);
+        }
+
+        private void InitializeCore(int bodyEquipmentId, int headEquipmentId, int appearanceEquipmentId,
+            List<EquippedSlotVisualEntry> pieces)
+        {
+            // 先清空配饰和武器（含蒙皮装备件）
+            ClearSkinnedAttachments();
+            _attachmentsResolvedModel = null;
+            _suppressAppearanceChanged = true;
             var accessorySlots = new List<EquipmentSlot>(_currentAccessories.Keys);
             foreach (var slot in accessorySlots)
             {
@@ -57,68 +130,60 @@ namespace HundunWorld.Game.Character
                 _genderResolved = true;
             }
 
-            // 服务端清单里没有身体槽 = 没穿战斗身体装备，视觉上等价于默认身体；
-            // 不能把 0 直接送进 EquipBody（那会报"找不到装备 ID 0"并让整次同步停在旧外观）。
-            if (bodyEquipmentId <= 0)
-                bodyEquipmentId = EquipmentDatabase.DefaultBodyId;
-
-            // 预加载全部外观模型：换装发生在 UI 点击回调里，不应该在那里阻塞等资产。
+            // 预加载全部外观模型与首版护甲模型：换装发生在 UI 点击回调里，不应该在那里阻塞等资产。
+            EquipmentDatabase.RequestBodyModelByPath(EquipmentDatabase.EquipOutfitModelPath);
+            EquipmentDatabase.RequestBodyModelByPath(EquipmentDatabase.EquipHelmetModelPath);
             foreach (var appearance in EquipmentDatabase.GetAppearanceEquipments())
             {
                 if (!string.IsNullOrEmpty(appearance.BodyModelPath))
                     EquipmentDatabase.RequestBodyModelByPath(appearance.BodyModelPath);
             }
+            PreloadWuxingSetAssets();
 
-            // 装备身体模型。如果是默认身体装备（ID == DefaultBodyId），
-            // 原则上保留 CreateLocalPlayerActor 中已经设置好的 SkinnedModel；
-            // 但如果当前 SkinnedModel 未加载（兜底角色或加载失败），仍需要主动加载默认身体。
-            if (bodyEquipmentId == EquipmentDatabase.DefaultBodyId)
+            // 身体槽：有穿戴则解析护甲模型（含 10101..10180 未登记号段的新装备）；
+            // 没有穿戴则回到"外观 > 性别默认身体"的基础模型，避免服务端卸下后仍保留旧护甲。
+            if (bodyEquipmentId > 0)
             {
-                if (animatedModel != null && animatedModel.SkinnedModel != null && animatedModel.SkinnedModel.IsLoaded)
+                EquipBody(bodyEquipmentId);
+                // 套装「五行朝元」身体槽不换整模，而是保留基础身体 + 叠穿胸甲等蒙皮件。
+                var bodyData = ResolvePieceVisual(bodyEquipmentId, EquipmentSlot.Body);
+                if (bodyData != null && bodyData.SkinnedPieces != null && bodyData.SkinnedPieces.Length > 0)
                 {
-                    _currentBodyEquipmentId = bodyEquipmentId;
-                    Debug.Log($"[CharacterEquipmentManager] 使用默认身体装备，保留当前已加载 SkinnedModel: ID={bodyEquipmentId}");
-                }
-                else
-                {
-                    Debug.LogWarning($"[CharacterEquipmentManager] 默认身体装备但当前 SkinnedModel 未就绪，主动加载默认身体: ID={bodyEquipmentId}");
-                    EquipBody(bodyEquipmentId);
+                    UnequipAccessory(EquipmentSlot.Body);
+                    AttachItem(bodyData, EquipmentSlot.Body);
+                    _currentAccessories[EquipmentSlot.Body] = bodyData.Id;
                 }
             }
             else
             {
-                EquipBody(bodyEquipmentId);
+                _currentBodyEquipmentId = 0;
+                ApplyVisualBody();
             }
 
-            if (accessoryIds != null)
+            // 头部单独解析（头盔蒙皮模型跟随骨）；其余槽位按槽位解析：已登记装备用其配置，
+            // 未登记号段（10101..10180 / 10201..10215 等）走程序化占位外观挂到对应骨骼。
+            _currentHeadEquipmentId = headEquipmentId;
+            ApplyHeadVisual();
+            if (headEquipmentId > 0)
             {
-                foreach (var id in accessoryIds)
+                var headData = ResolvePieceVisual(headEquipmentId, EquipmentSlot.Head);
+                if (headData != null && headData.SkinnedPieces != null && headData.SkinnedPieces.Length > 0)
                 {
-                    var data = EquipmentDatabase.GetEquipment(id);
-                    if (data != null)
-                    {
-                        EquipAccessory(id, data.Slot);
-                    }
-                    else
-                    {
-                        Debug.LogWarning($"[CharacterEquipmentManager] Initialize 中找不到配饰 ID: {id}");
-                    }
+                    DestroySkinnedAttachments(EquipmentSlot.Head);
+                    AttachItem(headData, EquipmentSlot.Head);
+                    _currentAccessories[EquipmentSlot.Head] = headData.Id;
                 }
             }
 
-            if (weaponIds != null)
+            if (pieces != null)
             {
-                foreach (var id in weaponIds)
+                foreach (var piece in pieces)
                 {
-                    var data = EquipmentDatabase.GetEquipment(id);
-                    if (data != null)
-                    {
-                        EquipWeapon(id, data.Slot);
-                    }
-                    else
-                    {
-                        Debug.LogWarning($"[CharacterEquipmentManager] Initialize 中找不到武器 ID: {id}");
-                    }
+                    if (piece.TemplateId <= 0) continue;
+                    if (piece.Slot == EquipmentSlot.Head || piece.Slot == EquipmentSlot.Body || piece.Slot == EquipmentSlot.Appearance)
+                        continue;
+                    var data = ResolvePieceVisual(piece.TemplateId, piece.Slot);
+                    if (data != null) EquipResolved(data, piece.Slot);
                 }
             }
 
@@ -134,6 +199,9 @@ namespace HundunWorld.Game.Character
                 _currentAppearanceId = 0;
                 ApplyVisualBody();
             }
+
+            _suppressAppearanceChanged = false;
+            AppearanceChanged?.Invoke();
         }
 
         /// <summary>从当前身体模型路径推断性别（Character_2 = 女，其余按男处理）。</summary>
@@ -209,25 +277,28 @@ namespace HundunWorld.Game.Character
             Vector3 bodyScale = Vector3.One;
 
             var appearance = _currentAppearanceId > 0 ? EquipmentDatabase.GetEquipment(_currentAppearanceId) : null;
-            bool hasAppearance = appearance != null;
-            if (hasAppearance)
+            if (appearance != null)
             {
                 targetModel = ResolveBodyModel(appearance);
-                overrideMaterial = appearance.OverrideMaterial;
-                bodyScale = appearance.BodyScale;
+                if (targetModel != null)
+                {
+                    // 外观缩放/材质只对它自己的网格生效
+                    overrideMaterial = appearance.OverrideMaterial;
+                    bodyScale = appearance.BodyScale;
+                }
             }
 
             if (targetModel == null)
             {
                 var body = _currentBodyEquipmentId > 0
-                    ? EquipmentDatabase.GetEquipment(_currentBodyEquipmentId)
+                    ? EquipmentDatabase.ResolveEquippedVisual(_currentBodyEquipmentId, EquipmentSlot.Body)
                     : null;
                 if (body != null)
                 {
                     targetModel = ResolveBodyModel(body);
-                    // 外观层没有独立网格时会回退到身体装备/默认身体模型，但**外形参数仍归外观所有**；
-                    // 这里若无条件写回身体装备的 One/材质，会把外观比例覆盖掉（引擎自检实测 afterScale=1.0）。
-                    if (!hasAppearance)
+                    // 外观没有独立网格时回退到身体装备模型，此时外形参数归身体装备所有
+                    //（如 Soldier_Outfit 的 0.88 校准比例），不能沿用外观为其自身网格配的比例。
+                    if (targetModel != null)
                     {
                         overrideMaterial = body.OverrideMaterial;
                         bodyScale = body.BodyScale;
@@ -340,10 +411,10 @@ namespace HundunWorld.Game.Character
         /// </summary>
         public void EquipBody(int equipmentId)
         {
-            var data = EquipmentDatabase.GetEquipment(equipmentId);
+            var data = EquipmentDatabase.ResolveEquippedVisual(equipmentId, EquipmentSlot.Body);
             if (data == null)
             {
-                Debug.LogError($"[CharacterEquipmentManager] EquipBody 找不到装备 ID: {equipmentId}");
+                Debug.LogError($"[CharacterEquipmentManager] EquipBody 找不到装备或外观映射 ID: {equipmentId}");
                 return;
             }
 
@@ -355,7 +426,31 @@ namespace HundunWorld.Game.Character
 
             _currentBodyEquipmentId = equipmentId;
             ApplyVisualBody();
-            Debug.Log($"[CharacterEquipmentManager] 装备身体: {data.Name} (ID: {equipmentId})");
+            Debug.Log($"[CharacterEquipmentManager] 装备身体: {data.Name} (ID: {equipmentId}, 模型: {data.BodyModelPath ?? "默认身体"})");
+        }
+
+        /// <summary>装备头部外观（头盔蒙皮模型）；无模型资产时安全跳过。</summary>
+        public void EquipHead(int equipmentId, EquipmentSlot slot = EquipmentSlot.Head)
+        {
+            DestroySkinnedAttachments(EquipmentSlot.Head);
+            _currentAccessories.Remove(EquipmentSlot.Head);
+            if (equipmentId <= 0)
+            {
+                _currentHeadEquipmentId = 0;
+                ApplyHeadVisual();
+                return;
+            }
+
+            _currentHeadEquipmentId = equipmentId;
+            ApplyHeadVisual();
+            var headData = ResolvePieceVisual(equipmentId, EquipmentSlot.Head);
+            if (headData != null && headData.SkinnedPieces != null && headData.SkinnedPieces.Length > 0)
+            {
+                AttachItem(headData, EquipmentSlot.Head);
+                _currentAccessories[EquipmentSlot.Head] = headData.Id;
+                if (!_suppressAppearanceChanged) AppearanceChanged?.Invoke();
+            }
+            Debug.Log($"[CharacterEquipmentManager] 装备头部: ID={equipmentId}, Slot={slot}");
         }
 
         /// <summary>
@@ -363,23 +458,52 @@ namespace HundunWorld.Game.Character
         /// </summary>
         public void EquipAccessory(int equipmentId, EquipmentSlot slot)
         {
-            var data = EquipmentDatabase.GetEquipment(equipmentId);
-            if (data == null)
+            if (equipmentId <= 0)
             {
-                Debug.LogError($"[CharacterEquipmentManager] EquipAccessory 找不到装备 ID: {equipmentId}");
+                UnequipAccessory(slot);
                 return;
             }
 
-            if (data.Type != EquipmentType.Accessory)
-            {
-                Debug.LogError($"[CharacterEquipmentManager] EquipAccessory 装备类型错误，期望 Accessory，实际 {data.Type}，ID: {equipmentId}");
-                return;
-            }
+            var data = ResolvePieceVisual(equipmentId, slot);
+            if (data.Type != EquipmentType.Accessory) data.Type = EquipmentType.Accessory;
+            EquipResolved(data, slot);
+        }
 
-            UnequipAccessory(slot);
-            AttachItem(data, slot);
-            _currentAccessories[slot] = equipmentId;
-            Debug.Log($"[CharacterEquipmentManager] 装备配饰: {data.Name} (ID: {equipmentId}, Slot: {slot})");
+        /// <summary>按槽位解析一件装备的展示数据：已登记装备直接命中；未登记号段按槽位合成占位外观。</summary>
+        private static EquipmentData ResolvePieceVisual(int equipmentId, EquipmentSlot slot)
+        {
+            var known = EquipmentDatabase.GetEquipment(equipmentId);
+            if (known != null) return EquipmentDatabase.ApplyItemModelPath(known, slot);
+            var resolved = EquipmentDatabase.ResolveEquippedVisual(equipmentId, slot);
+            if (resolved != null) return resolved;
+            var fallback = new EquipmentData
+            {
+                Id = equipmentId,
+                Name = "装备#" + equipmentId,
+                Slot = slot,
+                Type = (slot == EquipmentSlot.RightHand || slot == EquipmentSlot.LeftHand) ? EquipmentType.Weapon : EquipmentType.Accessory,
+            };
+            return EquipmentDatabase.ApplyItemModelPath(fallback, slot);
+        }
+
+        private void EquipResolved(EquipmentData data, EquipmentSlot slot)
+        {
+            if (data.Type == EquipmentType.Weapon)
+            {
+                UnequipWeapon(slot);
+                AttachItem(data, slot);
+                _currentWeapons[slot] = data.Id;
+                Debug.Log($"[CharacterEquipmentManager] 装备武器: {data.Name} (ID: {data.Id}, Slot: {slot})");
+            }
+            else
+            {
+                UnequipAccessory(slot);
+                AttachItem(data, slot);
+                _currentAccessories[slot] = data.Id;
+                Debug.Log($"[CharacterEquipmentManager] 装备配饰: {data.Name} (ID: {data.Id}, Slot: {slot})");
+            }
+            // 通知 3D 预览重建程序化挂件镜像（头部/身体模型另由 ApplyHeadVisual/ApplyBodyVisual 自己发）。
+            if (!_suppressAppearanceChanged) AppearanceChanged?.Invoke();
         }
 
         /// <summary>
@@ -387,23 +511,15 @@ namespace HundunWorld.Game.Character
         /// </summary>
         public void EquipWeapon(int equipmentId, EquipmentSlot slot)
         {
-            var data = EquipmentDatabase.GetEquipment(equipmentId);
-            if (data == null)
+            if (equipmentId <= 0)
             {
-                Debug.LogError($"[CharacterEquipmentManager] EquipWeapon 找不到装备 ID: {equipmentId}");
+                UnequipWeapon(slot);
                 return;
             }
 
-            if (data.Type != EquipmentType.Weapon)
-            {
-                Debug.LogError($"[CharacterEquipmentManager] EquipWeapon 装备类型错误，期望 Weapon，实际 {data.Type}，ID: {equipmentId}");
-                return;
-            }
-
-            UnequipWeapon(slot);
-            AttachItem(data, slot);
-            _currentWeapons[slot] = equipmentId;
-            Debug.Log($"[CharacterEquipmentManager] 装备武器: {data.Name} (ID: {equipmentId}, Slot: {slot})");
+            var data = ResolvePieceVisual(equipmentId, slot);
+            if (data.Type != EquipmentType.Weapon) data.Type = EquipmentType.Weapon;
+            EquipResolved(data, slot);
         }
 
         /// <summary>
@@ -412,6 +528,8 @@ namespace HundunWorld.Game.Character
         public void UnequipBody()
         {
             _currentBodyEquipmentId = 0;
+            DestroySkinnedAttachments(EquipmentSlot.Body);
+            _currentAccessories.Remove(EquipmentSlot.Body);
             ApplyVisualBody();
             Debug.Log("[CharacterEquipmentManager] 卸下身体装备");
         }
@@ -435,8 +553,10 @@ namespace HundunWorld.Game.Character
                 }
             }
 
+            DestroySkinnedAttachments(slot);
             _currentAccessories.Remove(slot);
             Debug.Log($"[CharacterEquipmentManager] 卸下配饰 Slot: {slot}");
+            if (!_suppressAppearanceChanged) AppearanceChanged?.Invoke();
         }
 
         /// <summary>
@@ -458,8 +578,10 @@ namespace HundunWorld.Game.Character
                 }
             }
 
+            DestroySkinnedAttachments(slot);
             _currentWeapons.Remove(slot);
             Debug.Log($"[CharacterEquipmentManager] 卸下武器 Slot: {slot}");
+            if (!_suppressAppearanceChanged) AppearanceChanged?.Invoke();
         }
 
         /// <inheritdoc />
@@ -468,21 +590,321 @@ namespace HundunWorld.Game.Character
             if (_animatedModel == null)
                 FindAnimatedModel();
 
+            ResolveProceduralAttachmentsIfNeeded();
+
             foreach (var slot in _attachmentSlots)
             {
                 slot.SyncToBone(_animatedModel);
             }
         }
 
+        /// <summary>身体模型切换（基础身体 ↔ 护甲）后，按新骨架重算程序化外观的骨骼本地偏移。</summary>
+        private void ResolveProceduralAttachmentsIfNeeded()
+        {
+            if (_attachmentSlots.Count == 0) return;
+            var animatedModel = _animatedModel;
+            if (animatedModel == null || animatedModel.SkinnedModel == null || !animatedModel.SkinnedModel.IsLoaded)
+                return;
+            if (ReferenceEquals(_attachmentsResolvedModel, animatedModel.SkinnedModel)) return;
+            _attachmentsResolvedModel = animatedModel.SkinnedModel;
+            var actorRotation = Actor != null ? Actor.Orientation : Quaternion.Identity;
+            for (int i = 0; i < _attachmentSlots.Count; i++)
+            {
+                var slot = _attachmentSlots[i];
+                if (slot.IsProcedural || slot.ResolveActorSpace) slot.ResolveProcedural(animatedModel, actorRotation);
+            }
+        }
+
         /// <summary>
-        /// 在 Actor 上查找或缓存 AnimatedModel。
+        /// 首次挂载时按当前骨架绑定姿态解算 Actor 空间静态挂件（如面饰）的骨骼本地偏移。
+        /// 与 <see cref="ResolveProceduralAttachmentsIfNeeded"/> 共用同一套 boneInv 换算口径；
+        /// 骨架未就绪时跳过，交由后续帧的批量解算补上。
+        /// </summary>
+        private void ResolveAttachmentSpaceIfNeeded(CharacterAttachmentSlot slot)
+        {
+            if (slot == null || !slot.ResolveActorSpace) return;
+            var animatedModel = _animatedModel;
+            if (animatedModel == null || animatedModel.SkinnedModel == null || !animatedModel.SkinnedModel.IsLoaded) return;
+            var actorRotation = Actor != null ? Actor.Orientation : Quaternion.Identity;
+            if (slot.ResolveProcedural(animatedModel, actorRotation))
+                _attachmentsResolvedModel = animatedModel.SkinnedModel;
+        }
+
+        /// <summary>供 3D 预览镜像读取当前程序化外观挂件（模型、材质、骨骼本地偏移）。</summary>
+        public List<EquipmentAttachmentView> BuildAttachmentViews()
+        {
+            var list = new List<EquipmentAttachmentView>();
+            for (int i = 0; i < _attachmentSlots.Count; i++)
+            {
+                var slot = _attachmentSlots[i];
+                if (slot.AttachedActor is not StaticModel sm || sm.Model == null) continue;
+                MaterialBase material = null;
+                try { material = sm.GetMaterial(0); } catch (Exception) { }
+                list.Add(new EquipmentAttachmentView(sm.Model, material, slot.BoneName, slot.LocalOffset, slot.LocalRotation, slot.LocalScale));
+            }
+            return list;
+        }
+
+        /// <summary>预加载套装蒙皮件与材质（避免首次换装时同步阻塞）。</summary>
+        private static void PreloadWuxingSetAssets()
+        {
+            EquipmentDatabase.GetMaterialByPath(EquipmentDatabase.WuxingArmorMaterialPath);
+            EquipmentDatabase.GetStaticModelByPath("Content/Models/Items/Swords/normalSword.flax");
+            EquipmentDatabase.GetStaticModelByPath(EquipmentDatabase.WuxingShieldModelPath);
+            EquipmentDatabase.GetStaticModelByPath(EquipmentDatabase.WuxingRingModelPath);
+            EquipmentDatabase.GetStaticModelByPath(EquipmentDatabase.WuxingFaceMaskModelPath);
+            EquipmentDatabase.GetMaterialByPath(EquipmentDatabase.WuxingShieldMaterialPath);
+            EquipmentDatabase.GetMaterialByPath(EquipmentDatabase.WuxingRingMaterialPath);
+            EquipmentDatabase.GetMaterialByPath(EquipmentDatabase.WuxingFaceMaskMaterialPath);
+            for (int slot = 0; slot <= (int)EquipmentSlot.Face; slot++)
+            {
+                var pieces = EquipmentDatabase.GetWuxingSetPieces((EquipmentSlot)slot);
+                if (pieces == null) continue;
+                for (int i = 0; i < pieces.Length; i++)
+                {
+                    if (!string.IsNullOrEmpty(pieces[i].ModelPath))
+                        EquipmentDatabase.RequestBodyModelByPath(pieces[i].ModelPath);
+                }
+            }
+        }
+
+        /// <summary>销毁全部蒙皮装备件。</summary>
+        private void ClearSkinnedAttachments()
+        {
+            for (int i = _skinnedAttachments.Count - 1; i >= 0; i--)
+            {
+                var att = _skinnedAttachments[i];
+                if (att.Actor != null)
+                {
+                    att.Actor.Parent = null;
+                    Destroy(att.Actor);
+                }
+            }
+            _skinnedAttachments.Clear();
+        }
+
+        /// <summary>销毁指定槽位的蒙皮装备件。</summary>
+        private void DestroySkinnedAttachments(EquipmentSlot slot)
+        {
+            for (int i = _skinnedAttachments.Count - 1; i >= 0; i--)
+            {
+                var att = _skinnedAttachments[i];
+                if (att.Slot != slot) continue;
+                if (att.Actor != null)
+                {
+                    att.Actor.Parent = null;
+                    Destroy(att.Actor);
+                }
+                _skinnedAttachments.RemoveAt(i);
+            }
+        }
+
+        /// <summary>供 3D 预览镜像读取当前蒙皮装备件（模型 + 材质 + 刚性骨骼名）。</summary>
+        public List<EquipmentSkinnedView> BuildSkinnedAttachmentViews()
+        {
+            var list = new List<EquipmentSkinnedView>();
+            for (int i = 0; i < _skinnedAttachments.Count; i++)
+            {
+                var att = _skinnedAttachments[i];
+                if (att.Model == null) continue;
+                bool rigid = att.IsRigid;
+                list.Add(new EquipmentSkinnedView(att.Model, att.Material, rigid ? att.RigidBoneName : null));
+            }
+            return list;
+        }
+
+        /// <inheritdoc />
+        public override void OnLateUpdate()
+        {
+            // 头盔蒙皮模型必须在主角色骨骼姿态写入之后同步（GaspAnimator 在 Update 写姿态），
+            // 否则会慢一帧或停在绑定姿态。
+            SyncHeadModelPose();
+            SyncSkinnedAttachments();
+        }
+
+        /// <summary>把套装蒙皮件逐骨跟随到主角色当前姿态（主角色动画更新之后调用）。</summary>
+        private void SyncSkinnedAttachments()
+        {
+            if (_skinnedAttachments.Count == 0) return;
+            if (_animatedModel == null)
+            {
+                FindAnimatedModel();
+                if (_animatedModel == null) return;
+            }
+            for (int i = 0; i < _skinnedAttachments.Count; i++)
+                _skinnedAttachments[i].Sync(_animatedModel);
+        }
+
+        private int _currentHeadEquipmentId;
+        private AnimatedModel _headModel;
+        private SkinnedModel _headSyncMainModel;
+        private SkinnedModel _headSyncHelmetModel;
+        private Matrix _headInvBindHelmetHead;
+        private float _headScaleRatio = 1f;
+
+        /// <summary>
+        /// 按当前头部装备重建头盔蒙皮挂件：同一模型复用、无装备/无资产则销毁。
+        /// </summary>
+        private void ApplyHeadVisual()
+        {
+            bool hadHeadModel = _headModel != null && _headModel;
+            if (_currentHeadEquipmentId <= 0)
+            {
+                if (hadHeadModel)
+                {
+                    DestroyHeadModel();
+                    AppearanceChanged?.Invoke();
+                }
+                return;
+            }
+
+            var data = EquipmentDatabase.ResolveEquippedVisual(_currentHeadEquipmentId, EquipmentSlot.Head);
+            var path = data?.AttachedSkinnedModelPath;
+            if (string.IsNullOrEmpty(path))
+            {
+                Debug.Log($"[CharacterEquipmentManager] 头部装备 ID={_currentHeadEquipmentId} 未配置蒙皮模型路径，跳过挂载");
+                if (hadHeadModel)
+                {
+                    DestroyHeadModel();
+                    AppearanceChanged?.Invoke();
+                }
+                return;
+            }
+
+            var helmet = EquipmentDatabase.GetBodyModelByPath(path);
+            if (helmet == null || !helmet.IsLoaded)
+            {
+                Debug.LogWarning($"[CharacterEquipmentManager] 头部模型加载失败: {path}");
+                if (hadHeadModel)
+                {
+                    DestroyHeadModel();
+                    AppearanceChanged?.Invoke();
+                }
+                return;
+            }
+
+            if (_headModel != null && _headModel && ReferenceEquals(_headModel.SkinnedModel, helmet))
+            {
+                Debug.Log($"[CharacterEquipmentManager] 头部外观未变化，复用: {data.Name} (ID: {_currentHeadEquipmentId})");
+                SyncHeadModelPose();
+                return;
+            }
+
+            DestroyHeadModel();
+            var host = Actor;
+            if (host == null)
+            {
+                Debug.LogWarning("[CharacterEquipmentManager] 角色 Actor 为空，无法挂载头部模型");
+                return;
+            }
+
+            var created = host.AddChild<AnimatedModel>();
+            created.Name = "EquipmentHelmet";
+            created.AnimationGraph = null;
+            created.UpdateWhenOffscreen = true;
+            created.PerBoneMotionBlur = false;
+            created.SkinnedModel = helmet;
+            try
+            {
+                created.SetupSkinningData();
+                created.ResetAnimation();
+                created.UpdateAnimation();
+                // 头盔三根骨骼全程保持绑定姿势，由外层 Actor 变换完成贴合；这里触发一次姿态初始化与蒙皮上传。
+                created.GetNodeTransformation("head", out Matrix _, false);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CharacterEquipmentManager] 初始化头部蒙皮失败: {ex.Message}");
+            }
+            _headModel = created;
+            _headSyncMainModel = null;
+            _headSyncHelmetModel = null;
+            _headScaleRatio = EquipmentDatabase.ComputeNeckHeadScaleRatio(_animatedModel?.SkinnedModel, helmet);
+            Debug.Log($"[CharacterEquipmentManager] 已挂载头部外观: {data.Name} (ID={_currentHeadEquipmentId}, 模型={path}, 缩放比={_headScaleRatio:F3})");
+            SyncHeadModelPose();
+            AppearanceChanged?.Invoke();
+        }
+
+        private void DestroyHeadModel()
+        {
+            if (_headModel != null && _headModel)
+            {
+                _headModel.Parent = null;
+                Destroy(_headModel);
+            }
+            _headModel = null;
+            _headSyncMainModel = null;
+            _headSyncHelmetModel = null;
+        }
+
+        /// <summary>
+        /// 让头盔 Actor 贴合主角色头骨：头盔三根骨骼保持绑定姿势（不覆写蒙皮矩阵），
+        /// 用"主头骨绑定→当前姿态增量"驱动外层 Actor 的平移/旋转，并按骨架比例缩放。
+        /// 这样基础身体（175cm）与护甲（199cm）之间换模时头盔不会因绑定差异被压进胸腔。
+        /// </summary>
+        private void SyncHeadModelPose()
+        {
+            if (_headModel == null || !_headModel) return;
+            if (_animatedModel == null || !_animatedModel) return;
+            var mainModel = _animatedModel.SkinnedModel;
+            var helmetModel = _headModel.SkinnedModel;
+            if (mainModel == null || !mainModel.IsLoaded || helmetModel == null || !helmetModel.IsLoaded)
+                return;
+
+            if (!ReferenceEquals(_headSyncMainModel, mainModel) || !ReferenceEquals(_headSyncHelmetModel, helmetModel))
+            {
+                _headSyncMainModel = mainModel;
+                _headSyncHelmetModel = helmetModel;
+                _headScaleRatio = EquipmentDatabase.ComputeNeckHeadScaleRatio(mainModel, helmetModel);
+                if (EquipmentDatabase.TryGetBindNodeTransformation(helmetModel, "head", out var bindHelmetHead))
+                    _headInvBindHelmetHead = Matrix.Invert(bindHelmetHead);
+            }
+
+            var mainHeadBone = EquipmentDatabase.FindSkinnedNodeName(mainModel, "head");
+            if (mainHeadBone == null) return;
+            _animatedModel.GetNodeTransformation(mainHeadBone, out Matrix currentMainHead, false);
+            if (!float.IsFinite(currentMainHead.M11)) return;
+
+            // p_parent = p_helmet_bind * inv(B_helm_head) * Scale(ratio) * T_main_head_current * M_main_local
+            // 先把头盔从其自身模型空间换算到头骨局部空间，再套主头骨当前姿态与主 Actor 局部变换，
+            // 这样基础身体与护甲的模型空间朝向/比例差异都能被吸收，且头盔几何保持绑定姿势不变形。
+            var scaleMatrix = Matrix.Transformation(new Vector3(_headScaleRatio), Quaternion.Identity, Vector3.Zero);
+            var helmetInMainSpace = _headInvBindHelmetHead * scaleMatrix * currentMainHead;
+            var mainLocal = Matrix.Transformation(_animatedModel.LocalScale, _animatedModel.LocalOrientation, _animatedModel.LocalPosition);
+            var combined = helmetInMainSpace * mainLocal;
+            combined.Decompose(out Float3 scale, out Quaternion orientation, out Float3 position);
+            _headModel.LocalScale = new Vector3(scale.X, scale.Y, scale.Z);
+            _headModel.LocalOrientation = orientation;
+            _headModel.LocalPosition = new Vector3(position.X, position.Y, position.Z);
+        }
+
+        /// <summary>
+        /// 在 Actor 上查找或缓存 AnimatedModel（跳过头部挂件，避免返回错模型）。
         /// </summary>
         private AnimatedModel FindAnimatedModel()
         {
             if (_animatedModel != null)
                 return _animatedModel;
 
-            _animatedModel = Actor.FindActor<AnimatedModel>();
+            // 跳过头部挂件 EquipmentHelmet：它也是 AnimatedModel，FindActor 在子节点顺序变化时可能抓错。
+            if (Actor != null)
+            {
+                foreach (var child in Actor.Children)
+                {
+                    if (child is AnimatedModel animated &&
+                        !string.Equals(animated.Name, "EquipmentHelmet", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _animatedModel = animated;
+                        return _animatedModel;
+                    }
+                }
+            }
+            _animatedModel = Actor?.FindActor<AnimatedModel>();
+            if (_animatedModel != null &&
+                string.Equals(_animatedModel.Name, "EquipmentHelmet", StringComparison.OrdinalIgnoreCase))
+            {
+                _animatedModel = null;
+            }
             return _animatedModel;
         }
 
@@ -492,6 +914,17 @@ namespace HundunWorld.Game.Character
         private void AttachItem(EquipmentData data, EquipmentSlot slot)
         {
             Actor spawnedActor = null;
+
+            // 带贴图蒙皮装备件（IdaFaber 护甲套）：每件一个 AnimatedModel，逐骨跟随主角色姿态。
+            if (data.SkinnedPieces != null && data.SkinnedPieces.Length > 0)
+            {
+                for (int i = 0; i < data.SkinnedPieces.Length; i++)
+                    AttachSkinnedPiece(data, slot, data.SkinnedPieces[i]);
+                return;
+            }
+
+            if (data.StaticMesh == null && !string.IsNullOrEmpty(data.StaticMeshPath))
+                data.StaticMesh = EquipmentDatabase.GetStaticModelByPath(data.StaticMeshPath);
 
             if (data.ItemPrefab != null)
             {
@@ -524,15 +957,28 @@ namespace HundunWorld.Game.Character
                 };
 
                 staticModel.Model = data.StaticMesh;
+                if (!string.IsNullOrEmpty(data.StaticMaterialPath))
+                {
+                    var staticMaterial = EquipmentDatabase.GetMaterialByPath(data.StaticMaterialPath);
+                    if (staticMaterial != null) staticModel.SetMaterial(0, staticMaterial);
+                }
 
                 Level.SpawnActor(staticModel, Actor);
                 spawnedActor = staticModel;
             }
             else
             {
-                // 不是运行期故障：ItemPrefab / StaticMesh 在装备表里从来没被赋值
-                // （EquipmentDatabase 里 20001/30001 的 StaticMesh = null），属于待补的美术内容缺口。
-                // 报 Warning 会让每次登录都刷一批假故障，降到 Info 并说清"这里什么都不挂"。
+                // 无预置网格：按槽位取程序化外观定义（首版占位外观，覆盖链/肩/面/披/腰/腿/脚/主副手/双腕/双戒）。
+                var specs = EquipmentDatabase.GetAttachmentSpecs(slot);
+                if (specs != null && specs.Length > 0)
+                {
+                    for (int i = 0; i < specs.Length; i++)
+                    {
+                        AttachProcedural(data, slot, specs[i]);
+                    }
+                    return;
+                }
+
                 Debug.Log($"[CharacterEquipmentManager] 装备 {data.Name} (ID: {data.Id}) 未配置 ItemPrefab/StaticMesh，跳过外观挂载（需补美术资产）");
             }
 
@@ -546,12 +992,132 @@ namespace HundunWorld.Game.Character
 
             var attachmentSlot = new CharacterAttachmentSlot(slot, spawnedActor, data.AttachmentBoneName, data.AttachmentOffset, data.AttachmentRotation, data.AttachmentScale)
             {
-                Type = data.Type
+                Type = data.Type,
+                // 静态网格武器按美术原尺度建模，不乘骨骼世界缩放（否则被拉成长条）。
+                UseBoneScale = data.StaticMesh == null,
             };
+            // 按角色轴建模的静态网格（如面饰）：复用程序化挂件的 boneInv 解算，
+            // 把角色轴偏移/旋转换算到骨骼本地，抵消挂载骨骼自身朝向。
+            if (data.AttachmentSpace == EquipAttachSpace.Actor && !string.IsNullOrEmpty(data.AttachmentBoneName))
+            {
+                attachmentSlot.ResolveActorSpace = true;
+                attachmentSlot.ProcSpace = EquipAttachSpace.Actor;
+                attachmentSlot.SpecOffset = data.AttachmentOffset;
+                attachmentSlot.SpecRotation = data.AttachmentRotation;
+                attachmentSlot.SpecScale = data.AttachmentScale;
+            }
             _attachmentSlots.Add(attachmentSlot);
 
             if (_animatedModel != null)
+            {
+                ResolveAttachmentSpaceIfNeeded(attachmentSlot);
                 attachmentSlot.SyncToBone(_animatedModel);
+            }
+        }
+
+        /// <summary>
+        /// 挂载一条程序化外观：生成/复用占位网格，挂到骨骼上并按当前骨架绑定姿势解算偏移。
+        /// </summary>
+        private void AttachProcedural(EquipmentData data, EquipmentSlot slot, EquipAttachmentSpec spec)
+        {
+            var model = EquipmentProceduralVisuals.GetModel(spec.Shape);
+            if (model == null)
+            {
+                Debug.Log($"[CharacterEquipmentManager] 程序化外观 {spec.Shape} 生成失败，跳过挂载 (ID: {data?.Id}, Slot: {slot})");
+                return;
+            }
+
+            var staticModel = new StaticModel
+            {
+                Name = $"EquipAttach_{slot}_{spec.BoneName}",
+                HideFlags = HideFlags.DontSave,
+            };
+            staticModel.Model = model;
+            Level.SpawnActor(staticModel, Actor);
+            staticModel.Parent = Actor;
+            var material = EquipmentProceduralVisuals.GetMaterial(spec.Shape);
+            // 材质挂在 actor 的条目上（与 PlanetShellDriver / CharacterPreview3D.ApplySkyMaterial 同法）。
+            if (material != null)
+            {
+                var entries = staticModel.Entries;
+                if (entries != null && entries.Length > 0)
+                {
+                    entries[0].Material = material;
+                    staticModel.Entries = entries;
+                }
+            }
+
+            var entry = new CharacterAttachmentSlot(slot, staticModel, spec.BoneName, spec.Offset, spec.Rotation, spec.Scale)
+            {
+                Type = data?.Type ?? EquipmentType.Accessory,
+                IsProcedural = true,
+                ProcShape = spec.Shape,
+                ProcSpace = spec.Space,
+                SpecOffset = spec.Offset,
+                SpecRotation = spec.Rotation,
+                SpecScale = spec.Scale,
+            };
+            _attachmentSlots.Add(entry);
+
+            var animatedModel = FindAnimatedModel();
+            if (animatedModel != null && animatedModel.SkinnedModel != null && animatedModel.SkinnedModel.IsLoaded)
+            {
+                var actorRotation = Actor != null ? Actor.Orientation : Quaternion.Identity;
+                if (entry.ResolveProcedural(animatedModel, actorRotation))
+                    _attachmentsResolvedModel = animatedModel.SkinnedModel;
+            }
+            entry.SyncToBone(animatedModel);
+        }
+
+        /// <summary>
+        /// 挂载一件带贴图的蒙皮装备件：创建独立 AnimatedModel，按配方设为逐骨跟随或刚性跟随。
+        /// </summary>
+        private void AttachSkinnedPiece(EquipmentData data, EquipmentSlot slot, SkinnedEquipPiece spec)
+        {
+            if (spec == null || string.IsNullOrEmpty(spec.ModelPath)) return;
+            var model = EquipmentDatabase.GetBodyModelByPath(spec.ModelPath, 10000.0);
+            if (model == null || !model.IsLoaded)
+            {
+                Debug.LogWarning($"[CharacterEquipmentManager] 蒙皮装备件加载失败: {spec.ModelPath}");
+                return;
+            }
+            if (Actor == null) return;
+
+            var animated = Actor.AddChild<AnimatedModel>();
+            animated.Name = $"EquipSkinned_{slot}_{System.IO.Path.GetFileNameWithoutExtension(spec.ModelPath)}";
+            animated.HideFlags = HideFlags.DontSave;
+            animated.AnimationGraph = null;
+            animated.SkinnedModel = model;
+            animated.UpdateWhenOffscreen = true;
+            animated.PerBoneMotionBlur = false;
+            try
+            {
+                animated.SetupSkinningData();
+                animated.ResetAnimation();
+                animated.UpdateAnimation();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[CharacterEquipmentManager] 初始化蒙皮装备件失败: {ex.Message}");
+            }
+
+            var matPath = !string.IsNullOrEmpty(spec.MaterialPath) ? spec.MaterialPath : data.SkinnedMaterialPath;
+            var mat = EquipmentDatabase.GetMaterialByPath(matPath);
+            if (mat != null) animated.SetMaterial(0, mat);
+
+            var att = new SkinnedAttachment
+            {
+                Slot = slot,
+                Actor = animated,
+                Model = model,
+                Material = mat,
+            };
+            if (!string.IsNullOrEmpty(spec.RigidBone))
+                att.SetRigid(spec.RigidBone, spec.Offset, spec.Rotation);
+            _skinnedAttachments.Add(att);
+
+            var main = FindAnimatedModel();
+            if (main != null) att.Sync(main);
         }
 
         /// <summary>

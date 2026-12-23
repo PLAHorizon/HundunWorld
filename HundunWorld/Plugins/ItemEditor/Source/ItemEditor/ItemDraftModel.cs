@@ -39,6 +39,11 @@ namespace ItemEditor
         public string ProfessionLimit { get; set; } = string.Empty;
 
         public int LevelRequire { get; set; }
+        /// <summary>装备四维门槛（0 = 不限），与模板列 require_* 同名。</summary>
+        public int RequireConstitution { get; set; }
+        public int RequireAgility { get; set; }
+        public int RequireStrength { get; set; }
+        public int RequireIntelligence { get; set; }
         public int RealmRequire { get; set; }
         public int RequiredSkill { get; set; }
         public int RequiredSkillRank { get; set; }
@@ -104,7 +109,8 @@ namespace ItemEditor
             "templateId", "name", "description", "itemClass", "subType", "quality", "rarity", "itemLevel",
             "inventoryType", "element", "bindType", "flags",
             "materialGrade", "gatherType", "sourceType", "professionLimit",
-            "levelRequire", "realmRequire", "requiredSkill", "requiredSkillRank", "allowableClass", "allowableRace",
+            "levelRequire", "requireConstitution", "requireAgility", "requireStrength", "requireIntelligence",
+            "realmRequire", "requiredSkill", "requiredSkillRank", "allowableClass", "allowableRace",
             "maxStack", "maxCount", "containerSlots", "durability",
             "armor", "block", "attackDelayMs", "resistanceElement", "resistanceValue",
             "buyPrice", "sellPrice", "minMoneyLoot", "maxMoneyLoot",

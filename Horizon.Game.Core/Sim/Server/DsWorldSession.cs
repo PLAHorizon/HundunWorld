@@ -5,8 +5,23 @@ using Horizon.Game.Message.Sync;
 using Horizon.Game.Message.Sync.Components;
 using Horizon.Game.Sim;
 using Horizon.Game.Sim.Monsters;
+using Horizon.Planet;
+using Horizon.Planet.Content;
 
 namespace Horizon.Game.Core.Sim.Server;
+
+/// <summary>星球局部帧的应用结果。</summary>
+public enum PlanetLocalFrameResult : byte
+{
+    /// <summary>被拒：未装 DEM 地面源、参数非法，或实体尚未进入本 DS 世界。</summary>
+    Rejected = 0,
+
+    /// <summary>与已装帧逐值相同（客户端 5s 周期重发），无需重建采样器。</summary>
+    Unchanged = 1,
+
+    /// <summary>已装/已替换为新的区域与锚点。</summary>
+    Applied = 2,
+}
 
 /// <summary>DS 世界会话配置。</summary>
 public sealed class DsWorldSessionOptions
@@ -178,6 +193,25 @@ public sealed class DsPlayer
     /// </para>
     /// </summary>
     public long LastQueuedClientTick { get; set; }
+
+    /// <summary>
+    /// 供怪物追击落点预测（Lead Pursuit）使用的<b>平滑水平速度</b> X（ECS 轴，米/秒）。
+    /// <para>
+    /// <b>为什么不是直接读 <see cref="SimWorldEntity.VelocityXZ_X"/></b>：SimWorld 每拍重算速度，
+    /// 只有"这一拍真的消费到输入 <c>PendingInputs</c>"时才是非零，其余拍归零。而客户端上行输入经网络
+    /// 批量/抖动到达，服务端逐拍会在 0 与真实速度之间跳变。直接拿它做预测输入会让预测落点每拍前后
+    /// 跳最多数米，怪物方向随之来回摆——表现就是怪物抖动（锁怪时第三人称相机一起抖）。
+    /// 本字段由 <see cref="DsWorldSession"/> 逐拍做 EWMA 平滑 + 短宽限保持 + 停步衰减，只给 AI 预测用，
+    /// 不参与权威移动/反作弊结算。
+    /// </para>
+    /// </summary>
+    public float PursuitVelocityX { get; set; }
+
+    /// <summary>供怪物追击落点预测使用的平滑水平速度 Y（ECS 轴，米/秒）。</summary>
+    public float PursuitVelocityY { get; set; }
+
+    /// <summary>最近一拍观测到有效速度的 ServerTick（停步后从此刻开始计宽限衰减）。</summary>
+    public long PursuitVelocityTick { get; set; }
 
     /// <summary>
     /// 快速旅行造成的漂移判据分界线（客户端 tick）。
@@ -384,6 +418,18 @@ public sealed class DsMonster
 
     /// <summary>AI 状态（权威）。</summary>
     public MonsterAiSelf Ai { get; set; }
+
+    /// <summary>
+    /// 最近一拍的实际水平速度 X（ECS 轴，厘米/秒）——由 <see cref="TickMonsters"/> 按本拍真实位移算出。
+    /// <para><b>为什么必须记录实际位移而不是按状态猜速度</b>：客户端插值系统用
+    /// <c>MovementState.VelocityXZ</c> 做前向预测/外推。以前宿主按状态填一个标量且恒放在 +X 方向，
+    /// 真实位移方向与它无关 ⇒ 预测点永远偏在 +X、下一拍快照又把位置拉回来，
+    /// 玩家看到的就是怪物在追击路线上前后闪动。实际位移同时天然覆盖定身/施法停住/巡逻掉头等分支。</para>
+    /// </summary>
+    public float VelocityX;
+
+    /// <summary>最近一拍的实际水平速度 Y（ECS 轴，厘米/秒）；与 <see cref="VelocityX"/> 成对。</summary>
+    public float VelocityY;
 
     /// <summary>
     /// 脚本生成时携带的类别（怪物 / NPC / 玩法型事件）；0 = 非脚本生成（静态刷怪点）。
@@ -877,22 +923,34 @@ public sealed class DsWorldSession
     /// </summary>
     public const float WorldUnitsPerMeter = 100f;
 
+    /// <summary>
+    /// 把权威实体状态从厘米世界坐标投影为 AI 内核的米制坐标。
+    /// <para>只换四个坐标量；状态、血量、冷却、计时全部原样带回。对应的逆变换在
+    /// <c>TickMonsters</c> 末尾（<c>decision.DeltaX/Y * WorldUnitsPerMeter</c>），
+    /// 两处必须成对存在——少一处就会出现"6 米被当成 6 厘米"那种 100× 偏差。</para>
+    /// </summary>
+    private static MonsterAiSelf ToAiSelf(in MonsterAiSelf world)
+    {
+        var ai = world;
+        ai.X = world.X / WorldUnitsPerMeter;
+        ai.Y = world.Y / WorldUnitsPerMeter;
+        ai.Z = world.Z / WorldUnitsPerMeter;
+        ai.SpawnX = world.SpawnX / WorldUnitsPerMeter;
+        ai.SpawnY = world.SpawnY / WorldUnitsPerMeter;
+        ai.SpawnZ = world.SpawnZ / WorldUnitsPerMeter;
+        return ai;
+    }
+
     private readonly DsWorldSessionOptions _options;
 
     /// <summary>
-    /// 玩法区世界底限（与实体 Z 同单位，本工程为 cm）。
+    /// 玩法区兜底地面下限（与实体 Z 同单位，本工程为 cm）。
     /// <para>
-    /// DS 通道是玩家移动的权威方，但这条链路从来没有人给 <see cref="MovementValidator"/>
-    /// 注入 <c>GroundHeightSampler</c>（服务端没有 Flax 物理），所以权威 Z 只受重力支配：
-    /// 客户端脚下没有碰撞体时会一路下坠（实测相机到 -590m），期间客户端把自己的深渊值上报，
-    /// 权威值就此固化；此后即使客户端已经贴回地面，服务端仍持续广播那个值把它拽下去——
-    /// 客户端贴地与服务端下拉来回拉扯，就是"停留几秒→沉入地面→反复抖动"。
-    /// 底限 0 与客户端 HundunWorldGame.TryLayRuntimeGround 铺的地面顶面同高。
-    /// 改成按高度图采样这件事的前提**已经不在盘上了**（2026-10-25 实测：
-    /// <c>Content/SceneData/World/Terrain/*_Heightmap.flax</c> 与 <c>*_Heightfield.flax</c> 都在），
-    /// 缺的是"服务端读到它"的通路：服务端没有 Flax 物理，所以正解是离线把高度图烘焙成
-    /// <c>MonsterNavGrid</c>（编辑器掩码 → CLI <c>bake-nav</c> → <c>--monster-nav</c>），
-    /// 再让 <c>GroundHeightSampler</c> 与怪物寻路共用同一份网格，而不是在服务端解析 .flax 资产。
+    /// DS 侧真正的权威地面由 <see cref="ConfigurePlanetGround"/> 注入的
+    /// <c>PlanetAnchorGroundSampler</c> 提供（与客户端近景地形同一份 DEM + 同一套公式）；
+    /// 本下限只在<b>没有 DEM 地面源</b>或<b>客户端尚未上报局部帧</b>时兜底，避免权威 Z 一路下坠
+    /// （旧表现：停留几秒→沉入地面→反复抖动）。底限 0 与客户端
+    /// <c>HundunWorldGame.TryLayRuntimeGround</c> 铺的地面顶面同高。
     /// </para>
     /// </summary>
     private const float WorldFloorZ = 0f;
@@ -1094,6 +1152,180 @@ public sealed class DsWorldSession
 
     /// <summary>当前怪物数。</summary>
     public int MonsterCount => _monstersById.Count;
+
+    // ── 星球权威地面（与 ZoneShardGrain 同一套 PlanetAnchorGroundSampler + HeightOverlay）──
+
+    /// <summary>星球地面高度来源（DEM）。null = 本 DS 无地形，权威 Z 走既有客户端垂直参考兜底。</summary>
+    private IPlanetGroundSource? _planetGroundSource;
+
+    /// <summary>每实体客户端上报的星球局部帧（区域 + Flax 锚点）与它对应的地面采样器。</summary>
+    private readonly Dictionary<ulong, PlanetGroundBinding> _planetFrames = new();
+
+    /// <summary>每个区域当前的 GM 地形覆盖层（同一区所有实体共用一份）。</summary>
+    private readonly Dictionary<long, HeightOverlay> _regionOverlays = new();
+
+    /// <summary>每个区域已吃进覆盖层的文档修订（同修订不重建）。</summary>
+    private readonly Dictionary<long, int> _regionOverlayRevisions = new();
+
+    /// <summary>可整体替换覆盖层的高度来源 + 采样器（生命周期一致，绑在一起防止账目漂移）。</summary>
+    private readonly struct PlanetGroundBinding
+    {
+        public readonly PlanetAnchorGroundSampler Sampler;
+        public readonly PlanetGroundSourceHeightAdapter Adapter;
+        public readonly long RegionId;
+        public readonly float AnchorX, AnchorY, AnchorZ;
+
+        public PlanetGroundBinding(PlanetAnchorGroundSampler sampler, PlanetGroundSourceHeightAdapter adapter,
+            long regionId, float ax, float ay, float az)
+        {
+            Sampler = sampler;
+            Adapter = adapter;
+            RegionId = regionId;
+            AnchorX = ax;
+            AnchorY = ay;
+            AnchorZ = az;
+        }
+    }
+
+    /// <summary>是否已接入星球地面来源（诊断）。</summary>
+    public bool HasPlanetGroundSource => _planetGroundSource is not null;
+
+    /// <summary>已装权威地面采样器的实体数（诊断）。</summary>
+    public int PlanetFrameCount => _planetFrames.Count;
+
+    /// <summary>累计成功安装/更新局部帧的次数（诊断）。</summary>
+    public long PlanetFramesApplied { get; private set; }
+
+    /// <summary>累计收到与已装帧逐值相同的重发次数（诊断）。</summary>
+    public long PlanetFramesUnchanged { get; private set; }
+
+    /// <summary>累计被拒的局部帧数（诊断；实体未握手前到达会落入这里，随后下一周期重发自愈）。</summary>
+    public long PlanetFramesRejected { get; private set; }
+
+    /// <summary>累计应用到世界的区域地形覆盖层修订数（诊断）。</summary>
+    public long PlanetOverlaysApplied { get; private set; }
+
+    /// <summary>
+    /// 装入星球地面来源并启用按实体的权威地面采样。
+    /// <para>传 null = 卸载（回到无地形的旧行为）。由 <c>DsHostRunner</c> 在构造世界后调用；
+    /// 采样器安装后 <c>MovementValidator</c> 每 tick 按实体局部帧吸附真实地面，
+    /// 不再依赖 <c>WorldFloorZ=0</c> 或客户端上报的预测 Z。</para>
+    /// </summary>
+    public void ConfigurePlanetGround(IPlanetGroundSource? source)
+    {
+        _planetGroundSource = source;
+        if (source is null)
+        {
+            _planetFrames.Clear();
+            _regionOverlays.Clear();
+            _regionOverlayRevisions.Clear();
+            _simWorld.Validator.EntityGroundHeightSampler = null;
+            return;
+        }
+
+        _simWorld.Validator.EntityGroundHeightSampler = SampleEntityPlanetGround;
+    }
+
+    /// <summary>
+    /// 装/更新某实体的星球局部帧（区域号 + Flax 锚点）。
+    /// <para>参数与客户端 <c>PlanetLocalFrameReportMessage</c> 一一对应；采样器与
+    /// <c>ZoneShardGrain.SetPlanetLocalFrameAsync</c> 逐字节同源（同一份 DEM + 同一套公式），
+    /// 保证 DS 与客户端近景地形不产生厘米级漂移。</para>
+    /// </summary>
+    public PlanetLocalFrameResult ApplyPlanetLocalFrame(ulong entityId, long regionId,
+        float anchorX, float anchorY, float anchorZ)
+    {
+        if (_planetGroundSource is null || entityId == 0UL || regionId <= 0
+            || !float.IsFinite(anchorX) || !float.IsFinite(anchorY) || !float.IsFinite(anchorZ))
+        {
+            PlanetFramesRejected++;
+            return PlanetLocalFrameResult.Rejected;
+        }
+
+        // 实体尚未握手进世界时先拒（否则会为未知实体留一份永不释放的采样器）；
+        // 客户端每 5s 重发一次局部帧，握手后下一周期即可装上。
+        if (!_sessionByEntityId.ContainsKey(entityId))
+        {
+            PlanetFramesRejected++;
+            return PlanetLocalFrameResult.Rejected;
+        }
+
+        if (_planetFrames.TryGetValue(entityId, out var existing)
+            && existing.RegionId == regionId
+            && existing.AnchorX == anchorX && existing.AnchorY == anchorY && existing.AnchorZ == anchorZ)
+        {
+            PlanetFramesUnchanged++;
+            return PlanetLocalFrameResult.Unchanged;
+        }
+
+        // regionId 来自客户端：RegionKey.FromId 对越界位段会抛异常，而本方法跑在 tick 线程上，
+        // 必须在此截住（恶意/串包不能把 DS 的 tick 泵打断）。
+        RegionFrame frame;
+        try
+        {
+            frame = RegionFrame.Build(RegionKey.FromId(regionId), PlanetConstants.PlanetRadiusCm);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            PlanetFramesRejected++;
+            return PlanetLocalFrameResult.Rejected;
+        }
+
+        var adapter = new PlanetGroundSourceHeightAdapter(_planetGroundSource, GetRegionOverlay(regionId));
+        var anchor = new PlanetVector3(anchorX, anchorY, anchorZ);
+        _planetFrames[entityId] = new PlanetGroundBinding(
+            new PlanetAnchorGroundSampler(frame, anchor, adapter), adapter, regionId, anchorX, anchorY, anchorZ);
+        PlanetFramesApplied++;
+        return PlanetLocalFrameResult.Applied;
+    }
+
+    /// <summary>
+    /// 应用区域文档里的地形算子（GM 笔刷编辑）到权威地面覆盖层。
+    /// <para>与 <c>ZoneShardGrain.RefreshRegionOverlayAsync</c> 同一条链：修订未前进、区域非法
+    /// 直接返回，保留上一版覆盖层；同一区已有采样器时整体换指针（无需重建采样器）。</para>
+    /// </summary>
+    public bool ApplyRegionTerrainOverlay(long regionId, int revision, TerrainOverlay? terrain)
+    {
+        if (regionId <= 0 || revision <= 0) return false;
+        if (_regionOverlayRevisions.TryGetValue(regionId, out var known) && revision <= known)
+            return false;
+
+        if (!_regionOverlays.TryGetValue(regionId, out var overlay))
+        {
+            try
+            {
+                overlay = new HeightOverlay(RegionKey.FromId(regionId), PlanetConstants.PlanetRadiusCm);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return false;
+            }
+            _regionOverlays[regionId] = overlay;
+        }
+
+        overlay.Update(terrain);
+        _regionOverlayRevisions[regionId] = revision;
+
+        foreach (var pair in _planetFrames)
+        {
+            if (pair.Value.RegionId == regionId)
+                pair.Value.Adapter.Overlay = overlay;
+        }
+
+        PlanetOverlaysApplied++;
+        return true;
+    }
+
+    /// <summary>该区域当前的覆盖层（从未编辑过返回 null）。</summary>
+    private HeightOverlay? GetRegionOverlay(long regionId)
+        => _regionOverlays.TryGetValue(regionId, out var overlay) ? overlay : null;
+
+    /// <summary>按实体局部帧采样地面 ECS.Z（厘米）；未上报或取不到高程返回 NaN（调用方跳过地面约束）。</summary>
+    private float SampleEntityPlanetGround(ulong entityId, float ecsX, float ecsY)
+    {
+        if (!_planetFrames.TryGetValue(entityId, out var binding)) return float.NaN;
+        return binding.Sampler.TryGroundEcsZ(ecsX, ecsY, out var z) ? (float)z : float.NaN;
+    }
 
     /// <summary>累计拒绝的握手数（容量溢出）。</summary>
     public long RejectedHandshakeCount { get; private set; }
@@ -1599,6 +1831,7 @@ public sealed class DsWorldSession
                && a.RespawnDelaySeconds == b.RespawnDelaySeconds
                && a.SlotSpacing == b.SlotSpacing
                && a.WanderRadius == b.WanderRadius
+               && a.HasExplicitWanderRadius == b.HasExplicitWanderRadius
                && a.AggroRadius == b.AggroRadius
                && a.LeashRadius == b.LeashRadius
                && a.MaxHp == b.MaxHp
@@ -2217,6 +2450,8 @@ public sealed class DsWorldSession
         if (!_playersBySession.Remove(sessionId, out var player)) return false;
         _sessionByEntityId.Remove(player.EntityId);
         _simWorld.RemoveEntity(player.EntityId);
+        // 离线/重连后旧角色的局部帧不再权威：清掉，待下一次握手 + 局部帧上报重建。
+        _planetFrames.Remove(player.EntityId);
 
         // 离线实体必须广播 Despawn：登记后由下一 tick 全广播给其余在线会话，
         // 否则其他客户端收不到"该实体已消失"，离线角色永久残留（幽灵角色）。
@@ -2358,11 +2593,11 @@ public sealed class DsWorldSession
         else if (slowScale < 1f)
         {
             // 减速：**按比例缩小移动输入**（AC 的 `SPELL_AURA_MOD_DECREASE_SPEED` 也是改速度，
-            // 不是禁行动）。预测终点同样按比例缩——只缩 Move 而不缩 PredictedEnd，
-            // 反作弊会把"声明跑满了却只走了半步"当成漂移去纠偏。
-            var here = _simWorld.GetEntity(player.EntityId);
-            var curX = here?.X ?? input.PredictedEndX;
-            var curY = here?.Y ?? input.PredictedEndY;
+            // 不是禁行动）。
+            // 客户端已通过快照的 MoveSlowBps 在本地预测里应用同一倍率（SlowMoveFormula），
+            // 因此 input.PredictedEnd 就是"客户端按减速后速度预测出的终点"，这里**不再二次缩放**：
+            // 二次缩放会让校验看到的终点比权威回放慢一半，drift 恒为正 → 持续纠偏 →
+            // 角色沿移动方向前后闪动（被怪物减速追击时的现场表现）。
             submittedInput = new InputPacket
             {
                 CharacterId = input.CharacterId,
@@ -2372,8 +2607,8 @@ public sealed class DsWorldSession
                 LookPitch = input.LookPitch,
                 MoveX = input.MoveX * slowScale,
                 MoveY = input.MoveY * slowScale,
-                PredictedEndX = curX + (input.PredictedEndX - curX) * slowScale,
-                PredictedEndY = curY + (input.PredictedEndY - curY) * slowScale,
+                PredictedEndX = input.PredictedEndX,
+                PredictedEndY = input.PredictedEndY,
                 PredictedEndZ = input.PredictedEndZ,
                 // MaxSpeed **不缩**：它是角色属性（上限），不是这一帧的实际位移；
                 // 缩放它会让移动校验看到"上限突然掉一半又涨回去"，那是另一件事（详见那条实测注释）。
@@ -2844,7 +3079,9 @@ public sealed class DsWorldSession
         var range = _options.MonsterTauntRange > 0f ? _options.MonsterTauntRange : _options.PlayerAttackRange;
         var dx = monster.Ai.X - ax;
         var dy = monster.Ai.Y - ay;
-        if (range > 0f && dx * dx + dy * dy > range * range)
+        // 射程是米、坐标是厘米（与玩家攻击/打断同一口径）。
+        var rangeWorld = range * WorldUnitsPerMeter;
+        if (range > 0f && dx * dx + dy * dy > rangeWorld * rangeWorld)
         {
             MonsterTauntRejectedOutOfRangeCount++;
             return new CombatResolution { Outcome = CombatOutcome.OutOfRange };
@@ -3408,7 +3645,9 @@ public sealed class DsWorldSession
 
         var radius = cfg.AlertRadiusMeters;
         if (radius <= 0f) return;   // 装载期已要求勾了位就必须配半径；这里仍按"没配就不叫"处理
-        var radiusSq = radius * radius;
+        // 配置是米，遍历距离是厘米世界坐标：统一在入口换算，否则 20 米警戒圈实际只有 20 厘米。
+        var radiusWorld = radius * WorldUnitsPerMeter;
+        var radiusSq = radiusWorld * radiusWorld;
 
         // 遍历顺序不影响结果：每只独立判定、写的是同一份"目标 id"（没有先后依赖）。
         foreach (var kv in _monstersById)
@@ -4642,18 +4881,58 @@ public sealed class DsWorldSession
         if (_monstersById.Count == 0) return;
 
         // 目标集合 = 在线玩家，按 EntityId 升序（MonsterAiCore 的确定性前置契约）。
+        // 坐标口径：DS 世界是厘米，AI 内核所有半径/速度常量都是米 —— 进 AI 前先 ÷100。
         var targets = new MonsterAiTarget[_playersBySession.Count];
         var t = 0;
         foreach (var kv in _playersBySession)
         {
             var p = kv.Value;
             var entity = _simWorld.GetEntity(p.EntityId);
+
+            // ── 平滑目标速度（只给追击落点预测用，不入权威结算） ──
+            // SimWorld 的 VelocityXZ 只在"这一拍消费到输入"时非零，客户端上行输入经网络批量到达 ⇒
+            // 逐拍在 0 与真实速度之间跳变。直接喂给 Lead Pursuit 会让预测落点每拍前后横跳数米，
+            // 怪物方向随之来回摆（比不预测更抖，锁怪时第三人称相机一起抖）。
+            // 这里做 EWMA 平滑：有效速度拍向真实值收敛（时间常数 ≈ 3 拍 / 50ms），
+            // 短期无输入拍保持（覆盖 ↑ 20Hz 批量包），持续静止超过宽限期后按拍衰减归零。
+            var rawVx = (entity?.VelocityXZ_X ?? 0f) / WorldUnitsPerMeter;
+            var rawVy = (entity?.VelocityXZ_Y ?? 0f) / WorldUnitsPerMeter;
+            if (!float.IsFinite(rawVx) || !float.IsFinite(rawVy))
+            {
+                rawVx = 0f;
+                rawVy = 0f;
+            }
+            const float PursuitVelAlpha = 0.35f;
+            const int PursuitVelHoldTicks = 5;
+            const float PursuitVelDecay = 0.75f;
+            if (rawVx * rawVx + rawVy * rawVy > 0.01f)
+            {
+                p.PursuitVelocityX += (rawVx - p.PursuitVelocityX) * PursuitVelAlpha;
+                p.PursuitVelocityY += (rawVy - p.PursuitVelocityY) * PursuitVelAlpha;
+                p.PursuitVelocityTick = _tick;
+            }
+            else if (_tick - p.PursuitVelocityTick > PursuitVelHoldTicks)
+            {
+                p.PursuitVelocityX *= PursuitVelDecay;
+                p.PursuitVelocityY *= PursuitVelDecay;
+                if (p.PursuitVelocityX * p.PursuitVelocityX + p.PursuitVelocityY * p.PursuitVelocityY < 0.01f)
+                {
+                    p.PursuitVelocityX = 0f;
+                    p.PursuitVelocityY = 0f;
+                }
+            }
+            if (!float.IsFinite(p.PursuitVelocityX) || !float.IsFinite(p.PursuitVelocityY))
+            {
+                p.PursuitVelocityX = 0f;
+                p.PursuitVelocityY = 0f;
+            }
+
             targets[t++] = new MonsterAiTarget
             {
                 EntityId = p.EntityId,
-                X = entity?.X ?? 0f,
-                Y = entity?.Y ?? 0f,
-                Z = entity?.Z ?? 0f,
+                X = (entity?.X ?? 0f) / WorldUnitsPerMeter,
+                Y = (entity?.Y ?? 0f) / WorldUnitsPerMeter,
+                Z = (entity?.Z ?? 0f) / WorldUnitsPerMeter,
                 IsAlive = p.Hp > 0,
                 IsAttackable = p.Hp > 0,
                 // 等级差改视野是 AC 的口径（<c>MonsterAiGate.EffectiveAggroRadius</c>），而它是<b>按目标</b>算的，
@@ -4661,6 +4940,10 @@ public sealed class DsWorldSession
                 // Level = p.Level, 这行是被反证脚本改坏后没复原留下的形状（不是"可选的一格"）：
                 // 注释掉它，等级差就只剩怪那一侧有值、差值恒为 0，判据整条静默不生效。
                 Level = p.Level,
+                // 追击落点预测（Lead Pursuit）用：平滑后的玩家速度（米/秒）。
+                // 静止玩家为 0 ⇒ 预测整条不生效，与旧金轨迹逐位一致。
+                VelocityX = p.PursuitVelocityX,
+                VelocityY = p.PursuitVelocityY,
             };
         }
         MonsterAiCore.SortTargetsByEntityId(targets);
@@ -4690,12 +4973,16 @@ public sealed class DsWorldSession
                 ? BuildAiConfigFromContent(contentCfg, pointCfg, MonsterLevelOf(monster))
                 : pointCfg;
 
+            // 权威实体坐标是厘米；AI 内核（v1/v2）所有半径、速度与硬编码阈值都是米。
+            // 这里做一次唯一的入口换算，决策位移在出口乘回厘米（见本函数末尾的 self.X += …）。
+            var aiSelf = ToAiSelf(monster.Ai);
+
             // AI v2：只在**装配了内容包且能力位开着**时接管，否则原样走 v1。
             // 这条分界让"接入数据表"与"改变手感"不会在同一次提交里一起发生
             // （当前 11 只种子怪 ai_profile=0，全部走 v1，既有金轨迹与断言逐字不变）。
             // 到点回执走 decision 带回来的那一格（**不是**比游标下标）：v1 的游标在 decision.Patrol，
             // v2 的游标在 MonsterRuntimeState.Patrol，只比下标会系统性漏掉整条 v2 通路。
-            var v2 = TryDecideMonsterV2(monster, targets, dt, cfg, monsterIds, contentCfg);
+            var v2 = TryDecideMonsterV2(monster, aiSelf, targets, dt, cfg, monsterIds, contentCfg);
             if (v2.HasValue && v2.Value.SeededByAssist)
             {
                 MonsterAssistSeeds++;
@@ -4709,7 +4996,7 @@ public sealed class DsWorldSession
             // 目的地按"刷怪点覆盖 → 行为表"，与 v2 那边同一个主人（ResolvePatrolRoute 那一条式子）。
             var patrolRoute = ResolveRouteObject(ResolvePatrolRoute(monster, contentCfg));
             var decision = v2.HasValue ? v2.Value.Decision
-                       : MonsterAiCore.Decide(monster.Ai, targets, dt, cfg, _tick, _options.TicksPerSecond, patrolRoute);
+                       : MonsterAiCore.Decide(aiSelf, targets, dt, cfg, _tick, _options.TicksPerSecond, patrolRoute);
             // 追不到路脱战（AC EVADE_REASON_NO_PATH）：宿主必须自己念得出这一类脱战，
             // 否则"怪贴着墙站了五秒然后回家"在日志里与"它自己脱战"同形。
             if (decision.EvadedByNoPath) MonsterNoPathEvades++;
@@ -4738,8 +5025,9 @@ public sealed class DsWorldSession
                 var threatId = decision.ThreatTargetId != 0UL ? decision.ThreatTargetId : self.ThreatTargetId;
                 if (fleeSpeed > 0f && TryGetTargetPosition(targets, threatId, out var threatX, out var threatY))
                 {
-                    var awayX = self.X - threatX;
-                    var awayY = self.Y - threatY;
+                    // self/targets 都已是米，逃跑速度也是米/秒 —— 这一段决策位移仍是米。
+                    var awayX = aiSelf.X - threatX;
+                    var awayY = aiSelf.Y - threatY;
                     var len = MathF.Sqrt(awayX * awayX + awayY * awayY);
                     if (len < 0.01f)
                     {
@@ -4791,7 +5079,7 @@ public sealed class DsWorldSession
                     }
 
                     var distToCastTarget = hasTargetPos
-                        ? MathF.Sqrt((castX - self.X) * (castX - self.X) + (castY - self.Y) * (castY - self.Y))
+                        ? MathF.Sqrt((castX - aiSelf.X) * (castX - aiSelf.X) + (castY - aiSelf.Y) * (castY - aiSelf.Y))
                         : float.MaxValue;
                     var hpPercent = cfg.MaxHp > 0
                         ? (int)Math.Clamp(self.Hp * 100L / Math.Max(1, cfg.MaxHp), 0L, 100L)
@@ -4815,8 +5103,21 @@ public sealed class DsWorldSession
                 }
             }
 
-            self.X += decision.DeltaX;
-            self.Y += decision.DeltaY;
+            // 出口换算：AI 给的米制位移写回厘米世界坐标。
+            self.X += decision.DeltaX * WorldUnitsPerMeter;
+            self.Y += decision.DeltaY * WorldUnitsPerMeter;
+            // 同一出口记录本拍真实水平速度（厘米/秒，ECS 轴）：快照的 MovementState 直接消费它。
+            // 放在所有决策覆盖之后（含 NPC 逃跑与 v2 寻路输出），定身/施法停住时 Delta=0 自然得 0。
+            if (dt > 0f)
+            {
+                monster.VelocityX = decision.DeltaX * WorldUnitsPerMeter / dt;
+                monster.VelocityY = decision.DeltaY * WorldUnitsPerMeter / dt;
+            }
+            else
+            {
+                monster.VelocityX = 0f;
+                monster.VelocityY = 0f;
+            }
             self.Yaw = decision.NextYaw;
             // 巡逻游标无条件写回：内核每条出口（含早退与死亡）都带"入口那一份"，
             // 所以这里不需要判"这一拍有没有走线"——那种条件写回会漏掉某拍、把游标冻在旧值上。
@@ -4865,7 +5166,7 @@ public sealed class DsWorldSession
                 && npcCfg != null
                 && npcCfg.Flags.Has(Horizon.Game.Sim.Npcs.NpcAiBits.FacePlayer))
             {
-                ApplyNpcFacing(monster, npcCfg, targets);
+                ApplyNpcFacing(monster, npcCfg, targets, aiSelf);
             }
 
             // AI 决定出手 → 走与玩家攻击同一条权威结算路径（CombatCore）。
@@ -4992,7 +5293,8 @@ public sealed class DsWorldSession
     private static void ApplyNpcFacing(
         DsMonster monster,
         Horizon.Game.Sim.Npcs.NpcRuntimeConfig cfg,
-        MonsterAiTarget[] targets)
+        MonsterAiTarget[] targets,
+        in MonsterAiSelf aiSelf)
     {
         if (targets == null || targets.Length == 0) return;
 
@@ -5001,6 +5303,7 @@ public sealed class DsWorldSession
             : NpcFacePlayerDefaultMeters;
         var radiusSq = radius * radius;
 
+        // targets 与 aiSelf 都是米制，半径常量也是米；不能再拿厘米实体坐标来比。
         var self = monster.Ai;
         var found = false;
         var bestSq = float.MaxValue;
@@ -5013,8 +5316,8 @@ public sealed class DsWorldSession
             var target = targets[i];
             if (!target.IsAlive) continue;
 
-            var dx = target.X - self.X;
-            var dy = target.Y - self.Y;
+            var dx = target.X - aiSelf.X;
+            var dy = target.Y - aiSelf.Y;
             var sq = dx * dx + dy * dy;
             if (sq > radiusSq) continue;
 
@@ -5041,6 +5344,7 @@ public sealed class DsWorldSession
     /// </summary>
     private MonsterRuntimeResult? TryDecideMonsterV2(
         DsMonster monster,
+        in MonsterAiSelf aiSelf,
         MonsterAiTarget[] targets,
         float dt,
         MonsterAiConfig aiConfig,
@@ -5076,8 +5380,8 @@ public sealed class DsWorldSession
         // 求援要问"同场别的怪在打谁"。只在**这只怪真的会用得上**时才构造清单：
         // 每怪每 tick 都 new 一份数组，在几百只怪的 shard 上就是每分钟几万次分配。
         var allies = config.Behavior.AssistRadius > 0f && flags.UseAssist && config.Species > 0
-                     && monster.Ai.ThreatTargetId == 0UL
-            ? BuildAssistAllies(monster, orderedMonsterIds, config.Behavior.AssistRadius)
+                     && aiSelf.ThreatTargetId == 0UL
+            ? BuildAssistAllies(monster, aiSelf, orderedMonsterIds, config.Behavior.AssistRadius)
             : null;
         // 打断信号是"上一拍有人踢了"那一拍的一次性输入（见 DsMonster.InterruptRequested）：
         // 取出来立刻清零，保证一次踢只作用一次，不会在后面的拍子里反复取消同一条施法。
@@ -5085,7 +5389,7 @@ public sealed class DsWorldSession
         monster.InterruptRequested = false;
         var inputs = new MonsterRuntimeInputs(
             config, level, _navGrid, _navScratch, interruptSignal, _tick, _options.TicksPerSecond, route, allies);
-        return MonsterAiRuntime.Advance(monster.Ai, monster.Runtime, targets, dt, legacy, inputs);
+        return MonsterAiRuntime.Advance(aiSelf, monster.Runtime, targets, dt, legacy, inputs);
     }
 
     /// <summary>
@@ -5099,7 +5403,7 @@ public sealed class DsWorldSession
     /// 就会被远怪挤满名额。</para>
     /// </summary>
     private Horizon.Game.Sim.Monsters.MonsterAiAlly[] BuildAssistAllies(
-        DsMonster self, List<ulong> orderedMonsterIds, float assistRadius)
+        DsMonster self, in MonsterAiSelf aiSelf, List<ulong> orderedMonsterIds, float assistRadius)
     {
         // 清单要**先按半径筛、再按距离截**，不能按实体 id 截：
         // id 是"刷怪点<<32 | 槽位+1"，槽位又沿 X 轴排开——按 id 截到 64 条就等于
@@ -5115,8 +5419,9 @@ public sealed class DsWorldSession
             // 尸体不算盟友：它还留在世界里（为了让玩家看得见），但既不会帮忙也不该占求援清单的名额。
             if (other.Ai.Hp <= 0) continue;
 
-            var dx = other.Ai.X - self.Ai.X;
-            var dy = other.Ai.Y - self.Ai.Y;
+            // 盟友坐标也要从厘米换到米，求援半径才是米制口径（与内核 SelectAssistTarget 同源）。
+            var dx = other.Ai.X / WorldUnitsPerMeter - aiSelf.X;
+            var dy = other.Ai.Y / WorldUnitsPerMeter - aiSelf.Y;
             var sq = dx * dx + dy * dy;
             // 与内核 SelectAssistTarget 同一条半径判据（判据两份必须同形，否则一边放行一边拒绝
             // 会变成"明明在半径内却没人来"那种查不出来的组合）。
@@ -5129,7 +5434,7 @@ public sealed class DsWorldSession
             }
             var inCombat = MonsterAiGate.InCombat(other.Ai.State);
             picked.Add((sq, new Horizon.Game.Sim.Monsters.MonsterAiAlly(
-                other.EntityId, other.Ai.X, other.Ai.Y, species, inCombat,
+                other.EntityId, other.Ai.X / WorldUnitsPerMeter, other.Ai.Y / WorldUnitsPerMeter, species, inCombat,
                 inCombat ? other.Ai.ThreatTargetId : 0UL)));
         }
 
@@ -5335,7 +5640,8 @@ public sealed class DsWorldSession
         // 新建一份空配置去填会静默丢掉 AttackRange 等没在编辑器里露出的项（半填结构体压默认值的坑）。
         var cfg = pointConfig;
         if (behavior.MoveSpeed > 0f) cfg.MoveSpeed = behavior.MoveSpeed;
-        cfg.WanderRadius = behavior.WanderRadius;
+        // GM 常驻点显式带的半径优先于行为表：以前无条件覆盖会让命令里写的"30 米"静默变回模板的 6。
+        if (!pointConfig.HasExplicitWanderRadius) cfg.WanderRadius = behavior.WanderRadius;
         cfg.AggroRadius = behavior.AggroRadius;
         // 生效等级也要带：AC 的索敌半径是<b>按目标</b>算的（等级差每级约 1 码），
         // 少了这一格那条判据永远只能拿到"未知等级 ⇒ 不调"，等于配了个不会生效的公式。
@@ -5582,8 +5888,10 @@ public sealed class DsWorldSession
         var cap = wanted > MaxCastTargets ? MaxCastTargets : wanted;
         var output = new ulong[cap];
         var candidates = BuildCastCandidates(monster);
+        // 施法内核的射程/半径（MinRange/MaxRange/AoeRadius）都是米，候选坐标由 BuildCastCandidates 换成米。
         if (!MonsterCastingCore.SelectTargets(
-                mount, cast.TargetEntityId, monster.Ai.X, monster.Ai.Y, candidates,
+                mount, cast.TargetEntityId,
+                monster.Ai.X / WorldUnitsPerMeter, monster.Ai.Y / WorldUnitsPerMeter, candidates,
                 monster.EntityId, _tick, output, out var selectedCount, out var requestedCount))
         {
             MonsterCastNoTarget++;
@@ -5629,7 +5937,8 @@ public sealed class DsWorldSession
                 AttackerYaw = monster.Ai.Yaw,
                 TargetX = targetPos?.X ?? player.SpawnX,
                 TargetY = targetPos?.Y ?? player.SpawnY,
-                AttackRange = range,
+                // 挂载射程是米、CombatCore 拿到的是厘米坐标（与普攻同一口径）。
+                AttackRange = range * WorldUnitsPerMeter,
                 FacingCosThreshold = -2f,
             };
 
@@ -5877,8 +6186,9 @@ public sealed class DsWorldSession
             }
             list.Add(new MonsterCastingCore.MonsterCastCandidate(
                 p.EntityId,
-                entity?.X ?? p.SpawnX,
-                entity?.Y ?? p.SpawnY,
+                // 内核按米判 AOE 半径，世界坐标是厘米 —— 进内核前换算。
+                (entity?.X ?? p.SpawnX) / WorldUnitsPerMeter,
+                (entity?.Y ?? p.SpawnY) / WorldUnitsPerMeter,
                 p.Hp,
                 p.Hp > 0 && !p.IsDead,
                 inThreat));
@@ -6236,7 +6546,8 @@ public sealed class DsWorldSession
             AttackerYaw = monster.Ai.Yaw,
             TargetX = targetPos?.X ?? player.SpawnX,
             TargetY = targetPos?.Y ?? player.SpawnY,
-            AttackRange = cfg.AttackRange,
+            // 与玩家攻击同一口径：cfg/技能表的射程是米，CombatCore 拿到的是厘米坐标。
+            AttackRange = cfg.AttackRange > 0f ? cfg.AttackRange * WorldUnitsPerMeter : 0f,
         };
 
         var resolution = CombatCore.Resolve(request, BuildMonsterStats(monster), BuildPlayerStats(player));
@@ -6396,12 +6707,7 @@ public sealed class DsWorldSession
         for (var i = 0; i < monsterIds.Count; i++)
         {
             var monster = _monstersById[monsterIds[i]];
-            var cfg = FindConfigForSpawnPoint(monster.SpawnPointId);
             var isSpawn = !monster.SpawnedToClients;
-
-            var speed = monster.Ai.State == MonsterAiState.Chase || monster.Ai.State == MonsterAiState.Leash
-                ? MonsterAiConfig.ChaseSpeed(in cfg)
-                : (monster.Ai.State == MonsterAiState.Patrol ? cfg.MoveSpeed : 0f);
 
             var template = ResolveMonsterTemplate(monster);
             var npcIdentity = ResolveNpcIdentityDelta(monster);
@@ -6426,10 +6732,11 @@ public sealed class DsWorldSession
                 {
                     // 怪物一律 Walk（无奔跑/跳跃语义）；真正区分"是否在动"的是速度字段。
                     MovementMode = MovementMode.Walk,
-                    // 怪物速度按状态给出：客户端据此驱动动画并参与前向预测，
-                    // 给 0 会让高速移动的怪在客户端看起来"瞬移贴地"。
-                    VelocityXZ_X = speed,
-                    VelocityXZ_Y = 0f,
+                    // 实际水平速度向量（厘米/秒，ECS 轴，与 BuildMonsterDelta 同一份）：
+                    // 客户端据此驱动动画并做前向预测。以前这里按状态填标量且恒放 +X，
+                    // 与真实位移方向无关，导致前向预测偏移在追击路线上被快照拉回（前后闪动）。
+                    VelocityXZ_X = monster.VelocityX,
+                    VelocityXZ_Y = monster.VelocityY,
                     IsGrounded = true,
                     ServerTick = _tick,
                 },
@@ -6808,6 +7115,7 @@ public sealed class DsWorldSession
         => a.Health == b.Health
            && a.MaxHealth == b.MaxHealth
            && a.StateBits == b.StateBits
+           && a.MoveSlowBps == b.MoveSlowBps
            && a.Mana == b.Mana
            && a.MaxMana == b.MaxMana
            && a.Level == b.Level
@@ -6845,6 +7153,9 @@ public sealed class DsWorldSession
             // 死亡位由 DS 权威血量决定：远程客户端据此立刻看到倒下/复活（v13）。
             // 控制状态位与死亡位同一个写口（`PlayerStateBitsOf`）：分成两处写迟早分叉。
             StateBits = PlayerStateBitsOf(player),
+            // 减速幅度与 SubmitInput 缩放移动输入同一口径：客户端据此在本地预测里按同一倍率缩放，
+            // 否则服务端按减速后速度推进、客户端按全速预测 → 持续纠偏 → 沿移动方向前后闪动。
+            MoveSlowBps = MonsterStatusCore.SlowMagnitudeBps(player.Statuses, player.StatusCount),
         };
 
         // 变化驱动 + 1 秒自愈心跳：
@@ -7050,13 +7361,11 @@ public sealed class DsWorldSession
 
     private EntityDelta BuildMonsterDelta(DsMonster monster, bool forceSpawn = false)
     {
-        var cfg = FindConfigForSpawnPoint(monster.SpawnPointId);
         var isSpawn = forceSpawn || !monster.SpawnedToClients;
 
-        var speed = monster.Ai.State == MonsterAiState.Chase || monster.Ai.State == MonsterAiState.Leash
-            ? MonsterAiConfig.ChaseSpeed(in cfg)
-            : (monster.Ai.State == MonsterAiState.Patrol ? cfg.MoveSpeed : 0f);
-
+        // 速度向量来自 TickMonsters 记录的实际位移（厘米/秒，ECS 轴：X → VelocityXZ_X、Y → VelocityXZ_Y），
+        // 客户端插值系统直接拿它做前向预测。绝不能按 AI 状态填"标量速度 + 固定 +X 方向"：
+        // 那会让预测点偏在 +X，与真实轨迹每拍对不上，怪物在追击路线上前后闪动（本函数的旧写法）。
         var template = ResolveMonsterTemplate(monster);
 
         var delta = new EntityDelta
@@ -7080,8 +7389,8 @@ public sealed class DsWorldSession
             MovementState = new MovementStateAuthComponent
             {
                 MovementMode = MovementMode.Walk,
-                VelocityXZ_X = speed,
-                VelocityXZ_Y = 0f,
+                VelocityXZ_X = monster.VelocityX,
+                VelocityXZ_Y = monster.VelocityY,
                 IsGrounded = true,
                 ServerTick = _tick,
             },
@@ -7943,6 +8252,9 @@ public sealed class DsWorldSession
         // 组也别跨世：复活出来的那只若还挂着上一世的组号，队友挨打会莫名其妙刷新它的宽限窗。
         self.LeashGroupId = 0UL;
         monster.Ai = self;
+        // 死亡当拍起不再移动：残留速度会被客户端当成外推依据，把尸体沿追击方向继续拉。
+        monster.VelocityX = 0f;
+        monster.VelocityY = 0f;
         monster.Runtime?.ResetForRespawn();
 
         // 尸体窗口：只在**装配了内容包**时才可能生效（代码目录模板没有 corpse_seconds 这一列，

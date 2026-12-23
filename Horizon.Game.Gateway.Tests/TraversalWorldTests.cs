@@ -205,6 +205,56 @@ public class TraversalWorldTests
     }
 
     [Fact]
+    public void Step_AfterRaisedTraversal_KeepsLandingSupportOnDynamicObstacle()
+    {
+        var world = NewWorld();
+        // 权威地面只有地形 0cm；翻越落点 Z=90cm 是服务端没有物理体的动态障碍顶面。
+        world.Validator.EntityGroundHeightSampler = (_, _, _) => 0f;
+        var e = Spawn(world);
+        var plan = Plan();
+        Assert.Equal(TraversalRejectReason.None, world.TryBeginTraversal(EntityId, plan, 100));
+
+        long tick = 100;
+        while (world.IsTraversalActive(EntityId) && tick < 200)
+            world.Step(++tick);
+        Assert.Equal(plan.EndZ, e.Z);
+
+        // 结束后客户端站立在顶面继续上报：服务端必须用地形之上的落点支撑保持 Z=90，不能被重力拉回 0。
+        world.SubmitInput(EntityId, new InputPacket
+        {
+            CharacterId = EntityId,
+            ClientTick = 20,
+            MoveX = 0f,
+            MoveY = 0f,
+            MaxSpeed = 6f,
+            PredictedEndX = e.X,
+            PredictedEndY = e.Y,
+            PredictedEndZ = e.Z,
+        }, e.X, e.Y, e.Z);
+        var standStep = world.Step(++tick)[0];
+        Assert.Null(standStep.Correction);
+        Assert.Equal(plan.EndZ, e.Z, 4);
+        Assert.True(standStep.IsGrounded);
+
+        // 水平离开支撑半径后临时支撑清除，恢复普通地面约束。
+        e.X = plan.EndX + SimWorld.LandingSupportRadius + 50f;
+        e.Y = plan.EndY;
+        world.SubmitInput(EntityId, new InputPacket
+        {
+            CharacterId = EntityId,
+            ClientTick = 21,
+            MoveX = 0f,
+            MoveY = 0f,
+            MaxSpeed = 6f,
+            PredictedEndX = e.X,
+            PredictedEndY = e.Y,
+            PredictedEndZ = e.Z,
+        }, e.X, e.Y, e.Z);
+        world.Step(++tick);
+        Assert.False(e.HasLandingSupport);
+    }
+
+    [Fact]
     public void TryBeginTraversal_InvalidPlan_RejectedWithSameReasonsAsMath()
     {
         var world = NewWorld();

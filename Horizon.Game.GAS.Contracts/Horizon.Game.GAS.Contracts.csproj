@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Horizon.Game.GAS.Contracts</RootNamespace>
+    <AssemblyName>Horizon.Game.GAS.Contracts</AssemblyName>
+  </PropertyGroup>
+
+</Project>

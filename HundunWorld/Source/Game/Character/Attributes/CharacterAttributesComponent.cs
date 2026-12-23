@@ -329,6 +329,23 @@ namespace Game.Character.Attributes
             AttributesChanged?.Invoke();
         }
 
+        /// <summary>E4：权威画像下发的四维总值（0 = 尚未收到；装备条件块比对用）。</summary>
+        public int AuthStrengthTotal { get; private set; }
+        public int AuthConstitutionTotal { get; private set; }
+        public int AuthIntelligenceTotal { get; private set; }
+        public int AuthAgilityTotal { get; private set; }
+        public bool HasAuthoritativeTotals { get; private set; }
+
+        /// <summary>落地权威四维总值（来自 CharacterAttributeRefreshResponse）。</summary>
+        public void ApplyAuthoritativeTotals(int strength, int constitution, int intelligence, int agility)
+        {
+            AuthStrengthTotal = strength;
+            AuthConstitutionTotal = constitution;
+            AuthIntelligenceTotal = intelligence;
+            AuthAgilityTotal = agility;
+            HasAuthoritativeTotals = true;
+        }
+
         #endregion
 
         #region 点数分配

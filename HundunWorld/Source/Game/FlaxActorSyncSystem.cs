@@ -656,8 +656,7 @@ namespace HundunWorld.Game
                 {
                     if (NpcStanceCatalog.TryGetPrefab(identity.TemplateId, identity.ModelKey, out var npcPrefab)
                         && !string.IsNullOrEmpty(npcPrefab)
-                        && Guid.TryParse(npcPrefab, out var npcPrefabGuid)
-                        && npcPrefabGuid != Guid.Empty)
+                        && NpcStanceCatalog.TryParseAssetGuid(npcPrefab, out var npcPrefabGuid))
                     {
                         prefabGuid = npcPrefabGuid;
                         prefabPath = string.Empty;   // GUID 是唯一身份：再带路径只会多一种拼写
@@ -777,6 +776,17 @@ namespace HundunWorld.Game
                     else
                         HundunWorldGame.EnsureBodyModel(actor);
                 }
+                else if (kind == SelectableKind.Monster || kind == SelectableKind.Npc)
+                {
+                    // 专用 Prefab 的骨架不是人形（当前 guai.flax 是 Rigify 四足骨架，没有动画图，
+                    // GASP 的人形动画库也驱动不了它）时，模型只能原地静止、位移全靠网络同步 → 移动即滑步。
+                    // 按工程既有的「占位人形」兜底换成 bodyShape 人形身体 + 动画图，交给 GAS 播走/跑/追击动画。
+                    if (!HundunWorldGame.HasHumanoidBody(actor))
+                    {
+                        HundunWorldGame.EnsureBodyModel(actor);
+                        Debug.LogWarning($"[FlaxActorSyncSystem] {actor.Name} 的专用 Prefab 骨架不是人形（GASP 无法驱动），回退占位人形承载");
+                    }
+                }
 
                 // 5) ★★★ 关键修复：禁用 AnimatedModel 的 RootMotionTarget。
                 // CharacterRoot.prefab 中 AnimatedModel.RootMotionTarget 指向 CharacterRoot 自身，
@@ -785,6 +795,13 @@ namespace HundunWorld.Game
                 // 表现为"看不到彼此移动"或"位置被动画拉回/漂移"。
                 // 远程角色位置的唯一事实源是 ECS InterpolatedTransformComponent（由网络快照驱动）。
                 DisableRootMotionOnRemoteActor(actor, entityId);
+
+                // 5b) 人形怪物/人形 NPC 应用 GAS：非人形专用 Prefab 已在 4) 回退为占位人形承载，
+                //     此处统一挂 GaspAnimator（远端模式）+ GASAbilitySystemComponent（关闭键盘输入轮询）。
+                if (kind == SelectableKind.Monster || kind == SelectableKind.Npc)
+                {
+                    HundunWorldGame.EnsureGasForHumanoid(actor);
+                }
 
                 // 6) 挂载 RemotePlayerActor 脚本（用于 EntityId 标识与动画参数 setter，零冲突）
                 // 若 prefab 已自带同名脚本则复用，否则新增。
@@ -1360,12 +1377,13 @@ namespace HundunWorld.Game
                     {
                         ref var movement = ref _archWorld.Get<MovementStateAuthComponent>(entity);
                         // 远端 GASP Animator：把服务端权威蹲伏/滑铲状态同步过去，驱动 Crouch/Slide 动画模式。
-                        var remoteGasp = actor != null ? actor.GetScript<HundunWorld.Game.Gasp.GaspAnimator>() : null;
+                        var remoteGasp = actor != null ? actor.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>() : null;
                         if (remoteGasp != null)
                         {
                             remoteGasp.SetNetworkMoveState(
                                 movement.MovementMode == MovementMode.Crouch,
                                 movement.MovementMode == MovementMode.Slide);
+                            remoteGasp.SetNetworkGrounded(movement.IsGrounded);
                         }
 
                         // 使用 CharacterAnimationController 设置精细动画状态

@@ -1,6 +1,4 @@
 using FlaxEngine;
-using Game.Character.Attributes;
-using System.Collections.Generic;
 
 namespace HundunWorld.Game.Equipment
 {
@@ -28,6 +26,28 @@ namespace HundunWorld.Game.Equipment
     /// <summary>
     /// 装备槽位
     /// </summary>
+    /// <summary>一件跟随角色骨架的蒙皮装备件定义。</summary>
+    public sealed class SkinnedEquipPiece
+    {
+        /// <summary>SkinnedModel 资产路径（相对项目 Content）。</summary>
+        public string ModelPath;
+
+        /// <summary>
+        /// 刚性跟随骨骼名（null = 按同名骨骼逐骨蒙皮复制主角色姿态）。
+        /// 非空时整件模型按该骨骼的绑定→当前姿态刚性跟随（用于武器/手持物等非角色骨架蒙皮件）。
+        /// </summary>
+        public string RigidBone;
+
+        /// <summary>刚性模式下相对骨骼绑定位置的角色轴偏移（cm）。</summary>
+        public Vector3 Offset = Vector3.Zero;
+
+        /// <summary>刚性模式下相对骨骼绑定位置的角色轴旋转。</summary>
+        public Quaternion Rotation = Quaternion.Identity;
+
+        /// <summary>件专属材质路径（null 用 <see cref="EquipmentData.SkinnedMaterialPath"/>）。</summary>
+        public string MaterialPath;
+    }
+
     public enum EquipmentSlot
     {
         /// <summary>头部</summary>
@@ -111,6 +131,29 @@ namespace HundunWorld.Game.Equipment
         /// <summary>物品预制体（配饰/武器用，优先于 StaticMesh）</summary>
         public Prefab ItemPrefab;
 
+        /// <summary>
+        /// 跟随角色骨骼的蒙皮模型路径（如头盔）。与 <see cref="StaticMesh"/> 不同，
+        /// 这类模型自身带骨骼（头/颈），由 <c>CharacterEquipmentManager</c> 创建子 AnimatedModel
+        /// 并逐帧同步主角色骨骼变换，保证低头/转身时装备跟着动。
+        /// </summary>
+        public string AttachedSkinnedModelPath;
+
+        /// <summary>
+        /// 跟随角色骨架的蒙皮装备件清单（如整套护甲的胸甲/护肩/披风等）。
+        /// 每件创建独立 AnimatedModel，逐帧把主角色骨骼姿态按同名骨骼复制过去，
+        /// 模型自带贴图材质（见 <see cref="SkinnedMaterialPath"/>）。
+        /// </summary>
+        public SkinnedEquipPiece[] SkinnedPieces;
+
+        /// <summary>蒙皮装备件默认使用的材质路径（件自身未指定时）。</summary>
+        public string SkinnedMaterialPath;
+
+        /// <summary>静态网格模型路径（配饰/武器用，优先于程序化外观；延迟加载）。</summary>
+        public string StaticMeshPath;
+
+        /// <summary>静态网格（<see cref="StaticMeshPath"/>）的材质路径；空则用模型资产自带材质。</summary>
+        public string StaticMaterialPath;
+
         /// <summary>挂载骨骼名，如 "RightHand"、"Head"</summary>
         public string AttachmentBoneName;
 
@@ -123,32 +166,27 @@ namespace HundunWorld.Game.Equipment
         /// <summary>挂载缩放</summary>
         public Vector3 AttachmentScale = Vector3.One;
 
-        /// <summary>装备描述</summary>
+        /// <summary>
+        /// 静态网格挂点的坐标空间。
+        /// <para>
+        /// BoneLocal（默认）：偏移/旋转直接按骨骼本地轴解释，跟随骨骼朝向（剑/盾/戒指等按骨本地建模的件）。
+        /// Actor：偏移/旋转按角色轴解释，挂载时按当前骨架绑定姿态反算到骨骼本地，
+        ///        从而抵消挂载骨骼自身的朝向 —— 用于「按角色空间摆好」的网格（如面饰 facemask.flax，
+        ///        顶点自带 (0,6,~8)cm 的前/上偏移、面朝 +Z），否则会被头骨本地轴转到侧面（右耳）。
+        /// </para>
+        /// </summary>
+        public EquipAttachSpace AttachmentSpace = EquipAttachSpace.BoneLocal;
+
+        /// <summary>
+        /// 装备描述。
+        /// <para>
+        /// E5 去数值化：本表只承载表现资产（模型/挂点/外观/名称/品质显示），
+        /// 战斗数值（攻击/防御/五行/门槛）唯一来源为服务端权威汇总与 <c>client_items.json</c>。
+        /// </para>
+        /// </summary>
         public string Description;
 
-        /// <summary>基础属性加成，如 {"Attack": 10, "Defense": 5}</summary>
-        public Dictionary<string, float> BaseStats = new Dictionary<string, float>();
-
-        /// <summary>五行属性加成（雷达图口径的"亲和"，不参与伤害公式）</summary>
-        public Dictionary<WuxingElement, int> WuxingBonus = new Dictionary<WuxingElement, int>();
-
-        // 装备的五行战斗三行：与基础属性面板里的"五行攻击/五行防御/五行破防"一一对应，
-        // 键名与服务端物品模板 base_attributes JSON 的键（MetalAttack / MetalDefense / MetalPenetration…）
-        // 同一套词表，两端各自求和/取高后必须得到同一个数，否则面板显示一套、服务端结算另一套。
-
-        /// <summary>五行攻击力加成（按元素分行；求和侧）</summary>
-        public Dictionary<WuxingElement, int> WuxingAttack = new Dictionary<WuxingElement, int>();
-
-        /// <summary>五行防御力加成（按元素分行；与其余来源取最高）</summary>
-        public Dictionary<WuxingElement, int> WuxingDefense = new Dictionary<WuxingElement, int>();
-
-        /// <summary>五行破防值加成（按元素分行，存攻方本行；与其余来源取最高）</summary>
-        public Dictionary<WuxingElement, int> WuxingPenetration = new Dictionary<WuxingElement, int>();
-
-        /// <summary>需求等级</summary>
-        public int RequiredLevel;
-
-        /// <summary>装备品质，0=白,1=绿,2=蓝,3=紫,4=橙,5=红</summary>
+        /// <summary>装备品质，0=白,1=绿,2=蓝,3=紫,4=橙,5=红（展示用）</summary>
         public int Quality;
 
         /// <summary>物品等级（装等）</summary>

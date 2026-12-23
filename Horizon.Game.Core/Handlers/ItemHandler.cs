@@ -16,9 +16,18 @@ namespace Horizon.Game.Core.Handlers
 {
     public class ItemHandler : MessageHandlerBase
     {
-        public ItemHandler(ILogger<MessageHandlerBase> logger, IClusterClient clusterClient, HorizonMessageAdapter adapter) : base(logger, clusterClient, adapter)
-        {
+        /// <summary>穿卸成功后的快照主动推送（可空：测试/未接线宿主跳过推送）。</summary>
+        private readonly IPlayerPushService? _pushService;
 
+        /// <summary>装备变更后通知 DS 立即重拉权威属性（可空：测试/未接线宿主跳过推送）。</summary>
+        private readonly Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier? _playerProgress;
+
+        public ItemHandler(ILogger<MessageHandlerBase> logger, IClusterClient clusterClient, HorizonMessageAdapter adapter,
+            IPlayerPushService? pushService = null,
+            Horizon.Game.Core.Sim.Server.IPlayerProgressNotifier? playerProgress = null) : base(logger, clusterClient, adapter)
+        {
+            _pushService = pushService;
+            _playerProgress = playerProgress;
         }
 
 
@@ -112,10 +121,10 @@ namespace Horizon.Game.Core.Handlers
             try
             {
                 EquipItemMessage equipItemMessage = message.Body as EquipItemMessage;
-                // 落到权威背包；失败时如实回传，不再无条件报"装备成功"。
-                var (ok, text) = await ApplyEquipCommandAsync(
+                // 落到权威背包；失败时如实回传，并带回结构化原因码/未达标项/版本号。
+                var (ok, text, verdict) = await ApplyEquipCommandAsync(
                     equipItemMessage.CharacterId, equipItemMessage.ItemId, equipItemMessage.TemplateId,
-                    equipItemMessage.Slot, equipItemMessage.Unequip);
+                    equipItemMessage.Slot, equipItemMessage.Unequip, equipItemMessage.OperationId, _playerProgress);
 
                 // 穿戴/卸下会改变装备生命与防御：ApplyEquipCommandAsync 内部已 await 重算画像与血池，
                 // 保证客户端收到"装备成功"后拉到的属性一定是新值。
@@ -128,8 +137,27 @@ namespace Horizon.Game.Core.Handlers
                     Unequip = equipItemMessage.Unequip,
                     TemplateId = equipItemMessage.TemplateId,
                     Success = ok,
-                    Message = text
+                    Message = text,
+                    OperationId = equipItemMessage.OperationId ?? string.Empty,
+                    RejectCode = verdict?.Code ?? 0,
+                    EquipVersion = verdict?.EquipVersion ?? 0,
                 };
+                if (verdict?.Reasons != null)
+                {
+                    foreach (var r in verdict.Reasons)
+                    {
+                        if (r == null) continue;
+                        response.Reasons.Add(new EquipRejectReason
+                        {
+                            Kind = r.Kind, Required = r.Required, Current = r.Current,
+                        });
+                    }
+                }
+
+                // 成功即服务端主动推两份权威快照（背包 + 穿戴），客户端无需等拉取即可见。
+                if (ok)
+                    await PushEquipSnapshotsAsync(equipItemMessage.CharacterId, _pushService);
+
                 var tem = CreateHorizonMessage(response);
                 return (true, tem);
             }
@@ -167,23 +195,17 @@ namespace Horizon.Game.Core.Handlers
                 {
                     var inventory = _clusterClient.GetGrain<Horizon.Orleans.Interface.IInventoryGrain>(
                         Horizon.Game.Core.Sim.Server.GrainKeyMapper.ToInventoryKey(request.CharacterId));
-                    var slots = await inventory.GetEquippedSlotsAsync();
+                    var snapshot = await inventory.GetEquippedSnapshotAsync();
 
-                    foreach (var kv in slots)
-                    {
-                        response.Entries.Add(new EquippedSlotEntry
-                        {
-                            Slot = kv.Key,
-                            ItemId = kv.Value.ItemId,
-                            TemplateId = kv.Value.TemplateId,
-                            Count = kv.Value.Count,
-                            Quality = kv.Value.Quality,
-                            // 名称随装备下发：行囊 16 槽直接显示，避免客户端拿 TemplateId 伪造名字。
-                            Name = kv.Value.Name ?? string.Empty,
-                            // 宝石随装备条目下发：客户端把已镶宝石的五行加成计入角色属性。
-                            Gems = kv.Value.Gems ?? new List<int>(),
-                        });
-                    }
+                    // 条目含 E3 实例字段（物品等级/套装/强化/耐久/词缀）与快照版本号。
+                    response.Entries = BuildEquippedEntries(snapshot?.Slots);
+                    response.Version = snapshot?.EquipVersion ?? 0;
+
+                    // E4：贡献明细/套装档/汇总与结算同源（CharacterGrain 聚合结果）。
+                    var contribution = await GetEquipmentContributionAsync(request.CharacterId);
+                    ApplyContribution(response.Entries, contribution);
+                    response.SetTiers = contribution?.SetTiers ?? new List<EquipSetTierInfo>();
+                    response.Totals = contribution?.Totals;
                     response.Success = true;
                 }
             }
@@ -222,6 +244,7 @@ namespace Horizon.Game.Core.Handlers
 
                     response.Items = info.Items;
                     response.Capacity = info.Capacity;
+                    response.EquipVersion = info.EquipVersion;
 
                     // 行囊顶栏的金币：权威在 ICurrencyGrain（与商店/制作同一条钱包链），
                     // 随快照一起回，客户端重开行囊即可看到 GM / 交易后的最新余额。
@@ -378,7 +401,24 @@ namespace Horizon.Game.Core.Handlers
                 response.Success = ok;
                 response.Message = text;
                 response.Gems = gems;
-                if (ok) InvalidateCombatProfile(request.CharacterId);   // 宝石五行变化 → 受击画像重算
+                if (ok)
+                {
+                    // 宝石五行变化 → 画像/血池重算；随后主动推快照并通知 DS 立即重拉（kind=20）。
+                    await RefreshCombatProfileAsync(request.CharacterId);
+                    await PushEquipSnapshotsAsync(request.CharacterId, _pushService);
+                    if (_playerProgress != null)
+                    {
+                        try
+                        {
+                            var version = await inventory.GetEquipVersionAsync();
+                            _playerProgress.NotifyCharacterStatsRefresh((long)request.CharacterId, version);
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.LogWarning(ex, "宝石操作后通知 DS 刷新战斗属性失败（操作已生效）。CharacterId={CharacterId}", request.CharacterId);
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {

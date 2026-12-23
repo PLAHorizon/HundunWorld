@@ -55,6 +55,12 @@ public sealed class TraversalLimits
     /// <summary>最低抬升（厘米）：终点 Z - 起点 Z 的下限（与 Flax 探针 MinHeight=45cm 同量级）。</summary>
     public float MinHeight { get; set; } = 20f;
 
+    /// <summary>
+    /// 允许的落地回落（厘米）：Vault/Hurdle 越障后落到障碍后方同高/略低地面时 EndZ-StartZ 可为负，
+    /// 下限为 -MaxDropHeight；向上仍受 MinHeight/MaxHeight 约束。默认 25 以兼容既有拒绝用例。
+    /// </summary>
+    public float MaxDropHeight { get; set; } = 25f;
+
     /// <summary>最高抬升（厘米）：终点 Z - 起点 Z 的上限（覆盖 Mantle_2m 的 220cm 选库上限）。</summary>
     public float MaxHeight { get; set; } = 250f;
 
@@ -178,7 +184,9 @@ public static class TraversalMath
             return TraversalRejectReason.InvalidDuration;
 
         var height = plan.EndZ - plan.StartZ;
-        if (height < limits.MinHeight || height > limits.MaxHeight)
+        bool raisedOk = height >= limits.MinHeight && height <= limits.MaxHeight;
+        bool landingOk = height <= 0f && height >= -limits.MaxDropHeight;
+        if (!raisedOk && !landingOk)
             return TraversalRejectReason.HeightOutOfRange;
 
         var dx = plan.EndX - plan.StartX;

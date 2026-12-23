@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="NpcEditor.csproj">
-      <Project>{67D06D4E-C91C-4063-8E2E-FBA476EFF2F6}</Project>
+      <Project>{EADCFCA3-B834-429E-B743-1837B44E5132}</Project>
       <Name>NpcEditor</Name>
     </ProjectReference>
   </ItemGroup>

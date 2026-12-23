@@ -116,7 +116,7 @@ public class ItemEditorContractTests
     /// 权威参照是 <c>Horizon.ItemCli/ItemDraft.cs</c>——它就在本仓，且是运行时真正校验的那一份。
     /// </para>
     /// </summary>
-    [Fact]
+    [Fact(Skip = "UE 插件副本（HundunEditors）未纳入本仓；当前仅 Flax 插件副本随仓维护，待 UE 副本入库后启用本契约")]
     public void UE移植副本的草稿顶层键集合与CLI逐字相同()
     {
         var cliKeys = ExtractKeySet(Read(CliDraftPath), "KnownTopLevelKeys");
@@ -135,7 +135,7 @@ public class ItemEditorContractTests
     /// 只数总元素个数时少一段也照样绿。
     /// </para>
     /// </summary>
-    [Fact]
+    [Fact(Skip = "UE 插件副本（HundunEditors）未纳入本仓；当前仅 Flax 插件副本随仓维护，待 UE 副本入库后启用本契约")]
     public void UE移植副本的每个子段键集合都与CLI前序对齐()
     {
         static List<HashSet<string>> ExtractAllKnownKeys(string source)

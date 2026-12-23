@@ -70,6 +70,15 @@ namespace NarrativePro.AI
         /// <summary>高层 POI 重评估频率（次/秒）</summary>
         public float UpdatePOIRate { get; set; } = 1f;
 
+        /// <summary>导航路径重算间隔（秒）：目标漂移后最快多久重算一次，防止每帧求 A*</summary>
+        public float RepathInterval { get; set; } = 0.5f;
+
+        /// <summary>目标漂移容忍距离（世界单位）：超过它才认为需要重算路径</summary>
+        public float RepathGoalTolerance { get; set; } = 50f;
+
+        /// <summary>中间拐点的到达半径（世界单位）：比终点更紧，贴着拐点走不切弯</summary>
+        public float WaypointAcceptanceRadius { get; set; } = 20f;
+
         /// <summary>内置直线执行器的移动速度</summary>
         public float MoveSpeed { get; set; } = DefaultMoveSpeed;
 
@@ -103,6 +112,18 @@ namespace NarrativePro.AI
         private bool bRequestFailed;
         private float _poiReevaluateTimer;
         private bool _activated;
+        private PathSource _pathSource;
+        private float _repathTimer;
+        private bool _repathPending;
+        private readonly List<Vector3> _navCorners = new List<Vector3>(64);
+
+        /// <summary>当前路径的来源。POI 图路径才允许 <see cref="UpdateNavigablePOI"/> 跳点；导航拐点路径跳点会切弯穿墙。</summary>
+        private enum PathSource
+        {
+            Direct = 0,
+            Navigation = 1,
+            PoiGraph = 2,
+        }
 
         /// <summary>
         /// 初始化长距离移动任务。对应 UE5 <c>UAITask_LongMove::Setup</c>。
@@ -164,43 +185,106 @@ namespace NarrativePro.AI
                 return;
             }
 
-            // 若有现成的导航网格路径，则无需走 POI 图，直接单段移动
-            if (ArsenalStatics.CheckPathExists(Mover.Position, FinalGoal, Mover))
+            // 求解路径：导航网格拐点（真实绕障）→ POI 图 A*（跨图高层）→ 直线兜底。
+            // 以前这里是「TestPath 为真 ⇒ 直接单段指向 FinalGoal」，哪怕导航网格里有绕障拐点也照直线走，
+            // 于是墙在中间时路径存在、角色却一头撞上去。现在拐点真正进入 Path 逐点跟随。
+            if (!BuildPath())
             {
-                Path.Clear();
-                Path.Add(FinalGoal);
-                CurrentTargetIndex = 0;
-                IsRunning = true;
-                PerformMove(Path[CurrentTargetIndex]);
-                return;
-            }
-
-            if (!GetPOIPoints(out var startingPOI, out var endingPOI))
-            {
-                NarrativeLog.LogError("AITask_LongMove: 找不到可用的起止 POI，无法执行长距离移动");
+                NarrativeLog.LogError($"AITask_LongMove: 无法求解到 ({FinalGoal.X:F0},{FinalGoal.Y:F0},{FinalGoal.Z:F0}) 的路径");
                 FailLongMove();
                 return;
             }
-
-            if (!CalculatePath(startingPOI, endingPOI, out var poiPath))
-            {
-                NarrativeLog.LogError($"AITask_LongMove: POI 图 A* 求解失败（{startingPOI.POITag} → {endingPOI.POITag}）");
-                FailLongMove();
-                return;
-            }
-
-            Path.Clear();
-            foreach (var poi in poiPath)
-            {
-                Path.Add(poi.POILocation);
-            }
-            Path.Add(FinalGoal);
 
             CurrentTargetIndex = 0;
             IsRunning = true;
+            _repathPending = false;
+            _repathTimer = 0f;
 
-            UpdateNavigablePOI();
+            // 只有 POI 图路径才做「可直达更靠后节点则跳过」的重评估；
+            // 导航拐点路径若也跳点，CheckPathExists(→FinalGoal) 恒为真，会把整条绕障路径瞬间塌成直线。
+            if (_pathSource == PathSource.PoiGraph)
+            {
+                UpdateNavigablePOI();
+            }
+
             PerformMove(Path[CurrentTargetIndex]);
+        }
+
+        /// <summary>
+        /// 目标漂移时更新终点（例如战斗逼近的目标在移动）。
+        /// 漂移超过 <see cref="RepathGoalTolerance"/> 才标记重算，下一次 <see cref="TickTask"/> 按
+        /// <see cref="RepathInterval"/> 节流后从当前位置重新求解。
+        /// </summary>
+        public void UpdateGoal(Vector3 goalLocation)
+        {
+            if (!IsRunning) return;
+            if (!LongMovePathCore.NeedsRepath(FinalGoal, goalLocation, RepathGoalTolerance)) return;
+
+            FinalGoal = goalLocation;
+            _repathPending = true;
+        }
+
+        /// <summary>
+        /// 求解路径并填充 <see cref="Path"/>。优先级：导航网格拐点 → 直线（路径存在）→ POI 图 A* → 直线兜底。
+        /// </summary>
+        private bool BuildPath()
+        {
+            Path.Clear();
+            CurrentTargetIndex = 0;
+
+            if (TryBuildNavigationPath()) return true;
+
+            // 现存 POI/直线路径：两点间存在完整导航路径时走单段直线（原语义保留）
+            if (ArsenalStatics.CheckPathExists(Mover.Position, FinalGoal, Mover))
+            {
+                Path.Add(FinalGoal);
+                _pathSource = PathSource.Direct;
+                return true;
+            }
+
+            if (GetPOIPoints(out var startingPOI, out var endingPOI)
+                && CalculatePath(startingPOI, endingPOI, out var poiPath))
+            {
+                foreach (var poi in poiPath)
+                {
+                    Path.Add(poi.POILocation);
+                }
+                Path.Add(FinalGoal);
+                _pathSource = PathSource.PoiGraph;
+                return true;
+            }
+
+            // 既没导航拐点也没 POI 图：退回单段直线，不让一次寻路失败把 NPC 钉死在原地
+            NarrativeLog.LogWarning($"AITask_LongMove: POI 图无可用路径（{(GetPOIPoints(out _, out _) ? "A* 失败" : "无 POI")}），退化为直线移动");
+            Path.Add(FinalGoal);
+            _pathSource = PathSource.Direct;
+            return true;
+        }
+
+        /// <summary>
+        /// 尝试用 Flax 导航网格求真实拐点路径并写入 <see cref="Path"/>。
+        /// 导航未就绪 / 起终点不可达 / 拐点为空时返回 false，交给上层降级。
+        /// </summary>
+        private bool TryBuildNavigationPath()
+        {
+            if (Mover == null || !NavigatorStatics.IsNavigationReady()) return false;
+            if (!NavigatorStatics.TryFindPath(Mover.Position, FinalGoal, out var corners)
+                || corners == null || corners.Length == 0)
+            {
+                return false;
+            }
+
+            if (!LongMovePathCore.BuildFollowPoints(corners, Mover.Position, FinalGoal,
+                    LongMovePathCore.DefaultStartSkipRadius, LongMovePathCore.DefaultDuplicateTolerance, _navCorners)
+                || _navCorners.Count == 0)
+            {
+                return false;
+            }
+
+            Path.Clear();
+            Path.AddRange(_navCorners);
+            _pathSource = PathSource.Navigation;
+            return true;
         }
 
         /// <summary>
@@ -210,13 +294,37 @@ namespace NarrativePro.AI
         {
             if (!IsRunning || Mover == null) return;
 
-            // 按频率重评估是否可跳过后续 POI
-            _poiReevaluateTimer += deltaTime;
-            float interval = UpdatePOIRate > 0f ? 1f / UpdatePOIRate : 1f;
-            if (Path.Count > 1 && _poiReevaluateTimer >= interval)
+            // 目标漂移：按 RepathInterval 节流后从当前位置重新求解并续跑（追移动目标时不能走到老位置）
+            _repathTimer += deltaTime;
+            if (_repathPending && _repathTimer >= Mathf.Max(0.05f, RepathInterval))
             {
-                _poiReevaluateTimer = 0f;
-                UpdateNavigablePOI();
+                _repathPending = false;
+                _repathTimer = 0f;
+                if (!BuildPath())
+                {
+                    FailLongMove();
+                    return;
+                }
+
+                CurrentTargetIndex = 0;
+                if (_pathSource == PathSource.PoiGraph)
+                {
+                    UpdateNavigablePOI();
+                }
+
+                PerformMove(Path[CurrentTargetIndex]);
+            }
+
+            // 只有 POI 图路径才按频率重评估是否可跳过后续 POI（导航拐点路径跳点会切弯穿墙）
+            if (_pathSource == PathSource.PoiGraph)
+            {
+                _poiReevaluateTimer += deltaTime;
+                float interval = UpdatePOIRate > 0f ? 1f / UpdatePOIRate : 1f;
+                if (Path.Count > 1 && _poiReevaluateTimer >= interval)
+                {
+                    _poiReevaluateTimer = 0f;
+                    UpdateNavigablePOI();
+                }
             }
 
             if (CurrentTargetIndex < 0 || CurrentTargetIndex >= Path.Count)
@@ -226,13 +334,15 @@ namespace NarrativePro.AI
             }
 
             Vector3 target = Path[CurrentTargetIndex];
+            float arrival = LongMovePathCore.ArrivalRadiusFor(CurrentTargetIndex, Path.Count,
+                AcceptanceRadius, WaypointAcceptanceRadius);
 
             if (Executor != null)
             {
                 if (!Executor.IsMoving(Mover))
                 {
                     // 执行器报告已停下：到达则前进，否则视为失败
-                    if (Vector3.Distance(Mover.Position, target) <= AcceptanceRadius)
+                    if (Vector3.Distance(Mover.Position, target) <= arrival)
                     {
                         AdvanceWaypoint();
                     }
@@ -244,17 +354,17 @@ namespace NarrativePro.AI
                 return;
             }
 
-            TickLinearMover(target, deltaTime);
+            TickLinearMover(target, arrival, deltaTime);
         }
 
-        /// <summary>内置直线推进（无外部执行器时使用）。</summary>
-        private void TickLinearMover(Vector3 target, float deltaTime)
+        /// <summary>内置直线推进（无外部执行器时使用，沿 Path 中的拐点逐点跟随）。</summary>
+        private void TickLinearMover(Vector3 target, float arrivalRadius, float deltaTime)
         {
             Vector3 current = Mover.Position;
             Vector3 toTarget = target - current;
             float distance = toTarget.Length;
 
-            if (distance <= AcceptanceRadius)
+            if (distance <= arrivalRadius)
             {
                 AdvanceWaypoint();
                 return;
@@ -287,8 +397,10 @@ namespace NarrativePro.AI
         {
             if (!IsRunning || Mover == null) return;
 
+            // 登记到路径跟随组件的是「最终终点」而不是中间拐点：部分路径自救要拿它判断
+            // 「是否已到原始请求终点」（中间拐点还没到终点，不能当作抵达）。
             var pathFollowing = Controller != null ? Controller.GetPathFollowingComponent() : null;
-            pathFollowing?.NotifyMoveRequested(goalLocation, AcceptanceRadius, FailLongMove);
+            pathFollowing?.NotifyMoveRequested(FinalGoal, AcceptanceRadius, FailLongMove);
 
             if (Executor != null)
             {
@@ -467,6 +579,7 @@ namespace NarrativePro.AI
         protected virtual void UpdateNavigablePOI()
         {
             if (Mover == null || Path.Count == 0) return;
+            if (_pathSource != PathSource.PoiGraph) return;
 
             int oldTargetIndex = CurrentTargetIndex;
             Vector3 moverPosition = Mover.Position;

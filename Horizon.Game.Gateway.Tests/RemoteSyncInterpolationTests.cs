@@ -382,4 +382,105 @@ public class RemoteSyncInterpolationTests : IDisposable
         Assert.True(interp.X < 30f, $"断网恢复 60m 偏移应平滑追赶，单帧不应跳变到 {interp.X}m");
         Assert.True(interp.X > 0f, "应开始平滑追赶");
     }
+
+    // ─── 追击怪物移动"闪动/台阶"回归：20Hz 快照广播下缓冲插值必须逐帧连续推进 ───
+
+    /// <summary>
+    /// 服务端 60Hz tick、每 3 tick 广播一次（20Hz）时，缓冲插值必须以渲染帧为单位连续推进：
+    /// 旧实现把渲染 tick 取 <c>latestTick - delay</c>（只在收到新快照时跳 3 tick），
+    /// 20Hz 快照下角色每 3 帧才瞬跳一次（视觉=移动闪动/台阶）。
+    /// </summary>
+    [Fact]
+    public void SnapshotBuffer_20HzBroadcast_RendersSmoothPerFrame()
+    {
+        // 怪物以 (240, 320) cm/s 匀速直线移动，每 tick 位移 (4, 5.33) cm → 每帧应约 6.67cm。
+        var interpSystem = new InterpolationSystem
+        {
+            UseAdaptiveSpeed = false,
+            InterpolationSpeed = 10f, // 固定延迟 100ms = 6 tick
+            ServerTickRateHz = 60f,
+            TeleportThresholdMeters = 100000f, // 用例坐标是 cm：放大传送阈值，确保走缓冲插值分支
+            HardSnapThresholdMeters = 500000f,
+        };
+
+        const int size = InterpolatedTransformComponent.SnapshotBufferSize;
+        var samples = new SnapshotSample[size];
+        for (var i = 0; i < size; i++)
+        {
+            var tick = (i + 1) * 3; // 3, 6, …, 48
+            samples[i] = new SnapshotSample
+            {
+                ServerTick = tick,
+                X = 240f * tick / 60f,
+                Y = 0f,
+                Z = 320f * tick / 60f,
+                Yaw = 0f,
+            };
+        }
+
+        var entity = _world.Create();
+        _world.Add(entity, new InterpolatedTransformComponent
+        {
+            X = samples[0].X,
+            Y = 0f,
+            Z = samples[0].Z,
+            TargetX = samples[size - 1].X,
+            TargetY = 0f,
+            TargetZ = samples[size - 1].Z,
+            ServerTick = samples[size - 1].ServerTick,
+            State = RemoteEntityState.Active,
+            SnapshotBuffer = samples,
+            SnapshotBufferHead = 0, // 写满 16 条后回绕到 0（下一次写覆盖最旧样本）
+            SnapshotBufferCount = size,
+        });
+
+        var dt = TimeSpan.FromSeconds(1.0 / 60.0);
+        var deltas = new List<float>();
+        var prevX = samples[0].X;
+        var prevZ = samples[0].Z;
+        var latestTick = samples[size - 1].ServerTick;
+        var backward = 0;
+
+        // 前 36 帧：每 3 帧写入一条新快照（上限 63 tick），随后停止写入模拟快照中断/停止。
+        for (var frame = 0; frame < 60; frame++)
+        {
+            if (frame > 0 && frame % 3 == 0 && frame <= 36)
+            {
+                latestTick += 3;
+                ref var ip = ref _world.Get<InterpolatedTransformComponent>(entity);
+                var writeIdx = ip.SnapshotBufferHead;
+                ip.SnapshotBuffer![writeIdx] = new SnapshotSample
+                {
+                    ServerTick = latestTick,
+                    X = 240f * latestTick / 60f,
+                    Y = 0f,
+                    Z = 320f * latestTick / 60f,
+                    Yaw = 0f,
+                };
+                ip.SnapshotBufferHead = (writeIdx + 1) % size;
+            }
+
+            interpSystem.Update(_world, dt);
+            ref var after = ref _world.Get<InterpolatedTransformComponent>(entity);
+            var dx = after.X - prevX;
+            var dz = after.Z - prevZ;
+            deltas.Add(MathF.Sqrt(dx * dx + dz * dz));
+            if (after.X < prevX - 0.01f || after.Z < prevZ - 0.01f) backward++;
+            prevX = after.X;
+            prevZ = after.Z;
+        }
+
+        // 过渡完成后（≥15 帧），每一帧都应匀速推进：既不冻结（0），也不瞬跳（3 帧量 ≈ 20cm）。
+        for (var f = 15; f <= 36; f++)
+        {
+            Assert.True(deltas[f] > 6.0f, $"第 {f} 帧位移应 ≈6.67cm（连续移动），实际 {deltas[f]:F2}cm（移动冻结/台阶）");
+            Assert.True(deltas[f] < 7.4f, $"第 {f} 帧位移不应瞬跳，实际 {deltas[f]:F2}cm");
+        }
+
+        // 快照中断后：停在最新样本位置等待，不得回退/倒退。
+        Assert.Equal(0, backward);
+        ref var final = ref _world.Get<InterpolatedTransformComponent>(entity);
+        Assert.True(float.IsFinite(final.X) && float.IsFinite(final.Z), "最终位置必须为有限值");
+        Assert.True(deltas[55] < 0.01f, $"快照中断后应停在最新样本位置，实际仍在移动 {deltas[55]:F2}cm");
+    }
 }

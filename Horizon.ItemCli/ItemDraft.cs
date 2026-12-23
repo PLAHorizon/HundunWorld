@@ -36,6 +36,11 @@ public sealed class ItemDraft
     public string ProfessionLimit { get; set; } = string.Empty;
 
     public int LevelRequire { get; set; }
+    /// <summary>装备四维门槛（0 = 不限），与模板列 require_* 同名；导出给客户端条件块比对。</summary>
+    public int RequireConstitution { get; set; }
+    public int RequireAgility { get; set; }
+    public int RequireStrength { get; set; }
+    public int RequireIntelligence { get; set; }
     public int RealmRequire { get; set; }
     public int RequiredSkill { get; set; }
     public int RequiredSkillRank { get; set; }
@@ -101,7 +106,8 @@ public sealed class ItemDraft
         "templateId", "name", "description", "itemClass", "subType", "quality", "rarity", "itemLevel",
         "inventoryType", "element", "bindType", "flags",
         "materialGrade", "gatherType", "sourceType", "professionLimit",
-        "levelRequire", "realmRequire", "requiredSkill", "requiredSkillRank", "allowableClass", "allowableRace",
+        "levelRequire", "requireConstitution", "requireAgility", "requireStrength", "requireIntelligence",
+        "realmRequire", "requiredSkill", "requiredSkillRank", "allowableClass", "allowableRace",
         "maxStack", "maxCount", "containerSlots", "durability",
         "armor", "block", "attackDelayMs", "resistanceElement", "resistanceValue",
         "buyPrice", "sellPrice", "minMoneyLoot", "maxMoneyLoot",
@@ -206,6 +212,10 @@ public sealed class ItemDraft
             SourceType = SourceType,
             ProfessionLimit = ProfessionLimit ?? string.Empty,
             LevelRequire = LevelRequire,
+            RequireConstitution = RequireConstitution,
+            RequireAgility = RequireAgility,
+            RequireStrength = RequireStrength,
+            RequireIntelligence = RequireIntelligence,
             RealmRequire = RealmRequire,
             RequiredSkill = RequiredSkill,
             RequiredSkillRank = RequiredSkillRank,
@@ -291,6 +301,10 @@ public sealed class ItemDraft
             SourceType = spec.SourceType,
             ProfessionLimit = spec.ProfessionLimit,
             LevelRequire = spec.LevelRequire,
+            RequireConstitution = spec.RequireConstitution,
+            RequireAgility = spec.RequireAgility,
+            RequireStrength = spec.RequireStrength,
+            RequireIntelligence = spec.RequireIntelligence,
             RealmRequire = spec.RealmRequire,
             RequiredSkill = spec.RequiredSkill,
             RequiredSkillRank = spec.RequiredSkillRank,
@@ -384,6 +398,13 @@ public sealed class ItemDraft
             ["bindType"] = spec.BindType,
             ["maxStack"] = spec.MaxStack,
             ["levelRequire"] = spec.LevelRequire,
+            ["requireConstitution"] = spec.RequireConstitution,
+            ["requireAgility"] = spec.RequireAgility,
+            ["requireStrength"] = spec.RequireStrength,
+            ["requireIntelligence"] = spec.RequireIntelligence,
+            ["durability"] = spec.Durability,
+            ["flags"] = spec.Flags,
+            ["socketBonus"] = spec.SocketBonus,
             ["canTrade"] = spec.CanTrade,
             ["isUnique"] = spec.IsUnique,
             ["iconPath"] = spec.IconPath,

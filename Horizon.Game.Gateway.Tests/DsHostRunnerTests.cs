@@ -102,7 +102,9 @@ public class DsHostRunnerTests
     public async Task HandshakeThenTicks_ProducesDecodableDownlinkBatch()
     {
         var sender = new CapturingSender();
-        await using var runner = new DsHostRunner(MakeHostOptions(), sender);
+        // 本用例只验证 tick→快照编码链路，不引入刷怪点：否则同 tick 可能夹带伤害事件批次，
+        // 让"批次总数 = 快照次数"的断言受战斗节奏干扰。
+        await using var runner = new DsHostRunner(MakeHostOptions(spawnPoints: 0), sender);
 
         // 模拟网关把 Handshake 帧投递到数据面
         runner.DataPlane.Apply(MakeHandshake(2001, 3f, 4f, 0f));
@@ -127,6 +129,25 @@ public class DsHostRunnerTests
         var decoded = SyncPacketCodec.Decode(item.Frame);
         var snapshot = Assert.IsType<SnapshotPacket>(decoded);
         Assert.Contains(snapshot.Deltas, d => d.EntityId == 2001UL);
+    }
+
+    [Fact]
+    public async Task CharacterStatsRefresh_IsQueued_DedupesByVersion_AndCountsMissedWithoutStatsSource()
+    {
+        // E4：kind=20 通知只入队、下一拍消费；同角色旧版本丢弃（乱序保护），未接属性来源时计入 missed。
+        var sender = new CapturingSender();
+        await using var runner = new DsHostRunner(MakeHostOptions(spawnPoints: 0), sender);
+
+        runner.NotifyCharacterStatsRefresh(new DsCharacterStatsRefreshNotice { CharacterId = 3001, EquipVersion = 5 });
+        runner.NotifyCharacterStatsRefresh(new DsCharacterStatsRefreshNotice { CharacterId = 3001, EquipVersion = 5 }); // 同版本重复
+        runner.NotifyCharacterStatsRefresh(new DsCharacterStatsRefreshNotice { CharacterId = 3001, EquipVersion = 4 }); // 更旧
+        runner.NotifyCharacterStatsRefresh(new DsCharacterStatsRefreshNotice { CharacterId = 3001, EquipVersion = 0 }); // 无版本不过滤
+
+        await runner.RunSingleTickAsync();
+
+        Assert.Equal(2, runner.CharacterStatsRefreshStale);
+        Assert.Equal(2, runner.CharacterStatsRefreshMissed);
+        Assert.Equal(0, runner.CharacterStatsRefreshApplied);
     }
 
     [Fact]

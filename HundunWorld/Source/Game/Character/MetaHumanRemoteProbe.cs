@@ -74,7 +74,7 @@ namespace HundunWorld.Game.Character
 
                 // 远端 locomotion：真实远端由 FlaxActorSyncSystem→EnsureMetaHumanBody 挂同款图并加驱动；
                 // 探针手动补齐同一条链（身体此时已被 ApplyMetaHumanLook 接管为 Ada 身体）。
-                var graph = HundunWorldGame.LoadAssetFullyLoaded<AnimationGraph>(Guid.Empty, "Content/Character/Models/Animation Graph.flax");
+                var graph = HundunWorldGame.LoadAssetFullyLoaded<AnimationGraph>(Guid.Empty, "Content/Animations/Animation Graph.flax");
                 if (graph != null && graph.IsLoaded)
                 {
                     body.AnimationGraph = graph;

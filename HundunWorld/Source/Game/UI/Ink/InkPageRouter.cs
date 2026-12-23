@@ -85,17 +85,13 @@ namespace HundunWorld.Game.UI.Ink
         /// <summary>出战（MenuBattlePrepPage「出战」按钮）— 战斗入场动作，解析为返回战斗 HUD（战斗现场）。</summary>
         public const string NavBattleStart = "nav-battle-start";
 
-        /// <summary>装备已变更（MenuEquipmentPage 装备后发出的 mock 通知）— 非导航目标，
-        /// 由 NavigateToPage 识别为无操作通知，避免误触发页面跳转与"未注册 domId"告警。</summary>
-        public const string EquipmentChanged = "equipment-changed";
-
         /// <summary>战斗 HUD v2（含小地图/技能槽网格/队伍卡）</summary>
         public const string CombatHudV2 = "combat-hud-v2";
 
         /// <summary>角色属性菜单 v2（战力/基础/进阶/装备/武学摘要）</summary>
         public const string NavCharacterV2 = "nav-character-v2";
 
-        /// <summary>装备管理菜单（背包/纸娃娃/属性对比）</summary>
+        /// <summary>装备入口（并入角色面板：穿戴槽位/背包/条件块/套装进度）</summary>
         public const string NavEquipment = "nav-equipment";
 
         /// <summary>阵亡界面（破招/返回）</summary>

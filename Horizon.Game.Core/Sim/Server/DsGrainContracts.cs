@@ -171,6 +171,15 @@ public interface IPlayerProgressNotifier
     /// </summary>
     void NotifyCombatStatsChanged(long characterId)
         => Notify(characterId, 0, -1L);
+
+    /// <summary>
+    /// E4：装备版本递增（穿/卸/镶嵌成功）后要求承载该角色的 DS 立即重拉权威战斗属性（kind=20）。
+    /// <para>默认实现退回 <see cref="NotifyCombatStatsChanged"/>，兼容旧替身与旧实现；
+    /// 生产实现走独立的 <c>CharacterStatsRefresh</c> 通道（带装备版本号供 DS 去重）。</para>
+    /// </summary>
+    /// <param name="equipVersion">递增后的装备版本号（&lt;= 0 表示不提供版本、不过滤）。</param>
+    void NotifyCharacterStatsRefresh(long characterId, long equipVersion)
+        => NotifyCombatStatsChanged(characterId);
 }
 
 /// <summary>

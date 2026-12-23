@@ -45,6 +45,25 @@ namespace Horizon.Game.Gateway.Services
         public void NotifyCombatStatsChanged(long characterId)
             => Send(characterId, 0, -1L, -1f, refreshCombatStats: true);
 
+        /// <summary>装备版本变更后走独立的 kind=20 通道让 DS 立即重拉（带版本号供 DS 乱序去重）。</summary>
+        public void NotifyCharacterStatsRefresh(long characterId, long equipVersion)
+        {
+            if (characterId <= 0) return;
+            try
+            {
+                var shardId = _shardRouter.Resolve(characterId);
+                if (_dataPlane is not null && !_dataPlane.IsSessionDsAuthoritative(shardId, characterId))
+                    return;
+
+                if (!Uplink.NotifyCharacterStatsRefresh(shardId, characterId, equipVersion))
+                    _logger.LogDebug("装备属性刷新通知未送达 DS（无可用 DS/未连接）。CharacterId={CharacterId}", characterId);
+            }
+            catch (System.Exception ex)
+            {
+                _logger.LogWarning(ex, "推送装备属性刷新通知失败。CharacterId={CharacterId}", characterId);
+            }
+        }
+
         private void Send(long characterId, int level, long exp, float luck, bool refreshCombatStats)
         {
             if (characterId <= 0) return;

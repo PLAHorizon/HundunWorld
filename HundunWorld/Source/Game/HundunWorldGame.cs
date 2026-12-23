@@ -5,6 +5,7 @@ using HundunWorld.Game.Modules;
 using HundunWorld.Game.Network;
 using HundunWorld.Game.Services;
 using HundunWorld.Game.Character;
+using HundunWorld.Game.GAS;
 using HundunWorld.Game.Equipment;
 using HundunWorld.Game.Worlds;
 using System;
@@ -31,6 +32,12 @@ namespace HundunWorld.Game
     /// </summary>
     public class HundunWorldGame
     {
+        static HundunWorldGame()
+        {
+            // 主工程向 GAS 插件注入模型/旧驱动桥接实现（插件不反向引用 Game 程序集）。
+            Horizon.Game.GAS.Contracts.GaspHostServices.ModelBridge ??= new GaspModelBridgeAdapter();
+        }
+
         private bool _isRunning = false;
         private bool _disposed = false;
         private readonly ECSManager _ecsManager;
@@ -52,7 +59,7 @@ namespace HundunWorld.Game
         private HundunWorld.Game.SyncGuard.GuardSyncSender _guardSyncSender;
 
         /// <summary>本地玩家的翻越驱动（GASP Traversal → 服务端权威）。裁决回执从同步包转发到它。</summary>
-        private HundunWorld.Game.Gasp.GaspTraversalDriver _localTraversalDriver;
+        private HundunWorld.Game.GAS.GaspTraversalAuthorityAdapter _localTraversalAuthority;
 
         // ─── 远程角色观测链路修复（RemoteVisibility，spec 5.6） ───
         private HundunWorld.Game.RemoteVisibility.ReconnectResumeSender _reconnectResumeSender;
@@ -113,8 +120,9 @@ namespace HundunWorld.Game
                 if (_instance == null)
                 {
                     Debug.Log("HundunWorldGame 没有初始化，正在手动初始化！");
-                    _instance = new HundunWorldGame();
-                    _instance.StartAsync().ConfigureFalseAwait();
+                    var created = new HundunWorldGame();
+                    _instance = created;
+                    created.StartAsync().ConfigureFalseAwait();
                 }
                 return _instance;
             }
@@ -1296,7 +1304,7 @@ namespace HundunWorld.Game
         /// 拒绝时驱动会撤销预测并结束 GASP 动画，位置回正交给随后的权威快照/修正。
         /// </summary>
         private void OnTraversalResultReceived(Horizon.Game.Message.Sync.TraversalResultPacket result)
-            => _localTraversalDriver?.OnAuthorityResult(result);
+            => _localTraversalAuthority?.HandleAuthorityResult(result);
 
         /// <summary>
         /// v20 快速旅行裁决回执。
@@ -1347,6 +1355,20 @@ namespace HundunWorld.Game
 
             if (_localPlayerActor != null)
                 _localPlayerActor.Position = new Vector3(result.X, result.Y, result.Z);
+        }
+
+        /// <summary>
+        /// v18：服务端网格 A* 寻路回执 → 本地玩家控制器。
+        /// <para>
+        /// 回执到达在同步收包线程，而路径队列只能由主线程改：这里只转交给 PlayerController 入队，
+        /// 由它在 <c>OnUpdate</c> 里按 ClientTick 配对后应用（离线/未连接时永远没有回执，本地退化不受影响）。
+        /// </para>
+        /// </summary>
+        private void OnNavPathResultReceived(Horizon.Game.Message.Sync.NavPathResultPacket result)
+        {
+            if (result == null || _localPlayerActor == null) return;
+            var controller = _localPlayerActor.GetScript<PlayerController>();
+            controller?.ReceiveServerNavPathResult(result);
         }
 
         /// <summary>
@@ -1683,6 +1705,8 @@ namespace HundunWorld.Game
                 syncHandler.TraversalResultReceived += OnTraversalResultReceived;
                 // v20：快速旅行裁决回执（拒绝时把预测位置回正到权威坐标，否则会停在客户端自己猜的落点上）。
                 syncHandler.FastTravelResultReceived += OnFastTravelResultReceived;
+                // v18：点击寻路回执（服务端网格 A* 航点）→ 本地玩家控制器（无本地导航网格时的绕障路径来源）。
+                syncHandler.NavPathResultReceived += OnNavPathResultReceived;
                 // 修复（静置断线后输入断流 — "无法移动 + 闪跳回原地"根因之一）：
                 // 重连恢复确认（服务端对 ResumeIncremental/ResendFullChunks 的 HandshakePacket 确认，
                 // 或兼容路径的 WorldPatchManifestPacket）到达时恢复同步握手门控 IsSyncHandshakeComplete。
@@ -1810,6 +1834,9 @@ namespace HundunWorld.Game
                         // 在每帧预测后采样 (x, y) 处的 Terrain 高度约束 pred.Z，防止穿透地面。
                         // 坐标转换：ECS 为 Z-up（x=左右, y=前后, z=高度），
                         // Flax 为 Y-up → Flax 世界 (x, 0, y) 处射线，命中点的 Flax.Y 即 ECS.Z。
+                        // 静态障碍（GaspTestField）的水平阻挡与「盒顶并入地面」由共享契约
+                        // Horizon.Game.Sim.StaticObstacleCollision 在预测/重放/服务端回放三处统一处理，
+                        // 这里只负责地形与场景物理体的地面采样（盒顶由 ComposeGroundWorld 取 max）。
                         localSimSystem.GroundHeightSampler = SampleGroundHeightEcs;
                         Debug.Log("[HundunWorldGame] 已注入 LocalSimulationSystem.GroundHeightSampler");
 
@@ -3336,11 +3363,15 @@ namespace HundunWorld.Game
 
         public static T LoadAssetFullyLoaded<T>(Guid guid, string path) where T : Asset
         {
-            if (string.IsNullOrEmpty(path))
+            // 允许"只有 GUID、没有路径"：NPC 逐只美术（templates.prefab_guid）只存 GUID，
+            // 客户端分流时会刻意把 path 清空（GUID 是唯一身份）。以前这里只要 path 空就 return null，
+            // 结果"配了美术 GUID 仍永远回退占位人形"，且日志看起来像 GUID 本身加载失败。
+            if (guid == Guid.Empty && string.IsNullOrEmpty(path))
                 return null;
 
             // 统一成绝对路径：本工程内容库按绝对路径登记，相对写法会另起一条重复条目并触发 ID 改写（#77）。
-            path = MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path);
+            if (!string.IsNullOrEmpty(path))
+                path = MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path);
 
             // 0. 诊断：检查 GUID 对应的资产是否存在但类型不匹配（例如把 Model 当 SkinnedModel 用）
             bool typeMismatch = false;
@@ -3484,7 +3515,7 @@ namespace HundunWorld.Game
             // 加载失败再退回 Character_1，保证进世界不因资产问题失败。
             var preloadedSkinnedModel = LoadAssetFullyLoaded<SkinnedModel>(Guid.Empty, EquipmentDatabase.TemplateSkinnedBodyModelPath)
                                         ?? LoadAssetFullyLoaded<SkinnedModel>(SkinnedModelGuid, EquipmentDatabase.MaleBodyModelPath);
-            var preloadedAnimGraph = LoadAssetFullyLoaded<AnimationGraph>(AnimationGraphGuid, "Content/Character/Models/Animation Graph.flax");
+            var preloadedAnimGraph = LoadAssetFullyLoaded<AnimationGraph>(AnimationGraphGuid, AnimationGraphProjectPath);
 
             Debug.Log($"[HundunWorldGame] 预加载 SkinnedModel: {(preloadedSkinnedModel != null ? preloadedSkinnedModel.Path : "FAILED")}, IsLoaded={(preloadedSkinnedModel?.IsLoaded.ToString() ?? "N/A")}");
             Debug.Log($"[HundunWorldGame] 预加载 AnimationGraph: {(preloadedAnimGraph != null ? preloadedAnimGraph.Path : "FAILED")}, IsLoaded={(preloadedAnimGraph?.IsLoaded.ToString() ?? "N/A")}");
@@ -3606,19 +3637,26 @@ namespace HundunWorld.Game
             // GASP（Motion Matching）：第一版只挂本地玩家；数据缺失/初始化失败时它自己保持停用，回落到上面的图驱动。
             EnsureGaspAnimator(actor);
 
-            // 翻越驱动：检测 → 本地预测登记 → 上行计划 → 服务端权威裁决（F 键触发）。
-            _localTraversalDriver = actor.GetScript<HundunWorld.Game.Gasp.GaspTraversalDriver>()
-                ?? actor.AddScript<HundunWorld.Game.Gasp.GaspTraversalDriver>();
+            // GAS 能力组件：在本地角色生成阶段挂载，确保 GaspAnimator/GaspTraversalDriver 初始化前能力系统已就绪。
+            if (actor.GetScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>() == null)
+                actor.AddScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>();
+
+            // 翻越权威适配器先挂载，再挂翻越驱动：驱动 OnStart 通过契约绑定适配器，
+            // 正常 F 键经 GAS 输入映射 → GA_Traversal → 驱动 → 适配器（ECS 预测 + GuardSync 上行）。
+            _localTraversalAuthority = actor.GetScript<HundunWorld.Game.GAS.GaspTraversalAuthorityAdapter>()
+                ?? actor.AddScript<HundunWorld.Game.GAS.GaspTraversalAuthorityAdapter>();
+            if (actor.GetScript<HundunWorld.GAS.Gasp.GaspTraversalDriver>() == null)
+                actor.AddScript<HundunWorld.GAS.Gasp.GaspTraversalDriver>();
 
             // Foley：本地玩家挂脚步消费者（无音频资产时进入事件模式，仅计数/日志）。
-            if (actor.GetScript<HundunWorld.Game.Gasp.GaspFoley>() == null)
-                actor.AddScript<HundunWorld.Game.Gasp.GaspFoley>();
-            if (HundunWorld.Game.Gasp.GaspDebugDraw.DebugMarkerPresent()
-                && actor.GetScript<HundunWorld.Game.Gasp.GaspDebugDraw>() == null)
-                actor.AddScript<HundunWorld.Game.Gasp.GaspDebugDraw>();
+            if (actor.GetScript<HundunWorld.GAS.Gasp.GaspFoley>() == null)
+                actor.AddScript<HundunWorld.GAS.Gasp.GaspFoley>();
+            if (HundunWorld.GAS.Gasp.GaspDebugDraw.DebugMarkerPresent()
+                && actor.GetScript<HundunWorld.GAS.Gasp.GaspDebugDraw>() == null)
+                actor.AddScript<HundunWorld.GAS.Gasp.GaspDebugDraw>();
 
             // 自测夹具：标记存在时自动挂到本地角色上（此前依赖手工挂脚本的测试场景，场景已删）。
-            if (actor.GetScript<HundunWorld.Game.Gasp.GaspTestFixture>() == null)
+            if (actor.GetScript<HundunWorld.GAS.Gasp.GaspTestFixture>() == null)
             {
                 try
                 {
@@ -3626,7 +3664,7 @@ namespace HundunWorld.Game
                         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                         "HundunWorld", "gasp_fixture.on");
                     if (System.IO.File.Exists(marker))
-                        actor.AddScript<HundunWorld.Game.Gasp.GaspTestFixture>();
+                        actor.AddScript<HundunWorld.GAS.Gasp.GaspTestFixture>();
                 }
                 catch (Exception)
                 {
@@ -3939,10 +3977,11 @@ namespace HundunWorld.Game
         // LoadAssetFullyLoaded 是"GUID 优先、失败才回退路径"，于是每次重导都要白等一次 30s 超时 +
         // 满屏 Cannot find asset 报错，严重时角色直接没身体。路径才是这一层唯一可靠的键。
         private static readonly Guid SkinnedModelGuid = Guid.Empty;
-        // 2026-09 修正：原 ceded67f4bb2623f40b4dcb493b0d419 为**错误 GUID**（字节顺序被写乱）。
-        // Content/Character/Models/Animation Graph.flax 头部实际 ID = ceded67f623f4bb2b4dcb44019d4b093，
-        // 与日志中的 "Invalid or missing asset (ceded67f623f4bb2b4dcb44019d4b093, FlaxEngine.AnimationGraph)" 一致。
-        private static readonly Guid AnimationGraphGuid = new Guid("ceded67f623f4bb2b4dcb44019d4b093");
+        // 2026-12 修正：资产实际位于 Content/Animations/Animation Graph.flax（不存在 Content/Character/Models/ 目录），
+        // 头部 GUID = 0cf5b1bb-db24-4406-938d-b73002fcd1c7（二进制 FLAX 格式提取）。
+        // 之前所有 AnimationGraph 加载都指向不存在的路径，导致角色无动画图、PlayerController.IsWalking 初始化失败。
+        private static readonly Guid AnimationGraphGuid = new Guid("0cf5b1bb-db24-4406-938d-b73002fcd1c7");
+        private const string AnimationGraphProjectPath = "Content/Animations/Animation Graph.flax";
 
         /// <summary>
         /// 安全初始化 AnimatedModel 的资源引用。
@@ -3987,7 +4026,11 @@ namespace HundunWorld.Game
                 model.Name = "AnimatedModel";
             }
 
-            AssignAnimatedModelResources(model, root, EquipmentDatabase.GetBodyModel(gender, shapeSlot), null);
+            // 2026-12 修正：之前直接传 null 导致 AnimatedModel.AnimationGraph 永远为 null，
+            // PlayerController.IsWalking 参数初始化因依赖 AnimationGraph 而 30s 放弃。
+            // 主动加载 AnimationGraph（失败时 AssignAnimatedModelResources 会自动回退到 currentAnimGraph）。
+            var animGraph = LoadAssetFullyLoaded<AnimationGraph>(AnimationGraphGuid, AnimationGraphProjectPath);
+            AssignAnimatedModelResources(model, root, EquipmentDatabase.GetBodyModel(gender, shapeSlot), animGraph);
             return model;
         }
 
@@ -4262,7 +4305,7 @@ namespace HundunWorld.Game
             // 图与 Ada 的坐标口径差（剪辑 Z-up / 骨架 Y-up）由 MetaHumanClipFrameFix 在动画更新后转正，
             // 见 AttachLocomotionGraphToAda 的说明与任务 #94 的实测读数。
             var graph = AttachLocomotionGraphToAda
-                ? LoadAssetFullyLoaded<AnimationGraph>(Guid.Empty, "Content/Character/Models/Animation Graph.flax")
+                ? LoadAssetFullyLoaded<AnimationGraph>(Guid.Empty, AnimationGraphProjectPath)
                 : null;
             AssignAnimatedModelResources(model, root, ada, graph);
             if (!AttachLocomotionGraphToAda)
@@ -4305,7 +4348,7 @@ namespace HundunWorld.Game
         /// 对非根骨直接写 <c>t.Translation = 剪辑值</c>，等于把每根骨按源骨长重新拉开，肩/手/脚成片尖刺。
         /// </para>
         /// <para>
-        /// 2026-12-14 重新打开：<c>SampleClip</c> 现在默认走 <see cref="HundunWorld.Game.Gasp.GaspRetargetMode.ToTargetSkeleton"/>
+        /// 2026-12-14 重新打开：<c>SampleClip</c> 现在默认走 <see cref="HundunWorld.GAS.Gasp.GaspRetargetMode.ToTargetSkeleton"/>
         /// 重定向 —— 旋转取剪辑、平移取目标骨架绑定值（骨长恒定），只把骨盆的升降按源骨架朝向折算后保留。
         /// 因此这条通路不再改骨长；验证口径为 PIE 骨骼读数 + 目视（见 docs/GASP_ANIMATION_SYSTEM_DESIGN.md）。
         /// </para>
@@ -4333,14 +4376,77 @@ namespace HundunWorld.Game
             if (!AttachGaspToPlayers)
                 return;
 
-            var gasp = actor.GetScript<HundunWorld.Game.Gasp.GaspAnimator>();
+            var gasp = actor.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>();
             if (gasp == null)
-                gasp = actor.AddScript<HundunWorld.Game.Gasp.GaspAnimator>();
+                gasp = actor.AddScript<HundunWorld.GAS.Gasp.GaspAnimator>();
             if (gasp != null && remote)
             {
                 gasp.RemoteMode = true;
                 gasp.EnableFootPlacement = false;
             }
+        }
+
+        /// <summary>
+        /// 当前 Actor 的身体模型骨架是否为「人形」（GASP 人形动画库可驱动的骨架）。
+        /// 供远端实体在专用 Prefab 的骨架不是人形（如 guai 四足 Rigify 骨架）时决定是否回退占位人形。
+        /// </summary>
+        public static bool HasHumanoidBody(Actor actor)
+        {
+            if (actor == null)
+                return false;
+            var model = FindBodyAnimatedModel(actor);
+            var skinned = model?.SkinnedModel;
+            if (skinned == null)
+                return false;
+            if (!skinned.IsLoaded)
+                skinned.WaitForLoaded(1000.0);
+            return skinned.IsLoaded && IsHumanoidSkeleton(skinned);
+        }
+
+        /// <summary>
+        /// 给「人形」怪物/NPC 应用 GAS：按身体模型骨架判定（含骨盆/头/手足/腿骨才算人形，
+        /// 非人形骨架返回 false；远端实体创建流程会先用 <see cref="HasHumanoidBody"/> 判定并回退占位人形），
+        /// 命中后挂 GaspAnimator（远端模式、关脚部射线）与 GASAbilitySystemComponent
+        /// （非玩家关闭键盘输入轮询，避免本机按键误触发它们的移动能力）。重复调用无副作用。
+        /// </summary>
+        public static bool EnsureGasForHumanoid(Actor actor)
+        {
+            if (actor == null)
+                return false;
+
+            var model = FindBodyAnimatedModel(actor);
+            var skinned = model?.SkinnedModel;
+            if (skinned == null)
+                return false;
+            if (!skinned.IsLoaded)
+                skinned.WaitForLoaded(1000.0);
+            if (!skinned.IsLoaded || !IsHumanoidSkeleton(skinned))
+                return false;
+
+            bool addedGasp = actor.GetScript<HundunWorld.GAS.Gasp.GaspAnimator>() == null;
+            EnsureGaspAnimator(actor, true);
+
+            var gas = actor.GetScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>();
+            if (gas == null)
+                gas = actor.AddScript<HundunWorld.GAS.Core.GASAbilitySystemComponent>();
+            if (gas != null)
+                gas.EnableInputPolling = false;
+
+            if (addedGasp)
+            {
+                Debug.Log($"[HundunWorldGame] 人形实体 {actor.Name} 已应用 GAS（GaspAnimator 远端模式 + GASAbilitySystemComponent）: {skinned.Path}");
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 骨架是否为人形（口径由通用人形骨架定义 <see cref="HumanoidSkeletonDefinition"/> 的必需骨位决定）：
+        /// 骨盆、头、左右手、左右脚、左右大腿/小腿都在才算。
+        /// 异形骨架（四足怪 guai.flax 的 Rigify DEF-* 骨名等）一律返回 false。
+        /// </summary>
+        private static bool IsHumanoidSkeleton(SkinnedModel skinned)
+        {
+            return HumanoidSkeletonDefinition.IsHumanoidModel(skinned);
         }
 
         public static void AssignAnimatedModelResources(AnimatedModel animatedModel, Actor rootActor,
@@ -4642,7 +4748,7 @@ namespace HundunWorld.Game
 
             // 使用预加载资产；若未提供则再次尝试完全加载
             var skinnedModel = preloadedSkinnedModel ?? LoadAssetFullyLoaded<SkinnedModel>(SkinnedModelGuid, EquipmentDatabase.MaleBodyModelPath);
-            var animGraph = preloadedAnimGraph ?? LoadAssetFullyLoaded<AnimationGraph>(AnimationGraphGuid, "Content/Character/Models/Animation Graph.flax");
+            var animGraph = preloadedAnimGraph ?? LoadAssetFullyLoaded<AnimationGraph>(AnimationGraphGuid, AnimationGraphProjectPath);
             AssignAnimatedModelResources(animatedModel, root, skinnedModel, animGraph);
 
             // 如果 SkinnedModel 仍然不可用，添加一个可见的占位方块，避免角色完全不可见
@@ -5023,7 +5129,9 @@ namespace HundunWorld.Game
             }
             finally
             {
-                _instance = null;
+                // 只清掉指向自己的单例槽：旧实例迟到的 Dispose 不能把新实例的引用清空。
+                if (ReferenceEquals(_instance, this))
+                    _instance = null;
             }
 
             Debug.Log("HundunWorldGame 资源释放完成");

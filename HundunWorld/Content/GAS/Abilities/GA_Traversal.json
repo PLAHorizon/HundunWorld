@@ -1,0 +1,34 @@
+{
+  "ability": "GA_Traversal",
+  "type": "Traversal",
+  "priority": 15,
+  "inputTag": "Input.Traversal",
+  "abilityTags": [
+    "State.Traversing"
+  ],
+  "activationRequiredTags": [],
+  "activationBlockedTags": [
+    "State.Traversing",
+    "State.Ragdoll"
+  ],
+  "triggerOnGameplayEventTags": [
+    "Event.Traversal"
+  ],
+  "commitOnActivate": false,
+  "activateOnGranted": false,
+  "cancelOnInputReleased": false,
+  "cost": {
+    "attribute": "",
+    "amount": 0
+  },
+  "cooldown": {
+    "duration": 0.4,
+    "tag": "Cooldown.Traversal"
+  },
+  "motion": {
+    "mode": "Traversal",
+    "resetMatcherOnEnter": true,
+    "resetMatcherOnExit": true
+  },
+  "parameters": {}
+}

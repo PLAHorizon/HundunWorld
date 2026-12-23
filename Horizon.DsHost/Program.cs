@@ -129,6 +129,22 @@ public static class Program
             Log(Horizon.Game.Core.Sim.Server.MonsterNavGridLoader.DescribeLoad(navGrid, navError));
         }
 
+        // ---- 星球地面（DEM）装配：DS 侧权威移动与客户端近景地形共用同一份高度场 ----
+        // 不接这条的后果：DS 服务端无地形，MovementValidator 只能退回客户端预测 Z / WorldFloorZ=0 兜底，
+        // 地形不在 0 平面时权威 Z 与客户端逐 tick 分叉（相机抖动、沿斜坡被误判腾空）。
+        var planetGround = Horizon.Game.Core.Sim.Server.DsPlanetGroundLoader.TryCreate(
+            options.PlanetDemRoot, out var demSearched);
+        if (planetGround is null)
+        {
+            Log("未找到星球 DEM 地形数据，DS 无地形（权威 Z 将退回客户端垂直参考兜底）。已搜索：" + demSearched);
+        }
+        else
+        {
+            // 主动触发一次装配：把"目录在但 manifest 读不出来"的配置错误在启动日志暴露出来。
+            _ = planetGround.TerrainVersion;
+            Log("星球地形已装载：" + planetGround.Describe());
+        }
+
         var hostOptions = new DsHostOptions
         {
             DsId = options.DsId,
@@ -140,6 +156,7 @@ public static class Program
             TicksPerSecond = options.TicksPerSecond,
             SpawnPoints = contentLoaded ? BuildSpawnPointsFromContent(options) : BuildSpawnPoints(options),
             NavGrid = navGrid,
+            PlanetGroundSource = planetGround,
             EnableAoiFilter = options.EnableAoiFilter,
             AoiChunkSize = options.AoiChunkSize,
             AoiRadiusChunks = options.AoiRadiusChunks,
@@ -241,6 +258,8 @@ public static class Program
                             MaxAlive = isNpc ? 1 : Math.Clamp(pt.MaxAlive, 1, 64),
                             X = pt.X, Y = pt.Y, Z = pt.Z,
                             WanderRadius = isNpc ? 0f : Math.Clamp(pt.WanderRadiusMeters, 0f, 200f),
+                            // GM 命令总是带了半径（默认 6 / NPC 显式 0）：内容投影时保留它。
+                            HasExplicitWanderRadius = true,
                             AggroRadius = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.AggroRadius,
                             LeashRadius = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.LeashRadius,
                             RespawnDelaySeconds = Horizon.Game.Sim.SpawnPointConfig.Default.RespawnDelaySeconds,
@@ -291,6 +310,8 @@ public static class Program
         // 击杀经验落库后的权威进度（等级+累计经验）：DS 自己只发经验、不知道绝对值，
         // 不接这条经验条就永远停在登录时的数。
         uplink.PlayerProgressReceived += runner.NotifyPlayerProgress;
+        // E4：装备变更（kind=20）→ 下一拍立即重拉该角色权威属性，换装后伤害/血池/面板同秒一致。
+        uplink.CharacterStatsRefreshReceived += runner.NotifyCharacterStatsRefresh;
         // 队伍名册（入队/离队/踢人/解散）：DS 的击杀经验分池与队友包裹拾取权都只认这一份。
         // 不接这条的表现：组队刷怪时队友拿不到经验、也点不开队友打出的包裹。
         uplink.TeamRosterReceived += runner.NotifyTeamRoster;
@@ -300,6 +321,9 @@ public static class Program
         // 区域 POI 权威锚点（GM 挪城市 → 传送点/NPC 跟着走 → 网关下发 → 本 DS 对账 + FastTravel 校正）。
         // 不接这条的表现：城市位置变了，传送还落在旧坐标（客户端预测与权威不一致，被纠偏拽回）。
         uplink.PoiPlanReceived += runner.NotifyPoi;
+        // 星球局部帧（客户端上报区域号 + Flax 锚点 → 网关下发 → 本 DS 装权威地面采样器）。
+        // 不接这条的表现：DS 服务端无地形，角色悬空/逐 tick 纠偏/相机抖动/沿斜坡滑移。
+        uplink.PlanetLocalFrameReceived += runner.NotifyPlanetLocalFrame;
         // 链路断开（网关崩溃/强杀/重启）：不会再有任何"会话结束"通知到达，
         // DS 必须全量回收玩家会话，否则离线角色作为幽灵永久驻留并被广播（服务端残留根因）。
         uplink.LinkLost += runner.NotifyLinkLost;
@@ -646,6 +670,9 @@ public static class Program
         /// <summary>导航网格文本路径；空 = 无图（全部走直线）。</summary>
         public string MonsterNavPath = string.Empty;
 
+        /// <summary>星球 DEM 派生目录；空 = 自动探测（或环境变量 PLANET_DEM_ROOT）。</summary>
+        public string? PlanetDemRoot;
+
         /// <summary>宠物内容快照路径；空 = 不装配（沿用硬编码回落目录）。</summary>
         public string PetContentPath = string.Empty;
 
@@ -696,6 +723,7 @@ public static class Program
         if (file.Region is not null) result.Region = file.Region;
         if (file.GatewayHost is { Length: > 0 }) result.GatewayHost = file.GatewayHost;
         if (file.GatewayPort is >= 0 and <= 65535) result.GatewayPort = file.GatewayPort.Value;
+        if (file.PlanetDemRoot is { Length: > 0 }) result.PlanetDemRoot = file.PlanetDemRoot;
         if (file.TicksPerSecond is > 0 and <= 240) result.TicksPerSecond = file.TicksPerSecond.Value;
         if (file.HeartbeatSeconds is >= 1 and <= 300) result.HeartbeatSeconds = file.HeartbeatSeconds.Value;
         if (file.SpawnPointCount is >= 0 and <= 1000) result.SpawnPointCount = file.SpawnPointCount.Value;
@@ -799,6 +827,11 @@ public static class Program
                     // 导航网格文本（决策 D5 一期：高度图网格）。缺文件只是走直线，不影响启动。
                     result.MonsterNavPath = Value();
                 }
+                else if (a.StartsWith("--planet-dem-root", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 星球 DEM 派生目录（含 manifest.json）。缺省自动探测，环境变量 PLANET_DEM_ROOT 同效。
+                    result.PlanetDemRoot = Value();
+                }
                 else if (a.StartsWith("--heartbeat-seconds", StringComparison.OrdinalIgnoreCase))
                 {
                     if (int.TryParse(Value(), out var hb) && hb >= 1 && hb <= 300) result.HeartbeatSeconds = hb;
@@ -891,6 +924,7 @@ public static class Program
   --pet-content=<p>       宠物内容快照 JSON（宠物编辑器发布后由 PetCli export-content 导出）
   --npc-content=<p>       NPC 内容快照 JSON（NPC 编辑器发布后由 NpcCli export-content 导出）
   --monster-nav=<p>       导航网格文本（MONSTERNAV 头 + 每格代价；缺省全部走直线）
+  --planet-dem-root=<p>   星球 DEM 派生目录（含 manifest.json；缺省自动探测仓库 Data/GEBCO_2026/derived）
   --enable-aoi[=true|false] 启用 AOI 分桶快照裁剪（裸开关即 true；默认 false = 全量快照）
   --aoi-chunk-size=<m>    AOI chunk 边长（米，默认 16）
   --aoi-radius=<n>        AOI 视野半径（chunk 数，默认 28 ≈448m）
@@ -906,6 +940,7 @@ public static class Program
   HORIZON_GATEWAY_DS_UPLINK_PORT 网关 DS 上行端口
   HORIZON_DS_CONTROL_TOKEN       控制面共享令牌（须与网关 DsControlToken 一致）
   HORIZON_ORLEANS_REDIS          Orleans Redis 连接串（等价 --orleans-silo）
+  PLANET_DEM_ROOT                星球 DEM 派生目录（等价 --planet-dem-root）
 
 掉落链路说明：
   配了 --orleans-silo  → 掉落内容由 LootTableGrain 配置驱动，掷骰在 DS 本地确定性完成

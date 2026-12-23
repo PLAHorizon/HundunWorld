@@ -278,6 +278,10 @@ public sealed class ItemStore : IDisposable
             SourceType = row.SourceType,
             ProfessionLimit = row.ProfessionLimit ?? string.Empty,
             LevelRequire = row.LevelRequire,
+            RequireConstitution = row.RequireConstitution,
+            RequireAgility = row.RequireAgility,
+            RequireStrength = row.RequireStrength,
+            RequireIntelligence = row.RequireIntelligence,
             RealmRequire = row.RealmRequire,
             RequiredSkill = row.RequiredSkill,
             RequiredSkillRank = row.RequiredSkillRank,
@@ -483,6 +487,10 @@ public sealed class ItemStore : IDisposable
             row.SourceType = draft.SourceType;
             row.ProfessionLimit = draft.ProfessionLimit ?? string.Empty;
             row.LevelRequire = draft.LevelRequire;
+            row.RequireConstitution = draft.RequireConstitution;
+            row.RequireAgility = draft.RequireAgility;
+            row.RequireStrength = draft.RequireStrength;
+            row.RequireIntelligence = draft.RequireIntelligence;
             row.RealmRequire = draft.RealmRequire;
             row.RequiredSkill = draft.RequiredSkill;
             row.RequiredSkillRank = draft.RequiredSkillRank;
@@ -943,6 +951,7 @@ public sealed class ItemStore : IDisposable
     {
         "items", "templateId", "name", "description", "itemClass", "quality", "element",
         "inventoryType", "stats", "sockets", "setId", "sets",
+        "levelRequire", "requireConstitution", "requireAgility", "requireStrength", "requireIntelligence",
         "hpRestore", "energyRestore", "gemElement", "gemAffinity",
     };
 

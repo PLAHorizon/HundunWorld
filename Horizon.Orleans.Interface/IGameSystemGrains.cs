@@ -100,7 +100,7 @@ namespace Horizon.Orleans.Interface
         Task<bool> ExpandInventoryAsync(int slots);
 
         /// <summary>
-        /// 装备物品到指定槽位
+        /// 装备物品到指定槽位（旧签名，薄封装：只回成功/失败）。规则判定见带 Result 的版本。
         /// </summary>
         Task<bool> EquipItemAsync(long itemId, int slot);
 
@@ -113,6 +113,29 @@ namespace Horizon.Orleans.Interface
         /// 从指定槽位卸下装备
         /// </summary>
         Task<bool> UnequipItemAsync(int slot);
+
+        /// <summary>
+        /// 装备背包实例到指定槽位（服务端权威裁决）：槽位/门槛/唯一/双手/背包空间全部在本方法内校验，
+        /// 返回结构化原因码与全部未达标项。<paramref name="character"/> 为角色侧门槛事实（等级+四维）；
+        /// 传未解析（Resolved=false）时跳过角色门槛（供旧调用方/单测沿用 fail-open）。
+        /// <paramref name="operationId"/> 非空时按它幂等：相同 opId 重复调用直接回放原裁决，不重复搬运。
+        /// </summary>
+        Task<EquipVerdictInfo> EquipItemWithResultAsync(long itemId, int slot, EquipCharacterFactsInfo character, string operationId);
+
+        /// <summary>按模板 ID 装备到指定槽位（服务端权威裁决，同 <see cref="EquipItemWithResultAsync"/>）。</summary>
+        Task<EquipVerdictInfo> EquipByTemplateWithResultAsync(int templateId, int slot, EquipCharacterFactsInfo character, string operationId);
+
+        /// <summary>卸下指定槽位（服务端权威裁决：槽空/槽位非法/背包已满都给出原因码；带 operationId 幂等）。</summary>
+        Task<EquipVerdictInfo> UnequipItemWithResultAsync(int slot, string operationId);
+
+        /// <summary>当前装备版本号（<c>InventoryState.EquipVersion</c>：穿/卸/镶嵌成功 +1）。</summary>
+        Task<long> GetEquipVersionAsync();
+
+        /// <summary>
+        /// 原子读取「已穿槽位 + 版本号」：两步分开读会在中间插入一次穿卸，
+        /// 导致快照内容与版本号不配对（客户端按版本丢弃乱序时会误判）。
+        /// </summary>
+        Task<EquipSnapshotInfo> GetEquippedSnapshotAsync();
 
         /// <summary>
         /// 获取所有已装备物品（槽位 → 物品ID）。
@@ -148,6 +171,53 @@ namespace Horizon.Orleans.Interface
         [Id(2)] public int Agility { get; set; }
         [Id(3)] public int Strength { get; set; }
         [Id(4)] public int Intelligence { get; set; }
+    }
+
+    /// <summary>角色侧穿戴门槛事实（由网关从 CharacterGrain 画像装配）。Resolved=false 时跳过角色门槛。</summary>
+    [GenerateSerializer]
+    public sealed class EquipCharacterFactsInfo
+    {
+        [Id(0)] public bool Resolved { get; set; }
+        [Id(1)] public int Level { get; set; }
+        [Id(2)] public int Constitution { get; set; }
+        [Id(3)] public int Agility { get; set; }
+        [Id(4)] public int Strength { get; set; }
+        [Id(5)] public int Intelligence { get; set; }
+    }
+
+    /// <summary>一条未达标项（需求 vs 当前）。</summary>
+    [GenerateSerializer]
+    public sealed class EquipReasonInfo
+    {
+        [Id(0)] public int Kind { get; set; }
+        [Id(1)] public int Required { get; set; }
+        [Id(2)] public int Current { get; set; }
+    }
+
+    /// <summary>
+    /// 穿戴/卸下裁决结果。<see cref="Code"/> 取值同 <c>Horizon.Game.Sim.Items.EquipReject</c>（0=成功）；
+    /// <see cref="TargetSlot"/> 为裁决后落点（-1=未解析）；<see cref="EvictSlot"/> 为随之退回背包的槽位（-1=无）。
+    /// </summary>
+    [GenerateSerializer]
+    public sealed class EquipVerdictInfo
+    {
+        [Id(0)] public int Code { get; set; }
+        [Id(1)] public string Text { get; set; } = string.Empty;
+        [Id(2)] public int TargetSlot { get; set; } = -1;
+        [Id(3)] public int EvictSlot { get; set; } = -1;
+        [Id(4)] public List<EquipReasonInfo> Reasons { get; set; } = new();
+        /// <summary>裁决时刻的装备版本号（成功时为递增后的新值；失败时为当前值）。</summary>
+        [Id(5)] public long EquipVersion { get; set; }
+
+        public bool Ok => Code == 0;
+    }
+
+    /// <summary>已穿槽位 + 装备版本号的原子快照（见 <see cref="IInventoryGrain.GetEquippedSnapshotAsync"/>）。</summary>
+    [GenerateSerializer]
+    public sealed class EquipSnapshotInfo
+    {
+        [Id(0)] public Dictionary<int, ItemInfo> Slots { get; set; } = new();
+        [Id(1)] public long EquipVersion { get; set; }
     }
 
     public interface IInventoryItemGrantGrain : IInventoryGrain

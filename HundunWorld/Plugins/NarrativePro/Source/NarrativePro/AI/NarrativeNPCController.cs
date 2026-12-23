@@ -739,10 +739,17 @@ namespace NarrativePro.AI
         /// </summary>
         protected virtual void RequestCombatApproach(Actor targetActor, float attackRange)
         {
-            if (_combatMoveTask != null && _combatMoveTask.IsRunning) return; // 让本次移动走完再重估
-
             float acceptance = attackRange * 0.8f;
             if (acceptance < 100f) acceptance = 100f; // 别贴进目标身体
+
+            if (_combatMoveTask != null && _combatMoveTask.IsRunning)
+            {
+                // 目标在移动时不能等旧路径走完：把新位置交给任务，由它按节流重算（UpdateGoal）。
+                // 以前这里直接 return，逼近路径永远指向「第一次看到目标时」的旧位置。
+                _combatMoveTask.UpdateGoal(targetActor.Position);
+                return;
+            }
+
             _combatMoveTask = AITask_LongMove.RunLongMove(this, targetActor.Position, acceptance);
         }
 

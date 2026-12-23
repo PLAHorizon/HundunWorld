@@ -1,0 +1,11 @@
+{
+  "attributes": [
+    {
+      "name": "Stamina",
+      "defaultValue": 100,
+      "maxValue": 100,
+      "regenPerSecond": 15,
+      "suppressRegenTags": [ "State.Sprinting" ]
+    }
+  ]
+}

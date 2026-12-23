@@ -69,6 +69,13 @@ namespace HundunWorld.Game
         private bool _hasLastAppliedPos;
         private long _jumpDiagCount;
 
+        // 视觉朝向平滑：pred.Yaw 只在 60Hz FixedUpdate 更新，直接写 Actor 会让右键转向按 60Hz 步进；
+        // 同时预测/快照回写带来的 ±0.2° 抖动会被原样放大到模型上。这里按渲染帧做指数平滑。
+        private float _visualYawRadians;
+        private bool _hasVisualYaw;
+        private const float YawVisualSmoothTime = 0.035f;
+        private const float YawSnapThresholdRadians = 1.0471976f; // 60°
+
         public override void OnStart()
         {
             Instance = this;
@@ -146,8 +153,29 @@ namespace HundunWorld.Game
                 _lastAppliedPos = targetPos;
                 _hasLastAppliedPos = true;
 
-                // 应用朝向：Yaw 弧度 → 度
-                float yawDeg = pred.Yaw * Mathf.RadiansToDegrees;
+                // 应用朝向：按渲染帧平滑到 ECS 预测偏航，消除 60Hz 步进与微小回写抖动。
+                float targetYaw = pred.Yaw;
+                if (!_hasVisualYaw)
+                {
+                    _visualYawRadians = targetYaw;
+                    _hasVisualYaw = true;
+                }
+                else
+                {
+                    float yawDelta = Mathf.UnwindRadians(targetYaw - _visualYawRadians);
+                    if (Mathf.Abs(yawDelta) >= YawSnapThresholdRadians)
+                    {
+                        // 复位/传送/强制转身：直接对齐，避免视觉上绕圈追赶。
+                        _visualYawRadians = targetYaw;
+                    }
+                    else
+                    {
+                        float dt = Mathf.Clamp(Time.DeltaTime, 0.0001f, 0.05f);
+                        float alpha = 1f - Mathf.Exp(-dt / YawVisualSmoothTime);
+                        _visualYawRadians += yawDelta * alpha;
+                    }
+                }
+                float yawDeg = _visualYawRadians * Mathf.RadiansToDegrees;
                 Actor.Orientation = Quaternion.Euler(0, yawDeg, 0);
 
                 // 同步权威 RPG 属性（HP/等级/修为经验）到本地 Actor 组件，供顶部血条 / 底部修为经验条读取

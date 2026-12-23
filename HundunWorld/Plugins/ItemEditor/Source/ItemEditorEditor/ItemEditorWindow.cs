@@ -7,6 +7,7 @@ using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEditor;
 using FlaxEditor.Windows;
+using Hundun.EditorUi;
 
 namespace ItemEditor
 {
@@ -93,25 +94,34 @@ namespace ItemEditor
         // 页签 0：基础
         private TextBox _idBox, _nameBox, _descBox, _itemLevelBox, _maxStackBox, _validDaysBox, _durationSecondsBox;
         private TextBox _subTypeBox, _flagsBox;
-        private Dropdown _classDrop, _bindDrop, _uniqueDrop, _tradeDrop, _destroyDrop;
+        private OptionPickerField _classDrop, _bindDrop, _uniqueDrop, _tradeDrop, _destroyDrop;
 
         // 页签 1：品质
-        private Dropdown _qualityDrop, _rarityDrop, _elementDrop;
+        private OptionPickerField _qualityDrop, _rarityDrop, _elementDrop;
         private Label _qualityHint;
 
         // 页签 2：需求
-        private TextBox _levelRequireBox, _realmRequireBox, _allowClassBox, _allowRaceBox;
+        private TextBox _levelRequireBox, _requireConstitutionBox, _requireAgilityBox, _requireStrengthBox, _requireIntelligenceBox;
+        private TextBox _realmRequireBox, _allowClassBox, _allowRaceBox;
         private TextBox _requiredSkillBox, _requiredSkillRankBox, _professionLimitBox;
 
         // 页签 3：属性
-        private TextBox _statTypesBox, _statValuesBox;
+        private MultiOptionPickerField _statTypesField;
+        private readonly Label[] _statRowLabels = new Label[ItemPreviewMath.MaxStatLines];
+        private readonly TextBox[] _statRowValues = new TextBox[ItemPreviewMath.MaxStatLines];
+        private readonly List<int> _statTypes = new List<int>();
         private Label _budgetLabel;
         private Button _btnFillStats;
 
         // 页签 4：战斗
-        private Dropdown _inventoryDrop, _resistElementDrop;
+        private static readonly string[] DamageTypeNames = { "物理", "金", "木", "水", "火", "土" };
+        private OptionPickerField _inventoryDrop, _resistElementDrop;
         private TextBox _armorBox, _blockBox, _resistValueBox, _delayBox, _durabilityBox;
-        private TextBox _dmgTypesBox, _dmgMinsBox, _dmgMaxsBox;
+        private MultiOptionPickerField _dmgTypesField;
+        private readonly Label[] _dmgRowLabels = new Label[ItemPreviewMath.MaxDamageLines];
+        private readonly TextBox[] _dmgRowMins = new TextBox[ItemPreviewMath.MaxDamageLines];
+        private readonly TextBox[] _dmgRowMaxs = new TextBox[ItemPreviewMath.MaxDamageLines];
+        private readonly List<int> _damageTypes = new List<int>();
         private Label _dpsLabel;
         private Button _btnFillArmor;
 
@@ -132,16 +142,19 @@ namespace ItemEditor
 
         // 页签 9：词缀
         private TextBox _affixIdBox, _affixNameBox, _affixDescBox, _affixMinBox, _affixMaxBox;
-        private TextBox _affixStatTypesBox, _affixStatValuesBox;
-        private Dropdown _affixKindDrop, _affixStateDrop;
+        private MultiOptionPickerField _affixStatTypesField;
+        private readonly Label[] _affixStatRowLabels = new Label[ItemPreviewMath.MaxStatLines];
+        private readonly TextBox[] _affixStatRowValues = new TextBox[ItemPreviewMath.MaxStatLines];
+        private readonly List<int> _affixStatTypes = new List<int>();
+        private OptionPickerField _affixKindDrop, _affixStateDrop;
 
         // 页签 10：套装
         private TextBox _setIdBox, _setNameBox, _setDescBox, _setItemLevelBox;
         private TextBox _tierPiecesBox, _tierSpellBox, _tierDescBox, _tierStatsBox, _wornPiecesBox;
-        private Dropdown _setStateDrop;
+        private OptionPickerField _setStateDrop;
 
         // 页签 11：出处
-        private Dropdown _sourceTypeDrop;
+        private OptionPickerField _sourceTypeDrop;
         private TextBox _sourceTypesBox, _refTypesBox, _refIdsBox, _sourceNotesBox;
         private TextBox _materialGradeBox, _gatherTypeBox, _sourceDetailBox;
 
@@ -357,19 +370,20 @@ namespace ItemEditor
             return box;
         }
 
-        private Dropdown Drop(Panel host, ref float y, string caption, string[] items,
+        private OptionPickerField Drop(Panel host, ref float y, string caption, string[] items,
             float captionWidth = 92f, float boxWidth = 150f)
         {
             new Label(2f, y, captionWidth, 20f) { Text = caption, Parent = host };
-            var dropdown = new Dropdown
+            var field = new OptionPickerField
             {
                 Parent = host,
                 Bounds = new Rectangle(captionWidth + 4f, y, boxWidth, 22f),
+                DialogTitle = caption,
             };
-            for (var i = 0; i < items.Length; i++) dropdown.AddItem(items[i]);
-            dropdown.SelectedIndex = 0;
+            field.SetItems(items);
+            field.SelectedIndex = 0;
             y += RowHeight;
-            return dropdown;
+            return field;
         }
 
         private void Section(Panel host, ref float y, string title)
@@ -442,6 +456,10 @@ namespace ItemEditor
             Section(host, ref y, "③ 使用需求与限制（0 = 不限）");
 
             _levelRequireBox = Num(host, ref y, "等级需求", "0..175", 92f, 90f);
+            _requireConstitutionBox = Num(host, ref y, "需求体质", "0 = 不限", 92f, 90f);
+            _requireAgilityBox = Num(host, ref y, "需求敏捷", "0 = 不限", 92f, 90f);
+            _requireStrengthBox = Num(host, ref y, "需求力量", "0 = 不限", 92f, 90f);
+            _requireIntelligenceBox = Num(host, ref y, "需求智力", "0 = 不限", 92f, 90f);
             _realmRequireBox = Num(host, ref y, "境界需求", "0", 92f, 90f);
             _allowClassBox = Num(host, ref y, "职业掩码", "位掩码，0=不限", 92f, 110f);
             _allowRaceBox = Num(host, ref y, "种族掩码", "位掩码，0=不限", 92f, 110f);
@@ -454,20 +472,147 @@ namespace ItemEditor
         {
             var host = NewForm(3);
             var y = 6f;
-            Section(host, ref y, "④ 属性词条（最多 10 条；类型与数值按下标同序对应）");
+            Section(host, ref y, "④ 属性词条（最多 10 条；勾选属性类型后自动填入推荐数值，可直接修改）");
 
-            _statTypesBox = Wide(host, ref y, "属性类型", "如 6,7,14（6攻击 7防御 14最大生命）", 92f, 300f);
-            _statValuesBox = Wide(host, ref y, "属性数值", "如 20,15,100", 92f, 300f);
+            new Label(2f, y, 92f, 20f) { Parent = host, Text = "属性类型" };
+            _statTypesField = new MultiOptionPickerField
+            {
+                Parent = host,
+                Bounds = new Rectangle(92f + 4f, y, 300f, 22f),
+                DialogTitle = "选择属性类型（可多选）",
+                EmptyText = "（点击选择，可多选）",
+            };
+            _statTypesField.SetItems(BuildStatTypeLabels());
+            _statTypesField.SelectedIndicesChanged += OnStatTypesChanged;
+            y += RowHeight + 4f;
+
+            new Label(2f, y, 560f, 20f) { Parent = host, Text = "属性数值（勾选后按预算填入推荐值，可修改）" };
+            y += RowHeight;
+
+            for (var i = 0; i < ItemPreviewMath.MaxStatLines; i++)
+            {
+                _statRowLabels[i] = new Label(10f, y, 150f, 20f) { Parent = host, Visible = false };
+                _statRowValues[i] = new TextBox(false, 164f, y, 120f)
+                {
+                    Parent = host,
+                    WatermarkText = "数值",
+                    Visible = false,
+                };
+                y += RowHeight;
+            }
+
             _budgetLabel = new Label(2f, y, 560f, 20f) { Parent = host, Text = "预算：-" };
             y += RowHeight;
 
-            _btnFillStats = new Button(2f, y, 220f, 24f) { Parent = host, Text = "按预算填充（平均分到当前类型）" };
+            _btnFillStats = new Button(2f, y, 240f, 24f) { Parent = host, Text = "按预算重算推荐值（平均分到当前类型）" };
             _btnFillStats.Clicked += FillStatsFromBudget;
             y += RowHeight + 4f;
 
             Hint(host, ref y, "属性名对照：1力量 2敏捷 3智力 4体质 5幸运 6攻击 7防御 8魔法攻击 9魔法防御 "
                               + "10暴击 11暴伤 12命中 13闪避 14最大生命 15最大魔法 16生命回复 17魔法回复 "
                               + "21..25 五行攻击 26..30 五行防御 31..35 五行穿透 36..40 五行亲和 41精力。", 56f);
+        }
+
+        private static string[] BuildStatTypeLabels()
+        {
+            var labels = new string[ItemPreviewMath.StatTypeNames.Length - 1];
+            for (var type = 1; type < ItemPreviewMath.StatTypeNames.Length; type++)
+            {
+                labels[type - 1] = StatRowLabel(type);
+            }
+            return labels;
+        }
+
+        private static string StatRowLabel(int type)
+        {
+            var name = ItemPreviewMath.StatTypeName(type);
+            return ItemPreviewMath.IsPercentStat(type)
+                ? name + "（" + type.ToString(CultureInfo.InvariantCulture) + "，%）"
+                : name + "（" + type.ToString(CultureInfo.InvariantCulture) + "）";
+        }
+
+        private void OnStatTypesChanged(MultiOptionPickerField field)
+        {
+            var oldValues = new Dictionary<int, string>();
+            for (var i = 0; i < _statTypes.Count && i < _statRowValues.Length; i++)
+            {
+                if (_statRowValues[i] != null) oldValues[_statTypes[i]] = _statRowValues[i].Text ?? string.Empty;
+            }
+
+            var newTypes = new List<int>();
+            foreach (var index in field.SelectedIndices)
+            {
+                var type = index + 1;
+                if (!newTypes.Contains(type)) newTypes.Add(type);
+            }
+
+            var budget = ItemPreviewMath.StatBudget(Int(_itemLevelBox), Index(_qualityDrop));
+            var recommended = BuildRecommendedValues(newTypes, budget);
+            var values = new Dictionary<int, string>();
+            for (var i = 0; i < newTypes.Count; i++)
+            {
+                var type = newTypes[i];
+                if (oldValues.TryGetValue(type, out var kept))
+                {
+                    values[type] = kept;
+                }
+                else
+                {
+                    values[type] = (i < recommended.Length ? recommended[i] : 0).ToString(CultureInfo.InvariantCulture);
+                }
+            }
+
+            _statTypes.Clear();
+            _statTypes.AddRange(newTypes);
+            ApplyStatRows(values);
+            CommitAll();
+            RefreshViews();
+        }
+
+        private void ApplyDraftStats(List<ItemStatModel> stats)
+        {
+            _statTypes.Clear();
+            var values = new Dictionary<int, string>();
+            var selected = new List<int>();
+            if (stats != null)
+            {
+                foreach (var stat in stats)
+                {
+                    if (stat == null) continue;
+                    if (stat.StatType < 1 || stat.StatType > ItemPreviewMath.StatTypeNames.Length - 1) continue;
+                    if (values.ContainsKey(stat.StatType)) continue;
+                    _statTypes.Add(stat.StatType);
+                    values[stat.StatType] = stat.StatValue.ToString(CultureInfo.InvariantCulture);
+                    selected.Add(stat.StatType - 1);
+                }
+            }
+            _statTypesField.SetSelectedIndices(selected);
+            ApplyStatRows(values);
+        }
+
+        private void ApplyStatRows(Dictionary<int, string> values)
+        {
+            for (var i = 0; i < _statRowValues.Length; i++)
+            {
+                var label = _statRowLabels[i];
+                var box = _statRowValues[i];
+                if (label == null || box == null) continue;
+                if (i < _statTypes.Count)
+                {
+                    var type = _statTypes[i];
+                    label.Text = StatRowLabel(type);
+                    box.Text = values != null && values.TryGetValue(type, out var value) ? value : string.Empty;
+                    label.Visible = true;
+                    box.Visible = true;
+                }
+                else
+                {
+                    label.Text = string.Empty;
+                    box.Text = string.Empty;
+                    label.Visible = false;
+                    box.Visible = false;
+                }
+            }
         }
 
         private void BuildFormCombat()
@@ -484,16 +629,135 @@ namespace ItemEditor
             _delayBox = Num(host, ref y, "攻击间隔ms", "如 2600", 92f, 90f);
             _durabilityBox = Num(host, ref y, "耐久上限", "0=无耐久", 92f, 90f);
 
-            Section(host, ref y, "伤害段（最多两段：主手/副手）");
-            _dmgTypesBox = Wide(host, ref y, "伤害类型", "0物理 1金 2木 3水 4火 5土", 92f, 240f);
-            _dmgMinsBox = Wide(host, ref y, "最小伤害", "如 12,8", 92f, 240f);
-            _dmgMaxsBox = Wide(host, ref y, "最大伤害", "如 18,12", 92f, 240f);
+            Section(host, ref y, "伤害段（最多两段：主手/副手；勾选伤害类型后逐行填写最小/最大伤害）");
+            new Label(2f, y, 92f, 20f) { Parent = host, Text = "伤害类型" };
+            _dmgTypesField = new MultiOptionPickerField
+            {
+                Parent = host,
+                Bounds = new Rectangle(92f + 4f, y, 240f, 22f),
+                DialogTitle = "选择伤害类型（可多选，最多 2 段）",
+                EmptyText = "（点击选择，可多选）",
+                MaxSelected = ItemPreviewMath.MaxDamageLines,
+            };
+            _dmgTypesField.SetItems(BuildDamageTypeLabels());
+            _dmgTypesField.SelectedIndicesChanged += OnDamageTypesChanged;
+            y += RowHeight + 4f;
+
+            for (var i = 0; i < ItemPreviewMath.MaxDamageLines; i++)
+            {
+                _dmgRowLabels[i] = new Label(10f, y, 100f, 20f) { Parent = host, Visible = false };
+                _dmgRowMins[i] = new TextBox(false, 114f, y, 90f)
+                {
+                    Parent = host,
+                    WatermarkText = "最小伤害",
+                    Visible = false,
+                };
+                _dmgRowMaxs[i] = new TextBox(false, 212f, y, 90f)
+                {
+                    Parent = host,
+                    WatermarkText = "最大伤害",
+                    Visible = false,
+                };
+                y += RowHeight;
+            }
+
             _dpsLabel = new Label(2f, y, 420f, 20f) { Parent = host, Text = "DPS：-" };
             y += RowHeight;
 
             _btnFillArmor = new Button(2f, y, 240f, 24f) { Parent = host, Text = "按物品等级与品质填护甲" };
             _btnFillArmor.Clicked += FillArmorFromBudget;
             y += RowHeight + 4f;
+        }
+
+        private static string[] BuildDamageTypeLabels()
+        {
+            var labels = new string[DamageTypeNames.Length];
+            for (var i = 0; i < labels.Length; i++)
+            {
+                labels[i] = DamageTypeNames[i] + "（" + i.ToString(CultureInfo.InvariantCulture) + "）";
+            }
+            return labels;
+        }
+
+        private static string DamageTypeName(int type)
+            => type >= 0 && type < DamageTypeNames.Length ? DamageTypeNames[type] : "未知（" + type + "）";
+
+        private void OnDamageTypesChanged(MultiOptionPickerField field)
+        {
+            var oldValues = new Dictionary<int, int[]>();
+            for (var i = 0; i < _damageTypes.Count && i < _dmgRowMins.Length; i++)
+            {
+                oldValues[_damageTypes[i]] = new[] { Int(_dmgRowMins[i]), Int(_dmgRowMaxs[i]) };
+            }
+
+            var newTypes = new List<int>();
+            foreach (var index in field.SelectedIndices)
+            {
+                if (index >= 0 && index < DamageTypeNames.Length && !newTypes.Contains(index)) newTypes.Add(index);
+            }
+
+            _damageTypes.Clear();
+            _damageTypes.AddRange(newTypes);
+            var values = new Dictionary<int, int[]>();
+            foreach (var type in newTypes)
+            {
+                values[type] = oldValues.TryGetValue(type, out var kept) ? kept : new[] { 0, 0 };
+            }
+            ApplyDamageRows(values);
+            CommitAll();
+            RefreshViews();
+        }
+
+        private void ApplyDraftDamage(List<ItemDamageModel> damage)
+        {
+            _damageTypes.Clear();
+            var values = new Dictionary<int, int[]>();
+            var selected = new List<int>();
+            if (damage != null)
+            {
+                foreach (var item in damage)
+                {
+                    if (item == null) continue;
+                    if (item.DamageType < 0 || item.DamageType >= DamageTypeNames.Length) continue;
+                    if (values.ContainsKey(item.DamageType)) continue;
+                    _damageTypes.Add(item.DamageType);
+                    values[item.DamageType] = new[] { item.DamageMin, item.DamageMax };
+                    selected.Add(item.DamageType);
+                }
+            }
+            _dmgTypesField.SetSelectedIndices(selected);
+            ApplyDamageRows(values);
+        }
+
+        private void ApplyDamageRows(Dictionary<int, int[]> values)
+        {
+            for (var i = 0; i < _dmgRowMins.Length; i++)
+            {
+                var label = _dmgRowLabels[i];
+                var minBox = _dmgRowMins[i];
+                var maxBox = _dmgRowMaxs[i];
+                if (label == null || minBox == null || maxBox == null) continue;
+                if (i < _damageTypes.Count)
+                {
+                    var type = _damageTypes[i];
+                    var pair = values != null && values.TryGetValue(type, out var value) ? value : new[] { 0, 0 };
+                    label.Text = DamageTypeName(type) + "（" + type.ToString(CultureInfo.InvariantCulture) + "）";
+                    minBox.Text = pair[0].ToString(CultureInfo.InvariantCulture);
+                    maxBox.Text = pair[1].ToString(CultureInfo.InvariantCulture);
+                    label.Visible = true;
+                    minBox.Visible = true;
+                    maxBox.Visible = true;
+                }
+                else
+                {
+                    label.Text = string.Empty;
+                    minBox.Text = string.Empty;
+                    maxBox.Text = string.Empty;
+                    label.Visible = false;
+                    minBox.Visible = false;
+                    maxBox.Visible = false;
+                }
+            }
         }
 
         private void BuildFormEconomy()
@@ -583,8 +847,107 @@ namespace ItemEditor
             _affixMinBox = Num(host, ref y, "roll 下界", "80 (=0.8)", 92f, 90f);
             _affixMaxBox = Num(host, ref y, "roll 上界", "120 (=1.2)", 92f, 90f);
             _affixStateDrop = Drop(host, ref y, "状态", new[] { "草稿", "已发布", "停用" }, 92f, 110f);
-            _affixStatTypesBox = Wide(host, ref y, "词缀属性类型", "如 6,7", 92f, 220f);
-            _affixStatValuesBox = Wide(host, ref y, "词缀属性权重", "如 100,100（最终值=权重×roll/100）", 92f, 300f);
+
+            new Label(2f, y, 92f, 20f) { Parent = host, Text = "词缀属性类型" };
+            _affixStatTypesField = new MultiOptionPickerField
+            {
+                Parent = host,
+                Bounds = new Rectangle(92f + 4f, y, 260f, 22f),
+                DialogTitle = "选择词缀属性类型（可多选）",
+                EmptyText = "（点击选择，可多选）",
+                MaxSelected = ItemPreviewMath.MaxStatLines,
+            };
+            _affixStatTypesField.SetItems(BuildStatTypeLabels());
+            _affixStatTypesField.SelectedIndicesChanged += OnAffixStatTypesChanged;
+            y += RowHeight + 4f;
+
+            new Label(2f, y, 560f, 20f) { Parent = host, Text = "词缀属性权重（最终值 = 权重 × roll / 100，可修改）" };
+            y += RowHeight;
+
+            for (var i = 0; i < ItemPreviewMath.MaxStatLines; i++)
+            {
+                _affixStatRowLabels[i] = new Label(10f, y, 150f, 20f) { Parent = host, Visible = false };
+                _affixStatRowValues[i] = new TextBox(false, 164f, y, 100f)
+                {
+                    Parent = host,
+                    WatermarkText = "权重",
+                    Visible = false,
+                };
+                y += RowHeight;
+            }
+        }
+
+        private void OnAffixStatTypesChanged(MultiOptionPickerField field)
+        {
+            var oldValues = new Dictionary<int, string>();
+            for (var i = 0; i < _affixStatTypes.Count && i < _affixStatRowValues.Length; i++)
+            {
+                if (_affixStatRowValues[i] != null) oldValues[_affixStatTypes[i]] = _affixStatRowValues[i].Text ?? string.Empty;
+            }
+
+            var newTypes = new List<int>();
+            foreach (var index in field.SelectedIndices)
+            {
+                var type = index + 1;
+                if (!newTypes.Contains(type)) newTypes.Add(type);
+            }
+
+            _affixStatTypes.Clear();
+            _affixStatTypes.AddRange(newTypes);
+            var values = new Dictionary<int, string>();
+            foreach (var type in newTypes)
+            {
+                values[type] = oldValues.TryGetValue(type, out var kept) ? kept : "100";
+            }
+            ApplyAffixStatRows(values);
+            CommitAll();
+            RefreshViews();
+        }
+
+        private void ApplyDraftAffixStats(List<ItemStatModel> stats)
+        {
+            _affixStatTypes.Clear();
+            var values = new Dictionary<int, string>();
+            var selected = new List<int>();
+            if (stats != null)
+            {
+                foreach (var stat in stats)
+                {
+                    if (stat == null) continue;
+                    if (stat.StatType < 1 || stat.StatType > ItemPreviewMath.StatTypeNames.Length - 1) continue;
+                    if (values.ContainsKey(stat.StatType)) continue;
+                    _affixStatTypes.Add(stat.StatType);
+                    values[stat.StatType] = stat.StatValue.ToString(CultureInfo.InvariantCulture);
+                    selected.Add(stat.StatType - 1);
+                }
+            }
+            _affixStatTypesField.SetSelectedIndices(selected);
+            ApplyAffixStatRows(values);
+        }
+
+        private void ApplyAffixStatRows(Dictionary<int, string> values)
+        {
+            for (var i = 0; i < _affixStatRowValues.Length; i++)
+            {
+                var label = _affixStatRowLabels[i];
+                var box = _affixStatRowValues[i];
+                if (label == null || box == null) continue;
+                if (i < _affixStatTypes.Count)
+                {
+                    var type = _affixStatTypes[i];
+                    label.Text = StatRowLabel(type);
+                    box.Text = values != null && values.TryGetValue(type, out var value) ? value : string.Empty;
+                    label.Visible = true;
+                    box.Visible = true;
+                }
+                else
+                {
+                    label.Text = string.Empty;
+                    box.Text = string.Empty;
+                    label.Visible = false;
+                    box.Visible = false;
+                }
+            }
         }
 
         private void BuildFormSet()
@@ -749,6 +1112,10 @@ namespace ItemEditor
             d.Element = Index(_elementDrop);
 
             d.LevelRequire = Int(_levelRequireBox);
+            d.RequireConstitution = Int(_requireConstitutionBox);
+            d.RequireAgility = Int(_requireAgilityBox);
+            d.RequireStrength = Int(_requireStrengthBox);
+            d.RequireIntelligence = Int(_requireIntelligenceBox);
             d.RealmRequire = Int(_realmRequireBox);
             d.AllowableClass = Int(_allowClassBox);
             d.AllowableRace = Int(_allowRaceBox);
@@ -756,7 +1123,12 @@ namespace ItemEditor
             d.RequiredSkillRank = Int(_requiredSkillRankBox);
             d.ProfessionLimit = Str(_professionLimitBox);
 
-            d.Stats = ParsePairs(Str(_statTypesBox), Str(_statValuesBox), (t, v) => new ItemStatModel { StatType = t, StatValue = v });
+            var stats = new List<ItemStatModel>();
+            for (var i = 0; i < _statTypes.Count && i < _statRowValues.Length; i++)
+            {
+                stats.Add(new ItemStatModel { StatType = _statTypes[i], StatValue = Int(_statRowValues[i]) });
+            }
+            d.Stats = stats;
 
             d.InventoryType = Index(_inventoryDrop);
             d.Armor = Int(_armorBox);
@@ -765,7 +1137,20 @@ namespace ItemEditor
             d.ResistanceValue = Int(_resistValueBox);
             d.AttackDelayMs = Int(_delayBox);
             d.Durability = Int(_durabilityBox);
-            d.Damage = ParseDamage();
+            var damage = new List<ItemDamageModel>();
+            for (var i = 0; i < _damageTypes.Count && i < _dmgRowMins.Length; i++)
+            {
+                var min = Int(_dmgRowMins[i]);
+                var max = Int(_dmgRowMaxs[i]);
+                if (min == 0 && max == 0) continue;
+                damage.Add(new ItemDamageModel
+                {
+                    DamageType = _damageTypes[i],
+                    DamageMin = min,
+                    DamageMax = max,
+                });
+            }
+            d.Damage = damage;
 
             d.BuyPrice = Int(_buyPriceBox);
             d.SellPrice = Int(_sellPriceBox);
@@ -794,6 +1179,11 @@ namespace ItemEditor
             d.GemProperties = Int(_gemPropertiesBox);
 
             var affixId = Int(_affixIdBox);
+            var affixStats = new List<ItemStatModel>();
+            for (var i = 0; i < _affixStatTypes.Count && i < _affixStatRowValues.Length; i++)
+            {
+                affixStats.Add(new ItemStatModel { StatType = _affixStatTypes[i], StatValue = Int(_affixStatRowValues[i]) });
+            }
             d.Affix = new ItemAffixModel
             {
                 AffixId = affixId,
@@ -803,8 +1193,7 @@ namespace ItemEditor
                 ValueMin = Int(_affixMinBox),
                 ValueMax = Int(_affixMaxBox),
                 PublishState = (byte)Index(_affixStateDrop),
-                Stats = ParsePairs(Str(_affixStatTypesBox), Str(_affixStatValuesBox),
-                    (t, v) => new ItemStatModel { StatType = t, StatValue = v }),
+                Stats = affixStats,
             };
             // 主表只存一个引用：前缀进 random_property，后缀进 random_suffix。
             d.RandomProperty = affixId > 0 && d.Affix.Kind == 0 ? affixId : 0;
@@ -847,28 +1236,6 @@ namespace ItemEditor
             {
                 if (types[i] <= 0 && values[i] == 0) continue;
                 result.Add(factory(types[i], values[i]));
-            }
-            return result;
-        }
-
-        private List<ItemDamageModel> ParseDamage()
-        {
-            var result = new List<ItemDamageModel>();
-            var types = ParseInts(Str(_dmgTypesBox));
-            var mins = ParseInts(Str(_dmgMinsBox));
-            var maxs = ParseInts(Str(_dmgMaxsBox));
-            var count = Math.Max(types.Count, Math.Max(mins.Count, maxs.Count));
-            for (var i = 0; i < count; i++)
-            {
-                var min = i < mins.Count ? mins[i] : 0;
-                var max = i < maxs.Count ? maxs[i] : 0;
-                if (min == 0 && max == 0) continue;
-                result.Add(new ItemDamageModel
-                {
-                    DamageType = i < types.Count ? types[i] : 0,
-                    DamageMin = min,
-                    DamageMax = max,
-                });
             }
             return result;
         }
@@ -988,6 +1355,10 @@ namespace ItemEditor
             SetIndex(_elementDrop, d.Element);
 
             _levelRequireBox.Text = Num(d.LevelRequire);
+            _requireConstitutionBox.Text = Num(d.RequireConstitution);
+            _requireAgilityBox.Text = Num(d.RequireAgility);
+            _requireStrengthBox.Text = Num(d.RequireStrength);
+            _requireIntelligenceBox.Text = Num(d.RequireIntelligence);
             _realmRequireBox.Text = Num(d.RealmRequire);
             _allowClassBox.Text = Num(d.AllowableClass);
             _allowRaceBox.Text = Num(d.AllowableRace);
@@ -995,8 +1366,7 @@ namespace ItemEditor
             _requiredSkillRankBox.Text = Num(d.RequiredSkillRank);
             _professionLimitBox.Text = d.ProfessionLimit;
 
-            _statTypesBox.Text = JoinTypes(d.Stats);
-            _statValuesBox.Text = JoinValues(d.Stats);
+            ApplyDraftStats(d.Stats);
 
             SetIndex(_inventoryDrop, d.InventoryType);
             _armorBox.Text = Num(d.Armor);
@@ -1005,9 +1375,7 @@ namespace ItemEditor
             _resistValueBox.Text = Num(d.ResistanceValue);
             _delayBox.Text = Num(d.AttackDelayMs);
             _durabilityBox.Text = Num(d.Durability);
-            _dmgTypesBox.Text = JoinDamage(d.Damage, 0);
-            _dmgMinsBox.Text = JoinDamage(d.Damage, 1);
-            _dmgMaxsBox.Text = JoinDamage(d.Damage, 2);
+            ApplyDraftDamage(d.Damage);
 
             _buyPriceBox.Text = Num(d.BuyPrice);
             _sellPriceBox.Text = Num(d.SellPrice);
@@ -1047,8 +1415,7 @@ namespace ItemEditor
             _affixMinBox.Text = Num(affix.ValueMin);
             _affixMaxBox.Text = Num(affix.ValueMax);
             SetIndex(_affixStateDrop, affix.PublishState);
-            _affixStatTypesBox.Text = JoinTypes(affix.Stats);
-            _affixStatValuesBox.Text = JoinValues(affix.Stats);
+            ApplyDraftAffixStats(affix.Stats);
 
             var set = d.Set ?? new ItemSetModel();
             _setIdBox.Text = Num(set.SetId);
@@ -1119,20 +1486,31 @@ namespace ItemEditor
         private void FillStatsFromBudget()
         {
             CommitAll();
-            var types = ParseIds(Str(_statTypesBox));
-            if (types.Count == 0)
+            if (_statTypes.Count == 0)
             {
-                Log("先在「属性类型」里填至少一个类型（如 6,7）");
+                Log("先在「属性类型」里勾选至少一个类型");
                 return;
             }
             var budget = ItemPreviewMath.StatBudget(_draft.ItemLevel, _draft.Quality);
+            var distributed = BuildRecommendedValues(_statTypes, budget);
+            for (var i = 0; i < _statTypes.Count && i < _statRowValues.Length; i++)
+            {
+                _statRowValues[i].Text = distributed[i].ToString(CultureInfo.InvariantCulture);
+            }
+            Log(string.Format("已按预算 {0} 平均分配到 {1} 条属性", budget, _statTypes.Count));
+            CommitAll();
+            RefreshViews();
+        }
+
+        private static int[] BuildRecommendedValues(List<int> types, int budget)
+        {
+            var result = new int[types.Count];
+            if (types.Count == 0 || budget <= 0) return result;
             var weights = new int[types.Count];
             for (var i = 0; i < weights.Length; i++) weights[i] = 10_000;
             var distributed = DistributeBudget(budget, types, weights);
-            _statTypesBox.Text = string.Join(",", types.ConvertAll(t => t.ToString(CultureInfo.InvariantCulture)));
-            _statValuesBox.Text = string.Join(",", Array.ConvertAll(distributed, v => v.ToString(CultureInfo.InvariantCulture)));
-            Log(string.Format("已按预算 {0} 平均分配到 {1} 条属性（总和精确等于预算）", budget, types.Count));
-            RefreshViews();
+            for (var i = 0; i < result.Length && i < distributed.Length; i++) result[i] = distributed[i];
+            return result;
         }
 
         /// <summary>与内核 <c>ItemCore.DistributeBudget</c> 同算法（先各 1 点，余量按权重，余数补第一项）。</summary>
@@ -1778,17 +2156,17 @@ namespace ItemEditor
                 CultureInfo.InvariantCulture, out var v) ? v : 0;
         }
 
-        private static int Index(Dropdown drop)
+        private static int Index(OptionPickerField field)
         {
-            if (drop == null) return 0;
-            var i = drop.SelectedIndex;
+            if (field == null) return 0;
+            var i = field.SelectedIndex;
             return i < 0 ? 0 : i;
         }
 
-        private static void SetIndex(Dropdown drop, int index)
+        private static void SetIndex(OptionPickerField field, int index)
         {
-            if (drop == null) return;
-            drop.SelectedIndex = index < 0 ? 0 : index;
+            if (field == null) return;
+            field.SelectedIndex = index < 0 ? 0 : index;
         }
 
         private static string Num(int value) => value.ToString(CultureInfo.InvariantCulture);
@@ -1815,26 +2193,6 @@ namespace ItemEditor
                     list.Add(v);
             }
             return list;
-        }
-
-        private static string JoinTypes(List<ItemStatModel> stats)
-            => stats == null ? string.Empty
-                : string.Join(",", stats.ConvertAll(s => s.StatType.ToString(CultureInfo.InvariantCulture)));
-
-        private static string JoinValues(List<ItemStatModel> stats)
-            => stats == null ? string.Empty
-                : string.Join(",", stats.ConvertAll(s => s.StatValue.ToString(CultureInfo.InvariantCulture)));
-
-        private static string JoinDamage(List<ItemDamageModel> damage, int column)
-        {
-            if (damage == null) return string.Empty;
-            var values = new List<string>();
-            foreach (var item in damage)
-            {
-                values.Add((column == 0 ? item.DamageType : column == 1 ? item.DamageMin : item.DamageMax)
-                    .ToString(CultureInfo.InvariantCulture));
-            }
-            return string.Join(",", values);
         }
 
         private static string JoinSpells(List<ItemSpellModel> spells, int column)

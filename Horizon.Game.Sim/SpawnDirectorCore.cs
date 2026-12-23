@@ -61,6 +61,13 @@ public struct SpawnPointConfig
     /// <summary>巡逻游荡半径（米），透传给 <see cref="MonsterAiConfig.WanderRadius"/>。</summary>
     public float WanderRadius;
 
+    /// <summary>
+    /// 这一点的游荡半径是<b>显式指定</b>的（GM 常驻刷怪点）：内容投影时不得被行为表覆盖。
+    /// <para>缺省 false 保持内容点/脚本点的旧行为；GM 命令总是带了半径（默认 6，NPC 显式 0），
+    /// 因此它那一路必须置 true，否则玩家在 GM 命令里写的半径会被模板静默吞掉。</para>
+    /// </summary>
+    public bool HasExplicitWanderRadius;
+
     /// <summary>仇恨半径（米）。</summary>
     public float AggroRadius;
 
@@ -109,6 +116,7 @@ public struct SpawnPointConfig
         baseCfg.MoveSpeed = MoveSpeed;
         baseCfg.RunSpeed = RunSpeed;
         baseCfg.WanderRadius = WanderRadius;
+        baseCfg.HasExplicitWanderRadius = HasExplicitWanderRadius;
         baseCfg.AggroRadius = AggroRadius;
         baseCfg.LeashRadius = LeashRadius;
         baseCfg.MaxHp = MaxHp;

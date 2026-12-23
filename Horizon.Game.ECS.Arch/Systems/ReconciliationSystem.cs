@@ -418,10 +418,20 @@ public sealed class ReconciliationSystem : ArchSystemBase
                     int jumpCount = 0;
                     bool isGrounded = true;
                     const float groundedEpsilon = 0.001f;
+                    // 减速倍率：与 LocalSimulationSystem 步进、服务端 SubmitInput 同一口径。
+                    // 重放未确认输入时同样按倍率缩放移动输入，并屏蔽跳跃/轻功位（服务端减速期间会清掉这两位），
+                    // 否则重放结果与权威回放分叉，修正后继续漂移 → 再次 Correction 循环。
+                    var slowScale = 1f;
+                    if (world.Has<PlayerInputComponent>(entity))
+                    {
+                        var moveScale = world.Get<PlayerInputComponent>(entity).MoveSpeedScale;
+                        if (moveScale > 0f && moveScale < 1f) slowScale = moveScale;
+                    }
+                    var slowed = slowScale < 1f;
                     foreach (var historyInput in unconfirmedInputs)
                     {
-                        var isQinggongJump = (historyInput.InputBits & (1u << 3)) != 0;
-                        var isJumpPressed = (historyInput.InputBits & 0x1) != 0;
+                        var isQinggongJump = !slowed && (historyInput.InputBits & (1u << 3)) != 0;
+                        var isJumpPressed = !slowed && (historyInput.InputBits & 0x1) != 0;
 
                         // 阶段 1.3：跳跃状态机 + 公式调用收敛到 IMovementStepper（与 LocalSimulationSystem
                         // 共用同一实现，消除重放 vs 预测分叉；dt 由 ReplayDtSeconds 统一配置，替代硬编码 1/60）。
@@ -431,8 +441,8 @@ public sealed class ReconciliationSystem : ArchSystemBase
                             Y = replayY,
                             Z = replayZ,
                             Vz = replayVz,
-                            MoveX = historyInput.MoveX,
-                            MoveY = historyInput.MoveY,
+                            MoveX = historyInput.MoveX * slowScale,
+                            MoveY = historyInput.MoveY * slowScale,
                             JumpPressed = isJumpPressed,
                             IsQinggongJump = isQinggongJump,
                             JumpCount = jumpCount,
@@ -447,11 +457,15 @@ public sealed class ReconciliationSystem : ArchSystemBase
                         var nz = step.Z;
                         var nvz = step.Vz;
 
+                        // 静态障碍盒水平碰撞：与 LocalSimulationSystem 预测、服务端 MovementValidator 同一份求解。
+                        StaticObstacleCollision.ResolveHorizontalWorld(replayX, replayY, replayZ, ref nx, ref ny);
+
                         // 地面碰撞检测：与 LocalSimulationSystem 一致，重放时也应用地面约束。
                         // 防止从服务端权威位置重放的预测位置穿透 Terrain。
                         if (sampler != null)
                         {
                             var groundZ = sampler(nx, ny);
+                            groundZ = StaticObstacleCollision.ComposeGroundWorld(nx, ny, groundZ);
                             if (!float.IsNaN(groundZ))
                             {
                                 if (nz < groundZ)

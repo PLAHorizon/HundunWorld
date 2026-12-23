@@ -1,0 +1,22 @@
+{
+  "effects": [
+    {
+      "name": "GE_SprintActive",
+      "duration": -1,
+      "tag": "State.Effect.Sprinting",
+      "modifiers": []
+    },
+    {
+      "name": "GE_InteractionActive",
+      "duration": -1,
+      "tag": "State.Effect.Interacting",
+      "modifiers": []
+    },
+    {
+      "name": "GE_RagdollActive",
+      "duration": -1,
+      "tag": "State.Effect.Ragdoll",
+      "modifiers": []
+    }
+  ]
+}

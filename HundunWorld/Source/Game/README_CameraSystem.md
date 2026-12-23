@@ -91,7 +91,7 @@ cameraController.CameraSmoothing = 0.1f;        // 移动平滑度
 - **Running**: 快速跑步（按住Shift键）
 - **Jumping**: 跳跃状态
 - **Falling**: 下落状态
-- **Crouching**: 蹲伏状态（按C键切换）
+- **Crouching**: 蹲伏状态（按X键切换；C键留给角色信息面板）
 
 #### 高级移动特性
 
@@ -170,7 +170,7 @@ cameraController.TriggerShake(0.05f, 0.1f);
 | 右移 | D | → |
 | 跑步 | Shift | 可自定义 |
 | 跳跃 | Space | 可自定义 |
-| 蹲伏 | C | 可自定义 |
+| 蹲伏 | X | 可自定义 |
 | 相机控制 | 鼠标右键 | 可自定义 |
 | 视角切换 | V | 可自定义 |
 

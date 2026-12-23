@@ -401,6 +401,9 @@
     <Reference Include="Horizon.Planet">
       <HintPath>..\..\Horizon.Planet\bin\Debug\net10.0\Horizon.Planet.dll</HintPath>
     </Reference>
+    <Reference Include="Horizon.Game.GAS.Contracts">
+      <HintPath>..\..\Horizon.Game.GAS.Contracts\bin\Debug\net10.0\Horizon.Game.GAS.Contracts.dll</HintPath>
+    </Reference>
     <Reference Include="Horizon.Game.Sim.Contracts">
       <HintPath>..\..\Horizon.Game.Sim.Contracts\bin\Debug\net10.0\Horizon.Game.Sim.Contracts.dll</HintPath>
     </Reference>
@@ -474,20 +477,24 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="..\Plugins\NarrativePro\Source\NarrativePro.csproj">
-      <Project>{F742CBC1-6F2D-425D-B2B9-D5A57B59DC9A}</Project>
+      <Project>{F267C0F8-9523-426D-8227-A7ABA520EE07}</Project>
       <Name>NarrativePro</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\PCG\Source\PCG.csproj">
-      <Project>{343E0F6F-848D-4125-8E79-FE614B789686}</Project>
+      <Project>{2F5A6645-E618-4169-A1D5-A6EFE9263CE9}</Project>
       <Name>PCG</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\MetaHuman\Source\MetaHuman.csproj">
-      <Project>{2D1CC78C-5CED-4F95-A508-75DB1F1329C0}</Project>
+      <Project>{A434749E-5B65-4BD0-8823-DACBAD49C166}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\Weather\Source\Weather.csproj">
-      <Project>{CB5EFA01-E269-4FDA-83C4-4BC199676BA4}</Project>
+      <Project>{609632B1-AB7F-4DAF-ABBC-35A565686F94}</Project>
       <Name>Weather</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\Plugins\GAS\Source\GAS.csproj">
+      <Project>{A38CC83D-C89D-46C4-88D4-64FFB760C57F}</Project>
+      <Name>GAS</Name>
     </ProjectReference>
   </ItemGroup>
 
@@ -510,7 +517,9 @@
     <Compile Include="Game\Character\ControlStateManager.cs" />
     <Compile Include="Game\Character\EnhancedAnimationController.cs" />
     <Compile Include="Game\Character\EquipmentAttributeBridge.cs" />
+    <Compile Include="Game\Character\EquipmentSkinnedAttachment.cs" />
     <Compile Include="Game\Character\HairStyleCatalog.cs" />
+    <Compile Include="Game\Character\HumanoidSkeleton.cs" />
     <Compile Include="Game\Character\ICharacterAttributeManager.cs" />
     <Compile Include="Game\Character\LocomotionGraphDriver.cs" />
     <Compile Include="Game\Character\MetaHumanClipFrameFix.cs" />
@@ -604,37 +613,14 @@
     <Compile Include="Game\Equipment\Crafting\MaterialSynthesisSelectionModel.cs" />
     <Compile Include="Game\Equipment\EquipmentData.cs" />
     <Compile Include="Game\Equipment\EquipmentDatabase.cs" />
+    <Compile Include="Game\Equipment\EquipmentProceduralVisuals.cs" />
     <Compile Include="Game\Equipment\Material\MaterialData.cs" />
     <Compile Include="Game\ExitOnEsc.cs" />
     <Compile Include="Game\FlaxActorSyncSystem.cs" />
     <Compile Include="Game\Game.Gen.cs" />
     <Compile Include="Game\GameSceneInitializer.cs" />
     <Compile Include="Game\GameStartup.cs" />
-    <Compile Include="Game\Gasp\GaspAdvancedSystems.cs" />
-    <Compile Include="Game\Gasp\GaspAnimationDatabase.cs" />
-    <Compile Include="Game\Gasp\GaspAnimator.cs" />
-    <Compile Include="Game\Gasp\GaspBlendStack.cs" />
-    <Compile Include="Game\Gasp\GaspBoneMask.cs" />
-    <Compile Include="Game\Gasp\GaspDataAssetBaker.cs" />
-    <Compile Include="Game\Gasp\GaspDebugDraw.cs" />
-    <Compile Include="Game\Gasp\GaspFeatureKdTree.cs" />
-    <Compile Include="Game\Gasp\GaspFeatureSchema.cs" />
-    <Compile Include="Game\Gasp\GaspFlaxRagdoll.cs" />
-    <Compile Include="Game\Gasp\GaspFoley.cs" />
-    <Compile Include="Game\Gasp\GaspFootstepTimeline.cs" />
-    <Compile Include="Game\Gasp\GaspLegSolver.cs" />
-    <Compile Include="Game\Gasp\GaspModeBehaviors.cs" />
-    <Compile Include="Game\Gasp\GaspMontageRuntime.cs" />
-    <Compile Include="Game\Gasp\GaspMotionDatabase.cs" />
-    <Compile Include="Game\Gasp\GaspMotionMatcher.cs" />
-    <Compile Include="Game\Gasp\GaspPose.cs" />
-    <Compile Include="Game\Gasp\GaspPoseWarp.cs" />
-    <Compile Include="Game\Gasp\GaspRuntimeCache.cs" />
-    <Compile Include="Game\Gasp\GaspSelfTest.cs" />
-    <Compile Include="Game\Gasp\GaspSkeleton.cs" />
-    <Compile Include="Game\Gasp\GaspTestFixture.cs" />
-    <Compile Include="Game\Gasp\GaspTraversal.cs" />
-    <Compile Include="Game\Gasp\GaspTraversalProbe.cs" />
+    <Compile Include="Game\GAS\GaspHostAdapter.cs" />
     <Compile Include="Game\HundunWorldGame.cs" />
     <Compile Include="Game\HundunWorldGamePlugin.cs" />
     <Compile Include="Game\InputConfigurationManager.cs" />
@@ -644,6 +630,7 @@
     <Compile Include="Game\Inventory\ItemCatalogOverlay.cs" />
     <Compile Include="Game\LocalPlayerActorSyncSystem.cs" />
     <Compile Include="Game\Map\InkMapTerrainLayer.cs" />
+    <Compile Include="Game\Map\MinimapTerrainRenderer.cs" />
     <Compile Include="Game\Map\PlanetMapAtlasSource.cs" />
     <Compile Include="Game\Map\PlanetMapAtlasTexture.cs" />
     <Compile Include="Game\Map\PlanetMapGlobeSpike.cs" />
@@ -659,6 +646,8 @@
     <Compile Include="Game\Modules\SampleGameModule.cs" />
     <Compile Include="Game\Naming\CcNameData.g.cs" />
     <Compile Include="Game\Naming\ChineseNaming.cs" />
+    <Compile Include="Game\Navigation\DynamicPathReplanCore.cs" />
+    <Compile Include="Game\Navigation\SmoothPathCore.cs" />
     <Compile Include="Game\Network\AchievementClientService.cs" />
     <Compile Include="Game\Network\Adapters\HorizonMessageAdapter.cs" />
     <Compile Include="Game\Network\Adapters\NarrativeProNetworkAdapter.cs" />
@@ -930,7 +919,6 @@
     <Compile Include="Game\UI\GameMain\CombatHUDManager.cs" />
     <Compile Include="Game\UI\GameMain\CombatLogUI.cs" />
     <Compile Include="Game\UI\GameMain\DPSMeterUI.cs" />
-    <Compile Include="Game\UI\GameMain\EquipmentComparisonUI.cs" />
     <Compile Include="Game\UI\GameMain\FriendListUI.cs" />
     <Compile Include="Game\UI\GameMain\GameMainUI.cs" />
     <Compile Include="Game\UI\GameMain\GuildManagementUI.cs" />
@@ -1007,7 +995,6 @@
     <Compile Include="Game\UI\Ink\Pages\Casual\MenuCasualModePage.cs" />
     <Compile Include="Game\UI\Ink\Pages\ChapterTransition\ChapterTransitionPage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Character\CharacterPanelPage.cs" />
-    <Compile Include="Game\UI\Ink\Pages\Character\MenuEquipmentPage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Character\SkillTreePage.cs" />
     <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcConfirmDialog.cs" />
     <Compile Include="Game\UI\Ink\Pages\CharacterCreation\CcControls.cs" />
@@ -1107,7 +1094,6 @@
     <Compile Include="Game\UI\StyleSystem\InkWashTheme.cs" />
     <Compile Include="Game\UI\StyleSystem\KungfuTheme.cs" />
     <Compile Include="Game\UI\StyleSystem\LoginInkTokens.cs" />
-    <Compile Include="Game\UI\Tests\EquipmentComparisonUITest.cs" />
     <Compile Include="Game\UI\Tests\EquipmentSlotViewTest.cs" />
     <Compile Include="Game\UI\UIAnimationSystem.cs" />
     <Compile Include="Game\UI\UIHelper.cs" />

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using NarrativePro.AI;
 using NarrativePro.Core;
 using NarrativePro.EditorTools;
 using NarrativePro.Navigation;
+using HundunWorld.Game.Navigation;
 using NarrativePro.Tales.Dialogue;
 using NarrativePro.Tales.Quest;
 
@@ -41,6 +43,9 @@ internal static class Program
             TestP6PoiCompatibility();
             TestGatherCategoryContract();
             TestPinToMapEdgeContract();
+            TestLongMovePathCore();
+            TestDynamicPathReplanCore();
+            TestSmoothPathCore();
         }
         catch (Exception ex)
         {
@@ -50,6 +55,216 @@ internal static class Program
 
         Console.WriteLine($"checks={_checks} failures={_failures}");
         return _failures == 0 ? 0 : 1;
+    }
+
+    // -------------------------------------------------------------------
+    // 长距离移动（AITask_LongMove）纯逻辑：
+    // 导航拐点 → 跟随点列；目标漂移重算判定；中间/终点到达半径
+    // -------------------------------------------------------------------
+    private static void TestLongMovePathCore()
+    {
+        var start = new FlaxEngine.Vector3(0f, 0f, 0f);
+        var goal = new FlaxEngine.Vector3(100f, 0f, 200f);
+
+        // ① 前导起点拐点（含重复）必须跳过，重复拐点去重，真实拐点原样保留
+        var corners = new List<FlaxEngine.Vector3>
+        {
+            start,
+            start,
+            new FlaxEngine.Vector3(100f, 0f, 0f),
+            new FlaxEngine.Vector3(100f, 0f, 0f),
+            new FlaxEngine.Vector3(100f, 0f, 200f),
+        };
+        var points = new List<FlaxEngine.Vector3>();
+        Check(LongMovePathCore.BuildFollowPoints(corners, start, goal,
+                  LongMovePathCore.DefaultStartSkipRadius, LongMovePathCore.DefaultDuplicateTolerance, points),
+              "BuildFollowPoints 应产出跟随点");
+        Check(points.Count == 2, $"BuildFollowPoints 应跳过起点并去重（期望 2 点，实得 {points.Count}）");
+        Check(points[0] == new FlaxEngine.Vector3(100f, 0f, 0f), "第一个真实拐点必须保留（否则绕障路径被削平）");
+        Check(points[1] == goal, "终点拐点必须保留");
+
+        // ② 起点不在拐点上时，首个拐点不能被误跳过
+        var offStart = new FlaxEngine.Vector3(0f, 0f, 50f);
+        LongMovePathCore.BuildFollowPoints(corners, offStart, goal,
+            LongMovePathCore.DefaultStartSkipRadius, LongMovePathCore.DefaultDuplicateTolerance, points);
+        Check(points.Count == 3 && points[0] == start,
+            "起点不在拐点序列首位时不得吞掉首个拐点（否则角色直奔下一段、穿过障碍）");
+
+        // ③ 空拐点 / null 都兜底为真实终点——返回空列表等于任务原地卡死
+        LongMovePathCore.BuildFollowPoints(null, start, goal,
+            LongMovePathCore.DefaultStartSkipRadius, LongMovePathCore.DefaultDuplicateTolerance, points);
+        Check(points.Count == 1 && points[0] == goal, "空拐点必须兜底为终点");
+
+        var startOnly = new List<FlaxEngine.Vector3> { start };
+        LongMovePathCore.BuildFollowPoints(startOnly, start, goal,
+            LongMovePathCore.DefaultStartSkipRadius, LongMovePathCore.DefaultDuplicateTolerance, points);
+        Check(points.Count == 1 && points[0] == goal, "拐点只有起点时必须兜底为终点");
+
+        // ④ 目标漂移重算：在容忍半径内不动，超出才重算
+        var near = new FlaxEngine.Vector3(130f, 0f, 200f);
+        var far = new FlaxEngine.Vector3(200f, 0f, 200f);
+        Check(!LongMovePathCore.NeedsRepath(goal, near, 50f), "漂移 30 < 容忍 50 不应重算");
+        Check(LongMovePathCore.NeedsRepath(goal, far, 50f), "漂移 100 > 容忍 50 必须重算");
+        Check(LongMovePathCore.NeedsRepath(goal, goal, 0f) == false, "目标未动不应重算");
+        Check(LongMovePathCore.NeedsRepath(goal, near, 0f), "容忍为 0 时任何漂移都算需要重算");
+
+        // ⑤ 中间拐点用紧半径、终点用接受半径（中间共用终点大半径会切弯穿墙）
+        Check(LongMovePathCore.ArrivalRadiusFor(0, 3, 80f, 20f) == 20f, "中间拐点必须用紧到达半径");
+        Check(LongMovePathCore.ArrivalRadiusFor(2, 3, 80f, 20f) == 80f, "终点必须用 AcceptanceRadius");
+        Check(LongMovePathCore.ArrivalRadiusFor(0, 1, 80f, 20f) == 80f, "只有一个点时它就是终点");
+    }
+
+    // -------------------------------------------------------------------
+    // 动态重规划（受阻绕行）纯逻辑：
+    // 绕行候选点 = 起点沿行进方向停在阻挡点前 0.75 倍处，再左右侧向偏移；
+    // 顺序固定：偏移由小到大、每档先偏好侧再对侧
+    // -------------------------------------------------------------------
+    private static void TestDynamicPathReplanCore()
+    {
+        var start = new FlaxEngine.Vector3(0f, 0f, 0f);
+        var block = new FlaxEngine.Vector3(100f, 0f, 0f);
+        var dest = new FlaxEngine.Vector3(1000f, 0f, 0f);
+        var offsets = new[] { 200f, 400f };
+        var results = new List<DetourCandidate>();
+
+        // ① 候选数量、顺序（偏好侧优先）与偏移档位
+        int count = DynamicPathReplanCore.BuildDetourCandidates(start, block, dest, offsets, -1, results);
+        Check(count == 4 && results.Count == 4, $"偏移 2 档应产出 4 个候选（实得 {count}）");
+        Check(results[0].Side == -1 && results[0].Offset == 200f, "第一个候选必须是偏好侧的最小偏移");
+        Check(results[1].Side == 1 && results[1].Offset == 200f, "第二个候选必须是另一侧的同档偏移");
+        Check(results[2].Side == -1 && results[2].Offset == 400f && results[3].Side == 1 && results[3].Offset == 400f,
+            "后续档位必须按偏移由小到大展开且每档两侧成对");
+
+        // ② 候选点几何：沿行进方向前进 0.75×阻挡距离，再侧向偏移 offset
+        //    方向 (1,0,0)，法线 (0,0,1)：偏好侧 -1、偏移 200 → (75,0,-200)
+        Check(results[0].Point == new FlaxEngine.Vector3(75f, 0f, -200f),
+            $"候选点几何不对（期望 (75,0,-200)，实得 {results[0].Point}）");
+        Check(results[1].Point == new FlaxEngine.Vector3(75f, 0f, 200f), "对侧候选点几何不对");
+
+        // ③ 阻挡点与起点重合时退回 起点→目的地 定方向：方向 (0,0,1)，法线 (-1,0,0)
+        DynamicPathReplanCore.BuildDetourCandidates(start, start, new FlaxEngine.Vector3(0f, 0f, 1000f),
+            new[] { 100f }, 1, results);
+        Check(results.Count == 2 && results[0].Point == new FlaxEngine.Vector3(-100f, 0f, 750f),
+            "阻挡点与起点重合时必须用目的地方向定法线");
+
+        // ④ 退化输入：三点重合产出 0 个候选（调用方据此判定无法重规划）
+        count = DynamicPathReplanCore.BuildDetourCandidates(start, start, start, offsets, 1, results);
+        Check(count == 0 && results.Count == 0, "起终点与阻挡点重合时不得产出候选");
+
+        // ⑤ 非正偏移档位跳过
+        count = DynamicPathReplanCore.BuildDetourCandidates(start, block, dest, new[] { -50f, 0f, 120f }, 1, results);
+        Check(count == 2 && results[0].Offset == 120f && results[1].Offset == 120f, "非正偏移必须跳过");
+
+        // ⑥ 取相反侧
+        Check(DynamicPathReplanCore.OppositeSide(1) == -1 && DynamicPathReplanCore.OppositeSide(-1) == 1,
+            "OppositeSide 应左右互换");
+    }
+
+    // -------------------------------------------------------------------
+    // 路径平滑（SmoothPathCore）：
+    // 折线拐角 → 圆角曲线 + 等距采样；不越过拐角区域、不出现大幅折角、首尾保持
+    // -------------------------------------------------------------------
+    private static void TestSmoothPathCore()
+    {
+        var outPoints = new List<FlaxEngine.Vector3>();
+
+        // ① 直线：只做等距采样，首尾保持
+        var line = new List<FlaxEngine.Vector3>
+        {
+            new FlaxEngine.Vector3(0f, 0f, 0f),
+            new FlaxEngine.Vector3(100f, 0f, 0f),
+            new FlaxEngine.Vector3(200f, 0f, 0f),
+        };
+        int count = SmoothPathCore.Smooth(line, 80f, 50f, outPoints);
+        Check(count >= 5, $"直线应被等距采样（期望 ≥5 点，实得 {count}）");
+        Check(outPoints[0] == new FlaxEngine.Vector3(0f, 0f, 0f), "平滑路径必须保留起点");
+        Check(outPoints[outPoints.Count - 1] == new FlaxEngine.Vector3(200f, 0f, 0f), "平滑路径必须保留终点");
+        bool collinear = true;
+        for (int i = 1; i < outPoints.Count; i++)
+        {
+            if (System.Math.Abs(outPoints[i].Y) > 0.001f || System.Math.Abs(outPoints[i].Z) > 0.001f) collinear = false;
+        }
+        Check(collinear, "直线段采样不得偏离原直线");
+
+        // ② 90° 拐角：圆角曲线必须留在拐角内侧（x ≤ 200 且 z ≤ 200），不能外甩越过折线
+        var cornerPath = new List<FlaxEngine.Vector3>
+        {
+            new FlaxEngine.Vector3(0f, 0f, 0f),
+            new FlaxEngine.Vector3(200f, 0f, 0f),
+            new FlaxEngine.Vector3(200f, 0f, 200f),
+        };
+        count = SmoothPathCore.Smooth(cornerPath, 80f, 30f, outPoints);
+        Check(count > 6, $"拐角必须被曲线化采样（实得 {count} 点）");
+        Check(outPoints[0] == new FlaxEngine.Vector3(0f, 0f, 0f)
+              && outPoints[count - 1] == new FlaxEngine.Vector3(200f, 0f, 200f), "曲线路径必须保留首尾");
+        float maxX = 0f, maxZ = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            if (outPoints[i].X > maxX) maxX = outPoints[i].X;
+            if (outPoints[i].Z > maxZ) maxZ = outPoints[i].Z;
+        }
+        Check(maxX <= 200.01f && maxZ <= 200.01f, $"圆角外甩越过折线（maxX={maxX:F2}, maxZ={maxZ:F2}）");
+
+        // ③ 曲线平滑性：相邻线段的最大折角不得超过直折线的 90°（圆角后应显著更小）
+        float maxTurnDeg = 0f;
+        for (int i = 1; i < count - 1; i++)
+        {
+            var a = outPoints[i] - outPoints[i - 1];
+            var b = outPoints[i + 1] - outPoints[i];
+            a.Y = 0f; b.Y = 0f;
+            float la = a.Length, lb = b.Length;
+            if (la < 1e-4f || lb < 1e-4f) continue;
+            float cos = FlaxEngine.Mathf.Clamp((a.X * b.X + a.Z * b.Z) / (la * lb), -1f, 1f);
+            float deg = FlaxEngine.Mathf.Acos(cos) * 57.2957795f;
+            if (deg > maxTurnDeg) maxTurnDeg = deg;
+        }
+        Check(maxTurnDeg <= 30f, $"圆角后单步最大折角过大（{maxTurnDeg:F1}° > 30°）");
+
+        // ④ 相邻点不得重复
+        bool hasDuplicate = false;
+        for (int i = 1; i < count; i++)
+        {
+            if (SmoothDistSq(outPoints[i - 1], outPoints[i]) < 1e-6f) hasDuplicate = true;
+        }
+        Check(!hasDuplicate, "平滑结果不得包含连续重复点");
+
+        // ⑤ 圆角半径超过短边时自动收小半径，不抢占整段直线 / 不越界
+        var shortPath = new List<FlaxEngine.Vector3>
+        {
+            new FlaxEngine.Vector3(0f, 0f, 0f),
+            new FlaxEngine.Vector3(40f, 0f, 0f),
+            new FlaxEngine.Vector3(40f, 0f, 40f),
+        };
+        count = SmoothPathCore.Smooth(shortPath, 120f, 20f, outPoints);
+        Check(count >= 2 && outPoints[0] == new FlaxEngine.Vector3(0f, 0f, 0f)
+              && outPoints[count - 1] == new FlaxEngine.Vector3(40f, 0f, 40f), "短边圆角必须保留首尾不越界");
+        float shortMaxX = 0f, shortMaxZ = 0f;
+        for (int i = 0; i < count; i++)
+        {
+            if (outPoints[i].X > shortMaxX) shortMaxX = outPoints[i].X;
+            if (outPoints[i].Z > shortMaxZ) shortMaxZ = outPoints[i].Z;
+        }
+        Check(shortMaxX <= 40.01f && shortMaxZ <= 40.01f, "短边圆角不得越过拐角边界");
+
+        // ⑥ 边界：null / 空 / 单点
+        Check(SmoothPathCore.Smooth(null, 80f, 50f, outPoints) == 0 && outPoints.Count == 0, "null 输入应产出 0 点");
+        var single = new List<FlaxEngine.Vector3> { new FlaxEngine.Vector3(5f, 0f, 5f) };
+        Check(SmoothPathCore.Smooth(single, 80f, 50f, outPoints) == 1 && outPoints[0] == single[0], "单点输入应原样保留");
+        var dup = new List<FlaxEngine.Vector3>
+        {
+            new FlaxEngine.Vector3(0f, 0f, 0f),
+            new FlaxEngine.Vector3(0f, 0f, 0f),
+            new FlaxEngine.Vector3(100f, 0f, 0f),
+        };
+        Check(SmoothPathCore.Smooth(dup, 80f, 50f, outPoints) > 0
+              && outPoints[0] == new FlaxEngine.Vector3(0f, 0f, 0f)
+              && outPoints[outPoints.Count - 1] == new FlaxEngine.Vector3(100f, 0f, 0f), "重复点应被去重后仍保留首尾");
+    }
+
+    private static float SmoothDistSq(FlaxEngine.Vector3 a, FlaxEngine.Vector3 b)
+    {
+        float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+        return dx * dx + dy * dy + dz * dz;
     }
 
     // -------------------------------------------------------------------

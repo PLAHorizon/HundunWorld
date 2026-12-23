@@ -185,6 +185,14 @@ namespace Horizon.Orleans.Silo
                     siloPort, gatewayPort, healthCheckPort);
                     
                 var builder = Host.CreateDefaultBuilder()
+                    .ConfigureAppConfiguration((context, config) =>
+                    {
+                        // Host 默认只读 appsettings.json 原文，不会展开 ${VAR} 占位符；
+                        // 这里把已解析占位符的 _config 叠加到宿主配置最上层，确保各 HostedService / 工厂
+                        // 读取的 context.Configuration 拿到真实值（否则 Redis 等连接串会保留 ${...} 字面量）。
+                        if (_config != null)
+                            config.AddConfiguration(_config);
+                    })
                     .UseOrleans(siloBuilder =>
                     {
                         ConfigureOrleansCluster(siloBuilder, sql, oco, siloPort, gatewayPort);
@@ -825,8 +833,14 @@ namespace Horizon.Orleans.Silo
             // 目录的取法只有这一处：口径来源与地面来源各读一遍键，就会有一个"环境变量只覆盖了一半"的
             // 中间态——那等于两边挂的是不同的数据，而握手照过（口径来自 A）地面判定却来自 B。
             Func<IServiceProvider, string?> demRootOf = sp =>
-                Environment.GetEnvironmentVariable("PLANET_DEM_ROOT")
-                ?? sp.GetRequiredService<IConfiguration>()["Planet:DemRoot"];
+            {
+                var configuredRoot = Environment.GetEnvironmentVariable("PLANET_DEM_ROOT")
+                    ?? sp.GetRequiredService<IConfiguration>()["Planet:DemRoot"];
+
+                // 未显式配置时与 DS 共用同一套目录探测（仓库 Data/GEBCO_2026/derived），
+                // 避免"Orleans 回退路径没地形、DS 路径有地形"两套口径。
+                return Horizon.Game.Core.Sim.Server.DsPlanetGroundLoader.ResolveRoot(configuredRoot, out _);
+            };
             services.AddSingleton<Horizon.Planet.IPlanetCaliberSource>(sp =>
                 new Horizon.Planet.DemPlanetCaliberSource(demRootOf(sp)));
 

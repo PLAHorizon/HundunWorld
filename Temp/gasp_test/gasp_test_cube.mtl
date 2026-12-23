@@ -1,0 +1,4 @@
+newmtl GaspTestCubeMat
+Kd 0.72 0.74 0.78
+Ks 0.1 0.1 0.1
+Ns 16

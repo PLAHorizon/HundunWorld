@@ -66,6 +66,7 @@ public static class Program
                 "help" or "--help" or "-h" => Run(verb, true, HelpText(), null),
                 "catalog" => RunCatalog(),
                 "assets" => RunAssets(),
+                "options" => RunOptions(),
                 "get" => RunGet(rest),
                 "validate" => RunValidate(rest),
                 "save" => RunSave(rest),
@@ -98,7 +99,7 @@ public static class Program
 
     private static string HelpText() =>
         "NPC 编辑器 CLI。动词："
-        + "catalog | assets | get <id> | validate - | save - --expect-version <n> | publish <id> | retire <id> | "
+        + "catalog | assets | options | get <id> | validate - | save - --expect-version <n> | publish <id> | retire <id> | "
         + "allocate-id --segment service|hostile | "
         + "preview-indicator - --player <lvl> [--accepted] [--done] [--gate-fail] [--turnin-elsewhere] | "
         + "preview-vendor - [--gold <n>] | preview-train - [--gold <n>] | preview-craft - [--have item:count,...] [--skill <n>] | "
@@ -269,6 +270,40 @@ public static class Program
             catch (Exception ex)
             {
                 return Run("assets", false, "读资源候选失败：" + ex.GetBaseException().Message, null);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 下拉选项目录：物品/技能/任务/配方/路线/台词组 + 已用模型键与美术 GUID。
+    /// <para>编辑器把所有"引用型输入"改成下拉选择，选项就来自这里；库不可用时如实报错。</para>
+    /// </summary>
+    private static int RunOptions()
+    {
+        if (!TryOpenStore(out var store, out var openError)) return Run("options", false, openError, null);
+
+        using (store)
+        {
+            try
+            {
+                var data = store!.EditorOptions();
+                var counts = new List<string>();
+                foreach (var pair in data)
+                {
+                    var count = pair.Value switch
+                    {
+                        Array arr => arr.Length,
+                        System.Collections.ICollection collection => collection.Count,
+                        _ => 0,
+                    };
+                    counts.Add(pair.Key + "=" + count);
+                }
+
+                return Run("options", true, "选项目录已返回（" + string.Join("，", counts) + "）", data);
+            }
+            catch (Exception ex)
+            {
+                return Run("options", false, "读选项目录失败：" + ex.GetBaseException().Message, null);
             }
         }
     }

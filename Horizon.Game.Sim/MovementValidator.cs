@@ -75,15 +75,12 @@ public sealed class MovementValidator
         /// <summary>
         /// 世界底限 Z（与实体 Z 同单位；本工程为 cm）。null = 不启用。
         /// <para>
-        /// 服务端没有地面高度采样器（<see cref="MovementValidator.GroundHeightSampler"/> 在生产路径上
-        /// 从不注入），权威 Z 只受重力支配：一旦客户端因"脚下没有碰撞体"漏采地面而下坠，服务端会跟着
-        /// 把权威位置一路沉到 -590m 并持续广播 correction，把已经落回地面的客户端再拽下去——
-        /// 客户端贴地与服务端下拉交替生效，表现就是"相机沉入地面后反复抖动"。
+        /// 兜底项：DS 侧现在由 <c>DsWorldSession.ConfigurePlanetGround</c> 注入按实体的
+        /// <see cref="MovementValidator.EntityGroundHeightSampler"/>（星球 DEM + 客户端局部帧，与客户端近景地形同源）。
+        /// 但在没装 DEM 地面源、或客户端局部帧尚未到达时，权威 Z 仍只受重力支配：一旦客户端因
+        /// "脚下没有碰撞体"漏采地面而下坠，服务端会把权威位置一路沉下去并持续广播 correction，
+        /// 把已经落回地面的客户端再拽下去——表现就是"相机沉入地面后反复抖动"。
         /// 底限值本身不构成作弊面：低于世界地板的位置没有任何合法用途。
-        /// </para>
-        /// <para>
-        /// 注意这是**兜底**而不是地形碰撞：真实地形高度图资产缺失，恢复碰撞后应改为按高度图采样
-        /// （见 HundunWorld 的 World.scene 里 Terrain 的 heightfield GUID 已指向不存在的文件）。
         /// </para>
         /// </summary>
         public float? WorldFloorZ { get; set; }
@@ -132,6 +129,14 @@ public sealed class MovementValidator
     /// 必须知道"这是哪个实体"。设置了本委托时优先于 <see cref="GroundHeightSampler"/>。</para>
     /// </summary>
     public Func<ulong, float, float, float>? EntityGroundHeightSampler { get; set; }
+
+    /// <summary>
+    /// 翻越落点临时支撑采样委托：(entityId, ecsX, ecsY) → 支撑顶面 ECS.Z；无支撑返回 NaN。
+    /// <para>服务端没有 Flax 物理体，客户端靠物理射线站在任意动态障碍顶面时，权威回放若只认地形/
+    /// <see cref="StaticObstacleCollision"/> 会把翻越结束后的角色按重力拉回地面。SimWorld 在翻越
+    /// 结束后登记落点支撑垫（仅抬升落顶面，半径内有效，走离后清除），这里并入地面高度。</para>
+    /// </summary>
+    public Func<ulong, float, float, float>? LandingSupportHeightSampler { get; set; }
 
     /// <summary>
     /// 按输入序列回放：从 <paramref name="start"/> 出发，依次套用每个 <see cref="InputPacket"/>，
@@ -221,6 +226,10 @@ public sealed class MovementValidator
                 input.MoveX, input.MoveY, jumpImpulse,
                 _options.TickDtSeconds, frameMaxSpeed);
 
+            // 静态障碍盒水平碰撞：与客户端 LocalSimulationSystem / ReconciliationSystem 共用
+            // StaticObstacleCollision 同一份数据与同一套轴分离求解，保证权威回放与客户端预测逐位一致。
+            StaticObstacleCollision.ResolveHorizontalWorld(x, y, z, ref nx, ref ny);
+
             // 地面碰撞检测：采样 (nx, ny) 处的地面 ECS.Z 高度，
             // 若新位置低于地面则吸附到地面并清零垂直速度，防止权威位置穿透 Terrain。
             // 与 LocalSimulationSystem / ReconciliationSystem 应用相同约束，保证 C/S 一致。
@@ -240,9 +249,28 @@ public sealed class MovementValidator
             float groundZ = float.NaN;
             if (entitySampler != null) groundZ = entitySampler(entityId, nx, ny);
             if (float.IsNaN(groundZ) && sampler != null) groundZ = sampler(nx, ny);
+            // 静态障碍顶面也算地面：翻越/攀爬到顶面后服务端必须与客户端物理射线一样把顶面当地面，
+            // 否则重力会把权威 Z 拉回星球地表、把站在盒顶的玩家硬拽下来。
+            groundZ = StaticObstacleCollision.ComposeGroundWorld(nx, ny, groundZ);
 
+            // 翻越落点临时支撑：覆盖服务端看不到的客户端物理障碍（动态 BoxCollider/关卡碰撞），
+            // 翻越结束后站在顶面不会被权威重力拉回地形；走离支撑范围后自动失效。
+            var supportSampler = LandingSupportHeightSampler;
+            if (supportSampler != null)
+            {
+                var supportZ = supportSampler(entityId, nx, ny);
+                if (!float.IsNaN(supportZ) && (float.IsNaN(groundZ) || supportZ > groundZ))
+                    groundZ = supportZ;
+            }
+
+            // 本帧垂直位置是否已有可信参考（真实地面或客户端上报的地面 Z）。
+            // 星球地形可能低于世界原点（实测出生点地面 Z=-55m），此时 WorldFloorZ=0 的兜底
+            // 会把权威 Z 从 -55 顶回 0，客户端每收到一次 Correction 就向上弹一次、
+            // 下一帧又被客户端贴地拉回，表现为第三人称相机周期性上下震动。
+            bool verticalReferenceKnown = false;
             if (!float.IsNaN(groundZ))
             {
+                verticalReferenceKnown = true;
                 if (nz < groundZ)
                 {
                     nz = groundZ;
@@ -295,6 +323,7 @@ public sealed class MovementValidator
                     // 百米级时该门槛永远跨不过，权威 Z 钉死地板、逐 tick Correction = 相机上下抖
                     // （2026-11-08 实测根因，离线复现 210/210 漂移）。防作弊仍由水平速度/加速度/
                     // 跳跃次数/drift 兜底；垂直位置在此退化模式下以客户端为准。
+                    verticalReferenceKnown = true;
                     nz = predictedZ;
                     // 客户端本地模拟接地位（InputBits bit7）：客户端用真实地形采样做过贴地/下坡吸附，
                     // 坡面移动在客户端就是接地的（Z 每帧随坡面变化），不能再用 |zChange| 判定成腾空。
@@ -331,8 +360,10 @@ public sealed class MovementValidator
             // 漏了这一层时，客户端下坠期间服务端跟着沉（实测停在 -590m），之后即便客户端已贴回地面，
             // 服务端仍会持续广播那个深渊值把客户端拽下去，与客户端的地面吸附来回拉扯=相机反复抖动；
             // 而 |dzPred| < 10 的信任上限（cm 世界里等于 10cm/帧）又不足以让服务端跟上客户端的回升。
+            // 只有完全拿不到地面/客户端垂直参考时才用 WorldFloorZ 兜底；
+            // 已有真实地面或客户端预测地面时（哪怕低于 0）不得再被 0 地板顶回去。
             var floorZ = _options.WorldFloorZ;
-            if (floorZ.HasValue && nz < floorZ.Value)
+            if (!verticalReferenceKnown && floorZ.HasValue && nz < floorZ.Value)
             {
                 nz = floorZ.Value;
                 nvz = 0f;

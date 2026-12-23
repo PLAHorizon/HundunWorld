@@ -38,6 +38,15 @@ namespace HundunWorld.Game.Network.Handlers
         }
 
         /// <summary>
+        /// 服务端装备快照已到达（任意角色，不限于本地玩家）。
+        /// <para>
+        /// 选角页 / 角色面板等非世界场景订阅这个事件来拿到装备数据——
+        /// 这些场景没有 LocalPlayerActor，<see cref="ApplyToLocalPlayer"/> 走不通。
+        /// </para>
+        /// </summary>
+        public static event Action<RoleEquipmentSyncMessage> SnapshotReceived;
+
+        /// <summary>
         /// 向服务端请求指定角色的已装备清单。发送失败只记日志、不抛异常——
         /// 调用方已经用本地缓存渲染过了，这里失败不该影响进场。
         /// </summary>
@@ -79,6 +88,8 @@ namespace HundunWorld.Game.Network.Handlers
                 TemplateId = templateId,
                 Slot = (int)slot,
                 Unequip = false,
+                // 幂等操作号：同一次操作的服务端裁决会被记录，重复提交不重复搬运。
+                OperationId = Guid.NewGuid().ToString("N"),
             });
         }
 
@@ -94,6 +105,7 @@ namespace HundunWorld.Game.Network.Handlers
                 CharacterId = characterId,
                 Slot = (int)slot,
                 Unequip = true,
+                OperationId = Guid.NewGuid().ToString("N"),
             });
         }
 
@@ -104,6 +116,10 @@ namespace HundunWorld.Game.Network.Handlers
 
             if (response.CharacterId == 0UL)
                 return Task.CompletedTask;
+
+            // 先广播给所有订阅者（选角页、角色面板等），再处理本地玩家 Actor 的路径。
+            // 事件订阅方如果在主线程上做事（改 UI / 换 3D 模型），自行 Wrap InvokeOnUpdate。
+            SnapshotReceived?.Invoke(response);
 
             // 回包处理要在主线程做：下面会创建/销毁 Actor 与改骨骼挂载。
             Scripting.InvokeOnUpdate(() =>
@@ -131,7 +147,10 @@ namespace HundunWorld.Game.Network.Handlers
 
             // UI（Ink 角色面板装备槽）与 3D 换装消费同一份权威快照；
             // 即使 Actor 未就绪也要先喂给服务层，不然面板会停在旧数据。
-            HundunWorld.Game.Services.PlayerInventoryService.Instance.ApplyEquipmentSnapshot(response.Entries);
+            // 版本比当前旧 = 乱序到达的旧快照，直接丢弃（不回退显示、也不动 3D 模型）。
+            if (!HundunWorld.Game.Services.PlayerInventoryService.Instance.ApplyEquipmentSnapshot(
+                    response.Entries, response.Version, response.Totals, response.SetTiers))
+                return;
 
             var local = HundunWorldGame.Instance?.LocalPlayerActor;
             if (local == null)
@@ -142,16 +161,20 @@ namespace HundunWorld.Game.Network.Handlers
 
             var manager = local.GetScript<CharacterEquipmentManager>();
             if (manager == null)
+            {
+                return;
+            }
+
+            if (!TryBuildAppearance(response.Entries, out var bodyId, out var headId, out var appearanceId, out var pieces))
                 return;
 
-            if (!TryBuildAppearance(response.Entries, out var bodyId, out var accessoryIds, out var weaponIds, out var appearanceId))
-                return;
+            // InitializeWithSlots 可重复调用：内部会先清掉旧的配饰/武器再按槽位逐件挂新的（含程序化外观）。
+            manager.InitializeWithSlots(bodyId, pieces, appearanceId, headId);
 
-            // Initialize 可重复调用：内部会先清掉旧的配饰/武器再挂新的。
-            manager.Initialize(bodyId, accessoryIds, weaponIds, appearanceId);
-
-            Debug.Log($"[RoleEquipmentSync] 已应用服务端权威装备: Body={bodyId}, Appearance={appearanceId}, " +
-                      $"Accessories=[{string.Join(",", accessoryIds)}], Weapons=[{string.Join(",", weaponIds)}]");
+            var pieceLog = new List<string>(pieces.Count);
+            foreach (var piece in pieces) pieceLog.Add($"{piece.Slot}:{piece.TemplateId}");
+            Debug.Log($"[RoleEquipmentSync] 已应用服务端权威装备: Body={bodyId}, Head={headId}, Appearance={appearanceId}, " +
+                      $"Pieces=[{string.Join(",", pieceLog)}]");
         }
 
         /// <summary>
@@ -165,14 +188,14 @@ namespace HundunWorld.Game.Network.Handlers
         internal static bool TryBuildAppearance(
             List<EquippedSlotEntry> entries,
             out int bodyEquipmentId,
-            out List<int> accessoryIds,
-            out List<int> weaponIds,
-            out int appearanceEquipmentId)
+            out int headEquipmentId,
+            out int appearanceEquipmentId,
+            out List<HundunWorld.Game.Equipment.EquippedSlotVisualEntry> pieces)
         {
             bodyEquipmentId = 0;
-            accessoryIds = new List<int>();
-            weaponIds = new List<int>();
+            headEquipmentId = 0;
             appearanceEquipmentId = 0;
+            pieces = new List<HundunWorld.Game.Equipment.EquippedSlotVisualEntry>();
 
             if (entries == null || entries.Count == 0)
                 return false;   // 空清单不动现有渲染：更可能是"还没穿上"而不是"服务端确认什么都没有"
@@ -186,17 +209,19 @@ namespace HundunWorld.Game.Network.Handlers
                 {
                     bodyEquipmentId = entry.TemplateId;
                 }
+                else if (slot == ClientSlot.Head)
+                {
+                    // 头部单独取出：3D 换装用头盔蒙皮模型按头/颈骨跟随角色。
+                    headEquipmentId = entry.TemplateId;
+                }
                 else if (slot == ClientSlot.Appearance)
                 {
                     appearanceEquipmentId = entry.TemplateId;
                 }
-                else if (slot == ClientSlot.RightHand || slot == ClientSlot.LeftHand)
-                {
-                    weaponIds.Add(entry.TemplateId);
-                }
                 else
                 {
-                    accessoryIds.Add(entry.TemplateId);
+                    // 其余槽位带上槽位号一起交给 3D 换装：头/衣走蒙皮模型，其余走程序化占位外观。
+                    pieces.Add(new HundunWorld.Game.Equipment.EquippedSlotVisualEntry(slot, entry.TemplateId));
                 }
             }
 

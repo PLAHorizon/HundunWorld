@@ -1,0 +1,156 @@
+{
+	"ID": "a479c9da4b13ca400688eb974e99e206",
+	"TypeName": "FlaxEngine.Prefab",
+	"EngineBuild": 7017,
+	"Data": [
+	{
+		"ID": "2705212a4434a055f82c25b3554f7cd3",
+		"TypeName": "FlaxEngine.EmptyActor",
+		"Name": "CharacterRoot "
+	},
+	{
+		"ID": "e4132a05459ce69231f386bfa2afdb3f",
+		"TypeName": "HundunWorld.Game.Rendering.CharacterAppearanceEditor",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"SkinController": "42e226f54f7fe281ffc43a8be6a48d52",
+	"EyeController": "76afe9a740b6caff2cfe368c63dcae95",
+	"HairController": "2d09c8c64e1ccd653b48cd9281f4f202"
+}
+	},
+	{
+		"ID": "76afe9a740b6caff2cfe368c63dcae95",
+		"TypeName": "HundunWorld.Game.Rendering.Materials.EyeMaterialController",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {}
+	},
+	{
+		"ID": "2d09c8c64e1ccd653b48cd9281f4f202",
+		"TypeName": "HundunWorld.Game.Rendering.Materials.HairMaterialController",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"RootColor": {
+		"R": 0.009998289,
+		"G": 0.05,
+		"B": 0.014224735,
+		"A": 1.0
+	}
+}
+	},
+	{
+		"ID": "42e226f54f7fe281ffc43a8be6a48d52",
+		"TypeName": "HundunWorld.Game.Rendering.Materials.SkinMaterialController",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {}
+	},
+	{
+		"ID": "38e8863a4634692d92778f938fb08254",
+		"TypeName": "HundunWorld.Game.PlayerController",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"MoveSpeed": 500.0,
+	"JumpForce": 240.0
+}
+	},
+	{
+		"ID": "7c12b70b45ecd55298437dae7a5fcb2b",
+		"TypeName": "Game.Combat.Skills.AnimationGraphController",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"AnimatedModel": "3ba4507b4c795853221139b5fced9ac4"
+}
+	},
+	{
+		"ID": "31e0deb84f98b6ac84140a912ff67a9f",
+		"TypeName": "Game.Combat.Skills.SkillAnimationController",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"AnimatedModel": "3ba4507b4c795853221139b5fced9ac4",
+	"GraphController": "7c12b70b45ecd55298437dae7a5fcb2b",
+	"AnimationMapping": "4ab4c68d48384850522efbbec99da985"
+}
+	},
+	{
+		"ID": "e38ce4334c5e65c167d20e98aadfc2ed",
+		"TypeName": "Game.Combat.Skills.SkillAnimationStateMachine",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {}
+	},
+	{
+		"ID": "4ab4c68d48384850522efbbec99da985",
+		"TypeName": "Game.Combat.Skills.SkillAnimationMapping",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"SkillAnimations": [
+		{
+			"SkillId": 0,
+			"SkillName": null,
+			"AnimationName": null,
+			"StartupTime": 0.3,
+			"ActiveTime": 0.2,
+			"RecoveryTime": 0.3,
+			"Loop": false,
+			"PlaybackSpeed": 1.0,
+			"Element": 0,
+			"AnimationType": 0
+		}
+	]
+}
+	},
+	{
+		"ID": "d5c7043f4e626a42daa8958047f71ba2",
+		"TypeName": "Game.Combat.SkillAnimationSystemInitializer",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"MappingInstance": "4ab4c68d48384850522efbbec99da985"
+}
+	},
+	{
+		"ID": "448f99e244d2a19e4e10d18c9cb2800b",
+		"TypeName": "Game.Combat.SkillAnimationDemo",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"AnimationController": "31e0deb84f98b6ac84140a912ff67a9f",
+	"StateMachine": "e38ce4334c5e65c167d20e98aadfc2ed",
+	"ShowDebugInfo": false,
+	"AutoPlayDemo": true
+}
+	},
+	{
+		"ID": "9341549843abcc336f3a489a7817a9e0",
+		"TypeName": "HundunWorld.Game.Character.CharacterAnimationController",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"AnimatedModel": "3ba4507b4c795853221139b5fced9ac4"
+}
+	},
+	{
+		"ID": "e96ba10f466e0308072222ab704d1801",
+		"TypeName": "NarrativePro.Navigation.NarrativeNavigationComponent",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"V": {
+	"DiscoveredPOIs": {}
+}
+	},
+	{
+		"ID": "3ba4507b4c795853221139b5fced9ac4",
+		"TypeName": "FlaxEngine.AnimatedModel",
+		"ParentID": "2705212a4434a055f82c25b3554f7cd3",
+		"Name": "Running",
+		"SkinnedModel": "30cd8ff0455aa14f858b8a9197d01db9",
+		"AnimationGraph": "0cf5b1bb4406db2430b78d93c7d1fc02",
+		"ShadowsMode": 1,
+		"RootMotionTarget": "2705212a4434a055f82c25b3554f7cd3",
+		"Buffer": {
+			"Entries": [
+				{
+					"Material": "00000000000000000000000000000000",
+					"ShadowsMode": 3,
+					"Visible": true,
+					"ReceiveDecals": true
+				}
+			]
+		}
+	}
+]
+}

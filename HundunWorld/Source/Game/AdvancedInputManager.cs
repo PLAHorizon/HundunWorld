@@ -218,7 +218,7 @@ namespace HundunWorld.Game
 
             _inputMappings["Crouch"] = new InputMapping
             {
-                KeyboardKey = KeyboardKeys.C,
+                KeyboardKey = KeyboardKeys.X,
                 GamepadButton = GamepadButton.B,
                 ActionType = InputActionType.Button
             };

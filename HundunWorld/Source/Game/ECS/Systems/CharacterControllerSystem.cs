@@ -258,14 +258,14 @@ namespace HundunWorld.Game.ECS.Systems
             bool sprintPressed = Input.GetKey(KeyboardKeys.Shift);
             HandleSprintInput(ref characterController, sprintPressed);
             
-            // 处理蹲伏输入
-            if (Input.GetKeyDown(KeyboardKeys.C))
+            // 处理蹲伏输入（X 键；C 键已被角色信息面板占用）
+            if (Input.GetKeyDown(KeyboardKeys.X))
             {
                 HandleCrouchInput(ref characterController);
             }
             
             // 处理滑行输入（冲刺状态下按蹲伏键）
-            bool slidePressed = Input.GetKeyDown(KeyboardKeys.C);
+            bool slidePressed = Input.GetKeyDown(KeyboardKeys.X);
             if (slidePressed && characterController.IsSprinting && characterController.IsGrounded)
             {
                 StartSlide(ref characterController);

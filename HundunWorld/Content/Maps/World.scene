@@ -785,6 +785,278 @@
 				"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"
 			]
+		},
+		{
+			"ID": "5e8896b22a9a42544cc0ede2487129f3",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "006fd17d49d3d37e15ca689c2be555f2",
+			"Name": "GaspTestField"
+		},
+		{
+			"ID": "dcda9686382a38121a6e8bd0a11046d8",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "5e8896b22a9a42544cc0ede2487129f3",
+			"Name": "GaspTest_Hurdle_60",
+			"Transform": {
+				"Translation": {
+					"X": 3844.4673,
+					"Y": 43.1213,
+					"Z": -15768.4
+				}
+			}
+		},
+		{
+			"ID": "e38c7607f7ed3a9d5391fa3cada04532",
+			"TypeName": "FlaxEngine.StaticModel",
+			"ParentID": "dcda9686382a38121a6e8bd0a11046d8",
+			"Name": "Visual",
+			"Transform": {
+				"Scale": {
+					"X": 2.0,
+					"Y": 0.6,
+					"Z": 1.2
+				}
+			},
+			"Model": "24f6ae0c4b91e19e616996a7ea33e073"
+		},
+		{
+			"ID": "829a33c4f8020fce0010f21752319c88",
+			"TypeName": "FlaxEngine.BoxCollider",
+			"ParentID": "dcda9686382a38121a6e8bd0a11046d8",
+			"Name": "Collider",
+			"Size": {
+				"X": 200,
+				"Y": 60,
+				"Z": 120
+			}
+		},
+		{
+			"ID": "1cf792e628ace288ff019ba175c52f5f",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "5e8896b22a9a42544cc0ede2487129f3",
+			"Name": "GaspTest_Vault_100",
+			"Transform": {
+				"Translation": {
+					"X": 4264.4673,
+					"Y": 63.1213,
+					"Z": -15768.4
+				}
+			}
+		},
+		{
+			"ID": "dc903e5be5aedfe0cff0fc32af8eee45",
+			"TypeName": "FlaxEngine.StaticModel",
+			"ParentID": "1cf792e628ace288ff019ba175c52f5f",
+			"Name": "Visual",
+			"Transform": {
+				"Scale": {
+					"X": 2.0,
+					"Y": 1.0,
+					"Z": 1.2
+				}
+			},
+			"Model": "24f6ae0c4b91e19e616996a7ea33e073"
+		},
+		{
+			"ID": "51db6006ef8ddb16fe07820bcd1e9a14",
+			"TypeName": "FlaxEngine.BoxCollider",
+			"ParentID": "1cf792e628ace288ff019ba175c52f5f",
+			"Name": "Collider",
+			"Size": {
+				"X": 200,
+				"Y": 100,
+				"Z": 120
+			}
+		},
+		{
+			"ID": "a603d79cf5353464674a6df3391199ea",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "5e8896b22a9a42544cc0ede2487129f3",
+			"Name": "GaspTest_Mantle_120",
+			"Transform": {
+				"Translation": {
+					"X": 4684.4673,
+					"Y": 73.1213,
+					"Z": -15768.4
+				}
+			}
+		},
+		{
+			"ID": "00067d416eb3f3eb0412a78e2f09ead1",
+			"TypeName": "FlaxEngine.StaticModel",
+			"ParentID": "a603d79cf5353464674a6df3391199ea",
+			"Name": "Visual",
+			"Transform": {
+				"Scale": {
+					"X": 2.0,
+					"Y": 1.2,
+					"Z": 1.2
+				}
+			},
+			"Model": "24f6ae0c4b91e19e616996a7ea33e073"
+		},
+		{
+			"ID": "32f3b256a311c6efb785a0c7d25199eb",
+			"TypeName": "FlaxEngine.BoxCollider",
+			"ParentID": "a603d79cf5353464674a6df3391199ea",
+			"Name": "Collider",
+			"Size": {
+				"X": 200,
+				"Y": 120,
+				"Z": 120
+			}
+		},
+		{
+			"ID": "0ae9963a44922f0e8520c06fec78b80f",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "5e8896b22a9a42544cc0ede2487129f3",
+			"Name": "GaspTest_Climb_220",
+			"Transform": {
+				"Translation": {
+					"X": 5104.4673,
+					"Y": 123.1213,
+					"Z": -15758.4
+				}
+			}
+		},
+		{
+			"ID": "a20c841a986c4b57cc52142c7d3ef448",
+			"TypeName": "FlaxEngine.StaticModel",
+			"ParentID": "0ae9963a44922f0e8520c06fec78b80f",
+			"Name": "Visual",
+			"Transform": {
+				"Scale": {
+					"X": 2.8,
+					"Y": 2.2,
+					"Z": 1.4
+				}
+			},
+			"Model": "24f6ae0c4b91e19e616996a7ea33e073"
+		},
+		{
+			"ID": "ce37bfeec2b6e99cdfca53720bca9b40",
+			"TypeName": "FlaxEngine.BoxCollider",
+			"ParentID": "0ae9963a44922f0e8520c06fec78b80f",
+			"Name": "Collider",
+			"Size": {
+				"X": 280,
+				"Y": 220,
+				"Z": 140
+			}
+		},
+		{
+			"ID": "3a202b9865415a2bbd544efcac90c7d7",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "5e8896b22a9a42544cc0ede2487129f3",
+			"Name": "GaspTest_Avoid_Pillar_90",
+			"Transform": {
+				"Translation": {
+					"X": 5404.4673,
+					"Y": 113.1213,
+					"Z": -16288.4
+				}
+			}
+		},
+		{
+			"ID": "d3fa031059f4d4ba9290ae05e46ddd3e",
+			"TypeName": "FlaxEngine.StaticModel",
+			"ParentID": "3a202b9865415a2bbd544efcac90c7d7",
+			"Name": "Visual",
+			"Transform": {
+				"Scale": {
+					"X": 0.9,
+					"Y": 2.0,
+					"Z": 0.9
+				}
+			},
+			"Model": "24f6ae0c4b91e19e616996a7ea33e073"
+		},
+		{
+			"ID": "1059854667a468db85901deedc53d384",
+			"TypeName": "FlaxEngine.BoxCollider",
+			"ParentID": "3a202b9865415a2bbd544efcac90c7d7",
+			"Name": "Collider",
+			"Size": {
+				"X": 90,
+				"Y": 200,
+				"Z": 90
+			}
+		},
+		{
+			"ID": "fc75bd917e0c5dbd45786fddd1478766",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "5e8896b22a9a42544cc0ede2487129f3",
+			"Name": "GaspTest_Avoid_Block_240",
+			"Transform": {
+				"Translation": {
+					"X": 3964.4673,
+					"Y": 103.1213,
+					"Z": -16288.4
+				}
+			}
+		},
+		{
+			"ID": "bcfde2ec169f06bee42f504c2a59fffc",
+			"TypeName": "FlaxEngine.StaticModel",
+			"ParentID": "fc75bd917e0c5dbd45786fddd1478766",
+			"Name": "Visual",
+			"Transform": {
+				"Scale": {
+					"X": 2.4,
+					"Y": 1.8,
+					"Z": 2.4
+				}
+			},
+			"Model": "24f6ae0c4b91e19e616996a7ea33e073"
+		},
+		{
+			"ID": "b51bebc2f758a65484f8864554a9f224",
+			"TypeName": "FlaxEngine.BoxCollider",
+			"ParentID": "fc75bd917e0c5dbd45786fddd1478766",
+			"Name": "Collider",
+			"Size": {
+				"X": 240,
+				"Y": 180,
+				"Z": 240
+			}
+		},
+		{
+			"ID": "330bdb48cc4f0e8998868c60adbb9de9",
+			"TypeName": "FlaxEngine.EmptyActor",
+			"ParentID": "5e8896b22a9a42544cc0ede2487129f3",
+			"Name": "GaspTest_Avoid_Wall_500",
+			"Transform": {
+				"Translation": {
+					"X": 4684.4673,
+					"Y": 103.1213,
+					"Z": -17088.4
+				}
+			}
+		},
+		{
+			"ID": "a30cf2996fb264e4dc5d4d6b57ee5fe7",
+			"TypeName": "FlaxEngine.StaticModel",
+			"ParentID": "330bdb48cc4f0e8998868c60adbb9de9",
+			"Name": "Visual",
+			"Transform": {
+				"Scale": {
+					"X": 5.0,
+					"Y": 1.8,
+					"Z": 0.4
+				}
+			},
+			"Model": "24f6ae0c4b91e19e616996a7ea33e073"
+		},
+		{
+			"ID": "4b92bc05479b60aadba5f788138e3793",
+			"TypeName": "FlaxEngine.BoxCollider",
+			"ParentID": "330bdb48cc4f0e8998868c60adbb9de9",
+			"Name": "Collider",
+			"Size": {
+				"X": 500,
+				"Y": 180,
+				"Z": 40
+			}
 		}
 	]
 }

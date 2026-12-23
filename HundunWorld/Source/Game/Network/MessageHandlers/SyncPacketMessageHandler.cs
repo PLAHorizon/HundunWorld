@@ -49,6 +49,12 @@ namespace ManagedHundunWorld.Network.Handlers
         /// </summary>
         public event Action<FastTravelResultPacket> FastTravelResultReceived;
 
+        /// <summary>
+        /// v18：服务端网格 A* 寻路回执。无客户端导航网格（或 DS 权威网格可用）时，
+        /// 点击寻路靠这条回执拿到带绕障拐点的航点；ClientTick 回显用于与请求配对。
+        /// </summary>
+        public event Action<NavPathResultPacket> NavPathResultReceived;
+
         // 修复（静置断线后输入断流 — "无法移动 + 闪跳回原地"根因之一）：
         // 服务端 HandleReconnectAsync 对可恢复决策（ResumeIncremental/ResendFullChunks）返回 HandshakePacket
         // 作为握手确认。此前返回 WorldPatchManifestPacket，客户端在此 default 分支直接忽略，
@@ -202,6 +208,10 @@ namespace ManagedHundunWorld.Network.Handlers
                 case FastTravelResultPacket fastTravelResult:
                     // v20：快速旅行裁决。受理时无需动作；拒绝时订阅方按权威坐标回正。
                     FastTravelResultReceived?.Invoke(fastTravelResult);
+                    break;
+                case NavPathResultPacket navPathResult:
+                    // v18：点击寻路回执（服务端网格 A*）。由订阅方按 ClientTick 与本地请求配对后应用。
+                    NavPathResultReceived?.Invoke(navPathResult);
                     break;
                 default:
                     // [Phase C2] 记录未知 Kind 包计数

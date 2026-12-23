@@ -325,6 +325,11 @@ public sealed class ItemSpec
     public string ProfessionLimit = string.Empty;
 
     public int LevelRequire;
+    /// <summary>装备四维门槛（0 = 不限），与模板列 require_* 同名。</summary>
+    public int RequireConstitution;
+    public int RequireAgility;
+    public int RequireStrength;
+    public int RequireIntelligence;
     public int RealmRequire;
     public int RequiredSkill;
     public int RequiredSkillRank;

@@ -192,16 +192,18 @@ public static class MonsterStatusCore
     /// 两个不同的档给出同一个结果，玩家分不清自己是"被减速减到 0"还是"被定身"，
     /// 客户端那排状态图标也就没法说实话。真要完全不动，配定身。</para>
     /// </summary>
-    public const int MaxSlowMagnitudeBps = 9000;
+    public const int MaxSlowMagnitudeBps = Horizon.Game.Sim.SlowMoveFormula.MaxMagnitudeBps;
 
     /// <summary>
-    /// 这一拍的移动速度缩放（1 = 不减）。
+    /// 这一拍的减速幅度（基点，已封顶 <see cref="MaxSlowMagnitudeBps"/>；0 = 无减速）。
     /// <para>多条减速取**最强**那一条而不是相乘：AC 的移动速度是"在若干条减速里取最狠的那条"
     /// （`Unit::UpdateSpeed` 的取最小语义），相乘会让两条 50% 变成 25%——那是本作凭空发明的叠加规则。</para>
     /// <para>强度 0 = 没有幅度来源 ⇒ 不生效（见 <see cref="MonsterStatusEntry.MagnitudeBps"/>）。</para>
     /// </summary>
-    public static float SpeedScale(MonsterStatusEntry[] entries, int count)
+    public static int SlowMagnitudeBps(MonsterStatusEntry[]? entries, int count)
     {
+        if (entries == null || count <= 0) return 0;
+        if (count > entries.Length) count = entries.Length;
         var worst = 0;
         for (var i = 0; i < count; i++)
         {
@@ -209,10 +211,16 @@ public static class MonsterStatusCore
             var mag = entries[i].MagnitudeBps;
             if (mag > worst) worst = mag;
         }
-        if (worst <= 0) return 1f;
-        if (worst > MaxSlowMagnitudeBps) worst = MaxSlowMagnitudeBps;
-        return 1f - worst / 10000f;
+        return Horizon.Game.Sim.SlowMoveFormula.ClampMagnitudeBps(worst);
     }
+
+    /// <summary>
+    /// 这一拍的移动速度缩放（1 = 不减）。
+    /// <para>换算公式与客户端预测共用 <see cref="Horizon.Game.Sim.SlowMoveFormula"/>，
+    /// 快照里的 <c>MoveSlowBps</c> 即 <see cref="SlowMagnitudeBps"/>，两端必须逐位一致。</para>
+    /// </summary>
+    public static float SpeedScale(MonsterStatusEntry[] entries, int count)
+        => Horizon.Game.Sim.SlowMoveFormula.SpeedScaleFromMagnitudeBps(SlowMagnitudeBps(entries, count));
 
     /// <summary>
     /// 到期回收（AC 的 <c>_UpdateSpells</c> 那一拍：扫 <c>IsExpired()</c> → remove）。

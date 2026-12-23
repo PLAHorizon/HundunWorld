@@ -198,6 +198,15 @@ public partial struct EntityStateAuthComponent
     /// </summary>
     [MemoryPackOrder(10)] [Id(10)] public int NpcServiceFlags;
 
+    /// <summary>
+    /// 移动减速幅度（基点；0 = 无减速，5000 = 减速 50%，上限 9000）。
+    /// <para>由 DS 按玩家身上的状态表写（与 <c>SubmitInput</c> 缩放移动输入同一口径），
+    /// 客户端据此在本地预测里按同一倍率缩放移动输入，避免"服务端按减速后速度推进、客户端按全速预测"
+    /// 造成的持续纠偏（现场表现：被追击/攻击时角色沿移动方向前后闪动）。
+    /// 缺省 0 表示不减速（旧服务端 / 非玩家实体）。尾部追加，不升协议版。</para>
+    /// </summary>
+    [MemoryPackOrder(11)] [Id(11)] public int MoveSlowBps;
+
     /// <summary>当前体力值（冲刺/闪避等消耗）。</summary>
     [MemoryPackOrder(7)] [Id(7)] public int Stamina;
 

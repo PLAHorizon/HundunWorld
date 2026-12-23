@@ -144,10 +144,12 @@ public class PlanetRegionHandler : MessageHandlerBase
 
         try
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var grain = _clusterClient.GetGrain<IPlanetRegionGrain>(DefaultPlanetId);
             bool ok = await grain.BindAsync(request.CharacterId, request.GlobalXcm, request.GlobalYcm,
                                             request.GlobalZcm, request.Tick,
                                             request.PlanetCaliber ?? Array.Empty<byte>());
+            long bindMs = sw.ElapsedMilliseconds;
             var result = new PlanetRegionBindResult
             {
                 Accepted = ok,
@@ -161,10 +163,30 @@ public class PlanetRegionHandler : MessageHandlerBase
                 Logger.LogWarning("星球落位被拒：角色号={CharacterId} tick={Tick}", request.CharacterId, request.Tick);
             else
             {
+                long snapMs = 0, pushMs = 0;
+                var snapwatch = System.Diagnostics.Stopwatch.StartNew();
                 var snapshot = await grain.SnapshotAsync(request.CharacterId, request.PlanetCaliber ?? Array.Empty<byte>());
+                snapMs = snapwatch.ElapsedMilliseconds;
                 if (snapshot is { Accepted: true, OwnerRegionId: > 0 })
+                {
+                    var pushwatch = System.Diagnostics.Stopwatch.StartNew();
                     await ApplySubscriptionsAndPushWeatherAsync((long)request.CharacterId, snapshot);
+                    pushMs = pushwatch.ElapsedMilliseconds;
+                }
+                var totalMs = sw.ElapsedMilliseconds;
+                if (totalMs >= 500)
+                    Logger.LogWarning(
+                        "星球落位耗时：角色号={CharacterId} bind={BindMs}ms snapshot={SnapMs}ms pushWeather={PushMs}ms total={TotalMs}ms",
+                        request.CharacterId, bindMs, snapMs, pushMs, totalMs);
+                else
+                    Logger.LogInformation(
+                        "星球落位耗时：角色号={CharacterId} bind={BindMs}ms snapshot={SnapMs}ms pushWeather={PushMs}ms total={TotalMs}ms",
+                        request.CharacterId, bindMs, snapMs, pushMs, totalMs);
             }
+            if (!ok)
+                Logger.LogWarning(
+                    "星球落位耗时（被拒）：角色号={CharacterId} bind={BindMs}ms total={TotalMs}ms",
+                    request.CharacterId, bindMs, sw.ElapsedMilliseconds);
             return (ok, CreateHorizonMessage(result));
         }
         catch (Exception ex)
@@ -247,8 +269,15 @@ public class PlanetRegionHandler : MessageHandlerBase
             if (regionId <= 0 || !pushed.Add(regionId)) continue;
             try
             {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 var snapshot = await _clusterClient.GetGrain<IWorldWeatherGrain>(regionId).GetAsync();
+                long getMs = sw.ElapsedMilliseconds;
                 await _pushService.PushAsync(snapshot.ToNetworkMessage(), new ulong[] { (ulong)characterId });
+                long pushMs = sw.ElapsedMilliseconds - getMs;
+                if (getMs >= 500 || pushMs >= 500)
+                    Logger.LogWarning(
+                        "[WorldWeather] 进入补发耗时：region={RegionId} character={CharacterId} get={GetMs}ms push={PushMs}ms",
+                        regionId, characterId, getMs, pushMs);
             }
             catch (Exception ex)
             {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using FlaxEngine;
 using Horizon.Planet;
 using Horizon.Planet.Map;
+using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.StyleSystem;
 
 namespace HundunWorld.Game.Map
@@ -42,18 +43,42 @@ namespace HundunWorld.Game.Map
         }
 
         private readonly Float2[] _verts = new Float2[4];
-        private readonly PolyVert[] _polyA = new PolyVert[16];
-        private readonly PolyVert[] _polyB = new PolyVert[16];
+        private readonly PolyVert[] _polyA = new PolyVert[MaxPolyVerts];
+        private readonly PolyVert[] _polyB = new PolyVert[MaxPolyVerts];
 
-        // 按顶点数预分配的绘制缓冲（3..8）：Flax 的 DrawTexturedTriangles 按整个数组长度绘制
-        private readonly Float2[][] _clipVerts = new Float2[9][];
-        private readonly Float2[][] _clipUvs = new Float2[9][];
-        private readonly Color[][] _clipColors = new Color[9][];
-        private readonly ushort[][] _clipIndices = new ushort[9][];
+        /// <summary>圆盘裁剪用正多边形边数（与 <see cref="InkMinimap"/> 的圆环分段一致）。</summary>
+        private const int DiscClipSegments = 64;
+
+        /// <summary>
+        /// 裁剪后多边形最大顶点数：矩形裁剪最多 8 个，再对 64 边形逐边裁剪最多增加 64 个。
+        /// 数组留到 80，避免按顶点数索引的绘制缓冲越界。
+        /// </summary>
+        private const int MaxPolyVerts = 8 + DiscClipSegments;
+
+        /// <summary>单位圆上的正多边形顶点（逆时针/角增）；圆盘裁剪时每帧复用，不重复算三角函数。</summary>
+        private static readonly Float2[] DiscUnit = CreateDiscUnit();
+
+        private static Float2[] CreateDiscUnit()
+        {
+            var points = new Float2[DiscClipSegments];
+            float step = Mathf.TwoPi / DiscClipSegments;
+            for (int i = 0; i < points.Length; i++)
+            {
+                float a = i * step;
+                points[i] = new Float2(Mathf.Cos(a), Mathf.Sin(a));
+            }
+            return points;
+        }
+
+        // 按顶点数预分配的绘制缓冲（3..MaxPolyVerts）：Flax 的 DrawTexturedTriangles 按整个数组长度绘制
+        private readonly Float2[][] _clipVerts = new Float2[MaxPolyVerts + 1][];
+        private readonly Float2[][] _clipUvs = new Float2[MaxPolyVerts + 1][];
+        private readonly Color[][] _clipColors = new Color[MaxPolyVerts + 1][];
+        private readonly ushort[][] _clipIndices = new ushort[MaxPolyVerts + 1][];
 
         public InkMapTerrainLayer()
         {
-            for (int n = 3; n <= 8; n++)
+            for (int n = 3; n <= MaxPolyVerts; n++)
             {
                 _clipVerts[n] = new Float2[n];
                 _clipUvs[n] = new Float2[n];
@@ -96,10 +121,31 @@ namespace HundunWorld.Game.Map
         /// 会把整块地形平移玩家坐标那么多（在局部小图上就是几十米级错位/整块推到画布外）。</para>
         /// </summary>
         public bool Draw(in InkMapProjection projection, in RegionFrame frame)
+            => DrawCore(in projection, in frame, default, 0f, 0.22f);
+
+        /// <summary>
+        /// 以圆盘为可视区铺地形（HUD 小地图用）：与矩形版本共用同一投影/选层/瓦片请求，
+        /// 只多一步把瓦片四边形裁到圆盘内，圆外四角不落墨。
+        /// <para><b>坐标口径：</b>调用方传入的 <paramref name="projection"/> 的 <c>Origin</c> 应是
+        /// 玩家在 <paramref name="frame"/> 局部厘米系里的 X/Z，<c>WorldWidth</c> 为
+        /// <c>2 × NavigationRange</c>。<c>Rect</c> 为圆心 ± 实体绘制半径的正方形，
+        /// 这样 <c>zoom=1 / viewCenter=(0.5,0.5)</c> 时地形与 <c>(world - player) / range</c>
+        /// 的实体点位逐像素对齐。</para>
+        /// </summary>
+        /// <param name="veilAlpha">叠加水墨罩的透明度；&lt;=0 表示不叠罩。</param>
+        public bool DrawInDisc(in InkMapProjection projection, in RegionFrame frame,
+                               Float2 discCenter, float discRadius, float veilAlpha = 0.18f)
+            => DrawCore(in projection, in frame, discCenter, discRadius, veilAlpha);
+
+        private bool DrawCore(in InkMapProjection projection, in RegionFrame frame,
+                              Float2 discCenter, float discRadius, float veilAlpha)
         {
             LastLevel = -1;
             LastTileCount = 0;
             LastDrawnCount = 0;
+
+            bool clipToDisc = discRadius > 0f && float.IsFinite(discRadius);
+            if (!clipToDisc) discRadius = 0f;
 
             if (!IsAvailable)
             {
@@ -196,6 +242,11 @@ namespace HundunWorld.Game.Map
                     _polyA[3] = new PolyVert { P = _verts[3], Uv = CornerUvs[3] };
                     int count = ClipPolyToRect(4, in rect);   // 结果写回 _polyA
                     if (count < 3) continue;
+                    if (clipToDisc)
+                    {
+                        count = ClipPolyToDisc(count, in discCenter, discRadius);   // 结果写回 _polyA
+                        if (count < 3) continue;
+                    }
                     insideCount++;
 
                     var texture = Source.Textures?.TryGet(key.ToId());
@@ -215,8 +266,15 @@ namespace HundunWorld.Game.Map
                 }
 
                 // 轻度水墨罩色：地形保持可读，但不至于比标记更抢眼。
-                var veil = InkWashTheme.Abyss;
-                Render2D.FillRectangle(rect, new Color(veil.R, veil.G, veil.B, 0.22f));
+                if (veilAlpha > 0f)
+                {
+                    var veil = InkWashTheme.Abyss;
+                    var veilColor = new Color(veil.R, veil.G, veil.B, Mathf.Clamp(veilAlpha, 0f, 1f));
+                    if (clipToDisc)
+                        InkRenderHelper.FillCircle(discCenter, discRadius, veilColor);
+                    else
+                        Render2D.FillRectangle(rect, veilColor);
+                }
             }
             finally
             {
@@ -239,6 +297,87 @@ namespace HundunWorld.Game.Map
             count = ClipEdge(_polyB, count, _polyA, 2, -r.Right);    // x <= right
             count = ClipEdge(_polyA, count, _polyB, 1, r.Y);         // y >= top
             count = ClipEdge(_polyB, count, _polyA, 3, -r.Bottom);   // y <= bottom
+            return count;
+        }
+
+        /// <summary>
+        /// 把 _polyA 的凸多边形裁到圆盘内（Sutherland–Hodgman 对圆的内接 64 边形逐边裁剪），
+        /// 结果写回 _polyA，同时线性插值纹理坐标。圆内接多边形与外接圆的误差
+        /// 在半径 200 px 时 &lt; 0.25 px；圆形边界附近不平直抖动看不见。
+        /// </summary>
+        private int ClipPolyToDisc(int count, in Float2 center, float radius)
+        {
+            if (count < 3 || radius <= 0f) return 0;
+
+            // 常见快路径：瓦片四边形整个落在圆内，不需要 64 次半平面裁剪。
+            float r2 = radius * radius;
+            bool allInside = true;
+            for (int i = 0; i < count; i++)
+            {
+                var d = _polyA[i].P - center;
+                if (d.X * d.X + d.Y * d.Y > r2)
+                {
+                    allInside = false;
+                    break;
+                }
+            }
+            if (allInside) return count;
+
+            var src = _polyA;
+            var dst = _polyB;
+
+            for (int e = 0; e < DiscClipSegments; e++)
+            {
+                var a = center + DiscUnit[e] * radius;
+                var b = center + DiscUnit[(e + 1) % DiscClipSegments] * radius;
+                var edge = b - a;
+                // 内法线（指向圆心一侧）：a→b 与虚拟顺序在当前坐标下使该法线朝内。
+                var inward = new Float2(-edge.Y, edge.X);
+
+                int outCount = 0;
+                var prev = src[count - 1];
+                float prevD = Float2.Dot(prev.P - a, inward);
+
+                for (int i = 0; i < count; i++)
+                {
+                    var cur = src[i];
+                    float curD = Float2.Dot(cur.P - a, inward);
+                    bool prevIn = prevD >= 0f;
+                    bool curIn = curD >= 0f;
+
+                    if (prevIn != curIn)
+                    {
+                        float t = prevD / (prevD - curD);
+                        if (outCount < dst.Length)
+                        {
+                            dst[outCount++] = new PolyVert
+                            {
+                                P = new Float2(prev.P.X + (cur.P.X - prev.P.X) * t,
+                                               prev.P.Y + (cur.P.Y - prev.P.Y) * t),
+                                Uv = new Float2(prev.Uv.X + (cur.Uv.X - prev.Uv.X) * t,
+                                                prev.Uv.Y + (cur.Uv.Y - prev.Uv.Y) * t),
+                            };
+                        }
+                    }
+
+                    if (curIn && outCount < dst.Length)
+                        dst[outCount++] = cur;
+
+                    prev = cur;
+                    prevD = curD;
+                }
+
+                if (outCount < 3) return 0;
+                count = outCount;
+                (src, dst) = (dst, src);
+            }
+
+            // 64 是偶数，最终结果本就在 _polyA；仍保留兜底拷贝，避免以后改分段数时悄悄读错缓冲。
+            if (!ReferenceEquals(src, _polyA))
+            {
+                for (int i = 0; i < count; i++)
+                    _polyA[i] = src[i];
+            }
             return count;
         }
 

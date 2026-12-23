@@ -4,6 +4,7 @@ using Game.Character.Attributes;
 using Game.Combat.Skills;
 using Horizon.Game.Message.Enums;
 using HundunWorld.Game.Combat.Skills;
+using HundunWorld.Game.Navigation;
 using HundunWorld.Game.UI.Authentication;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.ActionBar;
@@ -139,13 +140,6 @@ namespace HundunWorld.Game.UI
         /// <summary>自测：进世界后倒计时到点自动打开拍照页（&lt;=0 表示未启用）。</summary>
         private float _selfTestPhotoDelay = -1f;
 
-        /// <summary>自测：到点自动导航到的页面 dom-id（来自 open-page.txt，空表示未启用）。</summary>
-        private string _selfTestNavPage;
-        private float _selfTestNavDelay = -1f;
-        private float _selfTestNavWatchTimer = 0.5f;
-        private float _selfTestNavRetryTimer = 3f;
-        private int _selfTestNavAttempts;
-
         /// <summary>自测：等角色列表就绪后自动进入游戏（enter-world.on），每 0.5 秒重试。</summary>
         private bool _selfTestEnterWorldPending;
         private float _selfTestEnterWorldTimer;
@@ -280,45 +274,6 @@ namespace HundunWorld.Game.UI
                     {
                         _selfTestShotDelay = -1f;
                         CaptureSelfTestUiShot();
-                    }
-                }
-                // 自测：open-page.txt 变了就导航（走查运行时页面时不必重启 PIE）。
-                _selfTestNavWatchTimer -= deltaTime;
-                if (_selfTestNavWatchTimer <= 0f)
-                {
-                    _selfTestNavWatchTimer = 0.5f;
-                    string domId = ReadSelfTestNavPage();
-                    if (!string.IsNullOrEmpty(domId) && domId != _selfTestNavPage)
-                    {
-                        _selfTestNavPage = domId;
-                        _selfTestNavDelay = 0.5f;
-                        _selfTestNavAttempts = 0;
-                        _selfTestNavRetryTimer = 3f;
-                    }
-                }
-
-                // 导航落空（例如当时还在创角场景）时定期重试，直到真的停在该页。
-                if (!string.IsNullOrEmpty(_selfTestNavPage) && _inkPageRouter != null
-                    && _inkPageRouter.CurrentPageDomId != _selfTestNavPage && _selfTestNavAttempts < 20)
-                {
-                    _selfTestNavRetryTimer -= deltaTime;
-                    if (_selfTestNavRetryTimer <= 0f)
-                    {
-                        _selfTestNavRetryTimer = 3f;
-                        _selfTestNavAttempts++;
-                        bool ok = NavigateToPage(_selfTestNavPage);
-                        AppendSelfTestReceipt($"nav-retry {_selfTestNavPage} ok={ok} cur={_inkPageRouter.CurrentPageDomId}");
-                    }
-                }
-
-                if (_selfTestNavDelay > 0f)
-                {
-                    _selfTestNavDelay -= deltaTime;
-                    if (_selfTestNavDelay <= 0f)
-                    {
-                        _selfTestNavDelay = -1f;
-                        FlaxEngine.Debug.Log($"[SelfTest] open-page 命中，自动导航到 {_selfTestNavPage}");
-                        NavigateToPage(_selfTestNavPage);
                     }
                 }
 
@@ -616,15 +571,11 @@ namespace HundunWorld.Game.UI
             if (actor == null || _activeCombatHud == null)
                 return;
 
-            // 小地图朝向：从 Actor.Orientation 提取 Yaw 角（度，0=正北，顺时针增加）
-            // 按 Flax 项目惯例：Y 轴为向上轴，Yaw = 绕 Y 轴旋转 = EulerAngles.Y
+            // 小地图/罗盘朝向：Actor 的 EulerAngles.Y 是 Flax 引擎 Yaw（0=朝 +Z 南），
+            // 必须换算为地图/罗盘方位角（0=正北 -Z、顺时针）再交给指针与方位条。
             try
             {
-                var orient = actor.Orientation;
-                var eulerAngles = orient.EulerAngles;
-                float yaw = eulerAngles.Y;
-                // 归一化到 0-360
-                yaw = ((yaw % 360f) + 360f) % 360f;
+                float yaw = PluginNavigationBridge.ActorYawToCompassBearing(actor.EulerAngles.Y);
                 _activeCombatHud.MinimapPlayerYaw = yaw;
                 _activeCombatHud.NavStripPlayerYaw = yaw;
             }
@@ -669,10 +620,8 @@ namespace HundunWorld.Game.UI
 
             try
             {
-                var orient = actor.Orientation;
-                var eulerAngles = orient.EulerAngles;
-                float yaw = eulerAngles.Y;
-                yaw = ((yaw % 360f) + 360f) % 360f;
+                // 与 InkMinimap / 罗盘同一方位口径：EulerAngles.Y（0=+Z 南）→ 方位角（0=北 -Z、顺时针）
+                float yaw = PluginNavigationBridge.ActorYawToCompassBearing(actor.EulerAngles.Y);
                 _activeCombatHudV2.MinimapPlayerYaw = yaw;
             }
             catch (Exception ex)
@@ -694,10 +643,8 @@ namespace HundunWorld.Game.UI
 
             try
             {
-                var orient = actor.Orientation;
-                var eulerAngles = orient.EulerAngles;
-                float yaw = eulerAngles.Y;
-                yaw = ((yaw % 360f) + 360f) % 360f;
+                // 方向口径与 InkMinimap 内部实时取姿一致：EulerAngles.Y（0=+Z 南）→ 方位角（0=北 -Z、顺时针）
+                float yaw = PluginNavigationBridge.ActorYawToCompassBearing(actor.EulerAngles.Y);
                 _activeCombatHudTraditional.MinimapPlayerYaw = yaw;
             }
             catch (Exception ex)
@@ -1495,7 +1442,8 @@ namespace HundunWorld.Game.UI
             // 音频设置页自带顶栏「返回战斗」入口，声明 OwnBack 以隐藏外壳返回，避免两个返回钮叠在同一角。
             _inkPageRouter.RegisterPage(InkPageDomIds.NavSettingsAudio, () => CreateSettingsAudio(), InkPageFrame.ImmersiveOwnBack);
             _inkPageRouter.RegisterPage(InkPageDomIds.NavSettingsRoadSign, () => CreateSettingsRoadSign(), InkPageFrame.ImmersiveOwnBack);
-            _inkPageRouter.RegisterPage(InkPageDomIds.NavEquipment, () => CreateMenuEquipment(), InkPageFrame.Immersive);
+            // 装备入口统一收口到角色面板（背包/槽位/条件块/套装进度都在该页），旧装备页已下线。
+            _inkPageRouter.RegisterPage(InkPageDomIds.NavEquipment, () => CreateCharacterPanelPage(), InkPageFrame.Immersive);
             _inkPageRouter.RegisterPage(InkPageDomIds.UIGallery, () =>CreateUIGallery(), InkPageFrame.Immersive);
             // 引导模块（三页：引导 HUD / 动作引导 / 武学引导）——此前未注册导致整模块不可达，本次落地。
             // 引导 HUD 的聚光/箭头必须直接压在游戏世界上，保持透明舞台。
@@ -1789,6 +1737,9 @@ namespace HundunWorld.Game.UI
                     _inkPageShell = null;
                 }
 
+                // 页面全部卸载后回收小地图共用的真实地形瓦片服务（常驻 worker + GPU 纹理）。
+                HundunWorld.Game.UI.Ink.Components.InkMinimap.ReleaseSharedTerrainSource();
+
                 if (_inkPageRouter != null)
                 {
                     _inkPageRouter.Dispose();
@@ -1905,12 +1856,6 @@ namespace HundunWorld.Game.UI
             {
                 // 统一导航：特殊动作 id 分流（back-hud → 返回战斗 HUD；cta-enter-world → 进入世界）。
                 // 必须在此集中处理：InkPageRouter.NavigateTo 只查页面工厂表，back-hud 未注册会直接告警失败。
-                // 装备变更通知（equipment-changed）：MenuEquipmentPage 装备后发出的 mock 状态通知，非导航目标——
-                // 在此吞掉并返回 true，避免误触发页面跳转与"未注册 domId"告警。
-                if (domId == InkPageDomIds.EquipmentChanged)
-                {
-                    return true;
-                }
                 // 战斗入场动作（enter-dungeon 进入秘境 / nav-battle-start 出战）：星型拓扑下无独立战斗场景，
                 // 终点恒为枢纽战斗 HUD（战斗现场），与 back-hud 同解。
                 // 返回上一层（页面自带返回按钮 / 弹层关闭统一走这里）：先弹返回栈，栈空才回枢纽。
@@ -3597,34 +3542,6 @@ namespace HundunWorld.Game.UI
             }
         }
 
-        /// <summary>
-        /// 自测：<c>%APPDATA%/HundunWorld/open-page.txt</c> 第一行是页面 dom-id，
-        /// 进世界 3 秒后自动导航过去（走查运行时页面用，正常环境没有这个文件）。
-        /// </summary>
-        private static string ReadSelfTestNavPage()
-        {
-            try
-            {
-                string path = System.IO.Path.Combine(
-                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-                    "HundunWorld", "open-page.txt");
-                if (!System.IO.File.Exists(path))
-                    return null;
-
-                foreach (string line in System.IO.File.ReadAllLines(path))
-                {
-                    string domId = line.Trim();
-                    if (!string.IsNullOrEmpty(domId) && !domId.StartsWith("#"))
-                        return domId;
-                }
-            }
-            catch
-            {
-                // 读不到就当没启用
-            }
-            return null;
-        }
-
         private void AutoEnterWorldForSelfTest()
         {
             var manager = global::Game.UI.Character.CharacterManager.Instance;
@@ -3931,16 +3848,6 @@ namespace HundunWorld.Game.UI
         private SettingsAudioPage CreateSettingsAudio()
         {
             var page = new SettingsAudioPage();
-            HookNavigationRequested(page);
-            return page;
-        }
-
-        /// <summary>
-        /// 创建装备管理菜单页面。
-        /// </summary>
-        private MenuEquipmentPage CreateMenuEquipment()
-        {
-            var page = new MenuEquipmentPage();
             HookNavigationRequested(page);
             return page;
         }

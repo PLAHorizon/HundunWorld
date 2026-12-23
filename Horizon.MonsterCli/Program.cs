@@ -142,6 +142,7 @@ public static class Program
         }
 
         var templates = store!.PublishedTemplates();
+        var runtimeSpawns = ReadRuntimeSpawns(store!);
         var data = new Dictionary<string, object?>
         {
             ["monsters"] = templates.Select(t => new
@@ -155,6 +156,12 @@ public static class Program
             ["items"] = store.ItemIds().OrderBy(id => id).Take(600).ToList(),
             ["itemCount"] = store.ItemIds().Count,
             ["itemCatalog"] = store.ItemCatalog(),
+            ["questIds"] = store.QuestIds().OrderBy(id => id).Take(400).ToList(),
+            ["questCatalog"] = store.QuestCatalog(),
+            ["drafts"] = store.AllDrafts(),
+            ["runtimeSpawns"] = runtimeSpawns.Rows,
+            ["runtimeSpawnNote"] = runtimeSpawns.Note,
+            ["maxSpawnPointId"] = store.MaxSpawnPointId(),
             ["lootTables"] = Enumerable.Range(1, 5).Concat(Enumerable.Range(100, 6)).ToList(),
             ["segments"] = new Dictionary<string, object?>
             {
@@ -185,9 +192,22 @@ public static class Program
         if (!TryParseInt(rest, out var id)) return Run("get", false, "用法：get <monsterId>", null);
         if (!TryOpenStore(out var store, out var error)) return Run("get", false, error, null);
         var draft = store!.FindDraft(id);
-        return draft == null
-            ? Run("get", false, $"怪物 {id} 不存在", null)
-            : Run("get", true, $"怪物 {id} 已载入（v{draft.ContentVersion}）", new Dictionary<string, object?> { ["draft"] = draft });
+        if (draft == null) return Run("get", false, $"怪物 {id} 不存在", null);
+        var runtimeSpawns = ReadRuntimeSpawns(store);
+        return Run("get", true, $"怪物 {id} 已载入（v{draft.ContentVersion}）", new Dictionary<string, object?>
+        {
+            ["draft"] = draft,
+            ["runtimeSpawns"] = runtimeSpawns.Rows.Where(r => r.MonsterId == id).ToList(),
+            ["runtimeSpawnNote"] = runtimeSpawns.Note,
+        });
+    }
+
+    private static (List<RuntimeSpawnRow> Rows, string Note) ReadRuntimeSpawns(MonsterStore store)
+    {
+        var rows = store.GmSpawnPoints();
+        var (pcg, note) = RuntimeSpawnReader.ReadPcgAnchors();
+        rows.AddRange(pcg);
+        return (rows, note);
     }
 
     private static int RunValidate(string[] rest)

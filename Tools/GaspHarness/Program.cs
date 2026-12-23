@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using FlaxEngine;
-using HundunWorld.Game.Gasp;
+using HundunWorld.GAS.Core;
+using HundunWorld.GAS.Gasp;
 
 namespace GaspHarness
 {
@@ -46,6 +47,23 @@ namespace GaspHarness
             float c = Mathf.Cos(radians);
             float s = Mathf.Sin(radians);
             return new Vector3(v.X * c + v.Z * s, v.Y, -v.X * s + v.Z * c);
+        }
+
+        /// <summary>左右镜像矩阵（局部 TRS 的 X 翻转对应的世界矩阵变换）：W' = S·W·S，S=diag(-1,1,1,1)。</summary>
+        private static Matrix MirrorMatrixX(Matrix m)
+        {
+            var r = new Matrix();
+            for (int row = 0; row < 4; row++)
+            {
+                for (int col = 0; col < 4; col++)
+                {
+                    float v = m[row, col];
+                    if (row == 0) v = -v;
+                    if (col == 0) v = -v;
+                    r[row, col] = v;
+                }
+            }
+            return r;
         }
 
         private static void Check(string name, bool ok, string detail = "")        {
@@ -419,9 +437,11 @@ namespace GaspHarness
             }
 
             // 6.0-crouch) Crouch 独立特征库：只含 Crouch 剪辑，可用于蹲伏 MM，KD 保持延迟构建。
+            GaspMotionDatabase harnessCrouchDb = null;
             {
                 var crouchDb = new GaspMotionDatabase();
                 bool crouchBuilt = crouchDb.Build(db, skel, GaspClipTag.Crouch);
+                harnessCrouchDb = crouchDb;
                 Check("crouchdb.build", crouchBuilt && crouchDb.ModeTag == GaspClipTag.Crouch &&
                     crouchDb.Poses.Count > 2000 && crouchDb.WalkSpeed > 20f && !crouchDb.IsKdTreeBuilt,
                     $"built={crouchBuilt} poses={crouchDb.Poses.Count} walk={crouchDb.WalkSpeed:F0} ms={crouchDb.BuildMilliseconds:F0}");
@@ -620,7 +640,9 @@ namespace GaspHarness
                     var c = db.Clips[ci];
                     GaspPoseUtil.SampleClip(c, t, skel, p, sc);
                     ok = p.Covered[skel.Pelvis];
-                    return p.Local[skel.Pelvis].Translation.Y;
+                    // 竖直量按骨架自身在骨盆父空间里的"上"方向投影：Ada 骨架根链是单位阵（即 Y 分量），
+                    // bodyShape 系骨架根节点带朝向变换，竖直量并不落在局部 Y 上。
+                    return Vector3.Dot(p.Local[skel.Pelvis].Translation, skel.PelvisLocalUp);
                 }
 
                 // (c) 骨盆升降符号/量级：落地下蹲必须"下沉"，2m 翻越必须"抬升"
@@ -953,6 +975,7 @@ namespace GaspHarness
             // 1) 自洽检索：取每个地面剪辑中间帧的特征，应找回同一剪辑或同族。
             var recent = new Dictionary<long, float>();
             int exact = 0, family = 0, tested = 0;
+            var mismatchSamples = new List<string>();
             for (int ci = 0; ci < db.Clips.Count; ci++)
             {
                 var clip = db.Clips[ci];
@@ -962,12 +985,26 @@ namespace GaspHarness
                 if (first < 0) continue;
                 int frame = clip.FrameCount / 2;
                 var pose = mdb.Poses[first + frame];
-                mdb.Search(pose.Features, -1, 0f, 0f, 0f, recent, -10f, 0, out var best, out _);
+                // desiredYawRate=0.2：避开 <0.10 的“静止避让转身剪辑”惩罚，也不触发 >=0.5 的转身偏好，
+                // 纯粹验证同姿势可被检索回来（全量库含大量 Turn/Stop 剪辑，0 会把它们自身也判罚掉）。
+                mdb.Search(pose.Features, -1, 0f, 0f, 0f, recent, -10f, 0, out var best, out _, desiredYawRate: 0.2f);
                 tested++;
-                if (best.Valid && best.Clip == ci) exact++;
+                // 全量导入同时包含 Neutral/Relaxed 两套风格，同动作双风格姿态特征可能完全一致，
+                // 检索命中另一风格的同名动作、或代价≈0 的近似同姿势都算自洽。
+                string bestName = best.Valid ? db.Clips[best.Clip].Name : "";
+                string probeName = clip.Name;
+                bool sameAction = best.Valid && (best.Clip == ci
+                    || string.Equals(bestName.Replace("M_Neutral_", "M_").Replace("M_Relaxed_", "M_"),
+                        probeName.Replace("M_Neutral_", "M_").Replace("M_Relaxed_", "M_"),
+                        StringComparison.OrdinalIgnoreCase)
+                    || best.Cost <= 1f);
+                if (sameAction) exact++;
+                else if (mismatchSamples.Count < 8)
+                    mismatchSamples.Add($"{clip.Name}->{(best.Valid ? bestName + ":" + best.Cost.ToString("F1") : "none")}");
                 if (best.Valid && Family(db.Clips[best.Clip].Name) == Family(clip.Name)) family++;
             }
-            Check("search.exact", tested > 0 && exact >= tested / 2, $"exact={exact}/{tested}");
+            Check("search.exact", tested > 0 && exact >= tested * 9 / 10,
+                $"exact={exact}/{tested} samples=[{string.Join("; ", mismatchSamples)}]");
             Check("search.family", tested > 0 && family >= tested * 2 / 3, $"family={family}/{tested}");
 
             // 2) 逐剪辑检索：Run_F / Walk_F / Sprint 的中间帧应命中各自家族。
@@ -1324,6 +1361,127 @@ namespace GaspHarness
                                 $"t={bs.MainTime:F2} len={db.Clips[mantle].Length:F2}");
                         }
                     }
+                }
+            }
+
+            // 5.3c) 惯性化混合（UE Inertialization 口径）：切换首帧与上一帧姿态逐骨一致，
+            //       偏差按阻尼曲线衰减到 0（衰减后输出=纯新剪辑姿态），交叠层不产生惯性捕获。
+            {
+                int inertIdle = FindClip(db, "M_Neutral_Stand_Idle_Loop");
+                int inertWalk = FindClip(db, "M_Neutral_Walk_Loop_F");
+                if (inertIdle >= 0 && inertWalk >= 0)
+                {
+                    var stack = new GaspBlendStack();
+                    stack.Init(skel, Math.Max(db.MaxStride, 1));
+                    stack.InertializationEnabled = true;
+                    var prevOut = new GaspPoseBuffer(skel.Count);
+                    var curOut = new GaspPoseBuffer(skel.Count);
+                    var refPose = new GaspPoseBuffer(skel.Count);
+                    var sc = new float[Math.Max(db.MaxStride, 1)];
+
+                    stack.Play(inertIdle, 0.4f, true, 0.1f, 0.1f);
+                    stack.Update(0.5f, db);
+                    stack.Evaluate(db, null, prevOut);          // 建立“上一帧输出”参照（idle @ 0.9s）
+
+                    // 切换到 walk：捕获帧（elapsed=0）输出必须与上一帧逐骨一致（姿态连续、无爆点）。
+                    stack.Play(inertWalk, 0f, true, 0.1f, 0.25f);
+                    stack.Evaluate(db, null, curOut);
+                    float worstTrans = 0f, worstRot = 1f;
+                    int bones = 0;
+                    for (int bi = 0; bi < skel.Count; bi++)
+                    {
+                        if (!curOut.Covered[bi] || !prevOut.Covered[bi])
+                            continue;
+                        bones++;
+                        float td = (curOut.Local[bi].Translation - prevOut.Local[bi].Translation).Length;
+                        if (td > worstTrans) worstTrans = td;
+                        float qd = Math.Abs(Quaternion.Dot(Quaternion.Normalize(curOut.Local[bi].Orientation),
+                            Quaternion.Normalize(prevOut.Local[bi].Orientation)));
+                        if (qd < worstRot) worstRot = qd;
+                    }
+                    Check("inertial.continuity",
+                        stack.InertializationActive && bones > 20 && stack.InertializedBoneCount == bones
+                        && worstTrans < 1e-3f && worstRot > 0.9999f,
+                        $"bones={bones}/{stack.InertializedBoneCount} dT={worstTrans:F4}cm rotDot={worstRot:F5}");
+
+                    // 半程：偏差按 DecayPoseOffset(0.125,0.25) 衰减（输出 = 当前新剪辑姿态 + 切换时刻偏差*decay）。
+                    // 偏差基准必须是"切换时刻（t=0）的新剪辑姿态"，不是当前时刻的采样。
+                    var switchPose = new GaspPoseBuffer(skel.Count);
+                    GaspPoseUtil.SampleClip(db.Clips[inertWalk], 0f, skel, switchPose, sc);
+                    stack.Update(0.125f, db);
+                    stack.Evaluate(db, null, curOut);
+                    GaspPoseUtil.SampleClip(db.Clips[inertWalk], stack.MainTime, skel, refPose, sc);
+                    float decay = GaspBlendCurves.DecayPoseOffset(0.125f, 0.25f);
+                    float maxOld = 0f, maxErr = 0f;
+                    for (int bi = 0; bi < skel.Count; bi++)
+                    {
+                        if (!curOut.Covered[bi] || !refPose.Covered[bi] || !prevOut.Covered[bi] || !switchPose.Covered[bi])
+                            continue;
+                        var deltaT = prevOut.Local[bi].Translation - switchPose.Local[bi].Translation;
+                        var expT = refPose.Local[bi].Translation + deltaT * decay;
+                        float err = (curOut.Local[bi].Translation - expT).Length;
+                        if (err > maxErr) maxErr = err;
+                        if (deltaT.Length > maxOld) maxOld = deltaT.Length;
+                    }
+                    Check("inertial.decayCurve",
+                        stack.InertializationActive && maxOld > 0.5f && maxErr < 2e-2f,
+                        $"decay={decay:F3} maxDelta={maxOld:F2}cm maxErr={maxErr:F4}cm");
+
+                    // 超过惯性时长后：偏差归零，输出必须与纯 walk 采样逐骨一致（无残留偏移）。
+                    stack.Update(0.5f, db);
+                    stack.Evaluate(db, null, curOut);
+                    GaspPoseUtil.SampleClip(db.Clips[inertWalk], stack.MainTime, skel, refPose, sc);
+                    float doneErr = 0f, doneRot = 1f;
+                    for (int bi = 0; bi < skel.Count; bi++)
+                    {
+                        if (!curOut.Covered[bi] || !refPose.Covered[bi])
+                            continue;
+                        float d = (curOut.Local[bi].Translation - refPose.Local[bi].Translation).Length;
+                        if (d > doneErr) doneErr = d;
+                        float qd = Math.Abs(Quaternion.Dot(Quaternion.Normalize(curOut.Local[bi].Orientation),
+                            Quaternion.Normalize(refPose.Local[bi].Orientation)));
+                        if (qd < doneRot) doneRot = qd;
+                    }
+                    Check("inertial.decayDone",
+                        !stack.InertializationActive && stack.PlayerCount == 1 && doneErr < 1e-3f && doneRot > 0.9999f,
+                        $"active={stack.InertializationActive} players={stack.PlayerCount} dT={doneErr:F4}cm rotDot={doneRot:F5}");
+
+                    // 根偏航抵消必须与姿态同衰减：整体转向剪辑→Idle 切换首帧抵消值保持旧剪辑值（无跳变），
+                    // 随惯性衰减收敛到新剪辑的抵消值。
+                    int turnClip = FindClip(db, "M_Neutral_Stand_Turn_090_L");
+                    if (turnClip >= 0 && inertIdle >= 0)
+                    {
+                        var stack2 = new GaspBlendStack();
+                        stack2.Init(skel, Math.Max(db.MaxStride, 1));
+                        stack2.InertializationEnabled = true;
+                        var po2 = new GaspPoseBuffer(skel.Count);
+                        var co2 = new GaspPoseBuffer(skel.Count);
+                        stack2.Play(turnClip, db.Clips[turnClip].Length * 0.45f, false, 0.1f, 0.1f);
+                        stack2.Update(0.12f, db);
+                        stack2.Evaluate(db, null, po2);
+                        float oldCancel = stack2.GetTurnYawCancel(mdb);
+                        stack2.Play(inertIdle, 0f, true, 0.1f, 0.25f);
+                        stack2.Evaluate(db, null, co2);
+                        float firstCancel = stack2.GetTurnYawCancel(mdb);
+                        stack2.Update(0.125f, db);
+                        stack2.Evaluate(db, null, co2);
+                        float midCancel = stack2.GetTurnYawCancel(mdb);
+                        stack2.Update(0.5f, db);
+                        stack2.Evaluate(db, null, co2);
+                        float endCancel = stack2.GetTurnYawCancel(mdb);
+                        bool turnCont = Math.Abs(firstCancel - oldCancel) < 1e-3f
+                            && Math.Abs(midCancel - endCancel) < Math.Abs(firstCancel - endCancel) - 1e-6f
+                            && Math.Abs(endCancel) < 1e-2f;
+                        Check("inertial.turnYawCancel", turnCont && Math.Abs(oldCancel) > 0.1f,
+                            $"old={oldCancel:F3} first={firstCancel:F3} mid={midCancel:F3} end={endCancel:F3}");
+                    }
+
+                    // 旋转偏差合成方向：Compose(from, RotationDelta(from,to)) 必须还原 to（四元数约定回归）。
+                    var qa = Quaternion.RotationYawPitchRoll(0.7f, -0.3f, 0.2f);
+                    var qb = Quaternion.RotationYawPitchRoll(-0.4f, 0.5f, -0.6f);
+                    var restored = GaspInertializer.Compose(qa, GaspInertializer.RotationDelta(qa, qb));
+                    float rotBack = Math.Abs(Quaternion.Dot(Quaternion.Normalize(restored), Quaternion.Normalize(qb)));
+                    Check("inertial.rotationDelta", rotBack > 0.99999f, $"rotDot={rotBack:F6}");
                 }
             }
 
@@ -1832,6 +1990,119 @@ namespace GaspHarness
                     startedDetail && tcDetail.Plan != null && tcDetail.Plan.DistanceCurve != null &&
                     tcDetail.Plan.DistanceCurve.Length > 2 && Mathf.Abs(warped - smooth) > 0.02f,
                     $"clip={tcDetail.Plan?.ClipName} curve={(tcDetail.Plan?.DistanceCurve?.Length ?? 0)} warped={warped:F3} smooth={smooth:F3}");
+
+                // UE GASP Traversal 忠实复刻：CHT_TraversalAnims 通用 Chooser（嵌套 Hurdles/Mantles/Vaults）+ Montage 元数据。
+                {
+                    var chooser = db.FindTraversalChooser(null);
+                    bool tablesOk = db.TraversalChoosers.Count == 4 && chooser != null && chooser.Name == "CHT_TraversalAnims" &&
+                                    db.FindTraversalChooser("Hurdles") != null &&
+                                    db.FindTraversalChooser("Mantles") != null &&
+                                    db.FindTraversalChooser("Vaults") != null;
+                    Check("traversalCht.loaded", tablesOk,
+                        $"tables={db.TraversalChoosers.Count} root={chooser?.Name}");
+
+                    GaspTraversalChooserContext ctx = new GaspTraversalChooserContext
+                    {
+                        HasFrontLedge = true, HasBackLedge = true, HasBackFloor = true,
+                        ObstacleHeight = 80f, ObstacleDepth = 42f, BackLedgeHeight = 80f,
+                        MovementMode = 1, Gait = 0, Speed = 0f,
+                    };
+                    var hurdlePick = new List<string>();
+                    var hurdleCtx = GaspTraversalChooserEvaluator.EvaluateDetailed(db, chooser, ctx, hurdlePick);
+                    Check("traversalCht.hurdle",
+                        hurdleCtx.ActionType == 1 && hurdlePick.Exists(n => n.Contains("Hurdle_1_0_stand_F_V2_Rfoot")),
+                        $"action={hurdleCtx.ActionType} montages=[{string.Join(",", hurdlePick)}]");
+
+                    var mantleCtx = ctx;
+                    mantleCtx.HasBackFloor = false; mantleCtx.HasBackLedge = false;
+                    mantleCtx.ObstacleDepth = 120f; mantleCtx.ObstacleHeight = 100f; mantleCtx.Speed = 0f;
+                    var mantlePick = new List<string>();
+                    var mantleRes = GaspTraversalChooserEvaluator.EvaluateDetailed(db, chooser, mantleCtx, mantlePick);
+                    Check("traversalCht.mantleDeep",
+                        mantleRes.ActionType == 3 && mantlePick.Exists(n => n.Contains("Mantle_1_0_stand_F_")),
+                        $"action={mantleRes.ActionType} montages=[{string.Join(",", mantlePick)}]");
+
+                    var climbCtx = mantleCtx;
+                    climbCtx.ObstacleHeight = 220f;
+                    var climbPick = new List<string>();
+                    var climbRes = GaspTraversalChooserEvaluator.EvaluateDetailed(db, chooser, climbCtx, climbPick);
+                    Check("traversalCht.climb",
+                        climbRes.ActionType == 3 && climbPick.Exists(n => n.Contains("Climb_Start_2_5_stand_F_")),
+                        $"action={climbRes.ActionType} montages=[{string.Join(",", climbPick)}]");
+
+                    var vaultCtx = ctx;
+                    vaultCtx.HasBackFloor = false; vaultCtx.HasBackLedge = true;
+                    vaultCtx.ObstacleDepth = 40f; vaultCtx.ObstacleHeight = 100f; vaultCtx.Speed = 0f;
+                    var vaultPick = new List<string>();
+                    var vaultRes = GaspTraversalChooserEvaluator.EvaluateDetailed(db, chooser, vaultCtx, vaultPick);
+                    Check("traversalCht.vault",
+                        vaultRes.ActionType == 2 && vaultPick.Exists(n => n.Contains("Vault_1_0_stand_F_Lfoot")),
+                        $"action={vaultRes.ActionType} montages=[{string.Join(",", vaultPick)}]");
+
+                    var hurdleMontage = db.FindMontage("AM_M_Neutral_Traversal_Hurdle_1_0_stand_F_V2_Rfoot");
+                    var runHurdle = db.FindMontage("AM_M_Neutral_Traversal_Hurdle_1_0_run_F_Lfoot");
+                    bool montageOk = hurdleMontage != null && hurdleMontage.HasWarpTarget("FrontLedge") &&
+                                     hurdleMontage.HasWarpTarget("BackLedge") && hurdleMontage.HasWarpTarget("BackFloor") &&
+                                     runHurdle != null && runHurdle.FindCurve("MovingTraversal") != null;
+                    Check("traversalMontage.metadata", montageOk,
+                        $"m={hurdleMontage?.Name} warps={hurdleMontage?.WarpWindows.Count} curves={(runHurdle?.Curves.Count ?? 0)}");
+
+                    // Chooser 驱动完整计划：80cm 薄障碍 → Hurdle，落到障碍后方地面，弧高越过障碍。
+                    var tcChooser = new GaspTraversalController { Database = db };
+                    tcChooser.Settings.MaxHeight = 250f;
+                    const float frontZ = 90f;
+                    var thinLedge = new GaspLedgeInfo
+                    {
+                        Found = true,
+                        WallPoint = new Vector3(0f, 40f, frontZ),
+                        TopPoint = new Vector3(0f, 80f, frontZ + 12f),
+                        WallNormal = new Vector3(0f, 0f, -1f),
+                        Height = 80f,
+                        Side = 1,
+                        HasFrontLedge = true,
+                        FrontLedgeLocation = new Vector3(0f, 80f, frontZ),
+                        FrontLedgeNormal = new Vector3(0f, 0f, -1f),
+                        HasBackLedge = true,
+                        BackLedgeLocation = new Vector3(0f, 80f, frontZ + 42f),
+                        BackLedgeNormal = new Vector3(0f, 0f, 1f),
+                        HasBackFloor = true,
+                        BackFloorLocation = new Vector3(0f, 0f, frontZ + 74f),
+                        ObstacleDepth = 42f,
+                        BackLedgeHeight = 80f,
+                        MovementMode = 1,
+                        PlanarSpeed = 0f,
+                    };
+                    bool startedChooser = tcChooser.TryStart(thinLedge, Vector3.Zero, Quaternion.Identity, 20f, -1f, 0f, true);
+                    var cplan = tcChooser.Plan;
+                    bool chooserPlanOk = startedChooser && cplan != null && cplan.FromChooser && cplan.ChooserAction == 1 &&
+                                         cplan.Montage != null && cplan.Montage.Name.Contains("Hurdle_1_0_stand_F_V2") &&
+                                         cplan.ArcHeight >= 90f && Mathf.Abs(cplan.EndPosition.Y) < 0.1f && cplan.EndPosition.Z > 200f &&
+                                         cplan.HasWarpFrontLedge && cplan.HasWarpBackLedge && cplan.HasWarpBackFloor &&
+                                         Mathf.Abs(cplan.WarpBackFloorPosition.Y) < 0.1f && cplan.WarpBackFloorTime > 0f;
+                    Check("traversalChooser.plan", chooserPlanOk,
+                        $"started={startedChooser} montage={cplan?.MontageName} action={cplan?.ChooserAction}/{cplan?.ActionName} "
+                        + $"arc={cplan?.ArcHeight:F0} end=({cplan?.EndPosition.X:F0},{cplan?.EndPosition.Y:F0},{cplan?.EndPosition.Z:F0}) "
+                        + $"warps={cplan?.HasWarpFrontLedge}/{cplan?.HasWarpBackLedge}/{cplan?.HasWarpBackFloor}@{cplan?.WarpBackFloorTime:F2} reason={tcChooser.LastReason}");
+
+                    // Vault 无后方地面：参考 OnCompleted 进入 Falling，应越过薄障碍后缘落到起跳脚高附近（不吸附顶面）。
+                    var vaultLedge = thinLedge;
+                    vaultLedge.HasBackFloor = false;
+                    vaultLedge.BackFloorLocation = Vector3.Zero;
+                    vaultLedge.BackLedgeHeight = 0f;
+                    var tcVault = new GaspTraversalController { Database = db };
+                    tcVault.Settings.MaxHeight = 250f;
+                    bool startedVault = tcVault.TryStart(vaultLedge, Vector3.Zero, Quaternion.Identity, 30f, -1f, 0f, true);
+                    var vplan = tcVault.Plan;
+                    bool vaultPlanOk = startedVault && vplan != null && vplan.FromChooser && vplan.ChooserAction == 2 &&
+                                       vplan.ActionName == "Vault" && vplan.Montage != null && vplan.Montage.Name.Contains("Vault_1_0") &&
+                                       Mathf.Abs(vplan.EndPosition.Y) < 0.1f &&
+                                       vplan.EndPosition.Z > vaultLedge.BackLedgeLocation.Z &&
+                                       vplan.HasWarpFrontLedge && vplan.HasWarpBackLedge && !vplan.HasWarpBackFloor;
+                    Check("traversalChooser.vaultPlan", vaultPlanOk,
+                        $"started={startedVault} montage={vplan?.MontageName} action={vplan?.ChooserAction}/{vplan?.ActionName} "
+                        + $"arc={vplan?.ArcHeight:F0} end=({vplan?.EndPosition.X:F0},{vplan?.EndPosition.Y:F0},{vplan?.EndPosition.Z:F0}) "
+                        + $"backLedgeZ={vaultLedge.BackLedgeLocation.Z:F0} reason={tcVault.LastReason}");
+                }
             }
 
             // 6b) Orientation Warping：转向角按上半身/下半身分流，strafeScale=0 退化为刚性旋转。
@@ -1981,6 +2252,34 @@ namespace GaspHarness
                             tdM.HasNotify("Punch") && tdM.HasNotify("CameraShake");
                 Check("montage.data", db.Montages.Count >= 55 && shoveOk && tackleOk && benchOk && tdOk,
                     $"montages={db.Montages.Count} shove={shoveOk} tackle={tackleOk} bench={benchOk} takedown={tdOk}");
+
+                // 全量导入验收：UE5 GASP 全部动画序列（Neutral+Relaxed+Other，1878 条）与全部 Montage（132 条）已入库。
+                int relaxedClips = 0, ragdollClips = 0, traversalClips = 0, poseClips = 0;
+                for (int ci = 0; ci < db.Clips.Count; ci++)
+                {
+                    var c = db.Clips[ci];
+                    if (c.Name.IndexOf("Relaxed", StringComparison.OrdinalIgnoreCase) >= 0) relaxedClips++;
+                    if (c.Tag == GaspClipTag.Ragdoll) ragdollClips++;
+                    if (c.Tag == GaspClipTag.Traversal) traversalClips++;
+                    if (c.Tag == GaspClipTag.Pose) poseClips++;
+                }
+                int relaxedTraversalMontages = 0, ragdollMontages = 0;
+                for (int mi = 0; mi < db.Montages.Count; mi++)
+                {
+                    var m = db.Montages[mi];
+                    if (m.Name.IndexOf("Relaxed", StringComparison.OrdinalIgnoreCase) >= 0 && m.Name.IndexOf("Traversal", StringComparison.OrdinalIgnoreCase) >= 0)
+                        relaxedTraversalMontages++;
+                    if (m.Name.IndexOf("ragdoll_getup", StringComparison.OrdinalIgnoreCase) >= 0)
+                        ragdollMontages++;
+                }
+                bool fullCoverage = db.Clips.Count >= 1870 && db.Montages.Count >= 132 &&
+                                    relaxedClips >= 850 && ragdollClips >= 29 && traversalClips >= 78 && poseClips >= 34 &&
+                                    relaxedTraversalMontages >= 28 && ragdollMontages >= 8 &&
+                                    db.FindMontage("AM_M_ragdoll_getup_stand_F") != null &&
+                                    db.FindMontage("AM_M_ragdoll_getup_Run_F") != null;
+                Check("gasp.fullImportCoverage", fullCoverage,
+                    $"clips={db.Clips.Count} relaxed={relaxedClips} ragdoll={ragdollClips} traversal={traversalClips} pose={poseClips} "
+                    + $"montages={db.Montages.Count} relaxedTraversal={relaxedTraversalMontages} ragdollGetup={ragdollMontages}");
             }
 
             // 9.6) CHT/PSD/PSIA 烘焙数据（GASPPSD1）、根运动（GASPROOT1）、多段分支跳转、MotionWarping 修正。
@@ -2026,7 +2325,7 @@ namespace GaspHarness
                 var psdShove = db.FindPoseSearchDatabase("PSD_Interaction_Shove");
                 var psdTackle = db.FindPoseSearchDatabase("PSD_Interaction_Tackle");
                 var psdTdRun = db.FindPoseSearchDatabase("PSD_Interaction_takedown_Run");
-                bool psdOk = db.PoseSearchDatabases.Count == 5 &&
+                bool psdOk = db.PoseSearchDatabases.Count == 6 &&
                              psdShove != null && psdShove.Assets.Count == 4 &&
                              psdTackle != null && psdTackle.Assets.Count == 8 &&
                              psdTdRun != null && psdTdRun.Assets.Count == 4 &&
@@ -2365,8 +2664,754 @@ namespace GaspHarness
                     $"bodies={plan.Count} joints={Mathf.Max(0, plan.Count - 1)} pelvis={hasPelvis} head={hasHead} limbs={hasLimb} parentOk={parentOk}");
             }
 
+            // 11) GAS 核心增强：层级标签 / GameplayEffect / 能力定义与动态授予 / 意图与 Chooser 覆盖。
+            {
+                var sprintTag = GameplayTag.FromName("State.Sprinting");
+                var leafTag = GameplayTag.FromName("State.Sprinting.Sprint");
+                bool tagOk = leafTag.Parent == sprintTag
+                    && leafTag.Parent.Parent == GameplayTag.FromName("State")
+                    && GameplayTag.FromName("State").Parent == GameplayTag.None
+                    && leafTag.IsChildOf(sprintTag) && sprintTag.IsChildOf(GameplayTag.FromName("State"))
+                    && !sprintTag.IsChildOf(leafTag)
+                    && leafTag.Matches(sprintTag) && sprintTag.Matches(sprintTag)
+                    && !GameplayTag.MatchesName("State.SprintingX", "State.Sprinting")
+                    && GameplayTag.MatchesName("State.Sprinting", "State");
+                var tags = new GameplayTagContainer(new[] { "State", "State.Sprinting.Sprint", "Input.Crouch" });
+                bool containerOk = tags.Has("State") && tags.Has("State.Sprinting")
+                    && tags.HasExact("State") && tags.HasExact("State.Sprinting.Sprint")
+                    && !tags.HasExact("State.Sprinting")
+                    && tags.GetMatchingChildTags(GameplayTag.FromName("State")).Count == 2
+                    && tags.GetMatchingChildTags(GameplayTag.FromName("State"), false).Count == 1
+                    && tags.HasAny(new GameplayTagContainer(new[] { "Other", "Input.Crouch" }))
+                    && !tags.HasAny(new GameplayTagContainer(new[] { "Other.Missing" }))
+                    && tags.HasAll(new GameplayTagContainer(new[] { "State.Sprinting", "Input.Crouch" }))
+                    && !new GameplayTagContainer().HasAny(tags);
+                Check("gas.tagHierarchy", tagOk && containerOk,
+                    $"parent={leafTag.Parent}/{leafTag.Parent.Parent} childMatches={tags.GetMatchingChildTags(GameplayTag.FromName("State")).Count}");
+
+                var attrs = new[]
+                {
+                    new AttributeDefinition { name = "Stamina", defaultValue = 100f, maxValue = 100f },
+                    new AttributeDefinition { name = "Power", defaultValue = 10f, maxValue = 100f },
+                };
+                var set = new GaspAttributeSet(attrs);
+                bool initOk = Mathf.Abs(set.GetValue("Stamina") - 100f) < 1e-4f
+                    && Mathf.Abs(set.GetMaxValue("Power") - 100f) < 1e-4f;
+                var instant = new GameplayEffectDefinition
+                {
+                    name = "GE_HarnessInstant",
+                    duration = 0f,
+                    modifiers = new[]
+                    {
+                        new GameplayEffectModifierDefinition { attribute = "Stamina", operation = "add", magnitude = -30f },
+                        new GameplayEffectModifierDefinition { attribute = "Power", operation = "multiply", magnitude = 2f },
+                        new GameplayEffectModifierDefinition { attribute = "Power", operation = "override", magnitude = 42f },
+                    },
+                };
+                bool instantOk = set.ApplyEffect(instant, 0f, out bool instantApplied) && instantApplied
+                    && Mathf.Abs(set.GetValue("Stamina") - 70f) < 1e-4f
+                    && Mathf.Abs(set.GetValue("Power") - 42f) < 1e-4f;
+
+                var timed = new GameplayEffectDefinition
+                {
+                    name = "GE_HarnessTimed",
+                    duration = 2f,
+                    tag = "State.Buff.Focus",
+                    modifiers = new[]
+                    {
+                        new GameplayEffectModifierDefinition { attribute = "Stamina", operation = "add", magnitude = 10f },
+                        new GameplayEffectModifierDefinition { attribute = "Power", operation = "multiply", magnitude = 1.5f },
+                    },
+                };
+                bool timedOk = set.ApplyEffect(timed, 1f, out bool timedApplied) && timedApplied
+                    && Mathf.Abs(set.GetValue("Stamina") - 80f) < 1e-4f
+                    && Mathf.Abs(set.GetValue("Power") - 63f) < 1e-4f
+                    && set.HasActiveEffectTag("State.Buff") && set.HasActiveEffectTag("State")
+                    && !set.HasActiveEffectTag("State.Buff.Other")
+                    && Mathf.Abs(set.GetEffectRemaining("GE_HarnessTimed", 1.5f) - 1.5f) < 1e-4f;
+                set.Tick(2.9f, 0.1f);
+                bool stillActive = set.HasActiveEffect("GE_HarnessTimed");
+                set.Tick(3.05f, 0.15f);
+                bool timedExpired = !set.HasActiveEffect("GE_HarnessTimed")
+                    && Mathf.Abs(set.GetValue("Stamina") - 70f) < 1e-4f
+                    && Mathf.Abs(set.GetValue("Power") - 42f) < 1e-4f;
+                set.ApplyEffect(timed, 4f, out _);
+                bool removeOk = set.RemoveEffect("GE_HarnessTimed", 4f)
+                    && Mathf.Abs(set.GetValue("Stamina") - 70f) < 1e-4f
+                    && Mathf.Abs(set.GetValue("Power") - 42f) < 1e-4f;
+
+                var pset = new GaspAttributeSet(new[] { new AttributeDefinition { name = "Health", defaultValue = 100f, maxValue = 100f } });
+                var poison = new GameplayEffectDefinition
+                {
+                    name = "GE_HarnessPoison",
+                    duration = 2f,
+                    tag = "State.Debuff.Poison",
+                    period = 0.5f,
+                    modifiers = new[] { new GameplayEffectModifierDefinition { attribute = "Health", operation = "add", magnitude = -5f, periodic = true } },
+                };
+                bool pOk = pset.ApplyEffect(poison, 0f);
+                pset.Tick(0.49f, 0.49f);
+                float hp0 = pset.GetValue("Health");
+                pset.Tick(0.5f, 0.01f);
+                float hp1 = pset.GetValue("Health");
+                pset.Tick(1.1f, 0.6f);
+                float hp2 = pset.GetValue("Health");
+                pset.Tick(2.01f, 0.91f);
+                float hp3 = pset.GetValue("Health");
+                bool periodicOk = pOk
+                    && Mathf.Abs(hp0 - 100f) < 1e-4f
+                    && Mathf.Abs(hp1 - 95f) < 1e-4f
+                    && Mathf.Abs(hp2 - 90f) < 1e-4f
+                    && Mathf.Abs(hp3 - 80f) < 1e-4f
+                    && !pset.HasActiveEffect("GE_HarnessPoison")
+                    && !pset.HasActiveEffectTag("State.Debuff");
+                Check("gas.effects", initOk && instantOk && timedOk && stillActive && timedExpired && removeOk && periodicOk,
+                    $"instant={instantOk} timed={timedOk} hold={stillActive} expired={timedExpired} rm={removeOk} periodic={periodicOk} hp=[{hp0:F0},{hp1:F0},{hp2:F0},{hp3:F0}]");
+
+                string contentRoot = FindContentRoot();
+                var cfg = GASRuntimeConfig.Load(contentRoot);
+                var sprintDef = cfg.FindAbility("GA_Sprint");
+                var sprintFx = cfg.FindEffect("GE_SprintActive");
+                bool cfgOk = cfg.Attributes.Count >= 1
+                    && cfg.Attributes[0].name == "Stamina"
+                    && Mathf.Abs(cfg.Attributes[0].regenPerSecond - 15f) < 1e-3f
+                    && cfg.Effects.Count >= 3 && sprintFx != null && sprintFx.duration < 0f
+                    && cfg.Abilities.Count >= 8
+                    && sprintDef != null && sprintDef.effectsOnActivate != null && Array.IndexOf(sprintDef.effectsOnActivate, "GE_SprintActive") >= 0
+                    && sprintDef.effectsToRemoveOnEnd != null && Array.IndexOf(sprintDef.effectsToRemoveOnEnd, "GE_SprintActive") >= 0
+                    && sprintDef.motion != null && sprintDef.motion.gaitOverride.HasValue
+                    && Mathf.Abs(sprintDef.motion.gaitOverride.Value - 3f) < 1e-3f
+                    && cfg.ResolveInputTag("Crouch", "") == "Input.Crouch";
+                Check("gas.configData", cfgOk,
+                    $"root={contentRoot} abilities={cfg.Abilities.Count} effects={cfg.Effects.Count} attrs={cfg.Attributes.Count}");
+
+                var rt = new GASAbilityRuntime();
+                float fakeNow = 10f;
+                rt.Clock = () => fakeNow;
+                rt.Initialize(cfg, null);
+                rt.GrantConfiguredAbilities();
+
+                int before = rt.GrantedAbilityCount;
+                var def = new AbilityDefinition
+                {
+                    ability = "GA_HarnessTest",
+                    type = "HarnessTest",
+                    priority = 50,
+                    level = 2,
+                    effectsOnActivate = new[] { "GE_SprintActive" },
+                    effectsToRemoveOnEnd = new[] { "GE_SprintActive" },
+                    motion = new MotionDefinition
+                    {
+                        mode = "Locomotion",
+                        matcher = "Crouch",
+                        gaitOverride = 2f,
+                        continuationBias = 222f,
+                        playRateScale = 0.5f,
+                        trajectoryScale = 1.5f,
+                        facingScale = 0.25f,
+                        recentSelectionPenalty = 777f,
+                        recentSelectionWindow = 0.4f,
+                        continuationWindow = 0.5f,
+                    },
+                };
+                var handle = rt.GrantAbility(def, 2, true);
+                bool granted = handle.IsValid && rt.GetAbility(handle) != null && rt.IsAbilityActive(handle)
+                    && rt.GetAbilityByName("GA_Move") != null;
+                bool effectOn = rt.HasGameplayEffect("GE_SprintActive")
+                    && rt.HasMatchingGameplayTag("State.Effect.Sprinting")
+                    && rt.HasMatchingGameplayTag("State.Effect");
+                bool levelOk = rt.SetAbilityLevel(handle, 4) && rt.GetAbilityLevel(handle) == 4 && rt.GetAbility(handle).Level == 4;
+                // 配置里的 GA_Move 为 activateOnGranted：启动意图应至少带 Move 模式。
+                var baseIntent = rt.BuildMotionIntent();
+                bool baseIntentOk = !string.IsNullOrEmpty(baseIntent.ActiveSignature) && baseIntent.ActiveSignature.Contains("GA_Move");
+                var intent = rt.BuildMotionIntent();
+                bool intentOk = intent.Mode == "Locomotion" && intent.Matcher == "Crouch"
+                    && intent.HasGaitOverride && Mathf.Abs(intent.GaitOverride - 2f) < 1e-3f
+                    && intent.HasContinuationBias && Mathf.Abs(intent.ContinuationBias - 222f) < 1e-3f
+                    && Mathf.Abs(intent.PlayRateScale - 0.5f) < 1e-3f
+                    && Mathf.Abs(intent.TrajectoryScale - 1.5f) < 1e-3f
+                    && Mathf.Abs(intent.FacingScale - 0.25f) < 1e-3f
+                    && intent.RecentSelectionPenalty.HasValue && Mathf.Abs(intent.RecentSelectionPenalty.Value - 777f) < 1e-3f
+                    && intent.RecentSelectionWindow.HasValue && Mathf.Abs(intent.RecentSelectionWindow.Value - 0.4f) < 1e-3f
+                    && intent.ContinuationWindow.HasValue && Mathf.Abs(intent.ContinuationWindow.Value - 0.5f) < 1e-3f
+                    && intent.ActiveSignature.Contains("GA_HarnessTest");
+                rt.SetLooseTag("State.Sprinting.Sprint", true);
+                bool looseOk = rt.HasMatchingGameplayTag("State") && rt.HasMatchingGameplayTag("State.Sprinting")
+                    && !rt.HasMatchingGameplayTag("State.Crouching");
+                rt.SetLooseTag("State.Sprinting.Sprint", false);
+                looseOk = looseOk && !rt.HasMatchingGameplayTag("State.Sprinting");
+                bool removed = rt.RemoveAbility(handle) && !rt.IsAbilityActive(handle)
+                    && rt.GetAbility(handle) == null && rt.GrantedAbilityCount == before;
+                bool effectOff = !rt.HasGameplayEffect("GE_SprintActive")
+                    && !rt.HasMatchingGameplayTag("State.Effect.Sprinting");
+                bool dynOk = granted && levelOk && looseOk && removed && effectOn && effectOff && baseIntentOk;
+                bool intentAllOk = intentOk;
+                string ascDetail = $"before={before} granted={granted} level={levelOk} loose={looseOk} removed={removed} fxOn={effectOn} fxOff={effectOff} baseIntent={baseIntentOk}";
+
+                var altDb = new GaspMotionDatabase();
+                var router = new GaspPoseSearchRouter();
+                router.RegisterDatabase(GaspState.Ground, mdb);
+                router.RegisterNamedDatabase("CrouchOverride", altDb);
+                router.RegisterTagOverride("State.Crouch", "CrouchOverride");
+                bool namedHit = router.Resolve("CrouchOverride", GaspState.Ground) == altDb;
+                bool tagHit = router.Resolve("", GaspState.Ground, new List<string> { "State.Crouch.Idle" }) == altDb;
+                bool fallbackHit = router.Resolve("Missing", GaspState.Ground, new List<string> { "State.Grounded" }) == mdb;
+                bool routeOk = namedHit && tagHit && fallbackHit;
+                Check("gas.dynamicAbilityIntent", dynOk && intentAllOk,
+                    ascDetail + $" intent={intentAllOk}");
+                Check("poseSearch.chooserOverride", routeOk, "named/tag override + state fallback");
+
+                bool recentOk = false;
+
+                if (runClip >= 0 && mdb.ClipFirstPose != null)
+                {
+                    int probeFrame = db.Clips[runClip].FrameCount / 2;
+                    int probeIndex = mdb.ClipFirstPose[runClip] + probeFrame;
+                    var probe = mdb.Poses[probeIndex];
+                    mdb.Search(probe.Features, -1, 0f, 0f, 0f, null, 0f, 0, out var first, out _, 0, 0f);
+                    var recentMap = new Dictionary<long, float>();
+                    if (first.Valid)
+                        recentMap[((long)first.Clip << 32) | (uint)first.Frame] = 0f;
+                    mdb.Search(probe.Features, -1, 0f, 0f, 0f, recentMap, 0.1f, 0, out var second, out _, 0, 0f,
+                        recentPenalty: 1000000f, recentWindow: 0.3f);
+                    recentOk = first.Valid && second.Valid
+                        && (second.Clip != first.Clip || second.Frame != first.Frame)
+                        && second.Cost >= first.Cost - 1e-3f;
+                    Check("poseSearch.recentPenalty", recentOk,
+                        $"first={first.Clip}:{first.Frame} cost={first.Cost:F1} second={second.Clip}:{second.Frame} cost={second.Cost:F1}");
+                }
+                else
+                {
+                    Check("poseSearch.recentPenalty", false, "runClip missing");
+                }
+
+                // PoseSearch 动作事件（UE 5.5 Pose Search Database Events 口径）：
+                // 落脚点烘焙成标签事件、与落脚数组逐项对齐且全库下标一致；事件经 GAS Gameplay 事件触发能力。
+                int walkEvt = FindClip(db, "M_Neutral_Walk_Loop_F");
+                bool evtAllClips = mdb.ClipEventTimes.Count == db.Clips.Count && mdb.ClipEventTags.Count == db.Clips.Count;
+                for (int ci = 0; evtAllClips && ci < db.Clips.Count; ci++)
+                {
+                    evtAllClips = mdb.ClipEventTimes[ci].Length == mdb.ClipPlantTimes[ci].Length
+                        && mdb.ClipEventTags[ci].Length == mdb.ClipEventTimes[ci].Length;
+                }
+                bool evtBaked = false;
+                string evtDetail = "walk clip missing";
+                if (walkEvt >= 0 && mdb.ClipEventTags.Count > walkEvt)
+                {
+                    var eTimes = mdb.ClipEventTimes[walkEvt];
+                    var eTags = mdb.ClipEventTags[walkEvt];
+                    var plants = mdb.ClipPlantTimes[walkEvt];
+                    var sides = mdb.ClipPlantSides[walkEvt];
+                    evtBaked = eTimes.Length >= 2 && eTags.Length == eTimes.Length && plants.Length == eTimes.Length;
+                    int alternations = 0;
+                    for (int i = 0; evtBaked && i < eTimes.Length; i++)
+                    {
+                        evtBaked &= Math.Abs(eTimes[i] - plants[i]) < 1e-4f;
+                        string expect = sides[i] == 1 ? GaspMotionDatabase.FootstepRightTag : GaspMotionDatabase.FootstepLeftTag;
+                        evtBaked &= eTags[i] == expect && mdb.GetPoseEventTag(walkEvt, i) == expect;
+                        if (i > 0 && eTags[i] != eTags[i - 1]) alternations++;
+                    }
+                    evtBaked &= alternations >= 1;
+                    evtDetail = $"n={eTimes.Length} alt={alternations} tags=[{string.Join(",", eTags)}]";
+                }
+                Check("poseSearch.poseEvents", evtAllClips && evtBaked, evtDetail + $" allClips={evtAllClips}");
+
+                var footDef = new AbilityDefinition
+                {
+                    ability = "GA_HarnessFootstep",
+                    type = "HarnessFootstep",
+                    priority = 1,
+                    triggerOnGameplayEventTags = new[] { GaspMotionDatabase.FootstepLeftTag },
+                    motion = new MotionDefinition(),
+                };
+                var footHandle = rt.GrantAbility(footDef, 1, false);
+                bool footIdle = footHandle.IsValid && !rt.IsAbilityActive(footHandle);
+                rt.SendGameplayEvent(GaspMotionDatabase.FootstepRightTag);
+                bool footIgnored = !rt.IsAbilityActive(footHandle);
+                rt.SendGameplayEvent(GaspMotionDatabase.FootstepLeftTag);
+                bool footFired = rt.IsAbilityActive(footHandle);
+                Check("gas.poseEventAbility", footIdle && footIgnored && footFired,
+                    $"granted={footIdle} ignored={footIgnored} fired={footFired}");
+
+                // per-schema 特征模式接通：motion.featureProfile → GaspMotionIntent.FeatureProfile → 模式权重可解析。
+                var profDef = new AbilityDefinition
+                {
+                    ability = "GA_HarnessProfile",
+                    type = "HarnessProfile",
+                    priority = 60,
+                    motion = new MotionDefinition { featureProfile = "Trajectory" },
+                };
+                var profHandle = rt.GrantAbility(profDef, 1, true);
+                var profIntent = rt.BuildMotionIntent();
+                bool profIntentOk = profHandle.IsValid && profIntent.FeatureProfile == "Trajectory"
+                    && GaspFeatureProfiles.Resolve(profIntent.FeatureProfile) != null;
+                rt.RemoveAbility(profHandle);
+                Check("poseSearch.featureProfileIntent", profIntentOk,
+                    $"profile={profIntent.FeatureProfile} known={GaspFeatureProfiles.IsKnown(profIntent.FeatureProfile)}");
+
+                // 非落脚类事件（落地/起跳）同样可经 Gameplay 事件触发能力。
+                var landDef = new AbilityDefinition
+                {
+                    ability = "GA_HarnessLandEvent",
+                    type = "HarnessLand",
+                    priority = 1,
+                    triggerOnGameplayEventTags = new[] { GaspMotionDatabase.LandLightTag },
+                    motion = new MotionDefinition(),
+                };
+                var landHandle = rt.GrantAbility(landDef, 1, false);
+                bool landIdle = landHandle.IsValid && !rt.IsAbilityActive(landHandle);
+                rt.SendGameplayEvent(GaspMotionDatabase.TakeoffTag);
+                bool landIgnored = !rt.IsAbilityActive(landHandle);
+                rt.SendGameplayEvent(GaspMotionDatabase.LandLightTag);
+                bool landFired = rt.IsAbilityActive(landHandle);
+                rt.RemoveAbility(landHandle);
+                Check("gas.landEventAbility", landIdle && landIgnored && landFired,
+                    $"granted={landIdle} ignored={landIgnored} fired={landFired}");
+            }
+
+            // 12) UE5 Motion Matching 深化：per-schema 权重 / 扩展事件 / 多库协同混合 / 数据库镜像。
+            {
+                // 12.A) per-schema 特征权重：默认 = null（逐位兼容），模式权重归一化且加权 KD 检索与暴力加权一致。
+                var wDefault = GaspFeatureSchema.BuildProfileWeights(1f, 1f, 1f);
+                bool profileBasic = wDefault == null
+                    && GaspFeatureProfiles.Resolve("") == null
+                    && GaspFeatureProfiles.Resolve("Default") == null
+                    && GaspFeatureProfiles.Resolve("NoSuchProfile") == null
+                    && GaspFeatureProfiles.IsKnown("Trajectory")
+                    && GaspFeatureProfiles.Resolve("Trajectory") != null
+                    && GaspFeatureProfiles.Resolve("Pose") != null;
+                var wTraj = GaspFeatureProfiles.Resolve("Trajectory");
+                var wPose = GaspFeatureProfiles.Resolve("Pose");
+                bool profileNorm = false, distOk = false;
+                if (wTraj != null && wPose != null)
+                {
+                    float sumTraj = 0f, trajWeight = 0f, poseWeight = 0f;
+                    float poseProfileTraj = 0f, poseProfilePose = 0f;
+                    for (int d = 0; d < GaspFeatureSchema.Dimension; d++)
+                        sumTraj += wTraj[d];
+                    for (int d = 0; d < GaspFeatureSchema.TrajectoryDim; d++)
+                    {
+                        trajWeight += wTraj[d];
+                        poseProfileTraj += wPose[d];
+                    }
+                    for (int d = GaspFeatureSchema.PoseOffset; d < GaspFeatureSchema.Dimension; d++)
+                    {
+                        poseWeight += wTraj[d];
+                        poseProfilePose += wPose[d];
+                    }
+                    profileNorm = Mathf.Abs(sumTraj - GaspFeatureSchema.Dimension) < 1e-3f
+                        && trajWeight > poseWeight && poseProfilePose > poseProfileTraj;
+                    var fa = new float[GaspFeatureSchema.Dimension];
+                    var fb = new float[GaspFeatureSchema.Dimension];
+                    for (int d = 0; d < fa.Length; d++)
+                    {
+                        fa[d] = d * 0.1f;
+                        fb[d] = (d % 5) * 0.3f - 0.2f;
+                    }
+                    float manual = 0f;
+                    for (int d = 0; d < fa.Length; d++)
+                    {
+                        float x = fa[d] - fb[d];
+                        manual += x * x * wTraj[d];
+                    }
+                    distOk = Mathf.Abs(GaspFeatureSchema.Distance(fa, fb, wTraj) - manual) < 1e-3f
+                        && Mathf.Abs(GaspFeatureSchema.Distance(fa, fb, null) - GaspFeatureSchema.Distance(fa, fb)) < 1e-6f;
+                }
+                Check("poseSearch.featureProfileWeights", profileBasic && profileNorm && distOk,
+                    $"basic={profileBasic} norm={profileNorm} dist={distOk}");
+
+                if (runClip >= 0 && mdb.ClipFirstPose != null)
+                {
+                    int probeFrameA = db.Clips[runClip].FrameCount / 2;
+                    var probeA = mdb.Poses[mdb.ClipFirstPose[runClip] + probeFrameA];
+                    mdb.Search(probeA.Features, -1, 0f, 0f, 0f, null, 0f, 0, out var bruteBest, out _, 0, 0f, featureWeights: wTraj);
+                    mdb.Search(probeA.Features, -1, 0f, 0f, 0f, null, 0f, 0, out var kdWeightsBest, out _, 128, 0f, featureWeights: wTraj);
+                    bool kdOk = bruteBest.Valid && kdWeightsBest.Valid
+                        && bruteBest.Clip == kdWeightsBest.Clip && bruteBest.Frame == kdWeightsBest.Frame
+                        && Mathf.Abs(bruteBest.Cost - kdWeightsBest.Cost) < 1e-2f;
+                    Check("poseSearch.weightedKdMatchesBrute", kdOk,
+                        $"brute={bruteBest.Clip}:{bruteBest.Frame} cost={bruteBest.Cost:F1} kd={kdWeightsBest.Clip}:{kdWeightsBest.Frame} cost={kdWeightsBest.Cost:F1}");
+                }
+
+                // 12.B) 非落脚类 PoseSearch 事件（起跳/落地）：列表与剪辑一一对应、时刻合法且与命名一致。
+                bool extraAligned = mdb.ClipExtraEventTimes.Count == db.Clips.Count
+                    && mdb.ClipExtraEventTags.Count == db.Clips.Count;
+                int landLight = 0, landHeavy = 0, takeoffEv = 0, extraBad = 0;
+                for (int ci = 0; extraAligned && ci < db.Clips.Count; ci++)
+                {
+                    var ts = mdb.ClipExtraEventTimes[ci];
+                    var tg = mdb.ClipExtraEventTags[ci];
+                    if (ts == null || tg == null || ts.Length != tg.Length)
+                    {
+                        extraBad++;
+                        continue;
+                    }
+                    var c = db.Clips[ci];
+                    for (int k = 0; k < ts.Length; k++)
+                    {
+                        if (ts[k] < 0f || ts[k] > c.Length + 1e-3f)
+                            extraBad++;
+                        if (k > 0 && ts[k] < ts[k - 1])
+                            extraBad++;
+                        string tag = tg[k];
+                        if (tag == GaspMotionDatabase.LandLightTag)
+                        {
+                            landLight++;
+                            if (c.Name.IndexOf("Land", StringComparison.OrdinalIgnoreCase) < 0) extraBad++;
+                        }
+                        else if (tag == GaspMotionDatabase.LandHeavyTag)
+                        {
+                            landHeavy++;
+                            if (c.Name.IndexOf("Heavy", StringComparison.OrdinalIgnoreCase) < 0) extraBad++;
+                        }
+                        else if (tag == GaspMotionDatabase.TakeoffTag)
+                        {
+                            takeoffEv++;
+                            if (c.Name.IndexOf("Jump", StringComparison.OrdinalIgnoreCase) < 0
+                                && c.Name.IndexOf("Start_", StringComparison.OrdinalIgnoreCase) < 0)
+                                extraBad++;
+                        }
+                        else
+                        {
+                            extraBad++;
+                        }
+                        if (mdb.GetExtraPoseEventTag(ci, k) != tag)
+                            extraBad++;
+                    }
+                }
+                Check("poseSearch.extraEvents",
+                    extraAligned && extraBad == 0 && landLight >= 1 && landHeavy >= 1 && takeoffEv >= 1,
+                    $"landLight={landLight} landHeavy={landHeavy} takeoff={takeoffEv} bad={extraBad} aligned={extraAligned}");
+
+                // 12.C) 多库协同检索 + 跨库姿态混合（路由器次级库 → 匹配器次级检索 → 混合栈伙伴层）。
+                var router2 = new GaspPoseSearchRouter();
+                router2.RegisterDatabase(GaspState.Ground, mdb);
+                if (harnessCrouchDb != null && harnessCrouchDb.IsBuilt && runClip >= 0)
+                {
+                    router2.RegisterSecondaryDatabase(GaspState.Ground, harnessCrouchDb, "CrouchAux", 1f, 0f, 1e6f);
+                    var secList = router2.GetSecondaryDatabases(GaspState.Ground);
+                    bool regOk = secList.Count == 1 && ReferenceEquals(secList[0].Database, harnessCrouchDb)
+                        && secList[0].Label == "CrouchAux" && Mathf.Abs(secList[0].CostScale - 1f) < 1e-4f;
+
+                    int probeFrameC = db.Clips[runClip].FrameCount / 2;
+                    var probeC = mdb.Poses[mdb.ClipFirstPose[runClip] + probeFrameC];
+                    var matcherC = new GaspMotionMatcher
+                    {
+                        Database = mdb,
+                        CandidateLimit = 64,
+                        Secondaries = secList,
+                        SecondaryMaxBlendWeight = 0.5f,
+                    };
+                    matcherC.Update(probeC.Features, 0.016f, 1f, 0f, 150f, 0, 0f, 1f);
+                    matcherC.Update(probeC.Features, 0.016f, 1.016f, 0f, 150f, 0, 0f, 1f);
+                    bool secSearchOk = matcherC.HasCurrent && matcherC.HasSecondary
+                        && matcherC.SecondaryLabel == "CrouchAux"
+                        && matcherC.SecondaryBlendWeight > 0f && matcherC.SecondaryBlendWeight <= 0.5f + 1e-4f
+                        && matcherC.Secondary.Clip != matcherC.Current.Clip
+                        && matcherC.Secondary.Clip >= 0 && matcherC.Secondary.Clip < db.Clips.Count;
+
+                    // 同库作为次级：ReferenceEquals 跳过，不产生跨库混合（避免同剪辑双份融合）。
+                    var sameMatcher = new GaspMotionMatcher
+                    {
+                        Database = mdb,
+                        CandidateLimit = 64,
+                        Secondaries = new List<GaspSecondaryDatabase>
+                        {
+                            new GaspSecondaryDatabase { Database = mdb, Label = "Self", CostScale = 1f, Bias = 0f, BlendBand = 1e6f },
+                        },
+                    };
+                    sameMatcher.Update(probeC.Features, 0.016f, 1f, 0f, 150f, 0, 0f, 1f);
+                    bool selfSkipOk = sameMatcher.HasCurrent && !sameMatcher.HasSecondary && sameMatcher.SecondaryBlendWeight <= 0f;
+
+                    // 代价差远大于 BlendBand → 混合权重归零。
+                    var biasMatcher = new GaspMotionMatcher
+                    {
+                        Database = mdb,
+                        CandidateLimit = 64,
+                        Secondaries = new List<GaspSecondaryDatabase>
+                        {
+                            new GaspSecondaryDatabase { Database = harnessCrouchDb, Label = "Far", CostScale = 1f, Bias = 1e9f, BlendBand = 10f },
+                        },
+                    };
+                    biasMatcher.Update(probeC.Features, 0.016f, 1f, 0f, 150f, 0, 0f, 1f);
+                    bool biasOk = biasMatcher.HasCurrent && !biasMatcher.HasSecondary && biasMatcher.SecondaryBlendWeight <= 0f;
+                    Check("poseSearch.multiDatabaseSearch", regOk && secSearchOk && selfSkipOk && biasOk,
+                        $"reg={regOk} sec={secSearchOk} w={matcherC.SecondaryBlendWeight:F3} secCost={matcherC.SecondaryCost:F1} primCost={matcherC.LastCost:F1} selfSkip={selfSkipOk} biasOff={biasOk}");
+                }
+                else
+                {
+                    Check("poseSearch.multiDatabaseSearch", false, "crouchDb/runClip missing");
+                }
+
+                int pIdle = FindClip(db, "M_Neutral_Stand_Idle_Loop");
+                int pWalk = FindClip(db, "M_Neutral_Walk_Loop_F");
+                if (pIdle >= 0 && pWalk >= 0)
+                {
+                    var pb = new GaspBlendStack();
+                    pb.Init(skel, Math.Max(db.MaxStride, 1));
+                    var oA = new GaspPoseBuffer(skel.Count);
+                    var oB = new GaspPoseBuffer(skel.Count);
+                    var refIdle = new GaspPoseBuffer(skel.Count);
+                    var refWalk = new GaspPoseBuffer(skel.Count);
+                    var scP = new float[Math.Max(db.MaxStride, 1)];
+                    pb.Play(pIdle, 0.2f, true, 0.02f, 0.02f);
+                    pb.Update(0.1f, db);
+                    pb.Evaluate(db, null, oA);
+                    pb.Update(0.5f, db);
+                    pb.Evaluate(db, null, oA);           // idle 稳定输出
+                    pb.SetBlendPartner(pWalk, 0.3f, true, 0.5f, 1f);
+                    pb.Update(0.1f, db);                  // 伙伴层推进到 0.4s
+                    pb.Evaluate(db, null, oB);
+                    GaspPoseUtil.SampleClip(db.Clips[pIdle], pb.MainTime, skel, refIdle, scP);
+                    GaspPoseUtil.SampleClip(db.Clips[pWalk], pb.BlendPartnerTime, skel, refWalk, scP);
+                    float err = 0f;
+                    int coveredP = 0;
+                    for (int bi = 0; bi < skel.Count; bi++)
+                    {
+                        if (!refIdle.Covered[bi] || !refWalk.Covered[bi] || !oB.Covered[bi])
+                            continue;
+                        coveredP++;
+                        var expT = Vector3.Lerp(refIdle.Local[bi].Translation, refWalk.Local[bi].Translation, 0.5f);
+                        var expQ = Quaternion.Normalize(Quaternion.Slerp(
+                            Quaternion.Normalize(refIdle.Local[bi].Orientation),
+                            Quaternion.Normalize(refWalk.Local[bi].Orientation), 0.5f));
+                        float dtE = (oB.Local[bi].Translation - expT).Length;
+                        float dqE = 1f - Math.Abs(Quaternion.Dot(Quaternion.Normalize(oB.Local[bi].Orientation), expQ));
+                        if (dtE > err) err = dtE;
+                        if (dqE > err) err = dqE;
+                    }
+                    bool partnerTimeOk = Mathf.Abs(pb.BlendPartnerTime - 0.4f) < 0.01f;
+                    float partnerT = pb.BlendPartnerTime;
+                    pb.SetBlendPartner(pWalk, 0.4f, true, 1f, 1f);
+                    pb.Evaluate(db, null, oB);
+                    float errFull = 0f;
+                    for (int bi = 0; bi < skel.Count; bi++)
+                    {
+                        if (refWalk.Covered[bi] && oB.Covered[bi])
+                            errFull = Mathf.Max(errFull, (oB.Local[bi].Translation - refWalk.Local[bi].Translation).Length);
+                    }
+                    pb.ClearBlendPartner();
+                    pb.Evaluate(db, null, oB);
+                    GaspPoseUtil.SampleClip(db.Clips[pIdle], pb.MainTime, skel, refIdle, scP);
+                    float errClear = 0f;
+                    for (int bi = 0; bi < skel.Count; bi++)
+                    {
+                        if (refIdle.Covered[bi] && oB.Covered[bi])
+                            errClear = Mathf.Max(errClear, (oB.Local[bi].Translation - refIdle.Local[bi].Translation).Length);
+                    }
+                    Check("blend.partnerLayer",
+                        coveredP > 20 && err < 2e-2f && partnerTimeOk && errFull < 1e-3f && errClear < 1e-3f,
+                        $"bones={coveredP} err={err:F4} t={partnerT:F3} full={errFull:F4} clear={errClear:F4}");
+
+                    int pTurn = FindClip(db, "M_Neutral_Stand_Turn_090_L");
+                    if (pTurn >= 0)
+                    {
+                        pb.ClearBlendPartner();
+                        pb.Evaluate(db, null, oB);
+                        float cancel0 = pb.GetTurnYawCancel(mdb);
+                        float turnT = db.Clips[pTurn].Length * 0.5f;
+                        pb.SetBlendPartner(pTurn, turnT, false, 0.5f, 1f);
+                        float cancelPart = pb.GetTurnYawCancel(mdb);
+                        float expectPart = mdb.SampleTurnYaw(pTurn, turnT) * 0.5f;
+                        bool cancelOk = Mathf.Abs(cancel0) < 1e-3f && Mathf.Abs(expectPart) > 0.1f
+                            && Mathf.Abs(cancelPart - expectPart) < 1e-3f;
+                        Check("blend.partnerTurnYawCancel", cancelOk,
+                            $"zero={cancel0:F3} part={cancelPart:F3} expect={expectPart:F3}");
+                    }
+                }
+
+                // 12.D) 数据库镜像（opt-in）：名 token 交换、局部 TRS/曲线/落脚侧/根运动翻转、世界矩阵 W'=S·W·S。
+                string mNameA = GaspAnimationDatabase.MirrorClipName("M_Neutral_Traversal_Vault_1_0_stand_F_Lfoot");
+                string mNameB = GaspAnimationDatabase.MirrorClipName("M_Neutral_Stand_Turn_090_L");
+                string mNameC = GaspAnimationDatabase.MirrorClipName("M_Neutral_Walk_Loop_F");
+                bool mirrorNameOk = mNameA.EndsWith("_Rfoot", StringComparison.Ordinal)
+                    && mNameB.EndsWith("_R", StringComparison.Ordinal)
+                    && mNameC == "M_Neutral_Walk_Loop_F";
+                var mirrorDb = GaspAnimationDatabase.Load(bin);
+                int origCount = mirrorDb.Clips.Count;
+                Predicate<GaspClip> mirrorFilter = c => c.Tag == GaspClipTag.Ground
+                    && GaspAnimationDatabase.MirrorClipName(c.Name) != c.Name
+                    && c.BakedPlantSides != null && c.BakedPlantSides.Length >= 2
+                    && c.ContactL != null;
+                int addedMirror = mirrorDb.AppendMirroredClips(mirrorFilter, onlyMissingCounterpart: false);
+                bool mirrorAppendOk = mirrorDb.IsLoaded && addedMirror >= 1
+                    && mirrorDb.Clips.Count == origCount + addedMirror
+                    && mirrorDb.MirroredClipCount == addedMirror;
+                var srcList = new List<GaspClip>();
+                for (int i = 0; mirrorAppendOk && i < origCount; i++)
+                {
+                    if (mirrorFilter(mirrorDb.Clips[i]))
+                        srcList.Add(mirrorDb.Clips[i]);
+                }
+                bool mirrorMapOk = srcList.Count == addedMirror;
+                int sideBad = 0, curveBad = 0, rootBad = 0;
+                for (int k = 0; mirrorMapOk && k < addedMirror; k++)
+                {
+                    var o = srcList[k];
+                    var m = mirrorDb.Clips[origCount + k];
+                    if (GaspAnimationDatabase.MirrorClipName(o.Name) != m.Name || m.Name == o.Name)
+                        sideBad++;
+                    if (m.BakedPlantTimes == null || m.BakedPlantTimes.Length != o.BakedPlantTimes.Length)
+                        sideBad++;
+                    else
+                    {
+                        for (int p = 0; p < o.BakedPlantSides.Length; p++)
+                        {
+                            if (p >= m.BakedPlantSides.Length || m.BakedPlantSides[p] != (byte)(o.BakedPlantSides[p] ^ 1))
+                            {
+                                sideBad++;
+                                break;
+                            }
+                        }
+                    }
+                    if (!ReferenceEquals(m.ContactL, o.ContactR) || !ReferenceEquals(m.ContactR, o.ContactL)
+                        || !ReferenceEquals(m.DisableFootIkL, o.DisableFootIkR)
+                        || !ReferenceEquals(m.FootSpeedL, o.FootSpeedR))
+                        curveBad++;
+                    if (o.HasRootMotionRotation && o.RootMotionSourceYawDegrees != null)
+                    {
+                        if (m.RootMotionSourceYawDegrees == null
+                            || m.RootMotionSourceYawDegrees.Length != o.RootMotionSourceYawDegrees.Length)
+                            rootBad++;
+                        else
+                        {
+                            for (int f = 0; f < o.RootMotionSourceYawDegrees.Length; f++)
+                            {
+                                if (Mathf.Abs(m.RootMotionSourceYawDegrees[f] + o.RootMotionSourceYawDegrees[f]) > 1e-4f)
+                                {
+                                    rootBad++;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (o.HasRootMotionTranslation && o.RootMotionSourcePositions != null)
+                    {
+                        if (m.RootMotionSourcePositions == null
+                            || m.RootMotionSourcePositions.Length != o.RootMotionSourcePositions.Length)
+                            rootBad++;
+                        else
+                        {
+                            for (int f = 0; f < o.RootMotionSourcePositions.Length; f++)
+                            {
+                                if (Mathf.Abs(m.RootMotionSourcePositions[f].X + o.RootMotionSourcePositions[f].X) > 1e-3f)
+                                {
+                                    rootBad++;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                Check("mirror.metadata", mirrorNameOk && mirrorAppendOk && mirrorMapOk && sideBad == 0 && curveBad == 0 && rootBad == 0,
+                    $"name={mirrorNameOk} added={addedMirror} append={mirrorAppendOk} map={mirrorMapOk} sideBad={sideBad} curveBad={curveBad} rootBad={rootBad}");
+
+                // 局部 TRS 镜像 + 世界矩阵镜像数值对拍（Raw 局部矩阵 → 层级世界矩阵）。
+                bool mirrorLocalOk = false, mirrorWorldOk = false;
+                float localErr = 0f, worldErr = 0f;
+                if (mirrorMapOk && addedMirror >= 1)
+                {
+                    var o = srcList[0];
+                    var m = mirrorDb.Clips[origCount];
+                    float t = o.Length * 0.3f;
+                    var sO = new float[Math.Max(o.Stride, 1)];
+                    var sM = new float[Math.Max(m.Stride, 1)];
+                    o.Sample(t, sO);
+                    m.Sample(t, sM);
+                    for (int c = 0; c < o.Channels.Length; c++)
+                    {
+                        var ch = o.Channels[c];
+                        int off = ch.Offset;
+                        if ((ch.Flags & GaspClip.FlagPosition) != 0)
+                        {
+                            localErr = Mathf.Max(localErr, Mathf.Abs(sM[off] + sO[off]));
+                            localErr = Mathf.Max(localErr, Mathf.Abs(sM[off + 1] - sO[off + 1]));
+                            localErr = Mathf.Max(localErr, Mathf.Abs(sM[off + 2] - sO[off + 2]));
+                        }
+                        int r = off + (((ch.Flags & GaspClip.FlagPosition) != 0) ? 3 : 0);
+                        if ((ch.Flags & GaspClip.FlagRotation) != 0)
+                        {
+                            localErr = Mathf.Max(localErr, Mathf.Abs(sM[r] - sO[r]));
+                            localErr = Mathf.Max(localErr, Mathf.Abs(sM[r + 1] + sO[r + 1]));
+                            localErr = Mathf.Max(localErr, Mathf.Abs(sM[r + 2] + sO[r + 2]));
+                            localErr = Mathf.Max(localErr, Mathf.Abs(sM[r + 3] - sO[r + 3]));
+                        }
+                    }
+                    mirrorLocalOk = localErr < 1e-4f;
+
+                    var lO = new Matrix[skel.Count];
+                    var wO = new Matrix[skel.Count];
+                    var lM = new Matrix[skel.Count];
+                    var wM = new Matrix[skel.Count];
+                    for (int bi = 0; bi < skel.Count; bi++)
+                    {
+                        lO[bi] = Matrix.Identity;
+                        lM[bi] = Matrix.Identity;
+                    }
+                    for (int c = 0; c < o.Channels.Length; c++)
+                    {
+                        var ch = o.Channels[c];
+                        int node = skel.Find(ch.Name);
+                        if (node < 0)
+                            continue;
+                        int oo = ch.Offset;
+                        int om = ch.Offset;
+                        Vector3 posO = Vector3.Zero, posM = Vector3.Zero;
+                        Quaternion rotO = Quaternion.Identity, rotM = Quaternion.Identity;
+                        Float3 sclO = Float3.One, sclM = Float3.One;
+                        if ((ch.Flags & GaspClip.FlagPosition) != 0)
+                        {
+                            posO = new Vector3(sO[oo], sO[oo + 1], sO[oo + 2]);
+                            posM = new Vector3(sM[om], sM[om + 1], sM[om + 2]);
+                            oo += 3;
+                            om += 3;
+                        }
+                        if ((ch.Flags & GaspClip.FlagRotation) != 0)
+                        {
+                            rotO = Quaternion.Normalize(new Quaternion(sO[oo], sO[oo + 1], sO[oo + 2], sO[oo + 3]));
+                            rotM = Quaternion.Normalize(new Quaternion(sM[om], sM[om + 1], sM[om + 2], sM[om + 3]));
+                            oo += 4;
+                            om += 4;
+                        }
+                        if ((ch.Flags & GaspClip.FlagScale) != 0)
+                        {
+                            sclO = new Float3(sO[oo], sO[oo + 1], sO[oo + 2]);
+                            sclM = new Float3(sM[om], sM[om + 1], sM[om + 2]);
+                        }
+                        lO[node] = Matrix.Transformation(sclO, rotO, posO);
+                        lM[node] = Matrix.Transformation(sclM, rotM, posM);
+                    }
+                    skel.BuildWorld(lO, wO);
+                    skel.BuildWorld(lM, wM);
+                    for (int bi = 0; bi < skel.Count; bi++)
+                    {
+                        var expect = MirrorMatrixX(wO[bi]);
+                        float d = MatrixDistance(wM[bi], expect);
+                        if (d > worldErr) worldErr = d;
+                    }
+                    mirrorWorldOk = worldErr < 1e-2f;
+                }
+                Check("mirror.dataAndWorld", mirrorLocalOk && mirrorWorldOk,
+                    $"localErr={localErr:F6} worldErr={worldErr:F4} clip={(mirrorMapOk && addedMirror >= 1 ? srcList[0].Name : "-")}");
+            }
+
             Console.WriteLine($"summary pass={_pass} fail={_fail}");
             return _fail == 0 ? 0 : 2;
+        }
+
+        private static string FindContentRoot()
+        {
+            var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
+            for (int i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+            {
+                string candidate = Path.Combine(dir.FullName, "HundunWorld", "Content", "GAS");
+                if (File.Exists(Path.Combine(candidate, "Attributes.json")))
+                    return candidate;
+                candidate = Path.Combine(dir.FullName, "Content", "GAS");
+                if (File.Exists(Path.Combine(candidate, "Attributes.json")))
+                    return candidate;
+            }
+            return Path.Combine(Directory.GetCurrentDirectory(), "HundunWorld", "Content", "GAS");
         }
 
         private static void SetBind(string[] names, Transform[] bind, string name, Vector3 pos)

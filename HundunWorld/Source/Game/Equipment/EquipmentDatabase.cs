@@ -1,4 +1,4 @@
-﻿using FlaxEngine;
+using FlaxEngine;
 using Game.Character.Attributes;
 using System;
 using System.Collections.Generic;
@@ -19,6 +19,24 @@ namespace HundunWorld.Game.Equipment
 
         /// <summary>默认头巾ID</summary>
         public static int DefaultHeadScarfId => 30001;
+
+        /// <summary>
+        /// 全身护甲外观模型（Soldier_Outfit_v1）：与 bodyShape 身体同源骨架（292 骨，含 spine_05 等），
+        /// 用于"穿戴身体/护甲类装备后更新角色模型"的首版美术资产。
+        /// </summary>
+        public const string EquipOutfitModelPath = "Content/Models/Items/Equipments/Soldier_Outfit_v1.flax";
+
+        /// <summary>
+        /// 头部护甲外观模型（Soldier_Helmet_Outfit_v1）：只含 neck_01/neck_02/head 三根骨骼，
+        /// 挂载时按主角色头颈骨同步，保证头盔跟随角色动作。
+        /// </summary>
+        public const string EquipHelmetModelPath = "Content/Models/Items/Equipments/Soldier_Helmet_Outfit_v1.flax";
+
+        /// <summary>
+        /// 护甲外观模型整体缩放：Soldier_Outfit 原始包围盒高约 199cm，bodyShape 身体约 175cm，
+        /// 缩到 0.88 让角色身高/相机/碰撞口径保持与换装前一致。
+        /// </summary>
+        public static readonly Vector3 EquipOutfitScale = new Vector3(0.88f, 0.88f, 0.88f);
 
         /// <summary>默认项链ID</summary>
         public static int DefaultNecklaceId => 10002;
@@ -541,23 +559,11 @@ namespace HundunWorld.Game.Equipment
             Slot = EquipmentSlot.Body,
             // BodyModel 延迟加载：避免在类型静态初始化时访问 Content 系统
             BodyModel = null,
+            // 首版 3D 换装：穿上身体装备即切换为 Soldier_Outfit 全身护甲外观。
+            BodyModelPath = EquipOutfitModelPath,
+            BodyScale = EquipOutfitScale,
             AttachmentBoneName = null,
             Description = "新手初始衣物，提供基础防护。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Defense", 10f },
-                { "HP", 50f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 20 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingDefense = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 20 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -575,20 +581,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = "RightHand",
             Description = "新手练习用长剑，锋锐不足但足以防身。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Attack", 15f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Metal, 30 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingAttack = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Metal, 30 }
-            },
-            RequiredLevel = 1,
             Quality = 2,
             ItemLevel = 8
         };
@@ -604,23 +596,10 @@ namespace HundunWorld.Game.Equipment
             Type = EquipmentType.Accessory,
             Slot = EquipmentSlot.Head,
             StaticMesh = null,
-            AttachmentBoneName = "Head",
+            // 首版 3D 换装：头部装备挂 Soldier_Helmet 蒙皮模型并跟随头/颈骨。
+            AttachedSkinnedModelPath = EquipHelmetModelPath,
+            AttachmentBoneName = "head",
             Description = "朴素头巾，可略微提升内力恢复。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "MP", 30f },
-                { "Defense", 5f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Wood, 15 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Wood, 15 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -638,20 +617,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "朴素的木质项链，可略微提升内力恢复。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "MP", 20f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Wood, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Wood, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -669,21 +634,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "皮质护肩，能缓冲部分冲击。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Defense", 5f },
-                { "HP", 20f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -701,20 +651,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "粗糙的亚麻披风，可遮挡风尘。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Defense", 3f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Water, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Water, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -732,20 +668,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "结实的布腰带，可悬挂随身物品。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "HP", 30f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -763,21 +685,6 @@ namespace HundunWorld.Game.Equipment
             BodyModel = null,
             AttachmentBoneName = null,
             Description = "耐穿的布裤，适合长途跋涉。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Defense", 6f },
-                { "HP", 20f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 15 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingDefense = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 15 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -795,20 +702,6 @@ namespace HundunWorld.Game.Equipment
             BodyModel = null,
             AttachmentBoneName = null,
             Description = "轻便的布鞋，行走时悄无声息。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Defense", 4f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Water, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingDefense = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Water, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -826,20 +719,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = "LeftHand",
             Description = "新手练习用短剑，灵活轻巧。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Attack", 10f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Metal, 20 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingAttack = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Metal, 20 }
-            },
-            RequiredLevel = 1,
             Quality = 2,
             ItemLevel = 8
         };
@@ -857,20 +736,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "铁环戒指，微微提升力量。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Attack", 3f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Metal, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Metal, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -888,20 +753,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "木质戒指，蕴含一丝自然灵气。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "MP", 15f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Wood, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Wood, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -919,20 +770,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "皮质护腕，保护右手腕关节。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Defense", 4f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -950,20 +787,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "布质护腕，便于左手灵活施法。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "MP", 10f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Water, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Water, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -979,23 +802,8 @@ namespace HundunWorld.Game.Equipment
             Type = EquipmentType.Accessory,
             Slot = EquipmentSlot.Face,
             StaticMesh = null,
-            AttachmentBoneName = "Head",
+            AttachmentBoneName = "head",
             Description = "木制面具，可威慑弱小的野兽。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "Attack", 2f },
-                { "Defense", 2f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Fire, 10 }
-            },
-            // 该行五行战斗属性：与服务端物品模板 base_attributes 的同名键对齐，两端必须算出同一个数
-            WuxingPenetration = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Fire, 10 }
-            },
-            RequiredLevel = 1,
             Quality = 1,
             ItemLevel = 5
         };
@@ -1013,15 +821,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "粗布缝制的小型背包，可扩展 6 个格子。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "HP", 10f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 5 }
-            },
-            RequiredLevel = 1,
             Quality = 0,
             ItemLevel = 5,
             ExtraSlots = 6
@@ -1040,16 +839,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "坚韧皮革缝制的中型背包，可扩展 12 个格子。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "HP", 20f },
-                { "Defense", 3f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Earth, 10 }
-            },
-            RequiredLevel = 10,
             Quality = 1,
             ItemLevel = 15,
             ExtraSlots = 12
@@ -1068,16 +857,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "丝绸织就的大型背包，轻便而结实，可扩展 18 个格子。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "HP", 30f },
-                { "Defense", 6f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Wood, 15 }
-            },
-            RequiredLevel = 30,
             Quality = 2,
             ItemLevel = 35,
             ExtraSlots = 18
@@ -1096,16 +875,6 @@ namespace HundunWorld.Game.Equipment
             StaticMesh = null,
             AttachmentBoneName = null,
             Description = "以龙皮缝制的巨型背包，蕴含龙气，可扩展 20 个格子。",
-            BaseStats = new Dictionary<string, float>
-            {
-                { "HP", 50f },
-                { "Defense", 10f }
-            },
-            WuxingBonus = new Dictionary<WuxingElement, int>
-            {
-                { WuxingElement.Fire, 20 }
-            },
-            RequiredLevel = 50,
             Quality = 4,
             ItemLevel = 60,
             ExtraSlots = 20
@@ -1129,7 +898,6 @@ namespace HundunWorld.Game.Equipment
             RequiredGender = 0,
             BodyScale = new Vector3(0.94f, 0.99f, 0.94f),
             Description = "整套外观：玄墨劲装，身形轻盈利落。仅改变角色外形，不提供战斗属性。",
-            RequiredLevel = 1,
             Quality = 2,
             ItemLevel = 1
         };
@@ -1145,7 +913,6 @@ namespace HundunWorld.Game.Equipment
             RequiredGender = 0,
             BodyScale = new Vector3(1.12f, 1.04f, 1.12f),
             Description = "整套外观：玄铁重铠，身披重甲格外魁梧。仅改变角色外形，不提供战斗属性。",
-            RequiredLevel = 1,
             Quality = 4,
             ItemLevel = 1
         };
@@ -1161,7 +928,6 @@ namespace HundunWorld.Game.Equipment
             RequiredGender = 1,
             BodyScale = new Vector3(0.95f, 0.98f, 0.95f),
             Description = "整套外观：流云霓裳，衣袂随身形轻展。仅改变角色外形，不提供战斗属性。",
-            RequiredLevel = 1,
             Quality = 2,
             ItemLevel = 1
         };
@@ -1177,7 +943,6 @@ namespace HundunWorld.Game.Equipment
             RequiredGender = 1,
             BodyScale = new Vector3(1.06f, 1.03f, 1.06f),
             Description = "整套外观：素雪罗裙，身形高挑。仅改变角色外形，不提供战斗属性。",
-            RequiredLevel = 1,
             Quality = 4,
             ItemLevel = 1
         };
@@ -1237,6 +1002,527 @@ namespace HundunWorld.Game.Equipment
                 91004 => AppearanceSuxue,
                 _ => null
             };
+        }
+
+        /// <summary>
+        /// 按槽位解析"穿在身上的装备"对应的外观数据：已知装备直接返回；10101..10180 等
+        /// 服务端新装备号段未在本地硬编码表登记时，按槽位映射到首版护甲模型，保证 3D 换装
+        /// 不依赖逐件补表即可生效。
+        /// </summary>
+        /// <summary>
+        /// 按槽位给出"没有正式美术资产时"的程序化外观挂载定义（首版占位外观，覆盖头/衣之外的全部战斗槽：
+        /// 链/肩/面/披/腰/腿/脚/主手/副手/双腕/双戒；头与衣仍走蒙皮模型）。
+        /// 未配置的槽（外观槽等）返回空数组，调用方安全跳过。
+        /// </summary>
+        public static EquipAttachmentSpec[] GetAttachmentSpecs(EquipmentSlot slot)
+        {
+            switch (slot)
+            {
+                case EquipmentSlot.Neck:
+                    return new[] { ActorSpec("neck_01", EquipProcShape.Necklace, new Vector3(0f, -6.5f, 1.5f)) };
+                case EquipmentSlot.Shoulder:
+                    return new[] { ActorSpec("spine_05", EquipProcShape.ShoulderPads, new Vector3(0f, 10.5f, 0f)) };
+                case EquipmentSlot.Back:
+                    return new[] { ActorSpec("spine_04", EquipProcShape.Cloak, new Vector3(0f, 2f, -11.5f)) };
+                case EquipmentSlot.Waist:
+                    return new[] { ActorSpec("spine_03", EquipProcShape.Belt, new Vector3(0f, -3f, 0f)) };
+                case EquipmentSlot.Legs:
+                    return new[] { ActorSpec("pelvis", EquipProcShape.Leggings, new Vector3(0f, -12f, 0f)) };
+                case EquipmentSlot.Feet:
+                    return new[]
+                    {
+                        BoneSpec("foot_l", EquipProcShape.Boots, Vector3.Zero),
+                        BoneSpec("foot_r", EquipProcShape.Boots, Vector3.Zero),
+                    };
+                case EquipmentSlot.RightHand:
+                    return new[] { ActorSpec("hand_r", EquipProcShape.Sword, new Vector3(0f, -2f, 5f)) };
+                case EquipmentSlot.LeftHand:
+                    return new[] { ActorSpec("hand_l", EquipProcShape.Shield, new Vector3(0f, 2f, 8f)) };
+                case EquipmentSlot.RightRing:
+                    return new[] { BoneSpec("hand_r", EquipProcShape.Ring, new Vector3(10f, 0f, 0f)) };
+                case EquipmentSlot.LeftRing:
+                    return new[] { BoneSpec("hand_l", EquipProcShape.Ring, new Vector3(10f, 0f, 0f)) };
+                case EquipmentSlot.RightWrist:
+                    return new[] { BoneSpec("lowerarm_r", EquipProcShape.Bracer, new Vector3(6f, 0f, 0f)) };
+                case EquipmentSlot.LeftWrist:
+                    return new[] { BoneSpec("lowerarm_l", EquipProcShape.Bracer, new Vector3(6f, 0f, 0f)) };
+                case EquipmentSlot.Face:
+                    return new[] { ActorSpec("head", EquipProcShape.FaceMask, new Vector3(0f, 8f, 10.5f)) };
+                default:
+                    return Array.Empty<EquipAttachmentSpec>();
+            }
+        }
+
+        private static EquipAttachmentSpec ActorSpec(string bone, EquipProcShape shape, Vector3 actorOffset)
+        {
+            return new EquipAttachmentSpec
+            {
+                Shape = shape,
+                BoneName = bone,
+                Space = EquipAttachSpace.Actor,
+                Offset = actorOffset,
+            };
+        }
+
+        private static EquipAttachmentSpec BoneSpec(string bone, EquipProcShape shape, Vector3 boneLocalOffset)
+        {
+            return new EquipAttachmentSpec
+            {
+                Shape = shape,
+                BoneName = bone,
+                Space = EquipAttachSpace.BoneLocal,
+                Offset = boneLocalOffset,
+            };
+        }
+
+        public static EquipmentData ResolveEquippedVisual(int equipmentId, EquipmentSlot slot)
+        {
+            if (equipmentId <= 0) return null;
+
+            var known = GetEquipment(equipmentId);
+            if (known != null)
+            {
+                // 已知装备若槽位不符，仍以调用方槽位为准决定是否有挂载模型（例如 30001 是 Head）。
+                // 武器类若物品内容表里有 modelPath（如 10016 龙泉 → normalSword），按模型路径挂静态网格。
+                return ApplyItemModelPath(known, slot);
+            }
+
+            // 套装「五行朝元」10201..10215：模板号与槽位号一一对应（10201=Head .. 10215=Face）。
+            // 外观使用仓库里带贴图的 IdaFaber 护甲蒙皮模型（逐槽部件配方见 GetWuxingSetPieces），
+            // 身体槽不再整模替换成士兵工装，而是保留基础身体 + 叠穿胸甲等蒙皮件。
+            if (equipmentId >= WuxingSetFirstTemplateId && equipmentId <= WuxingSetLastTemplateId
+                && (int)slot == equipmentId - WuxingSetFirstTemplateId)
+            {
+                return BuildWuxingSetData(equipmentId, slot);
+            }
+
+            // 未登记的武器：物品内容表有 modelPath 时直接按带贴图的静态网格挂载。
+            if (slot == EquipmentSlot.RightHand || slot == EquipmentSlot.LeftHand)
+            {
+                var weaponModel = GetItemModelPath(equipmentId);
+                if (!string.IsNullOrEmpty(weaponModel))
+                {
+                    var weaponData = new EquipmentData
+                    {
+                        Id = equipmentId,
+                        Name = "装备#" + equipmentId,
+                        Type = EquipmentType.Weapon,
+                        Slot = slot,
+                        StaticMeshPath = weaponModel,
+                    };
+                    ApplyWeaponAttachment(weaponData, slot);
+                    return weaponData;
+                }
+            }
+
+            if (slot == EquipmentSlot.Body)
+            {
+                return new EquipmentData
+                {
+                    Id = equipmentId,
+                    Name = "装备#" + equipmentId,
+                    Type = EquipmentType.Body,
+                    Slot = EquipmentSlot.Body,
+                    BodyModelPath = EquipOutfitModelPath,
+                    BodyScale = EquipOutfitScale,
+                };
+            }
+
+            if (slot == EquipmentSlot.Head)
+            {
+                return new EquipmentData
+                {
+                    Id = equipmentId,
+                    Name = "装备#" + equipmentId,
+                    Type = EquipmentType.Accessory,
+                    Slot = EquipmentSlot.Head,
+                    AttachedSkinnedModelPath = EquipHelmetModelPath,
+                    AttachmentBoneName = "head",
+                };
+            }
+
+            return null;
+        }
+
+        // ====================================================================
+        // 套装「五行朝元」：带贴图的 3D 护甲模型（IdaFaber Advanced 男款）
+        // ====================================================================
+
+        public const int WuxingSetFirstTemplateId = 10201;
+        public const int WuxingSetLastTemplateId = 10215;
+
+        /// <summary>套装护甲贴图材质（BaseColorTex ← T_AM_Advanced_Clothes_BaseColor_01）。</summary>
+        public const string WuxingArmorMaterialPath = "Content/Models/Items/Equipments/WuxingChaoyuan/M_WuxingArmor.flax";
+
+        // 副手盾 / 戒指 / 面饰：自己建模 + 贴图的小件（GLB 导入，材质 BaseColorTex）。
+        public const string WuxingAccessoryDir = "Content/Models/Items/Equipments/WuxingChaoyuan/";
+        public const string WuxingShieldModelPath = WuxingAccessoryDir + "Models/shield.flax";
+        public const string WuxingShieldMaterialPath = WuxingAccessoryDir + "M_WuxingShield.flax";
+        public const string WuxingRingModelPath = WuxingAccessoryDir + "Models/ring.flax";
+        public const string WuxingRingMaterialPath = WuxingAccessoryDir + "M_WuxingRing.flax";
+        public const string WuxingFaceMaskModelPath = WuxingAccessoryDir + "Models/facemask.flax";
+        public const string WuxingFaceMaskMaterialPath = WuxingAccessoryDir + "M_WuxingFaceMask.flax";
+
+        // ------------------------------------------------------------------
+        // 武器静态网格挂载参数（骨骼本地；按主骨架绑定姿势的手骨坐标系推导）
+        //
+        // 手骨坐标语义（bodyShape 等 MetaHuman 身体，由绑定姿势手指骨位置实测）：
+        //   hand_r（右手）：+X 指向肘（-X 指向手指）、-Y 掌心外法线、-Z 指向拇指侧（pinky→index）。
+        //   hand_l（左手）：+X 指向手指、-Y 掌心外法线、+Z 指向拇指侧（pinky→index）。
+        //
+        // 剑 normalSword（包围盒 y∈[-50,50]，全长 100cm）：刀身 +Y、刀宽 +X、刀面法线 +Z。
+        //   按实机预览截图量取：剑首 y∈[-50,-35.5]、蓝色握柄 y∈[-35.5,-21.5]（中心约 y=-28.5）、
+        //   护手 y∈[-21.5,0]、刀身 y∈[0,50]。
+        //   → 刀身对拇指侧（握柄轴）、刀面对掌心外法线、刀宽对指/腕方向；
+        //     偏移把握柄中心（模型 y=-28.5）放到掌心（骨本地 (-7.5, -1.5, 0)，略出掌心 1.5cm 防穿模）。
+        //     注意：模型 +Y 映射到骨本地 -Z，所以偏移 z 取握柄中心 y 的负值（-28.5）。
+        // 盾 shield：盾面法线 +Z、盾高 +Y、盾宽 +X；缩放 0.01 后几何中心在模型 (0, 0, -7.9)cm。
+        //   → 盾面对掌心外法线、盾高对小臂方向（-X）、盾宽对拇指侧（+Z）；
+        //     偏移让盾背贴在左掌外侧（盾背 z=-13cm 映射到骨本地 Y=-1cm）。
+        // ------------------------------------------------------------------
+        public static readonly Quaternion SwordHandAttachmentRotation = new Quaternion(0f, 0.70710678f, -0.70710678f, 0f);
+        public static readonly Vector3 SwordHandAttachmentOffset = new Vector3(-7.5f, -1.5f, -28.5f);
+        public static readonly Quaternion ShieldHandAttachmentRotation = new Quaternion(0.5f, -0.5f, 0.5f, 0.5f);
+        public static readonly Vector3 ShieldHandAttachmentOffset = new Vector3(7.5f, -14f, 0f);
+
+        /// <summary>
+        /// 按武器模型路径套用统一的骨骼 / 旋转 / 偏移 / 缩放（剑 = 右手握柄、盾 = 左手盾面）。
+        /// </summary>
+        public static void ApplyWeaponAttachment(EquipmentData data, EquipmentSlot slot)
+        {
+            if (data == null || string.IsNullOrEmpty(data.StaticMeshPath)) return;
+            bool isShield = data.StaticMeshPath.IndexOf("shield", StringComparison.OrdinalIgnoreCase) >= 0;
+            data.AttachmentBoneName = slot == EquipmentSlot.RightHand ? "hand_r" : "hand_l";
+            if (isShield)
+            {
+                data.AttachmentRotation = ShieldHandAttachmentRotation;
+                data.AttachmentOffset = ShieldHandAttachmentOffset;
+                // GLB 按米导入后编辑器会换算成厘米，这里统一缩回 0.01（1 米 = 100 厘米）。
+                data.AttachmentScale = new Vector3(0.01f);
+            }
+            else
+            {
+                data.AttachmentRotation = SwordHandAttachmentRotation;
+                data.AttachmentOffset = SwordHandAttachmentOffset;
+                data.AttachmentScale = Vector3.One;
+            }
+        }
+
+        private const string WuxingArmorDir = "Content/UEImported/IdaFaber/Meshes/Boy/Separated/";
+        private const string WuxingMeshDir = "Content/UEImported/IdaFaber/Meshes/";
+
+        private static readonly Dictionary<string, MaterialBase> MaterialByPathCache =
+            new Dictionary<string, MaterialBase>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Model> StaticModelByPathCache =
+            new Dictionary<string, Model>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>按路径加载（缓存）材质；失败返回 null。</summary>
+        public static MaterialBase GetMaterialByPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (MaterialByPathCache.TryGetValue(path, out var cached) && cached != null && cached.IsLoaded)
+                return cached;
+            var asset = Content.Load<MaterialBase>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path), 10000.0);
+            if (asset == null)
+            {
+                Debug.LogError($"[EquipmentDatabase] 材质加载失败: {path}");
+                return null;
+            }
+            MaterialByPathCache[path] = asset;
+            return asset;
+        }
+
+        /// <summary>
+        /// 给武器类装备补上物品内容表里的模型路径（表里 modelPath 非空时才补），
+        /// 并把挂载骨骼统一成角色骨架名（hand_r/hand_l）。
+        /// </summary>
+        public static EquipmentData ApplyItemModelPath(EquipmentData data, EquipmentSlot slot)
+        {
+            if (data == null || data.Id <= 0) return data;
+            if (slot != EquipmentSlot.RightHand && slot != EquipmentSlot.LeftHand) return data;
+            if (string.IsNullOrEmpty(data.StaticMeshPath))
+            {
+                var path = GetItemModelPath(data.Id);
+                if (!string.IsNullOrEmpty(path)) data.StaticMeshPath = path;
+            }
+            if (!string.IsNullOrEmpty(data.StaticMeshPath))
+            {
+                ApplyWeaponAttachment(data, slot);
+            }
+            return data;
+        }
+
+        private static Dictionary<int, string> _itemModelPathById;
+
+        /// <summary>
+        /// 物品内容表（<c>Data/Items/client_items.json</c>）里的模型路径：templateId → modelPath。
+        /// 只读一次；表缺失或解析失败时返回空表（外观退回硬编码表）。
+        /// </summary>
+        public static string GetItemModelPath(int templateId)
+        {
+            if (_itemModelPathById == null)
+            {
+                _itemModelPathById = new Dictionary<int, string>();
+                try
+                {
+                    var file = System.IO.Path.Combine(Globals.ProjectFolder, "Data", "Items", "client_items.json");
+                    if (System.IO.File.Exists(file))
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(file));
+                        // 导出表根节点是对象（clientKeys/itemCount/items），兼容直接是数组的旧格式。
+                        var root = doc.RootElement;
+                        if (root.ValueKind == System.Text.Json.JsonValueKind.Object
+                            && root.TryGetProperty("items", out var itemsEl))
+                            root = itemsEl;
+                        if (root.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        {
+                            foreach (var el in root.EnumerateArray())
+                            {
+                                if (!el.TryGetProperty("templateId", out var idEl) || !el.TryGetProperty("modelPath", out var pathEl)) continue;
+                                if (!idEl.TryGetInt32(out int id)) continue;
+                                var path = pathEl.GetString();
+                                if (string.IsNullOrWhiteSpace(path)) continue;
+                                path = path.Replace('\\', '/').TrimStart('/');
+                                _itemModelPathById[id] = path;
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[EquipmentDatabase] 读取 client_items.json 模型路径失败: " + ex.Message);
+                }
+            }
+            return _itemModelPathById.TryGetValue(templateId, out var found) ? found : null;
+        }
+
+        /// <summary>按路径加载（缓存）静态网格模型；失败返回 null。</summary>
+        public static Model GetStaticModelByPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (StaticModelByPathCache.TryGetValue(path, out var cached) && cached != null && cached.IsLoaded)
+                return cached;
+            var full = MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path);
+            Model asset = null;
+            try
+            {
+                asset = Content.Load<Model>(full, 10000.0);
+                if (asset == null || !asset.IsLoaded)
+                {
+                    var async = Content.LoadAsync<Model>(full);
+                    if (async != null && async.WaitForLoaded(10000.0) && async.IsLoaded) asset = async;
+                }
+            }
+            catch (Exception ex)
+            {
+            }
+            if (asset == null || !asset.IsLoaded)
+            {
+                Debug.LogError($"[EquipmentDatabase] 静态模型加载失败: {path}");
+                return null;
+            }
+            StaticModelByPathCache[path] = asset;
+            return asset;
+        }
+
+        /// <summary>槽位对应的套装护甲蒙皮件配方（每槽可多件叠加；无外观的槽返回空数组）。</summary>
+        public static SkinnedEquipPiece[] GetWuxingSetPieces(EquipmentSlot slot)
+        {
+            switch (slot)
+            {
+                case EquipmentSlot.Neck:
+                    return new[] { Piece(WuxingArmorDir + "SK_MMO_AC_M_COLLAR.flax") };
+                case EquipmentSlot.Shoulder:
+                    return new[] { Piece(WuxingArmorDir + "SK_MMO_AC_M_SHOURLDERPADS.flax") };
+                case EquipmentSlot.Back:
+                    return new[]
+                    {
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_CLOAK_L.flax"),
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_CLOAK_R.flax"),
+                    };
+                case EquipmentSlot.Body:
+                    return new[]
+                    {
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_CHESTPLATE.flax"),
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_SHIRT.flax"),
+                    };
+                case EquipmentSlot.Waist:
+                    return new[]
+                    {
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_BELT.flax"),
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_BELT_ACS_01.flax"),
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_BELT_ACS_02.flax"),
+                    };
+                case EquipmentSlot.Legs:
+                    return new[]
+                    {
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_PANTS.flax"),
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_CHAPS.flax"),
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_KNEEARMOR.flax"),
+                        Piece(WuxingArmorDir + "SK_MMO_AC_M_CLOTH.flax"),
+                    };
+                case EquipmentSlot.Feet:
+                    return new[] { Piece(WuxingArmorDir + "SK_MMO_AC_M_SHOES.flax") };
+                case EquipmentSlot.LeftHand:
+                    // 副手玄盾走静态网格（BuildWuxingSetData 里直接给 StaticMeshPath）。
+                    return Array.Empty<SkinnedEquipPiece>();
+                case EquipmentSlot.RightWrist:
+                    return new[] { Piece(WuxingArmorDir + "SK_MMO_AC_M_WRAPS.flax") };
+                case EquipmentSlot.LeftWrist:
+                    return new[] { Piece(WuxingArmorDir + "SK_MMO_AC_M_GLOVES.flax") };
+                default:
+                    return Array.Empty<SkinnedEquipPiece>();
+            }
+        }
+
+        private static SkinnedEquipPiece Piece(string path, string rigidBone = null)
+        {
+            return new SkinnedEquipPiece { ModelPath = path, RigidBone = rigidBone };
+        }
+
+        private static EquipmentData BuildWuxingSetData(int equipmentId, EquipmentSlot slot)
+        {
+            var pieces = GetWuxingSetPieces(slot);
+            var data = new EquipmentData
+            {
+                Id = equipmentId,
+                Name = "五行朝元·" + slot,
+                Slot = slot,
+                Quality = 2,
+                ItemLevel = 30,
+                SkinnedMaterialPath = WuxingArmorMaterialPath,
+            };
+            if (slot == EquipmentSlot.Head)
+            {
+                // 头部：套装同系发型（带贴图蒙皮件），不再叠戴士兵头盔。
+                data.Type = EquipmentType.Accessory;
+                data.SkinnedPieces = new[]
+                {
+                    Piece(WuxingArmorDir + "SK_MMO_AC_M_HAIR_02.flax"),
+                    Piece(WuxingArmorDir + "SK_MMO_AC_M_HAIR_02_BANGS.flax"),
+                };
+            }
+            else if (slot == EquipmentSlot.Body)
+            {
+                data.Type = EquipmentType.Body;
+                data.SkinnedPieces = pieces;
+            }
+            else if (slot == EquipmentSlot.RightHand)
+            {
+                // 主手：带贴图的 normalSword 静态剑模型（BaseColor/Normal/Emission 三张贴图）。
+                data.Type = EquipmentType.Weapon;
+                data.StaticMeshPath = "Content/Models/Items/Swords/normalSword.flax";
+                ApplyWeaponAttachment(data, slot);
+            }
+            else if (slot == EquipmentSlot.LeftHand)
+            {
+                // 副手：玄盾（自建 GLB + 贴图）。盾面法线为模型 +Z，贴着左掌外侧。
+                data.Type = EquipmentType.Weapon;
+                data.StaticMeshPath = WuxingShieldModelPath;
+                data.StaticMaterialPath = WuxingShieldMaterialPath;
+                ApplyWeaponAttachment(data, slot);
+            }
+            else if (slot == EquipmentSlot.RightRing || slot == EquipmentSlot.LeftRing)
+            {
+                // 戒指：小圆环，套在手指根（骨本地 +X 方向偏移，与旧占位件同一挂法）。
+                data.Type = EquipmentType.Accessory;
+                data.StaticMeshPath = WuxingRingModelPath;
+                data.StaticMaterialPath = WuxingRingMaterialPath;
+                data.AttachmentBoneName = slot == EquipmentSlot.RightRing ? "hand_r" : "hand_l";
+                data.AttachmentOffset = new Vector3(10f, 0f, 0f);
+                data.AttachmentScale = new Vector3(0.01f);
+                // 环孔轴为模型 +Y，手指方向是骨 +X：绕 Z 转 90° 把孔轴对上手指。
+                data.AttachmentRotation = Quaternion.RotationZ(90f);
+            }
+            else if (slot == EquipmentSlot.Face)
+            {
+                // 面饰：贴脸半面护罩。网格顶点自带 (0,6,~8)cm 的前/上偏移，按角色空间建模。
+                // 必须走 Actor 空间解算抵消 head 骨骼朝向，否则网格前方会被头骨本地轴转到侧面（右耳）——
+                // 与程序化面具 GetAttachmentSpecs(Face) 走 EquipAttachSpace.Actor 是同一口径。
+                // 另外 facemask.flax 由 OBJ 导入时 Z 轴翻转（包围盒 z∈[-11.1,-4.7]cm，面朝 -Z），
+                // 而程序化面具面朝 +Z；用绕 Y 180° 把 -Z 前方翻回 +Z，最终才对齐角色前方。
+                data.Type = EquipmentType.Accessory;
+                data.StaticMeshPath = WuxingFaceMaskModelPath;
+                data.StaticMaterialPath = WuxingFaceMaskMaterialPath;
+                data.AttachmentBoneName = "head";
+                data.AttachmentScale = new Vector3(0.01f);
+                data.AttachmentOffset = new Vector3(0f, 0f, 0f);
+                data.AttachmentSpace = EquipAttachSpace.Actor;
+                data.AttachmentRotation = new Quaternion(0f, 1f, 0f, 0f); // 绕 Y 180°：网格 -Z → +Z
+            }
+            else
+            {
+                data.Type = (slot == EquipmentSlot.LeftHand) ? EquipmentType.Weapon : EquipmentType.Accessory;
+                data.SkinnedPieces = pieces;
+            }
+            return data;
+        }
+
+        /// <summary>在 SkinnedModel 节点里按名字（忽略大小写）查找真实节点名；不存在返回 null。</summary>
+        public static string FindSkinnedNodeName(SkinnedModel model, string candidate)
+        {
+            var nodes = model?.Nodes;
+            if (nodes == null || string.IsNullOrEmpty(candidate)) return null;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (string.Equals(nodes[i].Name, candidate, StringComparison.OrdinalIgnoreCase))
+                    return nodes[i].Name;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// 按"颈到头的绑定段长度"比计算主身体与头部护甲模型的骨架缩放比：
+        /// bodyShape 高约 175cm、Soldier 护甲模型约 199cm，直接复用主模型缩放会让头盔偏大。
+        /// </summary>
+        public static float ComputeNeckHeadScaleRatio(SkinnedModel mainModel, SkinnedModel helmetModel)
+        {
+            if (!TryGetBindNodeTransformation(mainModel, "neck_01", out var mainNeckM) ||
+                !TryGetBindNodeTransformation(mainModel, "head", out var mainHeadM) ||
+                !TryGetBindNodeTransformation(helmetModel, "neck_01", out var helmNeckM) ||
+                !TryGetBindNodeTransformation(helmetModel, "head", out var helmHeadM))
+                return 1f;
+
+            float mainLen = (mainHeadM.TranslationVector - mainNeckM.TranslationVector).Length;
+            float helmLen = (helmHeadM.TranslationVector - helmNeckM.TranslationVector).Length;
+            if (mainLen < 0.001f || helmLen < 0.001f) return 1f;
+            float ratio = mainLen / helmLen;
+            return ratio > 0.5f && ratio < 1.5f ? ratio : 1f;
+        }
+
+        /// <summary>
+        /// 按父链累加绑定姿势局部变换，得到骨骼在模型空间中的绑定矩阵。
+        /// 与引擎 <c>PreInitSkinningData</c> 的合成顺序一致：<c>pose[node] = local[node] * pose[parent]</c>。
+        /// </summary>
+        public static bool TryGetBindNodeTransformation(SkinnedModel model, string boneName, out Matrix transform)
+        {
+            transform = Matrix.Identity;
+            var nodes = model?.Nodes;
+            if (nodes == null || nodes.Length == 0 || string.IsNullOrEmpty(boneName)) return false;
+
+            int index = -1;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (string.Equals(nodes[i].Name, boneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    index = i;
+                    break;
+                }
+            }
+            if (index < 0) return false;
+
+            Matrix result = Matrix.Identity;
+            int guard = 0;
+            while (index >= 0 && index < nodes.Length && guard++ < nodes.Length)
+            {
+                Matrix local = nodes[index].LocalTransform.GetWorld();
+                result = result * local;
+                index = nodes[index].ParentIndex;
+            }
+            if (!float.IsFinite(result.M11) || !float.IsFinite(result.TranslationVector.X))
+                return false;
+            transform = result;
+            return true;
         }
 
         /// <summary>

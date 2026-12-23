@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 
   <ItemGroup>
@@ -22,6 +23,7 @@
          写端与读端共用同一份类型，避免"导出的 JSON 只有另一边能解"。 -->
     <ProjectReference Include="..\Horizon.Game.Core\Horizon.Game.Core.csproj" />
     <ProjectReference Include="..\Horizon.Model\Horizon.Model.csproj" />
+    <ProjectReference Include="..\Horizon.Orleans.Interface\Horizon.Orleans.Interface.csproj" />
     <!-- 连接串与 Redis 候选的解析口径**复用** QuestCli 的 ConnectionConfig，不做第二份副本：
          两处各写一份"从 env / .env / repository.json 里找连接串"的清单，漏改一处就会让两个编辑器
          连到不同的库，而两边的输出都是 ok=true。 -->

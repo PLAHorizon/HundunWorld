@@ -52,6 +52,11 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
+    <Reference Include="Horizon.Game.GAS.Contracts">
+      <HintPath>..\..\Horizon.Game.GAS.Contracts\bin\Debug\net10.0\Horizon.Game.GAS.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' ">
     <Reference Include="Horizon.Game.Message">
       <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
@@ -156,6 +161,11 @@
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
     <Reference Include="Horizon.Game.Weather.Contracts">
       <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
+    <Reference Include="Horizon.Game.GAS.Contracts">
+      <HintPath>..\..\Horizon.Game.GAS.Contracts\bin\Debug\net10.0\Horizon.Game.GAS.Contracts.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Development|x64' ">
@@ -266,6 +276,11 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
+    <Reference Include="Horizon.Game.GAS.Contracts">
+      <HintPath>..\..\Horizon.Game.GAS.Contracts\bin\Debug\net10.0\Horizon.Game.GAS.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Release|x64' ">
     <Reference Include="Horizon.Game.Message">
       <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
@@ -370,6 +385,11 @@
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
     <Reference Include="Horizon.Game.Weather.Contracts">
       <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
+    <Reference Include="Horizon.Game.GAS.Contracts">
+      <HintPath>..\..\Horizon.Game.GAS.Contracts\bin\Debug\net10.0\Horizon.Game.GAS.Contracts.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Debug|x64' ">
@@ -480,6 +500,11 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
+    <Reference Include="Horizon.Game.GAS.Contracts">
+      <HintPath>..\..\Horizon.Game.GAS.Contracts\bin\Debug\net10.0\Horizon.Game.GAS.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Development|x64' ">
     <Reference Include="Horizon.Game.Message">
       <HintPath>..\..\Horizon.Game.Message\bin\Debug\net10.0\Horizon.Game.Message.dll</HintPath>
     </Reference>
@@ -584,6 +609,11 @@
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
     <Reference Include="Horizon.Game.Weather.Contracts">
       <HintPath>..\..\Horizon.Game.Weather.Contracts\bin\Debug\net10.0\Horizon.Game.Weather.Contracts.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">
+    <Reference Include="Horizon.Game.GAS.Contracts">
+      <HintPath>..\..\Horizon.Game.GAS.Contracts\bin\Debug\net10.0\Horizon.Game.GAS.Contracts.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Game.Windows.Release|x64' ">

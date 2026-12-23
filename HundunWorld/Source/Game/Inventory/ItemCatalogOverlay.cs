@@ -32,6 +32,27 @@ namespace HundunWorld.Game.Inventory
 
         private static readonly Dictionary<int, ItemDefinition> Cache = new Dictionary<int, ItemDefinition>();
         private static readonly Dictionary<int, string> SetNames = new Dictionary<int, string>();
+        private static readonly Dictionary<int, List<SetTierEntry>> SetTiers = new Dictionary<int, List<SetTierEntry>>();
+
+        /// <summary>套装的一档（件数 + 描述，来自导出表 sets[].tiers）。</summary>
+        public readonly struct SetTierEntry
+        {
+            public readonly int Pieces;
+            public readonly string Description;
+            public SetTierEntry(int pieces, string description)
+            {
+                Pieces = pieces;
+                Description = description ?? "";
+            }
+        }
+
+        /// <summary>查某套装的档位表（按件数升序）；未配置返回空列表。</summary>
+        public static IReadOnlyList<SetTierEntry> GetSetTiers(int setId)
+        {
+            EnsureLoaded();
+            MaybeReloadOnFileChange();
+            return SetTiers.TryGetValue(setId, out var tiers) ? tiers : (IReadOnlyList<SetTierEntry>)System.Array.Empty<SetTierEntry>();
+        }
         private static bool _loaded;
         private static string _source = "未加载";
         private static long _nextReloadCheckTick;
@@ -83,6 +104,7 @@ namespace HundunWorld.Game.Inventory
 
                 Cache.Clear();
                 SetNames.Clear();
+                SetTiers.Clear();
                 _loaded = false;
                 ItemCatalog.InvalidateCache();
                 EnsureLoaded();
@@ -107,6 +129,7 @@ namespace HundunWorld.Game.Inventory
             _loaded = true;
             Cache.Clear();
             SetNames.Clear();
+            SetTiers.Clear();
             _source = "未加载";
 
             var path = TablePath();
@@ -141,6 +164,19 @@ namespace HundunWorld.Game.Inventory
                             var setId = ReadInt(set, "setId", 0);
                             var setName = ReadString(set, "name");
                             if (setId > 0) SetNames[setId] = setName;
+                            if (setId > 0 && set.TryGetProperty("tiers", out var tiersElement)
+                                && tiersElement.ValueKind == System.Text.Json.JsonValueKind.Array)
+                            {
+                                var list = new List<SetTierEntry>();
+                                foreach (var tier in tiersElement.EnumerateArray())
+                                {
+                                    var pieces = ReadInt(tier, "pieces", 0);
+                                    var desc = ReadString(tier, "description");
+                                    if (pieces > 0) list.Add(new SetTierEntry(pieces, desc));
+                                }
+                                list.Sort((a, b) => a.Pieces.CompareTo(b.Pieces));
+                                if (list.Count > 0) SetTiers[setId] = list;
+                            }
                         }
                     }
 
@@ -229,6 +265,12 @@ namespace HundunWorld.Game.Inventory
                 EnergyRestore = ReadInt(item, "energyRestore", 0),
                 GemElement = isGem ? ToWuxingElement(gemElement) : null,
                 GemAffinityBonus = isGem ? ReadInt(item, "gemAffinity", 0) : 0,
+                // E4：装备条件（导出表旧版只带 levelRequire，require* 缺省为 0 = 无门槛）。
+                LevelRequire = ReadInt(item, "levelRequire", 0),
+                RequireStrength = ReadInt(item, "requireStrength", 0),
+                RequireAgility = ReadInt(item, "requireAgility", 0),
+                RequireConstitution = ReadInt(item, "requireConstitution", 0),
+                RequireIntelligence = ReadInt(item, "requireIntelligence", 0),
             };
 
             var element = ReadInt(item, "element", 5);
@@ -263,6 +305,20 @@ namespace HundunWorld.Game.Inventory
                     else if (statType == 14) definition.MaterialHealth = value;
                     else if (statType >= 36 && statType <= 40 && value > definition.MaterialAffinity)
                         definition.MaterialAffinity = value;
+                }
+            }
+
+            // 权威 tooltip 行：导出器把内核 ItemCore.BuildTooltip 的结果逐行写进来。
+            // 游戏内详情必须用它，否则只能显示 stats 里那一条 base_attributes。
+            if (item.TryGetProperty("tooltip", out var tooltip)
+                && tooltip.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                foreach (var line in tooltip.EnumerateArray())
+                {
+                    var kind = ReadString(line, "kind");
+                    var text = ReadString(line, "text");
+                    if (string.IsNullOrEmpty(text)) continue;
+                    definition.TooltipLines.Add((kind, text));
                 }
             }
 

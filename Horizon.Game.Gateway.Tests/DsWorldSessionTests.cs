@@ -365,9 +365,9 @@ public class DsWorldSessionTests
     public void Monster_ChasesNearbyPlayer()
     {
         var world = new DsWorldSession(MakeOptions());
-        // 刷怪点在原点，玩家放在仇恨半径内（15m 内）。
+        // 刷怪点在原点，玩家放在 8 米外（世界坐标 800cm，仇恨半径 15m）。
         world.ConfigureSpawnPoints(new[] { MakeSpawnPoint(maxAlive: 1, x: 0f) });
-        world.AddPlayer(1001, 1001, 8f, 0f, 0f, out _);
+        world.AddPlayer(1001, 1001, 800f, 0f, 0f, out _);
 
         world.Tick(); // 生成怪
         var monsterId = SpawnDirectorCore.ComputeEntityId(1, 0);
@@ -395,7 +395,9 @@ public class DsWorldSessionTests
         Assert.True(world.TryGetMonster(monsterId, out var monster));
         var dist = MathF.Sqrt(monster.Ai.X * monster.Ai.X + monster.Ai.Y * monster.Ai.Y);
         // 无目标时只做巡逻，不应远离出生点（含游荡半径余量）。
-        Assert.True(dist <= MonsterAiConfig.Default.WanderRadius + 1f, $"怪物离出生点过远：{dist}");
+        // AI 内核按米判半径，宿主的实体坐标是厘米 —— 期望值必须乘回 WorldUnitsPerMeter。
+        var limit = (MonsterAiConfig.Default.WanderRadius + 1f) * DsWorldSession.WorldUnitsPerMeter;
+        Assert.True(dist <= limit, $"怪物离出生点过远：{dist} cm（上限 {limit} cm）");
     }
 
     // ---------- 死亡与重生 ----------

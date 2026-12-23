@@ -370,6 +370,72 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(5)]
         [Id(5)]
         public Dictionary<string, InventoryAlchemyJournal> AlchemyOperations { get; set; } = new();
+
+        /// <summary>
+        /// 装备版本号（E3）：穿/卸/镶嵌成功各 +1。随穿卸回执与两份快照下发，
+        /// 客户端据此丢弃乱序到达的旧快照（旧快照不回退显示）。
+        /// </summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public long EquipVersion { get; set; }
+
+        /// <summary>
+        /// 穿卸操作幂等日志（OperationId → 裁决结果）。重复提交同 opId 直接回放原结果，
+        /// 不重复搬运物品；旧快照无此字典时激活期补空。
+        /// </summary>
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public Dictionary<string, EquipOperationJournal> EquipOperations { get; set; } = new();
+    }
+
+    /// <summary>一次穿/卸裁决的幂等回放记录（字段与 EquipVerdictInfo 对齐）。</summary>
+    [MemoryPackable(SerializeLayout.Explicit)]
+    [GenerateSerializer]
+    [Serializable]
+    public partial class EquipOperationJournal
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int Code { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public string Text { get; set; } = "";
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public int TargetSlot { get; set; } = -1;
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public int EvictSlot { get; set; } = -1;
+
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public List<EquipOperationReason> Reasons { get; set; } = new();
+
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public long EquipVersion { get; set; }
+    }
+
+    /// <summary>幂等日志里的一条未达标项（与 EquipReasonInfo / EquipRejectReason 同字段）。</summary>
+    [MemoryPackable(SerializeLayout.Explicit)]
+    [GenerateSerializer]
+    [Serializable]
+    public partial class EquipOperationReason
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int Kind { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int Required { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public int Current { get; set; }
     }
 
     [MemoryPackable(SerializeLayout.Explicit)]

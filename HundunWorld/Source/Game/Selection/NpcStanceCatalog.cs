@@ -78,6 +78,19 @@ namespace HundunWorld.Game.Selection
         private static bool _loaded;
         private static string _source = string.Empty;
 
+        /// <summary>
+        /// 上次读表时外观表的文件指纹（UTC 时间戳 + 字节数）。
+        /// <para>
+        /// <b>为什么不能只靠 _loaded 布尔缓存</b>：编辑器脚本域跨 Play-in-Editor 会话存活，
+        /// 而 NPC 编辑器在"保存/发布/导出外观表"后只会重写 Data/Npcs/client_visuals.json。
+        /// 继续用布尔缓存的话，第一次进世界读到的旧表会一直被记住——改完美术 GUID 重开 PIE
+        /// 仍然看到占位人形，且没有任何报错。与 <see cref="MonsterVisualCatalog"/> 同一条失效判据。
+        /// </para>
+        /// </summary>
+        private static DateTime _fileStampUtc = DateTime.MinValue;
+        private static long _fileStampLength = -1L;
+        private static string _loadedPath = string.Empty;
+
         private struct Entry
         {
             public int NpcId;
@@ -110,8 +123,20 @@ namespace HundunWorld.Game.Selection
 
         private static void EnsureLoaded()
         {
-            if (_loaded) return;
+            var root = Globals.ProjectFolder;
+            var path = string.IsNullOrEmpty(root)
+                ? string.Empty
+                : Path.Combine(root, RelativeTablePath.Replace('/', Path.DirectorySeparatorChar));
+
+            // 文件指纹没变才复用缓存：NPC 编辑器导出外观表后无需重启编辑器/PIE 即可生效。
+            var stamp = ReadStamp(path);
+            if (_loaded && path == _loadedPath && stamp.Utc == _fileStampUtc && stamp.Length == _fileStampLength) return;
+
+            var previousCount = ByNpcId.Count;
             _loaded = true;
+            _loadedPath = path;
+            _fileStampUtc = stamp.Utc;
+            _fileStampLength = stamp.Length;
             ByNpcId.Clear();
             ByModelKey.Clear();
             TrainerRowsByNpcId.Clear();
@@ -148,13 +173,12 @@ namespace HundunWorld.Game.Selection
                 new GossipOption { Kind = 1, Seq = 1 },
             });
 
-            var root = Globals.ProjectFolder;
-            if (string.IsNullOrEmpty(root)) return;
-
-            var path = Path.Combine(root, RelativeTablePath.Replace('/', Path.DirectorySeparatorChar));
+            if (string.IsNullOrEmpty(path)) return;
             if (!File.Exists(path))
             {
                 _source = "表不存在（用内置三条）：" + path;
+                if (previousCount > 0)
+                    Debug.LogWarning("[NpcStanceCatalog] NPC 外观表不存在，已回退内置三条：" + path);
                 return;
             }
 
@@ -236,6 +260,8 @@ namespace HundunWorld.Game.Selection
                 }
 
                 _source = path + "（" + loaded + " 条）";
+                // 诊断凭据：条数与来源必须可见，才能区分"表没导出 / 导了空表 / 没重载"。
+                Debug.Log($"[NpcStanceCatalog] NPC 外观表已读入：{_source}（此前 {previousCount} 条）");
             }
             catch (Exception ex)
             {
@@ -322,6 +348,56 @@ namespace HundunWorld.Game.Selection
 
             prefabGuid = string.Empty;
             return false;
+        }
+
+        /// <summary>
+        /// 把外观表里的 prefab GUID 文本解析成 <see cref="Content.Load{T}(Guid)"/> 可用的 System.Guid。
+        /// <para>
+        /// <b>为什么不能直接 <see cref="Guid.TryParse(string, out Guid)"/>：</b>编辑器把用户从
+        /// .prefab 文件头部 <c>"ID"</c> 字段复制的 Flax 原生资产 ID 原样写库（32 位十六进制），
+        /// 它是 Flax 原生 Guid 的四个 uint32 字段依次拼接（每个字段在内存里小端存放）。
+        /// 直接按 .NET Guid 解析会按 8-4-4-4-12 字段切分，字节序错位：引擎实际会去找
+        /// 另一个不存在的 ID（例如 <c>a479c9da4b13ca40...</c> 被查成
+        /// <c>a479c9daca404b13...</c>），于是 <c>Content.Load</c> 失败、永远回退占位人形。
+        /// 正确做法是把 16 字节按 4 字节一组倒序，得到引擎内存布局后再构造 Guid。
+        /// 带连字符的标准 .NET Guid（如 AssetInfo.ID.ToString()，或已做过本转换的旧值）则原样解析。
+        /// </para>
+        /// </summary>
+        public static bool TryParseAssetGuid(string text, out Guid guid)
+        {
+            guid = Guid.Empty;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+
+            var raw = text.Trim();
+            if (raw.Length == 32)
+            {
+                var bytes = new byte[16];
+                for (var i = 0; i < 16; i++)
+                {
+                    var hi = HexValue(raw[i * 2]);
+                    var lo = HexValue(raw[i * 2 + 1]);
+                    if (hi < 0 || lo < 0) return false;
+                    bytes[i] = (byte)((hi << 4) | lo);
+                }
+
+                // Flax 文本 ID（四段 uint32 大端书写）→ Flax 内存布局（每段小端）=
+                // System.Guid 需要的 16 字节内存布局。
+                for (var i = 0; i < 16; i += 4)
+                    Array.Reverse(bytes, i, 4);
+
+                guid = new Guid(bytes);
+                return guid != Guid.Empty;
+            }
+
+            return Guid.TryParse(raw, out guid) && guid != Guid.Empty;
+        }
+
+        private static int HexValue(char c)
+        {
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+            return -1;
         }
 
         private static void AddTrainerRows(int npcId, TrainerRow[] rows)
@@ -506,6 +582,21 @@ namespace HundunWorld.Game.Selection
             if (npcId > 0 && ByNpcId.TryGetValue(npcId, out hit)) return (hit.Services & bit) != 0;
             if (!string.IsNullOrEmpty(modelKey) && ByModelKey.TryGetValue(modelKey!, out hit)) return (hit.Services & bit) != 0;
             return false;
+        }
+
+        /// <summary>外观表文件指纹：文件不存在或路径为空时返回 (MinValue, -1)，文件新建后指纹必然变化。</summary>
+        private static (DateTime Utc, long Length) ReadStamp(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path)) return (DateTime.MinValue, -1L);
+                var info = new FileInfo(path);
+                return info.Exists ? (info.LastWriteTimeUtc, info.Length) : (DateTime.MinValue, -1L);
+            }
+            catch
+            {
+                return (DateTime.MinValue, -1L);
+            }
         }
 
         private static uint ReadUInt(System.Text.Json.JsonElement e, string name, uint fallback)

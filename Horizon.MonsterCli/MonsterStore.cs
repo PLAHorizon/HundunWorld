@@ -112,6 +112,18 @@ public sealed class MonsterStore : IMonsterReferenceIndex, IDisposable
             .Select(r => new MonsterCatalogOption { Id = r.Id, Name = r.SkillName })
             .ToList();
     public HashSet<int> QuestIds() => _db.QuestTemplates.AsNoTracking().Select(s => s.Id).ToHashSet();
+
+    /// <summary>全库刷怪点当前最大编号，供编辑器全局自增刷怪点 id。</summary>
+    public int MaxSpawnPointId()
+        => _db.MonsterSpawnPoints.AsNoTracking().Select(sp => (int?)sp.Id).Max() ?? 0;
+
+    /// <summary>任务下拉的数据源：id + 名称（掉落条件里的任务编号改为弹框选择）。</summary>
+    public List<MonsterCatalogOption> QuestCatalog()
+        => _db.QuestTemplates.AsNoTracking()
+            .OrderBy(r => r.Id)
+            .Take(400)
+            .Select(r => new MonsterCatalogOption { Id = r.Id, Name = r.QuestName })
+            .ToList();
     public IReadOnlyDictionary<int, int> QuestPublishStates()
         => _db.QuestTemplates.AsNoTracking().ToDictionary(s => s.Id, s => s.PublishState);
     public HashSet<int> MonsterIds() => _db.MonsterTemplates.AsNoTracking().Select(s => s.Id).ToHashSet();
@@ -178,6 +190,19 @@ public sealed class MonsterStore : IMonsterReferenceIndex, IDisposable
             });
         }
         return outRows;
+    }
+
+    /// <summary>把全部怪物草稿导出，供编辑器写入本地缓存以加速选中加载。</summary>
+    public List<MonsterDraft> AllDrafts()
+    {
+        var ids = _db.MonsterTemplates.AsNoTracking().OrderBy(t => t.Id).Select(t => t.Id).ToList();
+        var drafts = new List<MonsterDraft>(ids.Count);
+        foreach (var id in ids)
+        {
+            var draft = FindDraft(id);
+            if (draft != null) drafts.Add(draft);
+        }
+        return drafts;
     }
 
     /// <summary>把六张表拼回一份草稿（编辑器的"打开"走这里）。</summary>
@@ -1001,6 +1026,25 @@ public sealed class MonsterStore : IMonsterReferenceIndex, IDisposable
     /// <summary>取已发布刷怪点。</summary>
     public List<MonsterSpawnPointEntity> PublishedSpawnPoints()
         => _db.MonsterSpawnPoints.AsNoTracking().Where(sp => sp.Enabled == 1).OrderBy(sp => sp.Id).ToList();
+
+    /// <summary>GM 常驻刷怪点（含停用），来自 GmWorldSpawnPoint 表。</summary>
+    public List<RuntimeSpawnRow> GmSpawnPoints()
+    {
+        return _db.GmWorldSpawnPoints.AsNoTracking()
+            .Where(p => p.Kind == 1)
+            .OrderBy(p => p.Id)
+            .Select(p => new RuntimeSpawnRow
+            {
+                MonsterId = p.TemplateId,
+                Source = "gm",
+                SpawnPointId = p.SpawnPointId,
+                X = p.X, Y = p.Y, Z = p.Z,
+                Enabled = p.Enabled,
+                MaxAlive = p.MaxAlive,
+                Level = p.Level,
+                Note = "GM常驻点 shard=" + p.ShardId,
+            }).ToList();
+    }
 
     /// <summary>
     /// 子表里指向"怪物表与 NPC 表里都没有这只"的行（孤儿）。

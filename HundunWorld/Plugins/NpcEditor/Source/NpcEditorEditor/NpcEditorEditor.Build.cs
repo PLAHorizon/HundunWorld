@@ -14,6 +14,9 @@ public class NpcEditorEditor : GameEditorModule
     {
         base.Setup(options);
 
+        // 编辑器插件共享 UI（可搜索弹框选择器）：Flax.Build 只扫描模块目录，这里显式把共享源码加入编译。
+        options.SourceFiles.Add(System.IO.Path.GetFullPath(System.IO.Path.Combine(FolderPath, "..", "..", "..", "Shared", "EditorUi", "OptionPicker.cs")));
+
         options.PublicDependencies.Add("NpcEditor");
 
         BuildNativeCode = false;

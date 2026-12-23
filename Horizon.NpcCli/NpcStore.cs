@@ -141,6 +141,74 @@ public sealed class NpcStore : IDisposable
         public byte PublishState { get; set; }
     }
 
+    /// <summary>下拉选项（物品/技能/任务/配方/路线共用）：<see cref="Id"/> 是落库值，<see cref="Name"/> 只供显示。</summary>
+    public sealed class NpcCatalogOption
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+    }
+
+    /// <summary>
+    /// 编辑器全部下拉选项的数据源：物品/技能/任务/配方/路线/台词组 + 已用模型键与美术 GUID。
+    /// <para>
+    /// <b>以库为权威</b>：作者不必背编号，下拉里按"编号 · 名称"选；库不可用时 CLI 如实失败，
+    /// 编辑器保留"当前值"选项，不会把已有数据静默清空。
+    /// </para>
+    /// </summary>
+    public Dictionary<string, object?> EditorOptions()
+    {
+        var assets = AssetCatalog();
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["modelKeys"] = assets["modelKeys"],
+            ["prefabGuids"] = assets["prefabGuids"],
+            ["items"] = ItemCatalog(),
+            ["skills"] = SkillCatalog(),
+            ["quests"] = QuestCatalog(),
+            ["recipes"] = RecipeCatalog(),
+            ["routes"] = RouteCatalog(),
+            ["gossipGroups"] = GossipGroupIds(),
+        };
+    }
+
+    /// <summary>物品下拉：id + 名称（上限 1200 条，覆盖当前全部物品模板）。</summary>
+    public List<NpcCatalogOption> ItemCatalog()
+        => _db.ItemTemplates.AsNoTracking().OrderBy(x => x.Id).Take(1200)
+            .Select(x => new NpcCatalogOption { Id = x.Id, Name = x.ItemName })
+            .ToList();
+
+    /// <summary>技能下拉：id + 名称。</summary>
+    public List<NpcCatalogOption> SkillCatalog()
+        => _db.SkillTemplates.AsNoTracking().OrderBy(x => x.Id).Take(400)
+            .Select(x => new NpcCatalogOption { Id = x.Id, Name = x.SkillName })
+            .ToList();
+
+    /// <summary>任务下拉：id + 名称。</summary>
+    public List<NpcCatalogOption> QuestCatalog()
+        => _db.QuestTemplates.AsNoTracking().OrderBy(x => x.Id).Take(400)
+            .Select(x => new NpcCatalogOption { Id = x.Id, Name = x.QuestName })
+            .ToList();
+
+    /// <summary>配方下拉：id + 名称（训练师/配方教学行按配方选）。</summary>
+    public List<NpcCatalogOption> RecipeCatalog()
+        => _db.NpcCraftRecipes.AsNoTracking().OrderBy(x => x.Id).Take(400)
+            .Select(x => new NpcCatalogOption { Id = x.Id, Name = x.Name })
+            .ToList();
+
+    /// <summary>巡逻路线下拉：id + 名称。</summary>
+    public List<NpcCatalogOption> RouteCatalog()
+        => _db.NpcWaypointPaths.AsNoTracking().OrderBy(x => x.Id).Take(300)
+            .Select(x => new NpcCatalogOption { Id = x.Id, Name = x.Name })
+            .ToList();
+
+    /// <summary>库里出现过的台词组号（含 0），用于基础页/对话页/作息页的组号下拉。</summary>
+    public int[] GossipGroupIds()
+        => _db.NpcGossipOptions.AsNoTracking()
+            .Select(x => x.GroupId)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToArray();
+
     /// <summary>
     /// 读出内容快照。
     /// </summary>

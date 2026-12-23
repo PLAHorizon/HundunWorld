@@ -41,6 +41,9 @@
 			"Name": "$(ProjectPath)/Plugins/Weather/Weather.flaxproj"
 		},
 		{
+			"Name": "$(ProjectPath)/Plugins/GAS/GAS.flaxproj"
+		},
+		{
 			"Name": "$(ProjectPath)/Plugins/UEAssetConverter/UEAssetConverter.flaxproj"
 		}
 	],

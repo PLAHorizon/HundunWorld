@@ -101,6 +101,15 @@ public sealed class MonsterRuntimeState
     /// <summary>上次重算路径的 tick。</summary>
     public long LastRepathTick;
 
+    /// <summary>上一次寻路所用的终点 X（米）；配合 <see cref="HasPathDest"/> 做"目标漂移才重算"判据。</summary>
+    public float PathDestX;
+
+    /// <summary>上一次寻路所用的终点 Y（米）。</summary>
+    public float PathDestY;
+
+    /// <summary>是否已有一次寻路终点记录（0 坐标是合法世界坐标，不能拿 0 当哨兵）。</summary>
+    public bool HasPathDest;
+
     /// <summary>重算间隔（tick）。30 tick = 0.5 秒：追击时每 tick 重算 A* 会把 tick 预算吃光，
     /// 而玩家的观感里"怪隔半秒纠一次路线"与"每帧纠"没有区别。</summary>
     public int RepathIntervalTicks = 30;
@@ -160,6 +169,9 @@ public sealed class MonsterRuntimeState
         Patrol = default;
         PathLength = 0;
         PathCursor = 0;
+        PathDestX = 0f;
+        PathDestY = 0f;
+        HasPathDest = false;
         EvadeImmuneUntilTick = 0;
         TauntUntilTick = 0;
         TauntTargetId = 0UL;
@@ -349,11 +361,18 @@ public static class MonsterAiRuntime
     ///    注释还专门点明 "this should include taunt auras"）——否则坦克刚把怪拉开，怪跑一半就 evade 回去；
     /// ③ 世界 BOSS 完全不做这条距离检查（<c>!isWorldBoss() && …</c>）——把世界 BOSS 拉出几百米，
     ///    它不会半路回头满血。以前的实现三条都没有，而且三条都是玩家看得见的。</para>
+    /// <para>v13：追击接入<b>落点预测（Lead Pursuit）</b>——目标带 <see cref="MonsterAiTarget.VelocityX"/>/
+    /// <see cref="MonsterAiTarget.VelocityY"/> 时 <c>MoveToward</c> 的目标点改用
+    /// <see cref="MonsterPursuitCore.PredictIntercept"/> 的截击落点（目标静止时逐位原样），
+    /// 且导航图路径新增"目标漂移触发重算"：末次寻路终点与新落点相差超过
+    /// <see cref="MonsterPursuitCore.RepathTargetDriftMeters"/> 且距上次寻路至少
+    /// <see cref="MonsterPursuitCore.RepathTargetDriftMinTicks"/> 拍时提前修正路径，不必等满 0.5 秒。
+    /// 在此之前追击只在每 30 拍才重算一次路径、且朝的是玩家上一刻的坐标，玩家转向后怪会走回头弧线。</para>
     /// <para><b>诚实说明</b>：这个常量目前**没有任何读取方**（握手里的公式版本是另一套契约，
     /// 怪物模拟只跑在 DS 侧，客户端不重放 AI）。它是给人和金轨迹对照用的锚点，
     /// 不是运行期校验；以前的注释写着"进握手"是错的。</para>
     /// </summary>
-    public const int Version = 12;
+    public const int Version = 13;
 
     /// <summary>仇恨条目的过期 tick 数（10 秒 @60tick；超时无新贡献即移出威胁表）。</summary>
     public const long ThreatExpireTicks = 600;
@@ -795,7 +814,12 @@ public static class MonsterAiRuntime
                 else
                 {
                     decision.NextState = MonsterAiState.Chase;
-                    MoveToward(in behavior, in inputs, state, self, targetPos.X, targetPos.Y, dt, ticksPerSecond, ref decision);
+                    // 落点预测（Lead Pursuit）：目标有速度时朝截击点走，静止时原样返回真实目标坐标。
+                    // 攻击距离判定在上面已按真实位置完成（不因预测提前开打/空挥）。
+                    var (aimX, aimY) = MonsterPursuitCore.PredictIntercept(
+                        self.X, self.Y, targetPos.X, targetPos.Y, targetPos.VelocityX, targetPos.VelocityY,
+                        behavior.MoveSpeed, attackRange);
+                    MoveToward(in behavior, in inputs, state, self, aimX, aimY, dt, ticksPerSecond, ref decision);
                 }
 
                 // 施法（技能位）：站桩施法会吃掉本 tick 的位移。
@@ -1022,10 +1046,22 @@ public static class MonsterAiRuntime
             return;
         }
 
-        // 需要重算路径：没有路径 / 游标越界 / 到了重算间隔
+        // 需要重算路径：没有路径 / 游标越界 / 到了重算间隔 / 目标（预测落点）漂移超过阈值。
+        // 最后一条是"路线修正"：追击中玩家折向时，旧路径的终点已经偏离新落点，等满 0.5 秒会追丢半步；
+        // 这里允许在最短间隔（默认 0.17s）之后再提前重算，同时限制 A* 调用频率。
+        var targetDrifted = false;
+        if (state.HasPathDest && state.PathLength > 0
+            && inputs.ServerTick - state.LastRepathTick >= MonsterPursuitCore.RepathTargetDriftMinTicks)
+        {
+            var driftX = destX - state.PathDestX;
+            var driftY = destY - state.PathDestY;
+            targetDrifted = driftX * driftX + driftY * driftY
+                            >= MonsterPursuitCore.RepathTargetDriftMeters * MonsterPursuitCore.RepathTargetDriftMeters;
+        }
         var needRepath = state.PathLength == 0
                          || state.PathCursor >= state.PathLength
-                         || inputs.ServerTick - state.LastRepathTick >= state.RepathIntervalTicks;
+                         || inputs.ServerTick - state.LastRepathTick >= state.RepathIntervalTicks
+                         || targetDrifted;
         if (needRepath)
         {
             if (state.PathCells.Length < MonsterPathCore.MaxPathCells)
@@ -1038,6 +1074,9 @@ public static class MonsterAiRuntime
             state.PathLength = (found == MonsterPathResult.Found || found == MonsterPathResult.Partial) ? length : 0;
             state.PathCursor = 0;
             state.LastRepathTick = inputs.ServerTick;
+            state.PathDestX = destX;
+            state.PathDestY = destY;
+            state.HasPathDest = true;
             // "够不到"按重算周期累计（AC 那个计时器是每帧累加的，而这里只在重算时才知道结果；
             // 累加一个重算间隔与"每帧累加"在 5 秒尺度上差不到一个周期，且不必每 tick 跑 A*）。
             // **只看 Unreachable 是不够的**：目标在一堵墙后面时 A* 往往给出 Partial（走到墙边就没了），

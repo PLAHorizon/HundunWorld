@@ -313,7 +313,7 @@ namespace HundunWorld.Game.Services
                 Debug.LogWarning($"[GengDiAuth] 从NetworkConfigManager读取配置失败: {ex.Message}");
             }
 
-            var defaultUrl = "https://192.168.1.78:5101/";
+            var defaultUrl = "https://192.168.88.100:5101/";
             Debug.Log($"[GengDiAuth] WebApi基础URL使用默认值: {defaultUrl}");
             return defaultUrl;
         }

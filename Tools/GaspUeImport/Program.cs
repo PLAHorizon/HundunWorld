@@ -58,10 +58,11 @@ namespace GaspUeImport
             string jsonPath = null;
             string only = null;
             string groups = null;
-            string styles = "neutral";
+            string styles = "all";
             bool batch = true;
             bool listOnly = false;
             int limit = 0;
+            string dumpRel = null;
             for (int i = 0; i < args.Length; i++)
             {
                 switch (args[i])
@@ -76,8 +77,19 @@ namespace GaspUeImport
                     case "--skip-batch": batch = false; break;
                     case "--list": listOnly = true; break;
                     case "--verbose": Verbose = true; break;
+                    case "--dump": dumpRel = args[++i]; break;
                     default: Console.Error.WriteLine("未知参数: " + args[i]); return 2;
                 }
+            }
+            if (!string.IsNullOrEmpty(dumpRel))
+            {
+                var dumpVersions = new VersionContainer(EGame.GAME_UE5_LATEST);
+                var dumpProvider = new DefaultFileProvider(new DirectoryInfo(source), SearchOption.AllDirectories, dumpVersions, StringComparer.OrdinalIgnoreCase);
+                dumpProvider.Initialize();
+                foreach (var rel in dumpRel.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                    DumpAsset(dumpProvider, rel.Trim().Replace('\\', '/'));
+                dumpProvider.Dispose();
+                return 0;
             }
             if (string.IsNullOrEmpty(jsonPath))
                 jsonPath = outPath + ".json";
@@ -197,6 +209,7 @@ namespace GaspUeImport
             var chts = new List<BakedCht>();
             var psds = new List<BakedPsd>();
             var psias = new List<BakedPsia>();
+            var trvChts = new List<BakedTrvChooserTable>();
             foreach (var ispec in DiscoverInteractionSpecs(source))
             {
                 try
@@ -211,10 +224,14 @@ namespace GaspUeImport
                         var p = BakePsd(provider, ispec.RelPath);
                         if (p != null) psds.Add(p);
                     }
-                    else
+                    else if (ispec.Kind == 2)
                     {
                         var a = BakePsia(provider, ispec.RelPath);
                         if (a != null) psias.Add(a);
+                    }
+                    else if (ispec.Kind == 3)
+                    {
+                        trvChts.AddRange(BakeTraversalCht(provider, ispec.RelPath));
                     }
                 }
                 catch (Exception ex)
@@ -222,7 +239,7 @@ namespace GaspUeImport
                     Console.WriteLine($"[warn] interaction asset {ispec.RelPath} -> {ex.GetType().Name}: {ex.Message}");
                 }
             }
-            Console.WriteLine($"[interaction-assets] cht={chts.Count} psd={psds.Count} psia={psias.Count}");
+            Console.WriteLine($"[interaction-assets] cht={chts.Count} psd={psds.Count} psia={psias.Count} trvCht={trvChts.Count}");
             if (Verbose)
             {
                 foreach (var c in chts)
@@ -231,6 +248,9 @@ namespace GaspUeImport
                     Console.WriteLine($"[psd] {p.Name} schema={p.Schema} mode={p.PoseSearchMode} assets={p.Assets.Count}");
                 foreach (var a in psias)
                     Console.WriteLine($"[psia] {a.Name} items={a.Items.Count} minT={a.MinimalTranslationWeight:F2} minR={a.MinimalRotationWeight:F2}");
+                foreach (var c in trvChts)
+                    Console.WriteLine($"[trvCht] {c.Name} results={c.Results.Count} columns={c.Columns.Count} [" +
+                                      string.Join(",", c.Columns.Select(col => col.DisplayName + ":" + col.Kind)) + "]");
             }
             provider.Dispose();
 
@@ -255,13 +275,139 @@ namespace GaspUeImport
             string outDir = Path.GetDirectoryName(Path.GetFullPath(outPath));
             if (!string.IsNullOrEmpty(outDir))
                 Directory.CreateDirectory(outDir);
-            WriteBin(outPath, baked, sourceBind, sourcePelvisBindZ, montages, chts, psds, psias);
-            WriteJson(jsonPath, baked, montages, chts, psds, psias);
+            WriteBin(outPath, baked, sourceBind, sourcePelvisBindZ, montages, chts, psds, psias, trvChts);
+            WriteJson(jsonPath, baked, montages, chts, psds, psias, trvChts);
             var tagCounts = string.Join(",", baked.GroupBy(c => c.Tag).OrderBy(g => g.Key).Select(g => $"{g.Key}={g.Count()}"));
             int rmTrans = baked.Count(c => c.HasRootMotionTranslation);
             int rmRot = baked.Count(c => c.HasRootMotionRotation);
             Console.WriteLine($"[done] clips={baked.Count} frames={totalFrames} tags=[{tagCounts}] rootMotion=(trans={rmTrans},rot={rmRot}) bin={outPath} ({new FileInfo(outPath).Length} bytes) json={jsonPath}");
             return 0;
+        }
+
+        private static void DumpAsset(DefaultFileProvider provider, string rel)
+        {
+            Console.WriteLine($"===== DUMP {rel} =====");
+            try
+            {
+                var pkg = provider.LoadPackage(rel);
+                for (int i = 1; i <= pkg.ExportMapLength; i++)
+                {
+                    var ro = pkg.ResolvePackageIndex(new FPackageIndex(pkg, i));
+                    if (ro == null) continue;
+                    string cls = ro.Class?.Name.Text ?? "";
+                    Console.WriteLine($"--- export {i} {ro.Name.Text} class={cls}");
+                    if (cls == "ObjectRedirector" || cls == "Package" || cls == "AnimSequence") continue;
+                    var obj = ro.Load();
+                    if (cls == "UserDefinedEnum" || cls == "Enum")
+                    {
+                        for (var t = obj.GetType(); t != null && t != typeof(object); t = t.BaseType)
+                        {
+                            foreach (var f in t.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                            {
+                                object fv = null;
+                                try { fv = f.GetValue(obj); } catch { }
+                                string s = fv?.ToString() ?? "<null>";
+                                if (fv is IEnumerable en && !(fv is string))
+                                {
+                                    var parts = new List<string>();
+                                    foreach (var it in en) parts.Add(it?.ToString() ?? "null");
+                                    s = "[" + string.Join(", ", parts) + "]";
+                                }
+                                Console.WriteLine($"  field {t.Name}.{f.Name} = {s}");
+                            }
+                        }
+                    }
+                    DumpValue(pkg, ReadProps(obj), 1);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("dump error: " + ex);
+            }
+        }
+
+        private static void DumpValue(IPackage pkg, object v, int depth)
+        {
+            string pad = new string(' ', depth * 2);
+            if (v == null) { Console.WriteLine(pad + "<null>"); return; }
+            if (depth > 8) { Console.WriteLine(pad + "<maxdepth>"); return; }
+            if (v is System.Collections.IDictionary dict)
+            {
+                foreach (System.Collections.DictionaryEntry e in dict)
+                {
+                    Console.Write(pad + e.Key + " = ");
+                    DumpInline(pkg, e.Value, depth);
+                }
+                return;
+            }
+            DumpInline(pkg, v, depth);
+        }
+
+        private static void DumpInline(IPackage pkg, object v, int depth)
+        {
+            if (v == null) { Console.WriteLine("<null>"); return; }
+            if (v is string s) { Console.WriteLine("\"" + s + "\""); return; }
+            if (v is bool b) { Console.WriteLine(b ? "true" : "false"); return; }
+            if (v is int || v is long || v is uint || v is ulong || v is short || v is byte || v is sbyte) { Console.WriteLine(v); return; }
+            if (v is float f) { Console.WriteLine(f.ToString("R")); return; }
+            if (v is double d) { Console.WriteLine(d.ToString("R")); return; }
+            if (v is FScriptStruct fs)
+            {
+                Console.WriteLine($"FScriptStruct({fs.StructType?.GetType().Name})");
+                DumpValue(pkg, DumpStructValue(fs.StructType), depth + 1);
+                return;
+            }
+            if (v is FPackageIndex pi)
+            {
+                var r = ResolveRefName(pkg, pi);
+                Console.WriteLine($"Ref({r.className}, {r.assetName})");
+                return;
+            }
+            if (v is UScriptArray arr)
+            {
+                Console.WriteLine($"Array[{arr.Properties?.Count ?? 0}]");
+                if (arr.Properties == null) return;
+                int idx = 0;
+                foreach (var item in arr.Properties)
+                {
+                    Console.Write(new string(' ', (depth + 1) * 2) + $"[{idx++}] ");
+                    DumpInline(pkg, item.GenericValue, depth + 1);
+                }
+                return;
+            }
+            if (v is FStructFallback sf)
+            {
+                var dict = new Dictionary<string, object>();
+                if (sf.Properties != null)
+                    foreach (var p in sf.Properties)
+                        dict[p.Name.Text] = p.Tag?.GenericValue;
+                Console.WriteLine("Struct");
+                DumpValue(pkg, dict, depth + 1);
+                return;
+            }
+            if (v is FName fn) { Console.WriteLine("Name:" + fn.Text); return; }
+            if (v is Enum e) { Console.WriteLine("Enum:" + e); return; }
+            Console.WriteLine($"{v.GetType().Name}: {v}");
+        }
+
+        private static object DumpStructValue(object st)
+        {
+            if (st == null) return null;
+            var dict = new Dictionary<string, object>();
+            if (st is FStructFallback sf && sf.Properties != null)
+            {
+                foreach (var p in sf.Properties)
+                    dict[p.Name.Text] = p.Tag?.GenericValue;
+                return dict;
+            }
+            if (st is UObject uo)
+            {
+                foreach (var kv in ReadProps(uo)) dict[kv.Key] = kv.Value;
+                return dict;
+            }
+            foreach (var f in st.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
+                dict[f.Name] = f.GetValue(st);
+            return dict;
         }
 
         private static string GroupOf(string relPath)
@@ -318,7 +464,6 @@ namespace GaspUeImport
                     !name.StartsWith("LookAtPOI_test", StringComparison.OrdinalIgnoreCase))
                     continue;
                 if (name.IndexOf("Montage", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    name.IndexOf("Additive", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     name.StartsWith("AM_", StringComparison.OrdinalIgnoreCase))
                     continue;
                 bool relaxed = name.IndexOf("Relaxed", StringComparison.OrdinalIgnoreCase) >= 0
@@ -350,6 +495,7 @@ namespace GaspUeImport
         private static ClipTag? ClassifyClip(string top, string name)
         {
             string n = name.ToLowerInvariant();
+            if (n.Contains("additive")) return ClipTag.Pose;
             // 目录级分类优先于名字里的 crouch：LookAtPOI 目录里的 `M_LookAtPOI_test_crouch_loop` 属于 LookAt，
             // AimOffset 目录里有 `M_Neutral_AO_Crouch_*`，都不能因为名字带 crouch 就归进 Crouch。
             if (top.Equals("LookAtPOI", StringComparison.OrdinalIgnoreCase)) return ClipTag.LookAt;
@@ -492,6 +638,35 @@ namespace GaspUeImport
             public bool IsState;
         }
 
+        private sealed class BakedMontageCurve
+        {
+            public string Name = "";
+            public List<float> Times = new List<float>();
+            public List<float> Values = new List<float>();
+        }
+
+        private sealed class BakedWarpWindow
+        {
+            public string TargetName = "";
+            public float StartTime;
+            public float EndTime;
+            public bool IgnoreZ;
+            public bool WarpRotation = true;
+            public bool WarpTranslation = true;
+            public float RotationWeight = 1f;
+            public float TranslationWeight = 1f;
+            public string BoneName = "";
+        }
+
+        private sealed class BakedBlendOutWindow
+        {
+            public float StartTime;
+            public float EndTime;
+            public float BlendOutTime;
+            public string Profile = "";
+            public string Condition = "";
+        }
+
         private sealed class BakedMontage
         {
             public string Name;
@@ -500,9 +675,48 @@ namespace GaspUeImport
             public float BlendInTime;
             public float BlendOutTime;
             public float RateScale = 1f;
+            public float BlendOutTriggerTime = -1f;
+            public bool AutoBlendOut = true;
             public List<BakedMontageSection> Sections = new List<BakedMontageSection>();
             public List<BakedMontageSegment> Segments = new List<BakedMontageSegment>();
             public List<BakedMontageNotify> Notifies = new List<BakedMontageNotify>();
+            public List<BakedMontageCurve> Curves = new List<BakedMontageCurve>();
+            public List<BakedWarpWindow> WarpWindows = new List<BakedWarpWindow>();
+            public List<BakedBlendOutWindow> BlendOutWindows = new List<BakedBlendOutWindow>();
+        }
+
+        // ---------- Traversal 通用 Chooser（CHT_TraversalAnims：Bool/FloatRange/Enum/OutputEnum + 嵌套表） ----------
+
+        private sealed class BakedTrvChooserResult
+        {
+            public byte Kind; // 0=Asset，1=Nested
+            public string Value = "";
+        }
+
+        private sealed class BakedTrvChooserCell
+        {
+            public byte BoolCell; // 0=Any，1=True，2=False
+            public float Min, Max;
+            public bool NoMin, NoMax;
+            public int EnumValue;
+            public string EnumName = "";
+        }
+
+        private sealed class BakedTrvChooserColumn
+        {
+            public string DisplayName = "";
+            public byte Kind; // 0=Bool，1=FloatRange，2=Enum，3=OutputEnum
+            public int ContextIndex;
+            public List<BakedTrvChooserCell> Rows = new List<BakedTrvChooserCell>();
+        }
+
+        private sealed class BakedTrvChooserTable
+        {
+            public string Name = "";
+            public string Path = "";
+            public List<BakedTrvChooserResult> Results = new List<BakedTrvChooserResult>();
+            public List<bool> Disabled = new List<bool>();
+            public List<BakedTrvChooserColumn> Columns = new List<BakedTrvChooserColumn>();
         }
 
         // ---------- CHT / PSD / PSIA（UE5 PoseSearch 交互路由与权重数据） ----------
@@ -588,20 +802,24 @@ namespace GaspUeImport
         /// </summary>
         private static List<MontageSpec> DiscoverMontageSpecs(string source)
         {
-            const string RootRel = "Characters/UEFN_Mannequin/Animations/Interactions";
-            string rootAbs = Path.Combine(source, RootRel.Replace('/', Path.DirectorySeparatorChar));
             var list = new List<MontageSpec>();
-            if (!Directory.Exists(rootAbs))
-                return list;
-            foreach (var file in Directory.EnumerateFiles(rootAbs, "*.uasset", SearchOption.AllDirectories))
+            // 扫描整个 UEFN_Mannequin/Animations：Interactions（AM_* + Bench *_Montage）、Traversal（Neutral+Relaxed）、Ragdoll 等。
+            const string RootRel = "Characters/UEFN_Mannequin/Animations";
+            string rootAbs = Path.Combine(source, RootRel.Replace('/', Path.DirectorySeparatorChar));
+            if (Directory.Exists(rootAbs))
             {
-                string name = Path.GetFileNameWithoutExtension(file);
-                bool isMontage = name.StartsWith("AM_", StringComparison.OrdinalIgnoreCase)
-                    || name.EndsWith("_Montage", StringComparison.OrdinalIgnoreCase);
-                if (!isMontage)
-                    continue;
-                string relFromRoot = Path.GetRelativePath(rootAbs, file).Replace('\\', '/');
-                list.Add(new MontageSpec { RelPath = RootRel + "/" + relFromRoot });
+                foreach (var file in Directory.EnumerateFiles(rootAbs, "*.uasset", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetFileNameWithoutExtension(file);
+                    bool isMontage = name.StartsWith("AM_", StringComparison.OrdinalIgnoreCase)
+                        || name.EndsWith("_Montage", StringComparison.OrdinalIgnoreCase);
+                    if (!isMontage)
+                        continue;
+                    if (name.StartsWith("M_", StringComparison.OrdinalIgnoreCase) && !name.EndsWith("_Montage", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    string relFromRoot = Path.GetRelativePath(rootAbs, file).Replace('\\', '/');
+                    list.Add(new MontageSpec { RelPath = RootRel + "/" + relFromRoot });
+                }
             }
             list.Sort((a, b) => string.CompareOrdinal(a.RelPath, b.RelPath));
             return list;
@@ -760,42 +978,330 @@ namespace GaspUeImport
                     string assetName = hasState ? stateRef.assetName : notifyRef.assetName;
                     if (string.IsNullOrEmpty(notifyName))
                         notifyName = className;
+                    float triggerTime = Math.Max(0f, linkValue + triggerOffset);
                     montage.Notifies.Add(new BakedMontageNotify
                     {
                         Name = notifyName ?? "",
                         ClassName = className ?? "",
                         AssetName = assetName ?? "",
-                        TriggerTime = Math.Max(0f, linkValue + triggerOffset),
+                        TriggerTime = triggerTime,
                         Duration = Math.Max(0f, duration),
                         IsState = hasState,
                     });
+
+                    // AnimNotifyState_MotionWarping → RootMotionModifier_SkewWarp（WarpTargetName / 骨骼 / 轴向 / 旋转）。
+                    var stateObj = ResolveRefObject(pkg, GetStructField(nf, "NotifyStateClass"));
+                    if (stateObj != null)
+                    {
+                        string stateClass = className ?? "";
+                        var stateProps = ReadProps(stateObj);
+                        if (stateClass.IndexOf("MotionWarping", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            stateProps.ContainsKey("RootMotionModifier"))
+                        {
+                            UObject modObj = null;
+                            if (stateProps.TryGetValue("RootMotionModifier", out var modRef))
+                                modObj = ResolveRefObject(pkg, modRef);
+                            var modProps = modObj != null ? ReadProps(modObj) : stateProps;
+                            string targetName = NameToString(Unwrap(GetPropValue(modProps, "WarpTargetName"))) ?? "";
+                            targetName = targetName.Replace("Name:", "").Trim();
+                            string boneName = NameToString(Unwrap(GetPropValue(modProps, "WarpPointAnimBoneName"))) ?? "";
+                            var ww = new BakedWarpWindow
+                            {
+                                TargetName = targetName,
+                                StartTime = triggerTime,
+                                EndTime = triggerTime + Math.Max(0f, duration),
+                                IgnoreZ = ToBool(Unwrap(GetPropValue(modProps, "bIgnoreZAxis"))),
+                                WarpRotation = !modProps.ContainsKey("bWarpRotation") || ToBool(Unwrap(GetPropValue(modProps, "bWarpRotation"))),
+                                WarpTranslation = !modProps.ContainsKey("bWarpTranslation") || ToBool(Unwrap(GetPropValue(modProps, "bWarpTranslation"))),
+                                RotationWeight = modProps.ContainsKey("RotationWeight") ? ToFloat(Unwrap(GetPropValue(modProps, "RotationWeight"))) : 1f,
+                                TranslationWeight = modProps.ContainsKey("TranslationWeight") ? ToFloat(Unwrap(GetPropValue(modProps, "TranslationWeight"))) : 1f,
+                                BoneName = boneName,
+                            };
+                            if (!string.IsNullOrEmpty(targetName))
+                                montage.WarpWindows.Add(ww);
+                        }
+                        if (stateProps.ContainsKey("BlendOutCondition") || stateProps.ContainsKey("BlendOutTime") ||
+                            stateClass.IndexOf("MontageBlendOut", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            var bow = new BakedBlendOutWindow
+                            {
+                                StartTime = triggerTime,
+                                EndTime = triggerTime + Math.Max(0f, duration),
+                                BlendOutTime = stateProps.ContainsKey("BlendOutTime") ? ToFloat(Unwrap(GetPropValue(stateProps, "BlendOutTime"))) : 0.2f,
+                                Profile = NameToString(Unwrap(GetPropValue(stateProps, "BlendProfile"))) ?? "",
+                                Condition = NameToString(Unwrap(GetPropValue(stateProps, "BlendOutCondition"))) ?? "",
+                            };
+                            montage.BlendOutWindows.Add(bow);
+                        }
+                    }
+                }
+            }
+            if (props.TryGetValue("BlendOutTriggerTime", out var botObj))
+                montage.BlendOutTriggerTime = ToFloat(Unwrap(botObj));
+            if (props.TryGetValue("bEnableAutoBlendOut", out var aboObj))
+                montage.AutoBlendOut = ToBool(Unwrap(aboObj));
+
+            // Montage 自身 RawCurveData（MovingTraversal 等）：只统计 Montage 资产曲线，供 JustTraversed 状态/速度判定。
+            if (props.TryGetValue("RawCurveData", out var rawCurveObj))
+            {
+                var rawCurve = UnwrapDeep(rawCurveObj);
+                foreach (var entry in ReadObjectArray(GetFieldAny(rawCurve, "FloatCurves")))
+                {
+                    var curve = new BakedMontageCurve
+                    {
+                        Name = (NameToString(GetFieldAny(entry, "CurveName")) ?? "").Replace("Name:", "").Trim(),
+                    };
+                    object fc = GetFieldAny(entry, "FloatCurve");
+                    foreach (var k in ReadObjectArray(GetFieldAny(fc, "Keys")))
+                    {
+                        curve.Times.Add(ReadFieldFloat(UnwrapDeep(k), "Time", 0f));
+                        curve.Values.Add(ReadFieldFloat(UnwrapDeep(k), "Value", 0f));
+                    }
+                    if (curve.Name.Length > 0 && curve.Times.Count > 0)
+                        montage.Curves.Add(curve);
                 }
             }
             return montage;
         }
 
+        private static object GetPropValue(Dictionary<string, object> props, string key)
+        {
+            if (props == null || !props.TryGetValue(key, out var v))
+                return null;
+            return Unwrap(v);
+        }
+
+        private static UObject ResolveRefObject(IPackage pkg, object v)
+        {
+            v = Unwrap(v);
+            if (v is FPackageIndex pi)
+            {
+                try
+                {
+                    var ro = pkg.ResolvePackageIndex(pi);
+                    return ro?.Load();
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        private static object UnwrapDeep(object v)
+        {
+            for (int i = 0; i < 4 && v != null; i++)
+            {
+                if (v is FScriptStruct fs)
+                {
+                    v = fs.StructType;
+                    continue;
+                }
+                if (v.GetType().Name == "FInstancedStruct")
+                {
+                    v = GetMember(v, "NonConstIUSturct") ?? GetMember(v, "NonConstStruct");
+                    continue;
+                }
+                break;
+            }
+            return v;
+        }
+
+        /// <summary>通用字段读取：兼容 FStructFallback 与 CUE4Parse 强类型结构体（FRichCurveKey 等）。</summary>
+        private static object GetFieldAny(object obj, string name)
+        {
+            obj = UnwrapDeep(obj);
+            if (obj == null)
+                return null;
+            if (obj is FStructFallback sf)
+                return GetStructField(sf, name);
+            if (obj is UScriptArray)
+                return null;
+            var t = obj.GetType();
+            var f = t.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (f != null)
+            {
+                try { return Unwrap(f.GetValue(obj)); } catch { }
+            }
+            var p = t.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (p != null)
+            {
+                try { return Unwrap(p.GetValue(obj)); } catch { }
+            }
+            return null;
+        }
+
+        private static List<object> ReadObjectArray(object v)
+        {
+            var list = new List<object>();
+            v = UnwrapDeep(v);
+            if (v is UScriptArray arr && arr.Properties != null)
+            {
+                foreach (var item in arr.Properties)
+                    list.Add(UnwrapDeep(item.GenericValue));
+            }
+            return list;
+        }
+
         // ============================ CHT / PSD / PSIA 解析 ============================
 
-        /// <summary>发现 Interactions 目录下真实的 ChooserTable（CHT_）、PoseSearchDatabase（PSD_）与 PSIA 资产。</summary>
+        /// <summary>发现 Interactions 目录下真实的 ChooserTable（CHT_）、PoseSearchDatabase（PSD_）与 PSIA 资产，
+        /// 外加 Traversal 的 CHT_TraversalAnims（kind=3）与 PSD_Traversal。</summary>
         private static List<InteractionAssetSpec> DiscoverInteractionSpecs(string source)
         {
             const string RootRel = "Characters/UEFN_Mannequin/Animations/Interactions";
             string rootAbs = Path.Combine(source, RootRel.Replace('/', Path.DirectorySeparatorChar));
             var list = new List<InteractionAssetSpec>();
-            if (!Directory.Exists(rootAbs))
-                return list;
-            foreach (var file in Directory.EnumerateFiles(rootAbs, "*.uasset", SearchOption.AllDirectories))
+            if (Directory.Exists(rootAbs))
             {
-                string name = Path.GetFileNameWithoutExtension(file);
-                int kind;
-                if (name.StartsWith("CHT_", StringComparison.OrdinalIgnoreCase)) kind = 0;
-                else if (name.StartsWith("PSD_", StringComparison.OrdinalIgnoreCase)) kind = 1;
-                else if (name.StartsWith("PSIA_", StringComparison.OrdinalIgnoreCase)) kind = 2;
-                else continue;
-                string relFromRoot = Path.GetRelativePath(rootAbs, file).Replace('\\', '/');
-                list.Add(new InteractionAssetSpec { RelPath = RootRel + "/" + relFromRoot, Kind = kind });
+                foreach (var file in Directory.EnumerateFiles(rootAbs, "*.uasset", SearchOption.AllDirectories))
+                {
+                    string name = Path.GetFileNameWithoutExtension(file);
+                    int kind;
+                    if (name.StartsWith("CHT_", StringComparison.OrdinalIgnoreCase)) kind = 0;
+                    else if (name.StartsWith("PSD_", StringComparison.OrdinalIgnoreCase)) kind = 1;
+                    else if (name.StartsWith("PSIA_", StringComparison.OrdinalIgnoreCase)) kind = 2;
+                    else continue;
+                    string relFromRoot = Path.GetRelativePath(rootAbs, file).Replace('\\', '/');
+                    list.Add(new InteractionAssetSpec { RelPath = RootRel + "/" + relFromRoot, Kind = kind });
+                }
+            }
+            string[] extra =
+            {
+                "Characters/UEFN_Mannequin/Animations/Traversal/CHT_TraversalAnims.uasset",
+                "Characters/UEFN_Mannequin/Animations/MotionMatchingData/Databases/PSD_Traversal.uasset",
+            };
+            foreach (var rel in extra)
+            {
+                if (!File.Exists(Path.Combine(source, rel.Replace('/', Path.DirectorySeparatorChar))))
+                    continue;
+                int kind = rel.IndexOf("CHT_", StringComparison.OrdinalIgnoreCase) >= 0 ? 3 : 1;
+                list.Add(new InteractionAssetSpec { RelPath = rel, Kind = kind });
             }
             list.Sort((a, b) => string.CompareOrdinal(a.RelPath, b.RelPath));
+            return list;
+        }
+
+        /// <summary>
+        /// 烘焙 CHT_TraversalAnims（ChooserTable 包，含 Root + 嵌套 Hurdles/Mantles/Vaults）：
+        /// 结果表（Asset 或 Nested Chooser 引用）、DisabledRows 与 Bool/FloatRange/Enum/OutputEnum 列。
+        /// </summary>
+        private static List<BakedTrvChooserTable> BakeTraversalCht(DefaultFileProvider provider, string rel)
+        {
+            var list = new List<BakedTrvChooserTable>();
+            var pkg = provider.LoadPackage(rel);
+            for (int i = 1; i <= pkg.ExportMapLength; i++)
+            {
+                var ro = pkg.ResolvePackageIndex(new FPackageIndex(pkg, i));
+                if (ro == null || (ro.Class?.Name.Text ?? "") != "ChooserTable")
+                    continue;
+                var obj = ro.Load();
+                var props = ReadProps(obj);
+                var t = new BakedTrvChooserTable
+                {
+                    Name = NameToString(ro.Name) ?? Path.GetFileNameWithoutExtension(rel),
+                    Path = rel,
+                };
+                object resultsObj = null;
+                if (props.TryGetValue("ResultsStructs", out var rsObj)) resultsObj = rsObj;
+                else if (props.TryGetValue("CookedResults", out var crObj)) resultsObj = crObj;
+                foreach (var item in ReadObjectArray(resultsObj))
+                {
+                    var entry = UnwrapInst(item) as FStructFallback;
+                    if (entry == null) continue;
+                    var assetRef = ResolveRefName(pkg, GetStructField(entry, "Asset"));
+                    var chooserRef = ResolveRefName(pkg, GetStructField(entry, "Chooser"));
+                    if (!string.IsNullOrEmpty(assetRef.assetName))
+                        t.Results.Add(new BakedTrvChooserResult { Kind = 0, Value = assetRef.assetName });
+                    else if (!string.IsNullOrEmpty(chooserRef.assetName))
+                        t.Results.Add(new BakedTrvChooserResult { Kind = 1, Value = chooserRef.assetName });
+                    else
+                        t.Results.Add(new BakedTrvChooserResult { Kind = 0, Value = "" });
+                }
+                if (props.TryGetValue("DisabledRows", out var disabledObj))
+                {
+                    foreach (var d in ReadObjectArray(disabledObj))
+                        t.Disabled.Add(ToBool(d));
+                }
+                foreach (var colItem in ReadObjectArray(props.ContainsKey("ColumnsStructs") ? props["ColumnsStructs"] : null))
+                {
+                    var colSf = UnwrapInst(colItem) as FStructFallback;
+                    if (colSf == null) continue;
+                    var inputSf = UnwrapInst(GetStructField(colSf, "InputValue")) as FStructFallback;
+                    var bindingSf = inputSf != null ? UnwrapInst(GetStructField(inputSf, "Binding")) as FStructFallback : null;
+                    var col = new BakedTrvChooserColumn
+                    {
+                        DisplayName = bindingSf != null ? (GetStructString(bindingSf, "DisplayName") ?? "") : "",
+                        ContextIndex = bindingSf != null ? (int)Math.Round(GetStructFloat(bindingSf, "ContextIndex", 0f)) : 0,
+                    };
+                    object rowValuesObj = null;
+                    if (HasStructField(colSf, "FallbackValue") || col.ContextIndex == 1)
+                    {
+                        col.Kind = 3;
+                        rowValuesObj = GetStructField(colSf, "RowValues");
+                        foreach (var rv in ReadObjectArray(rowValuesObj))
+                        {
+                            var rsf = rv as FStructFallback;
+                            col.Rows.Add(new BakedTrvChooserCell
+                            {
+                                EnumValue = rsf != null ? (int)Math.Round(GetStructFloat(rsf, "Value", 0f)) : 0,
+                                EnumName = rsf != null ? (GetStructString(rsf, "ValueName") ?? "") : "",
+                            });
+                        }
+                    }
+                    else if (HasStructField(colSf, "RowValuesWithAny"))
+                    {
+                        col.Kind = 0;
+                        foreach (var bv in ReadObjectArray(GetStructField(colSf, "RowValuesWithAny")))
+                        {
+                            string s = NameToString(bv) ?? "";
+                            byte cell = 0;
+                            if (s.IndexOf("MatchTrue", StringComparison.OrdinalIgnoreCase) >= 0) cell = 1;
+                            else if (s.IndexOf("MatchFalse", StringComparison.OrdinalIgnoreCase) >= 0) cell = 2;
+                            col.Rows.Add(new BakedTrvChooserCell { BoolCell = cell });
+                        }
+                    }
+                    else
+                    {
+                        rowValuesObj = GetStructField(colSf, "RowValues");
+                        var rows = ReadObjectArray(rowValuesObj);
+                        bool isFloat = false;
+                        for (int r = 0; r < rows.Count; r++)
+                        {
+                            if (rows[r] is FStructFallback rsf && (HasStructField(rsf, "Min") || HasStructField(rsf, "Max")))
+                            {
+                                isFloat = true;
+                                break;
+                            }
+                        }
+                        col.Kind = (byte)(isFloat ? 1 : 2);
+                        foreach (var rv in rows)
+                        {
+                            var rsf = rv as FStructFallback;
+                            if (rsf == null) continue;
+                            if (isFloat)
+                            {
+                                col.Rows.Add(new BakedTrvChooserCell
+                                {
+                                    Min = GetStructFloat(rsf, "Min", 0f),
+                                    Max = GetStructFloat(rsf, "Max", 0f),
+                                    NoMin = ToBool(GetStructField(rsf, "bNoMin")),
+                                    NoMax = ToBool(GetStructField(rsf, "bNoMax")),
+                                });
+                            }
+                            else
+                            {
+                                col.Rows.Add(new BakedTrvChooserCell
+                                {
+                                    EnumValue = (int)Math.Round(GetStructFloat(rsf, "Value", 0f)),
+                                    EnumName = GetStructString(rsf, "ValueName") ?? "",
+                                });
+                            }
+                        }
+                    }
+                    t.Columns.Add(col);
+                }
+                if (t.Results.Count > 0 || t.Columns.Count > 0)
+                    list.Add(t);
+            }
             return list;
         }
 
@@ -1906,7 +2412,8 @@ namespace GaspUeImport
         }
 
         private static void WriteBin(string path, List<BakedClip> clips, List<SourceBindBone> sourceBind, float pelvisBindZ,
-            List<BakedMontage> montages, List<BakedCht> chts, List<BakedPsd> psds, List<BakedPsia> psias)
+            List<BakedMontage> montages, List<BakedCht> chts, List<BakedPsd> psds, List<BakedPsia> psias,
+            List<BakedTrvChooserTable> trvChts)
         {
             using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
             using var bw = new BinaryWriter(fs, Encoding.UTF8);
@@ -2152,6 +2659,93 @@ namespace GaspUeImport
                     bw.Write(it.OriginQw);
                 }
             }
+
+            // Traversal 扩展块（GASPTR01）：Montage 曲线/Warp 窗口/BlendOut 窗口 + 通用 Chooser（嵌套表）。
+            bw.Write(Encoding.ASCII.GetBytes("GASPTR01"));
+            bw.Write((uint)montages.Count);
+            foreach (var m in montages)
+            {
+                WriteString(bw, m.Name ?? "");
+                bw.Write(m.BlendOutTriggerTime);
+                bw.Write((byte)(m.AutoBlendOut ? 1 : 0));
+                bw.Write((uint)m.Curves.Count);
+                foreach (var cv in m.Curves)
+                {
+                    WriteString(bw, cv.Name ?? "");
+                    int n = Math.Min(cv.Times.Count, cv.Values.Count);
+                    bw.Write((uint)n);
+                    for (int i = 0; i < n; i++)
+                    {
+                        bw.Write(cv.Times[i]);
+                        bw.Write(cv.Values[i]);
+                    }
+                }
+                bw.Write((uint)m.WarpWindows.Count);
+                foreach (var w in m.WarpWindows)
+                {
+                    WriteString(bw, w.TargetName ?? "");
+                    bw.Write(w.StartTime);
+                    bw.Write(w.EndTime);
+                    byte wf = 0;
+                    if (w.IgnoreZ) wf |= 1;
+                    if (w.WarpRotation) wf |= 2;
+                    if (w.WarpTranslation) wf |= 4;
+                    bw.Write(wf);
+                    bw.Write(w.RotationWeight);
+                    bw.Write(w.TranslationWeight);
+                    WriteString(bw, w.BoneName ?? "");
+                }
+                bw.Write((uint)m.BlendOutWindows.Count);
+                foreach (var bo in m.BlendOutWindows)
+                {
+                    bw.Write(bo.StartTime);
+                    bw.Write(bo.EndTime);
+                    bw.Write(bo.BlendOutTime);
+                    WriteString(bw, bo.Profile ?? "");
+                    WriteString(bw, bo.Condition ?? "");
+                }
+            }
+            bw.Write((uint)trvChts.Count);
+            foreach (var t in trvChts)
+            {
+                WriteString(bw, t.Name ?? "");
+                WriteString(bw, t.Path ?? "");
+                bw.Write((uint)t.Results.Count);
+                foreach (var r in t.Results)
+                {
+                    bw.Write(r.Kind);
+                    WriteString(bw, r.Value ?? "");
+                }
+                bw.Write((uint)t.Disabled.Count);
+                foreach (var d in t.Disabled)
+                    bw.Write((byte)(d ? 1 : 0));
+                bw.Write((uint)t.Columns.Count);
+                foreach (var col in t.Columns)
+                {
+                    WriteString(bw, col.DisplayName ?? "");
+                    bw.Write(col.Kind);
+                    bw.Write(col.ContextIndex);
+                    bw.Write((uint)col.Rows.Count);
+                    foreach (var row in col.Rows)
+                    {
+                        if (col.Kind == 0)
+                        {
+                            bw.Write(row.BoolCell);
+                        }
+                        else if (col.Kind == 1)
+                        {
+                            bw.Write(row.Min);
+                            bw.Write(row.Max);
+                            bw.Write((byte)((row.NoMin ? 1 : 0) | (row.NoMax ? 2 : 0)));
+                        }
+                        else
+                        {
+                            bw.Write(row.EnumValue);
+                            WriteString(bw, row.EnumName ?? "");
+                        }
+                    }
+                }
+            }
         }
 
         private static void WriteString(BinaryWriter bw, string s)
@@ -2162,7 +2756,8 @@ namespace GaspUeImport
         }
 
         private static void WriteJson(string path, List<BakedClip> clips, List<BakedMontage> montages,
-            List<BakedCht> chts, List<BakedPsd> psds, List<BakedPsia> psias)
+            List<BakedCht> chts, List<BakedPsd> psds, List<BakedPsia> psias,
+            List<BakedTrvChooserTable> trvChts)
         {
             var root = new Dictionary<string, object>
             {
@@ -2234,6 +2829,37 @@ namespace GaspUeImport
                         ["duration"] = Math.Round(n.Duration, 4),
                         ["state"] = n.IsState,
                     }).ToList(),
+                    ["curves"] = m.Curves.Select(cv => new Dictionary<string, object>
+                    {
+                        ["name"] = cv.Name,
+                        ["keys"] = cv.Times.Select((tm, i) => new[]
+                        {
+                            Math.Round(tm, 4),
+                            Math.Round(i < cv.Values.Count ? cv.Values[i] : 0f, 4),
+                        }).ToList(),
+                    }).ToList(),
+                    ["warps"] = m.WarpWindows.Select(w => new Dictionary<string, object>
+                    {
+                        ["target"] = w.TargetName,
+                        ["start"] = Math.Round(w.StartTime, 4),
+                        ["end"] = Math.Round(w.EndTime, 4),
+                        ["ignoreZ"] = w.IgnoreZ,
+                        ["warpRotation"] = w.WarpRotation,
+                        ["warpTranslation"] = w.WarpTranslation,
+                        ["rotationWeight"] = Math.Round(w.RotationWeight, 3),
+                        ["translationWeight"] = Math.Round(w.TranslationWeight, 3),
+                        ["bone"] = w.BoneName,
+                    }).ToList(),
+                    ["blendOuts"] = m.BlendOutWindows.Select(bo => new Dictionary<string, object>
+                    {
+                        ["start"] = Math.Round(bo.StartTime, 4),
+                        ["end"] = Math.Round(bo.EndTime, 4),
+                        ["time"] = Math.Round(bo.BlendOutTime, 4),
+                        ["profile"] = bo.Profile,
+                        ["condition"] = bo.Condition,
+                    }).ToList(),
+                    ["autoBlendOut"] = m.AutoBlendOut,
+                    ["blendOutTrigger"] = Math.Round(m.BlendOutTriggerTime, 4),
                 }).ToList(),
                 ["interactions"] = new Dictionary<string, object>
                 {
@@ -2292,6 +2918,37 @@ namespace GaspUeImport
                             ["warpWeightRotation"] = Math.Round(it.WarpingWeightRotation, 3),
                             ["originTranslation"] = new[] { Math.Round(it.OriginX, 2), Math.Round(it.OriginY, 2), Math.Round(it.OriginZ, 2) },
                             ["originRotation"] = new[] { Math.Round(it.OriginQx, 3), Math.Round(it.OriginQy, 3), Math.Round(it.OriginQz, 3), Math.Round(it.OriginQw, 3) },
+                        }).ToList(),
+                    }).ToList(),
+                },
+                ["traversal"] = new Dictionary<string, object>
+                {
+                    ["cht"] = trvChts.Select(t => new Dictionary<string, object>
+                    {
+                        ["name"] = t.Name,
+                        ["path"] = t.Path,
+                        ["results"] = t.Results.Select(r => new Dictionary<string, object>
+                        {
+                            ["kind"] = r.Kind == 1 ? "nested" : "asset",
+                            ["value"] = r.Value,
+                        }).ToList(),
+                        ["disabled"] = t.Disabled,
+                        ["columns"] = t.Columns.Select(col => new Dictionary<string, object>
+                        {
+                            ["display"] = col.DisplayName,
+                            ["kind"] = col.Kind == 0 ? "Bool" : (col.Kind == 1 ? "FloatRange" : (col.Kind == 2 ? "Enum" : "OutputEnum")),
+                            ["context"] = col.ContextIndex,
+                            ["rows"] = col.Rows.Select(row => col.Kind == 0
+                                ? (object)new Dictionary<string, object> { ["cell"] = row.BoolCell == 1 ? "True" : (row.BoolCell == 2 ? "False" : "Any") }
+                                : (col.Kind == 1
+                                    ? (object)new Dictionary<string, object>
+                                    {
+                                        ["min"] = Math.Round(row.Min, 2),
+                                        ["max"] = Math.Round(row.Max, 2),
+                                        ["noMin"] = row.NoMin,
+                                        ["noMax"] = row.NoMax,
+                                    }
+                                    : new Dictionary<string, object> { ["value"] = row.EnumValue, ["name"] = row.EnumName })).ToList(),
                         }).ToList(),
                     }).ToList(),
                 },

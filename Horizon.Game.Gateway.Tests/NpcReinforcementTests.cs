@@ -43,10 +43,12 @@ public class NpcReinforcementTests
             NpcId = 500001, Name = "哨兵", Level = 1,
             Reaction = (byte)NpcStance.Hostile, AiTier = (byte)NpcAiTier.Alertable,
         });
-        snapshot.SpawnPoints.Add(new NpcSpawnSnapshotDto { SpawnPointId = 1, NpcId = 500001, X = 2f, Y = 0f, Z = 0f });
-        snapshot.SpawnPoints.Add(new NpcSpawnSnapshotDto { SpawnPointId = 2, NpcId = 500001, X = 21f, Y = 0f, Z = 0f });
+        // 坐标按米写、写进内容快照时换成厘米世界坐标（DS 世界坐标口径）。
+        var w = DsWorldSession.WorldUnitsPerMeter;
+        snapshot.SpawnPoints.Add(new NpcSpawnSnapshotDto { SpawnPointId = 1, NpcId = 500001, X = 2f * w, Y = 0f, Z = 0f });
+        snapshot.SpawnPoints.Add(new NpcSpawnSnapshotDto { SpawnPointId = 2, NpcId = 500001, X = 21f * w, Y = 0f, Z = 0f });
         // 21 米：在自己仇恨半径（20）之外，但在被攻击者的警戒半径（20）之内——只有被叫醒才会动。
-        snapshot.SpawnPoints.Add(new NpcSpawnSnapshotDto { SpawnPointId = 3, NpcId = 500001, X = 50f, Y = 0f, Z = 0f });
+        snapshot.SpawnPoints.Add(new NpcSpawnSnapshotDto { SpawnPointId = 3, NpcId = 500001, X = 50f * w, Y = 0f, Z = 0f });
         return snapshot;
     }
 
@@ -94,7 +96,7 @@ public class NpcReinforcementTests
             foreach (var id in ids)
             {
                 Assert.True(world.TryGetMonster(id, out var m), "生成后立刻查不到实体：" + id);
-                bySpawnX[m.Ai.SpawnX] = id;
+                bySpawnX[m.Ai.SpawnX / DsWorldSession.WorldUnitsPerMeter] = id;
             }
 
             Assert.True(bySpawnX.Keys.Any(x => x < 3f) && bySpawnX.Keys.Any(x => x > 20f && x < 22f) && bySpawnX.Keys.Any(x => x > 40f),
@@ -127,14 +129,14 @@ public class NpcReinforcementTests
 
             Assert.True(world.TryGetMonster(nearId, out var near), "近处同族不见了");
             Assert.True(world.TryGetMonster(farId, out var far), "远处同族不见了");
-            _log.WriteLine($"near x={near.Ai.X:F2} target={near.Ai.ThreatTargetId} state={near.Ai.State}; " +
-                           $"far x={far.Ai.X:F2} target={far.Ai.ThreatTargetId} state={far.Ai.State}; " +
+            _log.WriteLine($"near x={near.Ai.X / DsWorldSession.WorldUnitsPerMeter:F2} target={near.Ai.ThreatTargetId} state={near.Ai.State}; " +
+                           $"far x={far.Ai.X / DsWorldSession.WorldUnitsPerMeter:F2} target={far.Ai.ThreatTargetId} state={far.Ai.State}; " +
                            $"woken={world.NpcReinforcementWokenCount}");
 
             Assert.True(woken, "打了勾选求援的哨兵，却没有同族被叫醒");
             Assert.Equal(player.EntityId, near.Ai.ThreatTargetId);
             Assert.Contains(near.Ai.State, new[] { MonsterAiState.Chase, MonsterAiState.Attack });
-            Assert.True(near.Ai.X < 21f, $"被叫醒的同族没有往玩家那边动：x={near.Ai.X:F2}");
+            Assert.True(near.Ai.X / DsWorldSession.WorldUnitsPerMeter < 21f, $"被叫醒的同族没有往玩家那边动：x={near.Ai.X / DsWorldSession.WorldUnitsPerMeter:F2}");
 
             // 半径外（48m）的同族不该被叫醒。
             Assert.Equal(0UL, far.Ai.ThreatTargetId);

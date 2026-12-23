@@ -1,0 +1,132 @@
+{
+	"ID": "6a9cb09d43ad051e1aa3008fc545712f",
+	"TypeName": "FlaxEngine.Prefab",
+	"EngineBuild": 7017,
+	"Data": [
+	{
+		"ID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "2705212a4434a055f82c25b3554f7cd3"
+	},
+	{
+		"ID": "b591c84d44c882ecdd9b0eaeb397fd1f",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "e4132a05459ce69231f386bfa2afdb3f",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {}
+	},
+	{
+		"ID": "20b978f246f82dcf5006059c545f2e5e",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "76afe9a740b6caff2cfe368c63dcae95",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {}
+	},
+	{
+		"ID": "95ef614f4d352937d0e92dbb7db5e040",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "2d09c8c64e1ccd653b48cd9281f4f202",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {}
+	},
+	{
+		"ID": "13cf5bf445fb43a404be96a8bd52734e",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "42e226f54f7fe281ffc43a8be6a48d52",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {}
+	},
+	{
+		"ID": "c277d63d4e617938b3b8cca407023606",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "38e8863a4634692d92778f938fb08254",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {}
+	},
+	{
+		"ID": "5561f8ce463aa15abc45858559089c33",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "7c12b70b45ecd55298437dae7a5fcb2b",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {
+	"AnimatedModel": "d90a564f486be990088d84a552407282"
+}
+	},
+	{
+		"ID": "50309b3d4fdba4f7495308aa6e29031c",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "31e0deb84f98b6ac84140a912ff67a9f",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {
+	"AnimatedModel": "d90a564f486be990088d84a552407282"
+}
+	},
+	{
+		"ID": "68dcfedf4651a90fd2a082850bbc207c",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "e38ce4334c5e65c167d20e98aadfc2ed",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {}
+	},
+	{
+		"ID": "d8ed43cd4840584298987caa1191360b",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "4ab4c68d48384850522efbbec99da985",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {
+	"SkillAnimations": [
+		{
+			"SkillId": 0,
+			"SkillName": null,
+			"AnimationName": null,
+			"StartupTime": 0.3,
+			"ActiveTime": 0.2,
+			"RecoveryTime": 0.3,
+			"Loop": false,
+			"PlaybackSpeed": 1.0,
+			"Element": 0,
+			"AnimationType": 0
+		}
+	]
+}
+	},
+	{
+		"ID": "01f256d94213dc1d75b8808cce744f7a",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "d5c7043f4e626a42daa8958047f71ba2",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {}
+	},
+	{
+		"ID": "4e0dbcbf4f9f6ba9840575a9bba1e01e",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "448f99e244d2a19e4e10d18c9cb2800b",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {}
+	},
+	{
+		"ID": "327067e547ca1347bb492cba463d0fbd",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "9341549843abcc336f3a489a7817a9e0",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {
+	"AnimatedModel": "d90a564f486be990088d84a552407282"
+}
+	},
+	{
+		"ID": "c1ed0845445f29c45e950790e9e56d39",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "e96ba10f466e0308072222ab704d1801",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e",
+		"V": {
+	"DiscoveredPOIs": {}
+}
+	},
+	{
+		"ID": "c98c3f9e46af378fbb7549829f08426a",
+		"PrefabID": "a479c9da4b13ca400688eb974e99e206",
+		"PrefabObjectID": "3ba4507b4c795853221139b5fced9ac4",
+		"ParentID": "bd4a0a50496f28d5eecd14b70c5f0b6e"
+	}
+]
+}

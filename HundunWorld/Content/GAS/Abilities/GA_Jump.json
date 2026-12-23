@@ -1,0 +1,28 @@
+{
+  "ability": "GA_Jump",
+  "type": "Jump",
+  "priority": 30,
+  "inputTag": "Input.Jump",
+  "abilityTags": [
+    "State.Jumping"
+  ],
+  "activationRequiredTags": [],
+  "activationBlockedTags": [],
+  "commitOnActivate": false,
+  "activateOnGranted": false,
+  "cancelOnInputReleased": false,
+  "cost": {
+    "attribute": "",
+    "amount": 0
+  },
+  "cooldown": {
+    "duration": 0,
+    "tag": ""
+  },
+  "motion": {
+    "mode": "Jump",
+    "matcher": "Air",
+    "resetMatcherOnExit": true
+  },
+  "parameters": {}
+}

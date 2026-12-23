@@ -66,6 +66,7 @@ namespace HundunWorld.Game.UI.Ink
             new InkNavSection("成长", new[]
             {
                 new InkNavItem("角色", InkPageDomIds.NavCharacterPanel),
+                // 「装备」入口并入角色面板（槽位/背包/条件块/套装进度同一页），旧装备页已下线。
                 new InkNavItem("装备", InkPageDomIds.NavEquipment),
                 // 旧「技能」页是设计稿假数据（8 个写死招式）；技能树才是服务端目录驱动的真实页（2026-10-29）
                 new InkNavItem("技能树", InkPageDomIds.NavSkillTree),

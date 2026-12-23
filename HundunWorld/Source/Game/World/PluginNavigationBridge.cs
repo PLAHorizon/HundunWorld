@@ -319,7 +319,7 @@ namespace HundunWorld.Game.Navigation
             if (local != null)
             {
                 worldPosition = local.Position;
-                yawDegrees = NormalizeYaw(local.EulerAngles.Y);
+                yawDegrees = ActorYawToCompassBearing(local.EulerAngles.Y);
                 return true;
             }
 
@@ -327,8 +327,34 @@ namespace HundunWorld.Game.Navigation
             if (character?.Actor == null) return false;
 
             worldPosition = character.Actor.Position;
-            yawDegrees = NormalizeYaw(character.Actor.EulerAngles.Y);
+            yawDegrees = ActorYawToCompassBearing(character.Actor.EulerAngles.Y);
             return true;
+        }
+
+        /// <summary>
+        /// Flax 角色朝向（<c>EulerAngles.Y</c>）→ 地图/罗盘方位角（0=正北、顺时针增加）。
+        /// <para>
+        /// Flax 中 <c>Euler(0,ψ,0)</c> 作用于前向 <c>Forward=(0,0,1)</c>，世界前向为
+        /// <c>(sinψ, 0, cosψ)</c>：ψ=0 朝 +Z（地图口径的正南），ψ=90° 朝 +X（正东）。
+        /// 舆图 / 罗盘 / 小地图统一以世界正北 = -Z、正东 = +X 为 0°、顺时针增加，
+        /// 故方位角 = atan2(前向.X, -前向.Z) = atan2(sinψ, -cosψ) = 180° − ψ（模 360°）。
+        /// 直接把 ψ 当方位角喂给指针会把角色朝向在地图上南北颠倒（东西恰好不变）。
+        /// </para>
+        /// </summary>
+        public static float ActorYawToCompassBearing(float actorYawDegrees)
+        {
+            if (!float.IsFinite(actorYawDegrees)) return 0f;
+            return NormalizeYaw(180f - actorYawDegrees);
+        }
+
+        /// <summary>
+        /// 地图/罗盘方位角（0=正北、顺时针增加）→ Flax 角色朝向 <c>EulerAngles.Y</c> 语义（度）。
+        /// 与 <see cref="ActorYawToCompassBearing"/> 互为逆变换（同一公式 180° − x）。
+        /// </summary>
+        public static float CompassBearingToActorYaw(float bearingDegrees)
+        {
+            if (!float.IsFinite(bearingDegrees)) return 0f;
+            return NormalizeYaw(180f - bearingDegrees);
         }
 
         /// <summary>把任意角度归一化到 [0,360)。</summary>

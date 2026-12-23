@@ -1137,14 +1137,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface4, 0.72f)
                     : new Color(0.55f, 0.55f, 0.58f, 0.35f));
 
-                // 渐变填充：Flat 单色青玉；Legacy 保留跨九锚点的彩虹经验渐变。
+                // 进度填充：从左至右的连续渐变（按 x 在 9 个锚点色间插值），Flat/Legacy 统一。
                 float fillW = w * Mathf.Saturate(Ratio);
                 if (fillW > 0f)
                 {
-                    if (InkFlatTokens.Enabled)
+                    if (fillW <= r * 2f)
                     {
-                        InkRenderHelper.FillRoundedRectangle(new Rectangle(0f, 0f, fillW, h), r,
-                            InkFlatTokens.Accent);
+                        // 极短进度：单圆头，避免两端圆帽叠出超过实际进度的宽度。
+                        InkRenderHelper.FillCircle(new Float2(fillW * 0.5f, r), fillW * 0.5f,
+                            Sample(fillW * 0.5f / w));
                     }
                     else
                     {
@@ -1163,14 +1164,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                     }
                 }
 
-                // 9 格竖线：Flat 弱发丝线，Legacy 为浅灰刻度。
+                // 9 格刻度竖线：深墨线加深显示，在明/暗填充上都清晰可辨。
                 for (int i = 1; i < ExpBarSegments; i++)
                 {
                     float x = w * i / ExpBarSegments;
                     Render2D.DrawLine(new Float2(x, 0f), new Float2(x, h),
-                        InkFlatTokens.Enabled
-                            ? new Color(1f, 1f, 1f, 0.10f)
-                            : new Color(0.78f, 0.78f, 0.80f, 0.55f), 1f);
+                        new Color(0.02f, 0.03f, 0.05f, 0.68f), 1f);
                 }
 
                 // 细描边
@@ -2222,9 +2221,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 Size = new Float2(MinimapMapSize, MinimapMapSize),
                 AnchorPreset = AnchorPresets.TopLeft,
             };
-            _minimap.AddLandmark(0.1f, 0.2f, 0.3f, new Color(InkWashTheme.JadeFaint.R, InkWashTheme.JadeFaint.G, InkWashTheme.JadeFaint.B, 0.5f));
-            _minimap.AddLandmark(-0.2f, -0.15f, 0.25f, new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.15f));
-            _minimap.AddLandmark(0.4f, -0.3f, 0.15f, new Color(InkWashTheme.JadeFaint.R, InkWashTheme.JadeFaint.G, InkWashTheme.JadeFaint.B, 0.3f));
+            // 小地图底下的真实地形由 InkMinimap 从 PlanetMapTileSource 按玩家中心实时铺，
             // 小地图上的敌人/队友点必须来自真实同步或导航 POI：
             // 原来这几个是写死的「2 敌人 + 3 队友」样例点，导航不可用时会一直挂在地图上骗人。
             // 只保留"自己"这一个真实点，其余由 InkMinimap 每 0.5s 从导航刷新写入。
@@ -3386,8 +3383,6 @@ _minimapContainer.AddChild(_minimap);
                 _targetRefreshTimer = 0f;
                 RefreshTargetInfo();
             }
-            if (_minimap != null)
-                _minimap.PlayerYaw = _minimapPlayerYaw;
             if (_compassBar != null)
             {
                 _compassBar.PlayerYaw = _minimapPlayerYaw;

@@ -666,6 +666,16 @@ public class MonsterAuthoredContentTests
     {
         var points = contentPoints.Points.FindAll(p => p.MonsterTemplateId == templateId);
         Assert.NotEmpty(points);
+        // 排练库夹具按米写坐标/槽距；DS 世界坐标是厘米 —— 装世界前统一换算（AI 内核仍是米）。
+        for (var i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            p.X *= Horizon.Game.Core.Sim.Server.DsWorldSession.WorldUnitsPerMeter;
+            p.Y *= Horizon.Game.Core.Sim.Server.DsWorldSession.WorldUnitsPerMeter;
+            p.Z *= Horizon.Game.Core.Sim.Server.DsWorldSession.WorldUnitsPerMeter;
+            p.SlotSpacing *= Horizon.Game.Core.Sim.Server.DsWorldSession.WorldUnitsPerMeter;
+            points[i] = p;
+        }
 
         var world = new Horizon.Game.Core.Sim.Server.DsWorldSession(
             new Horizon.Game.Core.Sim.Server.DsWorldSessionOptions
@@ -867,6 +877,18 @@ public class MonsterAuthoredContentTests
             Assert.True(points.Exists(p => p.SpawnPointId == nearPointId),
                         $"内容装配出来的刷怪点里没有 {nearPointId}：这条用例的几何前提没了（槽距与站位都对不上）");
 
+            // 排练库夹具按米写坐标/槽距（槽距 8、站位 12/20）；DS 世界坐标是厘米 —— 进世界前换算。
+            const float W = Horizon.Game.Core.Sim.Server.DsWorldSession.WorldUnitsPerMeter;
+            for (var i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                p.X *= W;
+                p.Y *= W;
+                p.Z *= W;
+                p.SlotSpacing *= W;
+                points[i] = p;
+            }
+
             var world = new Horizon.Game.Core.Sim.Server.DsWorldSession(
                 new Horizon.Game.Core.Sim.Server.DsWorldSessionOptions
                 {
@@ -892,9 +914,11 @@ public class MonsterAuthoredContentTests
             MonsterContent.TryGetConfig(templateId, out var authored);
             Assert.NotNull(authored);
             const float playerX = 6f;
-            var packGap = MathF.Abs(preIdle!.Ai.X - pre.Ai.X);
-            var fighterToPlayer = MathF.Abs(pre.Ai.X - playerX);
-            var idleToPlayer = MathF.Abs(preIdle.Ai.X - playerX);
+            var playerWorldX = playerX * W;
+            // 读数一律换回米再与配置半径比。
+            var packGap = MathF.Abs(preIdle!.Ai.X - pre.Ai.X) / W;
+            var fighterToPlayer = MathF.Abs(pre.Ai.X - playerWorldX) / W;
+            var idleToPlayer = MathF.Abs(preIdle.Ai.X - playerWorldX) / W;
             // 索敌半径是**逐目标按等级差算出来的**（AC 的 `GetAggroRange`，本作 `MonsterAiGate.EffectiveAggroRadius`），
             // 所以这里不能用"库里那格写着 10 米"当判据：玩家等级比怪高时它被抬到 26 米（14 米外那只直接冲上来，
             // 求援分支一次都进不去），比怪低时被压到 5 码下限（谁都看不见玩家，全场空转）。
@@ -921,7 +945,7 @@ public class MonsterAuthoredContentTests
                         + $"位移:打架={fighterToPlayer:0.##} 闲着={idleToPlayer:0.##}";
             // 玩家站在 12 号槽那一侧 6 米处：它只够得着槽位 0，槽位 1 在 20 处、够不着
             // ⇒ 槽位 1 进战斗**只能**是因为听见了同族。
-            Assert.True(world.AddPlayer(97001, 97001, playerX, 0f, 0f, out var why, "求援证人", playerLevel), why);
+            Assert.True(world.AddPlayer(97001, 97001, playerWorldX, 0f, 0f, out var why, "求援证人", playerLevel), why);
 
             var diag = $"(槽位 0 一直没进战) 前提:{premise}";
             var capturedAtFirstCombat = false;
@@ -937,9 +961,9 @@ public class MonsterAuthoredContentTests
                     capturedAtFirstCombat = true;
                     world.TryGetMonster(idIdle, out var i0);
                     MonsterContent.TryGetConfig(templateId, out var c0);
-                    diag = $"首次进战 t={t} 打架那只=({f0.Ai.X:0.##},{f0.Ai.Y:0.##}) 状态={f0.Ai.State} "
-                         + $"闲着那只=({i0?.Ai.X:0.##},{i0?.Ai.Y:0.##}) 状态={i0?.Ai.State} 目标={i0?.Ai.ThreatTargetId} "
-                         + $"间隔={(i0 == null ? -1f : MathF.Abs(i0.Ai.X - f0.Ai.X)):0.###} "
+                    diag = $"首次进战 t={t} 打架那只=({f0.Ai.X / W:0.##},{f0.Ai.Y / W:0.##}) 状态={f0.Ai.State} "
+                         + $"闲着那只=({i0?.Ai.X / W:0.##},{i0?.Ai.Y / W:0.##}) 状态={i0?.Ai.State} 目标={i0?.Ai.ThreatTargetId} "
+                         + $"间隔={(i0 == null ? -1f : MathF.Abs(i0.Ai.X - f0.Ai.X) / W):0.###} "
                          + $"宽限到={i0?.Ai.NoInitiateUntilTick} 免疫到={i0?.Ai.EvadeImmuneUntilTick} "
                          + $"内容展开={(c0 == null ? "没查到内容" : c0.Behavior.Flags.Describe())} "
                          + $"半径={(c0 == null ? -1f : c0.Behavior.AssistRadius):0.###} "
@@ -951,7 +975,7 @@ public class MonsterAuthoredContentTests
             Assert.True(world.TryGetMonster(idFighting, out var fighter) && fighter != null,
                         $"槽位 0 那只（实体 {idFighting}）没在场：这一串跑到别的槽位上了");
             Assert.True(MonsterAiGate.InCombat(fighter!.Ai.State),
-                        $"槽位 0 那只 10 秒里没进战斗（状态 {fighter.Ai.State}、距玩家 {MathF.Abs(fighter.Ai.X - playerX):0.#} 米）"
+                        $"槽位 0 那只 10 秒里没进战斗（状态 {fighter.Ai.State}、距玩家 {MathF.Abs(fighter.Ai.X - playerWorldX) / W:0.#} 米）"
                         + "⇒ 没人可被叫，正例与两条负对照全都在测空集");
             Assert.True(world.TryGetMonster(idIdle, out var idle) && idle != null,
                         $"槽位 1 那只（实体 {idIdle}）没在场");

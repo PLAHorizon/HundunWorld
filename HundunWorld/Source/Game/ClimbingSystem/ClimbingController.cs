@@ -405,7 +405,7 @@ namespace HundunWorld.Game.ClimbingSystem
                 // 检查是否按下蹲伏键中断攀爬
                 bool crouchPressed = _inputManager != null ? 
                     _inputManager.IsActionPressed("Crouch") : 
-                    Input.GetKey(KeyboardKeys.C);
+                    Input.GetKey(KeyboardKeys.X);
                 
                 if (crouchPressed)
                 {

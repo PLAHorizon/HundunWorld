@@ -198,6 +198,11 @@ public sealed class GuardSyncSender : IGuardSyncSender
                 entityId = traversal.CharacterId;
                 return true;
 
+            case NavPathRequestPacket navPath:
+                // 点击寻路请求同样携带发起者角色身份（服务端按 CharacterId 路由到权威会话）。
+                entityId = navPath.CharacterId;
+                return true;
+
             default:
                 entityId = 0;
                 return false;

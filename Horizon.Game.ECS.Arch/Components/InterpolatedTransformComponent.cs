@@ -167,6 +167,19 @@ public struct InterpolatedTransformComponent
     /// </para>
     /// </summary>
     public float BufferApplyBlend;
+
+    /// <summary>
+    /// 缓冲时间插值的连续渲染时钟（服务器 tick 单位，可为小数）：由 <see cref="Systems.InterpolationSystem"/> 每帧推进。
+    /// <para>
+    /// 旧实现把渲染 tick 直接取 <c>latestTick - delayTicks</c>（只在收到新快照时跳变），
+    /// 两次快照之间渲染位置完全冻结、到点瞬跳 => 远程角色（追击中的怪物）移动呈 20Hz 台阶/闪动。
+    /// 改为独立时钟按渲染帧连续推进，再与目标渲染 tick 对齐：每帧位移恒定、插值平滑。
+    /// </para>
+    /// </summary>
+    public double BufferClockTick;
+
+    /// <summary>缓冲渲染时钟是否已初始化（缓冲不足 / 首次进入时置 false，下次对齐目标渲染 tick）。</summary>
+    public bool BufferClockInitialized;
 }
 
 /// <summary>

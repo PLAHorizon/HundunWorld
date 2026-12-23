@@ -560,7 +560,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// 这里优先用引擎真实度量，取不到时退回按字号 2.1 倍估算的兜底值。
         /// </para>
         /// </summary>
-        private static float GetFontLineHeight(FontReference fontRef, float fontSize, float fallback)
+        internal static float GetFontLineHeight(FontReference fontRef, float fontSize, float fallback)
         {
             try
             {
@@ -622,7 +622,7 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// 这里按字体逐字符累加测量，给出真实行数。
         /// </para>
         /// </summary>
-        private static int MeasureWrappedLineCount(string text, FontReference fontRef, float availableWidth)
+        internal static int MeasureWrappedLineCount(string text, FontReference fontRef, float availableWidth)
         {
             if (string.IsNullOrEmpty(text))
                 return 1;

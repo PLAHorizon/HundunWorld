@@ -53,13 +53,14 @@ public class NpcChaseRunSpeedTests
         },
         SpawnPoints =
         {
-            new NpcSpawnSnapshotDto { SpawnPointId = 1, NpcId = 500008, X = 9f, Y = 0f, Z = 0f, MaxAlive = 1 },
-            new NpcSpawnSnapshotDto { SpawnPointId = 2, NpcId = 500009, X = -9f, Y = 0f, Z = 0f, MaxAlive = 1 },
+            // 站位按米写，内容刷新点坐标是厘米世界坐标。
+            new NpcSpawnSnapshotDto { SpawnPointId = 1, NpcId = 500008, X = 9f * DsWorldSession.WorldUnitsPerMeter, Y = 0f, Z = 0f, MaxAlive = 1 },
+            new NpcSpawnSnapshotDto { SpawnPointId = 2, NpcId = 500009, X = -9f * DsWorldSession.WorldUnitsPerMeter, Y = 0f, Z = 0f, MaxAlive = 1 },
         },
     };
 
     private static double DistanceToOrigin(in Horizon.Game.Sim.MonsterAiSelf ai)
-        => Math.Sqrt(ai.X * ai.X + ai.Y * ai.Y);
+        => Math.Sqrt(ai.X * ai.X + ai.Y * ai.Y) / DsWorldSession.WorldUnitsPerMeter;
 
     [Fact]
     public void 追击用跑速_跑得快的接近更明显()

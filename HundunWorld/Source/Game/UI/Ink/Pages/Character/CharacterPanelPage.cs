@@ -138,7 +138,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private ContainerControl _invBaseAttrHost;
         private ContainerControl _invDescHost;
         private Label _invSetLabel;
-        private Label _invSetDescLabel;
         private InkButton _invUseBtn;
         private InkButton _invEquipBtn;
         private InkButton _invDropBtn;
@@ -151,6 +150,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         // 固定坐标排不出"没有宝石槽就把空档收掉"的效果（原先卡片固定 744 高，
         // 无宝石时套装框与按钮之间空出 ~100px 死区）。
         private ContainerControl _invDetailBody;
+        /// <summary>详情正文的滚动视口：内容高于可用高度时裁剪并可滚轮滚动，保证底部套装/宝石/按钮不被屏幕裁掉。</summary>
+        private InkScrollArea _invDetailScroll;
         private Label _invDetailSubtitle;
         private ContainerControl _invBaseTitle;
         private ContainerControl _invDescTitle;
@@ -204,14 +205,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         private Control _allocResetBtn;
         private InkAttributeTooltip _allocTooltip;
 
-        // 13 个浮动槽对应的真实装备槽位（自上而下、左右成对；暂不展示肩部与腰部）。
+        // E4：15 个战斗槽全覆盖（补肩/腰；外观槽 15 单列在外观页签，不混在战斗槽里）。
+        // 顺序与 BuildFloatingSlots 的位置定义一一对应。
         private static readonly ClientSlot[] SlotClientIds =
         {
-            ClientSlot.Neck, ClientSlot.Head, ClientSlot.Face,
+            ClientSlot.Neck, ClientSlot.Shoulder, ClientSlot.Head, ClientSlot.Face,
             ClientSlot.RightHand, ClientSlot.LeftHand,
             ClientSlot.RightWrist, ClientSlot.LeftWrist,
             ClientSlot.RightRing, ClientSlot.LeftRing,
-            ClientSlot.Back, ClientSlot.Body, ClientSlot.Legs, ClientSlot.Feet,
+            ClientSlot.Back, ClientSlot.Waist, ClientSlot.Body, ClientSlot.Legs, ClientSlot.Feet,
         };
 
         public CharacterPanelPage()
@@ -1134,27 +1136,30 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         }
 
         /// <summary>
-        /// 13 个浮动装备槽（对应设计方案 cp-slot--float 三态）。
+        /// 15 个浮动装备槽（对应设计方案 cp-slot--float 三态；E4 补齐肩/腰）。
         /// 位置编码：百分比居中 或 边缘像素偏移。
         /// </summary>
         private void BuildFloatingSlots()
         {
             // (glyph, xFrac, xPx, xRight, yFrac, yPx, yBottom)；状态/品质由服务端装备快照驱动。
+            // 顺序与 SlotClientIds 严格一致。
             var defs = new (string g, float xf, float xp, bool xr, float yf, float yp, bool yb)[]
             {
-                ("链", 0.30f, 0f,  false, -1f,   12f, false),
-                ("头", 0.50f, 0f,  false, -1f,   12f, false),
-                ("面", 0.70f, 0f,  false, -1f,   12f, false),
+                ("链", 0.26f, 0f,  false, -1f,   12f, false),
+                ("肩", 0.42f, 0f,  false, -1f,   12f, false),
+                ("头", 0.58f, 0f,  false, -1f,   12f, false),
+                ("面", 0.74f, 0f,  false, -1f,   12f, false),
                 ("武", -1f,   12f, false, 0.30f, 0f,  false),
                 ("副", -1f,   12f, true,  0.30f, 0f,  false),
                 ("腕", -1f,   8f,  false, 0.48f, 0f,  false),
                 ("腕", -1f,   8f,  true,  0.48f, 0f,  false),
                 ("戒", -1f,   12f, false, 0.66f, 0f,  false),
                 ("戒", -1f,   12f, true,  0.66f, 0f,  false),
-                ("披", 0.18f, 0f,  false, -1f,   64f, true),
-                ("衣", 0.38f, 0f,  false, -1f,   64f, true),
-                ("腿", 0.58f, 0f,  false, -1f,   64f, true),
-                ("脚", 0.78f, 0f,  false, -1f,   64f, true),
+                ("披", 0.16f, 0f,  false, -1f,   64f, true),
+                ("腰", 0.33f, 0f,  false, -1f,   64f, true),
+                ("衣", 0.50f, 0f,  false, -1f,   64f, true),
+                ("腿", 0.67f, 0f,  false, -1f,   64f, true),
+                ("脚", 0.84f, 0f,  false, -1f,   64f, true),
             };
 
             int n = defs.Length;
@@ -1191,7 +1196,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 ShowAttrs = true,
                 ShowGems = true,
                 ShowDesc = true,
-                ShowSetEffect = false,
+                ShowSetEffect = true,   // E4：槽位 tooltip 显示套装进度与激活档
                 ShowButtons = false,
             });
         }
@@ -1471,9 +1476,23 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 };
 
             var def = ItemCatalog.Resolve(entry.TemplateId);
-            var attrs = new (string, string, bool)[def.Stats.Count];
-            for (int i = 0; i < attrs.Length; i++)
-                attrs[i] = (def.Stats[i].Label, def.Stats[i].Value, false);
+            (string, string, bool)[] attrs;
+            // E4：优先展示服务端权威贡献明细（含强化/词缀/宝石/镶嵌奖励），未下发才回落本地目录。
+            if (entry.Contribution != null && entry.Contribution.Stats != null && entry.Contribution.Stats.Count > 0)
+            {
+                attrs = new (string, string, bool)[entry.Contribution.Stats.Count];
+                for (int i = 0; i < attrs.Length; i++)
+                {
+                    var line = entry.Contribution.Stats[i];
+                    attrs[i] = (EquipStatLabel(line.Type), (line.Value >= 0 ? "+" : "") + line.Value, true);
+                }
+            }
+            else
+            {
+                attrs = new (string, string, bool)[def.Stats.Count];
+                for (int i = 0; i < attrs.Length; i++)
+                    attrs[i] = (def.Stats[i].Label, def.Stats[i].Value, false);
+            }
 
             // 宝石槽：孔数取装备定义，内容取服务端权威 entry.Gems（-1=空槽）。
             string[] gemLines = null;
@@ -1497,6 +1516,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 gemSummary = $"{filled}/{def.GemSlots}";
             }
 
+            // E4：套装进度（已穿件数优先读服务端权威 SetTiers，档位文案来自客户端导出表）。
+            string setName = null, setCount = null, setDesc = null;
+            string[] setLines = null;
+            bool[] setLineActive = null;
+            var setId = entry.SetId > 0 ? entry.SetId : def.SetId;
+            if (setId > 0)
+            {
+                setName = string.IsNullOrEmpty(def.SetName) ? "套装 #" + setId : def.SetName;
+                int pieces = PlayerInventoryService.Instance.TryGetSetTier(setId, out var tier)
+                    ? tier.Pieces
+                    : CountEquippedSetPieces(setId);
+                BuildSetTiersDisplay(setId, pieces, out setCount, out setLines, out setLineActive);
+                if (setLines != null) setDesc = string.Join("\n", setLines);
+            }
+
             return new InkTooltipData
             {
                 Glyph = def.Glyph,
@@ -1511,8 +1545,122 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 GemLines = gemLines,
                 GemSummary = gemSummary,
                 Desc = string.IsNullOrEmpty(def.Description) ? null : def.Description,
+                SetName = setName,
+                SetCount = setCount,
+                SetDesc = setDesc,
+                SetLines = setLines,
+                SetLineActive = setLineActive,
             };
         }
+
+        /// <summary>套装档位描述是否已自带「N 件：」前缀（导出表里就是这种写法，避免重复拼接件数）。</summary>
+        private static bool HasPiecePrefix(string description, int pieces)
+        {
+            if (string.IsNullOrEmpty(description)) return false;
+            string s = description.TrimStart();
+            string num = pieces.ToString();
+            int idx = s.IndexOf('件');
+            // 「3 件：…」/「3件：…」都算已带前缀
+            return s.StartsWith(num, StringComparison.Ordinal) && idx > 0 && idx <= num.Length + 2;
+        }
+
+        /// <summary>
+        /// 套装进度与逐档文案（装备槽 Tooltip 与物品详情弹窗共用同一口径）。
+        /// 每档一行：导出表 Description 已自带「N 件：」前缀，缺前缀时才补，避免「3件 3 件：」重复；
+        /// 激活档/未激活档分别标 true/false 由调用方着色。
+        /// </summary>
+        private static void BuildSetTiersDisplay(int setId, int pieces,
+            out string countText, out string[] lines, out bool[] active)
+        {
+            var tiers = ItemCatalogOverlay.GetSetTiers(setId);
+            int total = tiers.Count > 0 ? tiers[tiers.Count - 1].Pieces : pieces;
+            countText = $"已穿 {pieces}/{(total > 0 ? total : pieces)} 件";
+            if (tiers.Count == 0)
+            {
+                lines = null;
+                active = null;
+                return;
+            }
+            lines = new string[tiers.Count];
+            active = new bool[tiers.Count];
+            for (int i = 0; i < tiers.Count; i++)
+            {
+                int need = tiers[i].Pieces;
+                bool on = pieces >= need;
+                string raw = (tiers[i].Description ?? "").Trim();
+                string body = HasPiecePrefix(raw, need) ? raw : $"{need} 件：{raw}";
+                string state = on ? "已激活" : $"还差 {need - pieces} 件";
+                lines[i] = $"{body}（{state}）";
+                active[i] = on;
+            }
+        }
+
+        /// <summary>
+        /// 按真实字体度量计算自动换行文本的总高度（折行数 × 真实行高）。
+        /// Flax 中文实测行距约 25px，按字数估行 + 固定 18px 行高会让 Label 高度远小于真实文本高度而被裁剪。
+        /// </summary>
+        private static float MeasureWrappedHeight(string text, float fontSize, float width)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            var fontRef = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, fontSize, text);
+            int lines = InkAttributeTooltip.MeasureWrappedLineCount(text, fontRef, width);
+            return lines * InkAttributeTooltip.GetFontLineHeight(fontRef, fontSize, 22f);
+        }
+
+        /// <summary>
+        /// 创建自动换行文本标签：高度由 <see cref="MeasureWrappedHeight"/> 给出，
+        /// 顶对齐 + 不裁剪（ClipText=false），保证多行内容完整显示。
+        /// 装备槽 Tooltip 与物品详情弹窗共用，统一显示标准。
+        /// </summary>
+        private static Label MakeWrappedLabel(string text, float x, float y, float w, float h,
+            Color color, float fontSize)
+        {
+            return new Label
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(x, y),
+                Size = new Float2(w, h),
+                Text = text,
+                TextColor = color,
+                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, fontSize, text),
+                HorizontalAlignment = TextAlignment.Near,
+                VerticalAlignment = TextAlignment.Near,
+                Wrapping = TextWrapping.WrapWords,
+                ClipText = false,
+                AutoFocus = false,
+            };
+        }
+
+        /// <summary>统计当前已穿装备中属于某套装的件数（外观槽不计，与聚合器口径一致）。</summary>
+        private static int CountEquippedSetPieces(int setId)
+        {
+            int count = 0;
+            var service = PlayerInventoryService.Instance;
+            foreach (var slot in (ClientSlot[])System.Enum.GetValues(typeof(ClientSlot)))
+            {
+                if (slot == ClientSlot.Appearance) continue;
+                if (!service.TryGetEquipped(slot, out var entry) || entry.TemplateId <= 0) continue;
+                int itemSetId = entry.SetId > 0 ? entry.SetId : ItemCatalog.Resolve(entry.TemplateId).SetId;
+                if (itemSetId == setId) count++;
+            }
+            return count;
+        }
+
+        /// <summary>装备属性类型编号 → 中文标签（与 EquipStatType 同序；未知编号回退占位）。</summary>
+        private static string EquipStatLabel(int type) => type switch
+        {
+            1 => "力量", 2 => "敏捷", 3 => "智力", 4 => "体质", 5 => "幸运",
+            6 => "攻击", 7 => "防御", 8 => "法术攻击", 9 => "法术防御",
+            10 => "暴击率", 11 => "暴击伤害", 12 => "命中", 13 => "闪避",
+            14 => "最大生命", 15 => "最大内力", 16 => "生命回复", 17 => "内力回复",
+            18 => "移动速度", 19 => "攻击速度", 20 => "施法速度",
+            21 => "金行攻击", 22 => "木行攻击", 23 => "水行攻击", 24 => "火行攻击", 25 => "土行攻击",
+            26 => "金行防御", 27 => "木行防御", 28 => "水行防御", 29 => "火行防御", 30 => "土行防御",
+            31 => "金行破防", 32 => "木行破防", 33 => "水行破防", 34 => "火行破防", 35 => "土行破防",
+            36 => "金行亲和", 37 => "木行亲和", 38 => "水行亲和", 39 => "火行亲和", 40 => "土行亲和",
+            41 => "内力",
+            _ => $"属性{type}",
+        };
 
         /// <summary>按服务端权威装备快照刷新 13 个浮动槽的三态与品质色。</summary>
         private void RefreshEquipSlots()
@@ -2039,13 +2187,23 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             var detail = new ContainerControl
             {
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(DetailFrameGap, DetailHeaderH + DetailFrameGap),
+                Location = Float2.Zero,
                 Size = new Float2(detailW, 320f),
                 BackgroundColor = Color.Transparent,
             };
             _invDetailBody = detail;
             _centeredControls.Add(detail);
-            card.AddChild(detail);
+            // 正文放进滚动视口：套装档位/宝石/装备条件全部展示后，整卡可能高于屏幕，
+            // 视口按可用高度裁剪并支持滚轮，避免底部内容被屏幕下沿裁掉。
+            _invDetailScroll = new InkScrollArea(detail)
+            {
+                AnchorPreset = AnchorPresets.TopLeft,
+                Location = new Float2(DetailFrameGap, DetailHeaderH + DetailFrameGap),
+                Size = new Float2(detailW, 320f),
+                BackgroundColor = Color.Transparent,
+            };
+            card.AddChild(_invDetailScroll);
+            _invDetailScroll.AddChild(detail);
             detail.AddChild(new InvRoundedBox(
                 WithAlpha(InkWashTheme.Void, 0.32f),
                 WithAlpha(InkWashTheme.GoldPrimary, 0.035f),
@@ -2187,9 +2345,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             _invSetLabel = MakeLabel("暂无套装", 30f, 8f, innerW - 42f, 18f,
                 InkWashTheme.GoldPrimary, 13f, InkWashTheme.FontRole.Body, TextAlignment.Near);
             setBox.AddChild(_invSetLabel);
-            _invSetDescLabel = MakeLabel("", 12f, 32f, innerW - 24f, 18f,
-                InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near);
-            setBox.AddChild(_invSetDescLabel);
 
             // 宝石槽（动态：孔数=装备品质规则，内容=服务端权威 ItemInfo.Gems）
             _invGemTitle = MakeInvSectionTitle("宝石槽", cx, dy, innerW, 0.7f);
@@ -2357,9 +2512,17 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
             y += 20f;   // 底内边距
 
-            _invDetailBody.Size = new Float2(_invDetailBody.Size.X, y);
+            // 内容高于可用视口时：卡片封顶到屏幕内，正文交给滚动视口（滚轮查看），
+            // 不再让整卡超出屏幕把底部的套装档位 / 宝石槽 / 操作按钮裁掉。
+            float ph = Height > 0f ? Height : 1080f;
+            float maxBodyH = Mathf.Max(240f, ph - 24f - DetailHeaderH - DetailFrameGap * 2f);
+            float viewH = Mathf.Min(y, maxBodyH);
+            float detailW = _invDetailBody.Size.X;
+            _invDetailBody.Size = new Float2(detailW, y);
+            if (_invDetailScroll != null)
+                _invDetailScroll.Size = new Float2(detailW, viewH);
             _itemDetailCard.Size = new Float2(DetailCardW,
-                DetailHeaderH + DetailFrameGap + y + DetailFrameGap);
+                DetailHeaderH + DetailFrameGap + viewH + DetailFrameGap);
 
             if (_detailOverlay != null && _detailOverlay.Visible)
                 CenterItemDetailPopup();
@@ -2539,6 +2702,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     $"「{def.Name}」只能装备在{want}槽", HundunWorld.Game.UI.ToastType.Warning);
                 return;
             }
+            if (!IsEquipmentRequirementMet(def, out var reqFailure))
+            {
+                HundunWorld.Game.UI.UIHelper.ShowToast($"「{def.Name}」无法穿戴：{reqFailure}", HundunWorld.Game.UI.ToastType.Warning);
+                return;
+            }
 
             HundunWorld.Game.UI.UIHelper.ShowToast($"正在穿戴「{def.Name}」…", HundunWorld.Game.UI.ToastType.Info);
             _ = PlayerInventoryService.Instance.RequestEquipByTemplateAsync(content.RefId, target);
@@ -2589,6 +2757,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 return;
             }
             var data = _invCellData[index];
+            // 切换物品时把详情正文滚回顶部（上一件可能滚到过底部）
+            if (_invDetailBody != null) _invDetailBody.Location = Float2.Zero;
             PlayerInventoryService.Instance.TryGetItemByServerId(data.ServerItemId, out var info);
             // 目录没收录的新物品用服务端背包行兜底：名称/描述/类型/品质都取权威值，
             // 否则详情整块会落成「神秘物品 / 未知 / 暂无说明」（目录默认值都是非空，下面的 IsNullOrEmpty 判断永远不成立）。
@@ -2649,19 +2819,86 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 _invMetaElement.Text = def.Element ?? "-";
                 _invMetaElement.TextColor = def.Element != null ? def.ElementColor : InkWashTheme.TextSecondary;
             }
-            if (_invMetaBind != null) _invMetaBind.Text = "未绑定";
+            // 绑定态取内容表 tooltip 的 bind 行（如"拾取后绑定"），不再一律写死"未绑定"。
+            string bindText = null;
+            if (def.TooltipLines != null)
+            {
+                foreach (var line in def.TooltipLines)
+                {
+                    if (line.Kind == "bind" && !string.IsNullOrEmpty(line.Text))
+                    {
+                        bindText = line.Text;
+                        break;
+                    }
+                }
+            }
+            if (_invMetaBind != null) _invMetaBind.Text = bindText ?? "未绑定";
             if (_invMetaDura != null) _invMetaDura.Text = "-/-";
             if (_invSetLabel != null)
                 _invSetLabel.Text = def.SetId > 0
                     ? (string.IsNullOrEmpty(def.SetName) ? "套装 #" + def.SetId : "套装：" + def.SetName)
                     : "暂无套装";
-            if (_invSetDescLabel != null) _invSetDescLabel.Text = "";
 
             PopulateInvAttrRows(def);
             PopulateInvDescription(def);
+            PopulateInvSetBox(def);
             RebuildGemRow(data, def, info);
             UpdateDetailButtons(def);
             SetInvStatus("", false);
+        }
+
+        /// <summary>
+        /// 详情"套装效果"框：与装备槽 Tooltip 同一口径逐档展示（激活档玉色 / 未激活档弱色），
+        /// 框高按真实折行高度撑开。此前这里固定 60 高且档位文案恒为空，装备的套装效果在详情里只显示一行套名。
+        /// </summary>
+        private void PopulateInvSetBox(ItemDefinition def)
+        {
+            if (_invSetBox == null) return;
+            _invSetBox.DisposeChildren();
+            float w = _invSetBox.Width;
+            const float padX = 12f;
+            float textX = padX + 18f;
+            float textW = w - textX - padX;
+
+            _invSetBox.AddChild(new InvRoundedBox(
+                WithAlpha(InkWashTheme.GoldPrimary, 0.04f),
+                WithAlpha(InkWashTheme.GoldPrimary, 0.08f),
+                4f, 0.7f));
+            _invSetBox.AddChild(MakeLabel("◆", padX, 8f, 14f, 18f,
+                InkWashTheme.GoldPrimary, 11f, InkWashTheme.FontRole.Body, TextAlignment.Center));
+
+            if (def == null || def.SetId <= 0)
+            {
+                _invSetLabel = MakeLabel("暂无套装", textX, 8f, textW, 18f,
+                    InkWashTheme.GoldPrimary, 13f, InkWashTheme.FontRole.Body, TextAlignment.Near);
+                _invSetBox.AddChild(_invSetLabel);
+                _invSetBox.Size = new Float2(w, 8f + 18f + 8f);
+                return;
+            }
+
+            int pieces = PlayerInventoryService.Instance.TryGetSetTier(def.SetId, out var tier)
+                ? tier.Pieces
+                : CountEquippedSetPieces(def.SetId);
+            BuildSetTiersDisplay(def.SetId, pieces, out string countText, out string[] lines, out bool[] active);
+            string setName = string.IsNullOrEmpty(def.SetName) ? "套装 #" + def.SetId : def.SetName;
+            _invSetLabel = MakeLabel($"套装：{setName}  {countText}", textX, 8f, textW, 18f,
+                InkWashTheme.GoldPrimary, 13f, InkWashTheme.FontRole.Body, TextAlignment.Near);
+            _invSetBox.AddChild(_invSetLabel);
+
+            float y = 8f + 18f + 4f;
+            if (lines != null)
+            {
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    bool on = active == null || i >= active.Length || active[i];
+                    float lh = MeasureWrappedHeight(lines[i], 12f, textW);
+                    _invSetBox.AddChild(MakeWrappedLabel(lines[i], padX, y, textW, lh,
+                        on ? InkWashTheme.TextJade : InkWashTheme.TextTertiary, 12f));
+                    y += lh;
+                }
+            }
+            y += 8f;
+            _invSetBox.Size = new Float2(w, y);
         }
 
         /// <summary>
@@ -2721,44 +2958,162 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             _ => "未知",
         };
 
-        /// <summary>详情"基础属性"区：按物品定义重建属性行。</summary>
+        /// <summary>
+        /// 详情"基础属性"区：优先逐行展示内容表的权威 tooltip 行，缺失时才回退 Stats。
+        /// <para>
+        /// 旧版只画 <see cref="ItemDefinition.Stats"/> 的前两行，而 Stats 来自 base_attributes，
+        /// 伤害范围/护甲/格挡/需求等级/售价都不在里面——这就是"物品详情显示不完整"的根因。
+        /// </para>
+        /// </summary>
         private void PopulateInvAttrRows(ItemDefinition def)
         {
             if (_invBaseAttrHost == null) return;
             _invBaseAttrHost.DisposeChildren();
             float y = 0f;
             int shown = 0;
-            foreach (var stat in def.Stats)
+
+            if (def != null && def.TooltipLines != null && def.TooltipLines.Count > 0)
             {
-                if (shown >= 2) break;   // 高度按两行预留，多余属性折叠
-                _invBaseAttrHost.AddChild(MakeLabel(stat.Label, 0f, y, 140f, 20f,
-                    InkWashTheme.TextSecondary, 13f, InkWashTheme.FontRole.Body, TextAlignment.Near));
-                _invBaseAttrHost.AddChild(MakeLabel(stat.Value, 140f, y, _invBaseAttrHost.Width - 140f, 20f,
-                    InkWashTheme.PaperBright, 14f, InkWashTheme.FontRole.Number, TextAlignment.Far));
-                y += 26f;
-                shown++;
+                foreach (var line in def.TooltipLines)
+                {
+                    var kind = line.Kind ?? string.Empty;
+                    // 名称/说明有专属分区，绑定已画在元信息格，套装已由"套装效果"框逐档展示（原始行是「套装 #id」），这里都不重复。
+                    if (kind == "title" || kind == "desc" || kind == "bind" || kind == "set") continue;
+                    _invBaseAttrHost.AddChild(MakeLabel(line.Text, 0f, y, _invBaseAttrHost.Width, 20f,
+                        TooltipLineColor(kind), 13f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+                    y += 22f;
+                    shown++;
+                }
             }
-            if (shown == 0)
+            else if (def != null)
+            {
+                foreach (var stat in def.Stats)
+                {
+                    _invBaseAttrHost.AddChild(MakeLabel(stat.Label, 0f, y, 140f, 20f,
+                        InkWashTheme.TextSecondary, 13f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+                    _invBaseAttrHost.AddChild(MakeLabel(stat.Value, 140f, y, _invBaseAttrHost.Width - 140f, 20f,
+                        InkWashTheme.PaperBright, 14f, InkWashTheme.FontRole.Number, TextAlignment.Far));
+                    y += 26f;
+                    shown++;
+                }
+            }
+
+            if (shown == 0 && (def == null || !def.HasRequirements))
                 _invBaseAttrHost.AddChild(MakeLabel("无属性加成", 0f, 0f, _invBaseAttrHost.Width, 20f,
                     InkWashTheme.TextTertiary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+
+            // E4：装备条件块（导出表 levelRequire/require* vs 当前角色等级/权威四维）。
+            AppendEquipmentConditionLines(ref y, def);
+
+            // 高度随行数变化：LayoutItemDetailBody 会在 RebuildGemRow 里按这个高度重排整卡。
+            _invBaseAttrHost.Size = new Float2(_invBaseAttrHost.Width, Mathf.Max(26f, y + 6f));
         }
 
-        /// <summary>详情"说明"区：物品描述文本（两行截断）。</summary>
+        /// <summary>
+        /// E4：在"基础属性"区追加"装备条件"块（达标玉色 / 未达标朱色）。
+        /// 四维需要权威画像到达（<see cref="CharacterAttributesComponent.HasAuthoritativeTotals"/>），
+        /// 未到达时只比等级，避免用本地加点估算值误报。
+        /// </summary>
+        private void AppendEquipmentConditionLines(ref float y, ItemDefinition def)
+        {
+            if (_invBaseAttrHost == null || def == null || !def.HasRequirements) return;
+            float w = _invBaseAttrHost.Width;
+            y += 4f;
+            _invBaseAttrHost.AddChild(MakeLabel("装备条件", 0f, y, w, 20f,
+                InkWashTheme.TextTertiary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+            y += 22f;
+
+            var comp = _boundCharacter;
+            int currentLevel = comp != null ? comp.Level : 0;
+            AppendConditionRow(ref y, w, "等级", def.LevelRequire, currentLevel, comp != null);
+            if (comp != null && comp.HasAuthoritativeTotals)
+            {
+                AppendConditionRow(ref y, w, "力量", def.RequireStrength, comp.AuthStrengthTotal, true);
+                AppendConditionRow(ref y, w, "敏捷", def.RequireAgility, comp.AuthAgilityTotal, true);
+                AppendConditionRow(ref y, w, "体质", def.RequireConstitution, comp.AuthConstitutionTotal, true);
+                AppendConditionRow(ref y, w, "智力", def.RequireIntelligence, comp.AuthIntelligenceTotal, true);
+            }
+        }
+
+        private void AppendConditionRow(ref float y, float width, string name, int required, int current, bool known)
+        {
+            if (required <= 0) return;
+            bool ok = known && current >= required;
+            string text = known
+                ? $"{name} 需求 {required}（当前 {current}）"
+                : $"{name} 需求 {required}";
+            _invBaseAttrHost.AddChild(MakeLabel(text, 0f, y, width, 20f,
+                ok ? InkWashTheme.TextJade : InkWashTheme.Warning, 13f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+            y += 22f;
+        }
+
+        /// <summary>装备条件是否满足（客户端预检，最终以服务端裁决与 RejectCode/Reasons 为准）。</summary>
+        private bool IsEquipmentRequirementMet(ItemDefinition def, out string failure)
+        {
+            failure = null;
+            var comp = _boundCharacter;
+            if (def == null || comp == null) return true;
+            if (def.LevelRequire > 0 && comp.Level < def.LevelRequire)
+            {
+                failure = $"等级不足（当前 {comp.Level} / 需求 {def.LevelRequire}）";
+                return false;
+            }
+            if (comp.HasAuthoritativeTotals)
+            {
+                if (def.RequireStrength > 0 && comp.AuthStrengthTotal < def.RequireStrength)
+                {
+                    failure = $"力量不足（当前 {comp.AuthStrengthTotal} / 需求 {def.RequireStrength}）";
+                    return false;
+                }
+                if (def.RequireAgility > 0 && comp.AuthAgilityTotal < def.RequireAgility)
+                {
+                    failure = $"敏捷不足（当前 {comp.AuthAgilityTotal} / 需求 {def.RequireAgility}）";
+                    return false;
+                }
+                if (def.RequireConstitution > 0 && comp.AuthConstitutionTotal < def.RequireConstitution)
+                {
+                    failure = $"体质不足（当前 {comp.AuthConstitutionTotal} / 需求 {def.RequireConstitution}）";
+                    return false;
+                }
+                if (def.RequireIntelligence > 0 && comp.AuthIntelligenceTotal < def.RequireIntelligence)
+                {
+                    failure = $"智力不足（当前 {comp.AuthIntelligenceTotal} / 需求 {def.RequireIntelligence}）";
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>tooltip 行语义着色：伤害/护甲/售价=金，加成=玉，需求=朱（与物品编辑器预览同口径）。</summary>
+        private static Color TooltipLineColor(string kind) => kind switch
+        {
+            "damage" or "armor" or "price" => InkWashTheme.GoldPrimary,
+            "stat" or "set-active" => InkWashTheme.TextJade,
+            "req" => InkWashTheme.Warning,
+            "set-inactive" => InkWashTheme.TextTertiary,
+            "quality" => InkWashTheme.TextSecondary,
+            _ => InkWashTheme.PaperBright,
+        };
+
+        /// <summary>详情"说明"区：按真实字体折行高度排布（与装备槽 Tooltip 同一标准），长说明完整换行不截断。</summary>
         private void PopulateInvDescription(ItemDefinition def)
         {
             if (_invDescHost == null) return;
             _invDescHost.DisposeChildren();
-            _invDescHost.AddChild(MakeLabel(
-                string.IsNullOrEmpty(def.Description) ? "暂无说明" : def.Description,
-                0f, 0f, _invDescHost.Width, 44f,
-                InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
+            string text = string.IsNullOrEmpty(def.Description) ? "暂无说明" : def.Description;
+            float w = _invDescHost.Width;
+            float h = MeasureWrappedHeight(text, 12f, w);
+            _invDescHost.AddChild(MakeWrappedLabel(text, 0f, 0f, w, h, InkWashTheme.TextSecondary, 12f));
+            _invDescHost.Size = new Float2(w, h);
         }
 
         /// <summary>按物品定义启用对应的操作按钮；null（未选中）时全部禁用。</summary>
         private void UpdateDetailButtons(ItemDefinition def)
         {
             if (_invUseBtn != null) _invUseBtn.Enabled = def != null && def.IsUsable;
-            if (_invEquipBtn != null) _invEquipBtn.Enabled = def != null && def.IsEquippable;
+            // E4：不满足装备条件时按钮置灰（悬停/点击时状态行给出具体哪项不达标）。
+            if (_invEquipBtn != null)
+                _invEquipBtn.Enabled = def != null && def.IsEquippable && IsEquipmentRequirementMet(def, out _);
             if (_invDropBtn != null) _invDropBtn.Enabled = false;   // 丢弃路由未开通
         }
 
@@ -2775,6 +3130,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
         {
             var item = GetSelectedServerItem();
             if (item == null) return;
+            var equipDef = ItemCatalog.Resolve(item.TemplateId);
+            if (!IsEquipmentRequirementMet(equipDef, out var reqFailure))
+            {
+                SetInvStatus(reqFailure, true);
+                HundunWorld.Game.UI.UIHelper.ShowToast(reqFailure, HundunWorld.Game.UI.ToastType.Warning);
+                return;
+            }
             EmitGoldAtControl(_invEquipBtn);
             SetInvStatus("穿戴中…", false);
             _ = PlayerInventoryService.Instance.RequestEquipAsync(item);
@@ -2811,6 +3173,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     _ => "卸下",
                 };
                 text = result.Success ? verb + "成功" : verb + "失败：" + result.Message;
+                // E4：结构化未达标项逐条呈现（哪几项不达标、需求多少、当前多少）。
+                string rejectDetail = FormatRejectReasons(result);
+                if (!result.Success && !string.IsNullOrEmpty(rejectDetail))
+                    text += "（" + rejectDetail + "）";
             }
             FlaxEngine.Debug.Log($"[CharacterPanelPage] {text}");
             if (_detailOverlay != null && _detailOverlay.Visible)
@@ -2821,6 +3187,49 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                 // 操作后详情已关闭（或拖到装备槽时本来就是关的），成败用轻提示反馈。
                 HundunWorld.Game.UI.UIHelper.ShowToast(text,
                     result.Success ? HundunWorld.Game.UI.ToastType.Success : HundunWorld.Game.UI.ToastType.Warning);
+        }
+
+        /// <summary>E4：把服务端回执的 RejectCode/Reasons 转成可读中文（空 = 无结构化原因）。</summary>
+        private static string FormatRejectReasons(ItemOperationResult result)
+        {
+            if (result.Success) return null;
+            var parts = new List<string>();
+            if (result.Reasons != null)
+            {
+                foreach (var r in result.Reasons)
+                {
+                    if (r == null) continue;
+                    switch (r.Kind)
+                    {
+                        case 1: parts.Add($"等级不足（当前 {r.Current} / 需求 {r.Required}）"); break;
+                        case 2: parts.Add($"体质不足（当前 {r.Current} / 需求 {r.Required}）"); break;
+                        case 3: parts.Add($"敏捷不足（当前 {r.Current} / 需求 {r.Required}）"); break;
+                        case 4: parts.Add($"力量不足（当前 {r.Current} / 需求 {r.Required}）"); break;
+                        case 5: parts.Add($"智力不足（当前 {r.Current} / 需求 {r.Required}）"); break;
+                        case 6: parts.Add("双手武器占用副手"); break;
+                        case 7: parts.Add("唯一装备已穿戴"); break;
+                        case 8: parts.Add($"槽位不匹配（期望 {r.Required} / 实际 {r.Current}）"); break;
+                    }
+                }
+            }
+            if (parts.Count == 0 && result.RejectCode != 0)
+            {
+                parts.Add(result.RejectCode switch
+                {
+                    (int)Horizon.Game.Sim.Items.EquipReject.NotEquippable => "该物品不可穿戴",
+                    (int)Horizon.Game.Sim.Items.EquipReject.SlotInvalid => "槽位非法",
+                    (int)Horizon.Game.Sim.Items.EquipReject.SlotMismatch => "槽位与装备部位不符",
+                    (int)Horizon.Game.Sim.Items.EquipReject.SlotEmpty => "槽位为空",
+                    (int)Horizon.Game.Sim.Items.EquipReject.LevelTooLow => "等级不足",
+                    (int)Horizon.Game.Sim.Items.EquipReject.AttributeTooLow => "属性不足",
+                    (int)Horizon.Game.Sim.Items.EquipReject.UniqueAlreadyEquipped => "唯一装备已穿戴",
+                    (int)Horizon.Game.Sim.Items.EquipReject.OffHandBlocked => "双手武器占用副手",
+                    (int)Horizon.Game.Sim.Items.EquipReject.NotOwned => "背包内没有该装备",
+                    (int)Horizon.Game.Sim.Items.EquipReject.BagFull => "背包已满，无法卸下",
+                    _ => "操作被服务端拒绝",
+                });
+            }
+            return parts.Count == 0 ? null : string.Join("；", parts);
         }
 
         private void SetInvStatus(string text, bool failed)
@@ -5214,6 +5623,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
             public string SetName = null;
             public string SetCount = null;
             public string SetDesc = null;
+            /// <summary>套装档位逐行文本（每档一行，已去掉重复的件数前缀）；优先于 <see cref="SetDesc"/>。</summary>
+            public string[] SetLines = null;
+            /// <summary>与 <see cref="SetLines"/> 对应的激活标记（true = 已激活，玉色；false = 未激活，弱色）。</summary>
+            public bool[] SetLineActive = null;
             /// <summary>装备部位（如 "武器 · 主手"）；非装备为 null。</summary>
             public string SlotName = null;
             /// <summary>宝石槽明细行（每行一颗：已镶=宝石名+五行+亲和，空槽=空槽）。</summary>
@@ -5413,7 +5826,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     y += 6f;
                 }
 
-                // 说明（详情卡片同源的描述文本，最多 3 行）
+                // 说明（详情卡片同源的描述文本；按真实字体折行高度排布，不截断）
                 if (_opts.ShowDesc && !string.IsNullOrEmpty(d.Desc))
                 {
                     AddChild(MakeLabel("说明", cx, y, 120f, 20f,
@@ -5421,17 +5834,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     y += 20f + 4f;
                     AddChild(MakeFaintHairline(cx, y, innerW));
                     y += 1f + 8f;
-                    // 说明按字数估行（CJK 12px ≈ 22 字/行，最多 4 行），保证不溢出也不留空腔
-                    int descLines = Mathf.Clamp((d.Desc.Length + 21) / 22, 1, 4);
-                    float descH = descLines * 18f;
-                    var descLabel = MakeLabel(d.Desc, cx, y, innerW, descH,
-                        InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near);
-                    descLabel.Wrapping = TextWrapping.WrapWords;
-                    AddChild(descLabel);
-                    y += descH + 4f;
+                    y = AddWrappedLabel(d.Desc, cx, y, innerW, InkWashTheme.TextSecondary, 12f);
+                    y += 4f;
                 }
 
-                // 套装效果（可选）
+                // 套装效果（可选）：标题行 + 每档一行（激活玉色 / 未激活弱色）
                 if (_opts.ShowSetEffect && !string.IsNullOrEmpty(d.SetName))
                 {
                     AddChild(MakeLabel("套装效果", cx, y, 120f, 20f,
@@ -5442,11 +5849,20 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
                     AddChild(MakeLabel("◆ " + d.SetName + "  " + (d.SetCount ?? ""), cx, y, innerW, 18f,
                         InkWashTheme.GoldPrimary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
                     y += 18f + 2f;
-                    if (!string.IsNullOrEmpty(d.SetDesc))
+                    if (d.SetLines != null && d.SetLines.Length > 0)
                     {
-                        AddChild(MakeLabel(d.SetDesc, cx, y, innerW, 18f,
-                            InkWashTheme.TextSecondary, 12f, InkWashTheme.FontRole.Body, TextAlignment.Near));
-                        y += 18f + 2f;
+                        for (int i = 0; i < d.SetLines.Length; i++)
+                        {
+                            bool active = d.SetLineActive == null || i >= d.SetLineActive.Length || d.SetLineActive[i];
+                            y = AddWrappedLabel(d.SetLines[i] ?? "", cx, y, innerW,
+                                active ? InkWashTheme.TextJade : InkWashTheme.TextTertiary, 12f);
+                        }
+                        y += 2f;
+                    }
+                    else if (!string.IsNullOrEmpty(d.SetDesc))
+                    {
+                        y = AddWrappedLabel(d.SetDesc, cx, y, innerW, InkWashTheme.TextSecondary, 12f);
+                        y += 2f;
                     }
                     y += 4f;
                 }
@@ -5480,6 +5896,14 @@ namespace HundunWorld.Game.UI.Ink.Pages.Character
 
                 y += Pad;
                 Size = new Float2(w, y);
+            }
+
+            /// <summary>添加自动换行文本标签（真实折行高度，不裁剪）并返回新的 y。</summary>
+            private float AddWrappedLabel(string text, float x, float y, float w, Color color, float fontSize)
+            {
+                float h = MeasureWrappedHeight(text, fontSize, w);
+                AddChild(MakeWrappedLabel(text, x, y, w, h, color, fontSize));
+                return y + h;
             }
 
             /// <summary>元信息行：同一行两组 标签+值（与详情卡片 AddInvMetaRow 同构），返回下一段 y。</summary>

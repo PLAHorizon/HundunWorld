@@ -503,6 +503,15 @@ public sealed class DsUplinkClient : IDsDownlinkSender, IDsGameplayEventSender, 
     public long PlayerProgressReceivedCount { get; private set; }
 
     /// <summary>
+    /// 网关下发的装备变更即时属性刷新通知（kind=20）。**在读循环线程上触发**——
+    /// 订阅方只入队，由 tick 线程在下一拍立即重拉该角色权威属性。
+    /// </summary>
+    public event Action<DsCharacterStatsRefreshNotice>? CharacterStatsRefreshReceived;
+
+    /// <summary>累计收到的装备变更属性刷新通知数（0 而换装后伤害不即时 = 这条通道没接上）。</summary>
+    public long CharacterStatsRefreshReceivedCount { get; private set; }
+
+    /// <summary>
     /// 网关下发的队伍名册变更（入队/离队/踢人/解散）。
     /// **在读循环线程上触发**——订阅方只入队，由 tick 线程写进世界。
     /// </summary>
@@ -526,6 +535,15 @@ public sealed class DsUplinkClient : IDsDownlinkSender, IDsGameplayEventSender, 
 
     /// <summary>累计收到的 POI 计划数（0 而改城市后传送点没跟着走 = 这条通道没接上）。</summary>
     public long PoiPlanReceivedCount { get; private set; }
+
+    /// <summary>
+    /// 网关下发的星球局部帧（区域号 + Flax 锚点）。**在读循环线程上触发**——订阅方只入队，
+    /// 由 tick 线程装进世界（世界非线程安全）。
+    /// </summary>
+    public event Action<DsPlanetLocalFrameNotice>? PlanetLocalFrameReceived;
+
+    /// <summary>累计收到的星球局部帧通知数（0 而 DS 判玩家悬空/抖动 = 这条通道没接上）。</summary>
+    public long PlanetLocalFrameReceivedCount { get; private set; }
 
     /// <summary>累计收到的尸体拾取请求数。</summary>
     public long CorpseLootRequestReceivedCount { get; private set; }
@@ -586,6 +604,18 @@ public sealed class DsUplinkClient : IDsDownlinkSender, IDsGameplayEventSender, 
             return;
         }
 
+        if (kind == DsUplinkMessageKind.PlanetLocalFrame)
+        {
+            if (DsUplinkCodec.TryDecode<DsPlanetLocalFrameNotice>(payload, out _, out var frame)
+                && frame is not null && frame.EntityId != 0UL)
+            {
+                PlanetLocalFrameReceivedCount++;
+                try { PlanetLocalFrameReceived?.Invoke(frame); }
+                catch (Exception ex) { _log?.Invoke($"DsUplinkClient：星球局部帧回调异常：{ex.Message}"); }
+            }
+            return;
+        }
+
         if (kind == DsUplinkMessageKind.CorpseLootRequest)
         {
             if (DsUplinkCodec.TryDecode<DsCorpseLootRequest>(payload, out _, out var request) && request is not null)
@@ -626,6 +656,18 @@ public sealed class DsUplinkClient : IDsDownlinkSender, IDsGameplayEventSender, 
                 TeamRosterReceivedCount++;
                 try { TeamRosterReceived?.Invoke(roster); }
                 catch (Exception ex) { _log?.Invoke($"DsUplinkClient：队伍名册回调异常：{ex.Message}"); }
+            }
+            return;
+        }
+
+        if (kind == DsUplinkMessageKind.CharacterStatsRefresh)
+        {
+            if (DsUplinkCodec.TryDecode<DsCharacterStatsRefreshNotice>(payload, out _, out var refresh)
+                && refresh is not null && refresh.CharacterId > 0)
+            {
+                CharacterStatsRefreshReceivedCount++;
+                try { CharacterStatsRefreshReceived?.Invoke(refresh); }
+                catch (Exception ex) { _log?.Invoke($"DsUplinkClient：装备属性刷新回调异常：{ex.Message}"); }
             }
             return;
         }

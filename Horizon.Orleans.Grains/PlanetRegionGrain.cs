@@ -105,6 +105,7 @@ public class PlanetRegionGrain : Grain, IPlanetRegionGrain
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
+        var activateSw = System.Diagnostics.Stopwatch.StartNew();
         int restored = RestoreFromState();
         string caliber = CaliberGateStatus, ground = GroundGateStatus;
         // 闸门关着时必须过 Warning：Silo 默认 LogLevel=Warning，Info 那条会被过滤掉，
@@ -118,6 +119,8 @@ public class PlanetRegionGrain : Grain, IPlanetRegionGrain
         else
             _logger.LogWarning(template, this.GetPrimaryKeyLong(), restored, EnsureAuthority().Describe(), caliber, ground);
         await base.OnActivateAsync(cancellationToken);
+        _logger.LogInformation("星球区域 grain 激活耗时：主键={Planet} 用时={ElapsedMs}ms",
+            this.GetPrimaryKeyLong(), activateSw.ElapsedMilliseconds);
     }
 
     /// <summary>
@@ -282,6 +285,7 @@ public class PlanetRegionGrain : Grain, IPlanetRegionGrain
     /// <inheritdoc />
     public async Task<bool> BindAsync(ulong characterId, long xCm, long yCm, long zCm, long tick, byte[] planetCaliber)
     {
+        var bindSw = System.Diagnostics.Stopwatch.StartNew();
         var authority = EnsureAuthority();
         // 口径排在最前：落位就是"进入世界"那一步，不匹配就不该在权威表里留下任何东西
         if (CaliberRejection(planetCaliber, $"bind 角色号={characterId}") is not null) return false;
@@ -290,19 +294,26 @@ public class PlanetRegionGrain : Grain, IPlanetRegionGrain
             _logger.LogWarning("区域落位被拒（不进判定）：{Why} 角色号={CharacterId}", why, characterId);
             return false;
         }
+        long groundMs = bindSw.ElapsedMilliseconds;
         // §6.1 的地面约束：三个会写权威表的入口（落位/传送/迁移）都要过，少一个就是留一条"绕过地面"的后门
         if (GroundRejection(new PlanetVector3(xCm, yCm, zCm)) is { } groundWhy)
         {
             _logger.LogWarning("区域落位被拒（地面约束）：{Why} 角色号={CharacterId}", groundWhy, characterId);
             return false;
         }
+        groundMs = bindSw.ElapsedMilliseconds - groundMs;
         if (!authority.TryBind(entityId, new PlanetVector3(xCm, yCm, zCm), tick, out var region))
         {
             _logger.LogWarning("区域落位失败：角色号={CharacterId} tick={Tick} 时钟={Clock}",
                 characterId, tick, authority.Clock);
             return false;
         }
+        long persistStart = bindSw.ElapsedMilliseconds;
         await PersistAsync();
+        long persistMs = bindSw.ElapsedMilliseconds - persistStart;
+        _logger.LogInformation(
+            "区域落位耗时：角色号={CharacterId} groundCheck={GroundMs}ms persist={PersistMs}ms total={TotalMs}ms",
+            characterId, groundMs, persistMs, bindSw.ElapsedMilliseconds);
         _logger.LogDebug("区域落位：角色号={CharacterId} 区域={Region} tick={Tick}", characterId, region, tick);
         return true;
     }

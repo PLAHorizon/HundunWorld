@@ -45,6 +45,14 @@ public sealed class DsHostOptions
     /// </summary>
     public Horizon.Game.Sim.Monsters.MonsterNavGrid NavGrid { get; set; }
 
+    /// <summary>
+    /// 星球地面高度来源（DEM，与客户端近景地形同一份数据）。
+    /// <para>null = 本 DS 无地形：<c>MovementValidator</c> 只能退回客户端垂直参考与
+    /// <c>WorldFloorZ</c> 兜底（地形不在 0 平面时逐 tick 纠偏/抖动）。由宿主按
+    /// <see cref="Horizon.Game.Core.Sim.Server.DsPlanetGroundLoader"/> 定位并注入。</para>
+    /// </summary>
+    public Horizon.Planet.IPlanetGroundSource? PlanetGroundSource { get; set; }
+
     /// <summary>单 tick 上行处理上限（防止积压洪峰超帧预算）。</summary>
     public int MaxInboundPerTick { get; set; } = 512;
 
@@ -229,6 +237,18 @@ public sealed class DsHostRunner : IAsyncDisposable
         // 导航网格：无效网格也照样调用一次，让"没装图"这件事在会话里是一个明确状态而不是缺省。
         _world.ConfigureNavigation(_options.NavGrid);
 
+        // 星球地面：与客户端近景地形同一份 DEM。没接入时 DS 无地形（权威 Z 只能靠客户端参考兜底），
+        // 因此启动日志必须明确写出"接入/未接入"，而不是让它表现成随机抖动。
+        if (_options.PlanetGroundSource is not null)
+        {
+            _world.ConfigurePlanetGround(_options.PlanetGroundSource);
+            log?.Invoke("星球地面采样已接入：" + _options.PlanetGroundSource.Describe());
+        }
+        else
+        {
+            log?.Invoke("星球地面未接入：DS 无地形（权威 Z 走客户端垂直参考/WorldFloorZ 兜底）。");
+        }
+
         // 内容实时通道：DS 只要有 Redis（Orleans 聚类那台）就能被编辑器实时改内容。
         // 连不上返回 null，行为退回到"只在启动时装内容"，与接入前逐字相同。
         _hotReloader = ContentHotReloader.TryCreate(
@@ -394,12 +414,118 @@ public sealed class DsHostRunner : IAsyncDisposable
     public long PlayerProgressApplied { get; private set; }
     public long PlayerProgressMissed { get; private set; }
 
+    /// <summary>待处理的装备变更即时属性刷新通知（网关下发 kind=20；读循环线程入队，tick 线程消费）。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<DsCharacterStatsRefreshNotice> _pendingCharacterStatsRefreshes = new();
+
+    /// <summary>每角色已处理过的最高装备版本号（kind=20 乱序去重；DS 不重算数值）。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, long> _lastEquipVersionByCharacter = new();
+
+    /// <summary>累计触发的装备即时属性重拉次数。</summary>
+    public long CharacterStatsRefreshApplied { get; private set; }
+
+    /// <summary>因版本更旧被丢弃的装备刷新通知数（乱序保护）。</summary>
+    public long CharacterStatsRefreshStale { get; private set; }
+
+    /// <summary>属性来源未接入时无法重拉的装备刷新通知数（集群未就绪）。</summary>
+    public long CharacterStatsRefreshMissed { get; private set; }
+
     /// <summary>待应用的队伍名册帧（网关下发；读循环线程入队，tick 线程消费）。</summary>
     private readonly System.Collections.Concurrent.ConcurrentQueue<DsTeamRosterNotice> _pendingTeamRosters = new();
 
     /// <summary>累计应用成功 / 找不到会话的队伍名册帧（后者常见：队友在别的 DS 上）。</summary>
     public long TeamRosterApplied { get; private set; }
     public long TeamRosterMissed { get; private set; }
+
+    /// <summary>待应用的星球局部帧（网关下发；读循环线程入队，tick 线程应用）。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentQueue<DsPlanetLocalFrameNotice> _pendingPlanetFrames = new();
+
+    /// <summary>区域地形覆盖层后台拉取结果（后台线程写入，tick 线程消费）。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, PlanetOverlaySnapshot> _pendingPlanetOverlays = new();
+
+    /// <summary>正在后台拉取覆盖层的区域（防同一区域并发重复 RPC）。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, bool> _planetOverlayFetching = new();
+
+    /// <summary>各区域上次发起覆盖层拉取的 tick（tick 线程独占；用于限流）。</summary>
+    private readonly Dictionary<long, long> _planetOverlayLastRequestTick = new();
+
+    private readonly struct PlanetOverlaySnapshot
+    {
+        public readonly int Revision;
+        public readonly Horizon.Planet.Content.TerrainOverlay? Terrain;
+
+        public PlanetOverlaySnapshot(int revision, Horizon.Planet.Content.TerrainOverlay? terrain)
+        {
+            Revision = revision;
+            Terrain = terrain;
+        }
+    }
+
+    /// <summary>累计成功装上/更新星球局部帧的次数（诊断；0 而客户端已上报 = 这条通道没接上）。</summary>
+    public long PlanetFramesApplied { get; private set; }
+
+    /// <summary>累计被拒的星球局部帧数（常见：局部帧早于握手到达，下一周期重发自愈）。</summary>
+    public long PlanetFramesRejected { get; private set; }
+
+    /// <summary>累计应用到世界的区域地形覆盖层修订数（诊断）。</summary>
+    public long PlanetOverlaysApplied { get; private set; }
+
+    /// <summary>星球局部帧投递入口（由 <c>DsUplinkClient.PlanetLocalFrameReceived</c> 订阅；只入队）。</summary>
+    public void NotifyPlanetLocalFrame(DsPlanetLocalFrameNotice frame)
+    {
+        if (frame is not null && frame.EntityId != 0UL) _pendingPlanetFrames.Enqueue(frame);
+    }
+
+    /// <summary>每区域两次覆盖层拉取的最小间隔（tick）：避免多玩家同区反复上报把 Grain 打爆。</summary>
+    private long PlanetOverlayRefreshIntervalTicks => Math.Max(1L, 3L * Math.Max(1, _options.TicksPerSecond));
+
+    /// <summary>
+    /// 后台拉取区域当前文档的地形覆盖层（非阻塞 tick 线程）。成功后写入
+    /// <see cref="_pendingPlanetOverlays"/>，由下一拍 tick 在 tick 线程装进世界。
+    /// </summary>
+    private void RequestPlanetOverlayRefresh(long regionId)
+    {
+        var client = _clusterClient;
+        if (client is null || regionId == 0) return;
+
+        var nowTick = TicksExecuted;
+        if (_planetOverlayLastRequestTick.TryGetValue(regionId, out var last)
+            && nowTick - last < PlanetOverlayRefreshIntervalTicks)
+        {
+            return;
+        }
+        _planetOverlayLastRequestTick[regionId] = nowTick;
+
+        if (!_planetOverlayFetching.TryAdd(regionId, true)) return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var snapshot = await client
+                    .GetGrain<Horizon.Orleans.Interface.World.IPcgRegionDocGrain>(regionId)
+                    .GetCurrentAsync().ConfigureAwait(false);
+
+                if (snapshot is null || !snapshot.HasDocument || snapshot.Revision <= 0)
+                    return;
+
+                if (!Horizon.Planet.Content.PcgRegionDocJson.TryParse(snapshot.Document, out var doc, out var parseError))
+                {
+                    _log?.Invoke($"DsHostRunner：区域 {regionId} 地形覆盖层解析失败（本轮仍用上一版）: {parseError}");
+                    return;
+                }
+
+                _pendingPlanetOverlays[regionId] = new PlanetOverlaySnapshot(snapshot.Revision, doc.Terrain);
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke($"DsHostRunner：取区域 {regionId} 地形覆盖层失败（本轮仍用上一版）: {ex.GetType().Name}: {ex.Message}");
+            }
+            finally
+            {
+                _planetOverlayFetching.TryRemove(regionId, out _);
+            }
+        });
+    }
 
     /// <summary>
     /// 网关下发的脚本生成指令（怪物/NPC/特殊事件）。**可能在读循环线程上被投递**，
@@ -509,6 +635,15 @@ public sealed class DsHostRunner : IAsyncDisposable
     }
 
     /// <summary>
+    /// 装备变更即时属性刷新入口（由 <c>DsUplinkClient.CharacterStatsRefreshReceived</c> 订阅；只入队）。
+    /// <para>下一拍用既有"按角色取属性"通道立即重拉该角色；数值仍唯一来自 CharacterGrain。</para>
+    /// </summary>
+    public void NotifyCharacterStatsRefresh(DsCharacterStatsRefreshNotice notice)
+    {
+        if (notice is not null && notice.CharacterId > 0) _pendingCharacterStatsRefreshes.Enqueue(notice);
+    }
+
+    /// <summary>
     /// 队伍名册入口（由 <c>DsUplinkClient.TeamRosterReceived</c> 订阅；只入队）。
     /// <para>不接这条：DS 里所有玩家的 TeamId 恒为 0，击杀经验只会发给"摸过怪的人"、
     /// 队友的包裹谁点都得到 <c>NotYours</c>——即"组队不共享经验/掉落"。</para>
@@ -573,6 +708,8 @@ public sealed class DsHostRunner : IAsyncDisposable
                                 MaxAlive = isNpc ? 1 : Math.Clamp(pt.MaxAlive, 1, 64),
                                 X = pt.X, Y = pt.Y, Z = pt.Z,
                                 WanderRadius = isNpc ? 0f : Math.Clamp(pt.WanderRadiusMeters, 0f, 200f),
+                                // GM 命令总是带了半径（默认 6 / NPC 显式 0）：内容投影时保留它。
+                                HasExplicitWanderRadius = true,
                                 AggroRadius = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.AggroRadius,
                                 LeashRadius = isNpc ? 0f : Horizon.Game.Sim.SpawnPointConfig.Default.LeashRadius,
                                 RespawnDelaySeconds = Horizon.Game.Sim.SpawnPointConfig.Default.RespawnDelaySeconds,
@@ -643,6 +780,45 @@ public sealed class DsHostRunner : IAsyncDisposable
             }
         }
 
+        // 星球局部帧（客户端上报的区域号 + Flax 锚点）：tick 线程装进世界，重建该玩家的权威地面。
+        // 放在模拟之前：本拍 MovementValidator 就用上真实地面，不再吸附到 WorldFloorZ=0。
+        while (_pendingPlanetFrames.TryDequeue(out var planetFrame))
+        {
+            if (planetFrame is null) continue;
+            var outcome = _world.ApplyPlanetLocalFrame(
+                planetFrame.EntityId, planetFrame.RegionId,
+                planetFrame.AnchorX, planetFrame.AnchorY, planetFrame.AnchorZ);
+
+            if (outcome == PlanetLocalFrameResult.Rejected)
+            {
+                PlanetFramesRejected++;
+                continue;
+            }
+
+            if (outcome == PlanetLocalFrameResult.Applied)
+            {
+                PlanetFramesApplied++;
+                _log?.Invoke(
+                    $"DsHostRunner：实体 {planetFrame.EntityId} 星球局部帧已装 region={planetFrame.RegionId} " +
+                    $"anchor=({planetFrame.AnchorX:F1},{planetFrame.AnchorY:F1},{planetFrame.AnchorZ:F1})" +
+                    $"（DS 权威地面已生效）。");
+            }
+
+            // 无论新装还是周期重发，都按限流刷新覆盖层：GM 提交新地形后下一份区域文档即可生效。
+            RequestPlanetOverlayRefresh(planetFrame.RegionId);
+        }
+
+        // 区域地形覆盖层（后台拉取结果）：tick 线程落地，覆盖层内部原子换指针。
+        foreach (var pair in _pendingPlanetOverlays)
+        {
+            if (!_pendingPlanetOverlays.TryRemove(pair.Key, out var overlay)) continue;
+            if (_world.ApplyRegionTerrainOverlay(pair.Key, overlay.Revision, overlay.Terrain))
+            {
+                PlanetOverlaysApplied++;
+                _log?.Invoke($"DsHostRunner：区域 {pair.Key} 地形覆盖层已更新 rev={overlay.Revision}（DS 权威地面跟随 GM 编辑）。");
+            }
+        }
+
         // 先处理会话结束（在模拟之前），避免为已断线玩家多跑一帧
         while (_pendingSessionEnds.TryDequeue(out var endedSessionId))
         {
@@ -666,6 +842,33 @@ public sealed class DsHostRunner : IAsyncDisposable
             // 必须走 CharacterGrain → IDsCharacterStatsSource 的同一权威快照。
             if (progress.RefreshCombatStats)
                 _ = _world.RequestCharacterStatsAsync(progress.CharacterId, (ulong)progress.CharacterId);
+        }
+
+        // E4：装备变更即时生效（kind=20）。DS 不重算、不缓存权威规则——只做"收到通知 → 立即重拉"：
+        // 复用既有按角色取属性通道，结果在下一拍开头 DrainPendingStats 落地；周期 2 秒重拉保留兜底。
+        while (_pendingCharacterStatsRefreshes.TryDequeue(out var refresh))
+        {
+            if (refresh is null || refresh.CharacterId <= 0) continue;
+
+            if (refresh.EquipVersion > 0)
+            {
+                if (_lastEquipVersionByCharacter.TryGetValue(refresh.CharacterId, out var seen)
+                    && refresh.EquipVersion <= seen)
+                {
+                    CharacterStatsRefreshStale++;
+                    continue;
+                }
+                _lastEquipVersionByCharacter[refresh.CharacterId] = refresh.EquipVersion;
+            }
+
+            if (!_statsSourceAttached)
+            {
+                CharacterStatsRefreshMissed++;
+                continue;
+            }
+
+            _ = _world.RequestCharacterStatsAsync(refresh.CharacterId, (ulong)refresh.CharacterId);
+            CharacterStatsRefreshApplied++;
         }
 
         // 队伍名册（入队/离队/踢人/解散）：tick 线程写入，同一拍之后的击杀就按新队伍分经验。

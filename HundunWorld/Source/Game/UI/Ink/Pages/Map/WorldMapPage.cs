@@ -177,6 +177,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             // 上一次关闭的地图页可能还持有地形 GPU 纹理（Control.Dispose 不可覆写）：开页即回收。
             ReleasePreviousPlanetSources();
 
+            // 小地图的真实地形瓦片池同样由这里回收：打开大地图时不必同时驻留两份 64 槽瓦片。
+            InkMinimap.ReleaseSharedTerrainSource();
+
             AnchorPreset = AnchorPresets.StretchAll;
             Offsets = Margin.Zero;
             // 全屏铺底由外壳的墨底背景层统一提供（本页为沉浸式全屏页），页面不再自绘。
@@ -794,10 +797,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
         {
             float worldY = 0f;
             float yaw = 0f;
-            if (PluginNavigationBridge.TryGetPlayerPose(out var pose, out var yawDegrees))
+            if (PluginNavigationBridge.TryGetPlayerPose(out var pose, out var bearingDegrees))
             {
                 worldY = pose.Y;
-                yaw = yawDegrees * Mathf.DegreesToRadians;
+                // TryGetPlayerPose 的 yaw 是地图方位角（0=正北），角色标记的 Yaw 存 Flax 引擎朝向
+                // （供传送落位还原），换算关系为 方位 = 180° − 引擎朝向，不能直接乘弧度当朝向用。
+                yaw = PluginNavigationBridge.CompassBearingToActorYaw(bearingDegrees) * Mathf.DegreesToRadians;
             }
 
             if (!PluginNavigationBridge.TryUnprojectWorldMapNormalized(normalized, worldY, out var world))

@@ -16,6 +16,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Game;
 using HundunWorld.Game.Character;
+using Horizon.Game.GAS.Contracts;
+using HundunWorld.GAS.Core;
+using HundunWorld.GAS.Gasp;
 using UIMouseCapture = HundunWorld.Game.UI.UIMouseCapture;
 
 namespace HundunWorld.Game
@@ -23,8 +26,42 @@ namespace HundunWorld.Game
     /// <summary>
     /// 角色控制脚本，参照剑侠情缘和魔兽世界的角色控制系统设计
     /// </summary>
-    public class PlayerController : Script
+    public class PlayerController : Script, IGaspCharacterContext, IGaspAbilityCommandSink
     {
+        private GASAbilitySystemComponent _gas;
+        private GaspTraversalDriver _traversalDriver;
+        private float _lastHoldTraversalAt = -1f;
+        private bool _abilityJumpRequested;
+        private bool _prevDebugJumpAbility;
+
+        // ─── GAS 契约实现（插件只读取状态/下发动作意图，ECS 输入与联机权威仍在本类） ───
+
+        bool IGaspCharacterContext.IsGrounded => _isGrounded;
+        bool IGaspCharacterContext.IsCrouching => _isCrouching;
+        bool IGaspCharacterContext.IsSliding => _isSliding;
+        bool IGaspCharacterContext.IsSprinting => _isSprinting;
+        bool IGaspCharacterContext.IsAiming => IsAiming;
+        float IGaspCharacterContext.AimYawDegrees => AimYawDegrees;
+        float IGaspCharacterContext.AimPitchDegrees => AimPitchDegrees;
+        bool IGaspCharacterContext.HasMoveInput => HasMoveInput;
+        System.Numerics.Vector3 IGaspCharacterContext.MoveDirectionWorld
+            => new System.Numerics.Vector3(_moveDirection.X, _moveDirection.Y, _moveDirection.Z);
+        float IGaspCharacterContext.CurrentTargetSpeed => CurrentTargetSpeed;
+        float IGaspCharacterContext.MoveSpeed => MoveSpeed;
+        float IGaspCharacterContext.RunSpeedMultiplier => RunSpeedMultiplier;
+        float IGaspCharacterContext.SprintSpeedMultiplier => SprintSpeedMultiplier;
+        float IGaspCharacterContext.DebugMoveForward => DebugMoveForward;
+        float IGaspCharacterContext.DebugMoveStrafe => DebugMoveStrafe;
+        bool IGaspCharacterContext.CanSprint => CanSprint();
+        float IGaspCharacterContext.CurrentStamina => CurrentStamina;
+        float IGaspCharacterContext.MaxStamina => MaxStamina;
+
+        void IGaspAbilityCommandSink.RequestJump() => _abilityJumpRequested = true;
+        void IGaspAbilityCommandSink.SetSprinting(bool sprinting) => HandleSprintInput(sprinting);
+        void IGaspAbilityCommandSink.ToggleCrouch() => HandleCrouchInput();
+        void IGaspAbilityCommandSink.StartSlide() => StartSlide();
+        void IGaspAbilityCommandSink.EndSlide() => EndSlide();
+        void IGaspAbilityCommandSink.SetStamina(float value) => CurrentStamina = Mathf.Clamp(value, 0f, MaxStamina);
         #region 角色基本参数
 
         /// <summary>
@@ -163,12 +200,6 @@ namespace HundunWorld.Game
         private const float ClickToMoveMaxSeconds = 25f;
 
         /// <summary>
-        /// 跟随路径的等弧长重采样间距（厘米，300 = 3 米）。
-        /// 与地图面包屑取同一量级，保证"地图上看到的拐点密度"与"角色实际转向频率"一致。
-        /// </summary>
-        private const float ClickToMoveWaypointSpacing = 300f;
-
-        /// <summary>
         /// 点击地面射线的最大距离（厘米）。第三人称相机离地可达数千米，
         /// 给小了会让射线永远打不到 Terrain，表现为"点了没反应"。
         /// </summary>
@@ -212,6 +243,76 @@ namespace HundunWorld.Game
         private bool _clickToMoveUsesNavMesh;
 
         /// <summary>
+        /// 服务端寻路请求序号（单调递增；0 = 当前没有受理中的请求）。
+        /// 回执的 <see cref="NavPathResultPacket.ClientTick"/> 回显该序号，用来丢弃过期回执。
+        /// </summary>
+        private long _serverNavPathSeqCounter;
+        private long _serverNavPathRequestSeq;
+
+        /// <summary>当前受理中的服务端寻路请求的点击终点（回执到达后补作最后一个航点）。</summary>
+        private Vector3 _serverNavPathPendingTarget;
+
+        /// <summary>服务端寻路回执（同步收包线程写入、主线程消费）。</summary>
+        private readonly object _serverNavPathLock = new object();
+        private NavPathResultPacket _pendingServerNavPathResult;
+
+        /// <summary>本次点击移动的最终目的地：动态重规划始终回到这里，局部绕行不会改掉终点。</summary>
+        private Vector3 _clickToMoveDestination;
+
+        /// <summary>本次点击移动已执行的动态重规划次数（新点击清零；超上限放弃，避免围绕同一障碍无限绕圈）。</summary>
+        private int _clickToMoveReplanCount;
+
+        /// <summary>前方受阻的持续时长（秒）、原因与阻挡点：持续受阻才重规划，拐角上的一帧误判不算。</summary>
+        private float _clickToMoveBlockedElapsed;
+        private HundunWorld.Game.Navigation.PathBlockReason _clickToMoveBlockedReason;
+        private Vector3 _clickToMoveBlockPoint;
+
+        /// <summary>动态重规划最多尝试次数（每次点击移动）。</summary>
+        private const int ClickToMoveMaxReplans = 5;
+
+        /// <summary>受阻持续超过该时长才触发重规划（秒）。</summary>
+        private const float ClickToMoveBlockConfirmSeconds = 0.35f;
+
+        /// <summary>受阻前探距离（厘米，220 = 2.2 米）。</summary>
+        private const float ClickToMoveBlockProbeDistance = 220f;
+
+        /// <summary>可翻越/攀爬的最大障碍高度（厘米）：与 GASP TraversalSettings.MaxHeight 同口径，超过即「无法跨越/攀爬」。</summary>
+        private const float ClickToMoveMaxClimbHeight = 220f;
+
+        /// <summary>可趟过的最大水深（厘米）：超过即深水（当前没有游过能力，必须绕行）。</summary>
+        private const float ClickToMoveMaxWadeDepth = 80f;
+
+        /// <summary>前方地面落差超过该值判定为悬崖/断口（厘米）。</summary>
+        private const float ClickToMoveCliffDropLimit = 500f;
+
+        /// <summary>动态重规划绕行偏移档位（厘米）：先小步绕，绕不过再加大，和局部避障同一哲学。</summary>
+        private static readonly float[] ClickToMoveDetourOffsets = { 250f, 500f, 900f };
+
+        /// <summary>验证绕行候选/直线段时的采样步长（厘米）。</summary>
+        private const float ClickToMoveSegmentStep = 100f;
+
+        /// <summary>路径曲线化的拐角圆角半径（厘米，70 = 0.7 米）：越大越圆滑，但拐角内切会靠近障碍，取与身体半径同量级。</summary>
+        private const float ClickToMoveCornerRadius = 70f;
+
+        /// <summary>曲线路径的采样间距（厘米，50 = 0.5 米）：密集采样让朝向逐步变化，不再在折点处急转。</summary>
+        private const float ClickToMoveCurveSpacing = 50f;
+
+        /// <summary>曲线路径中间采样点的到达半径（厘米，60）：曲线点很密，沿用折线时代的 120 会连跳两点、把圆角走成弦。</summary>
+        private const float ClickToMoveCurveArrivalRadius = 60f;
+
+        /// <summary>移动前预校验折线的步进长度（厘米，180 = 1.8 米）。</summary>
+        private const float ClickToMovePreValidateStep = 180f;
+
+        /// <summary>移动前预规划最多插入的绕行点数量。</summary>
+        private const int ClickToMoveMaxPrePlanDetours = 6;
+
+        /// <summary>本次路径整条已通过移动前预校验（通过后不再叠加局部避障，按规划好的曲线走）。</summary>
+        private bool _clickToMovePlannedValidated;
+
+        /// <summary>曲线平滑输出缓冲（复用，避免每次点击/重规划分配大列表）。</summary>
+        private readonly List<Vector3> _clickToMoveSmoothBuffer = new List<Vector3>(512);
+
+        /// <summary>
         /// 地面样条相对地面的抬升（厘米）。贴地画会被地形起伏切断，抬一点即可整条可读。
         /// </summary>
         private const float ClickToMoveGroundLift = 25f;
@@ -231,6 +332,10 @@ namespace HundunWorld.Game
 
         /// <summary>是否已有可用的点击移动朝向。</summary>
         private bool _hasClickToMoveLookYaw;
+
+        /// <summary>右键转向时最后一次生效的视角朝向（弧度）；松开后视觉平滑尚未追平期间继续沿用，避免最终朝向落后视角。</summary>
+        private float _lastRightSteerLookYaw;
+        private bool _hasLastRightSteerLookYaw;
 
         #region 跟随驱动（外部逐帧写入的移动意图）
 
@@ -545,8 +650,23 @@ namespace HundunWorld.Game
         /// <summary>调试：非 NaN 时与 DebugTeleportX 一起触发一次权威传送（Flax 世界 Z，cm）。NaN = 关闭。</summary>
         public float DebugTeleportZ { get; set; } = float.NaN;
 
+        /// <summary>调试：从 false 置 true 时等价按一次蹲伏键（蹲伏/起身，冲刺中进入滑行，滑行中取消滑行）。false = 关闭。</summary>
+        public bool DebugCrouch { get; set; }
+
+        /// <summary>调试：为 true 时视作按住冲刺键（用于走通冲刺/滑行链路）。false = 关闭。</summary>
+        public bool DebugSprint { get; set; }
+
+        private bool _prevDebugCrouch;
+
         private float _lastDebugTeleportX = float.NaN;
         private float _lastDebugTeleportZ = float.NaN;
+
+        private bool _traversalFieldChecked;
+        private bool _traversalFieldTeleported;
+        private float _traversalFieldAt = -1f;
+        private float _traversalFieldTargetX;
+        private float _traversalFieldTargetZ;
+        private int _traversalFieldAttempts;
 
         /// <summary>调试传送：DebugTeleportX/Z 变化时走 TryTeleportLocalPlayerTo 一次（含服务端权威上报）。</summary>
         private void TryDebugTeleport()
@@ -559,6 +679,78 @@ namespace HundunWorld.Game
             if (game == null) return;
             bool ok = game.TryTeleportLocalPlayerTo(new Vector3(DebugTeleportX, 0f, DebugTeleportZ), 0f, "DebugTeleport");
             Debug.Log($"[DebugTeleport] ({DebugTeleportX:F1}, {DebugTeleportZ:F1}) ok={ok}");
+        }
+
+        /// <summary>
+        /// 自测：标记文件指定 GaspTestField 的真实翻越障碍时，延迟 1s 后走权威传送把玩家放到障碍正面 45cm 处
+        /// （GaspTestField 的 7 个盒在 StaticObstacleCollision 中，客户端预测与服务端权威都识别，攀爬后可稳定站上盒顶）。
+        /// </summary>
+        private void TryTraversalFieldTeleport()
+        {
+            if (_traversalFieldTeleported) return;
+            if (!_traversalFieldChecked)
+            {
+                _traversalFieldChecked = true;
+                string dir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HundunWorld");
+                float targetX = 0f;
+                float targetZ = 0f;
+                if (System.IO.File.Exists(System.IO.Path.Combine(dir, "gasp_traversal_testfield_climb.on")))
+                {
+                    targetX = 5104.4673f;   // GaspTest_Climb_220
+                    targetZ = -15873.4f;
+                }
+                else if (System.IO.File.Exists(System.IO.Path.Combine(dir, "gasp_traversal_testfield_mantle.on")))
+                {
+                    targetX = 4684.4673f;   // GaspTest_Mantle_120
+                    targetZ = -15873.4f;
+                }
+                else if (System.IO.File.Exists(System.IO.Path.Combine(dir, "gasp_traversal_testfield_vault.on")))
+                {
+                    targetX = 4264.4673f;   // GaspTest_Vault_100
+                    targetZ = -15873.4f;
+                }
+                else if (System.IO.File.Exists(System.IO.Path.Combine(dir, "gasp_traversal_testfield_hurdle.on")))
+                {
+                    targetX = 3844.4673f;   // GaspTest_Hurdle_60
+                    targetZ = -15873.4f;
+                }
+                else if (System.IO.File.Exists(System.IO.Path.Combine(dir, "gasp_traversal_testfield_open.on")))
+                {
+                    // 空地：给 synthetic 薄障碍自测用，保证 server 地面=地形且附近无静态障碍。
+                    // 该点（2026-12-22 早先实机 Hurdle 验证点）后方地面高度 14cm、无其他碰撞体。
+                    targetX = 2669.2f;
+                    targetZ = -16637.0f;
+                }
+                if (targetX != 0f)
+                {
+                    _traversalFieldTargetX = targetX;
+                    // 四个障碍正面 Flax Z 都是 -15828.4；站到前方 45cm，面朝 +Z（yaw=0）。
+                    _traversalFieldTargetZ = targetZ;
+                    _traversalFieldAt = Time.GameTime + 1f;
+                }
+            }
+            if (_traversalFieldAt < 0f || Time.GameTime < _traversalFieldAt) return;
+            _traversalFieldAt = -1f;
+            var game = HundunWorldGame.Instance;
+            if (game == null) return;
+            _traversalFieldAttempts++;
+            bool ok = game.TryTeleportLocalPlayerTo(
+                new Vector3(_traversalFieldTargetX, 20f, _traversalFieldTargetZ), 0f, "GaspTraversalTest");
+            if (ok)
+            {
+                _traversalFieldTeleported = true;
+                Debug.Log($"[GaspTraversal] test field teleport target=({_traversalFieldTargetX:F1},{_traversalFieldTargetZ:F1}) ok=True");
+            }
+            else if (_traversalFieldAttempts < 20)
+            {
+                _traversalFieldAt = Time.GameTime + 0.5f;
+            }
+            else
+            {
+                _traversalFieldTeleported = true;
+                Debug.LogWarning($"[GaspTraversal] test field teleport failed target=({_traversalFieldTargetX:F1},{_traversalFieldTargetZ:F1})");
+            }
         }
 
         /// <summary>
@@ -688,7 +880,9 @@ namespace HundunWorld.Game
                 return;
             }
             _enableInputLogged = true;
+            EnsureGas();
             TryDebugTeleport();
+            TryTraversalFieldTeleport();
 
             // 资源未就绪时限频重试初始化动画参数（P-F5：0.5s 间隔 + 次数上限，
             // 避免每帧空转重试与日志刷屏；模型缺失 AnimationGraph 时重试永不成功）
@@ -726,11 +920,22 @@ namespace HundunWorld.Game
             // 直接修改 Actor.Position 与 Actor.Orientation，与 ECS 双轨脱节。
             SetIsWalking(false);
             _moveDirection = GetInputDirection();
+            // 调试注入的移动方向同步到 _moveDirection，使冲刺/滑行/翻越探测等依赖方向的状态看到同一份输入。
+            if (DebugMoveForward != 0f || DebugMoveStrafe != 0f)
+            {
+                var debugDir = new Vector3(DebugMoveStrafe, 0f, DebugMoveForward);
+                if (debugDir.LengthSquared > 0.0001f)
+                {
+                    debugDir.Normalize();
+                    _moveDirection = debugDir;
+                }
+            }
 
             // 点击移动（Alt+左键）：只合成与 WASD 等价的移动方向，仍走 ECS 输入主链路
             // （InputSendSystem 会写 InputHistoryBuffer，预测/校正与反作弊加速度检测都不受影响）。
             // 键盘一旦有移动输入就立刻交还给玩家，寻路自动取消。
             HandleClickToMove();
+            ApplyPendingServerNavPath();
             if (_isMovingToTarget)
             {
                 if (_moveDirection.LengthSquared <= 0.0001f)
@@ -801,6 +1006,20 @@ namespace HundunWorld.Game
 
             try
             {
+                // 本地玩家优先用本地预测接地状态：LocalSimulationSystem 在 FixedUpdate 用与权威相同的
+                // 贴地/下坡吸附算出 PredictedTransformComponent.Grounded（当帧生效），
+                // 而服务端权威快照的 IsGrounded 有 RTT + 快照间隔延迟；拿延迟值驱动 GASP 空中/落地
+                // 状态会让起跳/落地动画慢半拍（表现为跳起落地不丝滑）。ClientTick=0 表示尚未跑过预测，
+                // 此时退回权威状态，避免开局误判腾空。
+                if (archWorld.Has<PredictedTransformComponent>(_localPlayerEntity))
+                {
+                    ref var pred = ref archWorld.Get<PredictedTransformComponent>(_localPlayerEntity);
+                    if (pred.ClientTick > 0)
+                    {
+                        _isGrounded = pred.Grounded;
+                        return;
+                    }
+                }
                 if (archWorld.Has<MovementStateAuthComponent>(_localPlayerEntity))
                 {
                     ref var movement = ref archWorld.Get<MovementStateAuthComponent>(_localPlayerEntity);
@@ -864,8 +1083,15 @@ namespace HundunWorld.Game
                 // 服务端本来就会把这些帧抹掉（它会拒/清零），但只靠服务端的话玩家会先看到自己滑出去一段再被拉回——
                 // 客户端预测与权威对齐的唯一办法是这里也认同一位（来源：LocalPlayerActorSyncSystem 从快照位镜像进来）。
                 var movementLocked = LocalPlayerMovementLocked(archWorld);
+                // 减速（怪物技能施加的 Slow）：客户端预测必须与服务端权威回放同一倍率，
+                // 否则服务端按减速后速度推进、客户端按全速预测 → 每帧分叉 → 持续纠偏，
+                // 表现为被追击/攻击时沿移动方向前后闪动（换算公式见 SlowMoveFormula）。
+                var moveSpeedScale = LocalPlayerMoveSpeedScale(archWorld);
+                var slowed = moveSpeedScale < 1f;
+                input.MoveSpeedScale = moveSpeedScale;
                 // 调试注入：DebugMoveForward / DebugMoveStrafe 非 0 时覆盖移动输入（生产恒为 0）。走真实预测/服务端链路。
-                var debugMove = DebugMoveForward != 0f || DebugMoveStrafe != 0f;
+                // 滑行中 _moveDirection 已被锁定为滑行方向，输入也必须跟着它走（不能用调试方向覆盖）。
+                var debugMove = (DebugMoveForward != 0f || DebugMoveStrafe != 0f) && !_isSliding;
                 input.MoveX = movementLocked ? 0f : debugMove ? Mathf.Clamp(DebugMoveStrafe, -1f, 1f) : _moveDirection.X;
                 input.MoveY = movementLocked ? 0f : debugMove ? Mathf.Clamp(DebugMoveForward, -1f, 1f) : _moveDirection.Z;
 
@@ -876,6 +1102,15 @@ namespace HundunWorld.Game
 
                 byte inputBits = _inputManager != null ? _inputManager.GetCurrentInputBits() : (byte)0;
                 if (movementLocked) inputBits = 0;   // 定身/眩晕期间连跳与轻功也不许（与服务端抹掉的那两位一致）
+                bool gasReady = _gas != null && _gas.IsInitialized;
+                if (gasReady)
+                {
+                    // 跳跃位由 GA_Jump 经命令槽下发，屏蔽输入直通位，确保能力门禁/冷却/消耗是唯一入口。
+                    inputBits &= 0xFE;
+                    if (_abilityJumpRequested && !movementLocked)
+                        inputBits |= 0x01;
+                    _abilityJumpRequested = false;
+                }
                 if (_qinggongSystem != null)
                 {
                     inputBits |= (byte)_qinggongSystem.GetQinggongInputBits();
@@ -894,12 +1129,14 @@ namespace HundunWorld.Game
                 //   保留 bit0=1 并设置 JumpPressedThisFrame=true；下一帧即使持续按住也清除 bit0=0。
                 // LocalSimulationSystem 已改用 input.JumpPressedThisFrame 推断跳跃，
                 // 但 InputBits bit0 仍需保持边沿语义以兼容服务端原逻辑（服务端无需改动）。
-                bool jumpPressedRaw = (inputBits & 0x1) != 0 || DebugJump;
-                bool jumpPressedThisFrame = jumpPressedRaw && !_prevJumpPressed;
+                bool jumpPressedRaw = (inputBits & 0x1) != 0 || (!gasReady && DebugJump);
+                bool jumpPressedThisFrame = !slowed && jumpPressedRaw && !_prevJumpPressed;
                 if (!jumpPressedThisFrame)
                 {
                     inputBits &= 0xFE; // 清除 bit0（跳跃位）
                 }
+                // 与服务端 SubmitInput 同口径：减速期间连跳与轻功也不许（清 bit0 跳跃 / bit3 轻功）。
+                if (slowed) inputBits &= 0xF6;
                 input.InputBits = inputBits;
                 input.JumpPressedThisFrame = jumpPressedThisFrame;
                 _prevJumpPressed = jumpPressedRaw;
@@ -943,6 +1180,20 @@ namespace HundunWorld.Game
         }
 
         /// <summary>
+        /// 本地玩家此刻的移动速度倍率（1 = 正常；被减速时 &lt; 1）。
+        /// <para>唯一数据源是本地玩家的 <see cref="EntityStateAuthComponent.MoveSlowBps"/>（快照写入，与 DS 的
+        /// <c>MonsterStatusCore.SlowMagnitudeBps</c> 同源），换算共用 <c>SlowMoveFormula</c>，
+        /// 与 <c>LocalSimulationSystem</c> 步进和服务端权威回放同一口径。</para>
+        /// </summary>
+        private float LocalPlayerMoveSpeedScale(World world)
+        {
+            if (!_localPlayerEntityFound || world == null || !world.IsAlive(_localPlayerEntity)) return 1f;
+            if (!world.Has<EntityStateAuthComponent>(_localPlayerEntity)) return 1f;
+            ref var state = ref world.Get<EntityStateAuthComponent>(_localPlayerEntity);
+            return Horizon.Game.Sim.SlowMoveFormula.SpeedScaleFromMagnitudeBps(state.MoveSlowBps);
+        }
+
+        /// <summary>
         /// 尝试获取视角朝向（Yaw/Pitch，弧度）。
         /// 优先使用已配置的 <see cref="Camera"/>；若未配置则尝试自动查找主相机并缓存；
         /// 若仍找不到则降级使用 <see cref="Actor.Orientation"/> 的 Yaw，避免 LookYaw 永远为 0
@@ -976,9 +1227,33 @@ namespace HundunWorld.Game
 
             if (Camera != null)
             {
-                yaw = Camera.IsRightMouseSteering
-                    ? ThirdPersonCamera.CameraYawToCharacterYawRadians(Camera.Yaw)
-                    : Actor.Orientation.EulerAngles.Y * Mathf.DegreesToRadians;
+                if (Camera.IsRightMouseSteering)
+                {
+                    yaw = ThirdPersonCamera.CameraYawToCharacterYawRadians(Camera.Yaw);
+                    _lastRightSteerLookYaw = yaw;
+                    _hasLastRightSteerLookYaw = true;
+                }
+                else
+                {
+                    float actorYaw = Actor.Orientation.EulerAngles.Y * Mathf.DegreesToRadians;
+                    // 松开右键后 Actor 朝向可能还在做渲染帧平滑（稍落后于最终预测朝向）：
+                    // 此时继续沿用最后一次转向目标，等视觉追平再切回 Actor 朝向，避免角色最终朝向比镜头少转几度。
+                    if (_hasLastRightSteerLookYaw)
+                    {
+                        float remain = Mathf.Abs(Mathf.UnwindRadians(actorYaw - _lastRightSteerLookYaw));
+                        if (remain > 0.5f * Mathf.DegreesToRadians)
+                            yaw = _lastRightSteerLookYaw;
+                        else
+                        {
+                            _hasLastRightSteerLookYaw = false;
+                            yaw = actorYaw;
+                        }
+                    }
+                    else
+                    {
+                        yaw = actorYaw;
+                    }
+                }
                 pitch = Camera.Pitch * Mathf.DegreesToRadians;
                 return;
             }
@@ -1010,7 +1285,7 @@ namespace HundunWorld.Game
 
             float moveX = _moveDirection.X;
             float moveY = _moveDirection.Z;
-            if (DebugMoveForward != 0f || DebugMoveStrafe != 0f)
+            if (!_isSliding && (DebugMoveForward != 0f || DebugMoveStrafe != 0f))
             {
                 moveX = Mathf.Clamp(DebugMoveStrafe, -1f, 1f);
                 moveY = Mathf.Clamp(DebugMoveForward, -1f, 1f);
@@ -1199,31 +1474,94 @@ namespace HundunWorld.Game
             // 处理跑步输入
             _isRunning = _inputManager != null ? _inputManager.IsActionPressed("Run") : Input.GetKey(KeyboardKeys.Shift);
 
-            // 处理冲刺输入
-            bool sprintPressed = _inputManager != null ? _inputManager.IsActionPressed("Sprint") : Input.GetKey(KeyboardKeys.Shift);
-            HandleSprintInput(sprintPressed);
-
-            // 处理蹲伏输入
-            if (_inputManager != null ? _inputManager.IsActionDown("Crouch") : Input.GetKeyDown(KeyboardKeys.C))
+            bool gasReady = _gas != null && _gas.IsInitialized;
+            if (gasReady)
             {
-                HandleCrouchInput();
+                // 把当前移动模式同步为松散标签，供 GA_Slide 的激活条件（State.Sprinting/State.Grounded）判定。
+                _gas.SetLooseTag("State.Grounded", _isGrounded);
+                _gas.SetLooseTag("State.Crouching", _isCrouching);
+                _gas.SetLooseTag("State.Sliding", _isSliding);
+            }
+
+            // 处理跳跃输入（边沿）：对齐 UE GASP：Jump 输入先 TryTraversalAction，失败才 Jump；
+            // 按住 Jump 时同样允许连续翻越（IA_Jump Triggered）。
+            bool jumpDown = (_inputManager != null ? _inputManager.IsActionDown("Jump") : Input.GetKeyDown(KeyboardKeys.Spacebar))
+                            || (DebugJump && !_prevDebugJumpAbility);
+            bool jumpHeld = _inputManager != null ? _inputManager.IsActionPressed("Jump") : Input.GetKey(KeyboardKeys.Spacebar);
+            _prevDebugJumpAbility = DebugJump;
+            if (gasReady)
+            {
+                if (_traversalDriver == null)
+                    _traversalDriver = Actor.GetScript<GaspTraversalDriver>();
+                var traversalTag = _gas.GetInputTag("Traversal", "Input.Traversal");
+                if (jumpDown)
+                {
+                    _gas.AbilityInputTagPressed(traversalTag);
+                    bool traversing = _traversalDriver != null && _traversalDriver.Controller != null &&
+                                      _traversalDriver.Controller.Active;
+                    if (!traversing)
+                        _gas.AbilityInputTagPressed(_gas.GetInputTag("Jump", "Input.Jump"));
+                }
+                else if (jumpHeld && _traversalDriver != null && Time.GameTime - _lastHoldTraversalAt >= 0.08f)
+                {
+                    _lastHoldTraversalAt = Time.GameTime;
+                    _gas.AbilityInputTagPressed(traversalTag);
+                }
+            }
+
+            // 处理冲刺输入：经 GAS → GA_Sprint（持续型能力负责体力扣减/恢复与冲刺状态）。
+            bool sprintPressed = (_inputManager != null ? _inputManager.IsActionPressed("Sprint") : Input.GetKey(KeyboardKeys.Shift))
+                                 || DebugSprint;
+            if (gasReady)
+            {
+                GameplayTag sprintTag = _gas.GetInputTag("Sprint", "Input.Sprint");
+                if (sprintPressed)
+                    _gas.AbilityInputTagPressed(sprintTag);
+                else
+                    _gas.AbilityInputTagReleased(sprintTag);
+            }
+            else
+            {
+                HandleSprintInput(sprintPressed);
             }
 
             // 处理蹲伏/滑行输入（同一按键优先级：滑行中再按=取消滑行；冲刺中按=进入滑行；否则切换蹲伏）。
-            // 旧实现先调用 HandleCrouchInput() 翻转 _isCrouching 并把 _isSprinting 置 false，
-            // 后面的 StartSlide 条件永远不成立，滑行模式实际无法触发。
-            bool growCrouchOrSlide = _inputManager != null
-                ? _inputManager.IsActionDown("Crouch")
-                : Input.GetKeyDown(KeyboardKeys.C);
-            if (growCrouchOrSlide)
+            // 经 GAS → 同输入标签同时绑定 GA_Slide（高优先级）/GA_Crouch，由标签门禁与上下文决定实际激活哪个。
+            bool crouchDown = (_inputManager != null ? _inputManager.IsActionDown("Crouch") : Input.GetKeyDown(KeyboardKeys.X))
+                              || (DebugCrouch && !_prevDebugCrouch);
+            _prevDebugCrouch = DebugCrouch;
+            if (crouchDown)
             {
-                if (_isSliding)
-                    EndSlide();
-                else if (_isSprinting && _isGrounded && _moveDirection.LengthSquared > 0.0001f)
-                    StartSlide();
+                if (gasReady)
+                {
+                    _gas.AbilityInputTagPressed(_gas.GetInputTag("Crouch", "Input.Crouch"));
+                }
                 else
-                    HandleCrouchInput();
+                {
+                    if (_isSliding)
+                        EndSlide();
+                    else if (_isSprinting && _isGrounded && _moveDirection.LengthSquared > 0.0001f)
+                        StartSlide();
+                    else
+                        HandleCrouchInput();
+                }
             }
+        }
+
+        /// <summary>惰性挂载并初始化 GAS 能力组件（本地玩家控制器所在 Actor）。</summary>
+        private void EnsureGas()
+        {
+            if (_gas != null || Actor == null)
+                return;
+            _gas = Actor.GetScript<GASAbilitySystemComponent>();
+            // 夹具/远端/登录预览也可能挂着 PlayerController：只有本地世界角色允许自动补挂能力组件。
+            if (_gas == null && Actor.Name != null && Actor.Name.StartsWith("LocalPlayer_", StringComparison.Ordinal))
+                _gas = Actor.AddScript<GASAbilitySystemComponent>();
+            if (_gas == null)
+                return;
+            _gas.EnsureInitialized();
+            if (_gas.IsInitialized && _gas.GetAttribute("Stamina") <= 0f && CurrentStamina > 0f)
+                _gas.SetAttributeValue("Stamina", CurrentStamina);
         }
 
         /// <summary>
@@ -1457,30 +1795,45 @@ namespace HundunWorld.Game
             _clickToMoveProgressAnchor = Actor != null ? Actor.Position : Vector3.Zero;
             _clickToMoveStuckElapsed = 0f;
             _avoidanceSide = 0;
+            _clickToMoveDestination = target;
+            _clickToMoveReplanCount = 0;
+            _clickToMoveBlockedElapsed = 0f;
+            _clickToMoveBlockedReason = HundunWorld.Game.Navigation.PathBlockReason.None;
+            _clickToMoveBlockPoint = Vector3.Zero;
 
-            // 移动侧：与地图同源的导航路径
-            bool useNavMesh = false;
-            if (NarrativePro.Navigation.NavigatorStatics.IsNavigationReady()
-                && NarrativePro.Navigation.NavigatorStatics.TryFindPath(Actor.Position, target, out var corners)
-                && NarrativePro.Navigation.NavigatorStatics.ResamplePath(corners, ClickToMoveWaypointSpacing, out var waypoints)
-                && waypoints.Count > 1)
+            // 新的一次点击：作废上一次尚未回执的服务端寻路请求
+            lock (_serverNavPathLock)
             {
-                // waypoints[0] 即当前位置，从第二个点开始跟随
-                for (int i = 1; i < waypoints.Count; i++)
-                    _clickToMovePath.Enqueue(waypoints[i]);
-                useNavMesh = true;
+                _pendingServerNavPathResult = null;
+            }
+            _serverNavPathRequestSeq = 0;
+
+            // 移动侧底稿：与地图同源的导航路径拐点（无导航网格时底稿就是「起点→终点」一条直线）
+            var startPosition = Actor != null ? Actor.Position : Vector3.Zero;
+            var baseCorners = new List<Vector3>(16) { startPosition };
+            bool baseIsNav = false;
+            if (NarrativePro.Navigation.NavigatorStatics.IsNavigationReady()
+                && NarrativePro.Navigation.NavigatorStatics.TryFindPath(startPosition, target, out var corners)
+                && corners != null && corners.Length > 1)
+            {
+                for (int i = 1; i < corners.Length; i++)
+                    baseCorners.Add(corners[i]);
+                baseIsNav = true;
+            }
+            else
+            {
+                baseCorners.Add(target);
             }
 
-            if (!useNavMesh)
-                _clickToMovePath.Enqueue(target);
-            _clickToMoveUsesNavMesh = useNavMesh;
+            // 移动开始前就完成预规划：整条折线逐段预校验，遇到障碍/无法翻越攀爬/深水无法趟过游过/无落点时
+            // 先把绕行点插好，再平滑成曲线路径——而不是等角色走过去被卡住滑动后才重规划。
+            ApplyPlannedPath(startPosition, baseCorners[baseCorners.Count - 1], baseCorners, baseIsNav, "点击移动",
+                out var destination, out _);
 
-            // 地图标记钉在"角色真的会停到的那一点"上，而不是鼠标点中的那一处地面：
-            // 导航网格会把终点吸附进多边形，点击落在网格外（石头顶部、墙后、网格边缘）时
-            // 两者能差几米——标记留在原地就会出现"走到了标记却没到"的错位。
-            var destination = _clickToMovePath.Peek();
-            foreach (var waypoint in _clickToMovePath)
-                destination = waypoint;
+            // 本地没有导航网格（未烘焙 NavMesh）：并行向服务端要一份权威网格 A* 航点。
+            // 回执到达后同样经过预规划与曲线平滑再接管路径（服务端网格若编码了水域/陡崖为不可走，会比本地预规划更优）。
+            if (!baseIsNav)
+                RequestServerNavPath(target);
 
             // 地图侧：目的地标记 + 面包屑（导航组件缺失时只降级显示，不影响行走）
             HundunWorld.Game.Navigation.PluginNavigationBridge.TrySetMoveDestination(destination);
@@ -1490,7 +1843,122 @@ namespace HundunWorld.Game
             FlaxEngine.Debug.Log($"[ClickToMove] 点击=({target.X:F0},{target.Y:F0},{target.Z:F0}) " +
                                  $"落点=({destination.X:F0},{destination.Y:F0},{destination.Z:F0}) " +
                                  $"路径点={_clickToMovePath.Count} " +
-                                 $"导航网格={(useNavMesh ? "有（绕障拐点）" : (EnableLocalAvoidance ? "无（局部避障）" : "无（直线）"))}");
+                                 $"导航网格={(baseIsNav ? "有（导航底稿）" : (EnableLocalAvoidance ? "无（预规划+本地避障兜底）" : "无（预规划+直线兜底）"))}");
+        }
+
+        /// <summary>
+        /// 向服务端请求点击寻路（服务端用权威导航网格跑 A*，回执带绕障航点）。
+        /// 离线 / 身份未确立 / 未连接时静默跳过：本地直线 + 局部避障仍照常工作。
+        /// </summary>
+        private bool RequestServerNavPath(Vector3 target)
+        {
+            var game = HundunWorldGame.Instance;
+            var sender = game?.GuardSyncSender;
+            ulong characterId = game?.PlayerId ?? 0;
+            if (sender == null || characterId == 0) return false;
+
+            long seq = ++_serverNavPathSeqCounter;
+            _serverNavPathRequestSeq = seq;
+            _serverNavPathPendingTarget = target;
+
+            var packet = new NavPathRequestPacket
+            {
+                CharacterId = characterId,
+                ClientTick = seq,
+                DestX = target.X,
+                DestY = target.Y,
+                DestZ = target.Z,
+            };
+            _ = sender.SendLocalAsync(packet, characterId);
+            return true;
+        }
+
+        /// <summary>
+        /// 接收服务端寻路回执（同步收包线程调用）：只做配对入队，不改任何路径状态。
+        /// 主线：<see cref="ApplyPendingServerNavPath"/> 在 OnUpdate 里消费。
+        /// </summary>
+        public void ReceiveServerNavPathResult(NavPathResultPacket result)
+        {
+            if (result == null) return;
+
+            lock (_serverNavPathLock)
+            {
+                // 只收当前受理中的那一次请求的回执：过期回执丢弃，避免旧路径覆盖新点击
+                if (_serverNavPathRequestSeq == 0 || result.ClientTick != _serverNavPathRequestSeq) return;
+                _pendingServerNavPathResult = result;
+            }
+        }
+
+        /// <summary>
+        /// 主线程消费服务端寻路回执：Ok 时用绕障航点替换路径队列（并把网格末端格心补成真实点击点）。
+        /// 其余结果码维持现有直线 + 局部避障，不做任何改动。
+        /// </summary>
+        private void ApplyPendingServerNavPath()
+        {
+            NavPathResultPacket result;
+            lock (_serverNavPathLock)
+            {
+                result = _pendingServerNavPathResult;
+                _pendingServerNavPathResult = null;
+            }
+            if (result == null) return;
+
+            _serverNavPathRequestSeq = 0;
+
+            if (!_isMovingToTarget || Actor == null) return;
+
+            var flat = result.Waypoints;
+            if (result.ResultCode != NavPathResultCode.Ok || flat == null || flat.Length < 3)
+            {
+                Debug.Log($"[ClickToMove] 服务端寻路未给出绕障路径（{result.ResultCode}），维持直线+局部避障");
+                return;
+            }
+
+            var position = Actor.Position;
+            var rawPoints = new List<Vector3>(flat.Length / 3 + 1);
+            for (int i = 0; i + 2 < flat.Length; i += 3)
+                rawPoints.Add(new Vector3(flat[i], flat[i + 1], flat[i + 2]));
+            if (rawPoints.Count == 0) return;
+
+            // 服务端航点以格中心为单位（常把起点也带回来）：丢掉「越走越远」的前导点，从最近点开始跟随
+            int startIndex = 0;
+            float best = HorizontalDistanceSq(position, rawPoints[0]);
+            for (int i = 1; i < rawPoints.Count; i++)
+            {
+                float d = HorizontalDistanceSq(position, rawPoints[i]);
+                if (d > best) break;
+                best = d;
+                startIndex = i;
+            }
+
+            // 网格路径终点是末端格中心，不一定落在点击点上：补上真实终点
+            var target = _serverNavPathPendingTarget;
+            var baseCorners = new List<Vector3>(rawPoints.Count - startIndex + 2) { position };
+            for (int i = startIndex; i < rawPoints.Count; i++)
+            {
+                if (i == startIndex && HorizontalDistanceSq(position, rawPoints[i]) <= 1f) continue;
+                baseCorners.Add(rawPoints[i]);
+            }
+            if (HorizontalDistanceSq(baseCorners[baseCorners.Count - 1], target) > 1f)
+                baseCorners.Add(target);
+
+            // 服务端航点到手后先做同一套预校验/绕行插入与曲线平滑，再替换路径队列（不退回折线跟随）
+            ApplyPlannedPath(position, target, baseCorners, false, "服务端航点", out _, out _);
+
+            _clickToMoveBestFinalDistance = float.MaxValue;
+            _clickToMoveFinalStallElapsed = 0f;
+            _clickToMoveProgressAnchor = position;
+            _clickToMoveStuckElapsed = 0f;
+
+            Debug.Log($"[ClickToMove] 采用服务端寻路航点：{rawPoints.Count} 点（从第 {startIndex} 点开始跟随），" +
+                      $"平滑后路径点={_clickToMovePath.Count}");
+        }
+
+        private static float HorizontalDistanceSq(Vector3 a, Vector3 b)
+        {
+            float dx = a.X - b.X;
+            float dz = a.Z - b.Z;
+            return dx * dx + dz * dz;
         }
 
         /// <summary>
@@ -1508,14 +1976,30 @@ namespace HundunWorld.Game
 
             var position = Actor != null ? Actor.Position : Vector3.Zero;
 
-            // 被障碍物顶住时路径点永远到不了：按"一段时间内没有实际前进"判定卡住，
-            // 而不是一直空转到 25 秒的总超时。局部避障保证不了必定绕过（三面被围/夹缝就过不去）。
+            // 受阻前探：前方是障碍 / 无法翻越攀爬 / 深水无法趟过游过 / 悬崖无落点时，
+            // 持续受阻即实时重规划绕行，而不是等 2 秒卡住后直接放弃本次移动。
+            if (_isGrounded && UpdateClickToMoveBlockDetection(position))
+            {
+                _clickToMoveBlockedElapsed = 0f;
+                if (!TryReplanClickToMove(_clickToMoveBlockedReason, _clickToMoveBlockPoint, "前方受阻"))
+                {
+                    CancelClickToMove();
+                    return Vector3.Zero;
+                }
+            }
+
+            // 被障碍物顶住时路径点永远到不了：按"一段时间内没有实际前进"判定卡住。
+            // 以前这里直接结束本次移动；现在先尝试动态绕行，绕不过才放弃。
             if (UpdateClickToMoveProgress(position))
             {
-                FlaxEngine.Debug.LogWarning($"[ClickToMove] 自动移动被卡住（连续 {ClickToMoveStuckSeconds:F0} 秒没有前进），" +
-                                            "结束本次移动");
-                CancelClickToMove();
-                return Vector3.Zero;
+                var stuckBlockPoint = ResolveStuckBlockPoint(position);
+                if (!TryReplanClickToMove(HundunWorld.Game.Navigation.PathBlockReason.Obstacle, stuckBlockPoint, "卡住"))
+                {
+                    FlaxEngine.Debug.LogWarning($"[ClickToMove] 自动移动被卡住（连续 {ClickToMoveStuckSeconds:F0} 秒没有前进），" +
+                                                "且无法重规划绕行，结束本次移动");
+                    CancelClickToMove();
+                    return Vector3.Zero;
+                }
             }
 
             while (_clickToMovePath.Count > 0)
@@ -1526,9 +2010,11 @@ namespace HundunWorld.Game
                 delta.Y = 0f;
                 float distance = delta.Length;
 
-                // 终点用紧容差、中间点用转角容差：两者同用一个 120 会让角色永远早停 1.2 米
+                // 终点用紧容差；中间曲线点用更紧的 60 厘米容差，避免连跳两点把圆角走成折线
                 bool isFinal = _clickToMovePath.Count == 1;
-                float arrival = isFinal ? ClickToMoveFinalArrivalRadius : ClickToMoveArrivalRadius;
+                float arrival = isFinal
+                    ? ClickToMoveFinalArrivalRadius
+                    : Mathf.Min(ClickToMoveArrivalRadius, ClickToMoveCurveArrivalRadius);
 
                 if (distance <= arrival)
                 {
@@ -1546,8 +2032,13 @@ namespace HundunWorld.Game
 
                     if (StalledBeforeDestination(distance))
                     {
+                        if (TryReplanClickToMove(HundunWorld.Game.Navigation.PathBlockReason.Obstacle, waypoint, "终点前停滞"))
+                        {
+                            continue; // 新路径已就位：回到队首重新取点继续走
+                        }
+
                         FlaxEngine.Debug.LogWarning($"[ClickToMove] 终点前 {distance:F0} 厘米处已停止靠近，" +
-                                                    "判定不可达并结束本次移动（终点可能被碰撞体挡住或在导航网格外）");
+                                                    "且无法重规划绕行，结束本次移动（终点可能被碰撞体挡住或在导航网格外）");
                         CancelClickToMove();
                         return Vector3.Zero;
                     }
@@ -1597,8 +2088,8 @@ namespace HundunWorld.Game
         /// </summary>
         private Vector3 ApplyObstacleAvoidance(Vector3 heading, float remainingDistance)
         {
-            // 导航网格路径已经含绕障拐点，再叠加一层侧向偏转会把角色带离拐点。
-            if (_clickToMoveUsesNavMesh || !EnableLocalAvoidance || Actor == null) return heading;
+            // 导航网格路径/已通过移动前预校验的曲线路径已经绕开了障碍，再叠加一层侧向偏转会把角色带离规划好的曲线。
+            if (_clickToMoveUsesNavMesh || _clickToMovePlannedValidated || !EnableLocalAvoidance || Actor == null) return heading;
 
             float probeDistance = Mathf.Min(AvoidanceProbeDistance, remainingDistance);
             if (probeDistance < 50f) return heading;
@@ -1645,18 +2136,62 @@ namespace HundunWorld.Game
             if (!Physics.RayCast(origin, direction, out RayCastHit hit, distance, LayersMask.Default, false))
                 return false;
 
+            // 水面交给受阻判定处理（浅水可趟，深水要绕行），不在局部避障里当障碍反复偏转。
+            if (IsWaterSurface(hit)) return false;
+
+            return IsBlockingCollider(hit);
+        }
+
+        /// <summary>命中是否属于应忽略的对象：自己与其它角色身体、可选中实体（怪/NPC/掉落）。</summary>
+        private bool IsIgnorableHit(RayCastHit hit)
+        {
             var owner = hit.Collider != null ? hit.Collider.Parent : null;
 
             if (HundunWorld.Game.Selection.WorldSelectionService.IsCharacterBodyCollider(owner, Actor))
-                return false;
+                return true;
             if (HundunWorld.Game.Selection.WorldSelectionService.IsPartOfSelectable(owner))
-                return false;
+                return true;
 
-            // 朝上的面是地面与缓坡（上坡不是障碍），朝下的是天花板（不挡水平行走）。
-            if (hit.Normal.Y > 0.5f || hit.Normal.Y < -0.5f)
-                return false;
+            return false;
+        }
 
+        /// <summary>朝上的面是地面与缓坡（上坡不是障碍），朝下的是天花板（不挡水平行走）。</summary>
+        private static bool IsNonObstructingNormal(RayCastHit hit)
+        {
+            return hit.Normal.Y > 0.5f || hit.Normal.Y < -0.5f;
+        }
+
+        /// <summary>命中的是否是挡路的静态障碍（排除角色/可选中实体/地面/天花板）。</summary>
+        private bool IsBlockingCollider(RayCastHit hit)
+        {
+            if (IsIgnorableHit(hit)) return false;
+            if (IsNonObstructingNormal(hit)) return false;
             return true;
+        }
+
+        /// <summary>命中是否水面（按碰撞体/宿主 Actor 命名识别：Water/Ocean/River/Lake/水面/河流/湖泊…）。</summary>
+        private static bool IsWaterSurface(RayCastHit hit)
+        {
+            var collider = hit.Collider;
+            if (collider == null) return false;
+            if (ContainsWaterKeyword(collider.Name)) return true;
+            var owner = collider.Parent;
+            return owner != null && ContainsWaterKeyword(owner.Name);
+        }
+
+        private static bool ContainsWaterKeyword(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            if (name.IndexOf("water", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (name.IndexOf("ocean", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (name.IndexOf("river", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (name.IndexOf("lake", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (name.IndexOf("swim", System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (name.IndexOf("水面", System.StringComparison.Ordinal) >= 0) return true;
+            if (name.IndexOf("深水", System.StringComparison.Ordinal) >= 0) return true;
+            if (name.IndexOf("河流", System.StringComparison.Ordinal) >= 0) return true;
+            if (name.IndexOf("湖泊", System.StringComparison.Ordinal) >= 0) return true;
+            return false;
         }
 
         /// <summary>把水平方向绕 Y 轴旋转指定角度（度）。</summary>
@@ -1683,6 +2218,469 @@ namespace HundunWorld.Game
 
             _clickToMoveFinalStallElapsed += Time.DeltaTime;
             return _clickToMoveFinalStallElapsed >= ClickToMoveStallSeconds;
+        }
+
+        /// <summary>
+        /// 前方受阻探测的累计与确认：同一原因持续 <see cref="ClickToMoveBlockConfirmSeconds"/> 才返回 true，
+        /// 拐角处方向短暂偏转造成的单帧命中不会触发重规划。
+        /// </summary>
+        private bool UpdateClickToMoveBlockDetection(Vector3 position)
+        {
+            if (_clickToMovePath.Count == 0)
+            {
+                _clickToMoveBlockedElapsed = 0f;
+                return false;
+            }
+
+            var waypoint = _clickToMovePath.Peek();
+            var delta = waypoint - position;
+            delta.Y = 0f;
+            float distance = delta.Length;
+            if (distance < 1f)
+            {
+                _clickToMoveBlockedElapsed = 0f;
+                return false;
+            }
+
+            var heading = delta / distance;
+            float probeDistance = Mathf.Min(ClickToMoveBlockProbeDistance, distance + 50f);
+            if (probeDistance < 60f)
+            {
+                _clickToMoveBlockedElapsed = 0f;
+                return false;
+            }
+
+            if (!DetectBlockAlongHeading(position, heading, probeDistance, out var reason, out var blockPoint))
+            {
+                _clickToMoveBlockedElapsed = 0f;
+                _clickToMoveBlockedReason = HundunWorld.Game.Navigation.PathBlockReason.None;
+                return false;
+            }
+
+            _clickToMoveBlockedElapsed += Time.DeltaTime;
+            _clickToMoveBlockedReason = reason;
+            _clickToMoveBlockPoint = blockPoint;
+            return _clickToMoveBlockedElapsed >= ClickToMoveBlockConfirmSeconds;
+        }
+
+        /// <summary>
+        /// 沿给定水平方向前探：会撞上"不可通过"的东西就给出原因与阻挡点。
+        /// <para>
+        /// 三类判定：静态障碍（顶沿高于可翻越/攀爬上限归为 <see cref="HundunWorld.Game.Navigation.PathBlockReason.Unclimbable"/>）；
+        /// 水面（水下在可趟深度内能找到水底算浅水可趟，否则 <see cref="HundunWorld.Game.Navigation.PathBlockReason.DeepWater"/>，
+        /// 当前无游过能力）；前方无落点或落差过大（<see cref="HundunWorld.Game.Navigation.PathBlockReason.NoGround"/>）。
+        /// </para>
+        /// </summary>
+        private bool DetectBlockAlongHeading(Vector3 position, Vector3 heading, float probeDistance,
+            out HundunWorld.Game.Navigation.PathBlockReason reason, out Vector3 blockPoint)
+        {
+            reason = HundunWorld.Game.Navigation.PathBlockReason.None;
+            blockPoint = position;
+            if (Actor == null) return false;
+
+            var lookOrigin = position + Vector3.Up * AvoidanceProbeHeight;
+            if (Physics.RayCast(lookOrigin, heading, out RayCastHit hit, probeDistance, LayersMask.Default, false)
+                && !IsIgnorableHit(hit))
+            {
+                if (IsWaterSurface(hit))
+                {
+                    // 水面：看水下能不能踩到底（可趟深度内可走），踩不到底就是深水，无法趟过/游过
+                    var surfacePoint = hit.Point;
+                    var belowSurface = new Vector3(surfacePoint.X, surfacePoint.Y - 2f, surfacePoint.Z);
+                    bool hasBed = Physics.RayCast(belowSurface, Vector3.Down, out RayCastHit bedHit,
+                        ClickToMoveMaxWadeDepth, LayersMask.Default, false)
+                        && !IsIgnorableHit(bedHit) && !IsWaterSurface(bedHit) && bedHit.Normal.Y > 0.5f;
+                    if (!hasBed)
+                    {
+                        reason = HundunWorld.Game.Navigation.PathBlockReason.DeepWater;
+                        blockPoint = surfacePoint;
+                        return true;
+                    }
+                }
+                else if (IsBlockingCollider(hit))
+                {
+                    blockPoint = hit.Point;
+                    reason = IsObstacleTooHighToClimb(position, heading, hit)
+                        ? HundunWorld.Game.Navigation.PathBlockReason.Unclimbable
+                        : HundunWorld.Game.Navigation.PathBlockReason.Obstacle;
+                    return true;
+                }
+            }
+
+            // 前方地面：无落点 = 悬崖/断口/深水面；落差过大同样不能直接走下去
+            var aheadDistance = Mathf.Min(probeDistance, 180f);
+            var groundProbe = position + heading * aheadDistance;
+            if (!TrySampleWalkableGround(groundProbe, position.Y, out float groundY))
+            {
+                reason = HundunWorld.Game.Navigation.PathBlockReason.NoGround;
+                blockPoint = groundProbe;
+                return true;
+            }
+            if (groundY < position.Y - ClickToMoveCliffDropLimit)
+            {
+                reason = HundunWorld.Game.Navigation.PathBlockReason.NoGround;
+                blockPoint = groundProbe;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 障碍顶沿是否高到无法翻越/攀爬：从障碍命中点正上方往下探顶沿，
+        /// 顶沿高度超过 <see cref="ClickToMoveMaxClimbHeight"/>（或在该高度内根本探不到顶）即判定为无法跨越。
+        /// </summary>
+        private bool IsObstacleTooHighToClimb(Vector3 position, Vector3 heading, RayCastHit hit)
+        {
+            var topProbe = new Vector3(hit.Point.X, position.Y + ClickToMoveMaxClimbHeight + 100f, hit.Point.Z)
+                           + heading * 10f;
+            if (Physics.RayCast(topProbe, Vector3.Down, out RayCastHit topHit,
+                    ClickToMoveMaxClimbHeight + 200f, LayersMask.Default, false)
+                && !IsIgnorableHit(topHit))
+            {
+                float topHeight = topHit.Point.Y - position.Y;
+                // 只探到脚下地面（顶沿在更高处/被更高墙体挡住）：该处没有可站上去的顶
+                if (topHeight <= 0.5f) return true;
+                return topHeight > ClickToMoveMaxClimbHeight;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 在指定水平位置采样可站地面：排除角色/可选中实体，水面下必须能在可趟深度内找到朝上的水底。
+        /// </summary>
+        private bool TrySampleWalkableGround(Vector3 probePoint, float feetY, out float groundY)
+        {
+            groundY = feetY;
+            var from = new Vector3(probePoint.X, feetY + 180f, probePoint.Z);
+            float maxDrop = 180f + ClickToMoveCliffDropLimit + 200f;
+            if (!Physics.RayCast(from, Vector3.Down, out RayCastHit hit, maxDrop, LayersMask.Default, false))
+                return false;
+            if (IsIgnorableHit(hit)) return false;
+
+            if (IsWaterSurface(hit))
+            {
+                var below = new Vector3(hit.Point.X, hit.Point.Y - 2f, hit.Point.Z);
+                if (!Physics.RayCast(below, Vector3.Down, out RayCastHit bedHit, ClickToMoveMaxWadeDepth,
+                        LayersMask.Default, false))
+                    return false;
+                if (IsIgnorableHit(bedHit) || IsWaterSurface(bedHit) || bedHit.Normal.Y <= 0.5f)
+                    return false;
+                hit = bedHit;
+            }
+
+            if (hit.Normal.Y <= 0.5f) return false; // 朝下的面/垂直面不是可站地面
+            groundY = hit.Point.Y;
+            return true;
+        }
+
+        /// <summary>
+        /// 沿水平直线段做通行验证：逐段采样可站地面（无落点/悬崖/深水即失败）与水平阻挡。
+        /// <paramref name="maxCheckDistance"/> 大于 0 时只验证前段（无导航网格时目的地常被建筑隔开，贪心走一段即可）。
+        /// </summary>
+        private bool IsSegmentClear(Vector3 from, Vector3 to, float maxCheckDistance)
+        {
+            var flat = to - from;
+            flat.Y = 0f;
+            float total = flat.Length;
+            if (total < 1f) return true;
+
+            float check = maxCheckDistance > 0f ? Mathf.Min(total, maxCheckDistance) : total;
+            var dir = flat / total;
+
+            int steps = Mathf.Clamp((int)Mathf.Ceil(check / ClickToMoveSegmentStep), 1, 24);
+            float stepLen = check / steps;
+            var prev = from;
+            for (int i = 1; i <= steps; i++)
+            {
+                var sample = from + dir * (stepLen * i);
+                if (!TrySampleWalkableGround(sample, prev.Y, out float groundY)) return false;
+                if (groundY < prev.Y - ClickToMoveCliffDropLimit) return false;
+
+                var origin = new Vector3(prev.X, prev.Y + AvoidanceProbeHeight, prev.Z);
+                if (Physics.RayCast(origin, dir, out RayCastHit hit, stepLen + 30f, LayersMask.Default, false)
+                    && !IsIgnorableHit(hit) && !IsWaterSurface(hit) && !IsNonObstructingNormal(hit))
+                {
+                    return false;
+                }
+
+                prev = new Vector3(sample.X, groundY, sample.Z);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 验证一个绕行候选落脚点：有可站地面、当前位置到候选点直线可通行；导航网格可用时还要求两点可达。
+        /// 候选点到终点的后段由 <see cref="ApplyPlannedPath"/> 统一继续预校验并按需再插绕行。
+        /// </summary>
+        private bool TryValidateDetourStandPoint(Vector3 from, Vector3 candidate, out Vector3 standPoint)
+        {
+            standPoint = candidate;
+            if (!TrySampleWalkableGround(candidate, from.Y, out float groundY)) return false;
+            standPoint = new Vector3(candidate.X, groundY, candidate.Z);
+
+            if (!IsSegmentClear(from, standPoint, 0f)) return false;
+
+            if (NarrativePro.Navigation.NavigatorStatics.IsNavigationReady()
+                && !NarrativePro.Navigation.NavigatorStatics.TestPath(from, standPoint))
+                return false;
+
+            return true;
+        }
+
+        /// <summary>沿折线线段找第一段走不通的地方（障碍/无法翻越攀爬/深水无法趟过游过/无落点）。</summary>
+        private bool TryFindFirstBlockOnPolyline(List<Vector3> corners, out int segmentIndex,
+            out HundunWorld.Game.Navigation.PathBlockReason reason, out Vector3 blockPoint)
+        {
+            segmentIndex = -1;
+            reason = HundunWorld.Game.Navigation.PathBlockReason.None;
+            blockPoint = Vector3.Zero;
+            if (corners == null) return false;
+
+            for (int i = 0; i < corners.Count - 1; i++)
+            {
+                if (!TryFindBlockOnSegment(corners[i], corners[i + 1], out reason, out blockPoint)) continue;
+                segmentIndex = i;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>逐段前探一条线段：按 <see cref="ClickToMovePreValidateStep"/> 步进，任一处被阻挡/无落点即返回 true。</summary>
+        private bool TryFindBlockOnSegment(Vector3 from, Vector3 to,
+            out HundunWorld.Game.Navigation.PathBlockReason reason, out Vector3 blockPoint)
+        {
+            reason = HundunWorld.Game.Navigation.PathBlockReason.None;
+            blockPoint = to;
+
+            var flat = to - from;
+            flat.Y = 0f;
+            float total = flat.Length;
+            if (total < 1f) return false;
+
+            var dir = flat / total;
+            var feet = from;
+            float covered = 0f;
+            int guard = 0;
+            while (covered < total - 1f && guard++ < 512)
+            {
+                float chunk = Mathf.Min(ClickToMovePreValidateStep, total - covered);
+                if (chunk > 1f && DetectBlockAlongHeading(feet, dir, chunk, out reason, out blockPoint))
+                    return true;
+
+                var next = new Vector3(feet.X + dir.X * chunk, feet.Y, feet.Z + dir.Z * chunk);
+                if (!TrySampleWalkableGround(next, feet.Y, out float groundY))
+                {
+                    reason = HundunWorld.Game.Navigation.PathBlockReason.NoGround;
+                    blockPoint = next;
+                    return true;
+                }
+                feet = new Vector3(next.X, groundY, next.Z);
+                covered += chunk;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 统一路径落地：① 移动前预规划（整条折线逐段受阻校验，发现障碍/无法翻越攀爬/深水无法趟过游过/无落点时
+        /// 先插入绕行点整体绕开，最多 <see cref="ClickToMoveMaxPrePlanDetours"/> 处）；
+        /// ② 平滑成曲线路径（圆角 + 等距采样，跟随曲线而不是直线/折线）；③ 写入路径队列。
+        /// <paramref name="settledEnd"/> 为最终落点；<paramref name="fullyValidated"/> 表示整条路线预校验通过
+        /// （通过则不再叠加局部避障，未通过则保留运行时重规划兜底）。
+        /// </summary>
+        private int ApplyPlannedPath(Vector3 start, Vector3 destination, List<Vector3> baseCorners, bool baseIsNav,
+            string sourceTag, out Vector3 settledEnd, out bool fullyValidated)
+        {
+            if (baseCorners == null || baseCorners.Count < 2)
+                baseCorners = new List<Vector3> { start, destination };
+            else
+                baseCorners[0] = start;
+
+            if (baseCorners.Count < 2)
+                baseCorners.Add(destination);
+
+            int preferredSide = _avoidanceSide >= 0 ? 1 : -1;
+            int detours = 0;
+            var candidates = new List<HundunWorld.Game.Navigation.DetourCandidate>(ClickToMoveDetourOffsets.Length * 2);
+
+            for (int guard = 0; guard < ClickToMoveMaxPrePlanDetours; guard++)
+            {
+                if (!TryFindFirstBlockOnPolyline(baseCorners, out int segIndex, out var reason, out var blockPoint))
+                    break;
+
+                var segStart = baseCorners[segIndex];
+                HundunWorld.Game.Navigation.DynamicPathReplanCore.BuildDetourCandidates(segStart, blockPoint, destination,
+                    ClickToMoveDetourOffsets, preferredSide, candidates);
+
+                bool inserted = false;
+                for (int c = 0; c < candidates.Count; c++)
+                {
+                    if (!TryValidateDetourStandPoint(segStart, candidates[c].Point, out var standPoint)) continue;
+                    baseCorners.Insert(segIndex + 1, standPoint);
+                    preferredSide = candidates[c].Side;
+                    _avoidanceSide = candidates[c].Side;
+                    detours++;
+                    inserted = true;
+                    break;
+                }
+
+                if (!inserted)
+                {
+                    FlaxEngine.Debug.LogWarning($"[ClickToMove] 预规划无法绕开 {reason}（段 {segIndex}，" +
+                                                $"阻挡点=({blockPoint.X:F0},{blockPoint.Y:F0},{blockPoint.Z:F0})），" +
+                                                "出发后保留运行时重规划兜底");
+                    break;
+                }
+            }
+
+            fullyValidated = !TryFindFirstBlockOnPolyline(baseCorners, out _, out _, out _);
+
+            // 平滑曲线：圆角 + 等距采样，跟随曲线而不是直线/折线
+            var smoothed = _clickToMoveSmoothBuffer;
+            HundunWorld.Game.Navigation.SmoothPathCore.Smooth(baseCorners, ClickToMoveCornerRadius,
+                ClickToMoveCurveSpacing, smoothed);
+            if (smoothed.Count < 2)
+            {
+                smoothed.Clear();
+                smoothed.Add(start);
+                smoothed.Add(destination);
+            }
+
+            settledEnd = smoothed[smoothed.Count - 1];
+
+            _clickToMovePath.Clear();
+            for (int i = 1; i < smoothed.Count; i++)
+                _clickToMovePath.Enqueue(smoothed[i]);
+            while (_clickToMovePath.Count > 1 && HorizontalDistanceSq(_clickToMovePath.Peek(), start) <= 1f)
+                _clickToMovePath.Dequeue();
+            if (_clickToMovePath.Count == 0)
+                _clickToMovePath.Enqueue(settledEnd);
+
+            _clickToMoveUsesNavMesh = baseIsNav;
+            _clickToMovePlannedValidated = fullyValidated;
+
+            FlaxEngine.Debug.Log($"[ClickToMove] 路径规划({sourceTag})：折线点={baseCorners.Count} 预插绕行={detours} " +
+                                 $"预校验={(fullyValidated ? "通过" : "未完全通过（运行时重规划兜底）")} " +
+                                 $"平滑点={_clickToMovePath.Count} 终点=({settledEnd.X:F0},{settledEnd.Y:F0},{settledEnd.Z:F0})");
+            return _clickToMovePath.Count;
+        }
+
+        /// <summary>卡住时用当前路径方向估算前方阻挡点（用于绕行方向与候选点锚定）。</summary>
+        private Vector3 ResolveStuckBlockPoint(Vector3 position)
+        {
+            if (Actor == null || _clickToMovePath.Count == 0) return position;
+            var delta = _clickToMovePath.Peek() - position;
+            delta.Y = 0f;
+            float len = delta.Length;
+            if (len < 1f) return position;
+            return position + delta / len * Mathf.Min(ClickToMoveBlockProbeDistance, len);
+        }
+
+        /// <summary>重规划成功后重置所有"卡住/停滞/受阻"计时与基准点，避免旧计时立刻再次触发。</summary>
+        private void ResetClickToMoveReplanState(Vector3 position)
+        {
+            _clickToMoveProgressAnchor = position;
+            _clickToMoveStuckElapsed = 0f;
+            _clickToMoveBlockedElapsed = 0f;
+            _clickToMoveBlockedReason = HundunWorld.Game.Navigation.PathBlockReason.None;
+            _clickToMoveBestFinalDistance = float.MaxValue;
+            _clickToMoveFinalStallElapsed = 0f;
+        }
+
+        /// <summary>
+        /// 运行时动态重规划（兜底：预规划之后又出现新障碍/动态阻挡/卡住/终点前停滞时）：
+        /// 重新规划一条绕过障碍的曲线路径并接着走，而不是直接放弃本次移动。
+        /// <para>
+        /// 依次尝试：① 本地导航网格按当前位置重算底稿，再走统一的预校验+绕行+曲线平滑；
+        /// ② 左右侧绕行候选点（由小到大偏移，逐个做地面/阻挡/可达验证）插绕行后再预规划+平滑；
+        /// ③ 无本地导航网格时重新向服务端要网格 A* 路径。成功返回 true；全部失败或超过次数上限返回 false（调用方结束移动）。
+        /// </para>
+        /// </summary>
+        private bool TryReplanClickToMove(HundunWorld.Game.Navigation.PathBlockReason reason, Vector3 blockPoint, string trigger)
+        {
+            if (Actor == null) return false;
+            var position = Actor.Position;
+
+            if (_clickToMoveReplanCount >= ClickToMoveMaxReplans)
+            {
+                FlaxEngine.Debug.LogWarning($"[ClickToMove] 动态重规划已达上限 {ClickToMoveMaxReplans}" +
+                                            $"（触发={trigger}，原因={reason}），结束本次移动");
+                return false;
+            }
+            _clickToMoveReplanCount++;
+
+            // ① 本地导航网格可用：按当前位置重算底稿，再走统一的预校验+绕行+曲线平滑
+            if (NarrativePro.Navigation.NavigatorStatics.IsNavigationReady()
+                && NarrativePro.Navigation.NavigatorStatics.TryFindPath(position, _clickToMoveDestination, out var freshCorners)
+                && freshCorners != null && freshCorners.Length > 1)
+            {
+                var freshBase = new List<Vector3>(freshCorners.Length + 1) { position };
+                for (int i = 1; i < freshCorners.Length; i++)
+                    freshBase.Add(freshCorners[i]);
+
+                var freshEnd = freshBase[freshBase.Count - 1];
+                ApplyPlannedPath(position, freshEnd, freshBase, true, "运行时重规划(导航)", out _, out bool freshValidated);
+                if (freshValidated)
+                {
+                    ResetClickToMoveReplanState(position);
+                    FlaxEngine.Debug.Log($"[ClickToMove] 动态重规划(导航网格)：触发={trigger} 原因={reason} " +
+                                         $"路径点={_clickToMovePath.Count} 次数={_clickToMoveReplanCount}");
+                    return true;
+                }
+
+                // 导航底稿本身仍受阻（水域/陡崖等不在网格里的阻挡）：尝试插绕行点
+                if (ApplyDetourReplan(position, blockPoint, trigger, reason)) return true;
+            }
+            else if (ApplyDetourReplan(position, blockPoint, trigger, reason))
+            {
+                return true;
+            }
+
+            // ③ 无本地导航网格且连了服务端：重新向服务端要一份从当前位置出发的网格 A* 路径
+            //    （服务端网格若把水域/陡崖/障碍编码为不可走，这一步就能拿到真正的绕障路线）
+            if (!NarrativePro.Navigation.NavigatorStatics.IsNavigationReady() && RequestServerNavPath(_clickToMoveDestination))
+            {
+                var fallback = new List<Vector3> { position, _clickToMoveDestination };
+                ApplyPlannedPath(position, _clickToMoveDestination, fallback, false, "运行时重规划(服务端请求)", out _, out _);
+                _clickToMoveUsesNavMesh = false;
+                ResetClickToMoveReplanState(position);
+                FlaxEngine.Debug.Log($"[ClickToMove] 动态重规划(服务端请求)：触发={trigger} 原因={reason} 次数={_clickToMoveReplanCount}");
+                return true;
+            }
+
+            FlaxEngine.Debug.LogWarning($"[ClickToMove] 动态重规划失败：触发={trigger} 原因={reason} " +
+                                        $"阻挡点=({blockPoint.X:F0},{blockPoint.Y:F0},{blockPoint.Z:F0}) 次数={_clickToMoveReplanCount}");
+            return false;
+        }
+
+        /// <summary>
+        /// 在受阻路线上用左右绕行候选取一条可走的新路径：候选点 → 目的地整条路线仍走统一预规划+曲线平滑。
+        /// </summary>
+        private bool ApplyDetourReplan(Vector3 position, Vector3 blockPoint, string trigger,
+            HundunWorld.Game.Navigation.PathBlockReason reason)
+        {
+            var candidates = new List<HundunWorld.Game.Navigation.DetourCandidate>(ClickToMoveDetourOffsets.Length * 2);
+            HundunWorld.Game.Navigation.DynamicPathReplanCore.BuildDetourCandidates(position, blockPoint,
+                _clickToMoveDestination, ClickToMoveDetourOffsets, _avoidanceSide >= 0 ? 1 : -1, candidates);
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var candidate = candidates[i];
+                if (!TryValidateDetourStandPoint(position, candidate.Point, out var standPoint)) continue;
+
+                var corners = new List<Vector3>(4) { position, standPoint, _clickToMoveDestination };
+                ApplyPlannedPath(position, _clickToMoveDestination, corners, false, "运行时绕行", out _, out _);
+                _avoidanceSide = candidate.Side;
+                ResetClickToMoveReplanState(position);
+                FlaxEngine.Debug.Log($"[ClickToMove] 动态重规划(绕行)：触发={trigger} 原因={reason} " +
+                                     $"绕行点=({standPoint.X:F0},{standPoint.Y:F0},{standPoint.Z:F0}) 侧={candidate.Side} " +
+                                     $"偏移={candidate.Offset:F0} 次数={_clickToMoveReplanCount}");
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -1747,6 +2745,15 @@ namespace HundunWorld.Game
             _avoidanceSide = 0;
             _clickToMoveStuckElapsed = 0f;
             _clickToMoveUsesNavMesh = false;
+            _clickToMovePlannedValidated = false;
+            _clickToMoveReplanCount = 0;
+            _clickToMoveBlockedElapsed = 0f;
+            _clickToMoveBlockedReason = HundunWorld.Game.Navigation.PathBlockReason.None;
+            _serverNavPathRequestSeq = 0;
+            lock (_serverNavPathLock)
+            {
+                _pendingServerNavPathResult = null;
+            }
             HundunWorld.Game.Navigation.PluginNavigationBridge.ClearMoveDestination();
         }
 
@@ -2221,7 +3228,7 @@ namespace HundunWorld.Game
         public bool IsAiming { get; private set; }
         /// <summary>瞄准水平偏移（度，视角相对角色朝向；供 GASP AimOffset 使用）。</summary>
         public float AimYawDegrees { get; private set; }
-        /// <summary>瞄准俯仰偏移（度；供 GASP AimOffset 使用）。</summary>
+        /// <summary>瞄准俯仰偏移（度；供 GASP AimOffset 使用）。右键仅用于镜头/转向时恒为 0，避免上身跟随鼠标俯仰。</summary>
         public float AimPitchDegrees { get; private set; }
 
         private void UpdateAimState()
@@ -2234,7 +3241,7 @@ namespace HundunWorld.Game
                 AimPitchDegrees = 0f;
                 return;
             }
-            TryGetLookYawPitch(out float lookYaw, out float lookPitch);
+            TryGetLookYawPitch(out float lookYaw, out _);
             float actorYaw = Actor != null
                 ? Actor.Orientation.EulerAngles.Y * Mathf.DegreesToRadians
                 : 0f;
@@ -2242,7 +3249,8 @@ namespace HundunWorld.Game
             while (delta > Mathf.Pi) delta -= Mathf.Pi * 2f;
             while (delta < -Mathf.Pi) delta += Mathf.Pi * 2f;
             AimYawDegrees = delta * Mathf.RadiansToDegrees;
-            AimPitchDegrees = lookPitch * Mathf.RadiansToDegrees;
+            // 右键是角色转向/镜头控制，不是瞄准姿态：相机俯仰只影响视角，不再驱动上身俯仰。
+            AimPitchDegrees = 0f;
         }
 
         #endregion
@@ -2289,14 +3297,21 @@ namespace HundunWorld.Game
         /// <returns>是否可以冲刺</returns>
         private bool CanSprint()
         {
-            return _isGrounded && CurrentStamina > 10.0f && _moveDirection.LengthSquared > 0.001f;
+            float stamina = _gas != null && _gas.IsInitialized ? _gas.GetAttribute("Stamina") : CurrentStamina;
+            return _isGrounded && stamina > 10.0f && _moveDirection.LengthSquared > 0.001f;
         }
 
         /// <summary>
-        /// 更新体力系统
+        /// 更新体力系统：GAS 启用后由 GA_Sprint 的 cost.perSecond 与属性再生（Attributes.json）统一驱动，
+        /// 本类只同步属性值供 ECS/状态判断读取；无 GAS 时保留旧逻辑兜底。
         /// </summary>
         private void UpdateStaminaSystem()
         {
+            if (_gas != null && _gas.IsInitialized)
+            {
+                CurrentStamina = _gas.GetAttribute("Stamina");
+                return;
+            }
             if (_isSprinting && _moveDirection.LengthSquared > 0.001f)
             {
                 // 消耗体力

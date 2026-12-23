@@ -508,13 +508,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
             // 与「图」入口同一出口：小地图只看附近一圈，点它就是要看大地图
             _minimap.Clicked += () => RequestNavigation(InkPageDomIds.NavWorldMap);
 
-            // 地形快照（墨色山水意象）
-            _minimap.AddLandmark(0.10f, 0.25f, 0.32f, InkFill(InkWashTheme.JadeFaint, 0.35f));
-            _minimap.AddLandmark(-0.30f, -0.20f, 0.26f, InkFlatTokens.Enabled
-                ? InkFlatTokens.WithAlpha(InkFlatTokens.Surface3, 0.55f)
-                : InkFill(InkWashTheme.GoldTrace, 0.80f));
-            _minimap.AddLandmark(0.42f, -0.38f, 0.18f, InkFill(InkWashTheme.BaseElevated, 0.90f));
-            _minimap.AddLandmark(-0.44f, 0.44f, 0.20f, InkFill(InkWashTheme.BaseElevated, 0.90f));
+            // 地形底图：不再写死假色块，改由 InkMinimap 从 PlanetMapTileSource 实时铺真实瓦片。
 
             // 点位：自己（居中）+ 2 敌人 + 3 队友（对齐设计 map-dot 布局）
             // 小地图上的敌人/队友点必须来自真实同步或导航 POI：

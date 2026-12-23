@@ -247,6 +247,23 @@ public sealed class InterpolationSystem : ArchSystemBase
     public float BufferBlendRate { get; set; } = 8f;
 
     /// <summary>
+    /// 缓冲渲染时钟的重同步阈值（tick）：渲染时钟落后目标渲染 tick 超过此值时直接对齐目标
+    /// （长暂停/断流恢复/实体重新进入 Active），避免长时间以加速倍率追赶。
+    /// 默认 30 tick（0.5s @60Hz）。
+    /// </summary>
+    public float BufferClockResyncTicks { get; set; } = 30f;
+
+    /// <summary>
+    /// 缓冲渲染时钟的追赶增益：时钟每落后目标渲染 tick 1 tick，渲染时钟速率额外加快该比例，
+    /// 使短暂停顿（停止→恢复移动、快照间隙）后插值延迟平滑收敛，而不是永久滞后。
+    /// 默认 0.05（落后 4 tick → 加速 20%）。
+    /// </summary>
+    public float BufferClockCatchUpGain { get; set; } = 0.05f;
+
+    /// <summary>缓冲渲染时钟追赶的最大加速比例（默认 0.25 → 最多 1.25 倍速），防止追赶时视觉过冲。</summary>
+    public float BufferClockMaxSpeedUp { get; set; } = 0.25f;
+
+    /// <summary>
     /// 方案6（plan.md §5 方案6 / §4.1）：服务端 tick 频率（Hz），用于把插值延迟（秒）转换为 tick 数。
     /// 默认 60Hz（与服务端 ZoneShardGrain 60Hz tick 对齐）。偏差不影响正确性，仅影响缓冲插值的 renderTick 位置。
     /// </summary>
@@ -589,7 +606,7 @@ public sealed class InterpolationSystem : ArchSystemBase
                 //    不放大——急拉放大是"回拉感"来源之一）。
                 // 3) 缓冲不足 + 移动 → Lerp + 外推：外推速度随快照新鲜度衰减
                 //    （宽限期内全速 → 移动中不滞后；陈旧后收敛 → 预测不超前权威）。
-                if (TrySnapshotBufferInterpolate(ref interp, bufInterpDelay6, ServerTickRateHz,
+                if (TrySnapshotBufferInterpolate(ref interp, bufInterpDelay6, ServerTickRateHz, dt,
                     out var bufX6, out var bufY6, out var bufZ6, out var bufYaw6,
                     out var bufVelX6, out var bufVelZ6))
                 {
@@ -735,28 +752,38 @@ public sealed class InterpolationSystem : ArchSystemBase
     /// <summary>
     /// 方案6（plan.md §5 方案6 / §4.1 Mirror Snapshot Interpolation）：基于有界快照缓冲的时间插值。
     /// <para>
-    /// 在 <see cref="InterpolatedTransformComponent.SnapshotBuffer"/> 中查找 renderTick 两侧的样本 s1/s2，
-    /// 线性插值得到渲染位置。renderTick = latestServerTick - interpolationDelayTicks，
+    /// 在 <see cref="InterpolatedTransformComponent.SnapshotBuffer"/> 中按<b>连续渲染时钟</b>
+    /// <see cref="InterpolatedTransformComponent.BufferClockTick"/> 查找两侧样本 s1/s2，线性插值得到渲染位置。
+    /// 目标渲染 tick = latestServerTick - interpolationDelayTicks，
     /// interpolationDelayTicks = interpolationDelaySeconds × <see cref="ServerTickRateHz"/>。
     /// </para>
     /// <para>
-    /// 缓冲不足（&lt; 2 样本）或 renderTick 超出缓冲覆盖范围时返回 false，调用方回退到 Target+Lerp 追赶。
+    /// <b>为什么用独立时钟（修复追击怪物移动"闪动/台阶"）</b>：旧实现直接把 renderTick 取
+    /// <c>latestTick - delayTicks</c>，该值只在收到新快照时跳变（服务端 20Hz 广播 → 每 3 tick 跳 3 tick）。
+    /// 两次快照之间渲染位置完全冻结、到点一帧瞬跳 20cm → 远程角色（追击中的怪物）移动呈 20Hz 台阶抖动。
+    /// 现在时钟每渲染帧按 <c>dt × tickRate</c> 连续推进，与新快照到达解耦，逐帧位移恒定；
+    /// 时钟落后目标 tick 时小幅加速追赶、越过最新样本时停在最新样本上（缓冲饥饿不倒退、不落到外推路径）。
+    /// </para>
+    /// <para>
+    /// 缓冲不足（&lt; 2 样本）时返回 false，调用方回退到 Target+Lerp 追赶。
     /// </para>
     /// </summary>
-    /// <param name="interp">插值组件（含快照缓冲）。</param>
+    /// <param name="interp">插值组件（含快照缓冲与渲染时钟）。</param>
     /// <param name="interpolationDelaySeconds">插值延迟（秒），通常取 AdaptiveInterpolationDelaySeconds。</param>
     /// <param name="serverTickRateHz">服务端 tick 频率（Hz），用于秒→tick 转换。</param>
+    /// <param name="dt">本帧帧时间（秒），用于推进渲染时钟。</param>
     /// <param name="outX">插值结果 X。</param>
     /// <param name="outY">插值结果 Y。</param>
     /// <param name="outZ">插值结果 Z。</param>
     /// <param name="outYaw">插值结果 Yaw（弧度，含最短路径归一化）。</param>
-    /// <param name="outVelX">插值区间速度 X（米/秒，s1→s2 位置差分）。</param>
-    /// <param name="outVelZ">插值区间速度 Z（米/秒，s1→s2 位置差分）。</param>
+    /// <param name="outVelX">插值区间速度 X（cm/s，s1→s2 位置差分）。</param>
+    /// <param name="outVelZ">插值区间速度 Z（cm/s，s1→s2 位置差分）。</param>
     /// <returns>true 表示插值成功；false 表示缓冲不足，调用方应回退。</returns>
-    private static bool TrySnapshotBufferInterpolate(
+    private bool TrySnapshotBufferInterpolate(
         ref InterpolatedTransformComponent interp,
         float interpolationDelaySeconds,
         float serverTickRateHz,
+        float dt,
         out float outX, out float outY, out float outZ, out float outYaw,
         out float outVelX, out float outVelZ)
     {
@@ -765,7 +792,11 @@ public sealed class InterpolationSystem : ArchSystemBase
 
         var buffer = interp.SnapshotBuffer;
         if (buffer == null || interp.SnapshotBufferCount < 2)
+        {
+            // 缓冲不足：清时钟，待样本足够后重新对齐目标渲染 tick。
+            interp.BufferClockInitialized = false;
             return false;
+        }
 
         var size = InterpolatedTransformComponent.SnapshotBufferSize;
         var count = interp.SnapshotBufferCount;
@@ -774,57 +805,111 @@ public sealed class InterpolationSystem : ArchSystemBase
         var latestIdx = (interp.SnapshotBufferHead - 1 + size) % size;
         var latestTick = buffer[latestIdx].ServerTick;
 
-        // 计算渲染 tick：renderTick = latestServerTick - interpolationDelayTicks
-        // interpolationDelayTicks = interpolationDelaySeconds × serverTickRateHz（至少 1 tick 避免退化）
+        // 目标渲染 tick = 最新服务端 tick - 延迟 tick（至少 1 tick 避免退化）
         var delayTicks = (long)MathF.Ceiling(interpolationDelaySeconds * serverTickRateHz);
         if (delayTicks < 1) delayTicks = 1;
-        var renderTick = latestTick - delayTicks;
+        var targetTick = latestTick - delayTicks;
 
-        // 线性扫描缓冲（从最旧到最新），找到 renderTick 两侧的样本：
-        //   s1 = 最大的 tick <= renderTick
-        //   s2 = s1 的下一个样本（tick >= renderTick）
-        // 缓冲按到达顺序写入（TCP 保序，基本单调递增），线性扫描找首个 tick > renderTick 的样本，
-        // 其前一个即为 s1。
-        SnapshotSample s1 = default, s2 = default;
-        var found = false;
+        // ── 连续渲染时钟：按帧推进并与目标渲染 tick 对齐 ──
+        double clock;
+        if (!interp.BufferClockInitialized || targetTick - interp.BufferClockTick > BufferClockResyncTicks)
+        {
+            // 首次进入 / 长暂停（断流、Idle 恢复、坐标不连续）后直接对齐目标渲染 tick；
+            // 只向前对齐（targetTick 明显大于时钟），不因延迟参数瞬时增大把时钟往回拉。
+            clock = targetTick;
+            interp.BufferClockInitialized = true;
+        }
+        else
+        {
+            clock = interp.BufferClockTick;
+            // 落后目标 tick（如停止→恢复移动时快照稀疏间隙）：按比例小幅加速追赶，
+            // 避免插值延迟永久增大；领先目标（正常到达的 20Hz 广播间隙内）保持 1x 速率。
+            var lagTicks = targetTick - clock;
+            var rateScale = 1.0;
+            if (lagTicks > 0.0 && BufferClockCatchUpGain > 0f)
+                rateScale = 1.0 + Math.Min(lagTicks * BufferClockCatchUpGain, Math.Max(0f, BufferClockMaxSpeedUp));
+            var stepTicks = (double)dt * serverTickRateHz * rateScale;
+            if (stepTicks > 0.0)
+                clock += stepTicks;
+        }
+
+        // 渲染时钟不得超过最新样本 tick：缓冲饥饿（快照迟到）时停在最新快照位置等待，
+        // 新样本到达后从停点继续平滑推进（不回退、不跳变）。
+        if (clock > latestTick)
+            clock = latestTick;
+
+        // 线性扫描缓冲（从最旧到最新，TCP 保序写入）：
+        //   s1 = 最大的 tick <= clock（同时记住它的前一个样本 prevOfS1，用于时钟贴住最新样本时估速）
+        //   s2 = 首个 tick > clock 的样本（若不存在 = 时钟已到最新样本）
+        SnapshotSample s1 = default, prevOfS1 = default, s2 = default;
+        var hasS1 = false;
+        var hasPrevOfS1 = false;
+        var hasS2 = false;
 
         // 确定扫描起点：缓冲未满时从 0 开始（0..count-1 有效）；满时从 head 开始（head 是最旧）
         var startIdx = count < size ? 0 : interp.SnapshotBufferHead;
 
-        int prevSampleIdx = -1;
         for (int i = 0; i < count; i++)
         {
             var sampleIdx = (startIdx + i) % size;
             var sample = buffer[sampleIdx];
-
-            if (sample.ServerTick > renderTick)
+            if (sample.ServerTick <= clock)
             {
-                // 当前样本 tick > renderTick，前一个（若存在）即为 s1
-                if (prevSampleIdx >= 0)
-                {
-                    s1 = buffer[prevSampleIdx];
-                    s2 = sample;
-                    found = true;
-                }
+                prevOfS1 = s1;
+                hasPrevOfS1 = hasS1;
+                s1 = sample;
+                hasS1 = true;
+            }
+            else
+            {
+                s2 = sample;
+                hasS2 = true;
                 break;
             }
-            prevSampleIdx = sampleIdx;
         }
 
-        if (!found)
+        if (!hasS1 && !hasS2)
             return false;
 
-        // 线性插值：t = (renderTick - s1.tick) / (s2.tick - s1.tick)
+        // 时钟早于最旧样本（环形缓冲覆盖后极端落后）：贴最旧样本，往回追由 ResyncTicks 兜底。
+        if (!hasS1)
+        {
+            outX = s2.X; outY = s2.Y; outZ = s2.Z; outYaw = s2.Yaw;
+            interp.BufferClockTick = clock;
+            return true;
+        }
+
+        // 时钟已到/越过最新样本（或缓冲里只剩这一个区间）：停在最新样本上，
+        // 速度取最后一段样本差分（供 Idle dead reckoning / 动画状态使用）。
+        if (!hasS2)
+        {
+            outX = s1.X; outY = s1.Y; outZ = s1.Z; outYaw = s1.Yaw;
+            if (hasPrevOfS1)
+            {
+                var lastTickDelta = s1.ServerTick - prevOfS1.ServerTick;
+                var lastDtSeconds = lastTickDelta / serverTickRateHz;
+                if (lastDtSeconds > 0f)
+                {
+                    outVelX = (s1.X - prevOfS1.X) / lastDtSeconds;
+                    outVelZ = (s1.Z - prevOfS1.Z) / lastDtSeconds;
+                }
+            }
+            interp.BufferClockTick = clock;
+            return true;
+        }
+
+        // 线性插值：t = (clock - s1.tick) / (s2.tick - s1.tick)
         var tickDelta = s2.ServerTick - s1.ServerTick;
         if (tickDelta <= 0)
         {
             // s1/s2 同 tick（异常），直接取 s1
             outX = s1.X; outY = s1.Y; outZ = s1.Z; outYaw = s1.Yaw;
             outVelX = 0f; outVelZ = 0f;
+            interp.BufferClockTick = clock;
             return true;
         }
 
-        // pos-based velocity：样本区间位移 / 时间（米/秒）。
+        // pos-based velocity：样本区间位移 / 时间（cm/s）。
         // 转角时方向自动跟随弧线（两样本间线段平均方向），比服务端瞬时速度
         // （MovementState 100ms 采样）更稳、更跟手；直线时等于真实速度。
         var sampleDtSeconds = tickDelta / serverTickRateHz;
@@ -839,7 +924,7 @@ public sealed class InterpolationSystem : ArchSystemBase
             outVelZ = 0f;
         }
 
-        var t = Math.Clamp((float)(renderTick - s1.ServerTick) / tickDelta, 0f, 1f);
+        var t = Math.Clamp((float)((clock - s1.ServerTick) / tickDelta), 0f, 1f);
 
         outX = s1.X + (s2.X - s1.X) * t;
         outY = s1.Y + (s2.Y - s1.Y) * t;
@@ -854,6 +939,7 @@ public sealed class InterpolationSystem : ArchSystemBase
         if (outYaw > MathF.PI) outYaw -= 2f * MathF.PI;
         else if (outYaw < -MathF.PI) outYaw += 2f * MathF.PI;
 
+        interp.BufferClockTick = clock;
         return true;
     }
 }

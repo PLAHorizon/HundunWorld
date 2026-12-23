@@ -97,6 +97,222 @@ namespace Horizon.Game.Message.Network
     }
 
     /// <summary>
+    /// 装备实例的一条随机词缀（[MemoryPackOrder] 尾部追加兼容旧快照）。
+    /// <para>
+    /// <see cref="StatType"/> 取值同 <c>EquipStatType</c>（1..41，与 base_attributes 键名同轴），
+    /// <see cref="Value"/> 为加值（词缀不受强化缩放）。
+    /// </para>
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class ItemAffixLine
+    {
+        /// <summary>词缀配置 ID（内容管线编号，0 = 未标注）。</summary>
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int AffixId { get; set; }
+
+        /// <summary>属性类型编号（同 EquipStatType）。</summary>
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int StatType { get; set; }
+
+        /// <summary>属性加值。</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public int Value { get; set; }
+    }
+
+    /// <summary>
+    /// 穿戴裁决的一条未达标项（需求 vs 当前），随 EquipItemMessage 回执下发，
+    /// 供客户端逐项高亮。字段与 Grain 侧 EquipReasonInfo 一一对应。
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class EquipRejectReason
+    {
+        /// <summary>种类编号（同 <c>EquipReasonKind</c>：1 等级 / 2 体 / 3 敏 / 4 力 / 5 智 / 6 双手 / 7 唯一 / 8 槽位）。</summary>
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int Kind { get; set; }
+
+        /// <summary>需求值（槽位类为期望槽位）。</summary>
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int Required { get; set; }
+
+        /// <summary>当前值（槽位类为实际槽位）。</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public int Current { get; set; }
+    }
+
+    // ── E4 贡献明细与套装档（尾部追加的协议 DTO；全部带默认值，旧端忽略未知字段） ──
+
+    /// <summary>
+    /// 一条装备属性行（<see cref="Type"/> 取值同 <c>EquipStatType</c> 1..41，<see cref="Value"/> 为加值）。
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class EquipStatEntry
+    {
+        /// <summary>属性类型编号（同 EquipStatType）。</summary>
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int Type { get; set; }
+
+        /// <summary>属性加值。</summary>
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int Value { get; set; }
+    }
+
+    /// <summary>
+    /// 装备贡献汇总（服务端 <c>EquipmentStatAggregator.Aggregate</c> 的权威结果）。
+    /// <para>随 <see cref="RoleEquipmentSyncMessage.Totals"/> 与 <c>CharacterAttributeRefreshResponse.EquipTotals</c> 下发；
+    /// 客户端属性桥直接读它，不再用本地硬编码装备表自算。</para>
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class EquipmentTotalsInfo
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int PhysicalAttack { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int PhysicalDefense { get; set; }
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public int MaxHealth { get; set; }
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public int MaxMana { get; set; }
+
+        /// <summary>暴击率（比例制，0.01 = 1%）。</summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public float CritRate { get; set; }
+
+        /// <summary>五行攻击（下标 0..4 = 金木水火土）。</summary>
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public int[] ElementAttack { get; set; } = new int[5];
+
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public int[] ElementDefense { get; set; } = new int[5];
+
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public int[] ElementPenetration { get; set; } = new int[5];
+
+        /// <summary>五行亲和（下标 0..4 = 金木水火土）。</summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public int[] Affinity { get; set; } = new int[5];
+
+        /// <summary>全部属性行汇总（同类型相加，按 Type 升序）。</summary>
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public List<EquipStatEntry> Stats { get; set; } = new();
+    }
+
+    /// <summary>单件已穿装备的贡献明细（哪件给了什么；外观槽不参与，不会出现在明细里）。</summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class EquipPieceContributionInfo
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int Slot { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int TemplateId { get; set; }
+
+        /// <summary>归属套装（0 = 散件）。</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public int SetId { get; set; }
+
+        /// <summary>该件最终生效的属性行（模板基础×强化 + 词缀 + 兼容宝石 + 满镶奖励）。</summary>
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public List<EquipStatEntry> Stats { get; set; } = new();
+
+        /// <summary>镶嵌奖励是否生效（所有孔满镶且颜色兼容）。</summary>
+        [MemoryPackOrder(4)]
+        [Id(4)]
+        public bool SocketBonusActive { get; set; }
+
+        /// <summary>颜色兼容的已镶宝石数。</summary>
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public int CompatibleGemCount { get; set; }
+
+        /// <summary>颜色不兼容的已镶宝石数（不生效）。</summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public int IncompatibleGemCount { get; set; }
+    }
+
+    /// <summary>一套套装的已穿件数与已激活档位（含累计加成）。</summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class EquipSetTierInfo
+    {
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public int SetId { get; set; }
+
+        /// <summary>当前已穿件数（外观槽不计）。</summary>
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public int Pieces { get; set; }
+
+        /// <summary>已激活档位件数（升序，如 3 件档激活则含 3）。</summary>
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public List<int> ActiveTierPieces { get; set; } = new();
+
+        /// <summary>已激活档位累计加成属性行。</summary>
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public List<EquipStatEntry> Stats { get; set; } = new();
+    }
+
+    /// <summary>
+    /// 角色穿戴装备贡献快照（<c>ICharacterGrain.GetEquipmentContributionAsync</c> 的返回体）。
+    /// <para>网关据此回填 <see cref="RoleEquipmentSyncMessage"/> 与
+    /// <c>CharacterAttributeRefreshResponse</c>，保证面板/明细/套装进度与结算同源。</para>
+    /// </summary>
+    [MemoryPackable]
+    [GenerateSerializer]
+    public partial class EquipmentContributionInfo
+    {
+        /// <summary>快照对应的装备版本号（<c>InventoryState.EquipVersion</c>；读取失败为 0）。</summary>
+        [MemoryPackOrder(0)]
+        [Id(0)]
+        public long EquipVersion { get; set; }
+
+        [MemoryPackOrder(1)]
+        [Id(1)]
+        public EquipmentTotalsInfo Totals { get; set; } = new();
+
+        [MemoryPackOrder(2)]
+        [Id(2)]
+        public List<EquipSetTierInfo> SetTiers { get; set; } = new();
+
+        [MemoryPackOrder(3)]
+        [Id(3)]
+        public List<EquipPieceContributionInfo> Pieces { get; set; } = new();
+    }
+
+    /// <summary>
     /// 物品信息
     /// </summary>
     [MemoryPackable]
@@ -199,6 +415,33 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(13)]
         [Id(13)]
         public List<int> Gems { get; set; } = new();
+
+        // ── E3 实例字段：装备单件不堆叠，以下字段只对装备实例有意义（旧快照读入为默认值） ──
+
+        /// <summary>随机词缀（实例级；模板 random_attributes 只是候选池，不参与结算）。</summary>
+        [MemoryPackOrder(14)]
+        [Id(14)]
+        public List<ItemAffixLine> Affixes { get; set; } = new();
+
+        /// <summary>强化等级（0 起，每级基础属性 +3%；养成轨道写入，本期只读）。</summary>
+        [MemoryPackOrder(15)]
+        [Id(15)]
+        public int EnhanceLevel { get; set; }
+
+        /// <summary>当前耐久（仅存值，本期不扣减）。</summary>
+        [MemoryPackOrder(16)]
+        [Id(16)]
+        public int Durability { get; set; }
+
+        /// <summary>该实例的物品等级（0 = 用模板 item_level）。</summary>
+        [MemoryPackOrder(17)]
+        [Id(17)]
+        public int ItemLevel { get; set; }
+
+        /// <summary>该实例归属套装（0 = 用模板 set_id / 散件）。</summary>
+        [MemoryPackOrder(18)]
+        [Id(18)]
+        public int SetId { get; set; }
     }
 
     /// <summary>
@@ -269,6 +512,31 @@ namespace Horizon.Game.Message.Network
         [Id(8)]
         public int TemplateId { get; set; }
 
+        // ── E3 协议增量（尾部追加；旧端忽略未知字段） ──
+
+        /// <summary>
+        /// 客户端生成的幂等操作号（同一次请求重试必须复用同一值）。
+        /// 服务端按它记录结果：重复提交返回同一裁决，不重复搬运/换装。
+        /// </summary>
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public string OperationId { get; set; } = "";
+
+        /// <summary>裁决原因码（0 = 成功；取值同 <c>EquipReject</c>），失败时有效。</summary>
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public int RejectCode { get; set; }
+
+        /// <summary>全部未达标项（按固定顺序；失败时有效，供客户端逐项高亮）。</summary>
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public List<EquipRejectReason> Reasons { get; set; } = new();
+
+        /// <summary>本次操作后的装备版本号（服务端 EquipVersion；快照与回执共用同一计数）。</summary>
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public long EquipVersion { get; set; }
+
         [MemoryPackOrder(5)]
         [Id(5)]
         public MessageType Type { get; set; } = MessageType.EquipItem;
@@ -329,6 +597,40 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(6)]
         [Id(6)]
         public string Name { get; set; } = "";
+
+        // ── E3 实例字段（尾部追加） ──
+
+        /// <summary>实例的物品等级（0 = 用模板 item_level）。</summary>
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public int ItemLevel { get; set; }
+
+        /// <summary>实例归属套装（0 = 用模板 set_id / 散件）。</summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public int SetId { get; set; }
+
+        /// <summary>强化等级。</summary>
+        [MemoryPackOrder(9)]
+        [Id(9)]
+        public int EnhanceLevel { get; set; }
+
+        /// <summary>当前耐久。</summary>
+        [MemoryPackOrder(10)]
+        [Id(10)]
+        public int Durability { get; set; }
+
+        /// <summary>随机词缀（实例）。</summary>
+        [MemoryPackOrder(11)]
+        [Id(11)]
+        public List<ItemAffixLine> Affixes { get; set; } = new();
+
+        /// <summary>
+        /// E4：该件的权威贡献明细（服务端聚合器输出；null = 旧服务端未下发，客户端回落本地目录）。
+        /// </summary>
+        [MemoryPackOrder(12)]
+        [Id(12)]
+        public EquipPieceContributionInfo? Contribution { get; set; }
     }
 
     /// <summary>
@@ -369,6 +671,24 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(5)]
         [Id(5)]
         public ServiceType ServiceType { get; set; } = ServiceType.Game;
+
+        /// <summary>
+        /// 装备版本号（<c>InventoryState.EquipVersion</c>）。客户端据此丢弃乱序到达的旧快照；
+        /// 0 = 旧服务端未下发（客户端按不比较处理）。
+        /// </summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public long Version { get; set; }
+
+        /// <summary>E4：套装激活档位（含已穿件数与累计加成）；空 = 无套装或旧服务端。</summary>
+        [MemoryPackOrder(7)]
+        [Id(7)]
+        public List<EquipSetTierInfo> SetTiers { get; set; } = new();
+
+        /// <summary>E4：装备贡献汇总（服务端权威，与结算同一份聚合）；null = 旧服务端未下发。</summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public EquipmentTotalsInfo? Totals { get; set; }
     }
 
     /// <summary>
@@ -426,6 +746,14 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(7)]
         [Id(7)]
         public long Gold { get; set; }
+
+        /// <summary>
+        /// 装备版本号（与 <see cref="RoleEquipmentSyncMessage.Version"/> 同源：<c>InventoryState.EquipVersion</c>）。
+        /// 客户端据此丢弃乱序到达的旧快照；0 = 旧服务端未下发。
+        /// </summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public long EquipVersion { get; set; }
     }
 
     /// <summary>批量发放条目：只带模板 ID 与数量（客户端编号空间）。</summary>
@@ -1004,6 +1332,11 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(7)]
         [Id(7)]
         public ServiceType ServiceType { get; set; } = ServiceType.Game;
+
+        /// <summary>装备版本号（与背包/装备快照相同时刻快照，用于版本对齐；0 = 未取）。</summary>
+        [MemoryPackOrder(8)]
+        [Id(8)]
+        public long EquipVersion { get; set; }
     }
 
     #endregion

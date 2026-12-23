@@ -184,9 +184,9 @@ namespace HundunWorld.Game
             jump.Keys.Add(KeyboardKeys.Spacebar);
             _inputBindings.Add("Jump", jump);
             
-            // 蹲伏输入
+            // 蹲伏输入（X 键；C 键已被角色信息面板占用）
             var crouch = new InputBinding("Crouch");
-            crouch.Keys.Add(KeyboardKeys.C);
+            crouch.Keys.Add(KeyboardKeys.X);
             _inputBindings.Add("Crouch", crouch);
             
             // 相机控制输入

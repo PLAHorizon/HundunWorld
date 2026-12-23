@@ -760,6 +760,18 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(54)]
         [Id(54)]
         public long ExperienceGranted { get; set; }
+
+        // ── 55+ 追加（E4）：装备贡献版本与汇总（与 RoleEquipmentSync 同源） ──
+
+        /// <summary>本画像对应的装备版本号（<c>InventoryState.EquipVersion</c>；0 = 旧服务端未下发）。</summary>
+        [MemoryPackOrder(55)]
+        [Id(55)]
+        public long EquipVersion { get; set; }
+
+        /// <summary>装备贡献汇总（服务端权威聚合；null = 旧服务端未下发）。</summary>
+        [MemoryPackOrder(56)]
+        [Id(56)]
+        public EquipmentTotalsInfo? EquipTotals { get; set; }
     }
 
     #endregion

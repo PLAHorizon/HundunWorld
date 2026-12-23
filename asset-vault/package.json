@@ -1,0 +1,13 @@
+{
+  "name": "hundun-asset-vault",
+  "version": "1.0.0",
+  "private": true,
+  "description": "混沌资产库 — HundunWorld 游戏资产管理与版本追溯",
+  "type": "module",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

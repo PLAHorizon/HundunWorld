@@ -1365,6 +1365,14 @@ namespace HundunWorld.Game.Network
                         return traversal.CharacterId;
                     }
                 }
+                else if (kind == (byte)SyncPacketKind.NavPathRequest)
+                {
+                    // v18：点击寻路请求携带发起者角色身份（服务端按它路由到权威 DS 会话）。
+                    if (SyncPacketCodec.Decode(syncFrame.Frame) is NavPathRequestPacket navPath)
+                    {
+                        return navPath.CharacterId;
+                    }
+                }
             }
             catch (Exception ex)
             {

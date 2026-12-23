@@ -33,6 +33,9 @@
 
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <!-- 客户端动态重规划纯逻辑（角色点击移动用）：零引擎查询，随自检一起编进来做离线断言 -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\HundunWorld\Source\Game\Navigation\DynamicPathReplanCore.cs" Link="Client\DynamicPathReplanCore.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\HundunWorld\Source\Game\Navigation\SmoothPathCore.cs" Link="Client\SmoothPathCore.cs" />
     <Compile Include="$(SourceRoot)\NarrativePro\**\*.cs" Exclude="$(SourceRoot)\NarrativePro\**\*.Build.cs;$(SourceRoot)\NarrativePro\NarrativePro.Gen.cs" />
     <Compile Include="$(SourceRoot)\NarrativeProEditor\**\*.cs" Exclude="$(SourceRoot)\NarrativeProEditor\**\*.Build.cs;$(SourceRoot)\NarrativeProEditor\NarrativeProEditor.Gen.cs" />
   </ItemGroup>

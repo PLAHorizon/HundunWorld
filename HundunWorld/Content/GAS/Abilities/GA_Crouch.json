@@ -1,0 +1,27 @@
+{
+  "ability": "GA_Crouch",
+  "type": "Crouch",
+  "priority": 10,
+  "inputTag": "Input.Crouch",
+  "abilityTags": [],
+  "activationRequiredTags": [],
+  "activationBlockedTags": [],
+  "commitOnActivate": false,
+  "activateOnGranted": false,
+  "cancelOnInputReleased": false,
+  "cost": {
+    "attribute": "",
+    "amount": 0
+  },
+  "cooldown": {
+    "duration": 0,
+    "tag": ""
+  },
+  "motion": {
+    "mode": "Crouch",
+    "matcher": "Crouch",
+    "resetMatcherOnEnter": true,
+    "resetMatcherOnExit": true
+  },
+  "parameters": {}
+}

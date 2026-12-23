@@ -7,6 +7,7 @@ using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEditor;
 using FlaxEditor.Windows;
+using Hundun.EditorUi;
 
 namespace MonsterEditor
 {
@@ -58,6 +59,14 @@ namespace MonsterEditor
         private readonly SkillRow[] _skillRows = new SkillRow[MaxSkillRows];
         private readonly BindingRow[] _bindingRows = new BindingRow[MaxBindingRows];
         private readonly DropRow[] _dropRows = new DropRow[MaxDropRows];
+        private Panel _lootEntriesPanel;
+        private OptionPickerField _lootTableSwitchDrop;
+        private Button _btnAddLootEntry;
+        private Label _lootEntriesHint;
+        private Label _lootEmptyLabel;
+        private float _lootBindingsStartY;
+        private int _activeLootBinding;
+        private bool _suppressLootSwitchEvent;
         private readonly SpawnRow[] _spawnRows = new SpawnRow[MaxSpawnRows];
 
         private Panel _toolbar;
@@ -68,6 +77,7 @@ namespace MonsterEditor
         private Panel _consolePanel;
         private TextBox _consoleBox;
         private Label _statusLabel;
+        private Label _monsterSummaryLabel;
         private TextBox _cliPathBox;
 
         private Panel _formBase;
@@ -177,18 +187,47 @@ namespace MonsterEditor
 
         // 巡逻面板
         private TextBox _routeNameBox;
-        private Dropdown _modeDrop;
+        private OptionPickerField _modeDrop;
         private TextBox _pauseBox;
         /// <summary>选中那一个路径点的停留秒（留空 = 跟路线默认）。它覆盖 <see cref="_pauseBox"/> 那一份。</summary>
         private TextBox _pointPauseBox;
-        private Dropdown _useNavDrop;
+        private OptionPickerField _useNavDrop;
         private TextBox _pointXBox;
         private TextBox _pointYBox;
         private TextBox _pointZBox;
         private Label _routeInfo;
 
         // 导航烘焙（把引擎的可行走判定烘成服务端那份 MONSTERNAV 网格）
-        private Dropdown _navModeDrop;
+        private OptionPickerField _navModeDrop;
+        private Panel _navCard;
+        private Label _spawnEmptyLabel;
+        private float _spawnRowsStartY;
+        /// <summary>全编辑器共享的刷怪点 id 下一个值：跨怪物、跨窗口打开持续自增，启动时用库内最大 id 兜底。</summary>
+        private static int _nextSpawnPointId = 1;
+
+        private sealed class RuntimeSpawnInfo
+        {
+            public string Source { get; set; } = string.Empty;
+            public int SpawnPointId { get; set; }
+            public float X { get; set; }
+            public float Y { get; set; }
+            public float Z { get; set; }
+            public bool Enabled { get; set; } = true;
+            public int MaxAlive { get; set; } = 1;
+            public int Level { get; set; }
+            public string Note { get; set; } = string.Empty;
+        }
+
+        private readonly List<RuntimeSpawnInfo> _runtimeSpawns = new List<RuntimeSpawnInfo>();
+        private string _runtimeSpawnNote = string.Empty;
+        private RuntimeSpawnRow[] _runtimeSpawnRows;
+        private int _spawnPage;
+        private const int SpawnPageSize = 4;
+        private Label _spawnPageLabel;
+        private Button _spawnPrevButton;
+        private Button _spawnNextButton;
+        private Button _applyPointPauseButton;
+        private Button _deletePointButton;
         private TextBox _navCellBox;
         private TextBox _navWidthBox;
         private TextBox _navHeightBox;
@@ -212,7 +251,9 @@ namespace MonsterEditor
         private PatrolMapView _patrolView;
         private XpCurveView _xpView;
         private MonsterCastBarPreview _castPreview;
+        private Button _castPreviewButton;
         private Label _castPreviewNote;
+        private float _skillRowsStartY;
 
         private int _activeTab;
         private readonly Button[] _tabButtons = new Button[6];
@@ -224,6 +265,8 @@ namespace MonsterEditor
         private List<CatalogOption> _itemOptions = new List<CatalogOption>();
         /// <summary>技能下拉目录（id + 名称）；与物品同一个口径。</summary>
         private List<CatalogOption> _skillOptions = new List<CatalogOption>();
+        /// <summary>任务下拉目录（id + 名称）；掉落条件里的任务 id 改为弹框选择。</summary>
+        private List<CatalogOption> _questOptions = new List<CatalogOption>();
 
         private static readonly string[] TabTitles = { "基础·外观", "行为·AI", "技能", "巡逻·寻路", "掉落", "经验" };
 
@@ -310,7 +353,31 @@ namespace MonsterEditor
             // 它读的是 CLI 顶层 warnings（那九条"发现"的正文），所以面板能把每一条念出来。
             AddToolbarButton(1456f, "内容普查", 78f, RunContentAudit);
 
-            _statusLabel = new Label(6f, 34f, 700f, 22f) { Text = "未载入目录", Parent = _toolbar };
+            _statusLabel = new Label(6f, 34f, 350f, 22f) { Text = "未载入目录", Parent = _toolbar };
+            _monsterSummaryLabel = new Label(360f, 34f, 600f, 22f) { Text = "当前：-", Parent = _toolbar };
+        }
+
+        /// <summary>刷新工具栏中的当前怪物摘要：名称、等级、刷怪点数、掉落物品数、关联任务数。</summary>
+        private void UpdateMonsterSummary()
+        {
+            if (_monsterSummaryLabel == null || _draft == null) return;
+            var name = string.IsNullOrWhiteSpace(_draft.Name) ? "（未命名）" : _draft.Name;
+            var lootItemCount = 0;
+            var questIds = new HashSet<int>();
+            foreach (var binding in _draft.LootBindings)
+            {
+                if (binding == null) continue;
+                if (binding.QuestId > 0) questIds.Add(binding.QuestId);
+                if (binding.Entries == null) continue;
+                foreach (var entry in binding.Entries)
+                {
+                    if (entry == null) continue;
+                    lootItemCount++;
+                    if (entry.QuestId > 0) questIds.Add(entry.QuestId);
+                }
+            }
+            _monsterSummaryLabel.Text = string.Format("当前：{0}｜Lv{1}｜刷怪点 {2}｜掉落物品 {3}｜关联任务 {4}",
+                name, _draft.LevelBase, _draft.SpawnPoints.Count + _runtimeSpawns.Count, lootItemCount, questIds.Count);
         }
 
         private void AddToolbarButton(float x, string text, float width, Action action)
@@ -421,6 +488,12 @@ namespace MonsterEditor
             y += RowHeight;
 
             _nameBox = new TextBox(false, 78f, y, 240f) { Parent = _formBase, WatermarkText = "显示名（空名会退回 Monster_<id>）" };
+            _nameBox.TextChanged += () =>
+            {
+                if (_draft == null || _nameBox == null) return;
+                _draft.Name = _nameBox.Text ?? string.Empty;
+                UpdateMonsterSummary();
+            };
             new Label(2f, y, 74f, 20f) { Text = "名称", Parent = _formBase };
             y += RowHeight;
 
@@ -441,6 +514,12 @@ namespace MonsterEditor
             _scaleBox = Number(_formBase, ref y, "体型缩放", "1.0");
 
             _levelBaseBox = Number(_formBase, ref y, "基准等级", "12");
+            _levelBaseBox.TextChanged += () =>
+            {
+                if (_draft == null || _levelBaseBox == null) return;
+                _draft.LevelBase = ParseInt(_levelBaseBox, _draft.LevelBase);
+                UpdateMonsterSummary();
+            };
             _levelMinBox = Number(_formBase, ref y, "等级下界", "12");
             _levelMaxBox = Number(_formBase, ref y, "等级上界", "14");
 
@@ -557,17 +636,17 @@ namespace MonsterEditor
             EnsureFormHost();
             _formSkills = new Panel(ScrollBars.Vertical) { Parent = _formHost };
             var y = 6f;
-            new Label(2f, y, 340f, 22f) { Text = "③ 技能挂载（从下拉按名称选择技能；最多 16 行，与服务端上限一致）", Parent = _formSkills };
+            new Label(2f, y, 470f, 22f) { Text = "③ 技能挂载（从弹框按名称搜索选择技能；默认只显示已配置技能，最多 16 个，与服务端上限一致）", Parent = _formSkills };
             y += 24f;
-            new Label(2f, y, 340f, 64f)
+            new Label(2f, y, 470f, 64f)
             {
-                Text = "字段：技能id=复用的玩家技能编号（一般由下拉写入）；概率bp=每次行动选中它的概率（10000=必选）；吟唱ms=0 为瞬发；冷却ms、射程m；时机/选敌/打断/移动控制行为；系别与 AOE 影响分色与范围；补充四格与状态三格见输入框悬停提示。不要的行点右上“删除本行”（技能id清空的行保存时也会被删除）。",
+                Text = "字段：技能id=复用的玩家技能编号（一般由弹框写入）；概率bp=每次行动选中它的概率（10000=必选）；吟唱ms=0 为瞬发；冷却ms、射程m；时机/选敌/打断/移动控制行为；系别与 AOE 影响分色与范围；补充四格与状态三格见输入框悬停提示。不要的行点右上“删除本行”（技能id清空的行保存时也会被删除）。",
                 Wrapping = TextWrapping.WrapWords,
                 Parent = _formSkills,
             };
             y += 66f;
 
-            var add = new Button(2f, y, 90f, 24f) { Text = "加一行", Parent = _formSkills };
+            var add = new Button(2f, y, 100f, 24f) { Text = "加一个技能", Parent = _formSkills };
             add.Clicked += () =>
             {
                 CommitAll();
@@ -576,10 +655,11 @@ namespace MonsterEditor
                     Log("技能挂载上限 " + MaxSkillRows + " 行。先删一行再加（把某行的技能id清空即可删除）。");
                     return;
                 }
-                _draft.Skills.Add(new MonsterSkillModel { SkillId = _skillIds.Count > 0 ? _skillIds[0] : 0, SlotSeq = _draft.Skills.Count });
+                var defaultSkillId = _skillOptions.Count > 0 ? _skillOptions[0].Id : (_skillIds.Count > 0 ? _skillIds[0] : 0);
+                _draft.Skills.Add(new MonsterSkillModel { SkillId = defaultSkillId, SlotSeq = _draft.Skills.Count });
                 ApplySkillsToUi();
             };
-            var clear = new Button(98f, y, 70f, 24f) { Text = "清空", Parent = _formSkills };
+            var clear = new Button(108f, y, 70f, 24f) { Text = "清空", Parent = _formSkills };
             clear.Clicked += () =>
             {
                 _draft.Skills.Clear();
@@ -588,6 +668,7 @@ namespace MonsterEditor
             };
             y += 30f;
 
+            _skillRowsStartY = y;
             for (var i = 0; i < MaxSkillRows; i++)
             {
                 var row = new SkillRow(_formSkills, y, i, DeleteSkillRow);
@@ -598,11 +679,11 @@ namespace MonsterEditor
             // 施法条预览：让玩家"改完就看见后果"。判据不在这里，色表/取位在 MonsterPreviewMath 的镜像里，
             // 与游戏内真值由 MonsterEditorContractTests 逐值对账。
             y += 8f;
-            var preview = new Button(2f, y, 150f, 24f) { Text = "预览第 1 行的条子", Parent = _formSkills };
-            preview.Clicked += RefreshCastBarPreview;
-            _castPreviewNote = new Label(158f, y, 210f, 22f) { Text = "未预览", Parent = _formSkills };
+            _castPreviewButton = new Button(2f, y, 150f, 24f) { Text = "预览第 1 行的条子", Parent = _formSkills };
+            _castPreviewButton.Clicked += RefreshCastBarPreview;
+            _castPreviewNote = new Label(158f, y, 320f, 22f) { Text = "未预览", Parent = _formSkills };
             y += 28f;
-            _castPreview = new MonsterCastBarPreview { Parent = _formSkills, Bounds = new Rectangle(2f, y, 366f, 96f) };
+            _castPreview = new MonsterCastBarPreview { Parent = _formSkills, Bounds = new Rectangle(2f, y, 470f, 96f) };
             y += 100f;
         }
 
@@ -636,35 +717,66 @@ namespace MonsterEditor
             EnsureFormHost();
             _formPatrol = new Panel(ScrollBars.Vertical) { Parent = _formHost };
             var y = 6f;
-            new Label(2f, y, 340f, 20f) { Text = "④ 巡逻路线与刷怪点（服务端米制：X=右，Y=深度，Z=高）", Parent = _formPatrol };
-            y += 22f;
+            new Label(2f, y, 470f, 20f) { Text = "④ 巡逻路线与刷怪点（服务端米制：X=右，Y=深度，Z=高）", Parent = _formPatrol };
+            y += 24f;
 
-            _routeNameBox = new TextBox(false, 78f, y, 200f) { Parent = _formPatrol, WatermarkText = "路线名（留空自动）" };
-            new Label(2f, y, 74f, 20f) { Text = "路线名", Parent = _formPatrol };
-            y += RowHeight;
-            _modeDrop = Drop(_formPatrol, ref y, "行进方式", _modeNames);
-            _pauseBox = Number(_formPatrol, ref y, "每点停留秒", "2");
+            // 路线设置卡片
+            var routeCard = NewLootCard(_formPatrol, y, 164f);
+            new Label(8f, 4f, 300f, 18f) { Text = "巡逻路线设置", Parent = routeCard };
+            var ry1 = 28f;
+            new Label(8f, ry1, 56f, 18f) { Text = "路线名", Parent = routeCard };
+            _routeNameBox = new TextBox(false, 68f, ry1, 200f) { Parent = routeCard, WatermarkText = "路线名（留空自动）" };
+            new Label(276f, ry1, 64f, 18f) { Text = "行进方式", Parent = routeCard };
+            _modeDrop = new OptionPickerField
+            {
+                Parent = routeCard,
+                Bounds = new Rectangle(344f, ry1, 128f, 20f),
+                DialogTitle = "选择行进方式",
+            };
+            _modeDrop.SetItems(_modeNames);
+            _modeDrop.SelectedIndex = 0;
+            _modeDrop.TooltipText = "巡逻行进方式：按路线点顺序循环或往返。";
+
+            var ry2 = 50f;
+            new Label(8f, ry2, 84f, 18f) { Text = "每点停留秒", Parent = routeCard };
+            _pauseBox = new TextBox(false, 96f, ry2, 110f) { Parent = routeCard, WatermarkText = "2" };
+            _pauseBox.TooltipText = "路线默认每点停留秒数；留空按 2。";
+            new Label(214f, ry2, 64f, 18f) { Text = "走图连段", Parent = routeCard };
+            _useNavDrop = new OptionPickerField
+            {
+                Parent = routeCard,
+                Bounds = new Rectangle(282f, ry2, 190f, 20f),
+                DialogTitle = "选择走图连段",
+            };
+            _useNavDrop.SetItems(_yesNoNames);
+            _useNavDrop.SelectedIndex = 1;
+            _useNavDrop.TooltipText = "是否使用寻路网格把路径点连起来。";
+
+            var ry3 = 72f;
             // 点级停留：上面那一格是"每点默认"，这一格覆盖**选中的那一个点**。
             // 这格在数据面早就通了（库列 pause_seconds → 草稿 pauseSeconds → 快照 → 内核那条覆盖式子），
             // 面板里却只在选中提示上**读**得到、写不进去 ⇒ "瞭望点停 7 秒而路上不停"这种形状
             // 对策划不可达（AC 实测：97.8% 的点不停，非零 delay 的中位是 7 秒，正是"个别点停"）。
-            _pointPauseBox = Number(_formPatrol, ref y, "选中点停留秒", "留空=跟路线");
-            var applyPointPause = new Button(2f, y, 150f, 24f) { Text = "写入选中点", Parent = _formPatrol };
+            new Label(8f, ry3, 96f, 18f) { Text = "选中点停留秒", Parent = routeCard };
+            _pointPauseBox = new TextBox(false, 108f, ry3, 100f) { Parent = routeCard, WatermarkText = "留空=跟路线" };
+            _pointPauseBox.TooltipText = "覆盖当前选中路径点的停留秒；留空表示跟随路线默认值。";
+            var applyPointPause = new Button(216f, ry3, 124f, 20f) { Text = "写入选中点", Parent = routeCard };
             applyPointPause.Clicked += ApplyPointPause;
-            var clearPointPause = new Button(158f, y, 90f, 24f) { Text = "改为跟路线", Parent = _formPatrol };
+            _applyPointPauseButton = applyPointPause;
+            var clearPointPause = new Button(348f, ry3, 100f, 20f) { Text = "改为跟路线", Parent = routeCard };
             clearPointPause.Clicked += () =>
             {
                 if (_pointPauseBox != null) _pointPauseBox.Text = string.Empty;
                 ApplyPointPause();
             };
-            y += 30f;
-            _useNavDrop = Drop(_formPatrol, ref y, "走图连段", _yesNoNames);
 
-            var pick = new Button(2f, y, 150f, 24f) { Text = "拾取选中 Actor 为点", Parent = _formPatrol };
+            var ry4 = 94f;
+            var pick = new Button(8f, ry4, 170f, 20f) { Text = "拾取选中 Actor 为点", Parent = routeCard };
             pick.Clicked += CapturePointFromSelection;
-            var clearPoint = new Button(158f, y, 80f, 24f) { Text = "删选中点", Parent = _formPatrol };
+            var clearPoint = new Button(186f, ry4, 96f, 20f) { Text = "删选中点", Parent = routeCard };
             clearPoint.Clicked += RemovePickedPoint;
-            var clearAll = new Button(244f, y, 70f, 24f) { Text = "清空点", Parent = _formPatrol };
+            _deletePointButton = clearPoint;
+            var clearAll = new Button(290f, ry4, 80f, 20f) { Text = "清空点", Parent = routeCard };
             clearAll.Clicked += () =>
             {
                 if (_draft.PatrolRoute == null) return;
@@ -673,44 +785,136 @@ namespace MonsterEditor
                 ApplyRouteToUi();
                 Log("已清空路径点（未保存）。");
             };
+
+            var ry5 = 116f;
+            new Label(8f, ry5, 64f, 18f) { Text = "手加一点", Parent = routeCard };
+            _pointXBox = new TextBox(false, 76f, ry5, 100f) { Parent = routeCard, WatermarkText = "X" };
+            _pointYBox = new TextBox(false, 184f, ry5, 100f) { Parent = routeCard, WatermarkText = "Y" };
+            _pointZBox = new TextBox(false, 292f, ry5, 100f) { Parent = routeCard, WatermarkText = "Z" };
+            var addManual = new Button(400f, ry5, 72f, 20f) { Text = "添加", Parent = routeCard };
+            addManual.Clicked += AddManualPoint;
+
+            var ry6 = 138f;
+            _routeInfo = new Label(8f, ry6, 460f, 20f) { Text = "点数：0", Parent = routeCard };
+            y += 170f;
+
+            new Label(2f, y, 470f, 20f) { Text = "刷怪点（含本地、GM 常驻与 PCG 群落点；分页显示，每页 4 条）", Parent = _formPatrol };
+            y += 22f;
+            var addSpawn = new Button(2f, y, 110f, 24f) { Text = "加一个刷怪点", Parent = _formPatrol };
+            addSpawn.Clicked += () =>
+            {
+                CommitAll();
+                // 全局自增：跨怪物共享同一个计数器，避免不同怪物之间刷怪点 id 冲突。
+                var usedSpawnIds = new HashSet<int>();
+                foreach (var sp in _draft.SpawnPoints) usedSpawnIds.Add(sp.SpawnPointId);
+                var nextSpawnId = _nextSpawnPointId;
+                while (usedSpawnIds.Contains(nextSpawnId)) nextSpawnId++;
+                _nextSpawnPointId = nextSpawnId + 1;
+                _draft.SpawnPoints.Add(new MonsterSpawnModel
+                {
+                    SpawnPointId = nextSpawnId,
+                    MaxAlive = 3,
+                    SlotSpacing = 8,
+                    Enabled = 1,
+                });
+                _spawnPage = (_draft.SpawnPoints.Count - 1) / SpawnPageSize;
+                ApplySpawnsToUi();
+                Log("已新增刷怪点 " + nextSpawnId + "（未保存）。");
+            };
             y += 30f;
 
-            new Label(2f, y, 74f, 20f) { Text = "手加一点", Parent = _formPatrol };
-            _pointXBox = new TextBox(false, 78f, y, 60f) { Parent = _formPatrol, WatermarkText = "X" };
-            _pointYBox = new TextBox(false, 142f, y, 60f) { Parent = _formPatrol, WatermarkText = "Y" };
-            _pointZBox = new TextBox(false, 206f, y, 60f) { Parent = _formPatrol, WatermarkText = "Z" };
-            var addManual = new Button(270f, y, 60f, 22f) { Text = "添加", Parent = _formPatrol };
-            addManual.Clicked += AddManualPoint;
-            y += RowHeight;
+            _spawnPrevButton = new Button(2f, y, 64f, 22f) { Text = "上一页", Parent = _formPatrol };
+            _spawnPrevButton.Clicked += () =>
+            {
+                CommitAll();
+                _spawnPage = Math.Max(0, _spawnPage - 1);
+                ApplySpawnsToUi();
+            };
+            _spawnPageLabel = new Label(72f, y, 310f, 22f) { Text = "刷怪点：0 个", Parent = _formPatrol };
+            _spawnNextButton = new Button(388f, y, 64f, 22f) { Text = "下一页", Parent = _formPatrol };
+            _spawnNextButton.Clicked += () =>
+            {
+                CommitAll();
+                _spawnPage++;
+                ApplySpawnsToUi();
+            };
+            y += 28f;
 
-            _routeInfo = new Label(2f, y, 330f, 20f) { Text = "点数：0", Parent = _formPatrol };
-            y += 24f;
-
-            new Label(2f, y, 340f, 20f) { Text = "刷怪点（上行：位置/数量/等级覆盖；中行：朝向/刷新覆盖/启停；下行：只在哪一片刷）", Parent = _formPatrol };
-            y += 22f;
+            _spawnRowsStartY = y;
             for (var i = 0; i < MaxSpawnRows; i++)
             {
-                _spawnRows[i] = new SpawnRow(_formPatrol, y, i);
-                y += SpawnRow.Height;
+                _spawnRows[i] = new SpawnRow(_formPatrol, y + i * SpawnRow.Height, i, DeleteSpawnRow);
             }
+            _runtimeSpawnRows = new RuntimeSpawnRow[MaxSpawnRows];
+            for (var i = 0; i < MaxSpawnRows; i++)
+            {
+                _runtimeSpawnRows[i] = new RuntimeSpawnRow(_formPatrol, y + i * SpawnRow.Height, i, CopyRuntimeSpawnToLocal);
+                _runtimeSpawnRows[i].SetVisible(false);
+            }
+            y += MaxSpawnRows * SpawnRow.Height;
+            _spawnEmptyLabel = new Label(8f, _spawnRowsStartY + 4f, 460f, 20f)
+            {
+                Text = "还没有刷怪点，点上方“加一个刷怪点”新增。",
+                Parent = _formPatrol,
+                Visible = false,
+            };
 
             // ---- 导航网格烘焙（把"这片地方能不能走"从引擎问出来，交给 CLI 装配成服务端那份 MONSTERNAV）----
-            y += 10f;
-            new Label(2f, y, 360f, 20f) { Text = "导航烘焙（自动寻路的真实网格；掩码交 CLI 装配）", Parent = _formPatrol };
-            y += 22f;
+            _navCard = NewLootCard(_formPatrol, y, 142f);
+            new Label(8f, 4f, 360f, 18f) { Text = "导航网格烘焙（自动寻路的真实网格；掩码交 CLI 装配）", Parent = _navCard };
+            var ny1 = 28f;
+            new Label(8f, ny1, 40f, 18f) { Text = "判据", Parent = _navCard };
+            _navModeDrop = new OptionPickerField
+            {
+                Parent = _navCard,
+                Bounds = new Rectangle(52f, ny1, 200f, 20f),
+                DialogTitle = "选择导航烘焙判据",
+            };
+            _navModeDrop.SetItems(_navModeNames());
+            _navModeDrop.SelectedIndex = 0;
+            _navModeDrop.TooltipText = "烘焙可行走格子的判定方式：NavMesh 投影或物理射线+坡度。";
+            new Label(260f, ny1, 64f, 18f) { Text = "格长(米)", Parent = _navCard };
+            _navCellBox = new TextBox(false, 328f, ny1, 144f) { Parent = _navCard, WatermarkText = "4" };
 
-            _navModeDrop = Drop(_formPatrol, ref y, "判据", _navModeNames(), 62f, 150f);
-            _navCellBox = Number(_formPatrol, ref y, "格长(米)", "4");
-            _navWidthBox = Number(_formPatrol, ref y, "宽(格)", "64");
-            _navHeightBox = Number(_formPatrol, ref y, "高(格)", "64");
-            _navOriginXBox = Number(_formPatrol, ref y, "原点X", "-128");
-            _navOriginYBox = Number(_formPatrol, ref y, "原点Y", "-128");
-            _navSlopeBox = Number(_formPatrol, ref y, "坡度上限°", "45");
+            var ny2 = 50f;
+            new Label(8f, ny2, 56f, 18f) { Text = "宽(格)", Parent = _navCard };
+            _navWidthBox = new TextBox(false, 68f, ny2, 140f) { Parent = _navCard, WatermarkText = "64" };
+            new Label(220f, ny2, 56f, 18f) { Text = "高(格)", Parent = _navCard };
+            _navHeightBox = new TextBox(false, 280f, ny2, 192f) { Parent = _navCard, WatermarkText = "64" };
 
-            var bake = new Button(2f, y, 150f, 24f) { Text = "烘焙并写文件", Parent = _formPatrol };
+            var ny3 = 72f;
+            new Label(8f, ny3, 56f, 18f) { Text = "原点X", Parent = _navCard };
+            _navOriginXBox = new TextBox(false, 68f, ny3, 140f) { Parent = _navCard, WatermarkText = "-128" };
+            new Label(220f, ny3, 56f, 18f) { Text = "原点Y", Parent = _navCard };
+            _navOriginYBox = new TextBox(false, 280f, ny3, 192f) { Parent = _navCard, WatermarkText = "-128" };
+
+            var ny4 = 94f;
+            new Label(8f, ny4, 64f, 18f) { Text = "坡度上限°", Parent = _navCard };
+            _navSlopeBox = new TextBox(false, 76f, ny4, 100f) { Parent = _navCard, WatermarkText = "45" };
+            var bake = new Button(190f, ny4, 140f, 20f) { Text = "烘焙并写文件", Parent = _navCard };
             bake.Clicked += BakeNavGridFromScene;
-            _navInfo = new Label(158f, y, 200f, 20f) { Text = "未烘焙", Parent = _formPatrol };
-            y += RowHeight;
+            _navInfo = new Label(8f, 116f, 460f, 20f) { Text = "未烘焙", Parent = _navCard };
+        }
+
+        private void DeleteSpawnRow(SpawnRow row)
+        {
+            if (row == null || row.Model == null) return;
+            CommitAll();
+            var index = _draft.SpawnPoints.IndexOf(row.Model);
+            if (index >= 0) _draft.SpawnPoints.RemoveAt(index);
+            Log("已删除该刷怪点（未保存）。");
+            ApplySpawnsToUi();
+            RefreshViews();
+        }
+
+        private void UpdateRouteSelectionUi()
+        {
+            var hasSelection = _draft != null && _draft.PatrolRoute != null
+                && _pickedPointIndex >= 0 && _pickedPointIndex < _draft.PatrolRoute.Points.Count;
+            if (!hasSelection) _pickedPointIndex = -1;
+            if (_applyPointPauseButton != null) _applyPointPauseButton.Enabled = hasSelection;
+            if (_deletePointButton != null) _deletePointButton.Enabled = hasSelection;
+            if (_patrolView != null) _patrolView.SetSelectedIndex(hasSelection ? _pickedPointIndex : -1);
         }
 
         /// <summary>烘焙用的格数上限（单边）与总格数上限：超了会把编辑器主线程卡住太久，宁可让人分块烘。</summary>
@@ -729,9 +933,9 @@ namespace MonsterEditor
             EnsureFormHost();
             _formLoot = new Panel(ScrollBars.Vertical) { Parent = _formHost };
             var y = 6f;
-            new Label(2f, y, 340f, 34f)
+            new Label(2f, y, 470f, 34f)
             {
-                Text = "⑤ 掉落设置：每只怪最多 8 张掉落表（与服务端一致），逐件物品最多 50 行（与一具尸体的 18 普通+32 任务件同源）。先建“掉落表”，再在下面“逐件物品”里从下拉选择物品并填概率与数量。",
+                Text = "⑤ 掉落设置：默认只显示该怪已配置的掉落表（最多 8 张）；逐件物品最多 50 条。先建“掉落表”，再用“当前编辑表”切换要编辑的表并点“加一件物品”新增。",
                 Wrapping = TextWrapping.WrapWords,
                 Parent = _formLoot,
             };
@@ -746,16 +950,22 @@ namespace MonsterEditor
                     Log("掉落表上限 " + MaxBindingRows + " 张（与服务端一致）。");
                     return;
                 }
+                var nextTableId = 1;
+                foreach (var binding in _draft.LootBindings)
+                {
+                    if (binding.LootTableId >= nextTableId) nextTableId = binding.LootTableId + 1;
+                }
                 _draft.LootBindings.Add(new MonsterLootBindingModel
                 {
-                    LootTableId = _draft.WuxingDomain > 0 ? _draft.WuxingDomain : 1,
+                    LootTableId = nextTableId,
                     Entries = new List<MonsterDropModel>(),
                 });
+                _activeLootBinding = _draft.LootBindings.Count - 1;
                 ApplyLootToUi();
             };
             y += 30f;
 
-            new Label(2f, y, 340f, 48f)
+            new Label(2f, y, 470f, 48f)
             {
                 Text = "掉落表（表id=这批物品归属的掉落表编号；触发概率bp：10000=必掉、5000=50%、100=1%，留空按必掉；件数下/上=每次从这张表抽几轮；金下/金上=随表掉落的铜币区间）",
                 Wrapping = TextWrapping.WrapWords,
@@ -763,24 +973,102 @@ namespace MonsterEditor
             };
             y += 50f;
 
+            _lootBindingsStartY = y;
             for (var i = 0; i < MaxBindingRows; i++)
             {
                 _bindingRows[i] = new BindingRow(_formLoot, y, i);
                 y += BindingRow.Height;
             }
 
-            new Label(2f, y, 340f, 60f)
+            // 当前编辑表切换 + 逐件物品列表独立成面板，随可见掉落表数量上下移动。
+            _lootEntriesPanel = new Panel(ScrollBars.None)
             {
-                Text = "逐件物品（所属表=这件跟随哪张表；物品从下拉按名称选择；概率bp：10000=必掉、5000=50%、100=1%，留空按 1000=10%；数量下/上=这件一次掉几个；互斥组=0 每件独立掷、相同正整数则同组最多出一件；条件默认继承表；不要的条目点行尾“删除本件”）",
-                Wrapping = TextWrapping.WrapWords,
                 Parent = _formLoot,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Bounds = new Rectangle(0f, y, 480f, 800f),
             };
-            y += 62f;
+            new Label(2f, 0f, 78f, 20f) { Text = "当前编辑表", Parent = _lootEntriesPanel };
+            _lootTableSwitchDrop = new OptionPickerField
+            {
+                Parent = _lootEntriesPanel,
+                Bounds = new Rectangle(82f, 0f, 240f, 20f),
+                DialogTitle = "选择要编辑的掉落表",
+                EmptyText = "（暂无掉落表）",
+            };
+            _lootTableSwitchDrop.TooltipText = "切换当前编辑的掉落表，下方逐件物品会立即只显示这张表的条目。";
+            _lootTableSwitchDrop.SelectedIndexChanged += _ => OnLootTableSwitchChanged();
+            _btnAddLootEntry = new Button(330f, 0f, 142f, 20f) { Text = "加一件物品", Parent = _lootEntriesPanel };
+            _btnAddLootEntry.TooltipText = "给当前编辑的掉落表新增一条物品条目。";
+            _btnAddLootEntry.Clicked += AddLootEntryToActiveTable;
+
+            _lootEntriesHint = new Label(2f, 28f, 470f, 60f)
+            {
+                Text = "逐件物品（仅显示当前编辑表；物品从弹框按名称搜索选择；概率bp：10000=必掉、5000=50%、100=1%，留空按 1000=10%；数量下/上=这件一次掉几个；互斥组=0 每件独立掷、相同正整数则同组最多出一件；条件默认继承表；切换“所属表”会立即移动到目标表并刷新）",
+                Wrapping = TextWrapping.WrapWords,
+                Parent = _lootEntriesPanel,
+            };
+            _lootEmptyLabel = new Label(8f, 92f, 460f, 20f)
+            {
+                Text = string.Empty,
+                Parent = _lootEntriesPanel,
+                Visible = false,
+            };
             for (var i = 0; i < MaxDropRows; i++)
             {
-                _dropRows[i] = new DropRow(_formLoot, y, i, DeleteDropEntry);
-                y += DropRow.Height;
+                _dropRows[i] = new DropRow(_lootEntriesPanel, 92f + i * DropRow.Height, i, DeleteDropEntry, MoveDropEntryToBinding);
+                _dropRows[i].SetVisible(false);
             }
+        }
+
+        private void OnLootTableSwitchChanged()
+        {
+            if (_suppressLootSwitchEvent || _lootTableSwitchDrop == null) return;
+            var idx = _lootTableSwitchDrop.SelectedIndex;
+            if (idx < 0 || idx >= _draft.LootBindings.Count || idx == _activeLootBinding) return;
+            CommitAll();
+            _activeLootBinding = idx;
+            ApplyLootToUi();
+        }
+
+        private void AddLootEntryToActiveTable()
+        {
+            if (_draft == null) return;
+            CommitAll();
+            if (_draft.LootBindings.Count == 0)
+            {
+                Log("先点“加一张表”创建掉落表。");
+                return;
+            }
+            if (_activeLootBinding < 0 || _activeLootBinding >= _draft.LootBindings.Count) _activeLootBinding = 0;
+            var binding = _draft.LootBindings[_activeLootBinding];
+            if (binding.Entries == null) binding.Entries = new List<MonsterDropModel>();
+            binding.Entries.Add(new MonsterDropModel
+            {
+                ItemId = 0,
+                ChanceBps = 1000,
+                CountMin = 1,
+                CountMax = 1,
+                ConditionKind = -1,
+            });
+            Log("已在表 " + (_activeLootBinding + 1) + " 新增一条掉落条目（未保存）。");
+            ApplyLootToUi();
+        }
+
+        private void MoveDropEntryToBinding(DropRow row)
+        {
+            if (row == null || row.Model == null || _draft.LootBindings.Count == 0) return;
+            var targetIndex = row.SelectedOwnerIndex;
+            if (targetIndex < 0 || targetIndex >= _draft.LootBindings.Count) return;
+            var target = _draft.LootBindings[targetIndex];
+            var oldOwner = row.OwnerBinding;
+            if (oldOwner == target) return;
+            var model = row.Model;
+            CommitAll();
+            if (oldOwner != null && oldOwner.Entries != null) oldOwner.Entries.Remove(model);
+            if (target.Entries == null) target.Entries = new List<MonsterDropModel>();
+            if (!target.Entries.Contains(model)) target.Entries.Add(model);
+            Log("已把该物品移动到表 " + (targetIndex + 1) + "（未保存）。");
+            ApplyLootToUi();
         }
 
         private void BuildFormXp()
@@ -842,9 +1130,10 @@ namespace MonsterEditor
                     _pointPauseBox.Text = p != null && p.PauseSeconds.HasValue
                         ? p.PauseSeconds.Value.ToString("0.##", CultureInfo.InvariantCulture)
                         : string.Empty;
+                UpdateRouteSelectionUi();
                 Log(p == null
                     ? "点 " + (index + 1) + " 已不在草稿里"
-                    : string.Format("选中点 {0}：({1:0.##}, {2:0.##}, {3:0.##}) 停留 {4}",
+                    : string.Format("选中点 {0}（俯视图黄色高亮）：({1:0.##}, {2:0.##}, {3:0.##}) 停留 {4}",
                         index + 1, p.X, p.Y, p.Z, p.PauseSeconds.HasValue ? p.PauseSeconds.Value.ToString("0.#") : "默认"));
             };
         }
@@ -870,10 +1159,18 @@ namespace MonsterEditor
             var height = Height;
             var bodyTop = ToolbarHeight + TabBarHeight;
             var bodyHeight = Math.Max(160f, height - bodyTop - ConsoleHeight - 8f);
-            var formWidth = Math.Max(240f, width * 0.34f);
+            // 技能页、巡逻页与掉落页使用卡片布局，给表单更宽的空间；巡逻页右侧保留俯视图。
+            var formWidth = _activeTab == 2 || _activeTab == 4
+                ? Math.Max(300f, Math.Min(width - LeftWidth - 12f, Math.Min(560f, Math.Max(510f, width * 0.52f))))
+                : _activeTab == 3
+                    ? Math.Max(300f, Math.Min(width - LeftWidth - 12f, Math.Min(510f, Math.Max(480f, width * 0.50f))))
+                    : Math.Max(240f, width * 0.34f);
             var viewWidth = Math.Max(200f, width - LeftWidth - formWidth - 30f);
 
             _toolbar.Bounds = new Rectangle(0f, 0f, width, ToolbarHeight);
+            if (_statusLabel != null) _statusLabel.Bounds = new Rectangle(6f, 34f, 350f, 22f);
+            if (_monsterSummaryLabel != null)
+                _monsterSummaryLabel.Bounds = new Rectangle(360f, 34f, Math.Max(0f, width - 370f), 22f);
             _leftPanel.Bounds = new Rectangle(0f, ToolbarHeight, LeftWidth, bodyHeight);
             _tabBar.Bounds = new Rectangle(LeftWidth + 6f, ToolbarHeight, Math.Max(0f, width - LeftWidth - 12f), TabBarHeight);
             if (_formHost != null)
@@ -911,6 +1208,7 @@ namespace MonsterEditor
             if (_patrolView != null) _patrolView.Visible = index == 3;
             if (_xpView != null) _xpView.Visible = index == 5 || index == 0;
 
+            LayoutNow();
             RefreshViews();
         }
 
@@ -1032,16 +1330,13 @@ namespace MonsterEditor
             }
             if (bindings.Count > 0 || _draft.LootBindings.Count <= MaxBindingRows) _draft.LootBindings = bindings;
 
-            // 刷怪点
-            var spawns = new List<MonsterSpawnModel>();
+            // 刷怪点：分页后当前页只显示其中 4 条，逐行提交会直接写回各自引用的模型，不能重建整个列表。
             for (var i = 0; i < MaxSpawnRows; i++)
             {
                 var row = _spawnRows[i];
                 if (row == null || !row.IsUsed()) continue;
                 row.Commit();
-                spawns.Add(row.Model);
             }
-            if (spawns.Count > 0 || _draft.SpawnPoints.Count <= MaxSpawnRows) _draft.SpawnPoints = spawns;
 
             var route = d.PatrolRoute;
             if (route != null)
@@ -1056,6 +1351,7 @@ namespace MonsterEditor
             {
                 b.PatrolRouteId = 0;
             }
+            UpdateMonsterSummary();
         }
 
         private void ApplyDraftToUi()
@@ -1127,17 +1423,27 @@ namespace MonsterEditor
             if (_previewPlayerBox != null && string.IsNullOrEmpty(_previewPlayerBox.Text))
                 _previewPlayerBox.Text = Math.Max(1, d.LevelBase).ToString(CultureInfo.InvariantCulture);
 
+            UpdateMonsterSummary();
             RefreshViews();
         }
 
         private void ApplySkillsToUi()
         {
             if (_skillRows[0] == null) return;
+            var count = _draft.Skills.Count;
             for (var i = 0; i < MaxSkillRows; i++)
             {
-                _skillRows[i].Model = i < _draft.Skills.Count ? _draft.Skills[i] : null;
-                _skillRows[i].Apply(_skillOptions);
+                var row = _skillRows[i];
+                row.Model = i < count ? _draft.Skills[i] : null;
+                row.Apply(_skillOptions);
+                row.SetVisible(i < count);
             }
+
+            // 只显示已配置技能后，把施法条预览区紧跟在最后一张卡片后面。
+            var previewTop = _skillRowsStartY + count * SkillRow.Height + 8f;
+            if (_castPreviewButton != null) _castPreviewButton.Bounds = new Rectangle(2f, previewTop, 150f, 24f);
+            if (_castPreviewNote != null) _castPreviewNote.Bounds = new Rectangle(158f, previewTop, 320f, 22f);
+            if (_castPreview != null) _castPreview.Bounds = new Rectangle(2f, previewTop + 28f, 470f, 96f);
         }
 
         /// <summary>删除一行技能挂载：从草稿摘掉这条，再按剩余技能重排窗口行。</summary>
@@ -1153,37 +1459,82 @@ namespace MonsterEditor
         private void ApplyLootToUi()
         {
             if (_bindingRows[0] == null) return;
+            var bindingCount = _draft.LootBindings.Count;
             for (var i = 0; i < MaxBindingRows; i++)
             {
-                _bindingRows[i].Model = i < _draft.LootBindings.Count ? _draft.LootBindings[i] : null;
-                _bindingRows[i].Apply();
+                var row = _bindingRows[i];
+                row.Model = i < bindingCount ? _draft.LootBindings[i] : null;
+                row.Apply(_questOptions);
+                row.SetVisible(i < bindingCount);
             }
 
-            // 逐件条目按顺序摊平到行池，"所属表"由行的下拉决定
+            if (bindingCount == 0) _activeLootBinding = 0;
+            else if (_activeLootBinding < 0 || _activeLootBinding >= bindingCount) _activeLootBinding = bindingCount - 1;
+
+            // 当前编辑表切换下拉：标签带上表 id 与条目数，切换后立即刷新下方列表。
+            if (_lootTableSwitchDrop != null)
+            {
+                var labels = new List<string>(bindingCount);
+                for (var i = 0; i < bindingCount; i++)
+                {
+                    var b = _draft.LootBindings[i];
+                    var entryCount = b.Entries == null ? 0 : b.Entries.Count;
+                    labels.Add("表 " + (i + 1) + "（表id=" + b.LootTableId + "，" + entryCount + " 件）");
+                }
+                _suppressLootSwitchEvent = true;
+                try
+                {
+                    _lootTableSwitchDrop.SetItems(labels);
+                    if (bindingCount > 0) _lootTableSwitchDrop.SelectedIndex = _activeLootBinding;
+                    else _lootTableSwitchDrop.ClearSelection();
+                }
+                finally
+                {
+                    _suppressLootSwitchEvent = false;
+                }
+                _lootTableSwitchDrop.EmptyText = bindingCount == 0 ? "（暂无掉落表）" : "（选择要编辑的掉落表）";
+            }
+            if (_btnAddLootEntry != null) _btnAddLootEntry.Enabled = bindingCount > 0;
+
+            // 只把当前编辑表的条目放进可见行池；其他表的条目保留在草稿里不动。
+            var activeBinding = bindingCount > 0 ? _draft.LootBindings[_activeLootBinding] : null;
+            var activeEntries = activeBinding == null ? null : activeBinding.Entries;
+            var visibleCount = activeEntries == null ? 0 : Math.Min(activeEntries.Count, MaxDropRows);
+
             var flat = new List<MonsterLootBindingModel>();
             foreach (var binding in _draft.LootBindings) flat.Add(binding);
             for (var i = 0; i < MaxDropRows; i++)
             {
-                _dropRows[i].Bind(flat, i < flat.Count ? flat[0] : null);
-                _dropRows[i].Model = null;
+                var row = _dropRows[i];
+                row.Bind(flat, activeBinding);
+                row.Model = null;
+                row.SetVisible(false);
+            }
+            for (var i = 0; i < visibleCount; i++)
+            {
+                var row = _dropRows[i];
+                row.Bind(flat, activeBinding);
+                row.Model = activeEntries[i];
+                row.SetOwnerIndex(_activeLootBinding);
+                row.Apply(_itemOptions, _questOptions);
+                row.SetVisible(true);
             }
 
-            var slot = 0;
-            for (var bi = 0; bi < _draft.LootBindings.Count; bi++)
+            var entriesBodyTop = bindingCount > 0 ? 92f : 32f;
+            if (_lootEntriesHint != null) _lootEntriesHint.Visible = bindingCount > 0;
+            if (_lootEmptyLabel != null)
             {
-                var binding = _draft.LootBindings[bi];
-                for (var ei = 0; ei < binding.Entries.Count && slot < MaxDropRows; ei++)
-                {
-                    _dropRows[slot].Bind(flat, binding);
-                    _dropRows[slot].Model = binding.Entries[ei];
-                    _dropRows[slot].SetOwnerIndex(bi);
-                    _dropRows[slot].Apply(_itemOptions);
-                    slot++;
-                }
+                _lootEmptyLabel.Visible = bindingCount == 0 || visibleCount == 0;
+                _lootEmptyLabel.Text = bindingCount == 0
+                    ? "当前没有掉落表，点上方“加一张表”新增。"
+                    : "当前掉落表还没有物品，点上方“加一件物品”新增。";
+                _lootEmptyLabel.Bounds = new Rectangle(8f, entriesBodyTop, 460f, 20f);
             }
-            for (; slot < MaxDropRows; slot++)
+            if (_lootEntriesPanel != null)
             {
-                _dropRows[slot].Apply(_itemOptions);
+                var top = _lootBindingsStartY + bindingCount * BindingRow.Height + 6f;
+                var bodyHeight = visibleCount > 0 ? visibleCount * DropRow.Height : 26f;
+                _lootEntriesPanel.Bounds = new Rectangle(0f, top, 480f, entriesBodyTop + bodyHeight + 6f);
             }
 
             // 窗口行池是 50（= 一具尸体容量）。多出来的条目仍会随保存原样写回，
@@ -1192,6 +1543,7 @@ namespace MonsterEditor
             foreach (var binding in _draft.LootBindings) totalEntries += binding.Entries == null ? 0 : binding.Entries.Count;
             if (totalEntries > MaxDropRows)
                 Log("掉落条目共 " + totalEntries + " 条，窗口只能编辑前 " + MaxDropRows + " 条；其余条目会原样保留并随保存写回，请在 CLI 里处理。");
+            UpdateMonsterSummary();
         }
 
         /// <summary>删除一行逐件掉落：从草稿里摘掉这条，再按剩余条目重排窗口行。</summary>
@@ -1219,30 +1571,114 @@ namespace MonsterEditor
             var route = _draft.PatrolRoute;
             if (route == null)
             {
+                _pickedPointIndex = -1;
                 _routeNameBox.Text = string.Empty;
                 SetIndex(_modeDrop, 1);
                 SetText(_pauseBox, 2.0);
                 SetIndex(_useNavDrop, 1);
                 _routeInfo.Text = "点数：0（未建路线）";
+                UpdateRouteSelectionUi();
                 return;
             }
             _routeNameBox.Text = route.Name;
             SetIndex(_modeDrop, route.Mode);
             SetText(_pauseBox, route.PauseAtPointSeconds);
             SetIndex(_useNavDrop, route.UseNavMesh);
-            _routeInfo.Text = string.Format("点数：{0}{1}", route.Points.Count,
+            _routeInfo.Text = string.Format("点数：{0}｜{1}{2}", route.Points.Count,
+                _pickedPointIndex >= 0 && _pickedPointIndex < route.Points.Count
+                    ? "已选中 #" + (_pickedPointIndex + 1)
+                    : "未选中路径点",
                 route.RouteId > 0 ? "（库内 route_id=" + route.RouteId + "）" : "（新路线，保存后分配 id）");
+            UpdateRouteSelectionUi();
             RefreshViews();
         }
 
         private void ApplySpawnsToUi()
         {
             if (_spawnRows[0] == null) return;
+            // 任何草稿里出现过的更大编号都要抬高全局计数器，保证返回旧怪物继续新增时不会回退。
+            foreach (var sp in _draft.SpawnPoints)
+            {
+                if (sp.SpawnPointId >= _nextSpawnPointId) _nextSpawnPointId = sp.SpawnPointId + 1;
+            }
+            var localCount = _draft.SpawnPoints.Count;
+            var runtimeCount = _runtimeSpawns.Count;
+            var total = localCount + runtimeCount;
+            var pages = Math.Max(1, (total + SpawnPageSize - 1) / SpawnPageSize);
+            _spawnPage = Math.Clamp(_spawnPage, 0, pages - 1);
+            var start = _spawnPage * SpawnPageSize;
+            var visibleSlots = 0;
             for (var i = 0; i < MaxSpawnRows; i++)
             {
-                _spawnRows[i].Model = i < _draft.SpawnPoints.Count ? _draft.SpawnPoints[i] : null;
-                _spawnRows[i].Apply();
+                var index = start + i;
+                var localRow = _spawnRows[i];
+                var runtimeRow = _runtimeSpawnRows != null && i < _runtimeSpawnRows.Length ? _runtimeSpawnRows[i] : null;
+                if (index < localCount)
+                {
+                    localRow.Model = _draft.SpawnPoints[index];
+                    localRow.Apply();
+                    localRow.SetVisible(true);
+                    runtimeRow?.SetVisible(false);
+                    visibleSlots++;
+                }
+                else if (index < total)
+                {
+                    localRow.SetVisible(false);
+                    if (runtimeRow != null)
+                    {
+                        runtimeRow.Apply(_runtimeSpawns[index - localCount]);
+                        runtimeRow.SetVisible(true);
+                    }
+                    visibleSlots++;
+                }
+                else
+                {
+                    localRow.SetVisible(false);
+                    runtimeRow?.SetVisible(false);
+                }
             }
+            if (_spawnPageLabel != null)
+            {
+                _spawnPageLabel.Text = string.Format("第 {0}/{1} 页｜共 {2} 个（本地 {3} / 运行期 {4}）",
+                    _spawnPage + 1, pages, total, localCount, runtimeCount);
+                _spawnPageLabel.TooltipText = string.IsNullOrEmpty(_runtimeSpawnNote) ? "运行期点来自 GM 常驻点与 PCG 群落锚点。" : _runtimeSpawnNote;
+            }
+            if (_spawnPrevButton != null) _spawnPrevButton.Enabled = _spawnPage > 0;
+            if (_spawnNextButton != null) _spawnNextButton.Enabled = _spawnPage + 1 < pages;
+            if (_spawnEmptyLabel != null)
+            {
+                _spawnEmptyLabel.Visible = total == 0;
+                _spawnEmptyLabel.Bounds = new Rectangle(8f, _spawnRowsStartY + 4f, 460f, 20f);
+            }
+            var navTop = _spawnRowsStartY + (visibleSlots > 0 ? visibleSlots * SpawnRow.Height : 26f) + 8f;
+            if (_navCard != null) _navCard.Bounds = new Rectangle(2f, navTop, 480f, 142f);
+            UpdateMonsterSummary();
+        }
+
+        private void CopyRuntimeSpawnToLocal(RuntimeSpawnInfo info)
+        {
+            if (info == null) return;
+            CommitAll();
+            var usedSpawnIds = new HashSet<int>();
+            foreach (var sp in _draft.SpawnPoints) usedSpawnIds.Add(sp.SpawnPointId);
+            var nextSpawnId = _nextSpawnPointId;
+            while (usedSpawnIds.Contains(nextSpawnId)) nextSpawnId++;
+            _nextSpawnPointId = nextSpawnId + 1;
+            _draft.SpawnPoints.Add(new MonsterSpawnModel
+            {
+                SpawnPointId = nextSpawnId,
+                X = info.X,
+                Y = info.Y,
+                Z = info.Z,
+                MaxAlive = Math.Max(1, info.MaxAlive),
+                LevelOverride = info.Level,
+                Enabled = info.Enabled ? 1 : 0,
+                SlotSpacing = 8,
+            });
+            _spawnPage = (_draft.SpawnPoints.Count - 1) / SpawnPageSize;
+            ApplySpawnsToUi();
+            RefreshViews();
+            Log("已复制 " + (info.Source == "pcg" ? "PCG" : "GM") + " 刷怪点为本地刷怪点 #" + nextSpawnId + "（未保存）。");
         }
 
         private void RefreshViews()
@@ -1281,6 +1717,11 @@ namespace MonsterEditor
                     sx = (float)d.SpawnPoints[0].X;
                     sy = (float)d.SpawnPoints[0].Y;
                 }
+                else if (_runtimeSpawns.Count > 0)
+                {
+                    sx = _runtimeSpawns[0].X;
+                    sy = _runtimeSpawns[0].Y;
+                }
                 var points = d.PatrolRoute != null ? d.PatrolRoute.Points : null;
                 var viewNote = hasRoute ? string.Empty : "少于 2 点谈不上巡逻，会退化成踱步";
                 _patrolView.SetData(points, sx, sy,
@@ -1290,6 +1731,26 @@ namespace MonsterEditor
                     d.PatrolRoute != null ? d.PatrolRoute.Mode : 1,
                     d.PatrolRoute != null && d.PatrolRoute.UseNavMesh != 0,
                     viewNote);
+                var markers = new List<PatrolSpawnMarker>();
+                foreach (var sp in d.SpawnPoints)
+                {
+                    markers.Add(new PatrolSpawnMarker
+                    {
+                        X = (float)sp.X, Y = (float)sp.Y,
+                        Enabled = sp.Enabled != 0, Source = "本地",
+                    });
+                }
+                foreach (var sp in _runtimeSpawns)
+                {
+                    markers.Add(new PatrolSpawnMarker
+                    {
+                        X = sp.X, Y = sp.Y,
+                        Enabled = sp.Enabled,
+                        Source = string.Equals(sp.Source, "pcg", StringComparison.OrdinalIgnoreCase) ? "PCG" : "GM",
+                    });
+                }
+                _patrolView.SetSpawnMarkers(markers);
+                _patrolView.SetSelectedIndex(_pickedPointIndex);
             }
 
             if (_xpView != null)
@@ -1347,6 +1808,10 @@ namespace MonsterEditor
                             });
                         }
                     }
+                    if (result.HasData)
+                    {
+                        _nextSpawnPointId = Math.Max(_nextSpawnPointId, ReadInt(result.Data, "maxSpawnPointId") + 1);
+                    }
                     _skillIds = ReadIdArray(result, "skills");
                     _itemIds = ReadIdArray(result, "items");
                     _skillOptions = ReadCatalogOptions(result, "skillCatalog");
@@ -1370,12 +1835,30 @@ namespace MonsterEditor
                         if (_dropRows[i] != null) _dropRows[i].RefreshCatalogOptions(_itemOptions);
                     }
 
+                    var questIds = ReadIdArray(result, "questIds");
+                    _questOptions = ReadCatalogOptions(result, "questCatalog");
+                    if (_questOptions.Count == 0 && questIds.Count > 0)
+                    {
+                        foreach (var id in questIds) _questOptions.Add(new CatalogOption { Id = id, Name = string.Empty });
+                    }
+
+                    if (result.HasData && result.Data.TryGetProperty("drafts", out var draftsElement) && draftsElement.ValueKind == JsonValueKind.Array)
+                    {
+                        JsonElement? runtimeElement = null;
+                        if (result.Data.TryGetProperty("runtimeSpawns", out var rs)) runtimeElement = rs;
+                        var runtimeNote = ReadString(result.Data, "runtimeSpawnNote");
+                        WriteLocalDraftCache(draftsElement, runtimeElement, runtimeNote);
+                        Log("已从服务器同步本地怪物缓存：" + draftsElement.GetArrayLength() + " 只。");
+                        if (!string.IsNullOrEmpty(runtimeNote)) Log("  " + runtimeNote);
+                    }
+
                     RebuildList();
                     var warnings = result.HasData && result.Data.TryGetProperty("dbReachable", out var reach) && reach.ValueKind == JsonValueKind.False;
                     _statusLabel.Text = string.Format("目录：{0} 只怪｜技能 id {1} 条｜物品 id {2} 条{3}",
                         _monsterRows.Count, _skillIds.Count, _itemIds.Count, warnings ? "｜⚠ 库不可达" : string.Empty);
                     Log(result.Display);
                     ApplySkillsToUi();
+                    ApplyLootToUi();
                 });
             });
         }
@@ -1428,6 +1911,10 @@ namespace MonsterEditor
             CommitAll();
             var next = NextMonsterId();
             _draft = MonsterDraftModel.CreateNew(next);
+            _runtimeSpawns.Clear();
+            _runtimeSpawnNote = string.Empty;
+            _spawnPage = 0;
+            _pickedPointIndex = -1;
             _draft.PatrolRoute = new MonsterRouteModel { Points = new List<MonsterPointModel>() };
             _draft.SpawnPoints.Add(new MonsterSpawnModel
             {
@@ -1454,6 +1941,149 @@ namespace MonsterEditor
             return max >= 100000 ? max + 1 : 100000;
         }
 
+        private static string LocalDraftCachePath()
+        {
+            var root = FlaxEngine.Globals.ProjectFolder;
+            if (string.IsNullOrEmpty(root)) return null;
+            return System.IO.Path.Combine(root, "Data", "Monsters", "monster_drafts_cache.json");
+        }
+
+        /// <summary>把“刷新目录”从服务器取回的权威草稿写入本地缓存，供选中怪物时快速加载。</summary>
+        private void WriteLocalDraftCache(JsonElement draftsElement, JsonElement? runtimeSpawnsElement, string runtimeSpawnNote)
+        {
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path)) return;
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("O"),
+                    ["runtimeSpawnNote"] = runtimeSpawnNote ?? string.Empty,
+                    ["drafts"] = System.Text.Json.Nodes.JsonNode.Parse(draftsElement.GetRawText()),
+                };
+                if (runtimeSpawnsElement.HasValue && runtimeSpawnsElement.Value.ValueKind == JsonValueKind.Array)
+                    root["runtimeSpawns"] = System.Text.Json.Nodes.JsonNode.Parse(runtimeSpawnsElement.Value.GetRawText());
+                System.IO.File.WriteAllText(path, root.ToJsonString(), Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MonsterEditor] 写入本地怪物缓存失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>单只怪物的最新草稿写回本地缓存（服务器回退加载 / 保存 / 存草稿后调用）。</summary>
+        private void UpsertLocalDraftCache(MonsterDraftModel draft)
+        {
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || draft == null) return;
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+                System.Text.Json.Nodes.JsonArray drafts;
+                System.Text.Json.Nodes.JsonNode runtimeSpawnsNode = null;
+                System.Text.Json.Nodes.JsonNode runtimeNoteNode = null;
+                if (System.IO.File.Exists(path))
+                {
+                    try
+                    {
+                        var existing = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path));
+                        drafts = existing?["drafts"] as System.Text.Json.Nodes.JsonArray ?? new System.Text.Json.Nodes.JsonArray();
+                        runtimeSpawnsNode = existing?["runtimeSpawns"];
+                        runtimeNoteNode = existing?["runtimeSpawnNote"];
+                    }
+                    catch
+                    {
+                        drafts = new System.Text.Json.Nodes.JsonArray();
+                    }
+                }
+                else
+                {
+                    drafts = new System.Text.Json.Nodes.JsonArray();
+                }
+
+                for (var i = drafts.Count - 1; i >= 0; i--)
+                {
+                    if (drafts[i] is System.Text.Json.Nodes.JsonObject obj
+                        && obj["monsterId"] is System.Text.Json.Nodes.JsonValue idValue
+                        && idValue.TryGetValue<int>(out var cachedId)
+                        && cachedId == draft.MonsterId)
+                    {
+                        drafts.RemoveAt(i);
+                    }
+                }
+                var parsed = System.Text.Json.Nodes.JsonNode.Parse(draft.ToJson());
+                if (parsed != null) drafts.Add(parsed);
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("O"),
+                    ["runtimeSpawnNote"] = runtimeNoteNode?.GetValue<string>() ?? string.Empty,
+                    ["drafts"] = drafts,
+                };
+                if (runtimeSpawnsNode != null) root["runtimeSpawns"] = runtimeSpawnsNode;
+                System.IO.File.WriteAllText(path, root.ToJsonString(), Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MonsterEditor] 更新本地怪物缓存失败：" + ex.Message);
+            }
+        }
+
+        private static List<RuntimeSpawnInfo> ParseRuntimeSpawns(JsonElement array, int monsterId)
+        {
+            var list = new List<RuntimeSpawnInfo>();
+            if (array.ValueKind != JsonValueKind.Array) return list;
+            foreach (var item in array.EnumerateArray())
+            {
+                if (ReadInt(item, "monsterId") != monsterId) continue;
+                list.Add(new RuntimeSpawnInfo
+                {
+                    Source = ReadString(item, "source"),
+                    SpawnPointId = ReadInt(item, "spawnPointId"),
+                    X = ReadFloat(item, "x"),
+                    Y = ReadFloat(item, "y"),
+                    Z = ReadFloat(item, "z"),
+                    Enabled = ReadBool(item, "enabled", true),
+                    MaxAlive = ReadInt(item, "maxAlive"),
+                    Level = ReadInt(item, "level"),
+                    Note = ReadString(item, "note"),
+                });
+            }
+            return list;
+        }
+
+        private bool TryLoadMonsterFromLocalCache(int monsterId, out MonsterDraftModel draft, out List<RuntimeSpawnInfo> runtimeSpawns, out string runtimeNote)
+        {
+            draft = null;
+            runtimeSpawns = new List<RuntimeSpawnInfo>();
+            runtimeNote = string.Empty;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
+                if (doc.RootElement.TryGetProperty("runtimeSpawnNote", out var noteEl) && noteEl.ValueKind == JsonValueKind.String)
+                    runtimeNote = noteEl.GetString() ?? string.Empty;
+                if (doc.RootElement.TryGetProperty("runtimeSpawns", out var runtimeEl))
+                    runtimeSpawns = ParseRuntimeSpawns(runtimeEl, monsterId);
+                if (!doc.RootElement.TryGetProperty("drafts", out var drafts) || drafts.ValueKind != JsonValueKind.Array)
+                    return false;
+                foreach (var item in drafts.EnumerateArray())
+                {
+                    if (ReadInt(item, "monsterId") != monsterId) continue;
+                    draft = MonsterDraftModel.FromJson(item.GetRawText());
+                    return draft != null;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[MonsterEditor] 读取本地怪物缓存失败：" + ex.Message);
+            }
+            return false;
+        }
+
         private void LoadMonster(int monsterId)
         {
             if (monsterId <= 0)
@@ -1461,6 +2091,24 @@ namespace MonsterEditor
                 Log("请先填编号，或从左侧列表选一只怪。");
                 return;
             }
+            // 优先从“刷新目录”导出的本地缓存加载，命中时零子进程开销。
+            if (TryLoadMonsterFromLocalCache(monsterId, out var cached, out var cachedRuntimeSpawns, out var cachedRuntimeNote))
+            {
+                _draft = cached;
+                _runtimeSpawns.Clear();
+                _runtimeSpawns.AddRange(cachedRuntimeSpawns);
+                _runtimeSpawnNote = cachedRuntimeNote;
+                _spawnPage = 0;
+                if (_draft.PatrolRoute == null) _draft.PatrolRoute = new MonsterRouteModel { Points = new List<MonsterPointModel>() };
+                ApplyDraftToUi();
+                Log(string.Format("已从本地缓存载入 {0}（v{1}，{2} 技能 / {3} 掉落表 / {4} 点 / {5} 刷怪点 / {6} 运行期刷怪点）；如需权威最新数据请点“刷新目录”。",
+                    _draft.Name, _draft.ContentVersion, _draft.Skills.Count, _draft.LootBindings.Count,
+                    _draft.PatrolRoute.Points.Count, _draft.SpawnPoints.Count, _runtimeSpawns.Count));
+                if (!string.IsNullOrEmpty(_runtimeSpawnNote)) Log("  " + _runtimeSpawnNote);
+                return;
+            }
+
+            Log("本地缓存未找到怪物 " + monsterId + "，正在向服务器请求数据...");
             GuardBusy(() => MonsterCli.RunAsync("get " + monsterId.ToString(CultureInfo.InvariantCulture), null, result =>
             {
                 if (!result.Ok || !result.HasData)
@@ -1480,11 +2128,19 @@ namespace MonsterEditor
                     return;
                 }
                 _draft = loaded;
+                _runtimeSpawns.Clear();
+                _runtimeSpawnNote = string.Empty;
+                if (result.Data.TryGetProperty("runtimeSpawns", out var runtimeEl))
+                    _runtimeSpawns.AddRange(ParseRuntimeSpawns(runtimeEl, monsterId));
+                _runtimeSpawnNote = ReadString(result.Data, "runtimeSpawnNote");
+                _spawnPage = 0;
                 if (_draft.PatrolRoute == null) _draft.PatrolRoute = new MonsterRouteModel { Points = new List<MonsterPointModel>() };
+                UpsertLocalDraftCache(_draft);
                 ApplyDraftToUi();
-                Log(string.Format("已载入 {0}（v{1}，{2} 技能 / {3} 掉落表 / {4} 点 / {5} 刷怪点）",
+                Log(string.Format("已从服务器载入 {0}（v{1}，{2} 技能 / {3} 掉落表 / {4} 点 / {5} 刷怪点 / {6} 运行期刷怪点），并写入本地缓存。",
                     _draft.Name, _draft.ContentVersion, _draft.Skills.Count, _draft.LootBindings.Count,
-                    _draft.PatrolRoute.Points.Count, _draft.SpawnPoints.Count));
+                    _draft.PatrolRoute.Points.Count, _draft.SpawnPoints.Count, _runtimeSpawns.Count));
+                if (!string.IsNullOrEmpty(_runtimeSpawnNote)) Log("  " + _runtimeSpawnNote);
             }));
         }
 
@@ -1505,7 +2161,11 @@ namespace MonsterEditor
                     return;
                 }
                 _draft = loaded;
+                _runtimeSpawns.Clear();
+                _runtimeSpawnNote = string.Empty;
+                _spawnPage = 0;
                 if (_draft.PatrolRoute == null) _draft.PatrolRoute = new MonsterRouteModel { Points = new List<MonsterPointModel>() };
+                UpsertLocalDraftCache(_draft);
                 ApplyDraftToUi();
                 Log("已载入 Redis 草稿 " + monsterId + "。");
             }));
@@ -1544,7 +2204,11 @@ namespace MonsterEditor
                 Log(result.Display);
                 // 库里那格是"号"，源文件里那句是"文案"：一次"保存草稿"按下要两件事都落地，
                 // 否则策划得到的是号已经改了而台词还是上一版——那是最难查的一种半改状态。
-                if (result.Ok) WriteSayTextsIfChanged();
+                if (result.Ok)
+                {
+                    UpsertLocalDraftCache(_draft);
+                    WriteSayTextsIfChanged();
+                }
             }));
         }
 
@@ -1574,6 +2238,7 @@ namespace MonsterEditor
                     _draft.ContentVersion = version.GetInt32();
                     if (_versionLabel != null) _versionLabel.Text = "v" + _draft.ContentVersion;
                 }
+                UpsertLocalDraftCache(_draft);
                 // 文案写回排在发布之前：这一步会起一个子进程，而窗口一次只容一个请求，
                 // 直接往下走 RunPublish 会被 GuardBusy 挡成"上一条还在跑"（静默没发布）。
                 WriteSayTextsIfChanged(() => { if (thenPublish) RunPublish(); });
@@ -2312,7 +2977,9 @@ namespace MonsterEditor
             }
             Log(string.Format("烘焙完成，交 CLI 装配：{0}×{1}，可走 {2} 格", width, height, opened));
 
-            var outPath = System.IO.Path.Combine(root, "Data", "Monsters", "scene_nav.grid");
+            // 文件名必须与宿主装载器的默认探测名一致（MonsterNavGridLoader.DefaultFileName = "monster_nav.grid"）：
+            // 以前这里写 scene_nav.grid，烘出来的图 DS 根本找不到，装没装都退回直线（且没有任何报错）。
+            var outPath = System.IO.Path.Combine(root, "Data", "Monsters", "monster_nav.grid");
             var args = string.Format(
                 "bake-nav --out \"{0}\" --width {1} --height {2} --cell {3} --origin {4} {5} --mask -",
                 outPath, width, height,
@@ -2407,10 +3074,11 @@ namespace MonsterEditor
                     Z = t.Y,
                 });
             }
+            _pickedPointIndex = _draft.PatrolRoute.Points.Count - 1;
             CommitAll();
             ApplyRouteToUi();
-            Log(string.Format("已从选中 Actor 拾取 {0} 个点（当前共 {1}）。屏幕坐标只是近似，保存前请核对俯视图。",
-                picked.Count, _draft.PatrolRoute.Points.Count));
+            Log(string.Format("已从选中 Actor 拾取 {0} 个点（当前共 {1}），已选中新点 #{2}（俯视图黄色高亮）。屏幕坐标只是近似，保存前请核对俯视图。",
+                picked.Count, _draft.PatrolRoute.Points.Count, _pickedPointIndex + 1));
         }
 
         private void AddManualPoint()
@@ -2426,7 +3094,9 @@ namespace MonsterEditor
                 Y = y,
                 Z = z,
             });
+            _pickedPointIndex = _draft.PatrolRoute.Points.Count - 1;
             ApplyRouteToUi();
+            Log("已添加路径点 #" + (_pickedPointIndex + 1) + " 并选中（俯视图黄色高亮）。");
         }
 
         /// <summary>
@@ -2671,6 +3341,19 @@ namespace MonsterEditor
             dropdown.SelectedIndex = index < 0 ? 0 : index;
         }
 
+        private static int IndexOf(OptionPickerField field)
+        {
+            if (field == null) return 0;
+            var index = field.SelectedIndex;
+            return index < 0 ? 0 : index;
+        }
+
+        private static void SetIndex(OptionPickerField field, int index)
+        {
+            if (field == null) return;
+            field.SelectedIndex = index < 0 ? 0 : index;
+        }
+
         private static void SetTri(Dropdown dropdown, int? value)
         {
             if (dropdown == null) return;
@@ -2721,6 +3404,23 @@ namespace MonsterEditor
             if (!element.TryGetProperty(name, out child)) return 0;
             if (child.ValueKind == JsonValueKind.Number && child.TryGetInt32(out var value)) return value;
             return 0;
+        }
+
+        private static float ReadFloat(JsonElement element, string name)
+        {
+            JsonElement child;
+            if (!element.TryGetProperty(name, out child)) return 0f;
+            if (child.ValueKind == JsonValueKind.Number && child.TryGetSingle(out var value)) return value;
+            return 0f;
+        }
+
+        private static bool ReadBool(JsonElement element, string name, bool fallback)
+        {
+            JsonElement child;
+            if (!element.TryGetProperty(name, out child)) return fallback;
+            if (child.ValueKind == JsonValueKind.True) return true;
+            if (child.ValueKind == JsonValueKind.False) return false;
+            return fallback;
         }
 
         private static List<int> ReadIdArray(MonsterCliResult result, string name)
@@ -2813,29 +3513,32 @@ namespace MonsterEditor
         /// <summary>技能行：一行 = 一个挂载。控件横向排，避免窗口纵向爆炸。</summary>
         private sealed class SkillRow
         {
-            public const float Height = 112f;   // 五行：技能下拉 / id·概率·吟唱·冷却·射程 / 时机等 / 补充四格 / 状态三格
+            public const float Height = 170f;   // 卡片：技能id 弹框 + 6 行字段，按 480px 卡片宽度排布
             public MonsterSkillModel Model;
 
-            private readonly Dropdown _skillDrop;
-            private readonly TextBox _skillBox;
+            private readonly OptionPickerField _skillDrop;
             private readonly TextBox _chanceBox;
             private readonly TextBox _castBox;
             private readonly TextBox _cdBox;
             private readonly TextBox _rangeBox;
-            private readonly Dropdown _slotDrop;
-            private readonly Dropdown _targetDrop;
-            private readonly Dropdown _interruptDrop;
-            private readonly Dropdown _moveDrop;
-            private readonly Dropdown _schoolDrop;
+            private readonly OptionPickerField _slotDrop;
+            private readonly OptionPickerField _targetDrop;
+            private readonly OptionPickerField _interruptDrop;
+            private readonly OptionPickerField _moveDrop;
+            private readonly OptionPickerField _schoolDrop;
             private readonly TextBox _aoeBox;
             private readonly TextBox _minRangeBox;
             private readonly TextBox _targetCountBox;
             private readonly TextBox _damageScaleBox;
             private readonly TextBox _emergencyBox;
-            private readonly Dropdown _statusDrop;
+            private readonly OptionPickerField _statusDrop;
             private readonly TextBox _statusSecondsBox;
             private readonly TextBox _statusMagnitudeBox;
             private readonly Label _header;
+            private readonly Panel _card;
+            private readonly float _cardY;
+            private readonly int _index;
+            private int _skillIdValue;
             private List<CatalogOption> _catalog = new List<CatalogOption>();
             /// <summary>批量重建下拉项会触发 SelectedIndexChanged，用它避免空行被自动填成第一个技能。</summary>
             private bool _suppressSkillEvent;
@@ -2844,110 +3547,139 @@ namespace MonsterEditor
             public SkillRow(Panel host, float y, int index, Action<SkillRow> onDelete)
             {
                 _onDelete = onDelete;
-                _header = new Label(2f, y, 32f, 18f) { Text = "#" + (index + 1), Parent = host };
-                // 技能改成下拉选择（显示“编号 名称”）：和掉落物品同一个理由——策划不该背技能编号。
-                _skillDrop = new Dropdown { Parent = host, Bounds = new Rectangle(34f, y, 260f, 20f) };
-                _skillDrop.TooltipText = "从技能库按名称选择要挂载的技能（显示“编号 名称”）；选中后编号写入下一行的“技能id”。";
+                _index = index;
+                _cardY = y;
+                var card = NewLootCard(host, y, Height - 6f);
+                _card = card;
+                _header = new Label(8f, 4f, 48f, 18f) { Text = "技能" + (index + 1), Parent = card };
+                new Label(60f, 4f, 48f, 18f) { Text = "技能id", Parent = card };
+                // 技能id 改为可搜索弹框选择（显示“编号 名称”）：策划不用背技能编号。
+                _skillDrop = new OptionPickerField
+                {
+                    Parent = card,
+                    Bounds = new Rectangle(110f, 4f, 286f, 20f),
+                    DialogTitle = "选择技能（技能id）",
+                    EmptyText = "（选择技能）",
+                };
+                _skillDrop.TooltipText = "从技能库按名称搜索选择要挂载的技能（显示“编号 名称”）；选中即为技能id。";
                 _skillDrop.SelectedIndexChanged += _ =>
                 {
                     if (_suppressSkillEvent) return;
                     var idx = _skillDrop.SelectedIndex;
                     if (idx >= 0 && idx < _catalog.Count)
-                        _skillBox.Text = _catalog[idx].Id.ToString(CultureInfo.InvariantCulture);
+                        _skillIdValue = _catalog[idx].Id;
                 };
-                var delete = new Button(298f, y, 74f, 20f) { Text = "删除本行", Parent = host };
+                var delete = new Button(402f, 4f, 70f, 20f) { Text = "删除本行", Parent = card };
                 delete.TooltipText = "把这条技能挂载从当前怪物删除（只改草稿，点“保存到库”后才写回）。";
                 delete.Clicked += () => _onDelete?.Invoke(this);
-                y += 22f;
 
-                _skillBox = new TextBox(false, 60f, y, 70f)
+                // 第一行数值：概率bp / 吟唱ms / 冷却ms
+                var y1 = 28f;
+                new Label(8f, y1, 52f, 18f) { Text = "概率bp", Parent = card };
+                _chanceBox = new TextBox(false, 64f, y1, 90f)
                 {
-                    Parent = host, WatermarkText = "技能id",
-                    TooltipText = "技能模板编号。一般由上方下拉写入；技能不在库里时可手动填。",
-                };
-                _chanceBox = new TextBox(false, 134f, y, 60f)
-                {
-                    Parent = host, WatermarkText = "概率bp",
+                    Parent = card, WatermarkText = "10000",
                     TooltipText = "每次行动选中这个技能的概率（bp）：10000=必选，5000=50%，留空按 10000。",
                 };
-                _castBox = new TextBox(false, 198f, y, 54f)
+                new Label(162f, y1, 52f, 18f) { Text = "吟唱ms", Parent = card };
+                _castBox = new TextBox(false, 218f, y1, 90f)
                 {
-                    Parent = host, WatermarkText = "吟唱ms",
+                    Parent = card, WatermarkText = "ms",
                     TooltipText = "吟唱时长（毫秒）；0 = 瞬发，游戏里不显示施法条。",
                 };
-                _cdBox = new TextBox(false, 256f, y, 54f)
+                new Label(316f, y1, 52f, 18f) { Text = "冷却ms", Parent = card };
+                _cdBox = new TextBox(false, 372f, y1, 100f)
                 {
-                    Parent = host, WatermarkText = "冷却ms",
+                    Parent = card, WatermarkText = "ms",
                     TooltipText = "冷却时长（毫秒）；留空按 5000。",
                 };
-                _rangeBox = new TextBox(false, 314f, y, 54f)
+
+                // 第二行数值：射程m / 射程下界 / AOE
+                var y2 = 50f;
+                new Label(8f, y2, 52f, 18f) { Text = "射程m", Parent = card };
+                _rangeBox = new TextBox(false, 64f, y2, 90f)
                 {
-                    Parent = host, WatermarkText = "射程m",
+                    Parent = card, WatermarkText = "m",
                     TooltipText = "最大射程（米）；必须 > 0，否则这只怪永远选不出它。",
                 };
-
-                var y2 = y + 22f;
-                _slotDrop = MakeDrop(host, 60f, y2, 100f, _slotNamesLocal());
-                _slotDrop.TooltipText = "使用时机：战斗中 / 非战斗 / 残血应急 / 受控时。";
-                _targetDrop = MakeDrop(host, 164f, y2, 120f, _targetNamesLocal());
-                _targetDrop.TooltipText = "选敌方式；“AOE 以目标为心”才允许多目标。";
-                _interruptDrop = MakeDrop(host, 288f, y2, 40f, new[] { "不打断", "可打断" });
-                _interruptDrop.TooltipText = "这个技能的吟唱能否被玩家打断。";
-                _moveDrop = MakeDrop(host, 332f, y2, 40f, new[] { "站桩", "移动" });
-                _moveDrop.TooltipText = "吟唱时是否允许边走边放。";
-
-                // 系别与 AOE 半径以前只能靠 CLI 写 JSON：库里两列都在、内核都读、客户端还拿它给施法条分色，
-                // 唯独编辑器里没有格子——那正是"看起来能配、实际改不动"的那种洞，所以补在同一个技能行上。
-                _schoolDrop = MakeDrop(host, 376f, y2, 56f, MonsterPreviewMath.SchoolNames);
-                _schoolDrop.TooltipText = "技能系别（给施法条分色，参与抗性/克制）。";
-                _aoeBox = new TextBox(false, 436f, y2, 46f)
+                new Label(162f, y2, 52f, 18f) { Text = "下界", Parent = card };
+                _minRangeBox = new TextBox(false, 218f, y2, 90f)
                 {
-                    Parent = host, WatermarkText = "AOE m",
+                    Parent = card, WatermarkText = "m",
+                    TooltipText = "最小射程（米）：目标太近就放不出；留空或 0 表示无下界。",
+                };
+                new Label(316f, y2, 52f, 18f) { Text = "AOE", Parent = card };
+                _aoeBox = new TextBox(false, 372f, y2, 100f)
+                {
+                    Parent = card, WatermarkText = "m",
                     TooltipText = "AOE 半径（米）；仅在选敌方式=“AOE 以目标为心”时生效。",
                 };
 
-                // 第三行：这四项目前**服务端真的在读**（射程下界、目标数、伤害倍率、残血应急阈值），
-                // 以前只能靠 CLI 写 JSON。
-                // 第四行给控制状态三格：它们以前**没有消费者**，所以刻意不给输入框（给了就是承诺一件做不到的事）；
-                // 切片 59/60/62 起 id/时长/强度都有了运行期消费者（施加到玩家/怪物 + 内核两条闸口 + 减速缩放），
-                // 于是按当初那句话把格子开出来。
-                var y3 = y + 44f;
-                _minRangeBox = new TextBox(false, 60f, y3, 54f)
+                // 第三行：目标数 / 伤害倍率 / 残血%
+                var y3 = 72f;
+                new Label(8f, y3, 52f, 18f) { Text = "目标数", Parent = card };
+                _targetCountBox = new TextBox(false, 64f, y3, 90f)
                 {
-                    Parent = host, WatermarkText = "射程下界",
-                    TooltipText = "最小射程（米）：目标太近就放不出；留空或 0 表示无下界。",
-                };
-                _targetCountBox = new TextBox(false, 118f, y3, 46f)
-                {
-                    Parent = host, WatermarkText = "目标数",
+                    Parent = card, WatermarkText = "1",
                     TooltipText = "一次命中的目标数；只有选敌方式=“AOE 以目标为心”时才会 > 1。",
                 };
-                _damageScaleBox = new TextBox(false, 168f, y3, 60f)
+                new Label(162f, y3, 56f, 18f) { Text = "伤害倍率", Parent = card };
+                _damageScaleBox = new TextBox(false, 222f, y3, 86f)
                 {
-                    Parent = host, WatermarkText = "伤害倍bp",
+                    Parent = card, WatermarkText = "bp",
                     TooltipText = "伤害倍率（bp）：10000=100%，15000=150%；留空按 10000。",
                 };
-                _emergencyBox = new TextBox(false, 232f, y3, 52f)
+                new Label(316f, y3, 52f, 18f) { Text = "残血%", Parent = card };
+                _emergencyBox = new TextBox(false, 372f, y3, 100f)
                 {
-                    Parent = host, WatermarkText = "残血%",
+                    Parent = card, WatermarkText = "%",
                     TooltipText = "残血应急阈值（%）：自身血量低于它时，时机=“残血应急”的技能才可用。",
                 };
-                new Label(2f, y3, 56f, 18f) { Text = "补充", Parent = host };
 
-                // 第四行：控制状态（0=无 1=眩晕 2=沉默 3=定身 4=减速）。下拉下标直接就是 status_id，
-                // 这样"界面上选第几项"与"库里存什么号"是同一个数，不会多一层翻译表。
-                var y4 = y + 66f;
-                new Label(2f, y4, 56f, 18f) { Text = "状态", Parent = host };
-                _statusDrop = MakeDrop(host, 60f, y4, 76f, new[] { "无", "眩晕", "沉默", "定身", "减速" });
+                // 第四行：使用时机 / 选敌方式
+                var y4 = 94f;
+                new Label(8f, y4, 56f, 18f) { Text = "使用时机", Parent = card };
+                _slotDrop = MakeDrop(card, 68f, y4, 170f, _slotNamesLocal());
+                _slotDrop.DialogTitle = "使用时机";
+                _slotDrop.TooltipText = "使用时机：战斗中 / 非战斗 / 残血应急 / 受控时。";
+                new Label(250f, y4, 56f, 18f) { Text = "选敌方式", Parent = card };
+                _targetDrop = MakeDrop(card, 310f, y4, 162f, _targetNamesLocal());
+                _targetDrop.DialogTitle = "选敌方式";
+                _targetDrop.TooltipText = "选敌方式；“AOE 以目标为心”才允许多目标。";
+
+                // 第五行：打断 / 移动施法 / 系别
+                var y5 = 116f;
+                new Label(8f, y5, 40f, 18f) { Text = "打断", Parent = card };
+                _interruptDrop = MakeDrop(card, 50f, y5, 100f, new[] { "不打断", "可打断" });
+                _interruptDrop.DialogTitle = "吟唱打断";
+                _interruptDrop.TooltipText = "这个技能的吟唱能否被玩家打断。";
+                new Label(160f, y5, 40f, 18f) { Text = "移动", Parent = card };
+                _moveDrop = MakeDrop(card, 204f, y5, 100f, new[] { "站桩", "移动" });
+                _moveDrop.DialogTitle = "移动施法";
+                _moveDrop.TooltipText = "吟唱时是否允许边走边放。";
+                new Label(314f, y5, 40f, 18f) { Text = "系别", Parent = card };
+                // 系别与 AOE 半径以前只能靠 CLI 写 JSON：库里两列都在、内核都读、客户端还拿它给施法条分色，
+                // 唯独编辑器里没有格子——那正是"看起来能配、实际改不动"的那种洞，所以补在同一个技能行上。
+                _schoolDrop = MakeDrop(card, 358f, y5, 114f, MonsterPreviewMath.SchoolNames);
+                _schoolDrop.DialogTitle = "技能系别";
+                _schoolDrop.TooltipText = "技能系别（给施法条分色，参与抗性/克制）。";
+
+                // 第六行：控制状态 / 状态秒 / 强度bp
+                var y6 = 138f;
+                new Label(8f, y6, 40f, 18f) { Text = "状态", Parent = card };
+                _statusDrop = MakeDrop(card, 50f, y6, 130f, new[] { "无", "眩晕", "沉默", "定身", "减速" });
+                _statusDrop.DialogTitle = "控制状态";
                 _statusDrop.TooltipText = "命中后给目标施加的控制状态；无=不控制。";
-                _statusSecondsBox = new TextBox(false, 140f, y4, 54f)
+                new Label(188f, y6, 52f, 18f) { Text = "状态秒", Parent = card };
+                _statusSecondsBox = new TextBox(false, 244f, y6, 90f)
                 {
-                    Parent = host, WatermarkText = "状态秒",
+                    Parent = card, WatermarkText = "s",
                     TooltipText = "控制状态持续时间（秒）；状态=无 时可留空。",
                 };
-                _statusMagnitudeBox = new TextBox(false, 198f, y4, 62f)
+                new Label(342f, y6, 52f, 18f) { Text = "强度bp", Parent = card };
+                _statusMagnitudeBox = new TextBox(false, 398f, y6, 74f)
                 {
-                    Parent = host, WatermarkText = "强度bp",
+                    Parent = card, WatermarkText = "bp",
                     TooltipText = "控制强度（bp）：减速类按它缩放（如 3000=减速 30%）。",
                 };
             }
@@ -2972,14 +3704,23 @@ namespace MonsterEditor
 
             public bool IsUsed()
             {
-                return _skillBox != null && !string.IsNullOrWhiteSpace(_skillBox.Text) && ParseIntLocal(_skillBox.Text) > 0;
+                return _card != null && _card.Visible && _skillIdValue > 0;
+            }
+
+            public void SetVisible(bool visible)
+            {
+                if (_card == null) return;
+                _card.Visible = visible;
+                _card.Bounds = visible
+                    ? new Rectangle(2f, _cardY, 480f, Height - 6f)
+                    : new Rectangle(2f, 0f, 480f, 0f);
             }
 
             public void Apply(List<CatalogOption> skillOptions)
             {
                 RefreshCatalogOptions(skillOptions);
                 var used = Model;
-                _skillBox.Text = used != null ? used.SkillId.ToString(CultureInfo.InvariantCulture) : string.Empty;
+                _skillIdValue = used != null ? used.SkillId : 0;
                 _chanceBox.Text = used != null ? used.ChanceBps.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _castBox.Text = used != null ? used.CastMs.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _cdBox.Text = used != null ? used.CooldownMs.ToString(CultureInfo.InvariantCulture) : string.Empty;
@@ -2997,7 +3738,6 @@ namespace MonsterEditor
                 _statusDrop.SelectedIndex = used == null ? 0 : Math.Clamp(used.StatusId, 0, 4);
                 _statusSecondsBox.Text = used != null ? used.StatusDurationSeconds.ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
                 _statusMagnitudeBox.Text = used != null ? used.StatusMagnitudeBps.ToString(CultureInfo.InvariantCulture) : string.Empty;
-                _header.Text = "#" + (_slotDrop.SelectedIndex >= 0 ? used != null ? "已用" : "空行" : "?");
                 SyncSkillSelection();
             }
 
@@ -3018,7 +3758,7 @@ namespace MonsterEditor
                 try
                 {
                     _skillDrop.SetItems(labels);
-                    _skillDrop.SelectedIndex = -1;
+                    _skillDrop.ClearSelection();
                 }
                 finally
                 {
@@ -3027,11 +3767,11 @@ namespace MonsterEditor
                 SyncSkillSelection();
             }
 
-            /// <summary>按“技能id”输入框的值回选下拉；找不到就留空（仍然保留手填编号）。</summary>
+            /// <summary>按当前技能id回选下拉；找不到就留空（仍然保留原编号）。</summary>
             private void SyncSkillSelection()
             {
                 if (_catalog.Count == 0) return;
-                var id = ParseIntLocal(_skillBox.Text);
+                var id = _skillIdValue;
                 var found = -1;
                 for (var i = 0; i < _catalog.Count; i++)
                 {
@@ -3044,7 +3784,8 @@ namespace MonsterEditor
                 _suppressSkillEvent = true;
                 try
                 {
-                    _skillDrop.SelectedIndex = found;
+                    if (found >= 0) _skillDrop.SelectedIndex = found;
+                    else _skillDrop.ClearSelection();
                 }
                 finally
                 {
@@ -3055,7 +3796,9 @@ namespace MonsterEditor
             public void Commit(int slotSeq)
             {
                 if (Model == null) Model = new MonsterSkillModel();
-                Model.SkillId = ParseIntLocal(_skillBox.Text);
+                var skillIdx = _skillDrop.SelectedIndex;
+                Model.SkillId = skillIdx >= 0 && skillIdx < _catalog.Count ? _catalog[skillIdx].Id : _skillIdValue;
+                _skillIdValue = Model.SkillId;
                 Model.ChanceBps = ParseIntLocal(_chanceBox.Text, 10000);
                 Model.CastMs = ParseIntLocal(_castBox.Text);
                 Model.CooldownMs = ParseIntLocal(_cdBox.Text, 5000);
@@ -3085,10 +3828,10 @@ namespace MonsterEditor
                 if (Model.StatusMagnitudeBps < 0) Model.StatusMagnitudeBps = 0;
             }
 
-            private static Dropdown MakeDrop(Panel host, float x, float y, float width, string[] items)
+            private static OptionPickerField MakeDrop(Panel host, float x, float y, float width, string[] items)
             {
-                var drop = new Dropdown { Parent = host, Bounds = new Rectangle(x, y, width, 20f) };
-                for (var i = 0; i < items.Length; i++) drop.AddItem(items[i]);
+                var drop = new OptionPickerField { Parent = host, Bounds = new Rectangle(x, y, width, 20f) };
+                drop.SetItems(items);
                 drop.SelectedIndex = 0;
                 return drop;
             }
@@ -3116,9 +3859,29 @@ namespace MonsterEditor
             }
         }
 
+        /// <summary>掉落页条目卡片：统一底色 + 左侧强调条，让相邻条目一眼可区分。</summary>
+        private static Panel NewLootCard(Panel host, float y, float height)
+        {
+            var card = new Panel(ScrollBars.None)
+            {
+                Parent = host,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Bounds = new Rectangle(2f, y, 480f, height),
+                BackgroundColor = new Color(0.17f, 0.18f, 0.21f, 1f),
+            };
+            new Panel(ScrollBars.None)
+            {
+                Parent = card,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Bounds = new Rectangle(0f, 0f, 3f, height),
+                BackgroundColor = new Color(0.36f, 0.56f, 0.80f, 1f),
+            };
+            return card;
+        }
+
         private sealed class BindingRow
         {
-            public const float Height = 44f;
+            public const float Height = 124f;   // 卡片：标题 + 表id/概率 + 件数 + 铜币 + 条件/任务id
             public MonsterLootBindingModel Model;
 
             private readonly TextBox _tableBox;
@@ -3127,60 +3890,108 @@ namespace MonsterEditor
             private readonly TextBox _maxBox;
             private readonly TextBox _moneyMinBox;
             private readonly TextBox _moneyMaxBox;
-            private readonly Dropdown _conditionDrop;
-            private readonly TextBox _questBox;
+            private readonly OptionPickerField _conditionDrop;
+            private readonly OptionPickerField _questBox;
             private readonly Label _header;
+            private readonly Panel _card;
+            private readonly float _cardY;
+            private List<CatalogOption> _questCatalog = new List<CatalogOption>();
+            private int _questIdValue;
+            private bool _suppressQuestEvent;
 
             public BindingRow(Panel host, float y, int index)
             {
-                _header = new Label(2f, y, 54f, 18f) { Text = "表 #" + (index + 1), Parent = host };
-                _tableBox = new TextBox(false, 56f, y, 76f)
+                _cardY = y;
+                var card = NewLootCard(host, y, Height - 6f);
+                _card = card;
+                _header = new Label(8f, 4f, 300f, 18f) { Text = "表 #" + (index + 1), Parent = card };
+
+                // 第一行：表 id / 触发概率
+                var y1 = 26f;
+                new Label(8f, y1, 56f, 18f) { Text = "表id", Parent = card };
+                _tableBox = new TextBox(false, 68f, y1, 140f)
                 {
-                    Parent = host, WatermarkText = "掉落表id",
+                    Parent = card, WatermarkText = "id",
                     TooltipText = "掉落表编号：同一个编号视为同一张表。掉落表本身决定整表触发概率、件数轮数与钱袋区间。",
                 };
-                _chanceBox = new TextBox(false, 136f, y, 76f)
+                new Label(220f, y1, 64f, 18f) { Text = "触发概率", Parent = card };
+                _chanceBox = new TextBox(false, 288f, y1, 184f)
                 {
-                    Parent = host, WatermarkText = "触发概率bp",
+                    Parent = card, WatermarkText = "bp",
                     TooltipText = "整张表被抽中的概率，单位 bp（万分之一）：10000=必掉，5000=50%，100=1%；留空按 10000。",
                 };
-                _minBox = new TextBox(false, 216f, y, 50f)
+
+                // 第二行：件数下 / 件数上
+                var y2 = 48f;
+                new Label(8f, y2, 56f, 18f) { Text = "件数下", Parent = card };
+                _minBox = new TextBox(false, 68f, y2, 140f)
                 {
-                    Parent = host, WatermarkText = "件数下",
+                    Parent = card, WatermarkText = "1",
                     TooltipText = "这张表每次掉落时最少重掷几轮；留空按 1。",
                 };
-                _maxBox = new TextBox(false, 270f, y, 50f)
+                new Label(220f, y2, 56f, 18f) { Text = "件数上", Parent = card };
+                _maxBox = new TextBox(false, 280f, y2, 192f)
                 {
-                    Parent = host, WatermarkText = "件数上",
+                    Parent = card, WatermarkText = "1",
                     TooltipText = "这张表每次掉落时最多重掷几轮；留空按下限。每轮按各物品的逐件概率抽取。",
                 };
-                var y2 = y + 22f;
-                _moneyMinBox = new TextBox(false, 2f, y2, 70f)
+
+                // 第三行：铜币下限 / 铜币上限
+                var y3 = 70f;
+                new Label(8f, y3, 56f, 18f) { Text = "铜币下限", Parent = card };
+                _moneyMinBox = new TextBox(false, 68f, y3, 140f)
                 {
-                    Parent = host, WatermarkText = "铜币下限",
+                    Parent = card, WatermarkText = "0",
                     TooltipText = "随表额外掉落的铜币最少数量；与上限都为 0 表示不掉钱。",
                 };
-                _moneyMaxBox = new TextBox(false, 76f, y2, 70f)
+                new Label(220f, y3, 56f, 18f) { Text = "铜币上限", Parent = card };
+                _moneyMaxBox = new TextBox(false, 280f, y3, 192f)
                 {
-                    Parent = host, WatermarkText = "铜币上限",
+                    Parent = card, WatermarkText = "0",
                     TooltipText = "随表额外掉落的铜币最多数量；留空按下限。",
                 };
-                _conditionDrop = MakeDrop(host, 150f, y2, 110f, new[] { "无条件", "任务持有者", "组队", "稀有度门槛" });
+
+                // 第四行：条件 / 任务 id
+                var y4 = 92f;
+                new Label(8f, y4, 40f, 18f) { Text = "条件", Parent = card };
+                _conditionDrop = MakeDrop(card, 48f, y4, 188f, new[] { "无条件", "任务持有者", "组队", "稀有度门槛" });
+                _conditionDrop.DialogTitle = "选择掉落表条件";
                 _conditionDrop.TooltipText = "整张表的掉落前提：无条件 / 需任务持有者 / 组队 / 稀有度门槛。";
-                _questBox = new TextBox(false, 264f, y2, 60f)
+                new Label(240f, y4, 48f, 18f) { Text = "任务id", Parent = card };
+                _questBox = new OptionPickerField
                 {
-                    Parent = host, WatermarkText = "任务id",
-                    TooltipText = "条件选“任务持有者”时要检查的任务编号；其他条件可留空。",
+                    Parent = card,
+                    Bounds = new Rectangle(292f, y4, 180f, 20f),
+                    DialogTitle = "选择任务（任务id）",
+                    EmptyText = "（选择任务）",
+                };
+                _questBox.TooltipText = "条件选“任务持有者”时要检查的任务编号；从任务库弹框搜索选择。";
+                _questBox.SelectedIndexChanged += _ =>
+                {
+                    if (_suppressQuestEvent) return;
+                    var idx = _questBox.SelectedIndex;
+                    if (idx >= 0 && idx < _questCatalog.Count)
+                        _questIdValue = _questCatalog[idx].Id;
                 };
             }
 
             public bool IsUsed()
             {
-                return !string.IsNullOrWhiteSpace(_tableBox.Text);
+                return _card != null && _card.Visible && !string.IsNullOrWhiteSpace(_tableBox.Text);
             }
 
-            public void Apply()
+            public void SetVisible(bool visible)
             {
+                if (_card == null) return;
+                _card.Visible = visible;
+                _card.Bounds = visible
+                    ? new Rectangle(2f, _cardY, 480f, Height - 6f)
+                    : new Rectangle(2f, 0f, 480f, 0f);
+            }
+
+            public void Apply(List<CatalogOption> questOptions)
+            {
+                RefreshQuestOptions(questOptions);
                 var m = Model;
                 _tableBox.Text = m != null ? m.LootTableId.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _chanceBox.Text = m != null ? m.RollChanceBps.ToString(CultureInfo.InvariantCulture) : string.Empty;
@@ -3189,7 +4000,8 @@ namespace MonsterEditor
                 _moneyMinBox.Text = m != null ? m.MoneyMin.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _moneyMaxBox.Text = m != null ? m.MoneyMax.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _conditionDrop.SelectedIndex = m != null ? Math.Max(0, m.ConditionKind) : 0;
-                _questBox.Text = m != null ? m.QuestId.ToString(CultureInfo.InvariantCulture) : string.Empty;
+                _questIdValue = m != null ? m.QuestId : 0;
+                SyncQuestSelection();
                 _header.Text = m == null ? "表 #空行" : "表 " + m.LootTableId + "（" + m.Entries.Count + " 件）";
             }
 
@@ -3203,14 +4015,60 @@ namespace MonsterEditor
                 Model.MoneyMin = ParseIntLocal(_moneyMinBox.Text);
                 Model.MoneyMax = ParseIntLocal(_moneyMaxBox.Text);
                 Model.ConditionKind = _conditionDrop.SelectedIndex;
-                Model.QuestId = ParseIntLocal(_questBox.Text);
+                var questIdx = _questBox.SelectedIndex;
+                Model.QuestId = questIdx >= 0 && questIdx < _questCatalog.Count ? _questCatalog[questIdx].Id : _questIdValue;
+                _questIdValue = Model.QuestId;
                 if (Model.Entries == null) Model.Entries = new List<MonsterDropModel>();
             }
 
-            private static Dropdown MakeDrop(Panel host, float x, float y, float width, string[] items)
+            private void RefreshQuestOptions(List<CatalogOption> options)
             {
-                var drop = new Dropdown { Parent = host, Bounds = new Rectangle(x, y, width, 20f) };
-                for (var i = 0; i < items.Length; i++) drop.AddItem(items[i]);
+                var next = options ?? new List<CatalogOption>();
+                if (ReferenceEquals(_questCatalog, next) && _questBox.Items.Count == next.Count)
+                {
+                    SyncQuestSelection();
+                    return;
+                }
+                var labels = new List<string>(next.Count);
+                foreach (var option in next) labels.Add(option.Display);
+                _questCatalog = next;
+                _suppressQuestEvent = true;
+                try
+                {
+                    _questBox.SetItems(labels);
+                    _questBox.ClearSelection();
+                }
+                finally
+                {
+                    _suppressQuestEvent = false;
+                }
+                SyncQuestSelection();
+            }
+
+            private void SyncQuestSelection()
+            {
+                if (_questCatalog.Count == 0) return;
+                var found = -1;
+                for (var i = 0; i < _questCatalog.Count; i++)
+                {
+                    if (_questCatalog[i].Id == _questIdValue) { found = i; break; }
+                }
+                _suppressQuestEvent = true;
+                try
+                {
+                    if (found >= 0) _questBox.SelectedIndex = found;
+                    else _questBox.ClearSelection();
+                }
+                finally
+                {
+                    _suppressQuestEvent = false;
+                }
+            }
+
+            private static OptionPickerField MakeDrop(Panel host, float x, float y, float width, string[] items)
+            {
+                var drop = new OptionPickerField { Parent = host, Bounds = new Rectangle(x, y, width, 20f) };
+                drop.SetItems(items);
                 drop.SelectedIndex = 0;
                 return drop;
             }
@@ -3227,39 +4085,73 @@ namespace MonsterEditor
             // 三行：第一行选“哪张表 + 哪件物品”，第二行填概率/数量/互斥组，第三行填条件与任务 id。
             // 物品改用下拉（catalog 的 itemCatalog 带名称），策划不用背编号；物品 id 仍保留手填，
             // 库里没有的新物品也能先配。
-            public const float Height = 66f;
+            public const float Height = 124f;   // 卡片：归属/物品 + 物品id/概率 + 数量 + 互斥组/任务id/条件
             public MonsterDropModel Model;
             public MonsterLootBindingModel OwnerBinding;
 
-            private readonly Dropdown _ownerDrop;
-            private readonly Dropdown _itemDrop;
+            private readonly OptionPickerField _ownerDrop;
+            private readonly OptionPickerField _itemDrop;
             private readonly TextBox _itemBox;
             private readonly TextBox _chanceBox;
             private readonly TextBox _minBox;
             private readonly TextBox _maxBox;
             private readonly TextBox _groupBox;
-            private readonly Dropdown _conditionDrop;
-            private readonly TextBox _questBox;
+            private readonly OptionPickerField _conditionDrop;
+            private readonly OptionPickerField _questBox;
             private readonly Label _header;
+            private readonly Panel _card;
+            private readonly float _cardY;
             private readonly Action<DropRow> _onDelete;
+            private readonly Action<DropRow> _onOwnerChanged;
             private List<CatalogOption> _items = new List<CatalogOption>();
+            private List<CatalogOption> _questCatalog = new List<CatalogOption>();
+            private int _questIdValue;
+            private bool _suppressQuestEvent;
             private List<MonsterLootBindingModel> _bindings;
             private int _seq;
             /// <summary>归属下拉当前建了几项；绑定表数量变了才重建。</summary>
             private int _ownerItemCount = -1;
             /// <summary>批量重建下拉项时会触发 SelectedIndexChanged，用这个开关避免把空行自动填成第一件物品。</summary>
             private bool _suppressItemEvent;
+            private bool _suppressOwnerEvent;
 
-            public DropRow(Panel host, float y, int index, Action<DropRow> onDelete)
+            public DropRow(Panel host, float y, int index, Action<DropRow> onDelete, Action<DropRow> onOwnerChanged)
             {
                 _onDelete = onDelete;
-                _header = new Label(2f, y, 32f, 20f) { Text = "件" + (index + 1), Parent = host };
+                _onOwnerChanged = onOwnerChanged;
+                _cardY = y;
+                var card = NewLootCard(host, y, Height - 6f);
+                _card = card;
+                _header = new Label(8f, 4f, 50f, 20f) { Text = "件" + (index + 1), Parent = card };
+                // 第一行：所属掉落表 + 删除按钮
+                new Label(64f, 4f, 48f, 18f) { Text = "所属表", Parent = card };
                 // 归属下拉的项数跟着实际绑定表数量走（最多 8 张），在 Bind 里重建。
-                _ownerDrop = new Dropdown { Parent = host, Bounds = new Rectangle(34f, y, 58f, 20f) };
-                _ownerDrop.TooltipText = "这件物品属于哪张掉落表（对应上方“表 #1…#8”）。";
-                // 物品下拉：显示“编号 名称”，选中即把编号写进右侧“物品id”。
-                _itemDrop = new Dropdown { Parent = host, Bounds = new Rectangle(94f, y, 172f, 20f) };
-                _itemDrop.TooltipText = "从物品库按名称选择要掉落的物品（显示“编号 名称”）；选中后编号会写入右侧输入框。";
+                _ownerDrop = new OptionPickerField
+                {
+                    Parent = card,
+                    Bounds = new Rectangle(116f, 4f, 140f, 20f),
+                    DialogTitle = "选择所属掉落表",
+                };
+                _ownerDrop.TooltipText = "这件物品属于哪张掉落表；切换后会立即把物品移动到目标表并刷新列表。";
+                _ownerDrop.SelectedIndexChanged += _ =>
+                {
+                    if (_suppressOwnerEvent) return;
+                    _onOwnerChanged?.Invoke(this);
+                };
+                var delete = new Button(392f, 4f, 80f, 20f) { Text = "删除本件", Parent = card };
+
+                // 第二行：物品弹框（整行宽度，按名称搜索选择）
+                var y1 = 26f;
+                new Label(8f, y1, 40f, 18f) { Text = "物品", Parent = card };
+                // 物品弹框：显示“编号 名称”，选中即把编号写进“物品id”。
+                _itemDrop = new OptionPickerField
+                {
+                    Parent = card,
+                    Bounds = new Rectangle(54f, y1, 418f, 20f),
+                    DialogTitle = "选择掉落物品",
+                    EmptyText = "（点击选择物品）",
+                };
+                _itemDrop.TooltipText = "从物品库按名称搜索选择要掉落的物品（显示“编号 名称”）；选中后编号会写入“物品id”。";
                 _itemDrop.SelectedIndexChanged += _ =>
                 {
                     if (_suppressItemEvent) return;
@@ -3267,60 +4159,92 @@ namespace MonsterEditor
                     if (idx >= 0 && idx < _items.Count)
                         _itemBox.Text = _items[idx].Id.ToString(CultureInfo.InvariantCulture);
                 };
-                _itemBox = new TextBox(false, 268f, y, 70f)
-                {
-                    Parent = host, WatermarkText = "物品id",
-                    TooltipText = "物品模板编号。一般由左侧下拉写入；物品不在库里时也可手动填。",
-                };
 
-                var y2 = y + 22f;
-                _chanceBox = new TextBox(false, 2f, y2, 86f)
+                // 第三行：物品 id / 掉落概率
+                var y2 = 48f;
+                new Label(8f, y2, 56f, 18f) { Text = "物品id", Parent = card };
+                _itemBox = new TextBox(false, 68f, y2, 140f)
                 {
-                    Parent = host, WatermarkText = "掉落概率bp",
+                    Parent = card, WatermarkText = "id",
+                    TooltipText = "物品模板编号。一般由上方弹框写入；物品不在库里时也可手动填。",
+                };
+                new Label(220f, y2, 56f, 18f) { Text = "概率bp", Parent = card };
+                _chanceBox = new TextBox(false, 280f, y2, 192f)
+                {
+                    Parent = card, WatermarkText = "1000",
                     TooltipText = "这件物品被抽中的概率，单位 bp（万分之一）：10000=100%，5000=50%，100=1%；留空按 1000（10%）。",
                 };
-                _minBox = new TextBox(false, 90f, y2, 66f)
+
+                // 第四行：数量下限 / 数量上限
+                var y3 = 70f;
+                new Label(8f, y3, 56f, 18f) { Text = "数量下", Parent = card };
+                _minBox = new TextBox(false, 68f, y3, 140f)
                 {
-                    Parent = host, WatermarkText = "数量下限",
+                    Parent = card, WatermarkText = "1",
                     TooltipText = "这件物品一次掉落的最少数量；留空按 1。",
                 };
-                _maxBox = new TextBox(false, 158f, y2, 66f)
+                new Label(220f, y3, 56f, 18f) { Text = "数量上", Parent = card };
+                _maxBox = new TextBox(false, 280f, y3, 192f)
                 {
-                    Parent = host, WatermarkText = "数量上限",
+                    Parent = card, WatermarkText = "1",
                     TooltipText = "这件物品一次掉落的最多数量；留空按下限。",
                 };
+
+                // 第五行：互斥组 / 任务 id / 条件。首项是「继承表」——对应 -1，也是所有旧数据的取值，
+                // 新建一行不该悄悄把这件变成"无条件"（那会把表级的任务判定冲掉）。
+                var y4 = 92f;
                 // 组号是服务端真在读的数据（同组互斥抽一件），必须给出可见入口。
-                _groupBox = new TextBox(false, 226f, y2, 112f)
+                new Label(8f, y4, 44f, 18f) { Text = "互斥组", Parent = card };
+                _groupBox = new TextBox(false, 54f, y4, 70f)
                 {
-                    Parent = host, WatermarkText = "互斥组(0=独立)",
+                    Parent = card, WatermarkText = "0",
                     TooltipText = "互斥组：0=每件独立掷骰；填相同正整数=同组内最多掉一件（适合“几选一”的套装部件）。",
                 };
-
-                // 第三行：条件与任务 id。首项是「继承表」——对应 -1，也是所有旧数据的取值，
-                // 新建一行不该悄悄把这件变成"无条件"（那会把表级的任务判定冲掉）。
-                var y3 = y + 44f;
-                _conditionDrop = new Dropdown { Parent = host, Bounds = new Rectangle(2f, y3, 132f, 20f) };
-                _conditionDrop.AddItem("继承表条件");
-                _conditionDrop.AddItem("无条件");
-                _conditionDrop.AddItem("需持有任务");
-                _conditionDrop.AddItem("组队");
-                _conditionDrop.AddItem("稀有度门槛");
-                _conditionDrop.SelectedIndex = 0;
-                _conditionDrop.TooltipText = "这件物品自己的掉落条件：默认继承所属表；“需持有任务”时要在右侧填任务编号。";
-                _questBox = new TextBox(false, 136f, y3, 90f)
+                new Label(128f, y4, 44f, 18f) { Text = "任务id", Parent = card };
+                _questBox = new OptionPickerField
                 {
-                    Parent = host, WatermarkText = "任务id",
-                    TooltipText = "条件为“需持有任务”时要检查的任务编号；继承表条件时由表级任务判定决定。",
+                    Parent = card,
+                    Bounds = new Rectangle(174f, y4, 120f, 20f),
+                    DialogTitle = "选择任务（任务id）",
+                    EmptyText = "（选择任务）",
                 };
-                var delete = new Button(232f, y3, 74f, 20f) { Text = "删除本件", Parent = host };
+                _questBox.TooltipText = "条件为“需持有任务”时要检查的任务编号；从任务库弹框搜索选择。";
+                _questBox.SelectedIndexChanged += _ =>
+                {
+                    if (_suppressQuestEvent) return;
+                    var idx = _questBox.SelectedIndex;
+                    if (idx >= 0 && idx < _questCatalog.Count)
+                        _questIdValue = _questCatalog[idx].Id;
+                };
+                new Label(298f, y4, 32f, 18f) { Text = "条件", Parent = card };
+                _conditionDrop = new OptionPickerField
+                {
+                    Parent = card,
+                    Bounds = new Rectangle(332f, y4, 140f, 20f),
+                    DialogTitle = "选择物品掉落条件",
+                };
+                _conditionDrop.SetItems(new[] { "继承表条件", "无条件", "需持有任务", "组队", "稀有度门槛" });
+                _conditionDrop.SelectedIndex = 0;
+                _conditionDrop.TooltipText = "这件物品自己的掉落条件：默认继承所属表；“需持有任务”时要在上方填任务编号。";
                 delete.TooltipText = "把这一件从当前掉落表里删除（只改草稿，点“保存到库”后才写回）。清空物品id不会删除条目。";
                 delete.Clicked += () => _onDelete?.Invoke(this);
             }
 
             public bool IsUsed()
             {
-                return !string.IsNullOrWhiteSpace(_itemBox.Text);
+                return _card != null && _card.Visible && (Model != null || !string.IsNullOrWhiteSpace(_itemBox.Text));
             }
+
+            public void SetVisible(bool visible)
+            {
+                if (_card == null) return;
+                _card.Visible = visible;
+                _card.Bounds = visible
+                    ? new Rectangle(2f, _cardY, 480f, Height - 6f)
+                    : new Rectangle(2f, 0f, 480f, 0f);
+            }
+
+            public int SelectedOwnerIndex => _ownerDrop.SelectedIndex;
 
             /// <summary>记住本次提交的绑定清单；绑定数量变了就把归属下拉重建成“表 1..N”。</summary>
             public void Bind(List<MonsterLootBindingModel> bindings, MonsterLootBindingModel owner)
@@ -3332,17 +4256,23 @@ namespace MonsterEditor
                 {
                     var labels = new List<string>();
                     for (var i = 0; i < Math.Max(1, count); i++) labels.Add("表 " + (i + 1));
-                    _ownerDrop.SetItems(labels);
+                    _suppressOwnerEvent = true;
+                    try { _ownerDrop.SetItems(labels); }
+                    finally { _suppressOwnerEvent = false; }
                     _ownerItemCount = count;
                 }
                 var found = bindings == null || owner == null ? -1 : bindings.IndexOf(owner);
-                _ownerDrop.SelectedIndex = found < 0 ? 0 : found;
+                _suppressOwnerEvent = true;
+                try { _ownerDrop.SelectedIndex = found < 0 ? 0 : found; }
+                finally { _suppressOwnerEvent = false; }
             }
 
             public void SetOwnerIndex(int index)
             {
                 var max = _ownerItemCount > 0 ? _ownerItemCount - 1 : 0;
-                _ownerDrop.SelectedIndex = index < 0 ? 0 : (index > max ? max : index);
+                _suppressOwnerEvent = true;
+                try { _ownerDrop.SelectedIndex = index < 0 ? 0 : (index > max ? max : index); }
+                finally { _suppressOwnerEvent = false; }
             }
 
             /// <summary>目录刷新后重建物品下拉，同时保持当前手填/已选的物品不变。</summary>
@@ -3366,7 +4296,7 @@ namespace MonsterEditor
                 try
                 {
                     _itemDrop.SetItems(labels);
-                    _itemDrop.SelectedIndex = -1;
+                    _itemDrop.ClearSelection();
                 }
                 finally
                 {
@@ -3375,9 +4305,10 @@ namespace MonsterEditor
                 SyncItemSelection();
             }
 
-            public void Apply(List<CatalogOption> itemOptions)
+            public void Apply(List<CatalogOption> itemOptions, List<CatalogOption> questOptions)
             {
                 RefreshCatalogOptions(itemOptions);
+                RefreshQuestOptions(questOptions);
                 var m = Model;
                 _itemBox.Text = m != null ? m.ItemId.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 _chanceBox.Text = m != null ? m.ChanceBps.ToString(CultureInfo.InvariantCulture) : string.Empty;
@@ -3386,8 +4317,53 @@ namespace MonsterEditor
                 _groupBox.Text = m != null ? m.GroupId.ToString(CultureInfo.InvariantCulture) : string.Empty;
                 // 下拉首项 = 继承（-1），所以索引比条件值大 1。
                 _conditionDrop.SelectedIndex = m != null ? Math.Clamp(m.ConditionKind + 1, 0, 4) : 0;
-                _questBox.Text = m != null ? m.QuestId.ToString(CultureInfo.InvariantCulture) : string.Empty;
+                _questIdValue = m != null ? m.QuestId : 0;
+                SyncQuestSelection();
                 SyncItemSelection();
+            }
+
+            private void RefreshQuestOptions(List<CatalogOption> options)
+            {
+                var next = options ?? new List<CatalogOption>();
+                if (ReferenceEquals(_questCatalog, next) && _questBox.Items.Count == next.Count)
+                {
+                    SyncQuestSelection();
+                    return;
+                }
+                var labels = new List<string>(next.Count);
+                foreach (var option in next) labels.Add(option.Display);
+                _questCatalog = next;
+                _suppressQuestEvent = true;
+                try
+                {
+                    _questBox.SetItems(labels);
+                    _questBox.ClearSelection();
+                }
+                finally
+                {
+                    _suppressQuestEvent = false;
+                }
+                SyncQuestSelection();
+            }
+
+            private void SyncQuestSelection()
+            {
+                if (_questCatalog.Count == 0) return;
+                var found = -1;
+                for (var i = 0; i < _questCatalog.Count; i++)
+                {
+                    if (_questCatalog[i].Id == _questIdValue) { found = i; break; }
+                }
+                _suppressQuestEvent = true;
+                try
+                {
+                    if (found >= 0) _questBox.SelectedIndex = found;
+                    else _questBox.ClearSelection();
+                }
+                finally
+                {
+                    _suppressQuestEvent = false;
+                }
             }
 
             /// <summary>按“物品id”输入框的值回选下拉；找不到就留空（仍然保留手填编号）。</summary>
@@ -3407,7 +4383,8 @@ namespace MonsterEditor
                 _suppressItemEvent = true;
                 try
                 {
-                    _itemDrop.SelectedIndex = found;
+                    if (found >= 0) _itemDrop.SelectedIndex = found;
+                    else _itemDrop.ClearSelection();
                 }
                 finally
                 {
@@ -3429,7 +4406,9 @@ namespace MonsterEditor
                 Model.GroupId = ParseIntLocal(_groupBox.Text, 0);
                 // 条件：首项(0)=继承(-1)，其余索引-1 就是条件值；默认落在继承上，不悄悄改成"无条件"。
                 Model.ConditionKind = _conditionDrop.SelectedIndex - 1;
-                Model.QuestId = ParseIntLocal(_questBox.Text, 0);
+                var questIdx = _questBox.SelectedIndex;
+                Model.QuestId = questIdx >= 0 && questIdx < _questCatalog.Count ? _questCatalog[questIdx].Id : _questIdValue;
+                _questIdValue = Model.QuestId;
 
                 // 归属以**下拉的位序**为准（用户可以在窗口里把某件改挂到另一张表）
                 var index = _ownerDrop.SelectedIndex;
@@ -3456,7 +4435,7 @@ namespace MonsterEditor
             // 没格子等于功能对策划不可达。
             // `zone_id` 刻意不给格子：运行期**一次都不读**它（判据是 scripts/verify-monster-panel-columns.py
             // 那条"运行期 0 读"的活检查），给了格子就是承诺一件不会发生的事。
-            public const float Height = 66f;
+            public const float Height = 104f;   // 卡片：点位id/只数/等级 + 坐标/间距 + 朝向/刷新/启用 + 路线/分片/删除
             public MonsterSpawnModel Model;
 
             private readonly TextBox _idBox;
@@ -3470,39 +4449,90 @@ namespace MonsterEditor
             private readonly TextBox _respawnBox;
             private readonly TextBox _routeBox;
             private readonly TextBox _shardBox;
-            private readonly Dropdown _enabledDrop;
+            private readonly OptionPickerField _enabledDrop;
             private readonly Label _hint;
+            private readonly Panel _card;
+            private readonly float _cardY;
+            private readonly int _index;
+            private readonly Action<SpawnRow> _onDelete;
 
-            public SpawnRow(Panel host, float y, int index)
+            public SpawnRow(Panel host, float y, int index, Action<SpawnRow> onDelete)
             {
-                _hint = new Label(2f, y, 34f, 20f) { Text = "点" + (index + 1), Parent = host };
-                _idBox = new TextBox(false, 36f, y, 56f) { Parent = host, WatermarkText = "点位id" };
-                _xBox = new TextBox(false, 96f, y, 52f) { Parent = host, WatermarkText = "X" };
-                _yBox = new TextBox(false, 150f, y, 52f) { Parent = host, WatermarkText = "Y" };
-                _zBox = new TextBox(false, 204f, y, 44f) { Parent = host, WatermarkText = "Z" };
-                _aliveBox = new TextBox(false, 250f, y, 40f) { Parent = host, WatermarkText = "只数" };
-                _spacingBox = new TextBox(false, 292f, y, 40f) { Parent = host, WatermarkText = "间距" };
-                _levelBox = new TextBox(false, 334f, y, 44f) { Parent = host, WatermarkText = "等级覆" };
+                _index = index;
+                _onDelete = onDelete;
+                _cardY = y;
+                var card = NewLootCard(host, y, Height - 6f);
+                _card = card;
+                _hint = new Label(8f, 4f, 56f, 18f) { Text = "刷怪点" + (index + 1), Parent = card };
+                new Label(64f, 4f, 48f, 18f) { Text = "点位id", Parent = card };
+                _idBox = new TextBox(false, 114f, 4f, 96f) { Parent = card, WatermarkText = "id" };
+                _idBox.TooltipText = "刷怪点编号。";
+                new Label(218f, 4f, 40f, 18f) { Text = "只数", Parent = card };
+                _aliveBox = new TextBox(false, 262f, 4f, 70f) { Parent = card, WatermarkText = "3" };
+                _aliveBox.TooltipText = "这个刷怪点同时存活的最多只数。";
+                new Label(340f, 4f, 56f, 18f) { Text = "等级覆盖", Parent = card };
+                _levelBox = new TextBox(false, 398f, 4f, 74f) { Parent = card, WatermarkText = "留空" };
+                _levelBox.TooltipText = "覆盖该刷怪点的怪物等级；留空跟随模板。";
 
-                var y2 = y + 22f;
-                _yawBox = new TextBox(false, 36f, y2, 52f) { Parent = host, WatermarkText = "朝向°" };
-                _respawnBox = new TextBox(false, 92f, y2, 66f) { Parent = host, WatermarkText = "刷新覆盖秒" };
-                _enabledDrop = MakeDrop(host, 162f, y2, 74f, new[] { "启用", "停用" });
+                var y1 = 28f;
+                new Label(8f, y1, 20f, 18f) { Text = "X", Parent = card };
+                _xBox = new TextBox(false, 30f, y1, 84f) { Parent = card, WatermarkText = "X" };
+                new Label(122f, y1, 20f, 18f) { Text = "Y", Parent = card };
+                _yBox = new TextBox(false, 144f, y1, 84f) { Parent = card, WatermarkText = "Y" };
+                new Label(236f, y1, 20f, 18f) { Text = "Z", Parent = card };
+                _zBox = new TextBox(false, 258f, y1, 84f) { Parent = card, WatermarkText = "Z" };
+                new Label(350f, y1, 40f, 18f) { Text = "间距", Parent = card };
+                _spacingBox = new TextBox(false, 392f, y1, 80f) { Parent = card, WatermarkText = "8" };
+                _spacingBox.TooltipText = "多只怪出生时的站位间距。";
+
+                var y2 = 50f;
+                new Label(8f, y2, 44f, 18f) { Text = "朝向°", Parent = card };
+                _yawBox = new TextBox(false, 54f, y2, 84f) { Parent = card, WatermarkText = "0" };
+                _yawBox.TooltipText = "刷怪朝向（度）。";
+                new Label(146f, y2, 80f, 18f) { Text = "刷新覆盖秒", Parent = card };
+                _respawnBox = new TextBox(false, 228f, y2, 84f) { Parent = card, WatermarkText = "留空" };
+                _respawnBox.TooltipText = "覆盖刷新间隔（秒）；留空使用默认刷新公式。";
+                new Label(320f, y2, 40f, 18f) { Text = "启用", Parent = card };
+                _enabledDrop = new OptionPickerField
+                {
+                    Parent = card,
+                    Bounds = new Rectangle(362f, y2, 110f, 20f),
+                    DialogTitle = "选择刷怪点启停",
+                };
+                _enabledDrop.SetItems(new[] { "启用", "停用" });
+                _enabledDrop.SelectedIndex = 0;
+                _enabledDrop.TooltipText = "停用后该刷怪点不会刷怪。";
+
+                // 第三行：路线覆盖 + 分片 + 删除。
                 // 路线覆盖：运行时按"刷怪点覆盖 → 行为表 patrol_route_id"取这条怪走哪条线
                 // （DsMonster.PatrolRouteId），填 0 或留空 = 不覆盖 = 用行为表那条。
-                _routeBox = new TextBox(false, 240f, y2, 74f) { Parent = host, WatermarkText = "路线覆盖id" };
-
-                // 第三行：分片号。0 与"留空"同义 = 这片点在本 DS 集群的**每一片**上都刷
+                var y3 = 72f;
+                new Label(8f, y3, 80f, 18f) { Text = "路线覆盖id", Parent = card };
+                _routeBox = new TextBox(false, 90f, y3, 110f) { Parent = card, WatermarkText = "留空" };
+                _routeBox.TooltipText = "覆盖该刷怪点使用的巡逻路线编号；留空使用行为表路线。";
+                // 分片号。0 与"留空"同义 = 这片点在本 DS 集群的**每一片**上都刷
                 // （DsWorldSession 的筛法是 `ShardId != 0 && ShardId != 本片 ⇒ 跳过`）。
                 // 多片开世界时"这条线只刷在二区"是常态配法，没这格就只能靠 CLI 手写 JSON。
-                var y3 = y + 44f;
-                new Label(2f, y3, 34f, 20f) { Text = "分片", Parent = host };
-                _shardBox = new TextBox(false, 36f, y3, 80f) { Parent = host, WatermarkText = "0=全片" };
+                new Label(208f, y3, 40f, 18f) { Text = "分片", Parent = card };
+                _shardBox = new TextBox(false, 250f, y3, 110f) { Parent = card, WatermarkText = "0=全片" };
+                _shardBox.TooltipText = "只在指定分片刷；0 或留空表示全片。";
+                var delete = new Button(392f, y3, 80f, 20f) { Text = "删除本点", Parent = card };
+                delete.TooltipText = "删除这个刷怪点（只改草稿，保存后写回）。";
+                delete.Clicked += () => _onDelete?.Invoke(this);
             }
 
             public bool IsUsed()
             {
-                return !string.IsNullOrWhiteSpace(_idBox.Text);
+                return _card != null && _card.Visible && !string.IsNullOrWhiteSpace(_idBox.Text);
+            }
+
+            public void SetVisible(bool visible)
+            {
+                if (_card == null) return;
+                _card.Visible = visible;
+                _card.Bounds = visible
+                    ? new Rectangle(2f, _cardY, 480f, Height - 6f)
+                    : new Rectangle(2f, 0f, 480f, 0f);
             }
 
             public void Apply()
@@ -3577,6 +4607,56 @@ namespace MonsterEditor
                 return long.TryParse((text ?? string.Empty).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value > 0
                     ? value
                     : 0L;
+            }
+        }
+
+        /// <summary>只读运行期刷怪点卡片（GM 常驻 / PCG 群落），支持一键复制为本地可编辑刷怪点。</summary>
+        private sealed class RuntimeSpawnRow
+        {
+            public const float Height = SpawnRow.Height;
+            private readonly Panel _card;
+            private readonly float _cardY;
+            private readonly Label _title;
+            private readonly Label _line1;
+            private readonly Label _line2;
+            private readonly Label _line3;
+            private readonly Action<RuntimeSpawnInfo> _onCopy;
+            private RuntimeSpawnInfo _info;
+
+            public RuntimeSpawnRow(Panel host, float y, int slot, Action<RuntimeSpawnInfo> onCopy)
+            {
+                _cardY = y;
+                _onCopy = onCopy;
+                var card = NewLootCard(host, y, Height - 6f);
+                _card = card;
+                _title = new Label(8f, 4f, 360f, 18f) { Text = "运行期刷怪点", Parent = card };
+                var copy = new Button(392f, 4f, 80f, 20f) { Text = "复制为本地", Parent = card };
+                copy.TooltipText = "把该运行期刷怪点复制为本地可编辑刷怪点（需保存草稿）。";
+                copy.Clicked += () => { if (_info != null) _onCopy?.Invoke(_info); };
+                _line1 = new Label(8f, 28f, 460f, 18f) { Text = string.Empty, Parent = card };
+                _line2 = new Label(8f, 50f, 460f, 18f) { Text = string.Empty, Parent = card };
+                _line3 = new Label(8f, 72f, 460f, 18f) { Text = string.Empty, Parent = card };
+            }
+
+            public void Apply(RuntimeSpawnInfo info)
+            {
+                _info = info;
+                var source = string.Equals(info.Source, "pcg", StringComparison.OrdinalIgnoreCase) ? "PCG 群落" : "GM 常驻";
+                _title.Text = string.Format("{0}刷怪点 {1}（{2}）", source,
+                    info.SpawnPointId != 0 ? "#" + info.SpawnPointId.ToString(CultureInfo.InvariantCulture) : "#锚点",
+                    info.Enabled ? "启用" : "停用");
+                _line1.Text = string.Format("坐标 X={0:0.##}  Y={1:0.##}  Z={2:0.##}", info.X, info.Y, info.Z);
+                _line2.Text = string.Format("只数 {0}｜等级覆盖 {1}｜只读", info.MaxAlive, info.Level);
+                _line3.Text = info.Note ?? string.Empty;
+            }
+
+            public void SetVisible(bool visible)
+            {
+                if (_card == null) return;
+                _card.Visible = visible;
+                _card.Bounds = visible
+                    ? new Rectangle(2f, _cardY, 480f, Height - 6f)
+                    : new Rectangle(2f, 0f, 480f, 0f);
             }
         }
     }

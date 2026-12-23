@@ -1,0 +1,40 @@
+{
+  "ability": "GA_Ragdoll",
+  "type": "Ragdoll",
+  "priority": 5,
+  "inputTag": "Input.Ragdoll",
+  "abilityTags": [
+    "State.Ragdoll"
+  ],
+  "activationRequiredTags": [],
+  "activationBlockedTags": [
+    "State.Traversing",
+    "State.Ragdoll"
+  ],
+  "triggerOnGameplayEventTags": [
+    "Event.Ragdoll"
+  ],
+  "commitOnActivate": true,
+  "activateOnGranted": false,
+  "cancelOnInputReleased": false,
+  "cost": {
+    "attribute": "",
+    "amount": 0
+  },
+  "cooldown": {
+    "duration": 0,
+    "tag": ""
+  },
+  "motion": {
+    "mode": "Ragdoll",
+    "resetMatcherOnEnter": true,
+    "resetMatcherOnExit": true
+  },
+  "effectsOnActivate": [ "GE_RagdollActive" ],
+  "effectsToRemoveOnEnd": [ "GE_RagdollActive" ],
+  "parameters": {
+    "impulseX": 0,
+    "impulseY": 0,
+    "impulseZ": 0
+  }
+}

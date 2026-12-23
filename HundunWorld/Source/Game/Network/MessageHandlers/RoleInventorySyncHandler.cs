@@ -94,7 +94,9 @@ namespace HundunWorld.Game.Network.MessageHandlers
             }
 
             // Ink 角色面板等真实 UI 消费这份权威快照（GameMainUI 是旧 UI 的兼容路径）。
-            PlayerInventoryService.Instance.ApplyInventorySnapshot(response.Items, response.Capacity);
+            // 版本比当前旧 = 乱序到达的旧快照，整包丢弃（连同金币/旧 UI 一起不动，避免回退）。
+            if (!PlayerInventoryService.Instance.ApplyInventorySnapshot(response.Items, response.Capacity, response.EquipVersion))
+                return;
             // 金币与物品同一条快照下行：GM 发钱/发物后网关会主动推，必须一起落地，
             // 否则顶栏铜钱与行囊要等玩家手动重开面板才更新（表现为"GM 指令没效果"）。
             PlayerInventoryService.Instance.ApplyWallet(response.Gold);

@@ -11,6 +11,7 @@ using Horizon.Game.Message;
 using Horizon.Game.Message.Combat;
 using Horizon.Game.Message.Enums;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Sim.Items;
 using Horizon.Game.Sim.Pets;
 using Horizon.Model.GameModel;
 using Horizon.Orleans.Interface;
@@ -1366,6 +1367,15 @@ namespace Horizon.Orleans.Grains
         /// <summary>装备模板缓存，随画像一起失效。</summary>
         private readonly Dictionary<int, ItemTemplateEntity?> _itemTemplateCache = new();
 
+        /// <summary>装备插槽/套装内容缓存（与模板缓存同生命周期，随画像失效清空）。</summary>
+        private CombatEquipmentSource.EquipmentContentCache? _equipmentContentCache = new();
+
+        /// <summary>
+        /// 穿戴贡献聚合结果缓存（含逐件明细与套装档）。画像与面板/协议快照共用同一份，
+        /// 随画像失效清空（<see cref="RefreshCombatProfileAsync"/>/<see cref="InvalidateCombatProfile"/>）。
+        /// </summary>
+        private EquipmentContribution? _equipmentContributionCache;
+
         /// <summary>
         /// 受击裁决用的权威战斗画像：基础属性行的五行三行 + 加点派生三行 + 穿戴装备 + 通用防御基值。
         /// <para>
@@ -1402,14 +1412,130 @@ namespace Horizon.Orleans.Grains
             return _combatProfileCache;
         }
 
-        /// <summary>穿戴快照 → 属性贡献（画像与血池共用这一条，避免两处各算一份）。</summary>
-        private async Task<ItemAttributeContract.ParsedItemAttributes> GatherEquipmentAsync()
+        /// <summary>
+        /// 穿戴快照 → 权威贡献聚合（含逐件明细/套装档）。画像、血池与 E4 协议快照共用这一份缓存，
+        /// 避免同一次请求反复跨 Grain/打库，也避免面板与结算各算一套。
+        /// </summary>
+        private async Task<EquipmentContribution> GatherEquipmentContributionAsync()
         {
             if (_itemTemplateContext == null)
-                return ItemAttributeContract.Combine(Array.Empty<ItemAttributeContract.ParsedItemAttributes>());
+                return new EquipmentContribution();
 
-            return await CombatEquipmentSource.GatherAsync(
-                GrainFactory, _itemTemplateContext, CharacterId, _itemTemplateCache, _logger);
+            if (_equipmentContributionCache != null)
+                return _equipmentContributionCache;
+
+            _equipmentContributionCache = await CombatEquipmentSource.GatherContributionAsync(
+                GrainFactory, _itemTemplateContext, CharacterId, _itemTemplateCache, _logger,
+                _equipmentContentCache ??= new CombatEquipmentSource.EquipmentContentCache());
+            return _equipmentContributionCache;
+        }
+
+        /// <summary>穿戴快照 → 属性贡献（画像与血池共用这一条，避免两处各算一份）。</summary>
+        private async Task<ItemAttributeContract.ParsedItemAttributes> GatherEquipmentAsync()
+            => CombatEquipmentSource.ToParsedAttributes(await GatherEquipmentContributionAsync());
+
+        /// <summary>读当前装备版本号；背包 Grain 不可达时返回 0（不阻断画像/快照下发）。</summary>
+        private async Task<long> GetEquipVersionSafeAsync()
+        {
+            try
+            {
+                var inventory = GrainFactory.GetGrain<IInventoryGrain>(GrainKeyMapper.ToInventoryKey(CharacterId));
+                return await inventory.GetEquipVersionAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "读取装备版本号失败: CharacterId={CharacterId}", CharacterId);
+                return 0L;
+            }
+        }
+
+        /// <inheritdoc />
+        public async Task<EquipmentContributionInfo?> GetEquipmentContributionAsync()
+        {
+            var contribution = await GatherEquipmentContributionAsync();
+            return new EquipmentContributionInfo
+            {
+                EquipVersion = await GetEquipVersionSafeAsync(),
+                Totals = ToTotalsInfo(contribution),
+                SetTiers = ToSetTierInfos(contribution),
+                Pieces = ToPieceContributionInfos(contribution),
+            };
+        }
+
+        private static EquipmentTotalsInfo ToTotalsInfo(EquipmentContribution c)
+            => new()
+            {
+                PhysicalAttack = c.PhysicalAttack,
+                PhysicalDefense = c.PhysicalDefense,
+                MaxHealth = c.MaxHealth,
+                MaxMana = c.MaxMana,
+                CritRate = c.CritRate,
+                ElementAttack = CopyRow(c.ElementAttack),
+                ElementDefense = CopyRow(c.ElementDefense),
+                ElementPenetration = CopyRow(c.ElementPenetration),
+                Affinity = CopyRow(c.Affinity),
+                Stats = ToStatEntries(c.Stats),
+            };
+
+        private static List<EquipSetTierInfo> ToSetTierInfos(EquipmentContribution c)
+        {
+            var list = new List<EquipSetTierInfo>(c.SetTiers.Length);
+            foreach (var set in c.SetTiers)
+            {
+                if (set == null) continue;
+                var active = new List<int>(set.ActiveTierPieces.Length);
+                foreach (var p in set.ActiveTierPieces) active.Add(p);
+                list.Add(new EquipSetTierInfo
+                {
+                    SetId = set.SetId,
+                    Pieces = set.Pieces,
+                    ActiveTierPieces = active,
+                    Stats = ToStatEntries(set.Stats),
+                });
+            }
+            list.Sort((a, b) => a.SetId.CompareTo(b.SetId));
+            return list;
+        }
+
+        private static List<EquipPieceContributionInfo> ToPieceContributionInfos(EquipmentContribution c)
+        {
+            var list = new List<EquipPieceContributionInfo>(c.Pieces.Length);
+            foreach (var piece in c.Pieces)
+            {
+                if (piece == null) continue;
+                list.Add(new EquipPieceContributionInfo
+                {
+                    Slot = piece.Slot,
+                    TemplateId = piece.TemplateId,
+                    SetId = piece.SetId,
+                    Stats = ToStatEntries(piece.Stats),
+                    SocketBonusActive = piece.SocketBonusActive,
+                    CompatibleGemCount = piece.CompatibleGemCount,
+                    IncompatibleGemCount = piece.IncompatibleGemCount,
+                });
+            }
+            list.Sort((a, b) => a.Slot.CompareTo(b.Slot));
+            return list;
+        }
+
+        private static List<EquipStatEntry> ToStatEntries(EquipStatLine[] stats)
+        {
+            var list = new List<EquipStatEntry>(stats?.Length ?? 0);
+            if (stats == null) return list;
+            foreach (var line in stats)
+            {
+                if (line.Type <= 0 || line.Value == 0) continue;
+                list.Add(new EquipStatEntry { Type = line.Type, Value = line.Value });
+            }
+            return list;
+        }
+
+        private static int[] CopyRow(int[] row)
+        {
+            var copy = new int[5];
+            if (row == null) return copy;
+            for (var i = 0; i < 5 && i < row.Length; i++) copy[i] = row[i];
+            return copy;
         }
 
         /// <summary>只在"上限从未被算过"时补一次血池（上限 ≤ 0），返回是否改动了状态。
@@ -1573,6 +1699,9 @@ namespace Horizon.Orleans.Grains
             // 避免客户端再复制一套派生常数。
             var white = AttributeDerivation.Derive(null, level);
 
+            // E4：贡献快照与画像同一拍取（聚合结果已按画像版本缓存，不会多算一遍）。
+            var equipContribution = await GetEquipmentContributionAsync();
+
             return new Horizon.Game.Message.Network.CharacterAttributeRefreshResponse
             {
                 Success = true,
@@ -1650,6 +1779,10 @@ namespace Horizon.Orleans.Grains
                 WhiteDefense = AttributeDerivation.DefenseBaseline + white.DefenseBonus,
                 WhiteMaxHealth = AttributeDerivation.HealthBaseline + white.MaxHealthBonus,
                 WhiteMaxEnergy = AttributeDerivation.EnergyBaseline + white.MaxEnergyBonus,
+
+                // ── E4：装备贡献版本与汇总（与 RoleEquipmentSync 同源） ──
+                EquipVersion = equipContribution?.EquipVersion ?? 0L,
+                EquipTotals = equipContribution?.Totals,
             };
         }
 
@@ -1697,6 +1830,8 @@ namespace Horizon.Orleans.Grains
             _characterRowLoaded = false;
             _characterRowCache = null;
             _itemTemplateCache?.Clear();   // 测试用裸对象构造时字段初始化器不跑，别在这里炸
+            _equipmentContentCache?.Clear();
+            _equipmentContributionCache = null;
 
             // 装备/宝石/加点变更同时影响血池上限：重算并落库，
             // 否则"装上 +5000 生命的甲"只在客户端看着变大，服务端仍按旧上限判死。
@@ -1721,6 +1856,8 @@ namespace Horizon.Orleans.Grains
             _characterRowLoaded = false;
             _characterRowCache = null;
             _itemTemplateCache?.Clear();   // 测试用裸对象构造时字段初始化器不跑，别在这里炸
+            _equipmentContentCache?.Clear();
+            _equipmentContributionCache = null;
         }
 
         #endregion

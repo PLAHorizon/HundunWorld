@@ -45,6 +45,15 @@ namespace HundunWorld.Game.Inventory
         public List<(string Label, string Value)> Stats = new List<(string, string)>();
 
         /// <summary>
+        /// 内核 <c>ItemCore.BuildTooltip</c> 生成、随内容表导出的权威 tooltip 行（kind + 完整文本）。
+        /// <para>
+        /// <see cref="Stats"/> 只承载 <c>base_attributes</c>（常常仅一条攻击力）；伤害范围/护甲/格挡/
+        /// 等级需求/售价都只在这份行里。详情弹窗必须优先逐行展示它，否则看起来就是"属性显示不全"。
+        /// </para>
+        /// </summary>
+        public List<(string Kind, string Text)> TooltipLines = new List<(string Kind, string Text)>();
+
+        /// <summary>
         /// 材料四通道（攻 / 防 / 五行亲和 / 生命），来自内容表 <c>stats</c> 的
         /// Attack(6) / Defense(7) / MaxHealth(14) / *Affinity(36–40)。
         /// <para>
@@ -79,6 +88,18 @@ namespace HundunWorld.Game.Inventory
 
         /// <summary>套装名（SetId=0 时为空）。物品详情用它显示"套装效果"。</summary>
         public string SetName = "";
+
+        /// <summary>E4：装备条件（来自导出表 levelRequire / require*；0 = 无门槛）。</summary>
+        public int LevelRequire;
+        public int RequireStrength;
+        public int RequireAgility;
+        public int RequireConstitution;
+        public int RequireIntelligence;
+
+        /// <summary>是否存在任一装备条件（门槛全 0 时不展示条件块）。</summary>
+        public bool HasRequirements =>
+            LevelRequire > 0 || RequireStrength > 0 || RequireAgility > 0
+            || RequireConstitution > 0 || RequireIntelligence > 0;
 
         public bool IsEquippable => Kind == ItemKind.Equipment && EquipSlot.HasValue;
         public bool IsUsable => Kind == ItemKind.Consumable || Kind == ItemKind.Book;
@@ -298,21 +319,8 @@ namespace HundunWorld.Game.Inventory
                     : 0,
             };
 
-            foreach (var kv in equipment.BaseStats)
-            {
-                def.Stats.Add((StatLabel(kv.Key), "+" + kv.Value.ToString("0.#")));
-            }
-
-            if (equipment.WuxingBonus != null && equipment.WuxingBonus.Count > 0)
-            {
-                var first = equipment.WuxingBonus.Keys;
-                foreach (var element in first)
-                {
-                    def.Element = ElementName(element);
-                    def.ElementColor = ElementColor(element);
-                    break;
-                }
-            }
+            // E5 去数值化：硬编码装备表只保留表现元数据，属性/五行/门槛由导出表（client_items.json）
+            // 与服务端权威汇总提供；本回退分支不再自造数值行与五行元素。
             return def;
         }
 
@@ -372,15 +380,6 @@ namespace HundunWorld.Game.Inventory
                                   slot == EquipmentSlot.Feet || slot == EquipmentSlot.Head ||
                                   slot == EquipmentSlot.Face ? "防具" : "防具",
             _ => "饰品",
-        };
-
-        private static string StatLabel(string key) => key switch
-        {
-            "Attack" => "攻击力",
-            "Defense" => "防御力",
-            "HP" => "生命",
-            "MP" => "内力",
-            _ => key,
         };
 
         /// <summary>槽位显示名（空槽 Tooltip 占位用）。</summary>

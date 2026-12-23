@@ -5,7 +5,7 @@ namespace HundunWorld.Game.Character
     /// <summary>
     /// 用角色实际位移速度驱动动画图的 Idle→Walk→Run 两级混合。
     /// <para>
-    /// 图侧（Content/Character/Models/Animation Graph.flax）有 8 个节点：
+    /// 图侧（Content/Animations/Animation Graph.flax）有 8 个节点：
     /// Output ← BlendRun ← (BlendWalk ← Idle/Walk, Run)，两个公开 Float 参数
     /// LocomotionWalk / LocomotionRun 分别是两级混合的 α。这里只负责把速度换算成 α，
     /// 不碰骨骼、不换图（热换图会卡死主线程）。

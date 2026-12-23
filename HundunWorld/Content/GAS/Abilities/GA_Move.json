@@ -1,0 +1,27 @@
+{
+  "ability": "GA_Move",
+  "type": "Move",
+  "priority": 0,
+  "inputTag": "",
+  "abilityTags": [
+    "State.Locomotion"
+  ],
+  "activationRequiredTags": [],
+  "activationBlockedTags": [],
+  "commitOnActivate": false,
+  "activateOnGranted": true,
+  "cancelOnInputReleased": false,
+  "cost": {
+    "attribute": "",
+    "amount": 0
+  },
+  "cooldown": {
+    "duration": 0,
+    "tag": ""
+  },
+  "motion": {
+    "mode": "Locomotion",
+    "matcher": "Ground"
+  },
+  "parameters": {}
+}

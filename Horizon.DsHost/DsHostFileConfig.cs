@@ -36,6 +36,9 @@ internal sealed class DsHostFileConfig
     public string? Region { get; set; }
     public string? GatewayHost { get; set; }
     public int? GatewayPort { get; set; }
+
+    /// <summary>星球 DEM 派生目录（含 manifest.json）；空则自动探测（环境变量 PLANET_DEM_ROOT 同效）。</summary>
+    public string? PlanetDemRoot { get; set; }
     public int? TicksPerSecond { get; set; }
     public int? HeartbeatSeconds { get; set; }
     public int? SpawnPointCount { get; set; }

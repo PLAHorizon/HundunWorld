@@ -169,6 +169,57 @@ public enum DsUplinkMessageKind : byte
     /// </para>
     /// </summary>
     PoiPlan = 18,
+
+    /// <summary>
+    /// **网关 → DS**：客户端上报的星球局部帧（区域号 + Flax 锚点，kind=19，尾部追加）。
+    /// <para>
+    /// <b>为什么必须有它</b>：DS 是移动与垂直位置的权威方，但它没有 Flax 物理/引擎地形。
+    /// 客户端把"当前区域号 + 星球局部原点在 Flax 世界的锚点"报给网关后，若只转给 Orleans
+    /// <c>ZoneShardGrain</c>，DS 侧的 <c>MovementValidator</c> 永远拿不到地面高度，
+    /// 表现为 DS 服务端无地形：权威 Z 只能靠客户端垂直参考兜底或钉死 WorldFloorZ=0，
+    /// 地形高于/低于 0 时逐 tick 纠偏，角色上下抖动、沿斜坡被误判腾空。
+    /// 本消息把同一份局部帧下发给承载该会话的 DS，让 DS 用与客户端逐顶点同源的
+    /// <c>PlanetAnchorGroundSampler</c> + 共享 DEM 重建权威地面。
+    /// </para>
+    /// <para>旧 DS 遇到未知 kind 直接跳过，前向兼容。</para>
+    /// </summary>
+    PlanetLocalFrame = 19,
+
+    /// <summary>
+    /// **网关 → DS**：某角色的装备版本已递增，要求立即重拉其权威战斗属性（kind=20，尾部追加）。
+    /// <para>
+    /// 触发点：穿/卸/镶嵌成功、<c>InventoryState.EquipVersion</c> 递增之后。DS 只做"收到通知 → 下一拍立即重拉"，
+    /// 数值仍唯一来自 <c>CharacterGrain.GetCombatAttributesAsync</c>；既有 2 秒周期重拉保留为自愈兜底。
+    /// 旧 DS 遇到未知 kind 直接跳过，前向兼容。
+    /// </para>
+    /// </summary>
+    CharacterStatsRefresh = 20,
+}
+
+/// <summary>
+/// 客户端上报的星球局部帧（网关 → DS，<see cref="DsUplinkMessageKind.PlanetLocalFrame"/>）。
+/// <para>
+/// 字段与客户端 <c>PlanetLocalFrameReportMessage</c> 一一对应：锚点是星球局部原点在 Flax 世界的
+/// 坐标（厘米），DS 用它把 ECS 水平坐标还原到区域切平面后采样地面高度。
+/// </para>
+/// </summary>
+[MemoryPackable]
+public partial class DsPlanetLocalFrameNotice
+{
+    /// <summary>实体 ID（本架构中玩家实体 ID == 角色 ID）。</summary>
+    public ulong EntityId { get; set; }
+
+    /// <summary>区域键（<c>RegionKey.ToId()</c>）。</summary>
+    public long RegionId { get; set; }
+
+    /// <summary>锚点 X（Flax 世界，厘米）。</summary>
+    public float AnchorX { get; set; }
+
+    /// <summary>锚点 Y（Flax 世界上下，厘米）。</summary>
+    public float AnchorY { get; set; }
+
+    /// <summary>锚点 Z（Flax 世界，厘米）。</summary>
+    public float AnchorZ { get; set; }
 }
 
 /// <summary>区域生态刷怪计划（网关 → DS）。</summary>
@@ -266,6 +317,23 @@ public partial class DsPlayerProgressNotice
     /// <para>尾部追加字段；旧 DS 反序列化为 false，忽略该信号但仍可收到同帧幸运更新。</para>
     /// </summary>
     public bool RefreshCombatStats { get; set; }
+}
+
+/// <summary>
+/// 装备变更后的即时属性重拉通知（网关 → DS，<see cref="DsUplinkMessageKind.CharacterStatsRefresh"/>）。
+/// <para>DS 收到后下一拍立即用既有"按角色取属性"通道重拉该角色；不在此处携带任何属性数值。</para>
+/// </summary>
+[MemoryPackable]
+public partial class DsCharacterStatsRefreshNotice
+{
+    /// <summary>角色 ID（本架构中 sessionId == characterId）。</summary>
+    public long CharacterId { get; set; }
+
+    /// <summary>
+    /// 通知对应的装备版本号（<c>InventoryState.EquipVersion</c>）。
+    /// <para>用于 DS 侧乱序去重：同一角色只接受严格更新的版本；0 = 旧网关不提供版本，按不过滤处理。</para>
+    /// </summary>
+    public long EquipVersion { get; set; }
 }
 
 /// <summary>

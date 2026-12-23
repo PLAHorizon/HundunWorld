@@ -106,7 +106,9 @@ namespace HundunAgent.Core
             Tools.DevWorkflowTools.Register();
             Tools.PCGTools.Register();
             Tools.MetaHumanTools.Register();
+            Tools.SkeletonRetargetTools.Register();
             Tools.ModelSkinProbeTool.Register();
+            Tools.ModelMeshExportTool.Register();
 
             IsInitialized = true;
             FlaxEngine.Debug.Log("[HundunAgent] 工具注册完成，共 " + _tools.Count + " 个工具");

@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Horizon.Game.Core.Combat;
 using Horizon.Game.Message.Combat;
 using Horizon.Game.Message.Network;
+using Horizon.Game.Sim.Items;
 using Horizon.Model.GameModel;
 using Horizon.Orleans.Grains;
 using Horizon.Orleans.Interface;
@@ -146,32 +147,52 @@ public class EquipmentCombatSourceTests
         Assert.Equal(250f, combined.MaxHealth);
     }
 
-    // ── 取数：穿戴快照 + 模板 + 宝石 ──────────────────────────────
+    // ── 取数：穿戴快照 + 模板 + 宝石 + 套装 ──────────────────────
 
     private sealed class Fixture
     {
         public Mock<IGrainFactory> Factory = new();
         public Mock<Horizon.Core.Abstract.IDataContext<Horizon.Entities.GameEntityContext, ItemTemplateEntity, int>> Templates = new();
         public Dictionary<int, ItemTemplateEntity?> Cache = new();
+        public CombatEquipmentSource.EquipmentContentCache Content = new();
 
         /// <summary>模板表被真实查询的次数（缓存生效时应当不再增长）。</summary>
         public int TemplateReads;
     }
 
+    private static ItemTemplateEntity Template(
+        int id,
+        string? baseAttributes = null,
+        string? randomAttributes = null,
+        int setId = 0,
+        int socketBonus = 0,
+        int gemProperties = 0,
+        int inventoryType = 0)
+        => new()
+        {
+            Id = id,
+            BaseAttributes = baseAttributes,
+            RandomAttributes = randomAttributes,
+            SetId = setId > 0 ? setId : null,
+            SocketBonus = socketBonus,
+            GemProperties = gemProperties,
+            InventoryType = inventoryType,
+        };
+
     /// <summary>造一个"穿戴了这些装备、模板按表返回属性"的服务端形状。</summary>
-    private static Fixture CreateFixture(List<ItemInfo>? equipped = null, params (int TemplateId, string? Attributes)[] templates)
+    private static Fixture CreateFixture(Dictionary<int, ItemInfo>? equipped = null, params ItemTemplateEntity[] templates)
     {
         var f = new Fixture();
 
         var inventory = new Mock<IInventoryGrain>();
-        inventory.Setup(g => g.GetEquippedItemInfosAsync())
-            .ReturnsAsync(equipped ?? new List<ItemInfo>());
+        inventory.Setup(g => g.GetEquippedSlotsAsync())
+            .ReturnsAsync(equipped ?? new Dictionary<int, ItemInfo>());
         f.Factory.Setup(x => x.GetGrain<IInventoryGrain>(It.IsAny<Guid>(), It.IsAny<string?>()))
             .Returns(inventory.Object);
 
         var byId = new Dictionary<int, ItemTemplateEntity?>();
-        foreach (var (id, attributes) in templates)
-            byId[id] = new ItemTemplateEntity { Id = id, BaseAttributes = attributes };
+        foreach (var template in templates)
+            byId[template.Id] = template;
 
         f.Templates.Setup(c => c.QueryFirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<ItemTemplateEntity, bool>>>()))
             .ReturnsAsync((System.Linq.Expressions.Expression<Func<ItemTemplateEntity, bool>> predicate, bool _) =>
@@ -186,6 +207,10 @@ public class EquipmentCombatSourceTests
             });
         return f;
     }
+
+    private static Task<ItemAttributeContract.ParsedItemAttributes> Gather(Fixture f)
+        => CombatEquipmentSource.GatherAsync(
+            f.Factory.Object, f.Templates.Object, 42, f.Cache, logger: null, contentCache: f.Content);
 
     [Fact]
     public async Task Gather_returns_nothing_when_the_template_context_is_missing()
@@ -217,10 +242,10 @@ public class EquipmentCombatSourceTests
     {
         // 装备存在但内容表还没给属性：结果是"不加属性"，且不会因此报错。
         var f = CreateFixture(
-            new List<ItemInfo> { new ItemInfo { ItemId = 1, TemplateId = 10001 } },
-            (10001, null));
+            new Dictionary<int, ItemInfo> { [0] = new ItemInfo { ItemId = 1, TemplateId = 10001 } },
+            Template(10001));
 
-        var result = await CombatEquipmentSource.GatherAsync(f.Factory.Object, f.Templates.Object, 42, f.Cache);
+        var result = await Gather(f);
 
         Assert.Equal(0, result.RecognizedKeyCount);
     }
@@ -228,20 +253,256 @@ public class EquipmentCombatSourceTests
     [Fact]
     public async Task Cached_template_lookup_avoids_repeated_database_reads()
     {
-        var equipped = new List<ItemInfo>
+        var equipped = new Dictionary<int, ItemInfo>
         {
-            new ItemInfo { ItemId = 1, TemplateId = 10001 },
-            new ItemInfo { ItemId = 2, TemplateId = 10001 },
+            [8] = new ItemInfo { ItemId = 1, TemplateId = 10001 },
+            [9] = new ItemInfo { ItemId = 2, TemplateId = 10001 },
         };
-        var f = CreateFixture(equipped, (10001, """{"MetalAttack":10}"""));
+        var f = CreateFixture(equipped, Template(10001, """{"MetalAttack":10}"""));
 
-        var first = await CombatEquipmentSource.GatherAsync(f.Factory.Object, f.Templates.Object, 42, f.Cache);
+        var first = await Gather(f);
         int readsAfterFirst = f.TemplateReads;
-        var second = await CombatEquipmentSource.GatherAsync(f.Factory.Object, f.Templates.Object, 42, f.Cache);
+        var second = await Gather(f);
 
         Assert.Equal(20f, first.Contribution.Attack.Metal);    // 两件各 +10，求和
         Assert.Equal(20f, second.Contribution.Attack.Metal);
         Assert.Equal(1, readsAfterFirst);                      // 同一模板只查一次
         Assert.Equal(readsAfterFirst, f.TemplateReads);        // 第二次全部命中缓存
+    }
+
+    [Fact]
+    public async Task Gather_never_adds_template_random_attributes_pool()
+    {
+        // 修正 G2：random_attributes 是随机池候选，不是这一件的固定属性。
+        var equipped = new Dictionary<int, ItemInfo>
+        {
+            [4] = new ItemInfo { ItemId = 1, TemplateId = 10001 },
+        };
+        var f = CreateFixture(equipped, Template(
+            10001,
+            baseAttributes: """{"Defense":10}""",
+            randomAttributes: """{"Attack":999,"MetalAttack":888}"""));
+
+        var result = await Gather(f);
+
+        Assert.Equal(10f, result.PhysicalDefense);
+        Assert.Equal(0f, result.PhysicalAttack);
+        Assert.Equal(0f, result.Contribution.Attack.Total);
+    }
+
+    [Fact]
+    public async Task Gather_ignores_appearance_slot_stats()
+    {
+        var equipped = new Dictionary<int, ItemInfo>
+        {
+            [EquipmentStatAggregator.AppearanceSlot] = new ItemInfo
+            {
+                ItemId = 1, TemplateId = 91001, Gems = new List<int> { 60004 },
+            },
+        };
+        var f = CreateFixture(equipped,
+            Template(91001, """{"Attack":999,"Defense":888,"HP":777}""", inventoryType: 16),
+            Template(60004, """{"Fire":20}""", gemProperties: EquipmentStatAggregator.SocketColorRed));
+
+        var result = await Gather(f);
+
+        Assert.Equal(0f, result.PhysicalAttack);
+        Assert.Equal(0f, result.PhysicalDefense);
+        Assert.Equal(0f, result.MaxHealth);
+        Assert.Equal(0f, result.Affinity.Fire);
+    }
+
+    [Fact]
+    public async Task Gather_activates_set_tiers_once_enough_pieces_are_equipped()
+    {
+        var sets = new Dictionary<int, EquipSetFacts>
+        {
+            [920001] = new EquipSetFacts
+            {
+                SetId = 920001,
+                Tiers = new[]
+                {
+                    new EquipSetTierFacts { Pieces = 3, Stats = new[] { new EquipStatLine { Type = EquipStatType.Attack, Value = 20 } } },
+                    new EquipSetTierFacts { Pieces = 5, Stats = new[] { new EquipStatLine { Type = EquipStatType.Attack, Value = 40 } } },
+                },
+            },
+        };
+
+        Fixture Build(int pieceCount)
+        {
+            var equipped = new Dictionary<int, ItemInfo>();
+            var templates = new List<ItemTemplateEntity>();
+            for (var i = 0; i < pieceCount; i++)
+            {
+                equipped[i] = new ItemInfo { ItemId = i + 1, TemplateId = 10101 + i };
+                templates.Add(Template(10101 + i, """{"Attack":10}""", setId: 920001));
+            }
+            var f = CreateFixture(equipped, templates.ToArray());
+            var fSets = f.Content.Sets;
+            // 缓存按引用暴露：直接把套装定义放进该 fixture 的内容缓存。
+            fSets[920001] = sets[920001];
+            return f;
+        }
+
+        var three = await Gather(Build(3));
+        Assert.Equal(50f, three.PhysicalAttack);      // 3 件×10 + 3 件档 20
+
+        var five = await Gather(Build(5));
+        Assert.Equal(110f, five.PhysicalAttack);      // 5 件×10 + 3 件档 20 + 5 件档 40
+    }
+
+    [Fact]
+    public async Task Gather_counts_gems_only_when_color_matches_and_triggers_socket_bonus_when_full()
+    {
+        var f = CreateFixture(
+            new Dictionary<int, ItemInfo>
+            {
+                [9] = new ItemInfo
+                {
+                    ItemId = 1,
+                    TemplateId = 10101,
+                    Gems = new List<int> { 60004 },   // 红宝石
+                },
+            },
+            Template(10101, """{"Attack":10}""", socketBonus: 1),
+            Template(60004, """{"Fire":20}""", gemProperties: EquipmentStatAggregator.SocketColorRed));
+        f.Content.PieceContent[10101] = new CombatEquipmentSource.TemplateContent
+        {
+            SocketColors = new[] { EquipmentStatAggregator.SocketColorRed },
+        };
+
+        var matched = await Gather(f);
+        Assert.Equal(20f, matched.PhysicalAttack);               // 基础 10 + 镶嵌奖励 1（攻击 +10）
+        Assert.Equal(20f, matched.Affinity.Fire);
+
+        // 换成蓝色宝石插红槽：宝石属性不计，镶嵌奖励也不触发。
+        var incompatible = CreateFixture(
+            new Dictionary<int, ItemInfo>
+            {
+                [9] = new ItemInfo
+                {
+                    ItemId = 1,
+                    TemplateId = 10101,
+                    Gems = new List<int> { 60002 },
+                },
+            },
+            Template(10101, """{"Attack":10}""", socketBonus: 1),
+            Template(60002, """{"Metal":20}""", gemProperties: EquipmentStatAggregator.SocketColorBlue));
+        incompatible.Content.PieceContent[10101] = new CombatEquipmentSource.TemplateContent
+        {
+            SocketColors = new[] { EquipmentStatAggregator.SocketColorRed },
+        };
+
+        var rejected = await Gather(incompatible);
+        Assert.Equal(10f, rejected.PhysicalAttack);       // 只有基础 10，镶嵌奖励不触发
+        Assert.Equal(0f, rejected.Affinity.Metal);
+    }
+
+    [Fact]
+    public async Task Gather_reads_instance_affixes_and_enhance_level()
+    {
+        // E3：实例词缀（不受强化缩放）与强化等级（只缩放模板基础属性）都要进聚合。
+        var f = CreateFixture(
+            new Dictionary<int, ItemInfo>
+            {
+                [8] = new ItemInfo
+                {
+                    ItemId = 1,
+                    TemplateId = 10101,
+                    EnhanceLevel = 2,
+                    Affixes = new List<ItemAffixLine>
+                    {
+                        new() { AffixId = 5, StatType = EquipStatType.Attack, Value = 15 },
+                        new() { AffixId = 8, StatType = EquipStatType.MaxHealth, Value = 40 },
+                    },
+                },
+            },
+            Template(10101, """{"Attack":100,"Defense":10}"""));
+
+        var result = await Gather(f);
+
+        Assert.Equal(121f, result.PhysicalAttack);   // 100×(1+6%)=106 + 词缀 15
+        Assert.Equal(10f, result.PhysicalDefense);   // 10×1.06=10.6 → 向下取整 10
+        Assert.Equal(40f, result.MaxHealth);         // 实例词缀 HP +40
+    }
+
+    [Fact]
+    public async Task GatherContribution_exposes_authoritative_piece_and_set_tier_details()
+    {
+        // E4：结算与客户端明细共用一份聚合结果——逐件贡献（含宝石/镶嵌奖励）与套装激活档可直接下发。
+        var equipped = new Dictionary<int, ItemInfo>();
+        var templates = new List<ItemTemplateEntity>();
+        for (var i = 0; i < 3; i++)
+        {
+            equipped[i] = new ItemInfo { ItemId = i + 1, TemplateId = 10101 + i };
+            templates.Add(Template(10101 + i, """{"Attack":10}""", setId: 920001));
+        }
+        equipped[4] = new ItemInfo
+        {
+            ItemId = 9, TemplateId = 10110, Gems = new List<int> { 60004 },
+        };
+        templates.Add(Template(10110, """{"Attack":10}""", socketBonus: 1));
+        templates.Add(Template(60004, """{"Fire":20}""", gemProperties: EquipmentStatAggregator.SocketColorRed));
+
+        var f = CreateFixture(equipped, templates.ToArray());
+        f.Content.PieceContent[10110] = new CombatEquipmentSource.TemplateContent
+        {
+            SocketColors = new[] { EquipmentStatAggregator.SocketColorRed },
+        };
+        f.Content.Sets[920001] = new EquipSetFacts
+        {
+            SetId = 920001,
+            Tiers = new[]
+            {
+                new EquipSetTierFacts { Pieces = 3, Stats = new[] { new EquipStatLine { Type = EquipStatType.Attack, Value = 20 } } },
+            },
+        };
+
+        var contribution = await CombatEquipmentSource.GatherContributionAsync(
+            f.Factory.Object, f.Templates.Object, 42, f.Cache, logger: null, contentCache: f.Content);
+
+        Assert.Equal(4, contribution.Pieces.Length);
+        Assert.Equal(0, contribution.Pieces[0].Slot);
+        Assert.Equal(10, contribution.Pieces[0].Stats.Single(s => s.Type == EquipStatType.Attack).Value);
+        var gemPiece = contribution.Pieces.Single(p => p.Slot == 4);
+        Assert.True(gemPiece.SocketBonusActive);
+        Assert.Equal(1, gemPiece.CompatibleGemCount);
+
+        var set = Assert.Single(contribution.SetTiers);
+        Assert.Equal(920001, set.SetId);
+        Assert.Equal(3, set.Pieces);
+        Assert.Contains(3, set.ActiveTierPieces);
+        Assert.Equal(20, set.Stats.Single(s => s.Type == EquipStatType.Attack).Value);
+
+        // 3×10 + 套装 20 + 第 4 件基础 10 + 满镶奖励 10 = 70
+        Assert.Equal(70, contribution.PhysicalAttack);
+        Assert.Contains(contribution.Stats, s => s.Type == EquipStatType.Attack && s.Value == 70);
+    }
+
+    [Fact]
+    public async Task Gather_uses_instance_set_id_even_when_template_has_none()
+    {
+        var f = CreateFixture(
+            new Dictionary<int, ItemInfo>
+            {
+                [4] = new ItemInfo { ItemId = 1, TemplateId = 10105, SetId = 920009 },
+            },
+            Template(10105, """{"Attack":10}""", setId: 0));
+        f.Content.Sets[920009] = new EquipSetFacts
+        {
+            SetId = 920009,
+            Tiers = new[]
+            {
+                new EquipSetTierFacts
+                {
+                    Pieces = 1,
+                    Stats = new[] { new EquipStatLine { Type = EquipStatType.Attack, Value = 50 } },
+                },
+            },
+        };
+
+        var result = await Gather(f);
+
+        Assert.Equal(60f, result.PhysicalAttack);   // 模板 10 + 实例套装 1 件档 50
     }
 }

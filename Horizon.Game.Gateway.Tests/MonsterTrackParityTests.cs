@@ -46,8 +46,15 @@ public class MonsterTrackParityTests
             ShardId = 0, TicksPerSecond = Tps, SnapshotIntervalTicks = 1,
             PlayerDefaultMaxHp = 100000, // 高血量：全程存活，避免 HP 变化引入两轨道目标差异
         });
-        world.ConfigureSpawnPoints(new[] { SameConfig() });
-        Assert.True(world.AddPlayer((long)PlayerId, PlayerId, 2f, 0f, 0f, out _));
+        // 两条轨道的权威坐标单位不同：DS 是世界厘米，MonsterSimRuntime 是米。
+        // 进 DS 前把夹具的米制坐标/间距/玩家位置乘回厘米，出指纹时再除回米。
+        var dsCfg = SameConfig();
+        dsCfg.X *= DsWorldSession.WorldUnitsPerMeter;
+        dsCfg.Y *= DsWorldSession.WorldUnitsPerMeter;
+        dsCfg.SlotSpacing *= DsWorldSession.WorldUnitsPerMeter;
+        world.ConfigureSpawnPoints(new[] { dsCfg });
+        Assert.True(world.AddPlayer((long)PlayerId, PlayerId,
+            2f * DsWorldSession.WorldUnitsPerMeter, 0f, 0f, out _));
 
         for (long t = 1; t <= ticks; t++) world.Tick();
 
@@ -57,9 +64,13 @@ public class MonsterTrackParityTests
             var id = SpawnDirectorCore.ComputeEntityId(SpawnPointId, slot);
             if (world.TryGetMonster(id, out var m))
                 sb.Append(id).Append(':')
-                  .Append(m.Ai.X.ToString("R")).Append(',')
-                  .Append(m.Ai.Y.ToString("R")).Append(',')
-                  .Append(m.Ai.Z.ToString("R")).Append(',')
+                  // DS 规格化到米后再格式化。注意这里用 F4（0.1 毫米）而不是 R：
+                  // DS 权威位置在厘米域逐拍累加（每拍 ×100），指纹再 ÷100 回米，
+                  // 与 MonsterSimRuntime 直接在米域累加相比，浮点结合律会留下 ~1e-6 的尾差。
+                  // 这是单位边界的必然结果，不是两轨道分家；F4 足以钉住逐位轨迹又吃掉尾差。
+                  .Append((m.Ai.X / DsWorldSession.WorldUnitsPerMeter).ToString("F4")).Append(',')
+                  .Append((m.Ai.Y / DsWorldSession.WorldUnitsPerMeter).ToString("F4")).Append(',')
+                  .Append((m.Ai.Z / DsWorldSession.WorldUnitsPerMeter).ToString("F4")).Append(',')
                   .Append(m.Ai.Yaw.ToString("R")).Append(',')
                   .Append((int)m.Ai.State).AppendLine();
         }
@@ -84,9 +95,10 @@ public class MonsterTrackParityTests
             var id = SpawnDirectorCore.ComputeEntityId(SpawnPointId, slot);
             if (runtime.TryGetMonster(id, out var m))
                 sb.Append(id).Append(':')
-                  .Append(m.Ai.X.ToString("R")).Append(',')
-                  .Append(m.Ai.Y.ToString("R")).Append(',')
-                  .Append(m.Ai.Z.ToString("R")).Append(',')
+                  // 与 DS 指纹同一精度（F4 = 0.1 毫米）：米域直接累加，无换算尾差。
+                  .Append(m.Ai.X.ToString("F4")).Append(',')
+                  .Append(m.Ai.Y.ToString("F4")).Append(',')
+                  .Append(m.Ai.Z.ToString("F4")).Append(',')
                   .Append(m.Ai.Yaw.ToString("R")).Append(',')
                   .Append((int)m.Ai.State).AppendLine();
         }

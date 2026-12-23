@@ -181,6 +181,7 @@
     <Compile Include="NarrativePro\AI\Cover\CoverGeometryRules.cs" />
     <Compile Include="NarrativePro\AI\Cover\CoverTypes.cs" />
     <Compile Include="NarrativePro\AI\Cover\NarrativeTileCoverGenerator.cs" />
+    <Compile Include="NarrativePro\AI\LongMovePathCore.cs" />
     <Compile Include="NarrativePro\AI\Mass\IncomingCollisionProcessor.cs" />
     <Compile Include="NarrativePro\AI\Mass\NarrativePedEntityManager.cs" />
     <Compile Include="NarrativePro\AI\Mass\PedFragments.cs" />

@@ -195,7 +195,13 @@ public static class ForgeCore
         };
     }
 
-    /// <summary>装备资格判定。没有职业参数——这是本作与"职业限定"体系的硬分界。</summary>
+    /// <summary>
+    /// 装备资格判定（保留旧签名做薄封装）。没有职业参数——这是本作与"职业限定"体系的硬分界。
+    /// <para>
+    /// 公式唯一实现已下沉到 <see cref="RoleEquipmentRules"/>：这里只把全部未达标项拼成文案，
+    /// 不再直接判五个 if，避免"打造预览"和"实际穿戴"各写一套门槛。
+    /// </para>
+    /// </summary>
     public static bool CanEquip(
         in ForgeEquipRequirement requirement,
         int characterLevel,
@@ -205,13 +211,16 @@ public static class ForgeCore
         int intelligence,
         out string reason)
     {
-        if (characterLevel < requirement.Level) { reason = $"等级不足（需 {requirement.Level}）"; return false; }
-        if (constitution < requirement.Constitution) { reason = $"体质不足（需 {requirement.Constitution}）"; return false; }
-        if (agility < requirement.Agility) { reason = $"敏捷不足（需 {requirement.Agility}）"; return false; }
-        if (strength < requirement.Strength) { reason = $"力量不足（需 {requirement.Strength}）"; return false; }
-        if (intelligence < requirement.Intelligence) { reason = $"智力不足（需 {requirement.Intelligence}）"; return false; }
-        reason = string.Empty;
-        return true;
+        var reasons = RoleEquipmentRules.CollectRequirementReasons(
+            requirement, characterLevel, constitution, agility, strength, intelligence);
+        if (reasons.Length == 0)
+        {
+            reason = string.Empty;
+            return true;
+        }
+
+        reason = RoleEquipmentRules.DescribeReasons(reasons);
+        return false;
     }
 
     /// <summary>核心结算。输入配方、分支、材料事实；输出品质/五行/套装/模板/门槛。</summary>

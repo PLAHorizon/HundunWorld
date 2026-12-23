@@ -58,7 +58,8 @@ public class NpcCastingTests
         });
         snapshot.SpawnPoints.Add(new NpcSpawnSnapshotDto
         {
-            SpawnPointId = 1, NpcId = npcId, X = spawnX, Y = 0f, Z = 0f, MaxAlive = 1,
+            // spawnX 是米（调用方语义）；内容里的刷点坐标是厘米世界坐标。
+            SpawnPointId = 1, NpcId = npcId, X = spawnX * DsWorldSession.WorldUnitsPerMeter, Y = 0f, Z = 0f, MaxAlive = 1,
         });
 
         if (withMounts)
@@ -121,7 +122,8 @@ public class NpcCastingTests
 
             firstHitDamage = before - hp;
             if (world.TryGetMonster(entityId, out var hitter))
-                firstHitDistance = MathF.Sqrt(hitter.Ai.X * hitter.Ai.X + hitter.Ai.Y * hitter.Ai.Y);
+                firstHitDistance = MathF.Sqrt(hitter.Ai.X * hitter.Ai.X + hitter.Ai.Y * hitter.Ai.Y)
+                                   / DsWorldSession.WorldUnitsPerMeter;
         }
 
         return (sawCasting, firstHitDistance, firstHitDamage);
@@ -275,7 +277,7 @@ public class NpcCastingTests
 
         var world = new DsWorldSession(Options());
         Assert.True(world.AddPlayer(1001, 1001, 0f, 0f, 0f, out var primaryReason), primaryReason);
-        Assert.True(world.AddPlayer(1002, 1002, 0f, 4f, 0f, out var bystanderReason), bystanderReason);
+        Assert.True(world.AddPlayer(1002, 1002, 0f, 4f * DsWorldSession.WorldUnitsPerMeter, 0f, out var bystanderReason), bystanderReason);
         world.ApplyNpcContentSpawns();
 
         var primaryHp = world.TryGetPlayer(1001, out var p) ? p.Hp : 0;
@@ -533,7 +535,8 @@ public class NpcCastingTests
             var hp = world.TryGetPlayer(1001, out var p1) ? p1.Hp : 0;
             if (hp >= before) continue;
             if (!world.TryGetMonster(entityId, out var hitter)) continue;
-            seenRange = MathF.Sqrt(hitter.Ai.X * hitter.Ai.X + hitter.Ai.Y * hitter.Ai.Y);
+            seenRange = MathF.Sqrt(hitter.Ai.X * hitter.Ai.X + hitter.Ai.Y * hitter.Ai.Y)
+                        / DsWorldSession.WorldUnitsPerMeter;
             damageAtRange = seenRange > 3f;
         }
 
@@ -607,7 +610,7 @@ public class NpcCastingTests
         {
             world.Tick();
             if (!world.TryGetMonster(entityId, out var now)) break;
-            var drift = MathF.Abs(now.Ai.X - startX);
+            var drift = MathF.Abs(now.Ai.X - startX) / DsWorldSession.WorldUnitsPerMeter;
             if (drift > maxDrift) maxDrift = drift;
             if (now.Runtime == null || !now.Runtime.Casting.IsCasting) break;
         }

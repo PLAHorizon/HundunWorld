@@ -229,6 +229,15 @@ namespace MonsterEditor
         }
     }
 
+    /// <summary>俯视图上的刷怪点标记（本地 / GM / PCG）。</summary>
+    public sealed class PatrolSpawnMarker
+    {
+        public float X;
+        public float Y;
+        public bool Enabled = true;
+        public string Source = "本地";
+    }
+
     /// <summary>
     /// 巡逻与半径的俯视网格：索敌圈 / 脱战圈 / 踱步圈 / waypoint 折线 / 刷怪槽位同图。
     /// <para>这些半径**互相之间**的比例关系是纯数字框里看不出来的（leash 小于 aggro 会被校验判成错误，
@@ -237,6 +246,8 @@ namespace MonsterEditor
     public sealed class PatrolMapView : Control
     {
         private readonly List<MonsterPointModel> _points = new List<MonsterPointModel>();
+        private readonly List<PatrolSpawnMarker> _spawnMarkers = new List<PatrolSpawnMarker>();
+        private int _selectedPoint = -1;
         private float _spawnX;
         private float _spawnY;
         private float _aggro = 10f;
@@ -279,6 +290,17 @@ namespace MonsterEditor
             _mode = mode;
             _useNav = useNav;
             _note = note ?? string.Empty;
+        }
+
+        public void SetSelectedIndex(int index)
+        {
+            _selectedPoint = index >= 0 && index < _points.Count ? index : -1;
+        }
+
+        public void SetSpawnMarkers(IEnumerable<PatrolSpawnMarker> markers)
+        {
+            _spawnMarkers.Clear();
+            if (markers != null) _spawnMarkers.AddRange(markers);
         }
 
         private Float2 WorldToView(float x, float y)
@@ -383,22 +405,60 @@ namespace MonsterEditor
                     MonsterColors.Edge);
             }
 
+            // 刷怪点标记：本地绿、GM 橙、PCG 青；停用为空心红框。
+            foreach (var marker in _spawnMarkers)
+            {
+                var mp = WorldToView(marker.X, marker.Y);
+                var color = string.Equals(marker.Source, "GM", StringComparison.OrdinalIgnoreCase)
+                    ? new Color(1f, 0.62f, 0.15f, 1f)
+                    : string.Equals(marker.Source, "PCG", StringComparison.OrdinalIgnoreCase)
+                        ? new Color(0.25f, 0.85f, 0.95f, 1f)
+                        : new Color(0.35f, 0.95f, 0.45f, 1f);
+                if (marker.Enabled)
+                {
+                    Render2D.FillRectangle(new Rectangle(mp.X - 5f, mp.Y - 5f, 11f, 11f), color);
+                }
+                else
+                {
+                    Render2D.DrawRectangle(new Rectangle(mp.X - 5f, mp.Y - 5f, 11f, 11f), color, 1.5f);
+                }
+                Render2D.DrawText(font, marker.Source, new Rectangle(mp.X + 7f, mp.Y - 7f, 40f, 14f), color);
+            }
+
             for (var i = 0; i < _points.Count; i++)
             {
+                if (i == _selectedPoint) continue;
                 var p = WorldToView((float)_points[i].X, (float)_points[i].Y);
-                Render2D.FillRectangle(new Rectangle(p.X - 4f, p.Y - 4f, 9f, 9f), MonsterColors.Selection);
+                Render2D.FillRectangle(new Rectangle(p.X - 3f, p.Y - 3f, 7f, 7f), MonsterColors.Selection);
                 Render2D.DrawText(font, (i + 1).ToString(), new Rectangle(p.X + 6f, p.Y - 8f, 30f, 14f), MonsterColors.Text);
+            }
+
+            // 选中的路径点：大号高亮环 + 十字准星 + 选中标签，避免“点了但看不出选中”。
+            if (_selectedPoint >= 0 && _selectedPoint < _points.Count)
+            {
+                var sp = WorldToView((float)_points[_selectedPoint].X, (float)_points[_selectedPoint].Y);
+                var hi = new Color(1f, 0.88f, 0.2f, 1f);
+                MonsterViewLines.DrawCircleOutline(sp.X, sp.Y, 12f, hi, 24);
+                Render2D.FillRectangle(new Rectangle(sp.X - 9f, sp.Y - 1f, 19f, 2f), hi);
+                Render2D.FillRectangle(new Rectangle(sp.X - 1f, sp.Y - 9f, 2f, 19f), hi);
+                Render2D.FillRectangle(new Rectangle(sp.X - 4f, sp.Y - 4f, 9f, 9f), hi);
+                Render2D.DrawText(Style.Current.FontMedium, "选中点 #" + (_selectedPoint + 1),
+                    new Rectangle(sp.X + 14f, sp.Y - 18f, 120f, 16f), hi);
             }
 
             var center = WorldToView(_spawnX, _spawnY);
             Render2D.FillRectangle(new Rectangle(center.X - 5f, center.Y - 5f, 11f, 11f), MonsterColors.Text);
 
-            Render2D.DrawText(Style.Current.FontMedium, string.Format("俯视：点 {0}｜{1}｜{2}",
+            var selectedText = _selectedPoint >= 0 && _selectedPoint < _points.Count
+                ? "选中 #" + (_selectedPoint + 1)
+                : "未选中路径点";
+            Render2D.DrawText(Style.Current.FontMedium, string.Format("俯视：点 {0}｜{1}｜{2}｜{3}",
                 _points.Count,
                 _mode == 0 ? "往返" : (_mode == 1 ? "循环" : "随机"),
-                _useNav ? "走图连段" : "直线连段"),
+                _useNav ? "走图连段" : "直线连段",
+                selectedText),
                 new Rectangle(6f, 2f, Math.Max(0f, Width - 12f), 18f), MonsterColors.Text);
-            Render2D.DrawText(font, "右键拖拽平移｜滚轮缩放｜左键点选路径点",
+            Render2D.DrawText(font, "右键拖拽平移｜滚轮缩放｜左键点选路径点（选中后显示黄色高亮）",
                 new Rectangle(6f, 20f, Math.Max(0f, Width - 12f), 14f), MonsterColors.TextDim);
             if (!string.IsNullOrEmpty(_note))
                 Render2D.DrawText(font, _note, new Rectangle(6f, Height - 18f, Math.Max(0f, Width - 12f), 14f), MonsterColors.MissingNote);

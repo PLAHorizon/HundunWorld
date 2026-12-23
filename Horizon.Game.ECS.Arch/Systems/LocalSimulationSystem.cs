@@ -198,19 +198,22 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             var jumpCount = _jumpCounts[entity.Id];
             _jumpCountsLastSeenTick[entity.Id] = CurrentClientTick;
 
-            // 上一帧是否落地：下坡贴地（GroundConstraint.TrySnapDown）只在落地状态下生效。
+            // 上一帧是否落地：已接地走下坡贴地；腾空时仅允许下落接近地面时贴地，避免下坡跳跃后长期悬空。
             var wasGrounded = _grounded.TryGetValue(entity.Id, out var groundedPrev) && groundedPrev;
 
             // 阶段 1.3：跳跃状态机（轻功三段/普通单跳/未按清零）+ 公式调用收敛到 IMovementStepper，
             // 与 ReconciliationSystem 重放共用同一实现（预测与重放消除分叉）。
+            // 减速：与服务端 SubmitInput 同口径按倍率缩放移动输入（服务端缩放 MoveX/MoveY、不缩 MaxSpeed），
+            // 否则服务端按减速后速度推进、客户端按全速预测 → 持续纠偏 → 沿移动方向前后闪动。
+            var slowScale = input.MoveSpeedScale > 0f && input.MoveSpeedScale < 1f ? input.MoveSpeedScale : 1f;
             var step = Stepper.Step(new MovementStepInput
             {
                 X = pred.X,
                 Y = pred.Y,
                 Z = pred.Z,
                 Vz = pred.Vz,
-                MoveX = input.MoveX,
-                MoveY = input.MoveY,
+                MoveX = input.MoveX * slowScale,
+                MoveY = input.MoveY * slowScale,
                 JumpPressed = isJumpPressed,
                 IsQinggongJump = isQinggongJump,
                 JumpCount = jumpCount,
@@ -225,6 +228,10 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             var nz = step.Z;
             var nvz = step.Vz;
 
+            // 静态障碍盒水平碰撞：与服务端 MovementValidator / 客户端重放共用同一份求解，
+            // 撞墙时停在膨胀盒边界并可沿侧面滑动（几何来源见 StaticObstacleCollision）。
+            StaticObstacleCollision.ResolveHorizontalWorld(pred.X, pred.Y, pred.Z, ref nx, ref ny);
+
             // 地面碰撞检测：采样 (nx, ny) 处的地面 ECS.Z 高度，
             // 若新位置低于地面则吸附到地面并清零垂直速度，防止角色穿透 Terrain。
             // GroundHeightSampler 由 HundunWorldGame 注入（使用 FlaxEngine.Physics.RayCast）。
@@ -235,6 +242,8 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             if (sampler != null)
             {
                 var groundZ = sampler(nx, ny);
+                // 障碍顶面并入地面（与服务端 MovementValidator 同一口径），翻越/站上盒顶后不往下掉。
+                groundZ = StaticObstacleCollision.ComposeGroundWorld(nx, ny, groundZ);
                 if (!float.IsNaN(groundZ))
                 {
                     groundedKnown = true;

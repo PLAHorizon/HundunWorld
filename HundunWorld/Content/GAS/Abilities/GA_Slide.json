@@ -1,0 +1,33 @@
+{
+  "ability": "GA_Slide",
+  "type": "Slide",
+  "priority": 20,
+  "inputTag": "Input.Crouch",
+  "abilityTags": [
+    "State.Sliding"
+  ],
+  "activationRequiredTags": [
+    "State.Sprinting",
+    "State.Grounded"
+  ],
+  "activationBlockedTags": [
+    "State.Sliding"
+  ],
+  "commitOnActivate": false,
+  "activateOnGranted": false,
+  "cancelOnInputReleased": false,
+  "cost": {
+    "attribute": "",
+    "amount": 0
+  },
+  "cooldown": {
+    "duration": 0,
+    "tag": ""
+  },
+  "motion": {
+    "mode": "Slide",
+    "resetMatcherOnEnter": true,
+    "resetMatcherOnExit": true
+  },
+  "parameters": {}
+}

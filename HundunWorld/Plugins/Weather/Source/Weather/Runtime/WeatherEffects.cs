@@ -106,6 +106,15 @@ public sealed class WeatherEffects : Script
     /// <summary>降水线段参与深度测试，让雨雪被地形、树木与建筑正确遮挡。</summary>
     [Serialize] public bool PrecipitationDepthTest = true;
 
+    /// <summary>是否用独立雪粒模拟替换旧的下雪/暴风雪线段效果（关掉则回退到与雨共用的短竖线）。</summary>
+    [Serialize] public bool UseSnowflakeParticles = true;
+
+    /// <summary>雪晶预算（四层合计，独立于雨滴线段预算 ProceduralMaxDrops，仅受 MaxActiveParticles 上限约束）。</summary>
+    [Serialize, Range(200, 3400)] public int SnowflakeBudget = 2600;
+
+    /// <summary>雪粒尺寸缩放（1 为默认）。</summary>
+    [Serialize, Range(.5f, 2f)] public float SnowflakeSizeScale = 1f;
+
     public void Configure(float volume, int maxParticles, bool lightning)
     {
         MasterVolume = Mathf.Clamp(volume, 0, 1);
@@ -115,6 +124,9 @@ public sealed class WeatherEffects : Script
 
     private readonly Dictionary<WeatherKind, ParticleEffect> _particles = new();
     private readonly Dictionary<WeatherKind, WeatherEffectBinding> _runtimeBindings = new();
+    private readonly SnowParticleField _snowField = new();
+    private UICanvas? _snowCanvas;
+    private SnowOverlay? _snowOverlay;
     private ParticleSystem? _sharedParticles;
     private AudioSource? _ambient;
     private AudioSource? _thunder;
@@ -127,6 +139,7 @@ public sealed class WeatherEffects : Script
     private bool _missingWarned;
     private float _budgetTimer;
     private bool _particleSpawnSuspended;
+    private bool _snowFieldLogged;
 
     // 降水粒子只在跨越覆盖块时重锚：格点内部粒子永远停在世界里，不会被相机拖着走。
     private Vector3 _particleAnchor;
@@ -183,17 +196,23 @@ public sealed class WeatherEffects : Script
         var kind = _state.Kind;
         if (_state.Precipitation <= 0.02 || !IsPrecipitation(kind))
         {
+            _snowField.Deactivate();
             _lastDrawnDrops = 0;
             return;
         }
         // 已有专属粒子资产时不再叠加调试线段；共享默认粒子外观不确定，
         // 因此共享绑定仍保留程序化降水，保证雨雪一定可见。
         var activeBinding = Find(kind);
-        if (activeBinding?.Precipitation != null && !activeBinding.SharedParticle) return;
+        if (activeBinding?.Precipitation != null && !activeBinding.SharedParticle)
+        {
+            _snowField.Deactivate();
+            return;
+        }
 
         int ceiling = MaxActiveParticles > 0 ? Math.Min(ProceduralMaxDrops, MaxActiveParticles) : ProceduralMaxDrops;
         if (ceiling <= 0)
         {
+            _snowField.Deactivate();
             _lastDrawnDrops = 0;
             return;
         }
@@ -209,7 +228,73 @@ public sealed class WeatherEffects : Script
         _lastCoverageRadiusMeters = radius * .01f;
 
         AdvanceWeatherField(dt);
+
+        // 下雪/暴风雪走三维雪晶模拟：每片雪晶有完整三轴朝向与翻滚，经相机透视投影后由 UI 覆盖层批量绘制。
+        if (UseSnowflakeParticles && (kind is WeatherKind.Snow or WeatherKind.Blizzard))
+        {
+            _lastDrawnDrops = _snowField.Simulate(
+                camera,
+                center,
+                radius,
+                kind == WeatherKind.Blizzard,
+                (float)_state.Precipitation,
+                (float)_state.WindSpeed,
+                _state.WindDirectionDegrees,
+                MaxActiveParticles > 0 ? MaxActiveParticles : SnowflakeBudget,
+                dt,
+                SnowflakeBudget,
+                SnowflakeSizeScale);
+            EnsureSnowOverlay();
+            if (!_snowFieldLogged)
+            {
+                _snowFieldLogged = true;
+                Debug.Log($"[WorldWeather] 三维雪晶(三面片透视)启用 kind={kind} 模拟={_snowField.SimulatedCount} 可见={_lastDrawnDrops} 预算={SnowflakeBudget} 覆盖半径={radius * .01f:0.#}m 覆盖层={(_snowOverlay != null ? "已挂载" : "未挂载")}");
+            }
+            return;
+        }
+
+        _snowField.Deactivate();
         _lastDrawnDrops = DrawPrecipitation(kind, center, radius, ceiling);
+    }
+
+    /// <summary>
+    /// 首次下雪时创建独立的低优先级 UICanvas 与全屏雪粒覆盖层：
+    /// Order=900 保证在 3D 场景之上、主 UI（InkWashUICanvas=1300）之下，不拦截任何鼠标事件。
+    /// </summary>
+    private void EnsureSnowOverlay()
+    {
+        try
+        {
+            if (_snowCanvas != null && _snowOverlay != null && _snowOverlay.Parent != null) return;
+
+            var scene = Actor != null ? Actor.Scene : null;
+            if (scene == null) scene = Level.GetScene(0);
+            if (scene == null) return;
+
+            var canvas = new UICanvas
+            {
+                Name = "WeatherSnowCanvas",
+                RenderMode = CanvasRenderMode.ScreenSpace,
+                ReceivesEvents = false,
+            };
+            Level.SpawnActor(canvas, scene);
+            canvas.Order = 900;
+            if (canvas.GUI == null)
+            {
+                Debug.LogWarning("[WorldWeather] WeatherSnowCanvas.GUI 为空，雪晶覆盖层不可用。");
+                FlaxEngine.Object.Destroy(canvas);
+                return;
+            }
+
+            var overlay = new SnowOverlay { Field = _snowField };
+            canvas.GUI.AddChild(overlay);
+            _snowCanvas = canvas;
+            _snowOverlay = overlay;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning($"[WorldWeather] 创建雪晶覆盖层失败：{ex.Message}");
+        }
     }
 
     /// <summary>
@@ -825,6 +910,12 @@ public sealed class WeatherEffects : Script
             return;
         }
 
+        // 雪/暴风雪由独立雪粒场绘制时，不再叠加共享默认粒子系统：
+        // 该共享资产外观是给雨用的短线条，继续播放会盖住新雪粒，看起来仍是"短竖线"。
+        if (binding.SharedParticle && UseProceduralPrecipitation && UseSnowflakeParticles
+            && (kind is WeatherKind.Snow or WeatherKind.Blizzard))
+            return;
+
         if (!_particles.TryGetValue(kind, out var effect) || effect == null)
         {
             effect = new ParticleEffect
@@ -854,7 +945,8 @@ public sealed class WeatherEffects : Script
     {
         if (lines == null) return;
         lines.Add($"[效果] 显式绑定={Bindings?.Length ?? 0} 运行时={_runtimeBindings.Count} 程序化降水={(UseProceduralPrecipitation ? "开" : "关")} 粒子上限={MaxActiveParticles} 音量={MasterVolume:F2}");
-        lines.Add($"[效果] 降水覆盖半径={_lastCoverageRadiusMeters:0.#}m 本帧雨滴={_lastDrawnDrops}/{ProceduralMaxDrops} 前瞻={MotionLookAheadSeconds:F2}s 速度={_cameraVelocity.Length / 100f:F1}m/s 空间推演={(SpatialWeatherVariation ? "开" : "关")}");
+        lines.Add($"[效果] 降水覆盖半径={_lastCoverageRadiusMeters:0.#}m 本帧降水={_lastDrawnDrops}/{ProceduralMaxDrops} 前瞻={MotionLookAheadSeconds:F2}s 速度={_cameraVelocity.Length / 100f:F1}m/s 空间推演={(SpatialWeatherVariation ? "开" : "关")}");
+        lines.Add($"[效果] 雪晶：模拟={_snowField.SimulatedCount} 实绘={_snowField.DrawnCount}/{SnowflakeBudget} 暴雪混合={_snowField.BlizzardBlend:0.00} 尺寸缩放={SnowflakeSizeScale:0.00} 覆盖层={(_snowOverlay != null ? "已挂载" : "未挂载")}");
         lines.Add($"[效果] 共享粒子={(_sharedParticles != null ? "已加载" : "未找到")} 路径={SharedParticleContentPath}");
         lines.Add($"[效果] 粒子世界锚={(_hasParticleAnchor ? _particleAnchor.ToString() : "未初始化")} " +
                   $"相机跟随=关 重基块={ParticleAnchorCellMeters:0.#}m");
@@ -967,6 +1059,22 @@ public sealed class WeatherEffects : Script
         _flashRemaining = 0;
         _lastLightningParticleCount = 0;
         _hasParticleAnchor = false;
+        _snowField.Deactivate();
+        try
+        {
+            if (_snowOverlay != null)
+            {
+                _snowOverlay.Field = null;
+                _snowOverlay = null;
+            }
+            if (_snowCanvas != null)
+            {
+                FlaxEngine.Object.Destroy(_snowCanvas);
+                _snowCanvas = null;
+            }
+        }
+        catch (Exception) { }
+        _snowField.Dispose();
         _runtimeBindings.Clear();
         base.OnDestroy();
     }

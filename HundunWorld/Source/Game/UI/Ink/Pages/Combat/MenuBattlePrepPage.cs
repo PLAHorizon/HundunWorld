@@ -1976,7 +1976,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         }
 
         /// <summary>
-        /// "调整配置"按钮点击处理：请求跳转装备配置页面重新调整兵甲。
+        /// "调整配置"按钮点击处理：跳转角色面板（装备槽位与背包已并入该页）。
         /// </summary>
         /// <param name="button">触发事件的按钮（未使用）</param>
         private void OnAdjustConfigClicked(Button button)

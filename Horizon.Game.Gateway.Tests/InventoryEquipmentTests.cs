@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using Orleans;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -42,20 +43,27 @@ public class InventoryEquipmentTests
     }
 
     [Fact]
-    public async Task Equip_ThenUnequip_PreservesFullItemInfo()
+    public async Task Equip_FromLegacyStack_OnlyEquipsOnePiece_AndUnequipReturnsIt()
     {
+        // 旧 bug 会把整叠 Count=5 一起穿走；现只拆 1 件上身，其余留在背包。
         var state = StateWith(Item(7001, count: 5, templateId: 42, name: "金疮药"));
         var grain = CreateGrain(state);
 
         Assert.True(await grain.EquipItemAsync(7001, 3));
-        Assert.False(state.Items.ContainsKey(7001), "装备后物品应离开背包字典");
+        Assert.True(state.Items.TryGetValue(7001, out var leftInBag));
+        Assert.Equal(4, leftInBag!.Count);
+        Assert.True(state.EquippedItemDetails.TryGetValue(3, out var onBody));
+        Assert.Equal(1, onBody!.Count);
+        Assert.Equal(42, onBody.TemplateId);
+        Assert.NotEqual(7001, onBody.ItemId);
 
         Assert.True(await grain.UnequipItemAsync(3));
 
-        Assert.True(state.Items.TryGetValue(7001, out var restored));
-        Assert.Equal(5, restored!.Count);          // 核心断言：数量不丢
-        Assert.Equal(42, restored.TemplateId);
-        Assert.Equal("金疮药", restored.Name);
+        // 卸下后那 1 件回到背包，总数量仍是 5，模板/名称不丢。
+        var restoredPieces = state.Items.Values.Where(i => i.TemplateId == 42).ToList();
+        Assert.Equal(5, restoredPieces.Sum(i => i.Count));
+        Assert.All(restoredPieces, i => Assert.Equal("金疮药", i.Name));
+        Assert.False(state.EquippedItems.ContainsKey(3));
     }
 
     [Fact]
@@ -65,17 +73,23 @@ public class InventoryEquipmentTests
         var grain = CreateGrain(state);
 
         Assert.True(await grain.EquipItemAsync(1, 5));
-        Assert.True(await grain.EquipItemAsync(2, 5));   // 同槽换装，把 1 号换回背包
+        Assert.True(await grain.EquipItemAsync(2, 5));   // 同槽换装，把前一件换回背包
 
-        Assert.True(state.Items.TryGetValue(1, out var swappedBack));
-        Assert.Equal(3, swappedBack!.Count);              // 被换下的那件也不丢数量
-        Assert.Equal(2, state.EquippedItems[5]);
+        // 每件装备都只上身 1 件，其余保持在背包；换下的那件原样回到背包，总数不丢。
+        Assert.True(state.EquippedItemDetails.TryGetValue(5, out var equippedNow));
+        Assert.Equal(1, equippedNow!.Count);
+        Assert.NotEqual(2, equippedNow.ItemId);           // 是从 2 号堆叠里拆出的新实例
+        Assert.Equal(1, state.Items[2].Count);            // 2 号堆叠剩 1 件
+        Assert.Equal(4, state.Items.Values.Sum(i => i.Count)); // 背包 4 件（3+2-1）
+        Assert.Equal(5, state.Items.Values.Sum(i => i.Count) + equippedNow.Count);
     }
 
     [Fact]
-    public async Task GetEquippedItemInfos_ReturnsFullDetails()
+    public async Task GetEquippedItemInfos_ReturnsEquippedSinglePieces()
     {
-        var state = StateWith(Item(10, count: 7), Item(11, count: 1));
+        var state = StateWith(
+            Item(10, count: 7, templateId: 100),
+            Item(11, count: 1, templateId: 101));
         var grain = CreateGrain(state);
 
         Assert.True(await grain.EquipItemAsync(10, 0));
@@ -84,8 +98,10 @@ public class InventoryEquipmentTests
         var equipped = await grain.GetEquippedItemInfosAsync();
 
         Assert.Equal(2, equipped.Count);
-        Assert.Contains(equipped, x => x.ItemId == 10 && x.Count == 7);
-        Assert.Contains(equipped, x => x.ItemId == 11 && x.Count == 1);
+        Assert.All(equipped, x => Assert.Equal(1, x.Count));   // 装备只上身 1 件
+        Assert.Contains(equipped, x => x.TemplateId == 100 && x.Count == 1);
+        Assert.Contains(equipped, x => x.TemplateId == 101 && x.ItemId == 11);
+        Assert.Equal(6, state.Items[10].Count);               // 7 件里 6 件留在背包
     }
 
     [Fact]

@@ -37,10 +37,29 @@ public sealed class SimWorld
     /// <summary>Step 返回结果复用缓冲（单线程 tick 串行，无并发风险）。</summary>
     private readonly List<StepResult> _stepResults = new();
 
+    /// <summary>
+    /// 翻越抬升落点后的临时支撑半径（厘米）。覆盖角色胶囊与常见落顶平台宽度：
+    /// 翻越结束后站在顶面不会被服务端重力拉回地形；水平走离该半径后支撑自动失效。
+    /// </summary>
+    public const float LandingSupportRadius = 100f;
+
     public SimWorld(MovementValidator.Options? options = null)
     {
         _validator = new MovementValidator(options ?? new MovementValidator.Options());
         _stepDt = _validator.TickDtSeconds;
+        _validator.LandingSupportHeightSampler = LookupLandingSupportZ;
+    }
+
+    /// <summary>翻越落点支撑采样：实体在该落点支撑半径内返回支撑顶面 Z，否则 NaN。</summary>
+    private float LookupLandingSupportZ(ulong entityId, float x, float y)
+    {
+        if (!_entities.TryGetValue(entityId, out var e) || !e.HasLandingSupport)
+            return float.NaN;
+        var dx = x - e.LandingSupportX;
+        var dy = y - e.LandingSupportY;
+        return dx * dx + dy * dy <= LandingSupportRadius * LandingSupportRadius
+            ? e.LandingSupportZ
+            : float.NaN;
     }
 
     /// <summary>本世界使用的确定性公式版本。</summary>
@@ -262,6 +281,8 @@ public sealed class SimWorld
         e.TraversalElapsed = 0f;
         e.TraversalPlan = plan;
         e.TraversalStartYaw = e.Yaw;
+        // 新翻越开始：丢弃上一次落点的临时支撑，避免旧的悬空垫残留。
+        e.HasLandingSupport = false;
         e.Vz = 0f;
         e.JumpCount = 0;
         e.LastSyncTick = serverTick;
@@ -318,6 +339,21 @@ public sealed class SimWorld
             e.Z = plan.EndZ;
             e.TraversalActive = false;
             e.LastTraversalEndTick = serverTick;
+            // 抬升落点（Mantle/Climb/Vault 登顶）：登记落点临时支撑。
+            // 服务端没有客户端 Flax 物理体，没有该支撑时下一帧权威地面只认地形/静态盒，
+            // 重力会把站在动态障碍顶面的角色拉回地面（随后 Correction 风暴把客户端也拽下去）。
+            // 同高/略低落地（Hurdle 到后方地面）由地形/静态地面支撑，无需临时垫。
+            if (plan.EndZ > plan.StartZ + 10f)
+            {
+                e.HasLandingSupport = true;
+                e.LandingSupportX = plan.EndX;
+                e.LandingSupportY = plan.EndY;
+                e.LandingSupportZ = plan.EndZ;
+            }
+            else
+            {
+                e.HasLandingSupport = false;
+            }
         }
 
         long lastProcessedClientTick = e.LastProcessedClientTick;
@@ -384,6 +420,15 @@ public sealed class SimWorld
             return StepTraversal(e, serverTick, startPos, startYaw);
         }
 
+        // 落点支撑：离开支撑半径后失效（走离顶面/跳下平台恢复普通重力）。
+        if (e.HasLandingSupport)
+        {
+            var sdx = e.X - e.LandingSupportX;
+            var sdy = e.Y - e.LandingSupportY;
+            if (sdx * sdx + sdy * sdy > LandingSupportRadius * LandingSupportRadius)
+                e.HasLandingSupport = false;
+        }
+
         if (e.PendingInputs.Count > 0)
         {
             // 朝向取本 tick 积压的最后一个输入（批量回放期间的朝向刷新语义）。
@@ -427,6 +472,14 @@ public sealed class SimWorld
             e.Y = result.AuthoritativeEnd.Y;
             e.Z = result.AuthoritativeEnd.Z;
             e.Vz = result.AuthoritativeVz;
+
+            if (e.HasLandingSupport)
+            {
+                var sdx = e.X - e.LandingSupportX;
+                var sdy = e.Y - e.LandingSupportY;
+                if (sdx * sdx + sdy * sdy > LandingSupportRadius * LandingSupportRadius)
+                    e.HasLandingSupport = false;
+            }
 
             e.PendingInputs.Clear();
             e.LastSyncTick = serverTick;
@@ -716,6 +769,12 @@ public sealed class SimWorldEntity
 
     /// <summary>上一次翻越结束的服务器 tick（0 = 从未翻越；冷却判定基准）。</summary>
     public long LastTraversalEndTick;
+
+    /// <summary>翻越抬升落点后的临时支撑垫（服务端没有客户端物理体时防止结束后被重力拉回地形）。</summary>
+    public bool HasLandingSupport;
+    public float LandingSupportX;
+    public float LandingSupportY;
+    public float LandingSupportZ;
 
     /// <summary>当前权威位置（只读视图）。</summary>
     public WorldPosition Position => new(X, Y, Z);

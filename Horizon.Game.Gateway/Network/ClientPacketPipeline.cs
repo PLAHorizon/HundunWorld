@@ -76,7 +76,14 @@ public sealed class ClientPacketPipeline
         {
             if (handler.CanHandle(message) && handler.ValidateMessage(message))
             {
-                return await handler.HandleAsync(client, message);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var result = await handler.HandleAsync(client, message);
+                sw.Stop();
+                if (sw.ElapsedMilliseconds >= 500)
+                    _logger.LogWarning(
+                        "上行消息处理过慢：MessageType={MessageType}, Handler={Handler}, ElapsedMs={ElapsedMs}, Client={ClientId}",
+                        message.Header.MessageType, handler.GetType().Name, sw.ElapsedMilliseconds, client.Id);
+                return result;
             }
         }
         _logger.LogWarning(
