@@ -994,10 +994,10 @@ public class NpcEditorContractTests
 
         var window = File.ReadAllText(Path.Combine(RepoRoot(), "HundunWorld", "Plugins", "NpcEditor",
             "Source", "NpcEditorEditor", "NpcEditorWindow.cs"));
-        Assert.Contains("_draft.ReplaceSpawn(hadSpawn ? spawnIndex : -1", window, StringComparison.Ordinal);
+        Assert.Contains("_spawnBound[i] = spawn;", window, StringComparison.Ordinal);
+        Assert.Contains("_routePointBound[i] = point;", window, StringComparison.Ordinal);
         Assert.Contains("NpcRowIndex.Step(", window, StringComparison.Ordinal);
         Assert.Contains("NpcRowIndex.Clamp(", window, StringComparison.Ordinal);
-        Assert.Contains("_draft.UpsertRouteAt(routeIndex", window, StringComparison.Ordinal);
         Assert.Contains("_draft.UpsertRecipeAt(recipeIndex", window, StringComparison.Ordinal);
 
         Assert.DoesNotMatch(new Regex(@"_draft\.SpawnPoints\s*=\s*new List<NpcSpawnPointModel>\s*\{\s*new"), window);
@@ -1019,16 +1019,20 @@ public class NpcEditorContractTests
             Assert.DoesNotMatch(new Regex(@"_draft\." + field + @"\s*=\s*new List<" + type + ">"), window);
         }
 
-        // 每一处都必须真的走"保尾"合并（少一处就等于那个面板又会被整组替换掉）。
-        Assert.Contains("NpcRowListEditing.AppendHidden(vendorRows", window, StringComparison.Ordinal);
-        Assert.Contains("NpcRowListEditing.AppendHidden(trainerRows", window, StringComparison.Ordinal);
-        Assert.Contains("NpcRowListEditing.AppendHidden(gossipRows", window, StringComparison.Ordinal);
-        Assert.Contains("NpcRowListEditing.AppendHidden(scheduleRows", window, StringComparison.Ordinal);
-        Assert.Contains("NpcRowListEditing.AppendHidden(questLinks", window, StringComparison.Ordinal);
-        Assert.Contains("NpcRowListEditing.AppendHidden(points", window, StringComparison.Ordinal);
-        Assert.Contains("NpcRowListEditing.AppendHidden(materials", window, StringComparison.Ordinal);
-        Assert.Contains("NpcSkillMountEditing.MergeSkillMounts(", window, StringComparison.Ordinal);
-        Assert.Contains("NpcLootEditing.AppendHiddenEntries(", window, StringComparison.Ordinal);
+        // 分页列表提交时原地修改当前页绑定的模型，不按可见行重建列表：
+        // 页外/未显示的行天然留在草稿列表里，隐藏字段也不会被重置。
+        Assert.Contains("_vendorBound[i] = row;", window, StringComparison.Ordinal);
+        Assert.Contains("_trainerBound[i] = row;", window, StringComparison.Ordinal);
+        Assert.Contains("_gossipBound[i] = row;", window, StringComparison.Ordinal);
+        Assert.Contains("_scheduleBound[i] = row;", window, StringComparison.Ordinal);
+        Assert.Contains("_questBound[i] = row;", window, StringComparison.Ordinal);
+        Assert.Contains("_castBound[i] = row;", window, StringComparison.Ordinal);
+        Assert.Contains("_lootBound[i] = entry;", window, StringComparison.Ordinal);
+        Assert.Contains("_spawnBound[i] = spawn;", window, StringComparison.Ordinal);
+        Assert.Contains("_routePointBound[i] = point;", window, StringComparison.Ordinal);
+        Assert.Contains("_recipeMaterialBound[i] = material;", window, StringComparison.Ordinal);
+        Assert.Contains("private const int MinRecipeMaterialRows = 1;", window, StringComparison.Ordinal);
+        Assert.Contains("private const int MaxRecipeMaterialRows = 27;", window, StringComparison.Ordinal);
         Assert.Contains("NpcLootEditing.MergeBindings(", window, StringComparison.Ordinal);
 
         // 任务链的描述/目标两行：文本由 CLI 拼（QuestChainText 一份规则），插件只打印。
@@ -1058,11 +1062,10 @@ public class NpcEditorContractTests
 
         var window = File.ReadAllText(Path.Combine(RepoRoot(), "HundunWorld", "Plugins", "NpcEditor",
             "Source", "NpcEditorEditor", "NpcEditorWindow.cs"));
-        // 绑定级：条件/任务 id/人数区间按旧值作底座
-        Assert.Contains("ConditionKind = previous?.ConditionKind ?? 0", window, StringComparison.Ordinal);
-        Assert.Contains("MinCount = previous?.MinCount ?? 1", window, StringComparison.Ordinal);
-        // 条目级：组号按物品号从旧行带回；条件/任务 id 现在面板里能改（下拉 + 文本框）
-        Assert.Contains("GroupId = keep?.GroupId ?? 0", window, StringComparison.Ordinal);
+        // 绑定级：直接原地改写草稿第 0 份绑定，人数区间/条件/任务 id 等未显示字段保持原值
+        Assert.Contains("var binding = _draft.LootBindings != null && _draft.LootBindings.Count > 0 ? _draft.LootBindings[0] : null;", window, StringComparison.Ordinal);
+        // 条目级：逐件模型原地更新（组号等隐藏列不重建）；条件/任务 id 面板里能改（下拉 + 文本框）
+        Assert.Contains("var entry = _lootBound[i];", window, StringComparison.Ordinal);
         Assert.Contains("NpcLootConditionUi.ValueAt(_lootCondition[i].SelectedIndex)", window, StringComparison.Ordinal);
         Assert.Contains("NpcLootConditionUi.IndexOf(", window, StringComparison.Ordinal);
         // 绑定级：同两格现在也能改（没有"继承"档，索引即库值）。
@@ -1203,8 +1206,9 @@ public class NpcEditorContractTests
     {
         var window = File.ReadAllText(Path.Combine(RepoRoot(), "HundunWorld", "Plugins", "NpcEditor",
             "Source", "NpcEditorEditor", "NpcEditorWindow.cs"));
-        Assert.Contains("GossipGroupId = priorSchedule?.GossipGroupId ?? 0", window, StringComparison.Ordinal);
+        Assert.Contains("var row = _scheduleBound[i];", window, StringComparison.Ordinal);
         Assert.DoesNotContain("GossipGroupId = 0,", window);   // 硬编码清空的老写法不许回来
+        Assert.DoesNotContain("row.GossipGroupId =", window); // 原地改写绑定模型时不许覆盖隐藏的台词组列
     }
 
     /// <summary>

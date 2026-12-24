@@ -125,9 +125,38 @@ public static class Program
         var follow = PetFollowConfig.Default;
         var bond = PetBondValues.Default;
 
+        // 刷新目录时尽量连库，把权威物种清单与全部草稿一起带回，供编辑器写入本地缓存；
+        // 库不可用时仍返回静态常量，不影响离线编辑。
+        var warnings = new List<string>();
+        var rows = new List<object>();
+        var drafts = new List<object>();
+        if (TryOpenStore(out var store, out var openError))
+        {
+            using (store)
+            {
+                foreach (var row in store!.List())
+                {
+                    rows.Add(row);
+                    var draft = store.GetDraft(row.SpeciesId, out _);
+                    if (draft == null) continue;
+                    drafts.Add(new Dictionary<string, object?>
+                    {
+                        ["speciesId"] = row.SpeciesId,
+                        ["draftJson"] = draft.ToJson(),
+                    });
+                }
+            }
+        }
+        else
+        {
+            warnings.Add(openError ?? "数据库不可达，未返回库中物种与草稿");
+        }
+
         var data = new Dictionary<string, object?>
         {
             ["segments"] = segments,
+            ["rows"] = rows,
+            ["drafts"] = drafts,
             ["identity"] = new Dictionary<string, object?>
             {
                 ["minSpeciesId"] = PetIdentityCore.MinSpeciesId,
@@ -187,7 +216,7 @@ public static class Program
             },
         };
 
-        return Run("catalog", true, "号段与内核默认值（不依赖数据库）", data);
+        return Run("catalog", true, "号段与内核默认值" + (rows.Count > 0 ? $"，库中物种 {rows.Count} 个、草稿 {drafts.Count} 份" : "（未连库）"), data, warnings);
     }
 
     /// <summary>

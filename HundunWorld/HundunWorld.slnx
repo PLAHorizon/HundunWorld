@@ -258,6 +258,27 @@
       <Platform Solution="*|Win64" Project="x64" />
     </Project>
   </Folder>
+  <Folder Name="/Plugins/PlanetRegionEditor/">
+    <Project Path="Plugins/PlanetRegionEditor/Source/PlanetRegionEditor.csproj">
+      <BuildType Solution="Editor.Debug|*" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Editor.Development|*" Project="Editor.Windows.Development" />
+      <BuildType Solution="Editor.Release|*" Project="Editor.Windows.Release" />
+      <BuildType Solution="Game.Debug|*" Project="Game.Windows.Debug" />
+      <BuildType Solution="Game.Development|*" Project="Game.Windows.Development" />
+      <BuildType Solution="Game.Release|*" Project="Game.Windows.Release" />
+      <Platform Solution="*|Win64" Project="x64" />
+    </Project>
+    <Project Path="Plugins/PlanetRegionEditor/Source/PlanetRegionEditorEditor.csproj">
+      <BuildDependency Project="Plugins/PlanetRegionEditor/Source/PlanetRegionEditor.csproj" />
+      <BuildType Solution="Editor.Debug|*" Project="Editor.Windows.Debug" />
+      <BuildType Solution="Editor.Development|*" Project="Editor.Windows.Development" />
+      <BuildType Solution="Editor.Release|*" Project="Editor.Windows.Release" />
+      <BuildType Solution="Game.Debug|*" Project="Game.Windows.Debug" />
+      <BuildType Solution="Game.Development|*" Project="Game.Windows.Development" />
+      <BuildType Solution="Game.Release|*" Project="Game.Windows.Release" />
+      <Platform Solution="*|Win64" Project="x64" />
+    </Project>
+  </Folder>
   <Folder Name="/Plugins/QuestEditor/">
     <Project Path="Plugins/QuestEditor/Source/QuestEditor.csproj">
       <BuildType Solution="Editor.Debug|*" Project="Editor.Windows.Debug" />

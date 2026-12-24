@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using Horizon.Planet.Map.Regions;
+using HundunWorld.Game.Map;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
@@ -9,10 +11,11 @@ using HundunWorld.Game.UI.StyleSystem;
 namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 {
     /// <summary>
-    /// 菜单·武林录 — 唯一事实来源为设计稿 hundun-yy-ui/pages/menu-martial-record.html。
+    /// 菜单·武林录 — 区域/地标/标识全部来自「超大星球地形地图区域编辑器」（Data/PlanetMap/regions.json），
+    /// 页面不再内置写死的地名、地标与行旅路线。
     /// 结构：60px 顶栏（角色信息 / 铜钱与灵石 / 返回战斗）
-    /// + 主内容 3:2（武林录地图区：标题牌、已探索计数、行旅路线、六处地标、图例；
-    ///   区域详情：区域名与探索度、区域成就列表、总探索度）+ 32px 底栏（服务器 / 延迟 / 版本）。
+    /// + 主内容 3:2（山河图：标题牌、已探索计数、相邻区域连线、编辑器区域地标、图例；
+    ///   区域详情：区域名与层级、区域简介、区域标识列表、总探索度）+ 32px 底栏（服务器 / 延迟 / 版本）。
     /// 颜色与字体一律取自 <see cref="InkWashTheme"/> 设计 Token，禁止硬编码色值。
     /// </summary>
     public class MenuMartialRecordPage : ContainerControl, IInkPage, IInkNavigationSource
@@ -32,125 +35,45 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             Current
         }
 
-        /// <summary>成就状态 — 对应设计稿「已完成 / 进行中 / 未开始」三态。</summary>
-        private enum AchState
-        {
-            Done,
-            Doing,
-            Todo
-        }
-
-        /// <summary>奖励标签皮肤 — 对应设计稿 .ink-tag / .ink-tag-brand / .tag-jade / .ink-tag-vermilion。</summary>
-        private enum ChipSkin
-        {
-            Default,
-            Brand,
-            Jade,
-            Vermilion
-        }
-
-        /// <summary>区域成就条目。</summary>
-        private sealed class AchievementData
+        /// <summary>区域标识条目（来自区域编辑器标注）。</summary>
+        private sealed class MarkerRowData
         {
             public string Name;
-            public AchState State;
-            public string StateText;
-            public int Current;
-            public int Total;
-            public string[] Rewards;
-            public ChipSkin[] Skins;
+            public string KindText;
+            public string Glyph;
+            public Color Color;
         }
 
-        /// <summary>地标（区域）数据。</summary>
+        /// <summary>地标（区域）数据 — 由区域编辑器内容生成。</summary>
         private sealed class RegionData
         {
             public string Name;
+            public string KindName;
             public string Description;
             public int Percent;
             public MarkerState State;
             public float MapX;
             public float MapY;
-            public AchievementData[] Achievements;
+            public MarkerRowData[] Markers;
         }
 
-        /// <summary>成就行的子控件引用集。</summary>
-        private sealed class AchRowView
+        /// <summary>标识行的子控件引用集。</summary>
+        private sealed class MarkerRowView
         {
             public Panel Root;
-            public StatusGlyph Glyph;
+            public MarkerGlyphIcon Glyph;
             public Label Name;
-            public Label State;
-            public InkBar Bar;
+            public Label Kind;
             public Panel Divider;
-            public bool HasBar;
-            public readonly List<TagChip> Tags = new List<TagChip>();
         }
 
-        /// <summary>自绘奖励标签（设计稿 ink-tag 四个皮肤，含青玉 tag-jade）。</summary>
-        private sealed class TagChip : Label
+        /// <summary>标识类型图标 — 类型色圆底 + 编辑器字形（城/碑/人/兽等）。</summary>
+        private sealed class MarkerGlyphIcon : Control
         {
-            public Color OutlineColor = InkWashTheme.BorderNeutralL2;
+            public string Glyph = "标";
+            public Color Color = InkWashTheme.GoldPrimary;
 
-            public TagChip()
-            {
-                AutoFocus = false;
-                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f);
-                HorizontalAlignment = TextAlignment.Center;
-                VerticalAlignment = TextAlignment.Center;
-            }
-
-            public void SetSkin(ChipSkin skin, bool dim)
-            {
-                float k = dim ? 0.55f : 1f;
-                Color text;
-                Color border;
-                Color bg;
-
-                switch (skin)
-                {
-                    case ChipSkin.Brand:
-                        text = InkWashTheme.TextBrand;
-                        border = InkWashTheme.BorderGold;
-                        bg = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.12f);
-                        break;
-                    case ChipSkin.Jade:
-                        text = InkWashTheme.JadeBright;
-                        border = InkWashTheme.JadePrimary;
-                        bg = new Color(InkWashTheme.JadePrimary.R, InkWashTheme.JadePrimary.G, InkWashTheme.JadePrimary.B, 0.12f);
-                        break;
-                    case ChipSkin.Vermilion:
-                        text = InkWashTheme.TextVermilion;
-                        border = InkWashTheme.BorderVermilion;
-                        bg = new Color(InkWashTheme.VermilionPrimary.R, InkWashTheme.VermilionPrimary.G, InkWashTheme.VermilionPrimary.B, 0.12f);
-                        break;
-                    default:
-                        text = InkWashTheme.TextSecondary;
-                        border = InkWashTheme.BorderNeutralL2;
-                        bg = new Color(InkWashTheme.GoldPrimary.R, InkWashTheme.GoldPrimary.G, InkWashTheme.GoldPrimary.B, 0.08f);
-                        break;
-                }
-
-                TextColor = new Color(text.R, text.G, text.B, text.A * k);
-                OutlineColor = new Color(border.R, border.G, border.B, border.A * k);
-                BackgroundColor = new Color(bg.R, bg.G, bg.B, bg.A * k);
-            }
-
-            public override void Draw()
-            {
-                base.Draw();
-                if (OutlineColor.A > 0f && Width > 0f && Height > 0f)
-                {
-                    Render2D.DrawRectangle(new Rectangle(0f, 0f, Width, Height), OutlineColor, 1f);
-                }
-            }
-        }
-
-        /// <summary>成就状态图标 — 对应设计稿 check-circle-2 / circle-dot / circle-dashed。</summary>
-        private sealed class StatusGlyph : Control
-        {
-            public AchState State;
-
-            public StatusGlyph()
+            public MarkerGlyphIcon()
             {
                 AutoFocus = false;
                 Enabled = false;
@@ -163,31 +86,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                     return;
 
                 var c = new Float2(Width * 0.5f, Height * 0.5f);
-                float r = Mathf.Min(Width, Height) * 0.5f - 1f;
-                if (r <= 1f)
-                    return;
+                float r = Mathf.Min(Width, Height) * 0.5f;
+                InkRenderHelper.FillCircle(c, r, new Color(0.03f, 0.04f, 0.06f, 0.85f));
+                InkRenderHelper.FillCircle(c, r - 2f, Color);
 
-                if (State == AchState.Done)
+                var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 10f).GetFont();
+                if (font != null)
                 {
-                    InkRenderHelper.DrawCircle(c, r, InkWashTheme.JadePrimary, 1.5f);
-                    Render2D.DrawLine(c + new Float2(-r * 0.45f, 0f), c + new Float2(-r * 0.1f, r * 0.42f), InkWashTheme.JadeBright, 1.5f);
-                    Render2D.DrawLine(c + new Float2(-r * 0.1f, r * 0.42f), c + new Float2(r * 0.5f, -r * 0.4f), InkWashTheme.JadeBright, 1.5f);
-                }
-                else if (State == AchState.Doing)
-                {
-                    InkRenderHelper.DrawCircle(c, r, InkFlatTokens.Accent, 1.5f);
-                    InkRenderHelper.FillCircle(c, r * 0.38f, InkFlatTokens.Accent);
-                }
-                else
-                {
-                    for (int i = 0; i < 8; i++)
-                    {
-                        float a0 = i * Mathf.TwoPi / 8f;
-                        float a1 = a0 + Mathf.TwoPi / 16f;
-                        var p0 = c + new Float2(Mathf.Cos(a0) * r, Mathf.Sin(a0) * r);
-                        var p1 = c + new Float2(Mathf.Cos(a1) * r, Mathf.Sin(a1) * r);
-                        Render2D.DrawLine(p0, p1, InkWashTheme.TextTertiary, 1.5f);
-                    }
+                    Render2D.DrawText(font, Glyph, new Rectangle(0f, 0f, Width, Height), InkWashTheme.Abyss,
+                        TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
                 }
             }
         }
@@ -427,12 +334,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 new Float2(0.475f, 0.70f), new Float2(0.725f, 0.80f), new Float2(1f, 0.65f)
             };
 
-            /// <summary>设计稿三条旅行路线（归一化坐标 天山→逍遥谷→洛阳城→江南）。</summary>
-            private static readonly Float2[] RoutePoints =
-            {
-                new Float2(0.30f, 0.15f), new Float2(0.42f, 0.45f),
-                new Float2(0.58f, 0.38f), new Float2(0.70f, 0.65f)
-            };
+            /// <summary>相邻区域连线（归一化坐标，由区域编辑器的相邻关系生成）。</summary>
+            public readonly List<(Float2 A, Float2 B)> Routes = new List<(Float2, Float2)>();
 
             public MapBackdrop()
             {
@@ -462,11 +365,11 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                     new Color(InkWashTheme.Void.R, InkWashTheme.Void.G, InkWashTheme.Void.B, 0.70f));
 
                 var routeColor = new Color(gold.R, gold.G, gold.B, 0.30f);
-                for (int i = 0; i < RoutePoints.Length - 1; i++)
+                for (int i = 0; i < Routes.Count; i++)
                 {
                     DrawDashedLine(
-                        new Float2(RoutePoints[i].X * Width, RoutePoints[i].Y * Height),
-                        new Float2(RoutePoints[i + 1].X * Width, RoutePoints[i + 1].Y * Height),
+                        new Float2(Routes[i].A.X * Width, Routes[i].A.Y * Height),
+                        new Float2(Routes[i].B.X * Width, Routes[i].B.Y * Height),
                         routeColor, 1f, 5f, 5f);
                 }
             }
@@ -513,7 +416,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
         private const float DetailPad = 24f;
         private const float MarkerW = 96f;
         private const float MarkerH = 48f;
-        private const int DefaultRegionIndex = 2;
 
         private Float2 _screenSize;
 
@@ -561,9 +463,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
         private Label _regionExploredText;
         private Label _regionRemainText;
         private InkDivider _detailDividerTop;
-        private Label _achTitle;
-        private Label _achSummary;
-        private readonly List<AchRowView> _achRows = new List<AchRowView>();
+        private Label _markersTitle;
+        private Label _markersSummary;
+        private Label _markerEmpty;
+        private readonly List<MarkerRowView> _markerRows = new List<MarkerRowView>();
         private InkDivider _detailDividerBottom;
         private Label _totalTitle;
         private Label _totalValue;
@@ -577,138 +480,130 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
         private Label _pingLabel;
         private Label _versionLabel;
 
-        private int _selectedRegion = DefaultRegionIndex;
-        private int _exploredRegions = 23;
-        private int _totalRegions = 50;
+        private RegionData[] _regions = System.Array.Empty<RegionData>();
+        private int[] _regionIds = System.Array.Empty<int>();
+        private int _selectedRegion;
+        private int _exploredRegions;
+        private int _totalRegions;
 
         /// <summary>标准导航事件（对齐 Ink 页面契约，由工厂挂钩后经路由器跳转）。</summary>
         public event Action<string> NavigationRequested;
 
-        // ═════════════════════════ 设计稿数据 ═════════════════════════
+        // ═════════════════════════ 区域数据（来自地图区域编辑器） ═════════════════════════
 
         /// <summary>
-        /// 六处地标，文案与设计稿一致（默认选中「逍遥谷」，即设计稿选中态）。
-        /// 坐标为设计稿 .map-marker 的百分比定位。
+        /// 从地图区域编辑器内容（Data/PlanetMap/regions.json）生成山河图上的区域与标识：
+        /// 区域按种子点经纬度铺满地图范围（仅有一个区域时居中），当前所在区域标为「当前位置」；
+        /// 相邻区域连线取自编辑器的相邻关系；标识列表取自编辑器标注。
+        /// 没有区域内容时为空（页面显示待补录），不再内置写死的地名/地标/路线。
         /// </summary>
-        private static readonly RegionData[] Regions =
+        private void LoadRegionsFromCatalog()
         {
-            new RegionData
+            var list = new List<RegionData>();
+            var ids = new List<int>();
+            var catalog = PlanetMapRegionService.Catalog;
+
+            if (catalog != null && catalog.Regions.Count > 0)
             {
-                Name = "天山", Description = "雪岭孤峰，终年积雪，天山剑派立派于此",
-                Percent = 92, State = MarkerState.Explored, MapX = 0.30f, MapY = 0.15f,
-                Achievements = new[]
+                int currentId = 0;
+                if (PlanetMapRegionService.TryGetCurrentRegion(out var current) && current != null)
+                    currentId = current.Id;
+
+                double minLat = double.MaxValue, maxLat = double.MinValue;
+                double minLon = double.MaxValue, maxLon = double.MinValue;
+                foreach (var region in catalog.Regions)
                 {
-                    new AchievementData { Name = "初登天山", State = AchState.Done, StateText = "已完成",
-                        Rewards = new[] { "经验+400", "银两+150" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Default } },
-                    new AchievementData { Name = "雪岭寻踪", State = AchState.Done, StateText = "已完成",
-                        Rewards = new[] { "经验+700", "天山雪莲x2" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } },
-                    new AchievementData { Name = "剑冢遗刻", State = AchState.Doing, StateText = "1/2", Current = 1, Total = 2,
-                        Rewards = new[] { "经验+900", "玄铁x3" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } }
+                    if (region == null) continue;
+                    double lat = region.Seed != null ? region.Seed.Lat : 0.0;
+                    double lon = region.Seed != null ? region.Seed.Lon : 0.0;
+                    minLat = Math.Min(minLat, lat);
+                    maxLat = Math.Max(maxLat, lat);
+                    minLon = Math.Min(minLon, lon);
+                    maxLon = Math.Max(maxLon, lon);
                 }
-            },
-            new RegionData
-            {
-                Name = "漠北", Description = "黄沙万里，胡笳声咽，草原与戈壁交汇之地",
-                Percent = 0, State = MarkerState.Unexplored, MapX = 0.12f, MapY = 0.25f,
-                Achievements = new[]
+                double spanLat = Math.Max(1e-6, maxLat - minLat);
+                double spanLon = Math.Max(1e-6, maxLon - minLon);
+
+                foreach (var region in catalog.Regions)
                 {
-                    new AchievementData { Name = "踏足漠北", State = AchState.Todo, StateText = "0/1", Current = 0, Total = 1,
-                        Rewards = new[] { "经验+600", "银两+200" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Default } },
-                    new AchievementData { Name = "胡笳声里", State = AchState.Todo, StateText = "0/3", Current = 0, Total = 3,
-                        Rewards = new[] { "经验+900", "羊皮地图x1" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } },
-                    new AchievementData { Name = "大漠孤烟", State = AchState.Todo, StateText = "0/5", Current = 0, Total = 5,
-                        Rewards = new[] { "经验+1800", "狼牙x1" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Vermilion } }
-                }
-            },
-            new RegionData
-            {
-                Name = "逍遥谷", Description = "逍遥派祖庭，山清水秀，灵气缭绕之地",
-                Percent = 85, State = MarkerState.Current, MapX = 0.42f, MapY = 0.45f,
-                Achievements = new[]
-                {
-                    new AchievementData { Name = "初探逍遥谷", State = AchState.Done, StateText = "已完成",
-                        Rewards = new[] { "经验+500", "银两+200" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Default } },
-                    new AchievementData { Name = "逍遥秘境探索者", State = AchState.Done, StateText = "已完成",
-                        Rewards = new[] { "经验+1000", "秘境钥匙x1" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } },
-                    new AchievementData { Name = "逍遥谷百晓生", State = AchState.Done, StateText = "已完成",
-                        Rewards = new[] { "经验+800", "武学残页x3" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } },
-                    new AchievementData { Name = "隐秘洞穴发现", State = AchState.Doing, StateText = "2/3", Current = 2, Total = 3,
-                        Rewards = new[] { "经验+600", "灵石x5" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } },
-                    new AchievementData { Name = "逍遥谷全收集", State = AchState.Todo, StateText = "0/15", Current = 0, Total = 15,
-                        Rewards = new[] { "经验+3000", "逍遥令x1" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Vermilion } }
-                }
-            },
-            new RegionData
-            {
-                Name = "洛阳城", Description = "九朝古都，市井繁华，江湖中人汇聚之地",
-                Percent = 78, State = MarkerState.Explored, MapX = 0.58f, MapY = 0.38f,
-                Achievements = new[]
-                {
-                    new AchievementData { Name = "初入洛阳", State = AchState.Done, StateText = "已完成",
-                        Rewards = new[] { "经验+450", "银两+180" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Default } },
-                    new AchievementData { Name = "百家长安", State = AchState.Doing, StateText = "2/4", Current = 2, Total = 4,
-                        Rewards = new[] { "经验+750", "武学残卷x2" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } },
-                    new AchievementData { Name = "洛阳纸贵", State = AchState.Todo, StateText = "0/6", Current = 0, Total = 6,
-                        Rewards = new[] { "经验+1200", "文房四宝x1" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } }
-                }
-            },
-            new RegionData
-            {
-                Name = "江南", Description = "烟雨朦胧，小桥流水，鱼米之乡",
-                Percent = 66, State = MarkerState.Explored, MapX = 0.70f, MapY = 0.65f,
-                Achievements = new[]
-                {
-                    new AchievementData { Name = "泛舟江南", State = AchState.Done, StateText = "已完成",
-                        Rewards = new[] { "经验+420", "银两+160" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Default } },
-                    new AchievementData { Name = "烟雨寻芳", State = AchState.Doing, StateText = "1/3", Current = 1, Total = 3,
-                        Rewards = new[] { "经验+680", "苏绣x2" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } },
-                    new AchievementData { Name = "曲水流觞", State = AchState.Todo, StateText = "0/8", Current = 0, Total = 8,
-                        Rewards = new[] { "经验+1500", "江南船票x1" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } }
-                }
-            },
-            new RegionData
-            {
-                Name = "南疆", Description = "瘴气弥漫，苗寨蛊术，人迹罕至之地",
-                Percent = 0, State = MarkerState.Unexplored, MapX = 0.25f, MapY = 0.75f,
-                Achievements = new[]
-                {
-                    new AchievementData { Name = "深入南疆", State = AchState.Todo, StateText = "0/1", Current = 0, Total = 1,
-                        Rewards = new[] { "经验+650", "银两+220" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Default } },
-                    new AchievementData { Name = "瘴林采药", State = AchState.Todo, StateText = "0/4", Current = 0, Total = 4,
-                        Rewards = new[] { "经验+950", "苗疆草药x2" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Jade } },
-                    new AchievementData { Name = "苗疆秘辛", State = AchState.Todo, StateText = "0/6", Current = 0, Total = 6,
-                        Rewards = new[] { "经验+2000", "南疆令x1" }, Skins = new[] { ChipSkin.Brand, ChipSkin.Vermilion } }
+                    if (region == null) continue;
+
+                    var markerList = new List<MarkerRowData>();
+                    foreach (var m in region.Markers)
+                    {
+                        if (m == null) continue;
+                        markerList.Add(new MarkerRowData
+                        {
+                            Name = string.IsNullOrWhiteSpace(m.Name) ? MapMarkerKindNames.Name(m.Kind) : m.Name,
+                            KindText = MapMarkerKindNames.Name(m.Kind),
+                            Glyph = PlanetMapRegionOverlay.MarkerGlyph(m.Kind),
+                            Color = PlanetMapRegionOverlay.MarkerColor(m.Kind),
+                        });
+                    }
+
+                    double lat = region.Seed != null ? region.Seed.Lat : 0.0;
+                    double lon = region.Seed != null ? region.Seed.Lon : 0.0;
+                    string desc = (region.Description ?? string.Empty).Trim();
+
+                    ids.Add(region.Id);
+                    list.Add(new RegionData
+                    {
+                        Name = region.DisplayName,
+                        KindName = MapRegionKindNames.Name(region.Kind),
+                        Description = string.IsNullOrEmpty(desc) ? "此地方志尚待补录" : desc,
+                        Percent = 0,
+                        State = region.Id == currentId ? MarkerState.Current : MarkerState.Unexplored,
+                        MapX = Mathf.Lerp(0.16f, 0.84f, (float)((lon - minLon) / spanLon)),
+                        MapY = Mathf.Lerp(0.16f, 0.78f, (float)((maxLat - lat) / spanLat)),
+                        Markers = markerList.ToArray(),
+                    });
                 }
             }
-        };
 
-        // ═════════════════════════ 构造 ═════════════════════════
-
-        /// <summary>
-        /// 探索度与区域成就没有服务端来源：地标全部未探索、成就全部「未开始」、已探索计 0，
-        /// 只保留地标名/描述/成就名这类内容（2026-10-29）。
-        /// </summary>
-        private void ResetExploration()
-        {
+            _regions = list.ToArray();
+            _regionIds = ids.ToArray();
             _exploredRegions = 0;
+            _totalRegions = _regions.Length;
+        }
 
-            foreach (RegionData region in Regions)
+        /// <summary>相邻区域连线：把编辑器算出的相邻关系画成山河图上的虚线。</summary>
+        private void BuildRegionRoutes()
+        {
+            if (_mapBackdrop == null) return;
+            _mapBackdrop.Routes.Clear();
+
+            var catalog = PlanetMapRegionService.Catalog;
+            if (catalog == null || _regions.Length == 0) return;
+
+            foreach (var adj in catalog.Adjacencies)
             {
-                region.Percent = 0;
-                region.State = MarkerState.Unexplored;
-
-                if (region.Achievements == null)
-                    continue;
-
-                foreach (AchievementData ach in region.Achievements)
-                {
-                    ach.State = AchState.Todo;
-                    ach.StateText = "未开始";
-                    ach.Current = 0;
-                }
+                int a = System.Array.IndexOf(_regionIds, adj.RegionA);
+                int b = System.Array.IndexOf(_regionIds, adj.RegionB);
+                if (a < 0 || b < 0 || a == b) continue;
+                _mapBackdrop.Routes.Add((
+                    new Float2(_regions[a].MapX, _regions[a].MapY),
+                    new Float2(_regions[b].MapX, _regions[b].MapY)));
             }
         }
 
+        /// <summary>默认选中当前所在区域；取不到时选第一个区域。</summary>
+        private int FindInitialRegionIndex()
+        {
+            for (int i = 0; i < _regions.Length; i++)
+            {
+                if (_regions[i].State == MarkerState.Current)
+                    return i;
+            }
+            return 0;
+        }
+
+        /// <summary>区域简介单行显示：超长按字数截断（Flax Label 不折行）。</summary>
+        private static string FitLine(string text, int maxChars)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            text = text.Replace("\r", "").Replace("\n", " ").Trim();
+            return text.Length <= maxChars ? text : text.Substring(0, maxChars - 1) + "…";
+        }
         public MenuMartialRecordPage()
         {
             _screenSize = FlaxEngine.Screen.Size;
@@ -724,8 +619,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             Location = Float2.Zero;
             Size = _screenSize;
 
-            // 武林录探索/成就没有服务端数据：全部归零（2026-10-29）
-            ResetExploration();
+            // 区域/地标/标识全部来自地图区域编辑器（Data/PlanetMap/regions.json）
+            LoadRegionsFromCatalog();
 
             try
             {
@@ -735,8 +630,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 BuildMapPanel();
                 BuildDetailPanel();
                 BuildFooter();
+                BuildRegionRoutes();
 
-                SelectRegion(DefaultRegionIndex);
+                SelectRegion(FindInitialRegionIndex());
 
                 // 顶栏身份/铜钱接真实数据
                 InkPlayerHeaderBinder.Bind(_playerName, _levelTag, _coinValue);
@@ -917,7 +813,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _exploreChipValue = new Label
             {
-                Text = "23",
+                Text = "0",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 16f),
                 TextColor = InkFlatTokens.TitleText,
                 HorizontalAlignment = TextAlignment.Far,
@@ -927,7 +823,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _exploreChipTotal = new Label
             {
-                Text = "/50",
+                Text = "/0",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
                 TextColor = InkWashTheme.TextTertiary,
                 VerticalAlignment = TextAlignment.Center,
@@ -965,13 +861,13 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             };
             _legendLabelUnexplored = MakeLegendLabel("未探索");
 
-            for (int i = 0; i < Regions.Length; i++)
+            for (int i = 0; i < _regions.Length; i++)
             {
                 int index = i;
                 var marker = new MapMarker
                 {
-                    Label = Regions[i].Name,
-                    State = Regions[i].State,
+                    Label = _regions[i].Name,
+                    State = _regions[i].State,
                     Width = MarkerW,
                     Height = MarkerH,
                     Parent = _mapPanel
@@ -1011,7 +907,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _regionName = new Label
             {
-                Text = Regions[DefaultRegionIndex].Name,
+                Text = "暂无区域",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 24f),
                 TextColor = InkWashTheme.TextDefault,
                 VerticalAlignment = TextAlignment.Center,
@@ -1020,17 +916,18 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _regionProgressTag = new InkTag
             {
-                Text = "探索度 85%",
+                Text = "—",
                 TagVariant = InkTagVariant.Brand,
                 Parent = _detailPanel
             };
 
             _regionDesc = new Label
             {
-                Text = Regions[DefaultRegionIndex].Description,
+                Text = string.Empty,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 13f),
                 TextColor = InkWashTheme.TextSecondary,
                 VerticalAlignment = TextAlignment.Center,
+                ClipText = true,
                 Parent = _detailPanel
             };
 
@@ -1043,7 +940,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _regionExploredText = new Label
             {
-                Text = "已探索 85%",
+                Text = "已探索 0%",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 TextColor = InkWashTheme.TextTertiary,
                 VerticalAlignment = TextAlignment.Center,
@@ -1052,7 +949,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _regionRemainText = new Label
             {
-                Text = "剩余 15%",
+                Text = "剩余 100%",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 11f),
                 TextColor = InkWashTheme.TextTertiary,
                 HorizontalAlignment = TextAlignment.Far,
@@ -1065,22 +962,32 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                 Parent = _detailPanel
             };
 
-            _achTitle = new Label
+            _markersTitle = new Label
             {
-                Text = "区域成就",
+                Text = "区域标识",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Heading, 15f),
                 TextColor = InkWashTheme.TextDefault,
                 VerticalAlignment = TextAlignment.Center,
                 Parent = _detailPanel
             };
 
-            _achSummary = new Label
+            _markersSummary = new Label
             {
-                Text = "3/5 已完成",
+                Text = string.Empty,
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 11f),
                 TextColor = InkWashTheme.TextTertiary,
                 HorizontalAlignment = TextAlignment.Far,
                 VerticalAlignment = TextAlignment.Center,
+                Parent = _detailPanel
+            };
+
+            _markerEmpty = new Label
+            {
+                Text = "此区域尚未标注标识",
+                Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
+                TextColor = InkWashTheme.TextTertiary,
+                VerticalAlignment = TextAlignment.Center,
+                Visible = false,
                 Parent = _detailPanel
             };
 
@@ -1100,7 +1007,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _totalValue = new Label
             {
-                Text = "23",
+                Text = "0",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 20f),
                 TextColor = InkFlatTokens.TitleText,
                 HorizontalAlignment = TextAlignment.Far,
@@ -1110,7 +1017,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
             _totalUnit = new Label
             {
-                Text = "/ 50 区域",
+                Text = "/ 0 区域",
                 Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 12f),
                 TextColor = InkWashTheme.TextTertiary,
                 VerticalAlignment = TextAlignment.Center,
@@ -1172,12 +1079,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
 
         // ═════════════════════════ 选中与刷新 ═════════════════════════
 
-        /// <summary>
-        /// 选中一处地标：更新标记选中态、区域详情与成就列表（交互出口）。
-        /// </summary>
+        /// <summary>选中一处区域：更新标记选中态、区域详情与标识列表（交互出口）。</summary>
         private void SelectRegion(int index)
         {
-            if (index < 0 || index >= Regions.Length)
+            if (index < 0 || index >= _regions.Length)
                 return;
 
             _selectedRegion = index;
@@ -1196,24 +1101,26 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             if (_serverLabel != null) _serverLabel.Text = "服务器：" + gatewayRegion;
             if (_pingLabel != null) _pingLabel.Text = "延迟 " + latency;
 
-            RegionData region = Regions[_selectedRegion];
+            RegionData region = _selectedRegion >= 0 && _selectedRegion < _regions.Length ? _regions[_selectedRegion] : null;
+            bool hasRegion = region != null;
 
-            if (_regionName != null) _regionName.Text = region.Name;
-            if (_regionProgressTag != null) _regionProgressTag.Text = $"探索度 {region.Percent}%";
-            if (_regionDesc != null) _regionDesc.Text = region.Description;
-            if (_regionBar != null) _regionBar.Value = region.Percent / 100f;
-            if (_regionExploredText != null) _regionExploredText.Text = $"已探索 {region.Percent}%";
-            if (_regionRemainText != null) _regionRemainText.Text = $"剩余 {100 - region.Percent}%";
+            if (_regionName != null) _regionName.Text = hasRegion ? region.Name : "暂无区域";
+            if (_regionProgressTag != null)
+                _regionProgressTag.Text = hasRegion && !string.IsNullOrEmpty(region.KindName) ? region.KindName : "—";
+            if (_regionDesc != null)
+                _regionDesc.Text = hasRegion ? FitLine(region.Description, 52) : "请在地图区域编辑器中勾画区域并保存";
 
-            int done = 0;
-            for (int i = 0; i < region.Achievements.Length; i++)
-            {
-                if (region.Achievements[i].State == AchState.Done)
-                    done++;
-            }
-            if (_achSummary != null) _achSummary.Text = AchievementSummaryText(done, region.Achievements.Length);
+            int percent = hasRegion ? region.Percent : 0;
+            if (_regionBar != null) _regionBar.Value = percent / 100f;
+            if (_regionExploredText != null) _regionExploredText.Text = $"已探索 {percent}%";
+            if (_regionRemainText != null) _regionRemainText.Text = $"剩余 {100 - percent}%";
 
-            RefreshAchievementRows(region.Achievements);
+            MarkerRowData[] markers = hasRegion && region.Markers != null
+                ? region.Markers
+                : System.Array.Empty<MarkerRowData>();
+            if (_markersSummary != null) _markersSummary.Text = markers.Length > 0 ? $"{markers.Length} 处" : "未标注";
+            RefreshMarkerRows(markers);
+            if (_markerEmpty != null) _markerEmpty.Visible = markers.Length == 0;
 
             if (_exploreChipValue != null) _exploreChipValue.Text = $"{_exploredRegions}";
             if (_exploreChipTotal != null) _exploreChipTotal.Text = $"/{_totalRegions}";
@@ -1224,10 +1131,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             ApplyLayout();
         }
 
-        /// <summary>按数量补齐成就行（区域切换时复用已有行，多退少隐）。</summary>
-        private void EnsureAchRows(int count)
+        /// <summary>按数量补齐标识行（区域切换时复用已有行，多退少隐）。</summary>
+        private void EnsureMarkerRows(int count)
         {
-            while (_achRows.Count < count)
+            while (_markerRows.Count < count)
             {
                 var root = new InkSurface
                 {
@@ -1235,9 +1142,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                     Parent = _detailPanel
                 };
 
-                var view = new AchRowView { Root = root };
+                var view = new MarkerRowView { Root = root };
 
-                view.Glyph = new StatusGlyph
+                view.Glyph = new MarkerGlyphIcon
                 {
                     Parent = root
                 };
@@ -1250,7 +1157,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                     Parent = root
                 };
 
-                view.State = new Label
+                view.Kind = new Label
                 {
                     Font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Number, 12f),
                     TextColor = InkFlatTokens.TextSecondary,
@@ -1265,123 +1172,30 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
                     Parent = root
                 };
 
-                _achRows.Add(view);
+                _markerRows.Add(view);
             }
         }
 
-        /// <summary>用区域成就数据填充成就行（状态图标 / 名称 / 进度 / 奖励标签）。</summary>
-        private void RefreshAchievementRows(AchievementData[] achievements)
+        /// <summary>用区域编辑器标注填充标识行（类型图标 / 名称 / 类型名）。</summary>
+        private void RefreshMarkerRows(MarkerRowData[] markers)
         {
-            EnsureAchRows(achievements.Length);
+            EnsureMarkerRows(markers.Length);
 
-            for (int i = 0; i < _achRows.Count; i++)
+            for (int i = 0; i < _markerRows.Count; i++)
             {
-                AchRowView view = _achRows[i];
-                bool used = i < achievements.Length;
+                MarkerRowView view = _markerRows[i];
+                bool used = i < markers.Length;
                 view.Root.Visible = used;
                 if (!used)
                     continue;
 
-                AchievementData data = achievements[i];
-                bool dim = data.State == AchState.Todo;
-                bool hasBar = data.State != AchState.Done;
-
-                view.Glyph.State = data.State;
-
+                MarkerRowData data = markers[i];
+                view.Glyph.Glyph = string.IsNullOrEmpty(data.Glyph) ? "标" : data.Glyph;
+                view.Glyph.Color = data.Color;
                 view.Name.Text = data.Name;
-                view.Name.TextColor = dim ? InkWashTheme.TextSecondary : InkWashTheme.TextDefault;
-
-                view.State.Text = data.StateText;
-                view.State.TextColor = data.State == AchState.Done
-                    ? InkWashTheme.JadeBright
-                    : (data.State == AchState.Doing ? InkFlatTokens.Accent : InkWashTheme.TextTertiary);
-
-                if (hasBar && view.Bar == null)
-                {
-                    view.Bar = new InkBar
-                    {
-                        Height = 4f,
-                        FillVariant = InkBarFillVariant.Gold,
-                        Parent = view.Root
-                    };
-                }
-
-                view.HasBar = hasBar;
-                if (view.Bar != null)
-                {
-                    view.Bar.Visible = hasBar;
-                    if (hasBar)
-                    {
-                        view.Bar.Value = data.Total > 0 ? Mathf.Clamp((float)data.Current / data.Total, 0f, 1f) : 0f;
-                    }
-                }
-
-                foreach (TagChip chip in view.Tags)
-                {
-                    chip.Dispose();
-                }
-                view.Tags.Clear();
-
-                for (int r = 0; r < data.Rewards.Length; r++)
-                {
-                    ChipSkin skin = (data.Skins != null && r < data.Skins.Length) ? data.Skins[r] : ChipSkin.Default;
-                    var chip = new TagChip
-                    {
-                        Text = data.Rewards[r],
-                        Width = ChipWidth(data.Rewards[r]),
-                        Height = 20f,
-                        Parent = view.Root
-                    };
-                    chip.SetSkin(skin, dim);
-                    view.Tags.Add(chip);
-                }
+                view.Kind.Text = data.KindText;
             }
         }
-
-        /// <summary>奖励标签宽度估算（中文 11px / 西文 6.5px + 左右内边距）。</summary>
-        private static float ChipWidth(string text)
-        {
-            float w = 16f;
-            if (string.IsNullOrEmpty(text))
-                return w;
-            foreach (char c in text)
-            {
-                w += c > 0x2E80 ? 11f : 6.5f;
-            }
-            return w;
-        }
-
-        /// <summary>
-        /// 区域成就汇总文案。设计稿定稿为「3/5 已完成」，
-        /// 其余组合按同一句式展开，避免运行时拼接导致设计稿文案不可追溯。
-        /// </summary>
-        private static string AchievementSummaryText(int done, int total)
-        {
-            switch (total)
-            {
-                case 3:
-                    if (done >= 3) return "3/3 已完成";
-                    if (done == 2) return "2/3 已完成";
-                    if (done == 1) return "1/3 已完成";
-                    return "0/3 已完成";
-                case 4:
-                    if (done >= 4) return "4/4 已完成";
-                    if (done == 3) return "3/4 已完成";
-                    if (done == 2) return "2/4 已完成";
-                    if (done == 1) return "1/4 已完成";
-                    return "0/4 已完成";
-                case 5:
-                    if (done >= 5) return "5/5 已完成";
-                    if (done == 4) return "4/5 已完成";
-                    if (done == 3) return "3/5 已完成";
-                    if (done == 2) return "2/5 已完成";
-                    if (done == 1) return "1/5 已完成";
-                    return "0/5 已完成";
-                default:
-                    return done + "/" + total + " 已完成";
-            }
-        }
-
         // ═════════════════════════ 布局 ═════════════════════════
 
         private void ApplyLayout()
@@ -1492,10 +1306,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _legendLabelUnexplored.Location = new Float2(200f, 0f);
             _legendLabelUnexplored.Size = new Float2(56f, 38f);
 
-            for (int i = 0; i < _markers.Count && i < Regions.Length; i++)
+            for (int i = 0; i < _markers.Count && i < _regions.Length; i++)
             {
-                float px = Regions[i].MapX * mapW;
-                float py = Regions[i].MapY * contentH;
+                float px = _regions[i].MapX * mapW;
+                float py = _regions[i].MapY * contentH;
                 _markers[i].Location = new Float2(px - MarkerW * 0.5f, py - 12f);
                 _markers[i].Size = new Float2(MarkerW, MarkerH);
             }
@@ -1532,39 +1346,46 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _detailDividerTop.Location = new Float2(pad, 150f);
             _detailDividerTop.Size = new Float2(innerW, 1f);
 
-            _achTitle.Location = new Float2(pad, 164f);
-            _achTitle.Size = new Float2(140f, 26f);
+            _markersTitle.Location = new Float2(pad, 164f);
+            _markersTitle.Size = new Float2(140f, 26f);
 
-            _achSummary.Location = new Float2(detailW - pad - 140f, 164f);
-            _achSummary.Size = new Float2(140f, 26f);
+            _markersSummary.Location = new Float2(detailW - pad - 140f, 164f);
+            _markersSummary.Size = new Float2(140f, 26f);
 
             float totalBlockTop = Mathf.Max(300f, contentH - 16f - 74f);
             float rowsTop = 202f;
             float rowsAvail = Mathf.Max(60f, totalBlockTop - 16f - rowsTop);
-            int rowCount = 0;
-            for (int i = 0; i < _achRows.Count; i++)
+
+            if (_markerEmpty != null)
             {
-                if (_achRows[i].Root.Visible)
+                _markerEmpty.Location = new Float2(pad, rowsTop);
+                _markerEmpty.Size = new Float2(innerW, 36f);
+            }
+
+            int rowCount = 0;
+            for (int i = 0; i < _markerRows.Count; i++)
+            {
+                if (_markerRows[i].Root.Visible)
                     rowCount++;
             }
 
-            float step = 72f;
+            float step = 52f;
             if (rowCount > 0)
             {
-                step = Mathf.Clamp(rowsAvail / rowCount, 46f, 72f);
+                step = Mathf.Clamp(rowsAvail / rowCount, 40f, 56f);
             }
 
             int visibleIndex = 0;
-            for (int i = 0; i < _achRows.Count; i++)
+            for (int i = 0; i < _markerRows.Count; i++)
             {
-                AchRowView view = _achRows[i];
+                MarkerRowView view = _markerRows[i];
                 if (!view.Root.Visible)
                     continue;
 
                 bool isLast = visibleIndex == rowCount - 1;
                 view.Root.Location = new Float2(pad, rowsTop + visibleIndex * step);
                 view.Root.Size = new Float2(innerW, step);
-                LayoutAchRow(view, innerW, step, isLast);
+                LayoutMarkerRow(view, innerW, step, isLast);
                 visibleIndex++;
             }
 
@@ -1584,32 +1405,21 @@ namespace HundunWorld.Game.UI.Ink.Pages.MartialRecord
             _totalBar.Size = new Float2(innerW, 8f);
         }
 
-        /// <summary>成就行内部布局：状态图标 / 名称 / 状态 / 进度条 / 奖励标签 / 分割线。</summary>
-        private static void LayoutAchRow(AchRowView view, float w, float h, bool isLast)
+        /// <summary>标识行内部布局：类型图标 / 名称 / 类型名 / 分割线（整行垂直居中）。</summary>
+        private static void LayoutMarkerRow(MarkerRowView view, float w, float h, bool isLast)
         {
-            view.Glyph.Location = new Float2(0f, 4f);
-            view.Glyph.Size = new Float2(20f, 20f);
+            const float iconSize = 20f;
+            float iconY = Mathf.Max(0f, (h - iconSize) * 0.5f - 1f);
+            view.Glyph.Location = new Float2(0f, iconY);
+            view.Glyph.Size = new Float2(iconSize, iconSize);
 
-            const float stateW = 92f;
-            view.Name.Location = new Float2(32f, 2f);
-            view.Name.Size = new Float2(Mathf.Max(40f, w - 32f - stateW), 22f);
+            const float kindW = 92f;
+            float textY = Mathf.Max(0f, (h - 22f) * 0.5f);
+            view.Name.Location = new Float2(32f, textY);
+            view.Name.Size = new Float2(Mathf.Max(40f, w - 32f - kindW), 22f);
 
-            view.State.Location = new Float2(Mathf.Max(0f, w - stateW), 2f);
-            view.State.Size = new Float2(stateW, 22f);
-
-            if (view.Bar != null)
-            {
-                view.Bar.Location = new Float2(32f, 26f);
-                view.Bar.Size = new Float2(Mathf.Max(40f, w - 32f), 4f);
-            }
-
-            float tagsY = view.HasBar ? 38f : 28f;
-            float tx = 32f;
-            for (int i = 0; i < view.Tags.Count; i++)
-            {
-                view.Tags[i].Location = new Float2(tx, tagsY);
-                tx += view.Tags[i].Width + 8f;
-            }
+            view.Kind.Location = new Float2(Mathf.Max(0f, w - kindW), textY);
+            view.Kind.Size = new Float2(kindW, 22f);
 
             view.Divider.Location = new Float2(0f, h - 1f);
             view.Divider.Size = new Float2(w, 1f);

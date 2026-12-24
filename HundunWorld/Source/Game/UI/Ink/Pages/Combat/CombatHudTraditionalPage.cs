@@ -2,7 +2,9 @@
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
 using Game.Combat.Skills;
+using Horizon.Planet.Map.Regions;
 using HundunWorld.Game.Character;
+using HundunWorld.Game.Map;
 using HundunWorld.Game.Navigation;
 using ChatChannel = Horizon.Game.Message.Network.ChatChannel;
 using ChatClient = HundunWorld.Game.Chat.ChatClient;
@@ -198,15 +200,6 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
         /// <summary>罗盘带上最多绘制的地图标记数（避免拥挤遮挡八方位标签）。</summary>
         private const int CompassMaxMarkers = 8;
-
-        /// <summary>内置演示标记（导航数据不可用时的回退，保持既有观感）。</summary>
-        private static readonly (float Bearing, string Glyph, Color Color)[] DemoCompassMarkers =
-        {
-            (35f, "任", InkWashTheme.GoldBright),
-            (120f, "城", InkWashTheme.JadeBright),
-            (210f, "肆", InkWashTheme.VermilionBright),
-            (305f, "友", InkWashTheme.PaperAged),
-        };
 
         private float _compassRefreshTimer;
 
@@ -1539,60 +1532,82 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
                 AnchorPreset = AnchorPresets.TopLeft,
                 Size = new Float2(CompassWidth, CompassHeight),
             };
-            // 地图标记：优先取 NarrativePro 导航数据（POI / 传送点的世界方位角），不可用时回退内置演示方位。
-            _compassBar.Markers = DemoCompassMarkers;
+            // 地图标记：来自区域编辑器标识与 NarrativePro 运行时 POI；没有数据就不画（不再回退内置演示方位）。
             _hudLayers.AddToLayer(_compassBar, InkHudLayer.Persistent);
 
             RefreshCompassMarkers();
         }
 
         /// <summary>
-        /// 从 NarrativePro 导航刷新罗盘带标记。
+        /// 从区域编辑器标识与 NarrativePro 运行时 POI 刷新罗盘带标记。
         /// <para>
         /// 方位角按世界正北（-Z）为 0°、顺时针增加计算，与 <see cref="CompassBar"/> 内部
         /// <c>Delta(bearing, PlayerYaw)</c> 的约定一致（玩家朝北时正北 POI 落在带中央）。
-        /// 传送点用金色「界」、已发现兴趣点用青色「景」、未发现用纸色「？」。
+        /// 传送点用金色「界」、已发现兴趣点用青色「景」、未发现用纸色「？」；
+        /// 区域编辑器标识沿用编辑器的类型色与字形（城/碑/人/兽等）。
         /// </para>
         /// </summary>
         private void RefreshCompassMarkers()
         {
             if (_compassBar == null) return;
 
-            var views = new List<MapMarkerView>();
-            if (!PluginNavigationBridge.TryGetMarkers(views))
-            {
-                _compassBar.Markers = DemoCompassMarkers;
-                return;
-            }
-
+            var markers = new List<(float Bearing, string Glyph, Color Color)>(CompassMaxMarkers);
             if (!PluginNavigationBridge.TryGetPlayerPose(out var playerPos, out _))
             {
-                _compassBar.Markers = DemoCompassMarkers;
+                _compassBar.Markers = markers.ToArray();
                 return;
             }
 
-            var markers = new List<(float Bearing, string Glyph, Color Color)>(views.Count);
-
-            foreach (var v in views)
+            var views = new List<MapMarkerView>();
+            if (PluginNavigationBridge.TryGetMarkers(views))
             {
-                if (markers.Count >= CompassMaxMarkers) break;
+                foreach (var v in views)
+                {
+                    if (markers.Count >= CompassMaxMarkers) break;
 
-                float dx = v.WorldPosition.X - playerPos.X;
-                float dz = v.WorldPosition.Z - playerPos.Z;
-                if (dx * dx + dz * dz < 1e-4f) continue;   // 与玩家重合，方位无意义
+                    float dx = v.WorldPosition.X - playerPos.X;
+                    float dz = v.WorldPosition.Z - playerPos.Z;
+                    if (dx * dx + dz * dz < 1e-4f) continue;   // 与玩家重合，方位无意义
 
-                float bearing = PluginNavigationBridge.NormalizeYaw(
-                    Mathf.Atan2(dx, -dz) * Mathf.RadiansToDegrees);
+                    float bearing = PluginNavigationBridge.NormalizeYaw(
+                        Mathf.Atan2(dx, -dz) * Mathf.RadiansToDegrees);
 
-                if (v.SupportsFastTravel)
-                    markers.Add((bearing, "界", InkWashTheme.GoldBright));
-                else if (!v.Discovered)
-                    markers.Add((bearing, "？", InkWashTheme.PaperAged));
-                else
-                    markers.Add((bearing, "景", InkWashTheme.JadeBright));
+                    if (v.SupportsFastTravel)
+                        markers.Add((bearing, "界", InkWashTheme.GoldBright));
+                    else if (!v.Discovered)
+                        markers.Add((bearing, "？", InkWashTheme.PaperAged));
+                    else
+                        markers.Add((bearing, "景", InkWashTheme.JadeBright));
+                }
             }
 
-            _compassBar.Markers = markers.Count > 0 ? markers.ToArray() : DemoCompassMarkers;
+            // 区域编辑器标识：球面经纬度 → 当前区域帧局部世界，再按与 POI 相同的方位公式取角
+            var catalog = PlanetMapRegionService.Catalog;
+            if (catalog != null)
+            {
+                foreach (var region in catalog.Regions)
+                {
+                    if (markers.Count >= CompassMaxMarkers) break;
+
+                    foreach (var m in region.Markers)
+                    {
+                        if (markers.Count >= CompassMaxMarkers) break;
+                        if (m == null || m.Position == null || !m.ShowOnMinimap) continue;
+                        if (!PlanetMapRegionService.TryProjectDirectionToWorld(m.Position.ToDirection(), out var world)) continue;
+
+                        float dx = world.X - playerPos.X;
+                        float dz = world.Z - playerPos.Z;
+                        if (dx * dx + dz * dz < 1e-4f) continue;
+
+                        float bearing = PluginNavigationBridge.NormalizeYaw(
+                            Mathf.Atan2(dx, -dz) * Mathf.RadiansToDegrees);
+                        markers.Add((bearing, PlanetMapRegionOverlay.MarkerGlyph(m.Kind),
+                            PlanetMapRegionOverlay.MarkerColor(m.Kind)));
+                    }
+                }
+            }
+
+            _compassBar.Markers = markers.ToArray();
         }
 
         /// <summary>
@@ -3405,12 +3420,21 @@ _minimapContainer.AddChild(_minimap);
                     if (PluginNavigationBridge.TryGetPlayerPose(out var pose, out _))
                         _coordLabel.Text = $"(X:{Mathf.RoundToInt(pose.X)},Y:{Mathf.RoundToInt(pose.Y)},Z:{Mathf.RoundToInt(pose.Z)})";
 
-                    // 区域名：服务端区域名目录（换区时由 PlanetRegionWatches 上报，回执带名字回来）。
-                    // 拿不到就显示「—」——不编地名，"第 3 面 · 14 区"那种编号也不往 HUD 上摆。
+                    // 区域名：优先用"星球地图区域编辑器"标注的区域信息（内容文件 Data/PlanetMap/regions.json，
+                    // 与编辑器同源）；没有区域内容或玩家方向不可用时，退回服务端区域名目录
+                    // （换区时由 PlanetRegionWatches 上报，回执带名字回来）。都拿不到就显示「—」。
                     if (_areaLabel != null)
                     {
-                        _areaLabel.Text = HundunWorld.Game.Network.PlanetMapStateClientService.Instance
-                            .TryGetCurrentRegionName(out var areaName) ? areaName : "—";
+                        bool hasRegionName = HundunWorld.Game.Map.PlanetMapRegionService
+                            .TryGetCurrentRegionName(out var areaName) && !string.IsNullOrWhiteSpace(areaName);
+                        if (!hasRegionName)
+                        {
+                            hasRegionName = HundunWorld.Game.Network.PlanetMapStateClientService.Instance
+                                .TryGetCurrentRegionName(out areaName) && !string.IsNullOrWhiteSpace(areaName);
+                        }
+
+                        string nextArea = hasRegionName ? areaName : "—";
+                        if (_areaLabel.Text != nextArea) _areaLabel.Text = nextArea;
                     }
                 }
             }

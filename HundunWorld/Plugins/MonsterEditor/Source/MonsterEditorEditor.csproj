@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="MonsterEditor.csproj">
-      <Project>{D7E17772-8076-4B67-B46A-79E03B8E34CD}</Project>
+      <Project>{774ACEA0-7655-4D38-8C0D-B40755388033}</Project>
       <Name>MonsterEditor</Name>
     </ProjectReference>
   </ItemGroup>
@@ -305,6 +305,7 @@
     <Compile Include="MonsterEditorEditor\MonsterEditorPlugin.cs" />
     <Compile Include="MonsterEditorEditor\MonsterEditorWindow.cs" />
     <Compile Include="MonsterEditorEditor\MonsterViews.cs" />
+    <Compile Include="..\..\Shared\EditorUi\OptionPicker.cs" />
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' " >
     <Compile Visible="false" Include="C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\MonsterEditor\Cache\Intermediate\MonsterEditorEditorTarget\Windows\x64\Debug\MonsterEditor\MonsterEditor.Bindings.Gen.cs" />

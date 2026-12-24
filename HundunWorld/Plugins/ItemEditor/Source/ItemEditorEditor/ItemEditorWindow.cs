@@ -1650,7 +1650,7 @@ namespace ItemEditor
             {
                 var args = "list --limit " + PageSize.ToString(CultureInfo.InvariantCulture)
                            + " --offset " + Math.Max(0, offset).ToString(CultureInfo.InvariantCulture)
-                           + " --with-ids";
+                           + " --with-ids --with-drafts";
                 if (search.Length > 0)
                     args += " --search \"" + search.Replace("\"", "\\\"") + "\"";
                 ItemCli.RunAsync(args, null, result =>
@@ -1684,6 +1684,7 @@ namespace ItemEditor
                     _listOffset = pageOffset;
                     PopulateList(result);
                     MergeKnownIds(result);
+                    WriteLocalDraftCache(result);
                     UpdatePager(page, pageCount, count);
 
                     var scope = _searchText.Length > 0 ? "匹配「" + _searchText + "」" : "目录";
@@ -1814,10 +1815,184 @@ namespace ItemEditor
             return "号段外";
         }
 
+        // ---------------- 本地草稿缓存（刷新目录时由服务端权威信息导出） ----------------
+
+        private static string LocalDraftCachePath()
+        {
+            var root = Globals.ProjectFolder;
+            if (string.IsNullOrEmpty(root)) return null;
+            return System.IO.Path.Combine(root, "Data", "Items", "item_drafts_cache.json");
+        }
+
+        private void WriteLocalDraftCache(ItemCliResult result)
+        {
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || !result.HasData || result.Data.ValueKind != JsonValueKind.Object
+                || !result.Data.TryGetProperty("drafts", out var drafts)
+                || drafts.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var items = new System.Text.Json.Nodes.JsonArray();
+                foreach (var entry in drafts.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object) continue;
+                    var id = entry.TryGetProperty("templateId", out var idProp) && idProp.ValueKind == JsonValueKind.Number
+                        ? idProp.GetInt32()
+                        : 0;
+                    var raw = entry.TryGetProperty("draftJson", out var jsonProp) && jsonProp.ValueKind == JsonValueKind.String
+                        ? jsonProp.GetString()
+                        : null;
+                    if (id <= 0 || string.IsNullOrEmpty(raw)) continue;
+                    items.Add(new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["id"] = id,
+                        ["draftJson"] = raw,
+                    });
+                }
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("o"),
+                    ["drafts"] = items,
+                };
+                System.IO.File.WriteAllText(path, root.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[ItemEditor] 写本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
+        private bool TryLoadItemFromLocalCache(int id, out ItemDraftModel draft)
+        {
+            draft = null;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
+                if (doc.RootElement.ValueKind != JsonValueKind.Object
+                    || !doc.RootElement.TryGetProperty("drafts", out var items)
+                    || items.ValueKind != JsonValueKind.Array)
+                {
+                    return false;
+                }
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    if (!item.TryGetProperty("id", out var idProp)
+                        || idProp.ValueKind != JsonValueKind.Number
+                        || idProp.GetInt32() != id)
+                    {
+                        continue;
+                    }
+                    if (!item.TryGetProperty("draftJson", out var jsonProp) || jsonProp.ValueKind != JsonValueKind.String) continue;
+                    var raw = jsonProp.GetString();
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    draft = ItemDraftModel.FromJson(raw);
+                    if (draft != null) return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[ItemEditor] 读本地草稿缓存失败：" + ex.Message);
+            }
+            return false;
+        }
+
+        private void UpsertLocalDraftCache(ItemDraftModel draft)
+        {
+            if (draft == null || draft.TemplateId <= 0) return;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path)) return;
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var items = new System.Text.Json.Nodes.JsonArray();
+                if (System.IO.File.Exists(path))
+                {
+                    try
+                    {
+                        var existing = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path));
+                        if (existing is System.Text.Json.Nodes.JsonObject obj
+                            && obj["drafts"] is System.Text.Json.Nodes.JsonArray arr)
+                        {
+                            foreach (var node in arr)
+                            {
+                                if (node is not System.Text.Json.Nodes.JsonObject entry) continue;
+                                if (entry["id"] != null && entry["id"]!.GetValue<int>() == draft.TemplateId) continue;
+                                items.Add(entry.DeepClone());
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // 缓存损坏就直接重建。
+                    }
+                }
+                items.Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["id"] = draft.TemplateId,
+                    ["draftJson"] = draft.ToJson(),
+                });
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("o"),
+                    ["drafts"] = items,
+                };
+                System.IO.File.WriteAllText(path, root.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[ItemEditor] 更新本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
+        private void RemoveLocalDraftCache(int id)
+        {
+            var path = LocalDraftCachePath();
+            if (id <= 0 || string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return;
+            try
+            {
+                var existing = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path));
+                if (existing is not System.Text.Json.Nodes.JsonObject obj
+                    || obj["drafts"] is not System.Text.Json.Nodes.JsonArray arr)
+                {
+                    return;
+                }
+                var kept = new System.Text.Json.Nodes.JsonArray();
+                foreach (var node in arr)
+                {
+                    if (node is not System.Text.Json.Nodes.JsonObject entry) continue;
+                    if (entry["id"] != null && entry["id"]!.GetValue<int>() == id) continue;
+                    kept.Add(entry.DeepClone());
+                }
+                obj["drafts"] = kept;
+                System.IO.File.WriteAllText(path, obj.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[ItemEditor] 移除本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
         private void RunRead()
         {
             CommitAll();
             var id = _draft.TemplateId;
+            // 先读刷新目录时导出到本地的权威草稿，命中即免服务器请求；找不到才回源。
+            if (TryLoadItemFromLocalCache(id, out var cached))
+            {
+                _draft = cached;
+                ApplyDraftToUi();
+                Log("已从本地草稿缓存载入物品 " + id + "（未请求服务器；刷新目录可更新本地缓存）");
+                return;
+            }
             ApplyCliOverride();
             GuardBusy("读草稿", () =>
             {
@@ -1831,6 +2006,7 @@ namespace ItemEditor
                             if (loaded != null)
                             {
                                 _draft = loaded;
+                                UpsertLocalDraftCache(_draft);
                                 ApplyDraftToUi();
                                 Log("已载入 Redis 草稿：物品 " + loaded.TemplateId);
                                 return;
@@ -1847,6 +2023,7 @@ namespace ItemEditor
                                     if (fromDbDraft != null)
                                     {
                                         _draft = fromDbDraft;
+                                        UpsertLocalDraftCache(_draft);
                                         ApplyDraftToUi();
                                         Log("已载入库中物品 " + id);
                                         return;
@@ -1885,7 +2062,11 @@ namespace ItemEditor
         {
             ApplyCliOverride();
             CommitAll();
-            GuardBusy("存草稿", () => ItemCli.RunAsync("draft save -", _draft.ToJson(), r => Report(r, "存草稿")));
+            GuardBusy("存草稿", () => ItemCli.RunAsync("draft save -", _draft.ToJson(), r =>
+            {
+                Report(r, "存草稿");
+                if (r.Ok) UpsertLocalDraftCache(_draft);
+            }));
         }
 
         private void RunSave()
@@ -1904,7 +2085,11 @@ namespace ItemEditor
                     ItemCli.RunAsync("save -", _draft.ToJson(), saved =>
                     {
                         Report(saved, "保存");
-                        if (saved.Ok) DescribeWrittenRows(saved);
+                        if (saved.Ok)
+                        {
+                            DescribeWrittenRows(saved);
+                            UpsertLocalDraftCache(_draft);
+                        }
                     });
                 });
             });
@@ -1926,6 +2111,7 @@ namespace ItemEditor
             GuardBusy("删除", () => ItemCli.RunAsync("delete " + id, null, r =>
             {
                 Report(r, "删除");
+                if (r.Ok) RemoveLocalDraftCache(_draft.TemplateId);
                 Log("提示：玩家背包里的实例不会被删；若回执说「仍被持有」，那是刻意的拦阻。");
             }));
         }

@@ -65,6 +65,7 @@ public static class Program
             {
                 "help" or "--help" or "-h" => Run(verb, true, HelpText(), null),
                 "catalog" => RunCatalog(),
+                "catalog-drafts" => RunCatalogDrafts(),
                 "assets" => RunAssets(),
                 "options" => RunOptions(),
                 "get" => RunGet(rest),
@@ -99,7 +100,7 @@ public static class Program
 
     private static string HelpText() =>
         "NPC 编辑器 CLI。动词："
-        + "catalog | assets | options | get <id> | validate - | save - --expect-version <n> | publish <id> | retire <id> | "
+        + "catalog | catalog-drafts | assets | options | get <id> | validate - | save - --expect-version <n> | publish <id> | retire <id> | "
         + "allocate-id --segment service|hostile | "
         + "preview-indicator - --player <lvl> [--accepted] [--done] [--gate-fail] [--turnin-elsewhere] | "
         + "preview-vendor - [--gold <n>] | preview-train - [--gold <n>] | preview-craft - [--have item:count,...] [--skill <n>] | "
@@ -246,6 +247,46 @@ public static class Program
         }).ToArray();
 
         return Run("catalog", true, $"共 {data.Length} 个已登记 NPC（静态表兜底）", data, warnings.ToArray());
+    }
+
+    /// <summary>
+    /// 目录 + 全部权威草稿一次返回：编辑器"刷新目录"时把草稿写入本地缓存，
+    /// 之后选中 NPC 直接读本地缓存，只有缓存找不到时才再发一次 <c>get</c>。
+    /// </summary>
+    private static int RunCatalogDrafts()
+    {
+        var warnings = new List<string>();
+        if (!TryOpenStore(out var store, out var openError))
+        {
+            warnings.Add(openError ?? "库不可用，无法返回草稿");
+            return Run("catalog-drafts", false, warnings[0], null, warnings.ToArray());
+        }
+
+        using (store)
+        {
+            var rows = store!.ListTemplates();
+            var npcs = rows.Select(x => (object)new
+            {
+                npcId = x.NpcId,
+                name = x.Name,
+                title = x.Title,
+                modelKey = x.ModelKey,
+                wuxingDomain = x.WuxingDomain,
+                segment = SegmentOf(x.NpcId),
+                publishState = x.PublishState,
+            }).ToArray();
+
+            var drafts = new List<object>();
+            foreach (var row in rows)
+            {
+                var draft = store.LoadDraft(row.NpcId);
+                if (draft != null) drafts.Add(draft);
+            }
+
+            return Run("catalog-drafts", true,
+                $"共 {npcs.Length} 个已登记 NPC，权威草稿 {drafts.Count} 份",
+                new { npcs, drafts }, warnings.ToArray());
+        }
     }
 
     /// <summary>

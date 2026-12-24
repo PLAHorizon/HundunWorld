@@ -1,6 +1,8 @@
 ﻿using System;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using Horizon.Planet.Map.Regions;
+using HundunWorld.Game.Map;
 using HundunWorld.Game.UI.Ink;
 using HundunWorld.Game.UI.StyleSystem;
 
@@ -1450,6 +1452,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private InkTextBlock _areaSubText;
         private InkTextBlock _descText;
         private InkPanel _previewPanel;
+        private InkTextBlock _previewWatermark;
         private InkTextBlock _rewardSectionTitle;
         private InkPanel[] _rewardRows;
         private InkTextBlock[] _rewardLabels;
@@ -1492,11 +1495,37 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 BuildActions();
 
                 ApplyLayout();
+                ApplyRegionInfo();
             }
             catch (Exception ex)
             {
                 FlaxEngine.Debug.LogError($"[RewardMapUnlockPage] 初始化失败: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// 区域信息来自地图区域编辑器（Data/PlanetMap/regions.json）：
+        /// 优先当前所在区域，其次取第一个区域；没有区域内容时不编造地名。
+        /// </summary>
+        private void ApplyRegionInfo()
+        {
+            MapRegion region = null;
+            if (!PlanetMapRegionService.TryGetCurrentRegion(out region) || region == null)
+            {
+                var catalog = PlanetMapRegionService.Catalog;
+                if (catalog != null && catalog.Regions.Count > 0)
+                    region = catalog.Regions[0];
+            }
+
+            if (region == null)
+            {
+                SetAreaInfo("新区域", "待补录", "该区域尚未在地图区域编辑器中补录内容。");
+                return;
+            }
+
+            string desc = (region.Description ?? string.Empty).Trim();
+            SetAreaInfo(region.DisplayName, MapRegionKindNames.Name(region.Kind),
+                string.IsNullOrEmpty(desc) ? "此地方志尚待补录" : desc);
         }
 
         private void BuildTitle()
@@ -1517,7 +1546,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         {
             _areaNameText = new InkTextBlock(InkTextStyle.Display)
             {
-                Text = "昆仑雪山",
+                Text = string.Empty,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2((PanelWidth - 200f) * 0.5f, AreaNameY),
                 Size = new Float2(200f, AreaNameHeight),
@@ -1528,7 +1557,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
             _areaSubText = new InkTextBlock(InkTextStyle.Caption)
             {
-                Text = "雪域秘境",
+                Text = string.Empty,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2((PanelWidth - 100f) * 0.5f, AreaSubY),
                 Size = new Float2(100f, AreaSubHeight),
@@ -1544,7 +1573,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         {
             _descText = new InkTextBlock(InkTextStyle.Body)
             {
-                Text = "终年积雪的高山之地，传说有上古异兽栖息于此。寒风凛冽，需备足御寒之物方可深入探索。",
+                Text = string.Empty,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2((PanelWidth - DescWidth) * 0.5f, DescY),
                 Size = new Float2(DescWidth, DescHeight),
@@ -1566,16 +1595,16 @@ namespace HundunWorld.Game.UI.Ink.Pages
             };
             _panel.AddChild(_previewPanel);
 
-            InkTextBlock watermark = new InkTextBlock(InkTextStyle.Display)
+            _previewWatermark = new InkTextBlock(InkTextStyle.Display)
             {
-                Text = "雪",
+                Text = string.Empty,
                 AnchorPreset = AnchorPresets.TopLeft,
                 Location = new Float2((PreviewWidth - 64f) * 0.5f, 20f),
                 Size = new Float2(64f, 64f),
                 HorizontalAlignment = TextAlignment.Center,
                 TextColor = new Color(InkWashTheme.PaperFaded.R, InkWashTheme.PaperFaded.G, InkWashTheme.PaperFaded.B, 0.18f),
             };
-            _previewPanel.AddChild(watermark);
+            _previewPanel.AddChild(_previewWatermark);
 
             InkTextBlock hint = new InkTextBlock(InkTextStyle.Caption)
             {
@@ -1712,6 +1741,11 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 _areaSubText.Text = areaSub ?? string.Empty;
             if (_descText != null)
                 _descText.Text = description ?? string.Empty;
+            if (_previewWatermark != null)
+            {
+                string name = (areaName ?? string.Empty).Trim();
+                _previewWatermark.Text = name.Length > 0 ? name.Substring(0, 1) : "域";
+            }
         }
 
         private void ApplyLayout()
@@ -1836,11 +1870,46 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 BuildActions();
 
                 ApplyLayout();
+                ApplyRegionInfo();
             }
             catch (Exception ex)
             {
                 FlaxEngine.Debug.LogError($"[RewardTeleportUnlockPage] 初始化失败: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// 传送点名称与位置来自地图区域编辑器（Data/PlanetMap/regions.json）：
+        /// 优先当前所在区域，其次取第一个区域；没有区域内容时不编造地名。
+        /// </summary>
+        private void ApplyRegionInfo()
+        {
+            MapRegion region = null;
+            if (!PlanetMapRegionService.TryGetCurrentRegion(out region) || region == null)
+            {
+                var catalog = PlanetMapRegionService.Catalog;
+                if (catalog != null && catalog.Regions.Count > 0)
+                    region = catalog.Regions[0];
+            }
+
+            if (region == null)
+            {
+                SetTeleportInfo("未知地点", "暂无区域信息");
+                return;
+            }
+
+            string location = MapRegionKindNames.Name(region.Kind);
+            if (region.AreaKm2 > 0)
+                location += " · " + FormatArea(region.AreaKm2);
+            SetTeleportInfo(region.DisplayName, location);
+        }
+
+        private static string FormatArea(double km2)
+        {
+            if (!(km2 > 0) || double.IsNaN(km2) || double.IsInfinity(km2)) return "";
+            if (km2 >= 1e8) return $"{km2 / 1e8:0.##} 亿 km²";
+            if (km2 >= 1e4) return $"{km2 / 1e4:0.##} 万 km²";
+            return $"{km2:0.#} km²";
         }
 
         private void BuildTitle()
@@ -1912,10 +1981,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
         {
             _teleportName = new InkTextBlock(InkTextStyle.Subheading)
             {
-                Text = "青城山脚",
+                Text = string.Empty,
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2((PanelWidth - 150f) * 0.5f, TeleportNameY),
-                Size = new Float2(150f, TeleportNameHeight),
+                Location = new Float2((PanelWidth - 200f) * 0.5f, TeleportNameY),
+                Size = new Float2(200f, TeleportNameHeight),
                 HorizontalAlignment = TextAlignment.Center,
                 TextColor = InkWashTheme.TextDefault,
             };
@@ -1937,10 +2006,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
             _locationText = new InkTextBlock(InkTextStyle.Body)
             {
-                Text = "青城山 · 山脚村落",
+                Text = string.Empty,
                 AnchorPreset = AnchorPresets.TopLeft,
-                Location = new Float2(30f, 4f),
-                Size = new Float2(120f, 20f),
+                Location = new Float2(10f, 4f),
+                Size = new Float2(160f, 20f),
                 HorizontalAlignment = TextAlignment.Center,
                 TextColor = InkWashTheme.TextSecondary,
             };

@@ -1097,6 +1097,143 @@ namespace PetEditor
 
         // ---------- CLI 动作 ----------
 
+        private static string LocalDraftCachePath()
+        {
+            var root = Globals.ProjectFolder;
+            if (string.IsNullOrEmpty(root)) return null;
+            return System.IO.Path.Combine(root, "Data", "Pets", "pet_drafts_cache.json");
+        }
+
+        /// <summary>刷新目录时把服务端带回的权威物种草稿写入本地缓存（覆盖旧快照）。</summary>
+        private void WriteLocalDraftCache(PetCliResult result)
+        {
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || !result.HasData || result.Data.ValueKind != JsonValueKind.Object
+                || !result.Data.TryGetProperty("drafts", out var drafts)
+                || drafts.ValueKind != JsonValueKind.Array)
+            {
+                return;
+            }
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var items = new System.Text.Json.Nodes.JsonArray();
+                foreach (var entry in drafts.EnumerateArray())
+                {
+                    if (entry.ValueKind != JsonValueKind.Object) continue;
+                    var id = entry.TryGetProperty("speciesId", out var idProp) && idProp.ValueKind == JsonValueKind.Number
+                        ? idProp.GetInt32()
+                        : 0;
+                    var raw = entry.TryGetProperty("draftJson", out var jsonProp) && jsonProp.ValueKind == JsonValueKind.String
+                        ? jsonProp.GetString()
+                        : null;
+                    if (id <= 0 || string.IsNullOrEmpty(raw)) continue;
+                    items.Add(new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["id"] = id,
+                        ["draftJson"] = raw,
+                    });
+                }
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("o"),
+                    ["drafts"] = items,
+                };
+                System.IO.File.WriteAllText(path, root.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[PetEditor] 写本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
+        private bool TryLoadPetFromLocalCache(int id, out PetDraftModel draft)
+        {
+            draft = null;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
+                if (doc.RootElement.ValueKind != JsonValueKind.Object
+                    || !doc.RootElement.TryGetProperty("drafts", out var items)
+                    || items.ValueKind != JsonValueKind.Array)
+                {
+                    return false;
+                }
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    if (!item.TryGetProperty("id", out var idProp)
+                        || idProp.ValueKind != JsonValueKind.Number
+                        || idProp.GetInt32() != id)
+                    {
+                        continue;
+                    }
+                    if (!item.TryGetProperty("draftJson", out var jsonProp) || jsonProp.ValueKind != JsonValueKind.String) continue;
+                    var raw = jsonProp.GetString();
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    draft = PetDraftModel.FromJson(raw);
+                    if (draft != null) return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[PetEditor] 读本地草稿缓存失败：" + ex.Message);
+            }
+            return false;
+        }
+
+        private void UpsertLocalDraftCache(PetDraftModel draft)
+        {
+            if (draft == null || draft.SpeciesId <= 0) return;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path)) return;
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var items = new System.Text.Json.Nodes.JsonArray();
+                if (System.IO.File.Exists(path))
+                {
+                    try
+                    {
+                        var existing = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path));
+                        if (existing is System.Text.Json.Nodes.JsonObject obj
+                            && obj["drafts"] is System.Text.Json.Nodes.JsonArray arr)
+                        {
+                            foreach (var node in arr)
+                            {
+                                if (node is not System.Text.Json.Nodes.JsonObject entry) continue;
+                                if (entry["id"] != null && entry["id"]!.GetValue<int>() == draft.SpeciesId) continue;
+                                items.Add(entry.DeepClone());
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // 缓存损坏就直接重建。
+                    }
+                }
+                items.Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["id"] = draft.SpeciesId,
+                    ["draftJson"] = draft.ToJson(),
+                });
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("o"),
+                    ["drafts"] = items,
+                };
+                System.IO.File.WriteAllText(path, root.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[PetEditor] 更新本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
         private void RunCatalog()
         {
             GuardBusy("刷新目录", () =>
@@ -1109,6 +1246,7 @@ namespace PetEditor
                         _statusLabel.Text = "目录不可用（" + result.ExitCode + "）";
                         return;
                     }
+                    WriteLocalDraftCache(result);
                     _statusLabel.Text = "目录已装载";
                     Log("目录：" + result.Message);
                     PopulateList(result);
@@ -1119,15 +1257,26 @@ namespace PetEditor
         private void PopulateList(PetCliResult result)
         {
             _listLabels.Clear();
-            if (result.HasData && result.Data.ValueKind == JsonValueKind.Object
-                && result.Data.TryGetProperty("fallbackCatalog", out var catalog)
-                && catalog.ValueKind == JsonValueKind.Array)
+            if (result.HasData && result.Data.ValueKind == JsonValueKind.Object)
             {
-                foreach (var item in catalog.EnumerateArray())
+                // 优先用库中权威物种清单；旧 CLI 或库不可用时退回静态兜底目录。
+                if (result.Data.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array && rows.GetArrayLength() > 0)
                 {
-                    var id = item.TryGetProperty("speciesId", out var p) ? p.GetInt32() : 0;
-                    var name = item.TryGetProperty("name", out var n) ? n.GetString() : string.Empty;
-                    _listLabels.Add(id + "｜" + name);
+                    foreach (var item in rows.EnumerateArray())
+                    {
+                        var id = item.TryGetProperty("speciesId", out var p) ? p.GetInt32() : 0;
+                        var name = item.TryGetProperty("name", out var n) ? n.GetString() : string.Empty;
+                        _listLabels.Add(id + "｜" + name);
+                    }
+                }
+                else if (result.Data.TryGetProperty("fallbackCatalog", out var catalog) && catalog.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in catalog.EnumerateArray())
+                    {
+                        var id = item.TryGetProperty("speciesId", out var p) ? p.GetInt32() : 0;
+                        var name = item.TryGetProperty("name", out var n) ? n.GetString() : string.Empty;
+                        _listLabels.Add(id + "｜" + name);
+                    }
                 }
             }
             for (var i = 0; i < _listButtons.Length; i++)
@@ -1181,6 +1330,14 @@ namespace PetEditor
             var id = _draft.SpeciesId;
             CommitAll();
             id = _draft.SpeciesId;
+            // 先读刷新目录时导出到本地的权威草稿，命中即免服务器请求；找不到才回源。
+            if (TryLoadPetFromLocalCache(id, out var cached))
+            {
+                _draft = cached;
+                ApplyDraftToUi();
+                Log("已从本地草稿缓存载入物种 " + id + "（未请求服务器；刷新目录可更新本地缓存）");
+                return;
+            }
             GuardBusy("读草稿", () =>
             {
                 PetCli.RunAsync("draft get " + id.ToString(CultureInfo.InvariantCulture), null, result =>
@@ -1192,6 +1349,7 @@ namespace PetEditor
                         if (loaded != null)
                         {
                             _draft = loaded;
+                            UpsertLocalDraftCache(_draft);
                             ApplyDraftToUi();
                             Log("已载入 Redis 草稿：物种 " + loaded.SpeciesId);
                             return;
@@ -1206,6 +1364,7 @@ namespace PetEditor
                             if (fromDbDraft != null)
                             {
                                 _draft = fromDbDraft;
+                                UpsertLocalDraftCache(_draft);
                                 ApplyDraftToUi();
                                 Log("已载入库中物种 " + id);
                                 return;
@@ -1226,7 +1385,11 @@ namespace PetEditor
         private void RunSaveDraft()
         {
             CommitAll();
-            GuardBusy("存草稿", () => PetCli.RunAsync("draft save -", _draft.ToJson(), r => Report(r, "存草稿")));
+            GuardBusy("存草稿", () => PetCli.RunAsync("draft save -", _draft.ToJson(), r =>
+            {
+                Report(r, "存草稿");
+                if (r.Ok) UpsertLocalDraftCache(_draft);
+            }));
         }
 
         private void RunSave()
@@ -1244,6 +1407,7 @@ namespace PetEditor
                     PetCli.RunAsync("save -", _draft.ToJson(), saved =>
                     {
                         Report(saved, "保存");
+                        if (saved.Ok) UpsertLocalDraftCache(_draft);
                         CrossCheckPreview(saved);
                     });
                 });

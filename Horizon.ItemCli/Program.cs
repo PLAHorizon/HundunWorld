@@ -59,7 +59,7 @@ public static class Program
             {
                 "help" or "--help" or "-h" => Run(verb, true,
                     "物品 CLI：catalog | assets | list [--class N] [--quality N] [--segment N] "
-                    + "[--search 文本|编号|号段] [--offset N] [--limit N（0=全部）] [--with-ids] | get <id> | "
+                    + "[--search 文本|编号|号段] [--offset N] [--limit N（0=全部）] [--with-ids] [--with-drafts] | get <id> | "
                     + "validate - | save - | publish <id> | retire <id> | delete <id> | "
                     + "draft save|list|get|delete | export-client --out <path> | "
                     + "preview-tooltip - [--level N] [--setPieces N] | preview-budget --ilvl N --quality Q [--sweep] | "
@@ -365,6 +365,22 @@ public static class Program
             // 编号分配要看全库："新建"挑空号不能只在当前页里挑，否则会撞已有物品。
             if (args.Any(a => string.Equals(a, "--with-ids", StringComparison.OrdinalIgnoreCase)))
                 data["allIds"] = store.AllIds();
+            // 刷新目录时把当前页的权威草稿一并带回：编辑器写入本地缓存，选中条目直接本地加载。
+            if (args.Any(a => string.Equals(a, "--with-drafts", StringComparison.OrdinalIgnoreCase)))
+            {
+                var drafts = new List<Dictionary<string, object?>>();
+                foreach (var row in rows)
+                {
+                    var draft = store.GetDraft(row.TemplateId, out _);
+                    if (draft == null) continue;
+                    drafts.Add(new Dictionary<string, object?>
+                    {
+                        ["templateId"] = row.TemplateId,
+                        ["draftJson"] = draft.ToJson(),
+                    });
+                }
+                data["drafts"] = drafts;
+            }
             return Run("list", true, message, data);
         }
     }

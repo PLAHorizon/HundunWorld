@@ -229,6 +229,8 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 DrawFaces(view);
                 DrawAtmosphere(view);
+                // 地图区域叠加层（区域共用曲线边界 / 区域名 / 区域标识）：内容文件缺失时自动不画
+                PlanetMapRegionOverlay.Draw(view, PlanetMapRegionService.Catalog);
                 DrawMarkers(view);
                 DrawStatus(view);
             }

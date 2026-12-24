@@ -1512,6 +1512,7 @@ namespace QuestEditor
                 return;
             }
 
+            WriteLocalDraftCache(result);
             _npcs.Clear();
             _monsters.Clear();
             _items.Clear();
@@ -1634,11 +1635,195 @@ namespace QuestEditor
             }
         }
 
+        // ---------------- 本地草稿缓存（刷新目录时由服务端权威信息导出） ----------------
+
+        private static string LocalDraftCachePath()
+        {
+            var root = Globals.ProjectFolder;
+            if (string.IsNullOrEmpty(root)) return null;
+            return System.IO.Path.Combine(root, "Data", "Quests", "quest_drafts_cache.json");
+        }
+
+        /// <summary>刷新目录时把库中任务与 Redis 草稿的完整 JSON 写入本地缓存（覆盖旧快照）。</summary>
+        private void WriteLocalDraftCache(QuestEditor.QuestCliResult result)
+        {
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || !result.HasData || result.Data.ValueKind != JsonValueKind.Object) return;
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var items = new System.Text.Json.Nodes.JsonArray();
+                if (result.Data.TryGetProperty("questJsons", out var questJsons) && questJsons.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var entry in questJsons.EnumerateArray())
+                    {
+                        var id = entry.TryGetProperty("questId", out var idProp) && idProp.ValueKind == JsonValueKind.Number
+                            ? idProp.GetInt32()
+                            : 0;
+                        var raw = entry.TryGetProperty("json", out var jsonProp) && jsonProp.ValueKind == JsonValueKind.String
+                            ? jsonProp.GetString()
+                            : null;
+                        if (id <= 0 || string.IsNullOrEmpty(raw)) continue;
+                        items.Add(new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["id"] = id,
+                            ["source"] = "db",
+                            ["draftJson"] = raw,
+                        });
+                    }
+                }
+                if (result.Data.TryGetProperty("drafts", out var drafts) && drafts.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var entry in drafts.EnumerateArray())
+                    {
+                        var id = entry.TryGetProperty("questId", out var idProp) && idProp.ValueKind == JsonValueKind.Number
+                            ? idProp.GetInt32()
+                            : 0;
+                        var raw = entry.TryGetProperty("draftJson", out var jsonProp) && jsonProp.ValueKind == JsonValueKind.String
+                            ? jsonProp.GetString()
+                            : null;
+                        if (id <= 0 || string.IsNullOrEmpty(raw)) continue;
+                        items.Add(new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["id"] = id,
+                            ["source"] = "draft",
+                            ["draftJson"] = raw,
+                        });
+                    }
+                }
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("o"),
+                    ["drafts"] = items,
+                };
+                System.IO.File.WriteAllText(path, root.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[QuestEditor] 写本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
+        private bool TryLoadQuestFromLocalCache(int id, bool draft, out string json)
+        {
+            json = null;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
+            var source = draft ? "draft" : "db";
+            try
+            {
+                using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
+                if (doc.RootElement.ValueKind != JsonValueKind.Object
+                    || !doc.RootElement.TryGetProperty("drafts", out var items)
+                    || items.ValueKind != JsonValueKind.Array)
+                {
+                    return false;
+                }
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    if (!item.TryGetProperty("id", out var idProp)
+                        || idProp.ValueKind != JsonValueKind.Number
+                        || idProp.GetInt32() != id)
+                    {
+                        continue;
+                    }
+                    var itemSource = item.TryGetProperty("source", out var sourceProp) && sourceProp.ValueKind == JsonValueKind.String
+                        ? sourceProp.GetString()
+                        : "db";
+                    if (!string.Equals(itemSource, source, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!item.TryGetProperty("draftJson", out var jsonProp) || jsonProp.ValueKind != JsonValueKind.String) continue;
+                    var raw = jsonProp.GetString();
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    json = raw;
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[QuestEditor] 读本地草稿缓存失败：" + ex.Message);
+            }
+            return false;
+        }
+
+        private void UpsertLocalDraftCache(int id, bool draft, string json)
+        {
+            if (id <= 0 || string.IsNullOrEmpty(json)) return;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path)) return;
+            var source = draft ? "draft" : "db";
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var items = new System.Text.Json.Nodes.JsonArray();
+                if (System.IO.File.Exists(path))
+                {
+                    try
+                    {
+                        var existing = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path));
+                        if (existing is System.Text.Json.Nodes.JsonObject obj
+                            && obj["drafts"] is System.Text.Json.Nodes.JsonArray arr)
+                        {
+                            foreach (var node in arr)
+                            {
+                                if (node is not System.Text.Json.Nodes.JsonObject entry) continue;
+                                var entryId = entry["id"] != null ? entry["id"]!.GetValue<int>() : 0;
+                                var entrySource = entry["source"] != null ? entry["source"]!.GetValue<string>() : "db";
+                                if (entryId == id && string.Equals(entrySource, source, StringComparison.OrdinalIgnoreCase)) continue;
+                                items.Add(entry.DeepClone());
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // 缓存损坏就直接重建。
+                    }
+                }
+                items.Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["id"] = id,
+                    ["source"] = source,
+                    ["draftJson"] = json,
+                });
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("o"),
+                    ["drafts"] = items,
+                };
+                System.IO.File.WriteAllText(path, root.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[QuestEditor] 更新本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
         private void SelectQuestByRow(int rowIndex)
         {
             if (rowIndex < 0 || rowIndex >= _quests.Count) return;
             var row = _quests[rowIndex];
             var questId = row.QuestId;
+
+            // 先读刷新目录时导出到本地的权威草稿，命中即免服务器请求；找不到才回源。
+            if (TryLoadQuestFromLocalCache(questId, row.Draft, out var cachedJson))
+            {
+                var cachedDraft = QuestDraftModel.FromJson(cachedJson);
+                if (cachedDraft != null)
+                {
+                    _draft = cachedDraft;
+                    _selectedQuestId = row.Draft ? 0 : questId;
+                    _isDraftOnly = row.Draft;
+                    LoadFormFrom(_draft);
+                    ResetUndoBaseline();
+                    SyncNarrativePanelForQuest(questId);
+                    if (row.Draft) _versionLabel.Text = "草稿（未落库）";
+                    Log("已从本地草稿缓存载入" + (row.Draft ? "草稿 " : "任务 ") + questId + "（" + _draft.QuestName + "，未请求服务器）。");
+                    SetStatus("已从本地缓存载入" + (row.Draft ? "草稿 " : "任务 ") + questId);
+                    return;
+                }
+            }
 
             // 有草稿就先看草稿——那才是作者手上正在改的东西；只库里有的才走 get。
             // 两个动词的 data 形状刻意做成一样（都回 {questId, json}），所以载入路径不用分叉。
@@ -1651,6 +1836,7 @@ namespace QuestEditor
                 }
 
                 var json = ReadString(result.Data, "json");
+                UpsertLocalDraftCache(questId, row.Draft, json);
                 _draft = QuestDraftModel.FromJson(json);
                 // 草稿还没落库，所以不能把它当成"库里这条"（否则后续下线/作废会打到一个不存在或过期的目标上）。
                 _selectedQuestId = row.Draft ? 0 : questId;

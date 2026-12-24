@@ -370,9 +370,6 @@ namespace HundunWorld.Game.UI.Ink.Pages
 
         // ---------- 小地图坐标 + 玩家面板 buff 行 mock 数据（对齐设计细节） ----------
 
-        /// <summary>当前位置名（mock，对齐设计 .minimap-coord "昆仑墟 · 深渊"）</summary>
-        private string _locationName = "昆仑墟 · 深渊";
-
         /// <summary>3 个玩家面板 buff 字形（mock，对齐设计 .player-buff-glyph 攻/防/轻）</summary>
         private string[] _playerBuffGlyphs = { "攻", "防", "轻" };
 

@@ -17,7 +17,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
     /// 九大区域（位置/尺寸与设计稿 px 值一一对应）：
     /// <list type="bullet">
     ///   <item>背景层：深墨渐变 + 水墨晕染 + 远景墨山 + 场景占位（游戏场景 · 墨麒麟巢穴）</item>
-    ///   <item>左上：小地图（120 圆形罗盘 + 敌我点位 + 视线扇形 + 坐标 昆仑墟 · 深渊）</item>
+    ///   <item>左上：小地图（120 圆形罗盘 + 敌我点位 + 视线扇形 + 区域名/坐标）</item>
     ///   <item>顶部中央：目标信息（36 目标头像 + 墨麒麟 + 传说徽章 + Lv. 50 · 首领 + 18m + 血条 + 3 条 meta）</item>
     ///   <item>右上：队伍状态（队伍 (4/4) + 同步徽章 + 3 名成员血/内力条）</item>
     ///   <item>右上（队伍下方）：状态效果（攻击力 +10% / 防御力 +15% / 中毒 · 每秒 -120）</item>
@@ -226,6 +226,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private InkMinimap _minimap;
         private HudVisionCone _visionCone;
         private Label _minimapCoordLabel;
+        private Label _minimapCoordCaption;
 
         // 顶部中央：目标信息
         private HudFrame _targetPanel;
@@ -530,12 +531,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
 
             _minimapRoot.AddChild(disc);
 
-            // 坐标行（图标 + 昆仑墟 · 深渊）
+            // 位置信息行（小字前缀 + 区域名/坐标）：有地图区域内容时显示区域名，否则退回坐标三元组
             float coordY = MinimapDiscSize + MinimapCoordGap;
-            // 原来这个小字是"向"（配合地名"向昆仑墟·深渊"）；坐标化之后"向 X:414 Z:353"读不通，换成"坐标"
-            _minimapRoot.AddChild(MakeLabel("坐标", 18f, coordY + 1f, 22f, MinimapCoordHeight - 2f,
+            _minimapCoordCaption = MakeLabel("区域", 18f, coordY + 1f, 22f, MinimapCoordHeight - 2f,
                 InkFlatTokens.Enabled ? InkFlatTokens.TextSecondary : InkWashTheme.GoldPrimary,
-                11f, InkWashTheme.FontRole.Display, TextAlignment.Center));
+                11f, InkWashTheme.FontRole.Display, TextAlignment.Center);
+            _minimapRoot.AddChild(_minimapCoordCaption);
             _minimapCoordLabel = MakeLabel(MinimapCoordText, 40f, coordY, 130f, MinimapCoordHeight,
                 InkFlatTokens.Enabled ? InkFlatTokens.TextPrimary : InkWashTheme.PaperAged,
                 10f, InkWashTheme.FontRole.Display);
@@ -1627,15 +1628,26 @@ namespace HundunWorld.Game.UI.Ink.Pages.Combat
         private float _minimapCoordTimer;
 
         /// <summary>
-        /// 小地图下方那行坐标：原先是设计稿地名「昆仑墟 · 深渊」，看起来像当前区域。
-        /// 现在写玩家真实世界坐标三元组 (X:,Y:,Z:)，拿不到位姿就显示「—」。
+        /// 小地图下方位置信息：优先显示"星球地图区域编辑器"标注的区域名（内容文件 Data/PlanetMap/regions.json，
+        /// 与编辑器同源）；没有区域内容或玩家方向不可用时，退回玩家真实世界坐标三元组 (X:,Y:,Z:)。
         /// </summary>
         private void RefreshMinimapCoord()
         {
             if (_minimapCoordLabel == null) return;
+
+            bool hasRegion = HundunWorld.Game.Map.PlanetMapRegionService.TryGetCurrentRegionName(out var areaName)
+                             && !string.IsNullOrWhiteSpace(areaName);
+            if (hasRegion)
+            {
+                _minimapCoordLabel.Text = areaName;
+                if (_minimapCoordCaption != null) _minimapCoordCaption.Text = "区域";
+                return;
+            }
+
             _minimapCoordLabel.Text = PluginNavigationBridge.TryGetPlayerPose(out var pos, out _)
                 ? $"(X:{Mathf.RoundToInt(pos.X)},Y:{Mathf.RoundToInt(pos.Y)},Z:{Mathf.RoundToInt(pos.Z)})"
                 : "—";
+            if (_minimapCoordCaption != null) _minimapCoordCaption.Text = "坐标";
         }
 
         /// <summary>把本地角色当前的控制状态刷到左下玩家面板（与 <see cref="ControlStateManager"/> 同一数据源）。</summary>

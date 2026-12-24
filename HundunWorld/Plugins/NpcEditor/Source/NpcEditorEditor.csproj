@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="NpcEditor.csproj">
-      <Project>{EADCFCA3-B834-429E-B743-1837B44E5132}</Project>
+      <Project>{99117451-E3AF-49C3-807D-BC41E75742E2}</Project>
       <Name>NpcEditor</Name>
     </ProjectReference>
   </ItemGroup>
@@ -304,6 +304,7 @@
     <Compile Include="NpcEditorEditor\NpcCliBridge.cs" />
     <Compile Include="NpcEditorEditor\NpcEditorPlugin.cs" />
     <Compile Include="NpcEditorEditor\NpcEditorWindow.cs" />
+    <Compile Include="..\..\Shared\EditorUi\OptionPicker.cs" />
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' " >
     <Compile Visible="false" Include="C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\NpcEditor\Cache\Intermediate\NpcEditorEditorTarget\Windows\x64\Debug\NpcEditor\NpcEditor.Bindings.Gen.cs" />

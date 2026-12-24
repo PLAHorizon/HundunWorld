@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="ItemEditor.csproj">
-      <Project>{25E25724-9EA2-4000-9E88-7016AA5D2006}</Project>
+      <Project>{4AFCF9EC-3B88-452A-A503-C980CA500830}</Project>
       <Name>ItemEditor</Name>
     </ProjectReference>
   </ItemGroup>
@@ -305,6 +305,7 @@
     <Compile Include="ItemEditorEditor\ItemEditorPlugin.cs" />
     <Compile Include="ItemEditorEditor\ItemEditorWindow.cs" />
     <Compile Include="ItemEditorEditor\ItemViews.cs" />
+    <Compile Include="..\..\Shared\EditorUi\OptionPicker.cs" />
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' " >
     <Compile Visible="false" Include="C:\Works\GitHubProjects\HundunWorld\HundunWorld\Plugins\ItemEditor\Cache\Intermediate\ItemEditorEditorTarget\Windows\x64\Debug\ItemEditor\ItemEditor.Bindings.Gen.cs" />

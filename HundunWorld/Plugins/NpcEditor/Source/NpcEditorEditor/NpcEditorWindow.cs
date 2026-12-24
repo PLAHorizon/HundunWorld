@@ -25,7 +25,8 @@ namespace NpcEditor
     /// </summary>
     public sealed class NpcEditorWindow : EditorWindow
     {
-        private const float ToolbarHeight = 64f;
+        private const float ToolbarHeight = 88f;
+        private const float CardWidth = 748f;
         private const float LeftWidth = 230f;
         private const float TabBarHeight = 26f;
         private const float ConsoleHeight = 150f;
@@ -44,8 +45,11 @@ namespace NpcEditor
 
         private const int LootRows = 4;
 
-        /// <summary>路线点编辑行数（够画一条巡街方框；更长的路线走 CLI/导入）。</summary>
+        /// <summary>路线点每页行数（够画一条巡街方框；更长的路线用分页）。</summary>
         private const int RoutePoints = 6;
+
+        /// <summary>刷点每页行数。</summary>
+        private const int SpawnRows = 3;
         private static readonly string[] ReactionNames = { "友好（绿名）", "中立（黄名）", "敌对（红名）" };
         private static readonly string[] TierNames =
         {
@@ -93,7 +97,6 @@ namespace NpcEditor
         private static readonly int[] AlertRadiusPresets = { 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100 };
         private static readonly float[] WalkSpeedPresets = { 0.5f, 0.8f, 1f, 1.2f, 1.5f, 1.6f, 1.8f, 2f, 2.5f, 3f };
         private static readonly float[] RunSpeedPresets = { 2f, 3f, 4f, 4.5f, 5f, 5.5f, 6f, 7f, 8f, 10f, 12f };
-        private static readonly int[] VendorSlotPresets = BuildRange(0, 9);
         private static readonly int[] StockPresets = { 0, 1, 2, 3, 5, 10, 20, 50, 100 };
         private static readonly int[] RestockPresets = { 0, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200 };
         private static readonly int[] GoldPresets = { 0, 10, 50, 100, 300, 500, 1000, 5000, 10000 };
@@ -192,24 +195,23 @@ namespace NpcEditor
 
         /// <summary>刷点·路线页（位置、刷新、巡逻线）。</summary>
         private Panel _formSpawn;
-        private TextBox _spawnX, _spawnY, _spawnZ;
-        private OptionPickerField _spawnIndexDrop, _spawnYaw, _spawnRoute, _spawnAlive, _spawnRespawn;
         private TextBox _routeId, _routeName;
-        private OptionPickerField _routeIndexDrop, _routeMode, _routeNav, _routePause;
+        private OptionPickerField _routeMode, _routeNav, _routePause;
+        private Button _routeDelete;
+        private Label _routeEmptyLabel;
         private readonly OptionPickerField[] _nodeSeq = new OptionPickerField[RoutePoints];
         private readonly TextBox[] _nodeX = new TextBox[RoutePoints];
         private readonly TextBox[] _nodeY = new TextBox[RoutePoints];
         private readonly TextBox[] _nodeZ = new TextBox[RoutePoints];
         private readonly OptionPickerField[] _nodePause = new OptionPickerField[RoutePoints];
 
-        // 多行内容的行选择：刷点/路线/配方各一个行下拉（尾项 = 新增）。
-        private OptionPickerField _recipeIndexDrop;
-        private Label _spawnRowsLabel, _routeRowsLabel, _recipeRowsLabel;
+
 
         private TextBox _cliPathBox;
         private OptionPickerField _idDrop;
         private TextBox _consoleBox;
         private Label _statusLabel;
+        private Label _npcSummaryLabel;
 
         // 基础
         private TextBox _nameBox;
@@ -238,7 +240,66 @@ namespace NpcEditor
         private Label _serviceSummary;
 
         // 商人
-        private readonly OptionPickerField[] _vendorSlot = new OptionPickerField[VendorRows];
+        private sealed class PageState
+        {
+            public int Page;
+            public Label Info;
+            public Button Prev;
+            public Button Next;
+            public Button Add;
+        }
+
+        private const int MaxVendorRows = 99;
+        private const int MaxTrainerRows = 99;
+        private const int MaxCastRows = 99;
+        private const int MaxGossipRows = 99;
+        private const int MaxQuestRows = 99;
+        private const int MaxLootRows = 99;
+        private const int MaxSpawnRows = 99;
+        private const int MaxRouteRows = 99;
+        private const int MaxRoutePointRows = 99;
+        private const int MaxRecipeRows = 99;
+        private readonly PageState _recipePageState = new PageState();
+        private Button _recipeDelete;
+        private readonly PageState _vendorPageState = new PageState();
+        private readonly PageState _trainerPageState = new PageState();
+        private readonly PageState _castPageState = new PageState();
+        private readonly PageState _gossipPageState = new PageState();
+        private readonly PageState _questPageState = new PageState();
+        private readonly PageState _lootPageState = new PageState();
+        private readonly NpcVendorRowModel[] _vendorBound = new NpcVendorRowModel[VendorRows];
+        private readonly Button[] _vendorDelete = new Button[VendorRows];
+        private readonly NpcTrainerRowModel[] _trainerBound = new NpcTrainerRowModel[TrainerRows];
+        private readonly Button[] _trainerDelete = new Button[TrainerRows];
+        private readonly NpcSkillMountModel[] _castBound = new NpcSkillMountModel[CastRows];
+        private readonly Button[] _castDelete = new Button[CastRows];
+        private readonly NpcGossipRowModel[] _gossipBound = new NpcGossipRowModel[GossipRows];
+        private readonly Button[] _gossipDelete = new Button[GossipRows];
+        private readonly NpcQuestLinkModel[] _questBound = new NpcQuestLinkModel[QuestRows];
+        private readonly Button[] _questDelete = new Button[QuestRows];
+        private readonly NpcLootEntryModel[] _lootBound = new NpcLootEntryModel[LootRows];
+        private readonly Button[] _lootDelete = new Button[LootRows];
+        private const int MaxScheduleRows = 99;
+        private readonly PageState _schedulePageState = new PageState();
+        private readonly PageState _spawnPageState = new PageState();
+        private readonly PageState _routePageState = new PageState();
+        private readonly PageState _routePointPageState = new PageState();
+        private readonly NpcScheduleRowModel[] _scheduleBound = new NpcScheduleRowModel[ScheduleRows];
+        private readonly Button[] _scheduleDelete = new Button[ScheduleRows];
+        private readonly NpcSpawnPointModel[] _spawnBound = new NpcSpawnPointModel[SpawnRows];
+        private readonly Button[] _spawnDelete = new Button[SpawnRows];
+        private readonly Label[] _spawnIdLabel = new Label[SpawnRows];
+        private readonly TextBox[] _spawnX = new TextBox[SpawnRows];
+        private readonly TextBox[] _spawnY = new TextBox[SpawnRows];
+        private readonly TextBox[] _spawnZ = new TextBox[SpawnRows];
+        private readonly OptionPickerField[] _spawnYaw = new OptionPickerField[SpawnRows];
+        private readonly OptionPickerField[] _spawnRoute = new OptionPickerField[SpawnRows];
+        private readonly OptionPickerField[] _spawnAlive = new OptionPickerField[SpawnRows];
+        private readonly OptionPickerField[] _spawnRespawn = new OptionPickerField[SpawnRows];
+        private readonly NpcRoutePointModel[] _routePointBound = new NpcRoutePointModel[RoutePoints];
+        private readonly Button[] _routePointDelete = new Button[RoutePoints];
+
+        private readonly Label[] _vendorSlotLabel = new Label[VendorRows];
         private readonly OptionPickerField[] _vendorItem = new OptionPickerField[VendorRows];
         private readonly TextBox[] _vendorBuy = new TextBox[VendorRows];
         private readonly TextBox[] _vendorSell = new TextBox[VendorRows];
@@ -251,8 +312,13 @@ namespace NpcEditor
         private readonly OptionPickerField[] _trainerCost = new OptionPickerField[TrainerRows];
         private readonly OptionPickerField[] _trainerSeq = new OptionPickerField[TrainerRows];
 
-        /// <summary>配方编辑（第一条配方；多配方走 CLI/导入）。</summary>
+        /// <summary>配方材料每页行数（也是旧版面板行数；更长的材料清单走分页）。</summary>
         private const int RecipeMaterialRows = 3;
+        private const int MinRecipeMaterialRows = 1;
+        private const int MaxRecipeMaterialRows = 27;
+        private readonly PageState _recipeMaterialPageState = new PageState();
+        private readonly NpcMaterialModel[] _recipeMaterialBound = new NpcMaterialModel[RecipeMaterialRows];
+        private readonly Button[] _recipeMaterialDelete = new Button[RecipeMaterialRows];
         private TextBox _recipeIdBox, _recipeNameBox;
         private OptionPickerField _recipeProductBox, _recipeCostBox, _recipeStationBox, _recipeSkillBox;
         private readonly OptionPickerField[] _recipeItem = new OptionPickerField[RecipeMaterialRows];
@@ -400,6 +466,12 @@ namespace NpcEditor
                 Text = "未加载：先点『刷新目录』，再在弹框选项或左侧目录中选择 NPC，然后点『加载』",
                 TooltipText = "当前操作状态：加载了哪只 NPC、保存/发布/导出外观表的结果。遇到失败时下面 CLI 回执里有逐条原因。",
             };
+            _npcSummaryLabel = new Label(6f, 60f, 960f, 20f)
+            {
+                Parent = _toolbar,
+                Text = "当前：-",
+                TooltipText = "当前编辑 NPC 的摘要：名称、编号、等级、立场、服务位、货架、教学、掉落与任务关系数量。",
+            };
 
             // 新建：先向 CLI 要一个号段内的空号（1–3 保留，不给分配）。
             // 两个按钮而不是"新建 + 立场下拉"：新建时就要决定"这是服务型还是敌对型"，
@@ -432,10 +504,20 @@ namespace NpcEditor
 
             _formBase = NewFormPanel();
 
-            // ── 基础信息（每格都配左侧标签 + 悬停说明；原先缺标签且行走速度与可攻击下拉重叠） ──
+            // ── 基础信息（卡片化分区：基础信息 / 属性立场 / AI 覆盖） ──
+            NewCard(_formBase, 4f, 92f);
+            NewCard(_formBase, 100f, 118f);
+            NewCard(_formBase, 222f, 286f);
             MakeLabel(_formBase, 8f, 8f, 90f, "显示名", "NPC 的显示名称：显示在头顶名牌、对话标题与选中目标信息中。");
             _nameBox = MakeText(_formBase, 104f, 8f, 240f, "显示名",
                 "NPC 的显示名称：显示在头顶名牌、对话标题与选中目标信息中。留空会导致名牌无名，建议填写策划可读名称。");
+            _nameBox.TextChanged += () =>
+            {
+                if (_filling) return;
+                if (_draft.Template == null) _draft.Template = new NpcTemplateModel();
+                _draft.Template.Name = _nameBox.Text ?? "";
+                UpdateNpcSummary();
+            };
             MakeLabel(_formBase, 360f, 8f, 44f, "头衔", "NPC 名字下方的副标题（如『铁匠』『城门』），显示在名牌与目标提示中，可留空。");
             _titleBox = MakeText(_formBase, 408f, 8f, 240f, "头衔（名字下方）",
                 "NPC 名字下方的副标题（如『铁匠』『城门』）。显示在名牌与目标提示中，可留空。");
@@ -455,7 +537,7 @@ namespace NpcEditor
                 "美术 GUID（可手动输入）：从左侧下拉选中预制体会自动填入其 32 位十六进制资产 ID；也可直接从 .prefab 文件头部 \"ID\" 字段复制粘贴（无需手动转换字节序），或粘贴标准带连字符的 .NET GUID。留空 = 占位人形。");
             // 输入框始终可见：下拉选中会回填这里，但手动粘贴/修改始终生效。
             _prefabGuidBox.Visible = true;
-            _prefabGuidHint = MakeLabel(_formBase, 606f, 64f, 180f, "", "美术 GUID 格式检查结果：合法 32 位十六进制即可加载（客户端会自动换算字节序）；留空表示未配美术（使用占位人形）。");
+            _prefabGuidHint = MakeLabel(_formBase, 606f, 64f, 140f, "", "美术 GUID 格式检查结果：合法 32 位十六进制即可加载（客户端会自动换算字节序）；留空表示未配美术（使用占位人形）。");
 
             _modelKeyDrop.SelectedIndexChanged += _ =>
             {
@@ -574,6 +656,7 @@ namespace NpcEditor
             }
 
             _formService = NewFormPanel();
+            NewCard(_formService, 4f, 244f);
             for (var i = 0; i < NpcServiceBitsUi.Names.Length; i++)
             {
                 var tip = i < ServiceBitTips.Length ? ServiceBitTips[i] : NpcServiceBitsUi.Names[i];
@@ -588,29 +671,45 @@ namespace NpcEditor
                 "按当前勾选与玩家等级，调用服务端同一套判据预览玩家实际能看到哪些服务入口，并指出因货架/教学内容为空而被摘掉的服务位。");
 
             _formVendor = NewFormPanel();
-            MakeLabel(_formVendor, 8f, 8f, 40f, "槽", "货架槽位序号（从 0 开始，同一 NPC 内唯一）。用于稳定标识这一格货架；换行请保留不重复的槽号。");
-            MakeLabel(_formVendor, 56f, 8f, 60f, "物品", "该槽位出售的物品编号（Item 模板 id）。留空=该行不存在；填 0 或不存在物品校验会报错。");
-            MakeLabel(_formVendor, 150f, 8f, 60f, "买入", "玩家从商人处购买单件物品的价格覆盖值。0 = 使用物品模板的默认买入价。");
-            MakeLabel(_formVendor, 238f, 8f, 60f, "收购", "商人向玩家收购单件物品的价格覆盖值。0 = 使用默认收购价；卖出价不得高于买入价（校验会拦截）。");
-            MakeLabel(_formVendor, 326f, 8f, 60f, "库存", "该物品的最大库存数量。0 = 由服务端默认规则决定；库存耗尽后按下方『补货秒』补货。");
-            MakeLabel(_formVendor, 414f, 8f, 60f, "补货秒", "库存耗尽后的补货间隔（秒）。0 = 使用默认规则；例如 300 表示每 5 分钟补满一次。");
             for (var i = 0; i < VendorRows; i++)
             {
-                var y = 34f + i * 28f;
+                var y = 4f + i * 72f;
+                NewCard(_formVendor, y, 66f);
                 var rowTip = "第 " + (i + 1) + " 行：";
-                _vendorSlot[i] = MakeEmptyDrop(_formVendor, 8f, y, 40f, rowTip + "货架槽位序号（下拉选择，同 NPC 唯一）。");
-                FillIntDrop(_vendorSlot[i], VendorSlotPresets, i);
-                _vendorItem[i] = MakeEmptyDrop(_formVendor, 56f, y, 130f, rowTip + "出售物品（下拉选择，显示“编号 · 名称”）；选『0 · （空）』表示该行不存在。");
+                MakeLabel(_formVendor, 8f, y + 4f, 40f, "货架", "货架槽位行：编号随新增/删除自动增减，保持从 0 开始连续。");
+                _vendorSlotLabel[i] = MakeLabel(_formVendor, 52f, y + 4f, 72f, "槽 #" + i,
+                    rowTip + "货架编号：新增时自动递增，删除后自动减小重排（从 0 开始连续，同一 NPC 内唯一）。");
+                MakeLabel(_formVendor, 132f, y + 4f, 40f, "物品", "该槽位出售的物品编号（Item 模板 id）。");
+                _vendorItem[i] = MakeEmptyDrop(_formVendor, 176f, y + 4f, 286f, rowTip + "出售物品（下拉选择，显示“编号 · 名称”）；选『0 · （空）』表示该行不存在。");
                 FillItemDrop(_vendorItem[i], 0, "0 · （空/该行不存在）");
-                _vendorBuy[i] = MakeText(_formVendor, 190f, y, 70f, "0", rowTip + "买入价覆盖值（0=用物品模板默认价）。");
-                _vendorSell[i] = MakeText(_formVendor, 264f, y, 70f, "0", rowTip + "收购价覆盖值（0=默认价；不得高于买入价）。");
-                _vendorStock[i] = MakeEmptyDrop(_formVendor, 338f, y, 70f, rowTip + "最大库存数量（下拉选择，0=不限库存）。");
+                MakeLabel(_formVendor, 470f, y + 4f, 40f, "库存", "该物品的最大库存数量；0=不限库存。");
+                _vendorStock[i] = MakeEmptyDrop(_formVendor, 514f, y + 4f, 100f, rowTip + "最大库存数量（下拉选择，0=不限库存）。");
                 FillIntDrop(_vendorStock[i], StockPresets, 0);
-                _vendorRestock[i] = MakeEmptyDrop(_formVendor, 412f, y, 80f, rowTip + "补货间隔秒数（下拉选择，0=默认规则）。");
+                MakeLabel(_formVendor, 622f, y + 4f, 50f, "补货秒", "库存耗尽后的补货间隔（秒）；0=默认规则。");
+                _vendorRestock[i] = MakeEmptyDrop(_formVendor, 676f, y + 4f, 66f, rowTip + "补货间隔秒数（下拉选择，0=默认规则）。");
                 FillIntDrop(_vendorRestock[i], RestockPresets, 0);
+                MakeLabel(_formVendor, 8f, y + 32f, 40f, "买入", "玩家从商人处购买单件物品的价格覆盖值；0=默认价。");
+                _vendorBuy[i] = MakeText(_formVendor, 50f, y + 32f, 140f, "0", rowTip + "买入价覆盖值（0=用物品模板默认价）。");
+                MakeLabel(_formVendor, 198f, y + 32f, 40f, "收购", "商人向玩家收购单件物品的价格覆盖值；0=默认价，不得高于买入价。");
+                _vendorSell[i] = MakeText(_formVendor, 242f, y + 32f, 140f, "0", rowTip + "收购价覆盖值（0=默认价；不得高于买入价）。");
+                var slot = i;
+                _vendorDelete[slot] = MakeButton(_formVendor, 600f, y + 32f, 80f, "删除本行",
+                    () => DeleteVendorSlot(slot), "删除这一条货架（后续货架编号自动减小重排；保存后才会从数据库真正删除）。");
             }
+            NewCard(_formVendor, 292f, 30f);
+            var vendorPager = MakePagingBar(_formVendor, 10f, 296f,
+                AddVendorRow,
+                delta => SwitchVendorPage(delta),
+                "货架分页：每页 4 条，最多可售卖 99 种物品/商品；新增自动递增货架编号，删除后编号自动减小重排。");
+            _vendorPageState.Prev = vendorPager.Prev;
+            _vendorPageState.Info = vendorPager.Info;
+            _vendorPageState.Next = vendorPager.Next;
+            _vendorPageState.Add = vendorPager.Add;
 
             _formTrainer = NewFormPanel();
+            NewCard(_formTrainer, 4f, 146f);
+            NewCard(_formTrainer, 156f, 284f);
+            NewCard(_formTrainer, 446f, 222f);
             MakeLabel(_formTrainer, 8f, 8f, 60f, "技能/配方", "教学行：填技能编号或配方编号（由右侧『种类』决定），>0 才生效；留空=该行不存在。");
             MakeLabel(_formTrainer, 140f, 8f, 60f, "种类", "教学类型：『技能』教技能（服务位需开启技能训练），『配方』教制作配方（服务位需开启配方教学）。");
             MakeLabel(_formTrainer, 260f, 8f, 60f, "学费", "学习该项技能/配方需要支付的金币（≥0）。");
@@ -632,71 +731,77 @@ namespace NpcEditor
                 FillIntDrop(_trainerCost[i], GoldPresets, 0);
                 _trainerSeq[i] = MakeEmptyDrop(_formTrainer, 348f, y, 60f, rowTip + "显示排序（下拉选择，小在前）。");
                 FillIntDrop(_trainerSeq[i], SeqPresets, i);
+                var slot = i;
+                _trainerDelete[slot] = MakeButton(_formTrainer, 650f, y, 82f, "删除本行",
+                    () => DeleteTrainerSlot(slot), "删除这一条教学行（保存后才会从数据库真正删除）。");
             }
+            var trainerPager = MakePagingBar(_formTrainer, 420f, 4f,
+                AddTrainerRow, delta => SwitchTrainerPage(delta),
+                "教学行分页：每页 4 条，最多 99 条。");
+            _trainerPageState.Prev = trainerPager.Prev;
+            _trainerPageState.Info = trainerPager.Info;
+            _trainerPageState.Next = trainerPager.Next;
+            _trainerPageState.Add = trainerPager.Add;
 
             // 配方：产物 / 材料 / 成功率曲线（由易到难：橙黄绿灰）。
-            var recipeY = 34f + TrainerRows * 28f + 16f;
-            MakeLabel(_formTrainer, 8f, recipeY, 240f, "配方（行号可切换，尾行=新增）",
-                "制作配方编辑区：一只 NPC 可教多张配方，这里按行号逐张编辑。行号 0..配方数-1 是已有配方，行号等于配方总数表示『新增』。下方材料/成功率都属于当前配方。");
-            _recipeIndexDrop = MakeEmptyDrop(_formTrainer, 300f, recipeY, 140f,
-                "当前编辑的配方（下拉选择）：列出本 NPC 已有配方，最后一项『＋ 新增配方』= 新增一张。也可用 ◀ ▶ 切换。");
-            FillRowDrop(_recipeIndexDrop, 0, idx => "配方行 " + idx, "＋ 新增配方", 0);
-            _recipeIndexDrop.SelectedIndexChanged += _ =>
-            {
-                if (_filling) return;
-                ApplyRecipeRow();
-            };
-            MakeButton(_formTrainer, 444f, recipeY - 4f, 30f, "◀", () =>
-            {
-                if (_draft == null) return;
-                StepRow(_recipeIndexDrop, -1, _draft.Recipes?.Count ?? 0);
-                ApplyRecipeRow();
-            }, "上一张配方（夹在 0..配方数）。");
-            MakeButton(_formTrainer, 478f, recipeY - 4f, 30f, "▶", () =>
-            {
-                if (_draft == null) return;
-                StepRow(_recipeIndexDrop, 1, _draft.Recipes?.Count ?? 0);
-                ApplyRecipeRow();
-            }, "下一张配方；到尾部即『新增』档。");
-            MakeButton(_formTrainer, 512f, recipeY - 4f, 50f, "新增", () =>
-            {
-                if (_draft == null) return;
-                var count = _draft.Recipes?.Count ?? 0;
-                if (_recipeIndexDrop != null && count < _recipeIndexDrop.Items.Count)
-                    _recipeIndexDrop.SelectedIndex = count;
-                ApplyRecipeRow();
-            }, "切换到新增配方档（清空下面表单，保存时追加一张新配方）。");
-            _recipeRowsLabel = MakeLabel(_formTrainer, 568f, recipeY, 200f, "", "当前配方行号与配方总数提示。");
+            var recipeY = 162f;
+            MakeLabel(_formTrainer, 8f, recipeY, 236f, "配方（每页 1 张，最多 99 张）",
+                "制作配方编辑区：一只 NPC 可教多张配方，每条路线式分页编辑（每页 1 张）；下方材料/成功率都属于当前配方。共享配方从本 NPC 移除不会从数据库删除。");
+            var recipePager = MakePagingBar(_formTrainer, 250f, recipeY - 4f, AddRecipeRow, delta => SwitchRecipePage(delta),
+                "配方分页：每页 1 张，最多 99 张。");
+            _recipePageState.Prev = recipePager.Prev;
+            _recipePageState.Info = recipePager.Info;
+            _recipePageState.Next = recipePager.Next;
+            _recipePageState.Add = recipePager.Add;
+            _recipeDelete = MakeButton(_formTrainer, 532f, recipeY - 4f, 96f, "删除本张", DeleteRecipeRow,
+                "从本 NPC 移除当前配方并同步移除对应的教学行（共享配方本体不会从数据库删除）。");
             var r1 = recipeY + 24f;
             MakeLabel(_formTrainer, 8f, r1, 40f, "编号", "配方业务编号。已有配方保持不变；0=新建（保存时由服务端分配编号）。");
             _recipeIdBox = MakeText(_formTrainer, 46f, r1, 60f, "0", "配方业务编号：已有配方保持原编号；0 表示新建，保存时由服务端分配。");
             MakeLabel(_formTrainer, 112f, r1, 30f, "名", "配方名称：显示在训练师列表与制作界面中。");
             _recipeNameBox = MakeText(_formTrainer, 140f, r1, 150f, "配方名", "配方名称：显示在训练师列表与制作界面中（如『锻造·玄铁重铠』）。");
-            MakeLabel(_formTrainer, 334f, r1, 40f, "产物", "制作产出的物品编号（Item id，>0）。产物 >0 才算这张配方有效。");
-            _recipeProductBox = MakeEmptyDrop(_formTrainer, 334f, r1, 130f, "制作产出的物品（下拉选择，显示“编号 · 名称”）。产物选 0 表示不创建/清空配方。");
+            MakeLabel(_formTrainer, 296f, r1, 40f, "产物", "制作产出的物品编号（Item id，>0）。产物 >0 才算这张配方有效。");
+            _recipeProductBox = MakeEmptyDrop(_formTrainer, 336f, r1, 130f, "制作产出的物品（下拉选择，显示“编号 · 名称”）。产物选 0 表示不创建/清空配方。");
             FillItemDrop(_recipeProductBox, 0, "0 · （空/无配方）");
-            MakeLabel(_formTrainer, 506f, r1, 40f, "工费", "每次制作需要消耗的金币（≥0）。");
-            _recipeCostBox = MakeEmptyDrop(_formTrainer, 506f, r1, 80f, "制作工费金币（下拉选择，≥0）。");
+            MakeLabel(_formTrainer, 474f, r1, 40f, "工费", "每次制作需要消耗的金币（≥0）。");
+            _recipeCostBox = MakeEmptyDrop(_formTrainer, 518f, r1, 80f, "制作工费金币（下拉选择，≥0）。");
             FillIntDrop(_recipeCostBox, GoldPresets, 0);
-            MakeLabel(_formTrainer, 642f, r1, 50f, "设施NPC", "允许制作这张配方的设施 NPC 编号；0=不限制/无需设施。");
-            _recipeStationBox = MakeEmptyDrop(_formTrainer, 642f, r1, 130f, "制作设施 NPC（下拉选择）；选 0 表示无需特定设施。");
+            MakeLabel(_formTrainer, 606f, r1, 52f, "设施NPC", "允许制作这张配方的设施 NPC 编号；0=不限制/无需设施。");
+            _recipeStationBox = MakeEmptyDrop(_formTrainer, 662f, r1, 72f, "制作设施 NPC（下拉选择）；选 0 表示无需特定设施。");
             FillNpcDrop(_recipeStationBox, 0, "0 · （不限制设施）");
             MakeLabel(_formTrainer, 8f, r1 + 28f, 70f, "技能要求", "学习/制作该配方要求的技能编号；0=无要求。用于成功率曲线的技能差计算。");
             _recipeSkillBox = MakeEmptyDrop(_formTrainer, 80f, r1 + 28f, 160f, "所需技能（下拉选择，0=无要求）。成功率按『玩家技能等级 - 本项要求』与下方技能差上限比较。");
             FillSkillDrop(_recipeSkillBox, 0, "0 · （无技能要求）");
 
             var r2 = r1 + 56f;
-            MakeLabel(_formTrainer, 8f, r2, 200f, "材料（物品 / 数量）", "制作这张配方需要的材料清单：每行一个材料，物品选 0=该材料行不存在；数量默认 1。");
+            MakeLabel(_formTrainer, 8f, r2, 190f, "材料（每页 3 种，1–27 种）",
+                "制作这张配方需要的材料清单：可自由新增/删除，最少保留 1 种、最多 27 种；每页显示 3 种。物品选 0 表示未填写，数量默认 1。");
+            var materialPager = MakePagingBar(_formTrainer, 200f, r2 - 4f,
+                AddRecipeMaterialRow, delta => SwitchRecipeMaterialPage(delta),
+                "配方材料分页：每页 3 种，最少 1 种，最多 27 种。");
+            _recipeMaterialPageState.Prev = materialPager.Prev;
+            _recipeMaterialPageState.Info = materialPager.Info;
+            _recipeMaterialPageState.Next = materialPager.Next;
+            _recipeMaterialPageState.Add = materialPager.Add;
+            MakeLabel(_formTrainer, 480f, r2, 240f, "物品 / 数量（选 0 = 未填）",
+                "材料行：左侧选择物品，右侧选择需要数量；删除本行时至少保留 1 种材料。");
             for (var i = 0; i < RecipeMaterialRows; i++)
             {
-                var rowTip = "第 " + (i + 1) + " 种材料：";
-                _recipeItem[i] = MakeEmptyDrop(_formTrainer, 8f + i * 200f, r2 + 22f, 140f, rowTip + "材料物品（下拉选择）；选 0 表示这一行不存在。");
+                var y = r2 + 28f + i * 28f;
+                NewCard(_formTrainer, y - 4f, 26f);
+                var slot = i;
+                var rowTip = "第 " + (i + 1) + " 个材料槽位：";
+                MakeLabel(_formTrainer, 8f, y + 2f, 56f, "材料 #" + (i + 1), rowTip + "当前页第 " + (i + 1) + " 种材料。");
+                _recipeItem[i] = MakeEmptyDrop(_formTrainer, 68f, y, 300f, rowTip + "材料物品（下拉选择）；选 0 表示未填写。");
                 FillItemDrop(_recipeItem[i], 0, "0 · （空）");
-                _recipeCount[i] = MakeEmptyDrop(_formTrainer, 152f + i * 200f, r2 + 22f, 50f, rowTip + "需要数量（下拉选择，至少 1）。");
+                MakeLabel(_formTrainer, 378f, y + 2f, 40f, "数量", rowTip + "需要数量（下拉选择，至少 1）。");
+                _recipeCount[i] = MakeEmptyDrop(_formTrainer, 422f, y, 80f, rowTip + "需要数量（下拉选择，至少 1）。");
                 FillIntDrop(_recipeCount[i], CountPresets, 1);
+                _recipeMaterialDelete[slot] = MakeButton(_formTrainer, 610f, y, 100f, "删除本行",
+                    () => DeleteRecipeMaterialSlot(slot), "删除这一种材料（最少保留 1 种，最多 27 种）。");
             }
 
-            var r3 = r2 + 52f;
+            var r3 = r2 + 28f + RecipeMaterialRows * 28f + 14f;
             MakeLabel(_formTrainer, 8f, r3, 240f, "成功率 万分比（橙/黄/绿/灰）", "四档品质成功率，按由易到难（橙/黄/绿/灰）排列；10000=100%，5000=50%。");
             for (var i = 0; i < 4; i++)
             {
@@ -737,23 +842,41 @@ namespace NpcEditor
                 FillIntDrop(_castCd[i], CastCdPresets, 5000);
                 _castRange[i] = MakeEmptyDrop(_formTrainer, 516f, y, 86f, rowTip + "最大射程（米，下拉选择）。");
                 FillFloatDrop(_castRange[i], CastRangePresets, 8f);
+                var slot = i;
+                _castDelete[slot] = MakeButton(_formTrainer, 620f, y, 100f, "删除本行",
+                    () => DeleteCastSlot(slot), "删除这一条技能挂载（保存后才会从数据库真正删除）。");
             }
+            var castPager = MakePagingBar(_formTrainer, 8f, 606f,
+                AddCastRow, delta => SwitchCastPage(delta),
+                "技能挂载分页：每页 4 条，最多 99 条。");
+            _castPageState.Prev = castPager.Prev;
+            _castPageState.Info = castPager.Info;
+            _castPageState.Next = castPager.Next;
+            _castPageState.Add = castPager.Add;
 
-            // 面板只有四行，库里可能更多：保存是整组替换，必须让作者看见"还有几条没显示"。
-            _castHiddenLabel = MakeLabel(_formTrainer, 8f, m0 + 44f + CastRows * 28f + 4f, 460f, "",
-                "提示：技能挂载面板只显示前 " + CastRows + " 条；数据库里多出来的行保存时会原样保留，不会被删掉。");
+            _castHiddenLabel = MakeLabel(_formTrainer, 8f, 636f, 700f, "",
+                "提示：技能挂载支持分页新增/删除，未显示的字段保存时沿用原值。");
 
             _formTalk = NewFormPanel();
+            NewCard(_formTalk, 4f, 28f);
             MakeLabel(_formTalk, 8f, 8f, 60f, "组", "台词组编号（下拉选择）：与基础页『台词组』或作息档的台词组对应；组 0 为通用。");
             MakeLabel(_formTalk, 70f, 8f, 50f, "序", "同一台词组内的排序号（下拉选择，小在前）。");
             MakeLabel(_formTalk, 130f, 8f, 90f, "动作", "玩家点击该对话选项后执行的动作种类。");
             MakeLabel(_formTalk, 240f, 8f, 60f, "参数", "动作参数（下拉选择）：交任务=任务、下一层菜单=台词组，其它动作选 0。");
             MakeLabel(_formTalk, 340f, 8f, 60f, "最低级", "显示该选项的最低玩家等级（下拉选择，0=不限）。");
             MakeLabel(_formTalk, 410f, 8f, 60f, "最高级", "显示该选项的最高玩家等级（下拉选择，0=不限）。");
+            var gossipPager = MakePagingBar(_formTalk, 470f, 4f,
+                AddGossipRow, delta => SwitchGossipPage(delta),
+                "对话/台词分页：每页 4 条，最多 99 条。");
+            _gossipPageState.Prev = gossipPager.Prev;
+            _gossipPageState.Info = gossipPager.Info;
+            _gossipPageState.Next = gossipPager.Next;
+            _gossipPageState.Add = gossipPager.Add;
             for (var i = 0; i < GossipRows; i++)
             {
                 // 每行两排：上排是动作列，下排是台词正文（023 的 text 列）。
                 var y = 34f + i * 52f;
+                NewCard(_formTalk, y - 4f, 50f);
                 var index = i;
                 var rowTip = "第 " + (i + 1) + " 条对话/台词：";
                 _gossipGroup[i] = MakeEmptyDrop(_formTalk, 8f, y, 54f, rowTip + "台词组编号（下拉选择，0=通用组）。");
@@ -774,10 +897,21 @@ namespace NpcEditor
                 FillIntDrop(_gossipMax[i], LevelPresets, 0);
                 _gossipText[i] = MakeText(_formTalk, 8f, y + 26f, 462f, "台词（空=客户端按动作合成）",
                     rowTip + "对话正文（最长 200 字）。留空则客户端按动作种类自动合成标签；保存是整组替换，本格会随保存原样写回。");
+                var slot = i;
+                _gossipDelete[slot] = MakeButton(_formTalk, 650f, y + 2f, 82f, "删除本行",
+                    () => DeleteGossipSlot(slot), "删除这一条对话/台词（保存后才会从数据库真正删除）。");
             }
 
+            NewCard(_formTalk, 248f, 122f);
             MakeLabel(_formTalk, 8f, 34f + GossipRows * 52f + 10f, 180f, "作息（周期内秒）",
                 "作息表：按一天内的秒数区间切换巡逻路线与站姿（0=0:00，21600=6:00，86400=24:00）。结束秒小于起始秒表示跨夜。");
+            var schedulePager = MakePagingBar(_formTalk, 200f, 248f,
+                AddScheduleRow, delta => SwitchSchedulePage(delta),
+                "作息分页：每页 3 段，最多 99 段。");
+            _schedulePageState.Prev = schedulePager.Prev;
+            _schedulePageState.Info = schedulePager.Info;
+            _schedulePageState.Next = schedulePager.Next;
+            _schedulePageState.Add = schedulePager.Add;
             for (var i = 0; i < ScheduleRows; i++)
             {
                 var y = 34f + GossipRows * 52f + 38f + i * 28f;
@@ -789,21 +923,37 @@ namespace NpcEditor
                 _schedRoute[i] = MakeEmptyDrop(_formTalk, 200f, y, 130f, rowTip + "该时段执行的巡逻路线（下拉选择，0=不切换路线）。");
                 FillRouteDrop(_schedRoute[i], 0, "0 · （不切换路线）");
                 _schedPosture[i] = MakeDrop(_formTalk, 336f, y, 90f, PostureNames, rowTip + "该时段的站姿：站立 / 坐 / 工作 / 持械。");
+                var slot = i;
+                _scheduleDelete[slot] = MakeButton(_formTalk, 480f, y, 82f, "删除本行",
+                    () => DeleteScheduleSlot(slot), "删除这一条作息时段（保存后才会从数据库真正删除）。");
             }
 
             _formQuest = NewFormPanel();
+            NewCard(_formQuest, 4f, 118f);
             MakeLabel(_formQuest, 8f, 8f, 80f, "任务编号", "该 NPC 关联的任务（下拉选择）；选 0=该行不存在。");
             MakeLabel(_formQuest, 200f, 8f, 80f, "角色", "该 NPC 在这条任务中的角色：发布者（可接任务）或交付者（可交任务）。");
+            var questPager = MakePagingBar(_formQuest, 310f, 4f,
+                AddQuestRow, delta => SwitchQuestPage(delta),
+                "任务关系分页：每页 3 条，最多 99 条。");
+            _questPageState.Prev = questPager.Prev;
+            _questPageState.Info = questPager.Info;
+            _questPageState.Next = questPager.Next;
+            _questPageState.Add = questPager.Add;
             for (var i = 0; i < QuestRows; i++)
             {
                 var y = 34f + i * 28f;
+                NewCard(_formQuest, y - 4f, 26f);
                 var rowTip = "第 " + (i + 1) + " 条任务关系：";
                 _questId[i] = MakeEmptyDrop(_formQuest, 8f, y, 180f, rowTip + "任务（下拉选择，显示“编号 · 名称”）；选 0 表示该行不存在。");
                 FillQuestDrop(_questId[i], 0, "0 · （空/该行不存在）");
                 _questRole[i] = MakeDrop(_formQuest, 200f, y, 100f, RoleNames, rowTip + "角色：发布者（可发布该任务）/ 交付者（可交付该任务）。");
+                var slot = i;
+                _questDelete[slot] = MakeButton(_formQuest, 650f, y, 82f, "删除本行",
+                    () => DeleteQuestSlot(slot), "删除这一条任务关系（保存后才会从数据库真正删除）。");
             }
 
             _formLoot = NewFormPanel();
+            NewCard(_formLoot, 4f, 28f);
             MakeLabel(_formLoot, 8f, 8f, 100f, "掉率（万分比）", "整份掉落的触发概率（万分比）：10000=100% 必触发一次，1000=10%，0=不掉落。");
             _lootRollDrop = MakeEmptyDrop(_formLoot, 112f, 8f, 80f, "整份掉落的触发概率（万分比，下拉选择，10000=100%）。");
             FillIntDrop(_lootRollDrop, BpsPresets, 10000);
@@ -819,6 +969,7 @@ namespace NpcEditor
             _lootBindingQuest = MakeEmptyDrop(_formLoot, 626f, 8f, 140f, "绑定级任务（下拉选择）：当『条件』选择任务持有者时生效；其它条件选 0。");
             FillQuestDrop(_lootBindingQuest, 0, "0 · （无）");
 
+            NewCard(_formLoot, 36f, 24f);
             MakeLabel(_formLoot, 8f, 40f, 60f, "物品", "掉落物品（下拉选择，显示“编号 · 名称”）；选 0=该行不存在。");
             MakeLabel(_formLoot, 160f, 40f, 80f, "概率万分比", "该物品掉落概率（万分比）：1000=10%，10000=100%。");
             MakeLabel(_formLoot, 268f, 40f, 50f, "最少", "每次掉落该物品的最少数量（≥1）。");
@@ -828,6 +979,7 @@ namespace NpcEditor
             for (var i = 0; i < LootRows; i++)
             {
                 var y = 66f + i * 28f;
+                NewCard(_formLoot, y - 4f, 26f);
                 var rowTip = "第 " + (i + 1) + " 件掉落：";
                 _lootItem[i] = MakeEmptyDrop(_formLoot, 8f, y, 140f, rowTip + "物品（下拉选择）；选 0 表示该行不存在。");
                 FillItemDrop(_lootItem[i], 0, "0 · （空/该行不存在）");
@@ -842,13 +994,25 @@ namespace NpcEditor
                     rowTip + "条件：继承（跟绑定）=沿用绑定级条件；无条件/任务持有者/组队/稀有度门槛=覆盖绑定级条件。");
                 _lootQuest[i] = MakeEmptyDrop(_formLoot, 512f, y, 130f, rowTip + "逐件任务（下拉选择，仅当条件为任务持有者时有效；继承时选 0）。");
                 FillQuestDrop(_lootQuest[i], 0, "0 · （无）");
+                var slot = i;
+                _lootDelete[slot] = MakeButton(_formLoot, 656f, y, 82f, "删除本行",
+                    () => DeleteLootSlot(slot), "删除这一件掉落（保存后才会从数据库真正删除）。");
             }
+            NewCard(_formLoot, 180f, 30f);
+            var lootPager = MakePagingBar(_formLoot, 10f, 184f,
+                AddLootRow, delta => SwitchLootPage(delta),
+                "掉落条目分页：每页 4 条，最多 99 条。");
+            _lootPageState.Prev = lootPager.Prev;
+            _lootPageState.Info = lootPager.Info;
+            _lootPageState.Next = lootPager.Next;
+            _lootPageState.Add = lootPager.Add;
 
-            // 面板只露四件、只编第 0 份绑定：还有多少没显示必须让作者看见（保存是整组替换）。
-            _lootHiddenLabel = MakeLabel(_formLoot, 8f, 66f + LootRows * 28f + 6f, 560f, "",
-                "提示：面板只显示第 1 份绑定与前 " + LootRows + " 件掉落；库里多出来的绑定/条目保存时会原样保留。");
+            // 面板只编第 0 份绑定；其余绑定与未显示字段保存时原样保留。
+            _lootHiddenLabel = MakeLabel(_formLoot, 8f, 214f, 700f, "",
+                "提示：面板只显示第 1 份绑定与当前页掉落；其它绑定保存时会原样保留。");
 
             _formChain = NewFormPanel();
+            NewCard(_formChain, 4f, 320f);
             MakeLabel(_formChain, 8f, 8f, 260f, "任务链（按前置排序，含传递前置）",
                 "该 NPC 关联任务的任务链视图：按前置关系做拓扑排序，并列出传递前置、描述与目标。只读预览，不会修改任务数据。");
             MakeButton(_formChain, 280f, 4f, 120f, "刷新任务链", RefreshQuestChain,
@@ -856,147 +1020,117 @@ namespace NpcEditor
             _chainBox = new TextBox(true, 8f, 34f, 520f)
             {
                 Parent = _formChain,
-                Bounds = new Rectangle(8f, 34f, 520f, 280f),
+                Bounds = new Rectangle(8f, 34f, 730f, 280f),
                 Text = "",
                 TooltipText = "任务链只读文本：逐条列出任务编号、名称、发布者/交付者、前置任务、描述与目标。修改任务请用任务编辑器。",
             };
 
             _formSpawn = NewFormPanel();
-            MakeLabel(_formSpawn, 8f, 8f, 160f, "刷点（行号可切换，尾行=新增）",
-                "怪物/NPC 刷点列表：一个 NPC 可以有多个刷点，这里按行号逐条编辑。行号 0..刷点数-1 为已有刷点，行号等于刷点数表示『新增』。");
-            _spawnIndexDrop = MakeEmptyDrop(_formSpawn, 236f, 8f, 130f,
-                "当前编辑的刷点（下拉选择）：列出本 NPC 已有刷点，最后一项『＋ 新增刷点』= 新增。也可用 ◀ ▶ 切换。");
-            FillRowDrop(_spawnIndexDrop, 0, idx => "刷点行 " + idx, "＋ 新增刷点", 0);
-            _spawnIndexDrop.SelectedIndexChanged += _ =>
-            {
-                if (_filling) return;
-                ApplySpawnAndRoute();
-            };
-            MakeButton(_formSpawn, 370f, 4f, 30f, "◀", () =>
-            {
-                if (_draft == null) return;
-                StepRow(_spawnIndexDrop, -1, _draft.SpawnPoints?.Count ?? 0);
-                ApplySpawnAndRoute();
-            }, "上一个刷点（夹在 0..刷点数）。");
-            MakeButton(_formSpawn, 404f, 4f, 30f, "▶", () =>
-            {
-                if (_draft == null) return;
-                StepRow(_spawnIndexDrop, 1, _draft.SpawnPoints?.Count ?? 0);
-                ApplySpawnAndRoute();
-            }, "下一个刷点；到尾部即『新增』档。");
-            MakeButton(_formSpawn, 438f, 4f, 50f, "新增", () =>
-            {
-                if (_draft == null) return;
-                var count = _draft.SpawnPoints?.Count ?? 0;
-                if (_spawnIndexDrop != null && count < _spawnIndexDrop.Items.Count)
-                    _spawnIndexDrop.SelectedIndex = count;
-                ApplySpawnAndRoute();
-            }, "切换到新增刷点档（清空下方坐标，保存时追加一个新刷点）。");
-            // 删除当前刷点：保存是"按 NPC 整组替换刷点"，删掉的行会从库里消失。
-            // 路线/配方没有这个按钮——它们跨 NPC 共享，删除是另一套退役流程。
-            MakeButton(_formSpawn, 566f, 4f, 70f, "删除本行", () =>
-            {
-                if (_draft == null) return;
-                var count = _draft.SpawnPoints?.Count ?? 0;
-                var index = NpcRowIndex.Clamp(SelectedInt(_spawnIndexDrop, 0), count);
-                if (index >= count) return;   // 尾行 = 新增档，没有可删的
-                _draft.RemoveSpawn(index);
-                var left = _draft.SpawnPoints?.Count ?? 0;
-                if (_spawnIndexDrop != null && _spawnIndexDrop.Items.Count > 0)
-                    _spawnIndexDrop.SelectedIndex = Math.Min(index, left);
-                ApplySpawnAndRoute();
-            }, "删除当前行号的刷点（仅编辑中的草稿；保存后才会从数据库真正删除）。提示：尾项『新增』档没有可删的刷点。");
-            _spawnRowsLabel = MakeLabel(_formSpawn, 642f, 8f, 150f, "", "刷点行号与刷点总数提示，例如『共 2 行（当前 0）』。");
 
-            MakeLabel(_formSpawn, 8f, 34f, 20f, "X", "刷点在世界中的 X 坐标（与服务端刷点坐标同单位）。");
-            _spawnX = MakeText(_formSpawn, 30f, 34f, 60f, "0", "刷点世界坐标 X。三个坐标全为 0 且没有路线时，未填写的刷点不会凭空创建/覆盖。");
-            MakeLabel(_formSpawn, 96f, 34f, 20f, "Y", "刷点在世界中的 Y 坐标（与服务端刷点坐标同单位）。");
-            _spawnY = MakeText(_formSpawn, 118f, 34f, 60f, "0", "刷点世界坐标 Y（高度方向，按服务端坐标约定）。");
-            MakeLabel(_formSpawn, 184f, 34f, 20f, "Z", "刷点在世界中的 Z 坐标（与服务端刷点坐标同单位）。");
-            _spawnZ = MakeText(_formSpawn, 206f, 34f, 60f, "0", "刷点世界坐标 Z。");
-            MakeLabel(_formSpawn, 272f, 34f, 40f, "朝向", "NPC 在刷点初始朝向的 Yaw 角（度）。");
-            _spawnYaw = MakeEmptyDrop(_formSpawn, 314f, 34f, 70f, "刷点初始朝向 Yaw（度，下拉选择）：0=正前方，360=一圈。");
-            FillFloatDrop(_spawnYaw, YawPresets, 0f);
-            MakeLabel(_formSpawn, 390f, 34f, 40f, "路线", "刷点关联的巡逻路线；0=不巡逻。选项来自下方路线与库中路线。");
-            _spawnRoute = MakeEmptyDrop(_formSpawn, 432f, 34f, 140f, "刷点关联的巡逻路线（下拉选择，0=不巡逻）。选中的路线必须在路线列表里存在，否则校验报 spawn_unknown_route。");
-            FillRouteDrop(_spawnRoute, 0, "0 · （不巡逻）");
-            MakeLabel(_formSpawn, 578f, 34f, 60f, "同时存活", "该刷点同一时间最多存在的实体数量（≥1）。");
-            _spawnAlive = MakeEmptyDrop(_formSpawn, 642f, 34f, 50f, "同时存活数量（下拉选择，≥1）：该刷点同一时间最多刷出多少只。");
-            FillIntDrop(_spawnAlive, CountPresets, 1);
-            MakeLabel(_formSpawn, 696f, 34f, 44f, "刷新秒", "实体死亡后到下一次刷新的等待秒数（≥0）。");
-            _spawnRespawn = MakeEmptyDrop(_formSpawn, 742f, 34f, 50f, "刷新间隔秒数（下拉选择，默认 60）：实体死亡后等待多少秒重新刷出。");
-            FillFloatDrop(_spawnRespawn, RespawnPresets, 60f);
+            // ── 刷点（卡片行 + 分页，每页 3 个，最多 99 个） ──
+            NewCard(_formSpawn, 4f, 30f);
+            MakeLabel(_formSpawn, 8f, 8f, 260f, "刷点（每页 3 个，最多 99 个）",
+                "NPC 刷点列表：每个刷点一张卡片，可自由新增/删除；每页显示 3 个，支持分页。保存时按 NPC 整组替换刷点。");
+            var spawnPager = MakePagingBar(_formSpawn, 280f, 4f, AddSpawnRow, delta => SwitchSpawnPage(delta),
+                "刷点分页：每页 3 个，最多 99 个。");
+            _spawnPageState.Prev = spawnPager.Prev;
+            _spawnPageState.Info = spawnPager.Info;
+            _spawnPageState.Next = spawnPager.Next;
+            _spawnPageState.Add = spawnPager.Add;
+            for (var i = 0; i < SpawnRows; i++)
+            {
+                var y = 40f + i * 70f;
+                NewCard(_formSpawn, y, 66f);
+                var slot = i;
+                var rowTip = "第 " + (i + 1) + " 个刷点：";
+                MakeLabel(_formSpawn, 8f, y + 4f, 20f, "X", rowTip + "刷点在世界中的 X 坐标（与服务端刷点坐标同单位）。");
+                _spawnX[i] = MakeText(_formSpawn, 28f, y + 4f, 76f, "0", rowTip + "刷点世界坐标 X。");
+                MakeLabel(_formSpawn, 112f, y + 4f, 20f, "Y", rowTip + "刷点在世界中的 Y 坐标（与服务端刷点坐标同单位）。");
+                _spawnY[i] = MakeText(_formSpawn, 132f, y + 4f, 76f, "0", rowTip + "刷点世界坐标 Y（高度方向，按服务端坐标约定）。");
+                MakeLabel(_formSpawn, 216f, y + 4f, 20f, "Z", rowTip + "刷点在世界中的 Z 坐标（与服务端刷点坐标同单位）。");
+                _spawnZ[i] = MakeText(_formSpawn, 236f, y + 4f, 76f, "0", rowTip + "刷点世界坐标 Z。");
+                MakeLabel(_formSpawn, 320f, y + 4f, 40f, "朝向", rowTip + "NPC 在刷点初始朝向的 Yaw 角（度）。");
+                _spawnYaw[i] = MakeEmptyDrop(_formSpawn, 364f, y + 4f, 80f, rowTip + "刷点初始朝向 Yaw（度，下拉选择）：0=正前方，360=一圈。");
+                FillFloatDrop(_spawnYaw[i], YawPresets, 0f);
+                MakeLabel(_formSpawn, 452f, y + 4f, 40f, "路线", rowTip + "刷点关联的巡逻路线；0=不巡逻。");
+                _spawnRoute[i] = MakeEmptyDrop(_formSpawn, 496f, y + 4f, 140f, rowTip + "刷点关联的巡逻路线（下拉选择，0=不巡逻）。选中的路线必须在路线列表里存在，否则校验报 spawn_unknown_route。");
+                FillRouteDrop(_spawnRoute[i], 0, "0 · （不巡逻）");
+                _spawnIdLabel[i] = MakeLabel(_formSpawn, 646f, y + 6f, 96f, "", rowTip + "刷点编号：已有刷点显示 #编号，新建显示『新』。");
+                MakeLabel(_formSpawn, 8f, y + 36f, 60f, "同时存活", rowTip + "该刷点同一时间最多存在的实体数量（≥1）。");
+                _spawnAlive[i] = MakeEmptyDrop(_formSpawn, 72f, y + 36f, 70f, rowTip + "同时存活数量（下拉选择，≥1）：该刷点同一时间最多刷出多少只。");
+                FillIntDrop(_spawnAlive[i], CountPresets, 1);
+                MakeLabel(_formSpawn, 150f, y + 36f, 50f, "刷新秒", rowTip + "实体死亡后到下一次刷新的等待秒数（≥0）。");
+                _spawnRespawn[i] = MakeEmptyDrop(_formSpawn, 204f, y + 36f, 80f, rowTip + "刷新间隔秒数（下拉选择，默认 60）：实体死亡后等待多少秒重新刷出。");
+                FillFloatDrop(_spawnRespawn[i], RespawnPresets, 60f);
+                _spawnDelete[slot] = MakeButton(_formSpawn, 610f, y + 34f, 100f, "删除本行",
+                    () => DeleteSpawnSlot(slot), "删除这个刷点（保存后才会从数据库真正删除）。");
+            }
 
-            MakeLabel(_formSpawn, 8f, 70f, 200f, "路线（编号 0 = 新建）",
-                "巡逻路线列表：按行号编辑每条路线的名称/走法/坐标点。路线编号为 0 表示新建（保存时由服务端分配编号）；多条路线按行号合并，不会误删其它路线。");
-            MakeLabel(_formSpawn, 220f, 70f, 50f, "路线行", "当前编辑的路线（下拉选择）：列出本 NPC 已有路线，最后一项『＋ 新增路线』= 新增。");
-            _routeIndexDrop = MakeEmptyDrop(_formSpawn, 272f, 70f, 160f,
-                "当前编辑的路线（下拉选择）：列出本 NPC 已有路线，最后一项『＋ 新增路线』= 新增。也可用 ◀ ▶ 切换。");
-            FillRowDrop(_routeIndexDrop, 0, idx => "路线行 " + idx, "＋ 新增路线", 0);
-            _routeIndexDrop.SelectedIndexChanged += _ =>
-            {
-                if (_filling) return;
-                ApplySpawnAndRoute();
-            };
-            MakeButton(_formSpawn, 436f, 66f, 30f, "◀", () =>
-            {
-                if (_draft == null) return;
-                StepRow(_routeIndexDrop, -1, _draft.Routes?.Count ?? 0);
-                ApplySpawnAndRoute();
-            }, "上一条路线（夹在 0..路线数）。");
-            MakeButton(_formSpawn, 470f, 66f, 30f, "▶", () =>
-            {
-                if (_draft == null) return;
-                StepRow(_routeIndexDrop, 1, _draft.Routes?.Count ?? 0);
-                ApplySpawnAndRoute();
-            }, "下一条路线；到尾部即『新增』档。");
-            MakeButton(_formSpawn, 504f, 66f, 50f, "新增", () =>
-            {
-                if (_draft == null) return;
-                var count = _draft.Routes?.Count ?? 0;
-                if (_routeIndexDrop != null && count < _routeIndexDrop.Items.Count)
-                    _routeIndexDrop.SelectedIndex = count;
-                ApplySpawnAndRoute();
-            }, "切换到新增路线档（清空下方路线字段，保存时追加一条新路线）。");
-            _routeRowsLabel = MakeLabel(_formSpawn, 560f, 70f, 136f, "", "路线行号与路线总数提示，例如『共 1 行（当前 0）』。");
-            MakeButton(_formSpawn, 700f, 66f, 70f, "路线试算", PreviewRoute,
+            // ── 路线（每页 1 条，最多 99 条） ──
+            NewCard(_formSpawn, 254f, 30f);
+            MakeLabel(_formSpawn, 8f, 258f, 196f, "路线（每页 1 条，最多 99 条）",
+                "巡逻路线列表：每条路线占一页，可自由新增/删除；共享路线从本 NPC 草稿移除不会从数据库删除。");
+            var routePager = MakePagingBar(_formSpawn, 210f, 254f, AddRouteRow, delta => SwitchRoutePage(delta),
+                "路线分页：每页 1 条，最多 99 条。");
+            _routePageState.Prev = routePager.Prev;
+            _routePageState.Info = routePager.Info;
+            _routePageState.Next = routePager.Next;
+            _routePageState.Add = routePager.Add;
+            _routeDelete = MakeButton(_formSpawn, 500f, 254f, 100f, "删除本行", DeleteRouteSlot,
+                "从本 NPC 草稿中移除当前路线（共享路线不会从数据库删除；若刷点/作息仍引用它，校验会报 spawn_unknown_route）。");
+            MakeButton(_formSpawn, 610f, 254f, 100f, "路线试算", PreviewRoute,
                 "调用服务端同一套巡逻内核试算当前路线：一个循环的距离/耗时、每一段是否过短、有没有路线点不足等问题（不写库）。");
-            MakeLabel(_formSpawn, 8f, 96f, 30f, "编号", "路线业务编号；0=新建（保存时由服务端分配编号）。已有路线请保留原编号。");
-            _routeId = MakeText(_formSpawn, 40f, 96f, 50f, "0", "路线编号：0=新建；已有路线保留原编号（刷点/作息通过该编号引用路线）。");
-            MakeLabel(_formSpawn, 96f, 96f, 30f, "名称", "路线名称，便于在刷点与作息配置中辨认。");
-            _routeName = MakeText(_formSpawn, 128f, 96f, 180f, "巡街路线", "路线名称（如『巡街路线』），只用于显示与辨认。");
-            MakeLabel(_formSpawn, 314f, 96f, 40f, "走法", "路线循环方式：往返（走到终点折返）/ 循环（首尾相接）/ 随机（在点之间随机走）。");
-            _routeMode = MakeDrop(_formSpawn, 356f, 96f, 90f, new[] { "往返", "循环", "随机" },
+
+            NewCard(_formSpawn, 288f, 262f);
+            MakeLabel(_formSpawn, 8f, 294f, 30f, "编号", "路线业务编号；0=新建（保存时由服务端分配编号）。已有路线请保留原编号。");
+            _routeId = MakeText(_formSpawn, 40f, 294f, 50f, "0", "路线编号：0=新建；已有路线保留原编号（刷点/作息通过该编号引用路线）。");
+            MakeLabel(_formSpawn, 96f, 294f, 30f, "名称", "路线名称，便于在刷点与作息配置中辨认。");
+            _routeName = MakeText(_formSpawn, 128f, 294f, 180f, "巡街路线", "路线名称（如『巡街路线』），只用于显示与辨认。");
+            MakeLabel(_formSpawn, 314f, 294f, 40f, "走法", "路线循环方式：往返（走到终点折返）/ 循环（首尾相接）/ 随机（在点之间随机走）。");
+            _routeMode = MakeDrop(_formSpawn, 356f, 294f, 90f, new[] { "往返", "循环", "随机" },
                 "路线走法：往返=到最后一个点后原路返回；循环=末点直接回到起点；随机=在路线点之间随机选择目标。");
-            MakeLabel(_formSpawn, 452f, 96f, 40f, "走图", "是否使用导航网格（NavMesh）寻路：『是』沿可行走区域寻路，『否』直线移动。");
-            _routeNav = MakeDrop(_formSpawn, 494f, 96f, 60f, YesNoNames,
+            MakeLabel(_formSpawn, 452f, 294f, 40f, "走图", "是否使用导航网格（NavMesh）寻路：『是』沿可行走区域寻路，『否』直线移动。");
+            _routeNav = MakeDrop(_formSpawn, 494f, 294f, 60f, YesNoNames,
                 "是否使用导航网格（NavMesh）寻路：是=按导航网格寻路（推荐，避免穿墙）；否=直线移动。");
             _routeNav.SelectedIndex = 1;
-            MakeLabel(_formSpawn, 560f, 96f, 60f, "点停留", "到达每个路线点时默认停留的秒数（路线点自身可单独覆盖）。");
-            _routePause = MakeEmptyDrop(_formSpawn, 622f, 96f, 80f, "到达每个路线点后的默认停留秒数（下拉选择）；路线点行的『停留秒』可单独覆盖这个默认值。");
+            MakeLabel(_formSpawn, 560f, 294f, 60f, "点停留", "到达每个路线点时默认停留的秒数（路线点自身可单独覆盖）。");
+            _routePause = MakeEmptyDrop(_formSpawn, 622f, 294f, 80f, "到达每个路线点后的默认停留秒数（下拉选择）；路线点行的『停留秒』可单独覆盖这个默认值。");
             FillFloatDrop(_routePause, PausePresets, 0f);
 
-            MakeLabel(_formSpawn, 8f, 128f, 360f, "路线点（序号选『无此点』= 这一行不存在）",
-                "路线坐标点：按顺序填写每个点的 X/Y/Z 与停留秒。『序』选『无此点』表示该行不存在；序号 0 是合法序号。");
-            MakeLabel(_formSpawn, 8f, 152f, 30f, "序", "路线点序号（下拉选择，按序行走）；选『无此点』= 该行不存在。");
-            MakeLabel(_formSpawn, 80f, 152f, 20f, "X", "路线点 X 坐标。");
-            MakeLabel(_formSpawn, 146f, 152f, 20f, "Y", "路线点 Y 坐标。");
-            MakeLabel(_formSpawn, 212f, 152f, 20f, "Z", "路线点 Z 坐标。");
-            MakeLabel(_formSpawn, 278f, 152f, 60f, "停留秒", "到达该点后的停留秒数（0=不停留）。");
+            MakeLabel(_formSpawn, 8f, 326f, 260f, "路线点（每页 6 个，最多 99 个）",
+                "路线坐标点：可自由新增/删除，每页显示 6 个。按序号行走；删除与新增在保存后才会写入数据库。");
+            var pointPager = MakePagingBar(_formSpawn, 280f, 322f, AddRoutePointRow, delta => SwitchRoutePointPage(delta),
+                "路线点分页：每页 6 个，最多 99 个。");
+            _routePointPageState.Prev = pointPager.Prev;
+            _routePointPageState.Info = pointPager.Info;
+            _routePointPageState.Next = pointPager.Next;
+            _routePointPageState.Add = pointPager.Add;
+            _routeEmptyLabel = MakeLabel(_formSpawn, 370f, 350f, 360f, "",
+                "当前没有路线：点上方『＋新增』创建一条路线后再编辑路线点。");
+            MakeLabel(_formSpawn, 8f, 350f, 30f, "序", "路线点序号（下拉选择，按序行走）。");
+            MakeLabel(_formSpawn, 80f, 350f, 20f, "X", "路线点 X 坐标。");
+            MakeLabel(_formSpawn, 146f, 350f, 20f, "Y", "路线点 Y 坐标。");
+            MakeLabel(_formSpawn, 212f, 350f, 20f, "Z", "路线点 Z 坐标。");
+            MakeLabel(_formSpawn, 278f, 350f, 60f, "停留秒", "到达该点后的停留秒数（0=不停留）。");
             for (var i = 0; i < RoutePoints; i++)
             {
-                var y = 176f + i * 28f;
+                var y = 378f + i * 28f;
+                NewCard(_formSpawn, y - 4f, 26f);
+                var slot = i;
                 var rowTip = "第 " + (i + 1) + " 个路线点：";
-                _nodeSeq[i] = MakeEmptyDrop(_formSpawn, 8f, y, 66f, rowTip + "点的序号（下拉选择）；选『无此点』表示这一行不存在（0 是合法序号）。");
-                FillNodeSeqDrop(_nodeSeq[i], -1);
+                _nodeSeq[i] = MakeEmptyDrop(_formSpawn, 8f, y, 66f, rowTip + "点的序号（下拉选择，按序行走）。");
+                FillIntDrop(_nodeSeq[i], SeqPresets, 0);
                 _nodeX[i] = MakeText(_formSpawn, 80f, y, 60f, "0", rowTip + "X 坐标。");
                 _nodeY[i] = MakeText(_formSpawn, 146f, y, 60f, "0", rowTip + "Y 坐标。");
                 _nodeZ[i] = MakeText(_formSpawn, 212f, y, 60f, "0", rowTip + "Z 坐标。");
                 _nodePause[i] = MakeEmptyDrop(_formSpawn, 278f, y, 80f, rowTip + "到达该点后的停留秒数（下拉选择，0=不停留）。");
                 FillFloatDrop(_nodePause[i], PausePresets, 0f);
+                _routePointDelete[slot] = MakeButton(_formSpawn, 650f, y, 82f, "删除本行",
+                    () => DeleteRoutePointSlot(slot), "删除这个路线点（保存后才会从数据库真正删除）。");
             }
 
             var questBottom = 34f + QuestRows * 28f + 16f;
+            NewCard(_formQuest, questBottom - 8f, 78f);
             MakeLabel(_formQuest, 8f, questBottom, 120f, "经验试算：NPC 等级",
                 "经验试算用的 NPC 等级（默认取左侧『等级』；可单独填不同值比较）。与玩家等级一起调用服务端公式算击杀经验。");
             _xpNpcLevelDrop = MakeEmptyDrop(_formQuest, 150f, questBottom, 70f,
@@ -1050,6 +1184,7 @@ namespace NpcEditor
                     Math.Max(0, width - LeftWidth), Math.Max(0, height - ToolbarHeight - TabBarHeight - ConsoleHeight));
             if (_leftPanel != null)
                 _leftPanel.Bounds = new Rectangle(0, ToolbarHeight, LeftWidth, Math.Max(0, height - ToolbarHeight - ConsoleHeight));
+            if (_npcSummaryLabel != null) _npcSummaryLabel.Bounds = new Rectangle(6f, 60f, Math.Max(0f, width - 12f), 20f);
             if (_consolePanel != null) _consolePanel.Bounds = new Rectangle(0, height - ConsoleHeight, width, ConsoleHeight);
             if (_consoleBox != null) _consoleBox.Bounds = new Rectangle(4f, 4f, Math.Max(40f, width - 8f), ConsoleHeight - 8f);
 
@@ -1075,6 +1210,78 @@ namespace NpcEditor
         }
 
         private Panel NewFormPanel() => new Panel(ScrollBars.Vertical) { Parent = _formHost, Visible = false };
+
+        /// <summary>怪物编辑器同款卡片底板：深色底 + 左侧强调条。</summary>
+        private static Panel NewCard(Panel host, float y, float height, float width = CardWidth)
+        {
+            var card = new Panel(ScrollBars.None)
+            {
+                Parent = host,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Bounds = new Rectangle(2f, y, width, height),
+                BackgroundColor = new Color(0.17f, 0.18f, 0.21f, 1f),
+            };
+            new Panel(ScrollBars.None)
+            {
+                Parent = card,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Bounds = new Rectangle(0f, 0f, 3f, height),
+                BackgroundColor = new Color(0.36f, 0.56f, 0.80f, 1f),
+            };
+            return card;
+        }
+
+        private PageState MakePagingBar(Panel host, float x, float y, Action onAdd, Action<int> onStep, string tooltip)
+        {
+            var state = new PageState();
+            state.Prev = MakeButton(host, x, y, 30f, "◀", () => onStep(-1), tooltip);
+            state.Info = MakeLabel(host, x + 34f, y + 2f, 132f, "", tooltip);
+            state.Next = MakeButton(host, x + 170f, y, 30f, "▶", () => onStep(1), tooltip);
+            state.Add = MakeButton(host, x + 204f, y, 68f, "＋新增", onAdd, tooltip);
+            return state;
+        }
+
+        private static void RefreshPagingBar(PageState state, int count, int pageSize, string unit)
+        {
+            if (state == null) return;
+            var pages = Math.Max(1, (count + pageSize - 1) / pageSize);
+            state.Page = Math.Max(0, Math.Min(pages - 1, state.Page));
+            if (state.Info != null)
+                state.Info.Text = string.Format("{0}/{1} 页｜共 {2} {3}", state.Page + 1, pages, count, unit);
+            if (state.Prev != null) state.Prev.Enabled = state.Page > 0;
+            if (state.Next != null) state.Next.Enabled = state.Page + 1 < pages;
+        }
+
+        private void UpdateNpcSummary()
+        {
+            if (_npcSummaryLabel == null) return;
+            if (_draft == null)
+            {
+                _npcSummaryLabel.Text = "当前：-";
+                return;
+            }
+            var t = _draft.Template ?? new NpcTemplateModel();
+            var name = string.IsNullOrWhiteSpace(t.Name) ? "（未命名）" : t.Name;
+            var reaction = ReactionNames[Math.Min(ReactionNames.Length - 1, Math.Max(0, (int)t.Reaction))];
+            var serviceCount = 0;
+            for (var i = 0; i < _serviceDrops.Length; i++)
+            {
+                if (_serviceDrops[i] != null && _serviceDrops[i].SelectedIndex == 1) serviceCount++;
+            }
+            var lootCount = 0;
+            if (_draft.LootBindings != null)
+            {
+                foreach (var binding in _draft.LootBindings)
+                {
+                    if (binding?.Entries != null) lootCount += binding.Entries.Count;
+                }
+            }
+            _npcSummaryLabel.Text = string.Format(
+                "当前：{0}｜编号 {1}｜Lv{2}｜立场 {3}｜服务位 {4} 项｜货架 {5} 行｜教学 {6} 行｜掉落 {7} 件｜任务 {8} 条",
+                name, t.NpcId, t.Level, reaction, serviceCount,
+                _draft.VendorRows?.Count ?? 0, _draft.TrainerRows?.Count ?? 0,
+                lootCount, _draft.QuestLinks?.Count ?? 0);
+        }
 
         private static Button MakeButton(Panel host, float x, float y, float w, string text, Action onClick, string tooltip = null)
         {
@@ -1761,22 +1968,178 @@ namespace NpcEditor
             return NpcCli.Run(arguments, stdin);
         }
 
+        // ---------------- 本地草稿缓存（刷新目录时由服务端权威信息导出） ----------------
+
+        private static string LocalDraftCachePath()
+        {
+            var root = Globals.ProjectFolder;
+            if (string.IsNullOrEmpty(root)) return null;
+            return System.IO.Path.Combine(root, "Data", "Npcs", "npc_drafts_cache.json");
+        }
+
+        /// <summary>把刷新目录带回的权威草稿写入本地缓存（覆盖旧快照，保证缓存与服务器一致）。</summary>
+        private void WriteLocalDraftCache(JsonElement draftsElement)
+        {
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || draftsElement.ValueKind != JsonValueKind.Array) return;
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var items = new System.Text.Json.Nodes.JsonArray();
+                foreach (var draft in draftsElement.EnumerateArray())
+                {
+                    if (draft.ValueKind != JsonValueKind.Object) continue;
+                    var id = 0;
+                    if (draft.TryGetProperty("template", out var template)
+                        && template.ValueKind == JsonValueKind.Object
+                        && template.TryGetProperty("npcId", out var idProp)
+                        && idProp.ValueKind == JsonValueKind.Number)
+                    {
+                        id = idProp.GetInt32();
+                    }
+                    if (id <= 0) continue;
+                    items.Add(new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["id"] = id,
+                        ["draftJson"] = draft.GetRawText(),
+                    });
+                }
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("o"),
+                    ["drafts"] = items,
+                };
+                System.IO.File.WriteAllText(path, root.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[NpcEditor] 写本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
+        private bool TryLoadNpcFromLocalCache(int id, out NpcDraftModel draft)
+        {
+            draft = null;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
+                if (doc.RootElement.ValueKind != JsonValueKind.Object
+                    || !doc.RootElement.TryGetProperty("drafts", out var items)
+                    || items.ValueKind != JsonValueKind.Array)
+                {
+                    return false;
+                }
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    if (!item.TryGetProperty("id", out var idProp)
+                        || idProp.ValueKind != JsonValueKind.Number
+                        || idProp.GetInt32() != id)
+                    {
+                        continue;
+                    }
+                    if (!item.TryGetProperty("draftJson", out var jsonProp) || jsonProp.ValueKind != JsonValueKind.String) continue;
+                    var raw = jsonProp.GetString();
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    draft = NpcDraftModel.FromJson(raw);
+                    if (draft != null) return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[NpcEditor] 读本地草稿缓存失败：" + ex.Message);
+            }
+            return false;
+        }
+
+        /// <summary>单条草稿更新本地缓存（服务器加载/保存后调用，保持缓存最新）。</summary>
+        private void UpsertLocalDraftCache(NpcDraftModel draft)
+        {
+            if (draft?.Template == null || draft.Template.NpcId <= 0) return;
+            var path = LocalDraftCachePath();
+            if (string.IsNullOrEmpty(path)) return;
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                var items = new System.Text.Json.Nodes.JsonArray();
+                if (System.IO.File.Exists(path))
+                {
+                    try
+                    {
+                        var existing = System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path));
+                        if (existing is System.Text.Json.Nodes.JsonObject obj
+                            && obj["drafts"] is System.Text.Json.Nodes.JsonArray arr)
+                        {
+                            foreach (var node in arr)
+                            {
+                                if (node is not System.Text.Json.Nodes.JsonObject entry) continue;
+                                if (entry["id"] != null && entry["id"]!.GetValue<int>() == draft.Template.NpcId) continue;
+                                items.Add(entry.DeepClone());
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // 缓存损坏就直接重建。
+                    }
+                }
+                items.Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["id"] = draft.Template.NpcId,
+                    ["draftJson"] = draft.ToJson(),
+                });
+                var root = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["exportedAt"] = DateTime.UtcNow.ToString("o"),
+                    ["drafts"] = items,
+                };
+                System.IO.File.WriteAllText(path, root.ToJsonString());
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[NpcEditor] 更新本地草稿缓存失败：" + ex.Message);
+            }
+        }
+
         private void RefreshCatalog()
         {
             if (_busy) return;
             _busy = true;
 
-            var result = RunCli("catalog");
+            var result = RunCli("catalog-drafts");
             _busy = false;
 
-            Log(result.Display + "\n" + result.Raw);
-            if (!result.Ok || !result.HasData || result.Data.ValueKind != JsonValueKind.Array) return;
+            Log(result.Display);
+            if (!result.Ok || !result.HasData) return;
+
+            JsonElement rows;
+            if (result.Data.ValueKind == JsonValueKind.Array)
+            {
+                // 兼容旧 CLI：只有目录数组时照旧渲染。
+                rows = result.Data;
+            }
+            else if (result.Data.ValueKind == JsonValueKind.Object
+                     && result.Data.TryGetProperty("npcs", out var npcs)
+                     && npcs.ValueKind == JsonValueKind.Array)
+            {
+                rows = npcs;
+                if (result.Data.TryGetProperty("drafts", out var drafts))
+                    WriteLocalDraftCache(drafts);
+            }
+            else
+            {
+                return;
+            }
 
             _listedIds.Clear();
             _publishStateById.Clear();
             _npcOptions.Clear();
             var index = 0;
-            foreach (var item in result.Data.EnumerateArray())
+            foreach (var item in rows.EnumerateArray())
             {
                 var id = item.TryGetProperty("npcId", out var idProp) ? idProp.GetInt32() : 0;
                 var name = item.TryGetProperty("name", out var nameProp) ? nameProp.GetString() : "";
@@ -2145,7 +2508,8 @@ namespace NpcEditor
                     FillQuestDrop(_lootQuest[i], SelectedInt(_lootQuest[i], 0), "0 · （无）");
                 }
 
-                FillRouteDrop(_spawnRoute, SelectedInt(_spawnRoute, 0), "0 · （不巡逻）");
+                for (var i = 0; i < SpawnRows; i++)
+                    FillRouteDrop(_spawnRoute[i], SelectedInt(_spawnRoute[i], 0), "0 · （不巡逻）");
             }
             finally
             {
@@ -2273,6 +2637,16 @@ namespace NpcEditor
                 return;
             }
 
+            // 先读刷新目录时导出到本地的权威草稿，命中即免服务器请求；找不到才回源。
+            if (TryLoadNpcFromLocalCache(id, out var cachedDraft))
+            {
+                _draft = cachedDraft;
+                ApplyDraftToUi();
+                _statusLabel.Text = "已从本地缓存加载 NPC " + id + "（content_version=" + _draft.ContentVersion + "）";
+                Log("已从本地草稿缓存加载 NPC " + id + "（未请求服务器；刷新目录可更新本地缓存）。");
+                return;
+            }
+
             _busy = true;
             var result = RunCli("get " + id.ToString(CultureInfo.InvariantCulture));
             _busy = false;
@@ -2288,6 +2662,7 @@ namespace NpcEditor
             }
 
             _draft = draft;
+            UpsertLocalDraftCache(_draft);
             ApplyDraftToUi();
             _statusLabel.Text = "已加载 NPC " + id + "（content_version=" + _draft.ContentVersion + "）";
         }
@@ -2477,6 +2852,7 @@ namespace NpcEditor
             if (!result.Ok) return;
 
             _draft.ContentVersion += 1;
+            UpsertLocalDraftCache(_draft);
             var id = _draft.Template?.NpcId ?? SelectedNpcId();
             byte state;
             bool? isPublished = id > 0 && _publishStateById.TryGetValue(id, out state) ? state == 1 : (bool?)null;
@@ -2556,6 +2932,7 @@ namespace NpcEditor
             _filling = true;
             try
             {
+                ResetRowPages();
                 if (t.NpcId > 0) SelectNpcId(t.NpcId);
                 _nameBox.Text = t.Name;
                 _titleBox.Text = t.Title;
@@ -2609,6 +2986,7 @@ namespace NpcEditor
                 ApplySpawnAndRoute();
                 ApplySkillMountRows();
                 UpdateServiceSummary();
+                UpdateNpcSummary();
                 UpdatePrefabGuidHint();
             }
             finally
@@ -2639,19 +3017,24 @@ namespace NpcEditor
 
         private void ApplyVendorRows()
         {
+            _draft.VendorRows ??= new List<NpcVendorRowModel>();
+            RefreshPagingBar(_vendorPageState, _draft.VendorRows.Count, VendorRows, "条");
             var prev = _filling;
             _filling = true;
             try
             {
                 for (var i = 0; i < VendorRows; i++)
                 {
-                    var row = i < _draft.VendorRows.Count ? _draft.VendorRows[i] : null;
-                    FillIntDrop(_vendorSlot[i], VendorSlotPresets, row?.Slot ?? i);
+                    var index = _vendorPageState.Page * VendorRows + i;
+                    var row = index < _draft.VendorRows.Count ? _draft.VendorRows[index] : null;
+                    _vendorBound[i] = row;
+                    _vendorSlotLabel[i].Text = row != null ? "槽 #" + row.Slot.ToString(CultureInfo.InvariantCulture) : "槽 #—";
                     FillItemDrop(_vendorItem[i], row?.ItemId ?? 0, "0 · （空/该行不存在）");
-                    _vendorBuy[i].Text = row?.BuyPriceOverride.ToString(CultureInfo.InvariantCulture) ?? "";
-                    _vendorSell[i].Text = row?.SellPriceOverride.ToString(CultureInfo.InvariantCulture) ?? "";
+                    _vendorBuy[i].Text = row != null ? row.BuyPriceOverride.ToString(CultureInfo.InvariantCulture) : "";
+                    _vendorSell[i].Text = row != null ? row.SellPriceOverride.ToString(CultureInfo.InvariantCulture) : "";
                     FillIntDrop(_vendorStock[i], StockPresets, row?.StockMax ?? 0);
                     FillIntDrop(_vendorRestock[i], RestockPresets, row?.RestockSeconds ?? 0);
+                    if (_vendorDelete[i] != null) _vendorDelete[i].Enabled = row != null;
                 }
             }
             finally
@@ -2660,19 +3043,97 @@ namespace NpcEditor
             }
         }
 
+        private void CommitVendorRows()
+        {
+            _draft.VendorRows ??= new List<NpcVendorRowModel>();
+            for (var i = 0; i < VendorRows; i++)
+            {
+                var row = _vendorBound[i];
+                if (row == null) continue;
+                var itemId = SelectedInt(_vendorItem[i], 0);
+                row.NpcId = _draft.Template?.NpcId ?? 0;
+                row.ItemId = itemId;
+                row.BuyPriceOverride = ParseLong(_vendorBuy[i].Text, 0);
+                row.SellPriceOverride = ParseLong(_vendorSell[i].Text, 0);
+                row.StockMax = SelectedInt(_vendorStock[i], 0);
+                row.RestockSeconds = SelectedInt(_vendorRestock[i], 0);
+            }
+            RefreshPagingBar(_vendorPageState, _draft.VendorRows.Count, VendorRows, "条");
+            UpdateNpcSummary();
+        }
+
+        private void SwitchVendorPage(int delta)
+        {
+            CommitVendorRows();
+            _vendorPageState.Page += delta;
+            ApplyVendorRows();
+        }
+
+        /// <summary>货架编号按列表顺序自动重排：新增时递增，删除后自动减小，保持从 0 开始连续。</summary>
+        private void RenumberVendorSlots()
+        {
+            if (_draft?.VendorRows == null) return;
+            for (var i = 0; i < _draft.VendorRows.Count; i++)
+            {
+                var row = _draft.VendorRows[i];
+                if (row != null) row.Slot = i;
+            }
+        }
+
+        private void AddVendorRow()
+        {
+            CommitVendorRows();
+            if (_draft.VendorRows.Count >= MaxVendorRows)
+            {
+                Log("货架最多可配置 " + MaxVendorRows + " 种物品/商品。");
+                return;
+            }
+            _draft.VendorRows.Add(new NpcVendorRowModel
+            {
+                NpcId = _draft.Template?.NpcId ?? 0,
+                Slot = _draft.VendorRows.Count,
+                ItemId = 0,
+            });
+            RenumberVendorSlots();
+            _vendorPageState.Page = (_draft.VendorRows.Count - 1) / VendorRows;
+            ApplyVendorRows();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteVendorSlot(int slot)
+        {
+            if (slot < 0 || slot >= VendorRows) return;
+            var target = _vendorBound[slot];
+            CommitVendorRows();
+            if (target != null)
+            {
+                var index = _draft.VendorRows.IndexOf(target);
+                if (index >= 0) _draft.VendorRows.RemoveAt(index);
+            }
+            RenumberVendorSlots();
+            _vendorPageState.Page = Math.Max(0, Math.Min(_vendorPageState.Page, (_draft.VendorRows.Count + VendorRows - 1) / VendorRows - 1));
+            ApplyVendorRows();
+            UpdateNpcSummary();
+        }
+
         private void ApplyTrainerRows()
         {
+            _draft.TrainerRows ??= new List<NpcTrainerRowModel>();
+            RefreshPagingBar(_trainerPageState, _draft.TrainerRows.Count, TrainerRows, "条");
             var prev = _filling;
             _filling = true;
             try
             {
                 for (var i = 0; i < TrainerRows; i++)
                 {
-                    var row = i < _draft.TrainerRows.Count ? _draft.TrainerRows[i] : null;
+                    var index = _trainerPageState.Page * TrainerRows + i;
+                    var row = index < _draft.TrainerRows.Count ? _draft.TrainerRows[index] : null;
+                    _trainerBound[i] = row;
                     _trainerKind[i].SelectedIndex = row == null || row.ServiceKind == 1 ? 0 : 1;
                     FillTrainerSkillDrop(i, row?.SkillId ?? 0);
                     FillIntDrop(_trainerCost[i], GoldPresets, (int)Math.Min(int.MaxValue, Math.Max(int.MinValue, row?.CostGold ?? 0)));
-                    FillIntDrop(_trainerSeq[i], SeqPresets, row?.Seq ?? i);
+                    FillIntDrop(_trainerSeq[i], SeqPresets, row?.Seq ?? index);
+                    if (_trainerDelete[i] != null) _trainerDelete[i].Enabled = row != null;
                 }
 
                 ApplyRecipeRow();
@@ -2683,23 +3144,73 @@ namespace NpcEditor
             }
         }
 
-        /// <summary>把草稿里的第一条配方回填。没有配方时清空（避免把上一只 NPC 的配方留在框里）。</summary>
+        private void CommitTrainerRows()
+        {
+            _draft.TrainerRows ??= new List<NpcTrainerRowModel>();
+            for (var i = 0; i < TrainerRows; i++)
+            {
+                var row = _trainerBound[i];
+                if (row == null) continue;
+                row.NpcId = _draft.Template?.NpcId ?? 0;
+                row.SkillId = SelectedInt(_trainerSkill[i], 0);
+                row.ServiceKind = (byte)(_trainerKind[i].SelectedIndex == 0 ? 1 : 2);
+                row.CostGold = SelectedInt(_trainerCost[i], 0);
+                row.Seq = SelectedInt(_trainerSeq[i], row.Seq);
+            }
+            RefreshPagingBar(_trainerPageState, _draft.TrainerRows.Count, TrainerRows, "条");
+            UpdateNpcSummary();
+        }
+
+        private void SwitchTrainerPage(int delta)
+        {
+            CommitTrainerRows();
+            _trainerPageState.Page += delta;
+            ApplyTrainerRows();
+        }
+
+        private void AddTrainerRow()
+        {
+            CommitTrainerRows();
+            if (_draft.TrainerRows.Count >= MaxTrainerRows)
+            {
+                Log("教学行最多 " + MaxTrainerRows + " 条。");
+                return;
+            }
+            _draft.TrainerRows.Add(new NpcTrainerRowModel
+            {
+                NpcId = _draft.Template?.NpcId ?? 0,
+                SkillId = 0,
+                ServiceKind = 1,
+                Seq = _draft.TrainerRows.Count,
+            });
+            _trainerPageState.Page = (_draft.TrainerRows.Count - 1) / TrainerRows;
+            ApplyTrainerRows();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteTrainerSlot(int slot)
+        {
+            if (slot < 0 || slot >= TrainerRows) return;
+            var target = _trainerBound[slot];
+            CommitTrainerRows();
+            if (target != null) _draft.TrainerRows.Remove(target);
+            _trainerPageState.Page = Math.Max(0, Math.Min(_trainerPageState.Page, (_draft.TrainerRows.Count + TrainerRows - 1) / TrainerRows - 1));
+            ApplyTrainerRows();
+            UpdateNpcSummary();
+        }
+
+        /// <summary>把草稿里的当前页配方回填。没有配方时清空（避免把上一只 NPC 的配方留在框里）。</summary>
         private void ApplyRecipeRow()
         {
+            _draft.Recipes ??= new List<NpcRecipeModel>();
+            RefreshPagingBar(_recipePageState, _draft.Recipes.Count, 1, "张");
             var prev = _filling;
             _filling = true;
             try
             {
-                var recipeCount = _draft.Recipes?.Count ?? 0;
-                var recipeIndex = ParseRowIndex(_recipeIndexDrop, recipeCount);
-                var recipe = recipeIndex < recipeCount ? _draft.Recipes[recipeIndex] : null;
-                FillRowDrop(_recipeIndexDrop, recipeCount, idx =>
-                {
-                    var item = _draft.Recipes[idx];
-                    var label = item != null && !string.IsNullOrWhiteSpace(item.Name) ? item.Name : "未命名";
-                    return "配方 " + idx + " · " + label + "（#" + (item != null ? item.RecipeId : 0) + "）";
-                }, "＋ 新增配方", recipeIndex);
-                _recipeRowsLabel.Text = "共 " + recipeCount + " 行（当前 " + recipeIndex + "）";
+                var recipeIndex = _recipePageState.Page;
+                var recipe = recipeIndex < _draft.Recipes.Count ? _draft.Recipes[recipeIndex] : null;
+                if (_recipeDelete != null) _recipeDelete.Enabled = recipe != null;
 
                 _recipeIdBox.Text = (recipe != null ? recipe.RecipeId : 0).ToString(CultureInfo.InvariantCulture);
                 _recipeNameBox.Text = recipe != null ? recipe.Name : "";
@@ -2708,17 +3219,27 @@ namespace NpcEditor
                 FillNpcDrop(_recipeStationBox, recipe != null ? recipe.StationNpcId : 0, "0 · （不限制设施）");
                 FillSkillDrop(_recipeSkillBox, recipe != null ? recipe.SkillReq : 0, "0 · （无技能要求）");
 
+                if (recipe != null && recipe.Materials == null) recipe.Materials = new List<NpcMaterialModel>();
+                var materials = recipe?.Materials;
+                var materialCount = materials?.Count ?? 0;
+                var displayCount = recipe == null ? 0 : Math.Max(MinRecipeMaterialRows, materialCount);
+                RefreshPagingBar(_recipeMaterialPageState, displayCount, RecipeMaterialRows, "种");
+                if (_recipeMaterialPageState.Add != null) _recipeMaterialPageState.Add.Enabled = recipe != null;
                 for (var i = 0; i < RecipeMaterialRows; i++)
                 {
-                    var material = recipe != null && i < recipe.Materials.Count ? recipe.Materials[i] : null;
+                    var index = _recipeMaterialPageState.Page * RecipeMaterialRows + i;
+                    var material = materials != null && index < materialCount ? materials[index] : null;
+                    _recipeMaterialBound[i] = material;
                     FillItemDrop(_recipeItem[i], material != null ? material.ItemId : 0, "0 · （空）");
                     FillIntDrop(_recipeCount[i], CountPresets, material != null ? material.Count : 1);
+                    if (_recipeMaterialDelete[i] != null)
+                        _recipeMaterialDelete[i].Enabled = material != null && materialCount > MinRecipeMaterialRows;
                 }
 
                 for (var i = 0; i < 4; i++)
                 {
-                    var chance = recipe != null && i < recipe.QualityChanceBps.Count ? recipe.QualityChanceBps[i] : 0;
-                    var gap = recipe != null && i < recipe.QualityGapCaps.Count ? recipe.QualityGapCaps[i] : 0;
+                    var chance = recipe != null && recipe.QualityChanceBps != null && i < recipe.QualityChanceBps.Count ? recipe.QualityChanceBps[i] : 0;
+                    var gap = recipe != null && recipe.QualityGapCaps != null && i < recipe.QualityGapCaps.Count ? recipe.QualityGapCaps[i] : 0;
                     FillIntDrop(_recipeChance[i], BpsPresets, chance);
                     FillIntDrop(_recipeGap[i], GapCapPresets, gap);
                 }
@@ -2729,15 +3250,127 @@ namespace NpcEditor
             }
         }
 
+        private NpcRecipeModel CurrentRecipe()
+        {
+            if (_draft?.Recipes == null) return null;
+            var index = _recipePageState.Page;
+            return index >= 0 && index < _draft.Recipes.Count ? _draft.Recipes[index] : null;
+        }
+
+        private void SwitchRecipePage(int delta)
+        {
+            CommitRecipeRow();
+            _recipePageState.Page += delta;
+            _recipeMaterialPageState.Page = 0;
+            ApplyRecipeRow();
+        }
+
+        private void SwitchRecipeMaterialPage(int delta)
+        {
+            CommitRecipeRow();
+            _recipeMaterialPageState.Page += delta;
+            ApplyRecipeRow();
+        }
+
+        private void AddRecipeMaterialRow()
+        {
+            CommitRecipeRow();
+            var recipe = CurrentRecipe();
+            if (recipe == null)
+            {
+                Log("先新增或选择一张配方，再添加材料。");
+                return;
+            }
+            recipe.Materials ??= new List<NpcMaterialModel>();
+            if (recipe.Materials.Count >= MaxRecipeMaterialRows)
+            {
+                Log("配方材料最多 " + MaxRecipeMaterialRows + " 种。");
+                return;
+            }
+            recipe.Materials.Add(new NpcMaterialModel { ItemId = 0, Count = 1 });
+            _recipeMaterialPageState.Page = (recipe.Materials.Count - 1) / RecipeMaterialRows;
+            ApplyRecipeRow();
+        }
+
+        private void DeleteRecipeMaterialSlot(int slot)
+        {
+            if (slot < 0 || slot >= RecipeMaterialRows) return;
+            var target = _recipeMaterialBound[slot];
+            CommitRecipeRow();
+            var recipe = CurrentRecipe();
+            if (recipe?.Materials == null || target == null) return;
+            if (recipe.Materials.Count <= MinRecipeMaterialRows)
+            {
+                Log("配方材料最少保留 " + MinRecipeMaterialRows + " 种。");
+                ApplyRecipeRow();
+                return;
+            }
+            recipe.Materials.Remove(target);
+            _recipeMaterialPageState.Page = Math.Max(0, Math.Min(_recipeMaterialPageState.Page,
+                (recipe.Materials.Count + RecipeMaterialRows - 1) / RecipeMaterialRows - 1));
+            ApplyRecipeRow();
+        }
+
+        private void AddRecipeRow()
+        {
+            CommitRecipeRow();
+            _draft.Recipes ??= new List<NpcRecipeModel>();
+            if (_draft.Recipes.Count >= MaxRecipeRows)
+            {
+                Log("配方最多 " + MaxRecipeRows + " 张。");
+                return;
+            }
+            _draft.Recipes.Add(new NpcRecipeModel
+            {
+                RecipeId = 0,
+                Name = "",
+                ProductItemId = 0,
+                CostGold = 0,
+                StationNpcId = 0,
+                SkillReq = 0,
+                Materials = new List<NpcMaterialModel>(),
+                QualityGapCaps = new List<int> { 0, 0, 0, 0 },
+                QualityChanceBps = new List<int> { 0, 0, 0, 0 },
+                LearnSourceKind = 1,
+            });
+            _recipePageState.Page = _draft.Recipes.Count - 1;
+            _recipeMaterialPageState.Page = 0;
+            ApplyRecipeRow();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteRecipeRow()
+        {
+            CommitRecipeRow();
+            var index = _recipePageState.Page;
+            if (index < 0 || index >= _draft.Recipes.Count) return;
+            var target = _draft.Recipes[index];
+            // 先提交教学行当前页，再移除引用该配方的教学行；否则重新加载时会按教学行把配方带回来。
+            CommitTrainerRows();
+            if (target != null && target.RecipeId > 0 && _draft.TrainerRows != null)
+                _draft.TrainerRows.RemoveAll(r => r != null && r.ServiceKind == 2 && r.SkillId == target.RecipeId);
+            _draft.Recipes.RemoveAt(index);
+            _recipePageState.Page = Math.Max(0, Math.Min(index, _draft.Recipes.Count - 1));
+            _recipeMaterialPageState.Page = 0;
+            ApplyRecipeRow();
+            ApplyTrainerRows();
+            UpdateNpcSummary();
+        }
+
         private void ApplyTalkRows()
         {
+            _draft.GossipRows ??= new List<NpcGossipRowModel>();
+            RefreshPagingBar(_gossipPageState, _draft.GossipRows.Count, GossipRows, "条");
             var prev = _filling;
             _filling = true;
             try
             {
                 for (var i = 0; i < GossipRows; i++)
                 {
-                    var row = i < _draft.GossipRows.Count ? _draft.GossipRows[i] : null;
+                    var index = _gossipPageState.Page * GossipRows + i;
+                    var row = index < _draft.GossipRows.Count ? _draft.GossipRows[index] : null;
+                    _gossipBound[i] = row;
+                    if (_gossipDelete[i] != null) _gossipDelete[i].Enabled = row != null;
                     FillGossipGroupDrop(_gossipGroup[i], row?.GroupId ?? 0, "0 · （通用组）");
                     FillIntDrop(_gossipSeq[i], SeqPresets, row?.Seq ?? i);
                     var actionKind = row == null ? 0 : Math.Min(ActionNames.Length - 1, Math.Max(0, (int)row.ActionKind));
@@ -2754,19 +3387,82 @@ namespace NpcEditor
             }
         }
 
+        private void CommitTalkRows()
+        {
+            _draft.GossipRows ??= new List<NpcGossipRowModel>();
+            var list = _draft.GossipRows;
+            for (var i = 0; i < GossipRows; i++)
+            {
+                var row = _gossipBound[i];
+                if (row == null) continue;
+                row.NpcId = _draft.Template?.NpcId ?? 0;
+                row.GroupId = SelectedInt(_gossipGroup[i], 0);
+                row.Seq = SelectedInt(_gossipSeq[i], row.Seq);
+                row.ActionKind = (byte)Math.Max(0, _gossipAction[i].SelectedIndex);
+                row.ActionArg = SelectedInt(_gossipArg[i], 0);
+                row.ReqMinLevel = SelectedInt(_gossipMin[i], 0);
+                row.ReqMaxLevel = SelectedInt(_gossipMax[i], 0);
+                row.Text = _gossipText[i].Text?.Trim() ?? "";
+            }
+            RefreshPagingBar(_gossipPageState, list.Count, GossipRows, "条");
+        }
+
+        private void SwitchGossipPage(int delta)
+        {
+            CommitTalkRows();
+            _gossipPageState.Page += delta;
+            ApplyTalkRows();
+        }
+
+        private void AddGossipRow()
+        {
+            CommitTalkRows();
+            if (_draft.GossipRows.Count >= MaxGossipRows)
+            {
+                Log("对话/台词最多 " + MaxGossipRows + " 条。");
+                return;
+            }
+            _draft.GossipRows.Add(new NpcGossipRowModel
+            {
+                NpcId = _draft.Template?.NpcId ?? 0,
+                GroupId = 0,
+                Seq = _draft.GossipRows.Count,
+                Text = "",
+            });
+            _gossipPageState.Page = (_draft.GossipRows.Count - 1) / GossipRows;
+            ApplyTalkRows();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteGossipSlot(int slot)
+        {
+            if (slot < 0 || slot >= GossipRows) return;
+            var target = _gossipBound[slot];
+            CommitTalkRows();
+            if (target != null) _draft.GossipRows.Remove(target);
+            _gossipPageState.Page = Math.Max(0, Math.Min(_gossipPageState.Page, (_draft.GossipRows.Count + GossipRows - 1) / GossipRows - 1));
+            ApplyTalkRows();
+            UpdateNpcSummary();
+        }
+
         private void ApplyScheduleRows()
         {
+            _draft.ScheduleRows ??= new List<NpcScheduleRowModel>();
+            RefreshPagingBar(_schedulePageState, _draft.ScheduleRows.Count, ScheduleRows, "段");
             var prev = _filling;
             _filling = true;
             try
             {
                 for (var i = 0; i < ScheduleRows; i++)
                 {
-                    var row = i < _draft.ScheduleRows.Count ? _draft.ScheduleRows[i] : null;
+                    var index = _schedulePageState.Page * ScheduleRows + i;
+                    var row = index < _draft.ScheduleRows.Count ? _draft.ScheduleRows[index] : null;
+                    _scheduleBound[i] = row;
                     FillTimeDrop(_schedFrom[i], row?.FromSeconds ?? 0, false);
                     FillTimeDrop(_schedTo[i], row == null ? -1 : row.ToSeconds, true);
                     FillRouteDrop(_schedRoute[i], row?.RouteId ?? 0, "0 · （不切换路线）");
                     _schedPosture[i].SelectedIndex = row == null ? 0 : Math.Min(PostureNames.Length - 1, Math.Max(0, (int)row.Posture));
+                    if (_scheduleDelete[i] != null) _scheduleDelete[i].Enabled = row != null;
                 }
             }
             finally
@@ -2775,23 +3471,136 @@ namespace NpcEditor
             }
         }
 
+        private void CommitScheduleRows()
+        {
+            _draft.ScheduleRows ??= new List<NpcScheduleRowModel>();
+            var list = _draft.ScheduleRows;
+            for (var i = 0; i < ScheduleRows; i++)
+            {
+                var row = _scheduleBound[i];
+                if (row == null) continue;
+                row.NpcId = _draft.Template?.NpcId ?? 0;
+                row.FromSeconds = SelectedInt(_schedFrom[i], 0);
+                row.ToSeconds = SelectedInt(_schedTo[i], -1);
+                row.RouteId = SelectedInt(_schedRoute[i], 0);
+                row.Posture = (byte)Math.Max(0, _schedPosture[i].SelectedIndex);
+            }
+            RefreshPagingBar(_schedulePageState, list.Count, ScheduleRows, "段");
+        }
+
+        private void SwitchSchedulePage(int delta)
+        {
+            CommitScheduleRows();
+            _schedulePageState.Page += delta;
+            ApplyScheduleRows();
+        }
+
+        private void AddScheduleRow()
+        {
+            CommitScheduleRows();
+            if (_draft.ScheduleRows.Count >= MaxScheduleRows)
+            {
+                Log("作息最多 " + MaxScheduleRows + " 段。");
+                return;
+            }
+            _draft.ScheduleRows.Add(new NpcScheduleRowModel
+            {
+                NpcId = _draft.Template?.NpcId ?? 0,
+                Seq = _draft.ScheduleRows.Count,
+                FromSeconds = 0,
+                ToSeconds = 0,
+            });
+            _schedulePageState.Page = (_draft.ScheduleRows.Count - 1) / ScheduleRows;
+            ApplyScheduleRows();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteScheduleSlot(int slot)
+        {
+            if (slot < 0 || slot >= ScheduleRows) return;
+            var target = _scheduleBound[slot];
+            CommitScheduleRows();
+            if (target != null) _draft.ScheduleRows.Remove(target);
+            _schedulePageState.Page = Math.Max(0, Math.Min(_schedulePageState.Page, (_draft.ScheduleRows.Count + ScheduleRows - 1) / ScheduleRows - 1));
+            ApplyScheduleRows();
+            UpdateNpcSummary();
+        }
+
         private void ApplyQuestRows()
         {
+            _draft.QuestLinks ??= new List<NpcQuestLinkModel>();
+            RefreshPagingBar(_questPageState, _draft.QuestLinks.Count, QuestRows, "条");
             var prev = _filling;
             _filling = true;
             try
             {
                 for (var i = 0; i < QuestRows; i++)
                 {
-                    var row = i < _draft.QuestLinks.Count ? _draft.QuestLinks[i] : null;
+                    var index = _questPageState.Page * QuestRows + i;
+                    var row = index < _draft.QuestLinks.Count ? _draft.QuestLinks[index] : null;
+                    _questBound[i] = row;
                     FillQuestDrop(_questId[i], row?.QuestId ?? 0, "0 · （空/该行不存在）");
                     _questRole[i].SelectedIndex = row == null || row.Role == 1 ? 0 : 1;
+                    if (_questDelete[i] != null) _questDelete[i].Enabled = row != null;
                 }
             }
             finally
             {
                 _filling = prev;
             }
+        }
+
+        private void CommitQuestRows()
+        {
+            _draft.QuestLinks ??= new List<NpcQuestLinkModel>();
+            var list = _draft.QuestLinks;
+            for (var i = 0; i < QuestRows; i++)
+            {
+                var row = _questBound[i];
+                if (row == null) continue;
+                row.NpcId = _draft.Template?.NpcId ?? 0;
+                row.QuestId = SelectedInt(_questId[i], 0);
+                row.Role = (byte)(_questRole[i].SelectedIndex == 0 ? 1 : 2);
+            }
+            RefreshPagingBar(_questPageState, list.Count, QuestRows, "条");
+        }
+
+        private void SwitchQuestPage(int delta)
+        {
+            CommitQuestRows();
+            _questPageState.Page += delta;
+            ApplyQuestRows();
+        }
+
+        private void AddQuestRow()
+        {
+            CommitQuestRows();
+            if (_draft.QuestLinks.Count >= MaxQuestRows)
+            {
+                Log("任务关系最多 " + MaxQuestRows + " 条。");
+                return;
+            }
+            _draft.QuestLinks.Add(new NpcQuestLinkModel
+            {
+                NpcId = _draft.Template?.NpcId ?? 0,
+                QuestId = 0,
+                Role = 1,
+                OrderSeq = _draft.QuestLinks.Count,
+            });
+            _questPageState.Page = (_draft.QuestLinks.Count - 1) / QuestRows;
+            ApplyQuestRows();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteQuestSlot(int slot)
+        {
+            if (slot < 0 || slot >= QuestRows) return;
+            var target = _questBound[slot];
+            CommitQuestRows();
+            if (target != null) _draft.QuestLinks.Remove(target);
+            _questPageState.Page = Math.Max(0, Math.Min(_questPageState.Page, (_draft.QuestLinks.Count + QuestRows - 1) / QuestRows - 1));
+            ApplyQuestRows();
+            UpdateNpcSummary();
         }
 
         /// <summary>
@@ -2800,28 +3609,25 @@ namespace NpcEditor
         /// </summary>
         private void ApplySkillMountRows()
         {
-            var rows = _draft?.SkillMounts ?? new List<NpcSkillMountModel>();
+            _draft.SkillMounts ??= new List<NpcSkillMountModel>();
+            var rows = _draft.SkillMounts;
+            RefreshPagingBar(_castPageState, rows.Count, CastRows, "条");
             var prev = _filling;
             _filling = true;
             try
             {
                 for (var i = 0; i < CastRows; i++)
                 {
-                    var row = i < rows.Count ? rows[i] : null;
+                    var index = _castPageState.Page * CastRows + i;
+                    var row = index < rows.Count ? rows[index] : null;
+                    _castBound[i] = row;
                     FillSkillDrop(_castSkill[i], row != null && row.SkillId > 0 ? row.SkillId : 0, "0 · （空/该行不存在）");
                     _castSlot[i].SelectedIndex = row == null ? 0 : Math.Min(3, Math.Max(0, (int)row.SlotType));
                     FillIntDrop(_castChance[i], CastChancePresets, row?.ChanceBps ?? 10000);
                     FillIntDrop(_castMs[i], CastMsPresets, row?.CastMs ?? 0);
                     FillIntDrop(_castCd[i], CastCdPresets, row?.CooldownMs ?? 5000);
                     FillFloatDrop(_castRange[i], CastRangePresets, row?.MaxRange ?? 8f);
-                }
-
-                if (_castHiddenLabel != null)
-                {
-                    var extra = Math.Max(0, rows.Count - CastRows);
-                    _castHiddenLabel.Text = extra > 0
-                        ? "另有 " + extra.ToString(CultureInfo.InvariantCulture) + " 条未显示（保存不改动）"
-                        : "";
+                    if (_castDelete[i] != null) _castDelete[i].Enabled = row != null;
                 }
             }
             finally
@@ -2836,48 +3642,65 @@ namespace NpcEditor
         /// </summary>
         private void CommitSkillMountRows()
         {
-            var existing = _draft.SkillMounts ?? new List<NpcSkillMountModel>();
-            var priorById = new Dictionary<int, NpcSkillMountModel>();
-            foreach (var row in existing)
-            {
-                if (row == null || row.SkillId <= 0 || priorById.ContainsKey(row.SkillId)) continue;
-                priorById[row.SkillId] = row;
-            }
-
-            var next = new List<NpcSkillMountModel>();
+            _draft.SkillMounts ??= new List<NpcSkillMountModel>();
+            var list = _draft.SkillMounts;
             for (var i = 0; i < CastRows; i++)
             {
-                var skillId = SelectedInt(_castSkill[i], 0);
-                if (skillId <= 0) continue;
-
-                priorById.TryGetValue(skillId, out var prior);
-                next.Add(new NpcSkillMountModel
-                {
-                    NpcId = _draft.Template?.NpcId ?? 0,
-                    SkillId = skillId,
-                    SlotSeq = i,
-                    SlotType = (byte)Math.Max(0, _castSlot[i].SelectedIndex),
-                    ChanceBps = SelectedInt(_castChance[i], 10000),
-                    CastMs = SelectedInt(_castMs[i], 0),
-                    CooldownMs = SelectedInt(_castCd[i], 5000),
-                    MaxRange = SelectedFloat(_castRange[i], prior?.MaxRange ?? 8f),
-                    MinRange = prior?.MinRange ?? 0f,
-                    TargetSelect = prior?.TargetSelect ?? 0,
-                    TargetCount = prior?.TargetCount ?? 1,
-                    AoeRadius = prior?.AoeRadius ?? 0f,
-                    SchoolMask = prior?.SchoolMask ?? 0,
-                    Interruptible = prior?.Interruptible ?? 1,
-                    AllowMovement = prior?.AllowMovement ?? 0,
-                    DamageScaleBps = prior?.DamageScaleBps ?? 10000,
-                    StatusId = prior?.StatusId ?? 0,
-                    StatusDurationSeconds = prior?.StatusDurationSeconds ?? 0f,
-                    StartEmote = prior?.StartEmote ?? 0,
-                    EmergencyHpPercent = prior?.EmergencyHpPercent ?? 30,
-                });
+                var row = _castBound[i];
+                if (row == null) continue;
+                row.NpcId = _draft.Template?.NpcId ?? 0;
+                row.SkillId = SelectedInt(_castSkill[i], 0);
+                row.SlotType = (byte)Math.Max(0, _castSlot[i].SelectedIndex);
+                row.ChanceBps = SelectedInt(_castChance[i], 10000);
+                row.CastMs = SelectedInt(_castMs[i], 0);
+                row.CooldownMs = SelectedInt(_castCd[i], 5000);
+                row.MaxRange = SelectedFloat(_castRange[i], 8f);
             }
+            RefreshPagingBar(_castPageState, list.Count, CastRows, "条");
+        }
 
-            // 面板看不到的行不能在保存时被删掉（整组替换）：合并逻辑放模型侧，能被单测钉住。
-            _draft.SkillMounts = NpcSkillMountEditing.MergeSkillMounts(existing, next, CastRows);
+        private void SwitchCastPage(int delta)
+        {
+            CommitSkillMountRows();
+            _castPageState.Page += delta;
+            ApplySkillMountRows();
+        }
+
+        private void AddCastRow()
+        {
+            CommitSkillMountRows();
+            if (_draft.SkillMounts.Count >= MaxCastRows)
+            {
+                Log("技能挂载最多 " + MaxCastRows + " 条。");
+                return;
+            }
+            _draft.SkillMounts.Add(new NpcSkillMountModel
+            {
+                NpcId = _draft.Template?.NpcId ?? 0,
+                SkillId = 0,
+                SlotSeq = _draft.SkillMounts.Count,
+                ChanceBps = 10000,
+                CooldownMs = 5000,
+                MaxRange = 8f,
+                TargetCount = 1,
+                Interruptible = 1,
+                DamageScaleBps = 10000,
+                EmergencyHpPercent = 30,
+            });
+            _castPageState.Page = (_draft.SkillMounts.Count - 1) / CastRows;
+            ApplySkillMountRows();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteCastSlot(int slot)
+        {
+            if (slot < 0 || slot >= CastRows) return;
+            var target = _castBound[slot];
+            CommitSkillMountRows();
+            if (target != null) _draft.SkillMounts.Remove(target);
+            _castPageState.Page = Math.Max(0, Math.Min(_castPageState.Page, (_draft.SkillMounts.Count + CastRows - 1) / CastRows - 1));
+            ApplySkillMountRows();
+            UpdateNpcSummary();
         }
 
         private void CommitUiToDraft()
@@ -2927,186 +3750,233 @@ namespace NpcEditor
             t.ServiceFlags = flags;
             _draft.Template = t;
 
-            var vendorRows = new List<NpcVendorRowModel>();
-            for (var i = 0; i < VendorRows; i++)
-            {
-                var itemId = SelectedInt(_vendorItem[i], 0);
-                if (itemId <= 0) continue;
-                vendorRows.Add(new NpcVendorRowModel
-                {
-                    NpcId = t.NpcId,
-                    Slot = SelectedInt(_vendorSlot[i], i),
-                    ItemId = itemId,
-                    BuyPriceOverride = ParseLong(_vendorBuy[i].Text, 0),
-                    SellPriceOverride = ParseLong(_vendorSell[i].Text, 0),
-                    StockMax = SelectedInt(_vendorStock[i], 0),
-                    RestockSeconds = SelectedInt(_vendorRestock[i], 0),
-                    Category = 0,
-                });
-            }
+            CommitVendorRows();
 
-            // 货架可能比面板行多（随包商队就是 5 行）：看不见的不许被保存删掉；槽位是稳定键，不顺延。
-            NpcRowListEditing.AppendHidden(vendorRows, _draft.VendorRows, VendorRows, r => r.ItemId, null);
-            _draft.VendorRows = vendorRows;
-
-            var trainerRows = new List<NpcTrainerRowModel>();
-            for (var i = 0; i < TrainerRows; i++)
-            {
-                var skillId = SelectedInt(_trainerSkill[i], 0);
-                if (skillId <= 0) continue;
-                trainerRows.Add(new NpcTrainerRowModel
-                {
-                    NpcId = t.NpcId,
-                    SkillId = skillId,
-                    ServiceKind = (byte)(_trainerKind[i].SelectedIndex == 0 ? 1 : 2),
-                    CostGold = SelectedInt(_trainerCost[i], 0),
-                    Seq = SelectedInt(_trainerSeq[i], i),
-                });
-            }
-
-            NpcRowListEditing.AppendHidden(trainerRows, _draft.TrainerRows, TrainerRows,
-                r => r.SkillId, (r, seq) => r.Seq = seq);
-            _draft.TrainerRows = trainerRows;
+            CommitTrainerRows();
 
             CommitRecipeRow();
             CommitSkillMountRows();
 
-            var gossipRows = new List<NpcGossipRowModel>();
-            for (var i = 0; i < GossipRows; i++)
-            {
-                var groupId = SelectedInt(_gossipGroup[i], 0);
-                if (groupId <= 0) continue;
-                gossipRows.Add(new NpcGossipRowModel
-                {
-                    NpcId = t.NpcId,
-                    GroupId = groupId,
-                    Seq = SelectedInt(_gossipSeq[i], i),
-                    ActionKind = (byte)Math.Max(0, _gossipAction[i].SelectedIndex),
-                    ActionArg = SelectedInt(_gossipArg[i], 0),
-                    ReqMinLevel = SelectedInt(_gossipMin[i], 0),
-                    ReqMaxLevel = SelectedInt(_gossipMax[i], 0),
-                    // 台词必须随保存带回去：保存是"删光重插"，漏这一格 = 每次保存清空台词。
-                    Text = _gossipText[i].Text?.Trim() ?? "",
-                });
-            }
+            CommitTalkRows();
 
-            // 随包台词是 7 行、面板只有 4 行：整组替换时必须把没显示的组/序原样带回。
-            NpcRowListEditing.AppendHidden(gossipRows, _draft.GossipRows, GossipRows,
-                r => ((long)r.GroupId * 1000000L) + r.Seq, (r, seq) => r.Seq = seq);
-            _draft.GossipRows = gossipRows;
+            CommitScheduleRows();
 
-            var scheduleRows = new List<NpcScheduleRowModel>();
-            for (var i = 0; i < ScheduleRows; i++)
-            {
-                var to = SelectedInt(_schedTo[i], -1);
-                if (to < 0) continue; // 选『无此档』= 这一档不存在（0 是合法的"全天兜底"，不能用 0 表示缺失）
-                var from = SelectedInt(_schedFrom[i], 0);
-                // 台词组是面板没露的列：按"起始秒"认同一档、沿用载入值。
-                // 写死 0 会把已配的"白天/夜里两套菜单"静默清掉（库里实测出现过 1 被改成 0）。
-                NpcScheduleRowModel priorSchedule = null;
-                if (_draft.ScheduleRows != null)
-                {
-                    foreach (var prior in _draft.ScheduleRows)
-                    {
-                        if (prior != null && prior.FromSeconds == from) { priorSchedule = prior; break; }
-                    }
-                }
-
-                scheduleRows.Add(new NpcScheduleRowModel
-                {
-                    NpcId = t.NpcId,
-                    Seq = i,
-                    FromSeconds = from,
-                    ToSeconds = to,
-                    RouteId = SelectedInt(_schedRoute[i], 0),
-                    Posture = (byte)Math.Max(0, _schedPosture[i].SelectedIndex),
-                    GossipGroupId = priorSchedule?.GossipGroupId ?? 0,
-                });
-            }
-
-            // 作息段同样可能多于面板三行（随包是 5 段）：按"起始秒"认同一档，其余原样带回。
-            NpcRowListEditing.AppendHidden(scheduleRows, _draft.ScheduleRows, ScheduleRows,
-                r => r.FromSeconds, (r, seq) => r.Seq = seq);
-            _draft.ScheduleRows = scheduleRows;
-
-            var questLinks = new List<NpcQuestLinkModel>();
-            for (var i = 0; i < QuestRows; i++)
-            {
-                var questId = SelectedInt(_questId[i], 0);
-                if (questId <= 0) continue;
-                questLinks.Add(new NpcQuestLinkModel
-                {
-                    NpcId = t.NpcId,
-                    QuestId = questId,
-                    Role = (byte)(_questRole[i].SelectedIndex == 0 ? 1 : 2),
-                    OrderSeq = i,
-                });
-            }
-
-            NpcRowListEditing.AppendHidden(questLinks, _draft.QuestLinks, QuestRows,
-                r => r.QuestId, (r, seq) => r.OrderSeq = seq);
-            _draft.QuestLinks = questLinks;
+            CommitQuestRows();
 
             CommitLootRows();
             CommitSpawnAndRoute();
+            PruneEmptyRows();
             UpdateServiceSummary();
+            UpdateNpcSummary();
         }
 
-        /// <summary>把草稿里的刷点（按行号）与路线（按行号）回填到界面；行号 == 行数表示"新增"档。</summary>
+        /// <summary>加载/新建草稿时回到各分页列表第一页。</summary>
+        private void ResetRowPages()
+        {
+            _vendorPageState.Page = 0;
+            _trainerPageState.Page = 0;
+            _castPageState.Page = 0;
+            _gossipPageState.Page = 0;
+            _schedulePageState.Page = 0;
+            _questPageState.Page = 0;
+            _lootPageState.Page = 0;
+            _spawnPageState.Page = 0;
+            _routePageState.Page = 0;
+            _routePointPageState.Page = 0;
+            _recipePageState.Page = 0;
+            _recipeMaterialPageState.Page = 0;
+        }
+
+        private NpcRouteModel CurrentRoute()
+        {
+            if (_draft?.Routes == null) return null;
+            var index = _routePageState.Page;
+            return index >= 0 && index < _draft.Routes.Count ? _draft.Routes[index] : null;
+        }
+
+        /// <summary>把草稿里的刷点（分页卡片）、路线（每页一条）与路线点（分页）回填到界面。</summary>
         private void ApplySpawnAndRoute()
         {
+            if (_draft.SpawnPoints == null) _draft.SpawnPoints = new List<NpcSpawnPointModel>();
+            if (_draft.Routes == null) _draft.Routes = new List<NpcRouteModel>();
+            RefreshPagingBar(_spawnPageState, _draft.SpawnPoints.Count, SpawnRows, "个");
+            RefreshPagingBar(_routePageState, _draft.Routes.Count, 1, "条");
+
             var prev = _filling;
             _filling = true;
             try
             {
-                var spawnCount = _draft.SpawnPoints?.Count ?? 0;
-                var spawnIndex = ParseRowIndex(_spawnIndexDrop, spawnCount);
-                var spawn = spawnIndex < spawnCount ? _draft.SpawnPoints[spawnIndex] : null;
-                FillRowDrop(_spawnIndexDrop, spawnCount, idx =>
+                for (var i = 0; i < SpawnRows; i++)
                 {
-                    var item = _draft.SpawnPoints[idx];
-                    var id = item != null && item.SpawnPointId > 0 ? "#" + item.SpawnPointId : "新";
-                    return "刷点 " + idx + "（" + id + "）";
-                }, "＋ 新增刷点", spawnIndex);
-                _spawnRowsLabel.Text = "共 " + spawnCount + " 行（当前 " + spawnIndex + "）";
-                _spawnX.Text = (spawn != null ? spawn.X : 0f).ToString("0.##", CultureInfo.InvariantCulture);
-                _spawnY.Text = (spawn != null ? spawn.Y : 0f).ToString("0.##", CultureInfo.InvariantCulture);
-                _spawnZ.Text = (spawn != null ? spawn.Z : 0f).ToString("0.##", CultureInfo.InvariantCulture);
-                FillFloatDrop(_spawnYaw, YawPresets, spawn != null ? spawn.Yaw : 0f);
-                FillRouteDrop(_spawnRoute, spawn != null ? spawn.RouteId : 0, "0 · （不巡逻）");
-                FillIntDrop(_spawnAlive, CountPresets, spawn != null ? spawn.MaxAlive : 1);
-                FillFloatDrop(_spawnRespawn, RespawnPresets, spawn != null ? spawn.RespawnSeconds : 60f);
+                    var index = _spawnPageState.Page * SpawnRows + i;
+                    var spawn = index < _draft.SpawnPoints.Count ? _draft.SpawnPoints[index] : null;
+                    _spawnBound[i] = spawn;
+                    _spawnX[i].Text = (spawn != null ? spawn.X : 0f).ToString("0.##", CultureInfo.InvariantCulture);
+                    _spawnY[i].Text = (spawn != null ? spawn.Y : 0f).ToString("0.##", CultureInfo.InvariantCulture);
+                    _spawnZ[i].Text = (spawn != null ? spawn.Z : 0f).ToString("0.##", CultureInfo.InvariantCulture);
+                    FillFloatDrop(_spawnYaw[i], YawPresets, spawn != null ? spawn.Yaw : 0f);
+                    FillRouteDrop(_spawnRoute[i], spawn != null ? spawn.RouteId : 0, "0 · （不巡逻）");
+                    FillIntDrop(_spawnAlive[i], CountPresets, spawn != null ? spawn.MaxAlive : 1);
+                    FillFloatDrop(_spawnRespawn[i], RespawnPresets, spawn != null ? spawn.RespawnSeconds : 60f);
+                    if (_spawnIdLabel[i] != null)
+                        _spawnIdLabel[i].Text = spawn == null ? "" : (spawn.SpawnPointId > 0 ? "刷点 #" + spawn.SpawnPointId.ToString(CultureInfo.InvariantCulture) : "刷点（新）");
+                    if (_spawnDelete[i] != null) _spawnDelete[i].Enabled = spawn != null;
+                }
 
-                var routeCount = _draft.Routes?.Count ?? 0;
-                var routeIndex = ParseRowIndex(_routeIndexDrop, routeCount);
-                var route = routeIndex < routeCount ? _draft.Routes[routeIndex] : null;
-                FillRowDrop(_routeIndexDrop, routeCount, idx =>
-                {
-                    var item = _draft.Routes[idx];
-                    var label = item != null && !string.IsNullOrWhiteSpace(item.Name) ? item.Name : "未命名";
-                    return "路线 " + idx + " · " + label + "（#" + (item != null ? item.PathId : 0) + "）";
-                }, "＋ 新增路线", routeIndex);
-                _routeRowsLabel.Text = "共 " + routeCount + " 行（当前 " + routeIndex + "）";
+                var route = CurrentRoute();
                 _routeId.Text = (route != null ? route.PathId : 0).ToString(CultureInfo.InvariantCulture);
                 _routeName.Text = route != null ? route.Name : "";
                 _routeMode.SelectedIndex = Math.Min(2, Math.Max(0, route != null ? route.Mode : 1));
                 _routeNav.SelectedIndex = route == null || route.UseNavMesh ? 1 : 0;
                 FillFloatDrop(_routePause, PausePresets, route != null ? route.PauseAtPointSeconds : 0f);
+                if (_routeDelete != null) _routeDelete.Enabled = route != null;
+                if (_routeEmptyLabel != null) _routeEmptyLabel.Visible = route == null;
 
+                var points = route?.Points;
+                RefreshPagingBar(_routePointPageState, points?.Count ?? 0, RoutePoints, "个");
                 for (var i = 0; i < RoutePoints; i++)
                 {
-                    var point = route != null && i < route.Points.Count ? route.Points[i] : null;
-                    FillNodeSeqDrop(_nodeSeq[i], point != null ? point.Seq : -1);
+                    var index = _routePointPageState.Page * RoutePoints + i;
+                    var point = points != null && index < points.Count ? points[index] : null;
+                    _routePointBound[i] = point;
+                    FillIntDrop(_nodeSeq[i], SeqPresets, point != null ? point.Seq : index);
                     _nodeX[i].Text = (point != null ? point.X : 0f).ToString("0.##", CultureInfo.InvariantCulture);
                     _nodeY[i].Text = (point != null ? point.Y : 0f).ToString("0.##", CultureInfo.InvariantCulture);
                     _nodeZ[i].Text = (point != null ? point.Z : 0f).ToString("0.##", CultureInfo.InvariantCulture);
                     FillFloatDrop(_nodePause[i], PausePresets, point != null ? point.PauseSeconds : 0f);
+                    if (_routePointDelete[i] != null) _routePointDelete[i].Enabled = point != null;
                 }
+                if (_routePointPageState.Add != null) _routePointPageState.Add.Enabled = route != null;
             }
             finally
             {
                 _filling = prev;
             }
+        }
+
+        private void SwitchSpawnPage(int delta)
+        {
+            CommitSpawnAndRoute();
+            _spawnPageState.Page += delta;
+            ApplySpawnAndRoute();
+        }
+
+        private void AddSpawnRow()
+        {
+            CommitSpawnAndRoute();
+            if (_draft.SpawnPoints.Count >= MaxSpawnRows)
+            {
+                Log("刷点最多 " + MaxSpawnRows + " 个。");
+                return;
+            }
+            _draft.SpawnPoints.Add(new NpcSpawnPointModel
+            {
+                NpcId = _draft.Template?.NpcId ?? 0,
+                MaxAlive = 1,
+                RespawnSeconds = 60f,
+            });
+            _spawnPageState.Page = (_draft.SpawnPoints.Count - 1) / SpawnRows;
+            ApplySpawnAndRoute();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteSpawnSlot(int slot)
+        {
+            if (slot < 0 || slot >= SpawnRows) return;
+            var target = _spawnBound[slot];
+            CommitSpawnAndRoute();
+            if (target != null) _draft.SpawnPoints.Remove(target);
+            _spawnPageState.Page = Math.Max(0, Math.Min(_spawnPageState.Page, (_draft.SpawnPoints.Count + SpawnRows - 1) / SpawnRows - 1));
+            ApplySpawnAndRoute();
+            UpdateNpcSummary();
+        }
+
+        private void SwitchRoutePage(int delta)
+        {
+            CommitSpawnAndRoute();
+            _routePageState.Page += delta;
+            _routePointPageState.Page = 0;
+            ApplySpawnAndRoute();
+        }
+
+        private void AddRouteRow()
+        {
+            CommitSpawnAndRoute();
+            if (_draft.Routes.Count >= MaxRouteRows)
+            {
+                Log("路线最多 " + MaxRouteRows + " 条。");
+                return;
+            }
+            _draft.Routes.Add(new NpcRouteModel
+            {
+                PathId = 0,
+                Name = "巡街路线",
+                Mode = 1,
+                PauseAtPointSeconds = 0f,
+                UseNavMesh = true,
+                Points = new List<NpcRoutePointModel>(),
+            });
+            _routePageState.Page = _draft.Routes.Count - 1;
+            _routePointPageState.Page = 0;
+            ApplySpawnAndRoute();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteRouteSlot()
+        {
+            CommitSpawnAndRoute();
+            var index = _routePageState.Page;
+            if (index < 0 || index >= _draft.Routes.Count) return;
+            // 路线是跨 NPC 共享的：这里只从本 NPC 草稿移除，保存时 CLI 不会删除库里的共享路线。
+            _draft.Routes.RemoveAt(index);
+            _routePageState.Page = Math.Max(0, Math.Min(index, _draft.Routes.Count - 1));
+            _routePointPageState.Page = 0;
+            ApplySpawnAndRoute();
+            UpdateNpcSummary();
+        }
+
+        private void SwitchRoutePointPage(int delta)
+        {
+            CommitSpawnAndRoute();
+            _routePointPageState.Page += delta;
+            ApplySpawnAndRoute();
+        }
+
+        private void AddRoutePointRow()
+        {
+            CommitSpawnAndRoute();
+            var route = CurrentRoute();
+            if (route == null)
+            {
+                Log("先新增或选择一条路线。");
+                return;
+            }
+            if (route.Points == null) route.Points = new List<NpcRoutePointModel>();
+            if (route.Points.Count >= MaxRoutePointRows)
+            {
+                Log("路线点最多 " + MaxRoutePointRows + " 个。");
+                return;
+            }
+            var nextSeq = 0;
+            foreach (var point in route.Points)
+            {
+                if (point != null && point.Seq >= nextSeq) nextSeq = point.Seq + 1;
+            }
+            route.Points.Add(new NpcRoutePointModel { Seq = nextSeq, PauseSeconds = 0f });
+            _routePointPageState.Page = (route.Points.Count - 1) / RoutePoints;
+            ApplySpawnAndRoute();
+        }
+
+        private void DeleteRoutePointSlot(int slot)
+        {
+            if (slot < 0 || slot >= RoutePoints) return;
+            var target = _routePointBound[slot];
+            CommitSpawnAndRoute();
+            var route = CurrentRoute();
+            if (route?.Points != null && target != null) route.Points.Remove(target);
+            var left = route?.Points?.Count ?? 0;
+            _routePointPageState.Page = Math.Max(0, Math.Min(_routePointPageState.Page, (left + RoutePoints - 1) / RoutePoints - 1));
+            ApplySpawnAndRoute();
         }
 
         /// <summary>
@@ -3122,86 +3992,66 @@ namespace NpcEditor
             }
 
             CommitUiToDraft();
-            var index = ParseRowIndex(_routeIndexDrop, _draft.Routes?.Count ?? 0);
+            var routeCount = _draft.Routes?.Count ?? 0;
+            if (routeCount == 0)
+            {
+                Log("当前没有路线可试算：先在『刷点·路线』页新增一条路线。");
+                return;
+            }
+            var index = Math.Max(0, Math.Min(routeCount - 1, _routePageState.Page));
             var result = RunCli("preview-route - --route-index " + index.ToString(CultureInfo.InvariantCulture), _draft.ToJson());
             Log("路线试算 → " + result.Display + "\n" + result.Raw);
         }
 
         /// <summary>
-        /// 把界面写回草稿：刷点与路线都**只在真的填过**时才覆盖——
-        /// 打开一个没有刷点的 NPC 只是看了一眼就保存，不该凭空在原点长出一个刷点。
+        /// 把界面写回草稿：刷点与路线都按当前页绑定的模型原地更新，
+        /// 其它页/其它行的模型不动，未显示的字段（区域/分片/等级覆盖等）也原样保留。
         /// </summary>
         private void CommitSpawnAndRoute()
         {
+            if (_draft.SpawnPoints == null) _draft.SpawnPoints = new List<NpcSpawnPointModel>();
+            if (_draft.Routes == null) _draft.Routes = new List<NpcRouteModel>();
             var npcId = _draft.Template?.NpcId ?? 0;
-            var spawnCount = _draft.SpawnPoints?.Count ?? 0;
-            var spawnIndex = ParseRowIndex(_spawnIndexDrop, spawnCount);
-            var hadSpawn = spawnIndex < spawnCount;
-            var fillSpawn =
-                ParseFloat(_spawnX.Text, 0f) != 0f || ParseFloat(_spawnY.Text, 0f) != 0f
-                || ParseFloat(_spawnZ.Text, 0f) != 0f || SelectedInt(_spawnRoute, 0) > 0;
 
-            if (hadSpawn || fillSpawn)
+            for (var i = 0; i < SpawnRows; i++)
             {
-                var previous = hadSpawn ? _draft.SpawnPoints[spawnIndex] : null;
-                // 只替换"正在编辑的这一个"（行号 == 行数时追加）：多刷点的 NPC 在面板里一次看一行，
-                // 整表替换会把其余行静默删掉（保存成功、库里少行）。
-                _draft.ReplaceSpawn(hadSpawn ? spawnIndex : -1, new NpcSpawnPointModel
-                {
-                    SpawnPointId = previous?.SpawnPointId ?? 0,
-                    ZoneId = previous?.ZoneId ?? 0,
-                    ShardId = previous?.ShardId ?? 0,
-                    X = ParseFloat(_spawnX.Text, 0f),
-                    Y = ParseFloat(_spawnY.Text, 0f),
-                    Z = ParseFloat(_spawnZ.Text, 0f),
-                    Yaw = SelectedFloat(_spawnYaw, 0f),
-                    NpcId = npcId,
-                    LevelOverride = previous?.LevelOverride ?? 0,
-                    MaxAlive = Math.Max(1, SelectedInt(_spawnAlive, 1)),
-                    RespawnSeconds = SelectedFloat(_spawnRespawn, 60f),
-                    RouteId = SelectedInt(_spawnRoute, 0),
-                    FacingMode = previous?.FacingMode ?? 0,
-                });
+                var spawn = _spawnBound[i];
+                if (spawn == null) continue;
+                spawn.NpcId = npcId;
+                spawn.X = ParseFloat(_spawnX[i].Text, spawn.X);
+                spawn.Y = ParseFloat(_spawnY[i].Text, spawn.Y);
+                spawn.Z = ParseFloat(_spawnZ[i].Text, spawn.Z);
+                spawn.Yaw = SelectedFloat(_spawnYaw[i], spawn.Yaw);
+                spawn.MaxAlive = Math.Max(1, SelectedInt(_spawnAlive[i], spawn.MaxAlive));
+                spawn.RespawnSeconds = SelectedFloat(_spawnRespawn[i], spawn.RespawnSeconds);
+                spawn.RouteId = SelectedInt(_spawnRoute[i], spawn.RouteId);
             }
 
-            var routeCount = _draft.Routes?.Count ?? 0;
-            var routeIndex = ParseRowIndex(_routeIndexDrop, routeCount);
-            var previousRoute = routeIndex < routeCount ? _draft.Routes[routeIndex] : null;
-
-            var points = new List<NpcRoutePointModel>();
-            for (var i = 0; i < RoutePoints; i++)
+            var route = CurrentRoute();
+            if (route != null)
             {
-                // 选『无此点』= 这一行不存在（0 是合法序号，不能用 0 表示缺失）。
-                var seq = SelectedInt(_nodeSeq[i], -1);
-                if (seq < 0) continue;
-                points.Add(new NpcRoutePointModel
+                route.PathId = ParseInt(_routeId.Text, route.PathId);
+                route.Name = _routeName.Text ?? "";
+                route.Mode = (byte)Math.Max(0, _routeMode.SelectedIndex);
+                route.PauseAtPointSeconds = SelectedFloat(_routePause, route.PauseAtPointSeconds);
+                route.UseNavMesh = _routeNav.SelectedIndex == 1;
+                if (route.Points == null) route.Points = new List<NpcRoutePointModel>();
+                for (var i = 0; i < RoutePoints; i++)
                 {
-                    Seq = seq,
-                    X = ParseFloat(_nodeX[i].Text, 0f),
-                    Y = ParseFloat(_nodeY[i].Text, 0f),
-                    Z = ParseFloat(_nodeZ[i].Text, 0f),
-                    PauseSeconds = SelectedFloat(_nodePause[i], 0f),
-                });
+                    var point = _routePointBound[i];
+                    if (point == null) continue;
+                    point.Seq = SelectedInt(_nodeSeq[i], point.Seq);
+                    point.X = ParseFloat(_nodeX[i].Text, point.X);
+                    point.Y = ParseFloat(_nodeY[i].Text, point.Y);
+                    point.Z = ParseFloat(_nodeZ[i].Text, point.Z);
+                    point.PauseSeconds = SelectedFloat(_nodePause[i], point.PauseSeconds);
+                }
             }
 
-            // 路线可能比面板 6 个点长：没显示的点原样带回（整条线替换）。序号是稳定键，不重排。
-            NpcRowListEditing.AppendHidden(points, previousRoute?.Points, RoutePoints, p => p.Seq, null);
-
-            var hadRoute = _draft.Routes != null && _draft.Routes.Count > 0;
-            var pathId = ParseInt(_routeId.Text, 0);
-            if (hadRoute || points.Count > 0 || pathId > 0)
-            {
-                // 按**面板行号**合并：新建路线在落库前 PathId 还是 0，只认 PathId 会每次提交都追加一条。
-                _draft.UpsertRouteAt(routeIndex, new NpcRouteModel
-                {
-                    PathId = pathId,
-                    Name = _routeName.Text ?? "",
-                    Mode = (byte)Math.Max(0, _routeMode.SelectedIndex),
-                    PauseAtPointSeconds = SelectedFloat(_routePause, 0f),
-                    UseNavMesh = _routeNav.SelectedIndex == 1,
-                    Points = points,
-                });
-            }
+            RefreshPagingBar(_spawnPageState, _draft.SpawnPoints.Count, SpawnRows, "个");
+            RefreshPagingBar(_routePageState, _draft.Routes.Count, 1, "条");
+            RefreshPagingBar(_routePointPageState, route?.Points?.Count ?? 0, RoutePoints, "个");
+            UpdateNpcSummary();
         }
 
         /// <summary>
@@ -3211,27 +4061,55 @@ namespace NpcEditor
         private void CommitRecipeRow()
         {
             var product = SelectedInt(_recipeProductBox, 0);
-            var hadRecipe = _draft.Recipes != null && _draft.Recipes.Count > 0;
-            if (product <= 0 && !hadRecipe)
+            _draft.Recipes ??= new List<NpcRecipeModel>();
+            var recipeCount = _draft.Recipes.Count;
+            if (product <= 0 && recipeCount == 0)
             {
-                if (_draft.Recipes == null) _draft.Recipes = new List<NpcRecipeModel>();
+                RefreshPagingBar(_recipePageState, 0, 1, "张");
                 return;
             }
 
-            var recipeCount = _draft.Recipes?.Count ?? 0;
-            var recipeIndex = ParseRowIndex(_recipeIndexDrop, recipeCount);
+            RefreshPagingBar(_recipePageState, recipeCount, 1, "张");
+            var recipeIndex = _recipePageState.Page;
             var previousRecipe = recipeIndex < recipeCount ? _draft.Recipes[recipeIndex] : null;
 
-            var materials = new List<NpcMaterialModel>();
-            for (var i = 0; i < RecipeMaterialRows; i++)
+            var materials = previousRecipe?.Materials;
+            if (materials == null)
             {
-                var itemId = SelectedInt(_recipeItem[i], 0);
-                if (itemId <= 0) continue;
-                materials.Add(new NpcMaterialModel { ItemId = itemId, Count = Math.Max(1, SelectedInt(_recipeCount[i], 1)) });
+                materials = new List<NpcMaterialModel>();
+                if (previousRecipe != null) previousRecipe.Materials = materials;
             }
 
-            // 材料可能比面板 3 行多：没显示的按原序带回（整张配方替换）。
-            NpcRowListEditing.AppendHidden(materials, previousRecipe?.Materials, RecipeMaterialRows, m => m.ItemId, null);
+            if (previousRecipe == null)
+            {
+                // 没有草稿配方时（直接填了产物）：按当前页输入创建材料。
+                for (var i = 0; i < RecipeMaterialRows; i++)
+                {
+                    var itemId = SelectedInt(_recipeItem[i], 0);
+                    if (itemId <= 0) continue;
+                    materials.Add(new NpcMaterialModel { ItemId = itemId, Count = Math.Max(1, SelectedInt(_recipeCount[i], 1)) });
+                }
+            }
+            else
+            {
+                // 当前页绑定的材料原地更新；其它页材料保持原顺序与内容不动。
+                for (var i = 0; i < RecipeMaterialRows; i++)
+                {
+                    var material = _recipeMaterialBound[i];
+                    if (material != null)
+                    {
+                        material.ItemId = SelectedInt(_recipeItem[i], 0);
+                        material.Count = Math.Max(1, SelectedInt(_recipeCount[i], 1));
+                        continue;
+                    }
+
+                    // 空配方在界面上的占位槽位：用户选了物品就补进材料列表（满足最少 1 种）。
+                    if (materials.Count > 0 || _recipeMaterialPageState.Page != 0) continue;
+                    var itemId = SelectedInt(_recipeItem[i], 0);
+                    if (itemId > 0)
+                        materials.Insert(0, new NpcMaterialModel { ItemId = itemId, Count = Math.Max(1, SelectedInt(_recipeCount[i], 1)) });
+                }
+            }
 
             var chances = new List<int>(4);
             var gaps = new List<int>(4);
@@ -3260,6 +4138,8 @@ namespace NpcEditor
         private void ApplyLootRows()
         {
             var binding = _draft.LootBindings != null && _draft.LootBindings.Count > 0 ? _draft.LootBindings[0] : null;
+            var entries = binding?.Entries ?? new List<NpcLootEntryModel>();
+            RefreshPagingBar(_lootPageState, entries.Count, LootRows, "件");
             var prev = _filling;
             _filling = true;
             try
@@ -3272,22 +4152,23 @@ namespace NpcEditor
 
                 for (var i = 0; i < LootRows; i++)
                 {
-                    var entry = binding != null && i < binding.Entries.Count ? binding.Entries[i] : null;
+                    var index = _lootPageState.Page * LootRows + i;
+                    var entry = index < entries.Count ? entries[index] : null;
+                    _lootBound[i] = entry;
                     FillItemDrop(_lootItem[i], entry != null ? entry.ItemId : 0, "0 · （空/该行不存在）");
                     FillIntDrop(_lootChance[i], BpsPresets, entry != null ? entry.ChanceBps : 1000);
                     FillIntDrop(_lootMin[i], CountPresets, entry != null ? entry.CountMin : 1);
                     FillIntDrop(_lootMax[i], CountPresets, entry != null ? entry.CountMax : 1);
                     _lootCondition[i].SelectedIndex = NpcLootConditionUi.IndexOf(entry != null ? entry.ConditionKind : -1);
                     FillQuestDrop(_lootQuest[i], entry != null ? entry.QuestId : 0, "0 · （无）");
+                    if (_lootDelete[i] != null) _lootDelete[i].Enabled = entry != null;
                 }
 
                 if (_lootHiddenLabel != null)
                 {
-                    var extraEntries = Math.Max(0, (binding?.Entries?.Count ?? 0) - LootRows);
                     var extraBindings = Math.Max(0, (_draft.LootBindings?.Count ?? 0) - 1);
-                    _lootHiddenLabel.Text = extraEntries > 0 || extraBindings > 0
-                        ? "另有 " + extraEntries.ToString(CultureInfo.InvariantCulture) + " 件 / "
-                          + extraBindings.ToString(CultureInfo.InvariantCulture) + " 份绑定未显示（保存不改动）"
+                    _lootHiddenLabel.Text = extraBindings > 0
+                        ? "另有 " + extraBindings.ToString(CultureInfo.InvariantCulture) + " 份绑定未显示（保存不改动）"
                         : "";
                 }
             }
@@ -3300,64 +4181,158 @@ namespace NpcEditor
         private void CommitLootRows()
         {
             var npcId = _draft.Template != null ? _draft.Template.NpcId : 0;
-            var previous = _draft.LootBindings != null && _draft.LootBindings.Count > 0 ? _draft.LootBindings[0] : null;
-
-            // 以库里的那一份为**底座**，只覆盖面板真的露出的几格（概率/金币/逐件四格）。
-            // 面板没有的条件、任务 id、组号、人数区间若从零值重造，保存一次就会把它们静默改掉
-            // （"任务持有者才掉"变人人可掉、同组互斥变逐件独立）。
-            var binding = new NpcLootBindingModel
+            var binding = _draft.LootBindings != null && _draft.LootBindings.Count > 0 ? _draft.LootBindings[0] : null;
+            if (binding == null)
             {
-                MonsterTemplateId = npcId,
-                LootTableId = previous?.LootTableId ?? 1,
-                MinCount = previous?.MinCount ?? 1,
-                MaxCount = previous?.MaxCount ?? 1,
-                ConditionKind = previous?.ConditionKind ?? 0,
-                QuestId = previous?.QuestId ?? 0,
-            };
-
-            binding.RollChanceBps = SelectedInt(_lootRollDrop, previous?.RollChanceBps ?? 10000);
-            binding.MoneyMin = ParseInt(_lootMoneyMinBox.Text, previous?.MoneyMin ?? 0);
-            binding.MoneyMax = ParseInt(_lootMoneyMaxBox.Text, previous?.MoneyMax ?? 0);
-            // 绑定级条件现在面板里能改（下拉 + 任务下拉）；值域换算与逐件同一份规则。
+                binding = new NpcLootBindingModel
+                {
+                    MonsterTemplateId = npcId,
+                    LootTableId = 1,
+                    MinCount = 1,
+                    MaxCount = 1,
+                    RollChanceBps = 10000,
+                    Entries = new List<NpcLootEntryModel>(),
+                };
+                if (_draft.LootBindings == null) _draft.LootBindings = new List<NpcLootBindingModel>();
+                _draft.LootBindings.Insert(0, binding);
+            }
+            if (binding.Entries == null) binding.Entries = new List<NpcLootEntryModel>();
+            binding.MonsterTemplateId = npcId;
+            binding.RollChanceBps = SelectedInt(_lootRollDrop, binding.RollChanceBps);
+            binding.MoneyMin = ParseInt(_lootMoneyMinBox.Text, binding.MoneyMin);
+            binding.MoneyMax = ParseInt(_lootMoneyMaxBox.Text, binding.MoneyMax);
             binding.ConditionKind = NpcLootConditionUi.BindingValueAt(_lootBindingCondition.SelectedIndex);
-            binding.QuestId = SelectedInt(_lootBindingQuest, previous?.QuestId ?? 0);
+            binding.QuestId = SelectedInt(_lootBindingQuest, binding.QuestId);
 
             for (var i = 0; i < LootRows; i++)
             {
-                var itemId = SelectedInt(_lootItem[i], 0);
-                if (itemId <= 0) continue;
+                var entry = _lootBound[i];
+                if (entry == null) continue;
+                entry.ItemId = SelectedInt(_lootItem[i], 0);
+                entry.ChanceBps = SelectedInt(_lootChance[i], 1000);
+                entry.CountMin = SelectedInt(_lootMin[i], 1);
+                entry.CountMax = SelectedInt(_lootMax[i], 1);
+                entry.ConditionKind = NpcLootConditionUi.ValueAt(_lootCondition[i].SelectedIndex);
+                entry.QuestId = SelectedInt(_lootQuest[i], entry.QuestId);
+            }
+            RefreshPagingBar(_lootPageState, binding.Entries.Count, LootRows, "件");
+            UpdateNpcSummary();
+        }
 
-                // 逐件条件/组号同样按物品号从旧行带回来（面板没有这两格）。
-                NpcLootEntryModel keep = null;
-                if (previous?.Entries != null)
+        /// <summary>
+        /// 保存/校验前的空行清理：新增但未填写的行在翻页/切换期间保留，真正提交给服务端时再剪掉，
+        /// 避免空行落库或触发校验。剪完同步刷新列表页，防止界面保留已被移除行的绑定引用。
+        /// </summary>
+        private void PruneEmptyRows()
+        {
+            if (_draft.VendorRows != null)
+            {
+                _draft.VendorRows.RemoveAll(r => r == null || r.ItemId <= 0);
+                RenumberVendorSlots();
+            }
+            if (_draft.TrainerRows != null)
+                _draft.TrainerRows.RemoveAll(r => r == null || r.SkillId <= 0);
+            if (_draft.SkillMounts != null)
+                _draft.SkillMounts.RemoveAll(r => r == null || r.SkillId <= 0);
+            if (_draft.Recipes != null)
+            {
+                _draft.Recipes.RemoveAll(r => r == null || (r.RecipeId <= 0 && r.ProductItemId <= 0));
+                foreach (var recipe in _draft.Recipes)
                 {
-                    for (var k = 0; k < previous.Entries.Count; k++)
-                    {
-                        if (previous.Entries[k].ItemId != itemId) continue;
-                        keep = previous.Entries[k];
-                        break;
-                    }
+                    if (recipe?.Materials != null)
+                        recipe.Materials.RemoveAll(m => m == null || m.ItemId <= 0);
                 }
-
-                binding.Entries.Add(new NpcLootEntryModel
+            }
+            if (_draft.GossipRows != null)
+            {
+                _draft.GossipRows.RemoveAll(r => r == null
+                    || (r.GroupId <= 0 && r.ActionKind == 0 && r.ActionArg == 0 && r.ReqMinLevel == 0 && r.ReqMaxLevel == 0
+                        && string.IsNullOrWhiteSpace(r.Text)));
+            }
+            if (_draft.ScheduleRows != null)
+            {
+                _draft.ScheduleRows.RemoveAll(r => r == null || r.ToSeconds < 0);
+                for (var i = 0; i < _draft.ScheduleRows.Count; i++) _draft.ScheduleRows[i].Seq = i;
+            }
+            if (_draft.QuestLinks != null)
+            {
+                _draft.QuestLinks.RemoveAll(r => r == null || r.QuestId <= 0);
+                for (var i = 0; i < _draft.QuestLinks.Count; i++) _draft.QuestLinks[i].OrderSeq = i;
+            }
+            if (_draft.LootBindings != null && _draft.LootBindings.Count > 0)
+            {
+                var binding = _draft.LootBindings[0];
+                if (binding != null)
                 {
-                    ItemId = itemId,
-                    ChanceBps = SelectedInt(_lootChance[i], 1000),
-                    CountMin = SelectedInt(_lootMin[i], 1),
-                    CountMax = SelectedInt(_lootMax[i], 1),
-                    Seq = i,
-                    GroupId = keep?.GroupId ?? 0,
-                    // 条件/任务 id 现在面板里能改（下拉 + 任务下拉）；值域换算只在 NpcLootConditionUi 一份。
-                    ConditionKind = NpcLootConditionUi.ValueAt(_lootCondition[i].SelectedIndex),
-                    QuestId = SelectedInt(_lootQuest[i], keep?.QuestId ?? 0),
-                });
+                    if (binding.Entries == null) binding.Entries = new List<NpcLootEntryModel>();
+                    binding.Entries.RemoveAll(e => e == null || e.ItemId <= 0);
+                    for (var i = 0; i < binding.Entries.Count; i++) binding.Entries[i].Seq = i;
+                    _draft.LootBindings = NpcLootEditing.MergeBindings(binding, _draft.LootBindings);
+                }
             }
 
-            // 面板只露四件：第 5 件起原样带回（整组替换语义，见 NpcLootEditing）。
-            NpcLootEditing.AppendHiddenEntries(binding, previous, LootRows);
+            ApplyVendorRows();
+            ApplyTrainerRows();
+            ApplyTalkRows();
+            ApplyScheduleRows();
+            ApplyQuestRows();
+            ApplyLootRows();
+            ApplySkillMountRows();
+        }
 
-            // 面板只编第 0 份绑定：其余绑定不能因为"看不见"被保存删掉。
-            _draft.LootBindings = NpcLootEditing.MergeBindings(binding, _draft.LootBindings);
+        private void SwitchLootPage(int delta)
+        {
+            CommitLootRows();
+            _lootPageState.Page += delta;
+            ApplyLootRows();
+        }
+
+        private void AddLootRow()
+        {
+            CommitLootRows();
+            var binding = _draft.LootBindings != null && _draft.LootBindings.Count > 0 ? _draft.LootBindings[0] : null;
+            if (binding == null)
+            {
+                binding = new NpcLootBindingModel
+                {
+                    MonsterTemplateId = _draft.Template?.NpcId ?? 0,
+                    LootTableId = 1,
+                    MinCount = 1,
+                    MaxCount = 1,
+                    RollChanceBps = 10000,
+                    Entries = new List<NpcLootEntryModel>(),
+                };
+                _draft.LootBindings = new List<NpcLootBindingModel> { binding };
+            }
+            if (binding.Entries == null) binding.Entries = new List<NpcLootEntryModel>();
+            if (binding.Entries.Count >= MaxLootRows)
+            {
+                Log("掉落条目最多 " + MaxLootRows + " 件。");
+                return;
+            }
+            binding.Entries.Add(new NpcLootEntryModel
+            {
+                ItemId = 0,
+                ChanceBps = 1000,
+                CountMin = 1,
+                CountMax = 1,
+                Seq = binding.Entries.Count,
+            });
+            _lootPageState.Page = (binding.Entries.Count - 1) / LootRows;
+            ApplyLootRows();
+            UpdateNpcSummary();
+        }
+
+        private void DeleteLootSlot(int slot)
+        {
+            if (slot < 0 || slot >= LootRows) return;
+            var target = _lootBound[slot];
+            CommitLootRows();
+            var binding = _draft.LootBindings != null && _draft.LootBindings.Count > 0 ? _draft.LootBindings[0] : null;
+            if (binding?.Entries != null && target != null) binding.Entries.Remove(target);
+            _lootPageState.Page = Math.Max(0, Math.Min(_lootPageState.Page, ((binding?.Entries?.Count ?? 0) + LootRows - 1) / LootRows - 1));
+            ApplyLootRows();
+            UpdateNpcSummary();
         }
 
         private void UpdateServiceSummary()

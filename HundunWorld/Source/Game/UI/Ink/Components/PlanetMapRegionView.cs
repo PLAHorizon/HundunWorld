@@ -174,6 +174,8 @@ namespace HundunWorld.Game.UI.Ink.Components
             try
             {
                 DrawTiles(view, plan, viewport);
+                // 地图区域叠加层：区域边界 / 区域名 / 区域标识（与球面视图同一份绘制）
+                PlanetMapRegionOverlay.Draw(view, PlanetMapRegionService.Catalog);
                 DrawStatus();
             }
             finally

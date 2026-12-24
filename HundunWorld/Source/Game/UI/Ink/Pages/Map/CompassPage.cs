@@ -1,6 +1,8 @@
 using FlaxEngine;
 using FlaxEngine.GUI;
 using Game.Character.Attributes;
+using Horizon.Planet.Map.Regions;
+using HundunWorld.Game.Map;
 using HundunWorld.Game.Navigation;
 using HundunWorld.Game.UI.Ink.Components;
 using HundunWorld.Game.UI.StyleSystem;
@@ -605,8 +607,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             /// <summary>导航 POI 刷新间隔（秒）</summary>
             private const float NavRefreshInterval = 0.5f;
 
-            /// <summary>来自 NarrativePro 导航的 POI（方位角/字形/颜色/是否脉冲）；null 表示回退到内置演示点</summary>
-            private (float angleRad, string glyph, Color color, bool tracked)[] _navPois;
+            /// <summary>罗盘 POI（方位角/字形/颜色/是否脉冲）：来自区域编辑器标识与 NarrativePro 导航；没有数据时为空</summary>
+            private (float angleRad, string glyph, Color color, bool tracked)[] _navPois =
+                System.Array.Empty<(float, string, Color, bool)>();
 
             private float _navTimer;
 
@@ -626,46 +629,76 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
             }
 
             /// <summary>
-            /// 从 NarrativePro 插件导航刷新罗盘 POI。
+            /// 刷新罗盘 POI：NarrativePro 运行时 POI + 区域编辑器标识（Data/PlanetMap/regions.json）。
             /// 方位角按世界正北（-Z）为 0° 计算，与刻度盘「上=北、右=东」的绘制约定一致。
-            /// 导航不可用时置空，绘制回退到内置演示点。
+            /// 两边都没有数据时为空（不再回退内置演示点，避免把假方位当成真方位）。
             /// </summary>
             private void RefreshFromNavigation()
             {
-                _navPois = null;
+                var list = new List<(float angleRad, string glyph, Color color, bool tracked)>(MaxNavPois);
+                if (!PluginNavigationBridge.TryGetPlayerPose(out var playerPos, out _))
+                {
+                    _navPois = System.Array.Empty<(float, string, Color, bool)>();
+                    return;
+                }
 
                 var views = new List<MapMarkerView>();
-                if (!PluginNavigationBridge.TryGetMarkers(views)) return;
-                if (!PluginNavigationBridge.TryGetPlayerPose(out var playerPos, out _)) return;
-
-                var list = new List<(float angleRad, string glyph, Color color, bool tracked)>(views.Count);
-
-                foreach (var v in views)
+                if (PluginNavigationBridge.TryGetMarkers(views))
                 {
-                    if (list.Count >= MaxNavPois) break;
-
-                    float dx = v.WorldPosition.X - playerPos.X;
-                    float dz = v.WorldPosition.Z - playerPos.Z;
-                    if (dx * dx + dz * dz < 1e-4f) continue;
-
-                    float angle = Mathf.Atan2(dx, -dz);
-
-                    if (v.SupportsFastTravel)
+                    foreach (var v in views)
                     {
-                        list.Add((angle, "◆", InkWashTheme.GoldBright, false));
-                    }
-                    else if (!v.Discovered)
-                    {
-                        // 未发现的 POI 用脉冲星吸引注意
-                        list.Add((angle, "◆", InkWashTheme.JadeBright, true));
-                    }
-                    else
-                    {
-                        list.Add((angle, "●", InkWashTheme.GoldBright, false));
+                        if (list.Count >= MaxNavPois) break;
+
+                        float dx = v.WorldPosition.X - playerPos.X;
+                        float dz = v.WorldPosition.Z - playerPos.Z;
+                        if (dx * dx + dz * dz < 1e-4f) continue;
+
+                        float angle = Mathf.Atan2(dx, -dz);
+
+                        if (v.SupportsFastTravel)
+                        {
+                            list.Add((angle, "◆", InkWashTheme.GoldBright, false));
+                        }
+                        else if (!v.Discovered)
+                        {
+                            // 未发现的 POI 用脉冲星吸引注意
+                            list.Add((angle, "◆", InkWashTheme.JadeBright, true));
+                        }
+                        else
+                        {
+                            list.Add((angle, "●", InkWashTheme.GoldBright, false));
+                        }
                     }
                 }
 
-                if (list.Count > 0) _navPois = list.ToArray();
+                // 区域编辑器标识：球面经纬度 → 当前区域帧局部世界 → 与导航 POI 相同的方位公式
+                var catalog = PlanetMapRegionService.Catalog;
+                if (catalog != null)
+                {
+                    foreach (var region in catalog.Regions)
+                    {
+                        if (list.Count >= MaxNavPois) break;
+
+                        foreach (var m in region.Markers)
+                        {
+                            if (list.Count >= MaxNavPois) break;
+                            if (m == null || m.Position == null || !m.ShowOnMinimap) continue;
+                            if (!PlanetMapRegionService.TryProjectDirectionToWorld(m.Position.ToDirection(), out var world)) continue;
+
+                            float dx = world.X - playerPos.X;
+                            float dz = world.Z - playerPos.Z;
+                            if (dx * dx + dz * dz < 1e-4f) continue;
+
+                            float angle = Mathf.Atan2(dx, -dz);
+                            list.Add((angle, PlanetMapRegionOverlay.MarkerGlyph(m.Kind),
+                                PlanetMapRegionOverlay.MarkerColor(m.Kind), false));
+                        }
+                    }
+                }
+
+                _navPois = list.Count > 0
+                    ? list.ToArray()
+                    : System.Array.Empty<(float, string, Color, bool)>();
             }
 
             public override void Draw()
@@ -749,29 +782,16 @@ namespace HundunWorld.Game.UI.Ink.Pages.Map
                 }
             }
 
-            /// <summary>POI 方向标记（◆0° 金 / ●135° 金 / ◆270° 青追踪脉冲）。</summary>
+            /// <summary>POI 方向标记：区域编辑器标识与导航 POI；没有数据时不画（不摆演示点）。</summary>
             private void DrawPois(Float2 c)
             {
+                if (_navPois == null || _navPois.Length == 0) return;
+
                 var font = InkRenderHelper.GetFontRef(InkWashTheme.FontRole.Body, 17f).GetFont();
                 if (font == null) return;
 
-                if (_navPois != null)
-                {
-                    foreach (var p in _navPois)
-                        DrawPoi(font, c, p.angleRad, p.glyph, p.color, p.tracked);
-                    return;
-                }
-
-                // 回退：内置演示点（NarrativePro 导航不可用时保持既有观感）
-                DrawPoi(font, c, 0f, "◆", InkWashTheme.GoldBright, false);
-                DrawPoi(font, c, 135f * Mathf.DegreesToRadians, "●", InkWashTheme.GoldBright, false);
-                DrawPoi(font, c, 270f * Mathf.DegreesToRadians, "◆", InkWashTheme.JadeBright, true);
-
-                // 静默回退会让人以为盘上是真实方位：标一句"示意"
-                Render2D.DrawText(font, "导航数据不可用 · 方位为示意",
-                    new Rectangle(c.X - 90f, c.Y + Width * 0.5f - 34f, 180f, 16f),
-                    InkWashTheme.TextTertiary, TextAlignment.Center, TextAlignment.Center,
-                    TextWrapping.NoWrap);
+                foreach (var p in _navPois)
+                    DrawPoi(font, c, p.angleRad, p.glyph, p.color, p.tracked);
             }
 
             private void DrawPoi(Font font, Float2 c, float ang, string glyph, Color color, bool tracked)

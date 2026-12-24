@@ -118,6 +118,7 @@ public static class Program
                 questId = entry.QuestId,
                 questName = entry.QuestName,
                 ttlHours = Math.Round(entry.TtlMilliseconds / 3600000.0, 1),
+                draftJson = drafts.GetRaw(entry.QuestId) ?? string.Empty,
             }).ToArray();
             return (items, "草稿层可用（" + source + "）");
         }
@@ -158,7 +159,8 @@ public static class Program
                 })
                 .ToArray();
 
-            var quests = store.AllQuests()
+            var questRows = store.AllQuests();
+            var quests = questRows
                 .Select(row => new
                 {
                     questId = row.Id,
@@ -167,6 +169,14 @@ public static class Program
                     publishState = row.PublishState,
                     valid = row.IsValid,
                     contentVersion = row.ContentVersion,
+                })
+                .ToArray();
+            // 库中权威任务的完整草稿 JSON：编辑器刷新时写入本地缓存，选中条目直接本地加载。
+            var questJsons = questRows
+                .Select(row => new
+                {
+                    questId = row.Id,
+                    json = QuestTemplateMapper.ToDraft(row).ToJson(),
                 })
                 .ToArray();
 
@@ -197,6 +207,7 @@ public static class Program
                     new { kind = "prop", canBeGiver = QuestEntityRef.CanBeGiver(QuestEntityKind.Prop) },
                     new { kind = "zone", canBeGiver = QuestEntityRef.CanBeGiver(QuestEntityKind.Zone) },
                 },
+                questJsons,
                 drafts = draftData.Items,
                 draftsHint = draftData.Hint,
             };
