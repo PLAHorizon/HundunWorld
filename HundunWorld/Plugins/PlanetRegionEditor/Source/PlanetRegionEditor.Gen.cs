@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 
 [assembly: AssemblyTitle("PlanetRegionEditor")]
 [assembly: AssemblyDescription("")]
-[assembly: AssemblyConfiguration("Debug")]
+[assembly: AssemblyConfiguration("Development")]
 [assembly: AssemblyCompany("HundunWorld")]
 [assembly: AssemblyProduct("FlaxEngine")]
 [assembly: AssemblyCopyright("")]

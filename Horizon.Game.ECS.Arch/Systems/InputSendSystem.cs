@@ -237,6 +237,14 @@ public sealed class InputSendSystem : ArchSystemBase
                 return;
             }
 
+            // 一个预测 tick 只打一次包：重复打包会被服务端按 LastQueuedClientTick 去重丢弃，
+            // 在服务端输入流里制造假 tick 间隙（触发 P-F12 间隙吸附）。
+            if (pred.ClientTick <= _lastPackedClientTick)
+            {
+                return;
+            }
+            _lastPackedClientTick = pred.ClientTick;
+
             var packet = new InputPacket
             {
                 ClientTick = pred.ClientTick,
@@ -253,6 +261,10 @@ public sealed class InputSendSystem : ArchSystemBase
                 PredictedEndZ = pred.Z,
                 MaxSpeed = input.MaxSpeed,
             };
+
+            // 跳跃边沿位（bit0）只属于这一个 input tick：固定步长累加器同一渲染帧可能推进多步，
+            // 不清位会让后续步的 input 也带 bit0=1 → 服务端把一帧内 N 个 tick 都当成按跳（轻功三段跳瞬耗）。
+            input.InputBits &= ~0x1u;
 
             // 内力随输入上行：这是队友蓝条的唯一数据源（服务端没有内力池，只做镜像转发）。
             var energyProvider = LocalEnergyProvider;
@@ -292,4 +304,7 @@ public sealed class InputSendSystem : ArchSystemBase
 
     /// <summary>诊断帧计数器，用于限频日志输出。</summary>
     private long _diagFrameCount;
+
+    /// <summary>最近一次已打包的 pred.ClientTick（防止同一预测 tick 重复发包/重复入重放历史）。</summary>
+    private long _lastPackedClientTick = long.MinValue;
 }

@@ -477,23 +477,23 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="..\Plugins\NarrativePro\Source\NarrativePro.csproj">
-      <Project>{165D6E28-39D6-408A-8D5D-67ED666B8A1A}</Project>
+      <Project>{6920EE85-D91F-4438-8B46-F6BEF6E276E4}</Project>
       <Name>NarrativePro</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\PCG\Source\PCG.csproj">
-      <Project>{5E777993-27F9-491B-BBEA-17885BB18C80}</Project>
+      <Project>{E2F260D5-6B89-4010-A0AA-B6E6CF7ADCF3}</Project>
       <Name>PCG</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\MetaHuman\Source\MetaHuman.csproj">
-      <Project>{A4457983-CF88-4716-9A06-3800D8E18D30}</Project>
+      <Project>{262F2751-F548-4271-BA07-076F3FB7EBB6}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\Weather\Source\Weather.csproj">
-      <Project>{E34F2BF0-BBE2-4B45-9BBD-C00B11F76820}</Project>
+      <Project>{4486DE92-0A50-47BE-9B48-6CF6D788C56D}</Project>
       <Name>Weather</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\GAS\Source\GAS.csproj">
-      <Project>{01DD6856-5CB7-435F-AA27-15F7AAEA4727}</Project>
+      <Project>{EC793B74-EFB3-4286-997D-868D0C5F40BE}</Project>
       <Name>GAS</Name>
     </ProjectReference>
   </ItemGroup>
@@ -621,6 +621,7 @@
     <Compile Include="Game\GameSceneInitializer.cs" />
     <Compile Include="Game\GameStartup.cs" />
     <Compile Include="Game\GAS\GaspHostAdapter.cs" />
+    <Compile Include="Game\Gasp\GaspCourseSupport.cs" />
     <Compile Include="Game\HundunWorldGame.cs" />
     <Compile Include="Game\HundunWorldGamePlugin.cs" />
     <Compile Include="Game\InputConfigurationManager.cs" />
@@ -785,6 +786,7 @@
     <Compile Include="Game\Planet\PlanetTerrainMaterial.cs" />
     <Compile Include="Game\Planet\PlanetTerrainPalette.cs" />
     <Compile Include="Game\Planet\PlanetTerrainSpike.cs" />
+    <Compile Include="Game\Planet\WorldContentReadiness.cs" />
     <Compile Include="Game\Planet\WorldWeatherRuntimeBootstrap.cs" />
     <Compile Include="Game\PlayerController.cs" />
     <Compile Include="Game\RemotePlayerActor.cs" />
@@ -802,6 +804,7 @@
     <Compile Include="Game\Rendering\CharacterAppearanceEditor.cs" />
     <Compile Include="Game\Rendering\CharacterRenderingSystem.cs" />
     <Compile Include="Game\Rendering\Lighting\CharacterLightingSystem.cs" />
+    <Compile Include="Game\Rendering\Lighting\WorldRayTracedLighting.cs" />
     <Compile Include="Game\Rendering\Materials\CharacterMaterialPreset.cs" />
     <Compile Include="Game\Rendering\Materials\EyeMaterialController.cs" />
     <Compile Include="Game\Rendering\Materials\HairMaterialController.cs" />
@@ -1097,6 +1100,10 @@
     <Compile Include="Game\UI\StyleSystem\KungfuTheme.cs" />
     <Compile Include="Game\UI\StyleSystem\LoginInkTokens.cs" />
     <Compile Include="Game\UI\Tests\EquipmentSlotViewTest.cs" />
+    <Compile Include="Game\UI\Transition\InkTransitionProgressBar.cs" />
+    <Compile Include="Game\UI\Transition\TransitionInkBackdrop.cs" />
+    <Compile Include="Game\UI\Transition\TransitionSceneAnimator.cs" />
+    <Compile Include="Game\UI\Transition\TransitionStageTrack.cs" />
     <Compile Include="Game\UI\UIAnimationSystem.cs" />
     <Compile Include="Game\UI\UIHelper.cs" />
     <Compile Include="Game\UI\UIMouseCapture.cs" />

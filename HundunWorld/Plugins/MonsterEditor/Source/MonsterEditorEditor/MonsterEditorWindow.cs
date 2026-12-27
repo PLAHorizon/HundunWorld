@@ -2946,6 +2946,10 @@ namespace MonsterEditor
             var hardCos = System.Math.Cos(slopeLimitDegrees * 1.6 * System.Math.PI / 180.0);
 
             var mask = new System.Text.StringBuilder(width * height + height + 8);
+            // 语义导航网格（v19）：坡度通道（度；255 = 未采样/投影判据拿不到法线）。
+            // 与费用掩码同一遍采样产出，走标准输入的 "#SLOPE" 分隔段交给 CLI 装配。
+            var slopeMask = new System.Text.StringBuilder(width * height * 3 + height * 2 + 8);
+            var slopeSampled = 0;
             var opened = 0;
             var navHits = 0;
             var rayHits = 0;
@@ -2956,16 +2960,19 @@ namespace MonsterEditor
                     var serverX = originX + gx * cell;
                     var serverY = originY + gy * cell;
                     var mark = ProbeNavCell(serverX, serverY, (float)cell, useNavMesh, walkCos, hardCos,
-                                            ref navHits, ref rayHits);
+                                            ref navHits, ref rayHits, out byte slopeDegrees);
                     if (mark != '0') opened++;
+                    if (slopeDegrees != byte.MaxValue) slopeSampled++;
                     mask.Append(mark);
+                    slopeMask.Append(slopeDegrees.ToString(CultureInfo.InvariantCulture)).Append(' ');
                 }
                 mask.Append('\n');
+                slopeMask.Append('\n');
             }
 
             if (_navInfo != null)
-                _navInfo.Text = string.Format("采样：{0}/{1} 可走（NavMesh 命中 {2}，射线命中 {3}）",
-                    opened, width * height, navHits, rayHits);
+                _navInfo.Text = string.Format("采样：{0}/{1} 可走（NavMesh 命中 {2}，射线命中 {3}，坡度采样 {4}）",
+                    opened, width * height, navHits, rayHits, slopeSampled);
 
             // 两条通路都没命中时，写出去也只会得到一张"全阻塞"的图；先把这条判据摆在日志里，
             // 用户看到的就不是"CLI 拒写了"这种无头案，而是"这个场景里没有可问的东西"。
@@ -2981,13 +2988,16 @@ namespace MonsterEditor
             // 以前这里写 scene_nav.grid，烘出来的图 DS 根本找不到，装没装都退回直线（且没有任何报错）。
             var outPath = System.IO.Path.Combine(root, "Data", "Monsters", "monster_nav.grid");
             var args = string.Format(
-                "bake-nav --out \"{0}\" --width {1} --height {2} --cell {3} --origin {4} {5} --mask -",
+                "bake-nav --out \"{0}\" --width {1} --height {2} --cell {3} --origin {4} {5} --mask - --slope -",
                 outPath, width, height,
                 cell.ToString(CultureInfo.InvariantCulture),
                 originX.ToString(CultureInfo.InvariantCulture),
                 originY.ToString(CultureInfo.InvariantCulture));
+            var stdinPayload = slopeSampled > 0
+                ? mask.ToString() + "#SLOPE\n" + slopeMask.ToString()
+                : mask.ToString();
 
-            GuardBusy(() => MonsterCli.RunAsync(args, mask.ToString(), result =>
+            GuardBusy(() => MonsterCli.RunAsync(args, stdinPayload, result =>
             {
                 Log(result.Display);
                 if (!result.HasData) return;
@@ -3008,8 +3018,9 @@ namespace MonsterEditor
         /// </summary>
         private static char ProbeNavCell(
             double serverX, double serverY, float cellSize, bool useNavMesh,
-            double walkCos, double hardCos, ref int navHits, ref int rayHits)
+            double walkCos, double hardCos, ref int navHits, ref int rayHits, out byte slopeDegrees)
         {
+            slopeDegrees = byte.MaxValue; // 未采样（NavMesh 投影判据拿不到地面法线）
             var fx = (float)serverX;
             var fz = (float)serverY;   // 服务端 Y → Flax 的 Z（水平面另一轴）
 
@@ -3034,6 +3045,9 @@ namespace MonsterEditor
                 return '0';
             }
             rayHits++;
+            // 语义导航网格：坡度（度）= 地面法线与竖直方向的夹角（0..90）
+            var ny = hit.Normal.Y < 0f ? 0f : (hit.Normal.Y > 1f ? 1f : hit.Normal.Y);
+            slopeDegrees = (byte)System.Math.Round(System.Math.Acos(ny) * 180.0 / System.Math.PI);
             if (hit.Normal.Y >= walkCos) return '1';
             if (hit.Normal.Y >= hardCos) return '2';
             return '0';

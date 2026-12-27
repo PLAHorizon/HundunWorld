@@ -636,6 +636,13 @@ public sealed class WeatherDirector : Script
     /// <summary>场景加载晚于脚本时，周期性重试绑定太阳/天空/雾，最多 10 次。</summary>
     private void RetryFindEnvironment()
     {
+        // 误绑到预览灯（旧绑定/热重载残留）立刻解绑重找，否则昼夜会一直写在预览主光上。
+        if (_sun != null && IsPreviewRigChild(_sun))
+        {
+            _sun = null;
+            _environmentDefaultsCaptured = false;
+            _environmentRetries = 0;
+        }
         if (_environmentRetries >= 10) return;
         if (_sun != null && _fog != null && _sky != null) return;
 
@@ -657,7 +664,7 @@ public sealed class WeatherDirector : Script
         try
         {
             var lights = Level.GetActors<DirectionalLight>();
-            if (lights != null && lights.Length > 0) _sun = lights[0];
+            _sun = PickWorldSun(lights);
             var fogs = Level.GetActors<ExponentialHeightFog>();
             if (fogs != null && fogs.Length > 0) _fog = fogs[0];
             var skies = Level.GetActors<Sky>();
@@ -672,6 +679,44 @@ public sealed class WeatherDirector : Script
                 _warnedMissingEnvironment = true;
             }
         }
+    }
+
+    /// <summary>
+    /// 从全工程方向光里挑出真正的世界太阳。
+    /// <para>
+    /// 不能用 <c>lights[0]</c>：<c>Level.GetActors</c> 先枚举常驻的 RootScene，再枚举世界场景。
+    /// 角色创角/选角/角色信息页的 3D 预览 rig 就建在 RootScene，其主光（PreviewKeyLight）排在真正的
+    /// 世界太阳（World.scene 的 Sun）前面；一旦被当成太阳，昼夜系统每帧都会把太阳的俯仰/亮度/颜色
+    /// 写到预览主光上——预览人物又暗又偏，光向还随游戏时辰乱转，真正的世界太阳反而失去昼夜驱动。
+    /// 预览灯由 CharacterPreview3D 自行布置，这里必须跳过；同名 Sun 优先，其余按首个非预览方向光兜底。
+    /// </para>
+    /// </summary>
+    private static DirectionalLight? PickWorldSun(DirectionalLight[]? lights)
+    {
+        if (lights == null || lights.Length == 0) return null;
+
+        DirectionalLight? fallback = null;
+        for (int i = 0; i < lights.Length; i++)
+        {
+            var light = lights[i];
+            if (light == null || IsPreviewRigChild(light)) continue;
+            if (string.Equals(light.Name, "Sun", StringComparison.OrdinalIgnoreCase))
+                return light;
+            if (fallback == null) fallback = light;
+        }
+        return fallback;
+    }
+
+    /// <summary>是否为 <c>CharacterPreview3D</c> 预览 rig 的灯光（挂在 CharacterPreview3D_Lights 下）。</summary>
+    private static bool IsPreviewRigChild(Actor actor)
+    {
+        for (var a = actor; a != null; a = a.Parent)
+        {
+            var name = a.Name;
+            if (!string.IsNullOrEmpty(name) && name.StartsWith("CharacterPreview3D", StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     private void ApplyEnvironment(WeatherState weather, RegionEnvironmentSnapshot calendar, double totalGameMinutes)

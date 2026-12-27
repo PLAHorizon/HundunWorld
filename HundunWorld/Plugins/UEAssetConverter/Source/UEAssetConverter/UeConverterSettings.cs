@@ -42,8 +42,8 @@ namespace UEAssetConverter
         /// <summary>UE 工程 .uproject 路径，用于调用 UnrealEditor-Cmd 批量导出 FBX。</summary>
         public string UeProjectPath { get; set; } = string.Empty;
 
-        /// <summary>UE 编辑器可执行文件路径。</summary>
-        public string UeEditorCmdPath { get; set; } = @"C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe";
+        /// <summary>UE 编辑器可执行文件路径；留空则由 UeEditorCmdResolver 按 .uproject 引擎版本自动定位。</summary>
+        public string UeEditorCmdPath { get; set; } = string.Empty;
 
         /// <summary>UE 侧 FBX 导出根目录（Flax 会扫描这里）。</summary>
         public string FbxExportFolder { get; set; } = @"Saved\UEAssetConverter\FbxFab";

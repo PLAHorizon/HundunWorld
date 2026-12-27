@@ -590,7 +590,7 @@ namespace HundunWorld.Game
                          sceneManager.CurrentSceneType != SceneType.Login)
                 {
                     // 还停在 Start/过渡中：直接回选角（切场景失败也无妨，下一次点击会重新走登录后续流程）。
-                    sceneManager.TransitionTo(SceneType.CharacterSelection);
+                    sceneManager.StartFlow(UI.GameSceneManager.SceneFlow.ReturnToCharacterSelect);
                 }
             });
         }
@@ -676,7 +676,7 @@ namespace HundunWorld.Game
                 bool transitionAccepted = false;
                 if (sc != null)
                 {
-                    transitionAccepted = sc.TransitionTo(SceneType.CharacterSelection);
+                    transitionAccepted = sc.StartFlow(HundunWorld.Game.UI.GameSceneManager.SceneFlow.ReturnToCharacterSelect);
                 }
 
                 if (!transitionAccepted)
@@ -759,7 +759,7 @@ namespace HundunWorld.Game
                     SendLogoutRequest();
                 }
 
-                bool accepted = sceneManager != null && sceneManager.TransitionTo(SceneType.Login);
+                bool accepted = sceneManager != null && sceneManager.StartFlow(HundunWorld.Game.UI.GameSceneManager.SceneFlow.ReturnToLogin);
                 if (!accepted)
                 {
                     // 切登录未被受理：退回选角（至少离开世界），并恢复世界更新，避免永久冻结。
@@ -769,14 +769,14 @@ namespace HundunWorld.Game
                     _worldExitQueued = false;
                     var flaxSync = FlaxActorSyncSystem.Instance;
                     if (flaxSync != null) flaxSync.IsPaused = false;
-                    sceneManager?.TransitionTo(SceneType.CharacterSelection);
+                    sceneManager?.StartFlow(HundunWorld.Game.UI.GameSceneManager.SceneFlow.ReturnToCharacterSelect);
                     return;
                 }
             }
             else if (sceneManager != null && sceneManager.CurrentSceneType != SceneType.Login)
             {
                 if (notifyServer) SendLogoutRequest();
-                sceneManager.TransitionTo(SceneType.Login);
+                sceneManager.StartFlow(HundunWorld.Game.UI.GameSceneManager.SceneFlow.ReturnToLogin);
             }
             else if (notifyServer)
             {
@@ -1958,6 +1958,22 @@ namespace HundunWorld.Game
                     // 才是场景父 Actor——只判 owner 永远认不出地形。声明提到这里：下面“地形高度场
                     // 不能低于星球高度场”那一条也要用。
                     bool hitIsTerrain = hit.Collider is Terrain || owner is Terrain;
+                    // 悬空薄板 / 低檐（训练场 sensor-only 天花板是真实 BoxCollider）：板顶可能落在"一步台阶"高度内
+                    // （55cm 净空板的顶面只比脚下高 80cm），但板底高于脚下 45cm 以上，属于头顶构件，不是可踏台阶。
+                    // 不跳过会把从上方打到的板顶当成地面，把角色直接"抬"到板顶，低檐自动俯身随即失效。
+                    if (hit.Collider is BoxCollider slabBox)
+                    {
+                        float slabBottom = slabBox.Position.Y - slabBox.Size.Y * 0.5f;
+                        if (slabBottom > standY + 45f)
+                        {
+                            if (bLog)
+                            {
+                                Debug.Log($"[GroundProbe] SKIP-SLAB x={ecsX:F0} z={ecsY:F0} owner={owner?.Name} " +
+                                          $"slabBottom={slabBottom:F0} groundY={hit.Point.Y:F0} standY={standY:F0}");
+                            }
+                            continue;
+                        }
+                    }
                     if (hit.Point.Y > standY + MaxStepUp)
                     {
                         // Terrain 的 Collider 就是 Terrain 本身（Terrain : PhysicsColliderActor），
@@ -2119,6 +2135,18 @@ namespace HundunWorld.Game
                 groundY = 0f;
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 供寻路/点击移动等客户端地面探针使用：采样星球高度场（DEM + GM 编辑覆盖层，
+        /// 与近景地形、角色 ECS 贴地同源）在该水平位置的 Flax 地面高度（cm，= ECS.Z）。
+        /// 用于物理射线打不到地形碰撞（碰撞未烘焙 / 流送滞后）时的地面兜底。
+        /// </summary>
+        /// <param name="flaxX">Flax 世界 X（左右，cm）</param>
+        /// <param name="flaxZ">Flax 世界 Z（前后，cm）</param>
+        public bool TrySamplePlanetGroundY(float flaxX, float flaxZ, out float groundY)
+        {
+            return TrySamplePlanetSurfaceY(flaxX, flaxZ, out groundY);
         }
 
         /// <summary>运行期补铺的地面碰撞体名称（用于去重，勿改动）。</summary>
@@ -3127,14 +3155,28 @@ namespace HundunWorld.Game
                 float elapsed = Time.GameTime - _pendingRequestTime;
                 if (elapsed >= 10.0f)
                 {
-                    Debug.LogWarning($"[HundunWorldGame] 等待场景切换超时 ({elapsed:F1}s)，触发兜底生成本地玩家 Actor");
                     _hasPendingLocalPlayerActorRequest = false;
-                    var characterId = _pendingLocalPlayerCharacterId;
-                    var x = _pendingLocalPlayerX;
-                    var y = _pendingLocalPlayerY;
-                    var z = _pendingLocalPlayerZ;
-                    CreateLocalPlayerActor(characterId, x, y, z);
                     _pendingRequestTime = 0;
+
+                    // 本会话的本地玩家已经存在（WorldSceneInitializer 兜底生成 / 场景切换回调已建好）：
+                    // 这里绝不能再兜底重建——CreateLocalPlayerActor 会销毁旧 Actor 后重建，
+                    // 而 ThirdPersonCamera.Target 与 PlayerController.Camera 都绑在旧 Actor 上，
+                    // 销毁后相机不再跟随角色、鼠标转视角/转角色一并失效（表现为"相机与鼠标旋转全丢了"）。
+                    if (_localPlayerActor != null && _localPlayerActorSessionSerial == _worldSessionSerial)
+                    {
+                        Debug.Log($"[HundunWorldGame] 等待场景切换超时 ({elapsed:F1}s)，但本地玩家已存在" +
+                                  $"（{_localPlayerActor.Name}），跳过兜底重建并确保相机绑定");
+                        EnsureLocalPlayerCameraBinding(_localPlayerActor);
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[HundunWorldGame] 等待场景切换超时 ({elapsed:F1}s)，触发兜底生成本地玩家 Actor");
+                        var characterId = _pendingLocalPlayerCharacterId;
+                        var x = _pendingLocalPlayerX;
+                        var y = _pendingLocalPlayerY;
+                        var z = _pendingLocalPlayerZ;
+                        CreateLocalPlayerActor(characterId, x, y, z);
+                    }
                 }
             }
 
@@ -3964,7 +4006,40 @@ namespace HundunWorld.Game
             // 此刻 GameWorld 场景已加载完毕，Physics.RayCast 可正常工作，重新采样并修正 ECS 实体高度。
             RealignLocalPlayerToGround(characterId, x, z);
 
+            // 相机绑定兜底：WorldSceneInitializer 只在首次检测到玩家时写一次 Target/PlayerController.Camera，
+            // 而本地玩家 Actor 可能被重建（旧 Actor 销毁后相机仍指着它），这里每次创建完都核对一遍。
+            EnsureLocalPlayerCameraBinding(actor);
+
             return actor;
+        }
+
+        /// <summary>
+        /// 把第三人称相机的跟随目标与 <see cref="PlayerController.Camera"/> 重新绑到本地玩家 Actor。
+        /// <para>
+        /// 这两处引用由 <c>WorldSceneInitializer.SetupCameraTarget</c> 一次性写入；本地玩家 Actor 一旦重建，
+        /// 旧引用指向已销毁 Actor，<c>ThirdPersonCamera.OnUpdate</c> 开头判 <c>Target == null</c> 直接返回——
+        /// 表现为相机不再跟随角色、鼠标转视角与转角色一并失效。
+        /// </para>
+        /// </summary>
+        private static void EnsureLocalPlayerCameraBinding(Actor playerActor)
+        {
+            if (playerActor == null) return;
+
+            var camera = playerActor.Scene?.GetScript<ThirdPersonCamera>() ?? Level.FindScript<ThirdPersonCamera>();
+            if (camera == null) return;
+
+            if (camera.Target != playerActor)
+            {
+                camera.Target = playerActor;
+                Debug.Log($"[HundunWorldGame] 已重新绑定 ThirdPersonCamera.Target = {playerActor.Name}");
+            }
+
+            var controller = playerActor.GetScript<PlayerController>();
+            if (controller != null && controller.Camera != camera)
+            {
+                controller.Camera = camera;
+                Debug.Log("[HundunWorldGame] 已重新绑定 PlayerController.Camera");
+            }
         }
 
         // 角色资产 GUID（来自 CharacterRoot.prefab）

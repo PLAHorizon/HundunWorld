@@ -86,18 +86,25 @@
 ### D7. Traversal（第二阶段，核心已落地）
 - **检测**：`FlaxTraversalProbe` 胸高前向射线找墙（拒绝过陡/过缓法线）→ 从墙内侧上方垂直向下找平台顶（法线朝上）→ 高度 45–220cm、水平距离 ≤200cm；输出 `GaspLedgeInfo`（墙点/顶点/法线/高度/手侧）。单位全部厘米。
 - **选库**：`GaspTraversalSelector` 按高度选 `Mantle_1m` / `Mantle_2m`，1m 优先匹配 LH/RH；缺手侧回退同高度。
-- **运动扭曲**：`GaspTraversalPlan` 起点=脚底、终点=平台顶向内 `LandingOffset`，位置按 smoothstep 分配并叠加中段小弧线；时长取剪辑长度。
+- **运动扭曲**：`GaspTraversalPlan` 起点=脚底、终点=平台顶向内 `LandingOffset`，位置按 Hermite 缓动（见 D10 v2）分配并叠加中段小弧线；时长取 Montage 的 BlendOut 通知起点（动作真正结束处），跑动变体再按剪辑根运动取播放起点 `MontageStartTime` 对齐地面速度。
 - **状态机**：`GaspTraversalController` 管理开始/推进/结束/冷却/拒绝原因。
 - **运行时**：`GaspTraversalDriver` 调用 `GaspAnimator.BeginTraversal` 暂停普通 MM、独占 Mantle 剪辑，结束后 `EndTraversal` 恢复检索；`AutoApplyMovement` 默认关闭，正式联机走 D10 的权威链路（本地预测 + 服务端裁决），绝不由客户端直接写 Actor。
 - **验证**：离线断言覆盖选库/高度拒绝/弧线/终点/冷却；PIE 夹具用假探测器跑通 `start=(0,0,120) → end=(0,100,215)`、剪辑 `ALS_N_Mantle_1m_RH`。
 - **2026-12-19 GAS 能力插件重构（GASP → Plugins/GAS + 轻量 GAS + Motion Matching 融合）**：按“新建独立轻量 GAS 插件 / GASP 整体迁入 / 全动作数据驱动”方案落地：① 新增零 Flax 依赖的 [Horizon.Game.GAS.Contracts](file:///c:/Works/GitHubProjects/HundunWorld/Horizon.Game.GAS.Contracts/GaspContracts.cs)（`IGaspCharacterContext` / `IGaspAbilityCommandSink` / `IGaspModelBridge` / `IGaspTraversalAuthority` / `GaspHostServices`），由主工程实现适配器；② 新增 [Plugins/GAS](file:///c:/Works/GitHubProjects/HundunWorld/HundunWorld/Plugins/GAS/GAS.flaxproj)（Flax 插件 + `GASRuntimePlugin`），内建轻量 GAS 核心（`GameplayTag`、`GameplayAbility`、`GASAbilitySystemComponent`、属性/成本/冷却、输入标签、Gameplay 事件），25 个 `Gasp*` 文件整体迁入 `HundunWorld.GAS.Gasp` 命名空间；③ 动作全量数据驱动：`Content/GAS/Attributes.json`（Stamina 100/100、+15/s 再生、`State.Sprinting` 抑制再生）、`InputMapping.json`（Jump/Sprint/Crouch/Traversal/Interaction/Ragdoll 动作→输入标签与按键，F 键由 ASC 轮询）、`Abilities/*.json`（`GA_Move/Jump/Sprint/Crouch/Slide/Traversal/Interaction/Ragdoll` 的标签门禁、优先级、Cost/Cooldown、motion 配置）；④ 主工程改造：[PlayerController](file:///c:/Works/GitHubProjects/HundunWorld/HundunWorld/Source/Game/PlayerController.cs) 实现角色上下文与命令槽，输入转发到 ASC（跳跃位仅由 `GA_Jump → RequestJump()` 下发；冲刺体力改由 `GA_Sprint cost.perSecond` + GAS 属性再生驱动，耗尽自动停止；蹲伏/滑铲按优先级由 `GA_Slide(20)`/`GA_Crouch(10)` 分派）；[GaspHostAdapter.cs](file:///c:/Works/GitHubProjects/HundunWorld/HundunWorld/Source/Game/GAS/GaspHostAdapter.cs) 实现模型桥与翻越权威适配器（承接 ECS 预测登记、GuardSync 上行、服务端回执与本地预测结束事件），`HundunWorldGame.OnTraversalResultReceived` 转发适配器；⑤ **Motion Matching 融合**：能力不直接切剪辑，仅通过 JSON `motion` 声明意图（`mode/matcher/gaitOverride/continuationBias/playRateScale/trajectoryScale/resetMatcherOnEnter/Exit`）；ASC 按激活能力优先级合并为 `GaspMotionIntent` 供 `GaspAnimator` 每帧消费——地面/蹲伏 MM 查询使用能力的步态覆盖、连续性偏置、播放速率与轨迹缩放，动作进入/退出按配置重置地面/蹲伏匹配器连续性（日志 `GAS 动作进入/退出 ... 重置 MM 连续性`），从而保持 Motion Matching 单轨求解、惯性化连续且不与动作能力双轨切剪辑冲突；⑥ 验证：Development 构建 0 错误，PIE 实机 `[GAS] 初始化完成 actor=LocalPlayer_81 abilities=8 attributes=1 inputs=1`；Debug 驱动实测 `Run→Sprint（MM Sprint_Loop_F, gaitOverride）→Jump（Jump→Fall→Land）→CrouchIdle→Idle`；冲刺 7s 体力耗尽自动回落 Run；助跑+蹲伏触发 `GA_Slide`（`Slide_FootOut_Into→Loop→Out_Moving_Run`）且进入/退出均重置 MM 连续性；100cm 真实箱体 `gasp_traversal_request.on` 自测走完整 `Input.Traversal → GA_Traversal → GaspTraversalDriver → GaspTraversalAuthorityAdapter → 服务端` 链路：`GASP_Mantle_1m_RH` 本地预测 2s 完成、权威回执约 20ms accepted、进入/退出均重置 MM 连续性。
 - **已知限制**：PIE scenes 场景中全层射线连平台 BoxCollider 都打不到（疑似该播放模式无物理查询），真实射线路径需在真实游戏/PIE game 模式验证。
+- **2026-12-26 攀爬/爬高/跨越/左右移步手感优化**：
+  - 翻越节奏不再取整段 Montage（常 2~3.3s）压到 2s：`GaspTraversalController` 取 `Montage.BlendOutWindows[0].StartTime` 作为动作终点 `CurveEndTime`，`Duration = clamp(CurveEndTime - t0, 0.25, MaxDuration)`，`PlayRate = span / Duration`（消除动画淡出后身体继续滑行）；时长下限与服务端 0.25s 对齐。
+  - 根运动对齐：按剪辑 `RootMotionSourcePositions` 的 Y（源空间前方）取播放起点 `t0`，使播放窗口内动画地面速度≡计划位速（例：跑动 Hurdle `t0≈0.95s`、`Duration≈0.48s`、`travel=240cm`、`rootV=bodyV=500cm/s`）；站立短剪辑根运动略短时终点收缩到真实根运动位移（仍须越过前沿）。
+  - 计划截短到够不到前沿时直接拒绝（`离边缘太远`），不再产生墙前半空落点。
+  - 位移曲线（v2）端点速度非零，消除 smoothstep 的起步停顿与落地急停；`GaspTraversalPlan.EvaluateWarpedAlpha` 用播放窗口 `[t0, clipEnd]` 归一化 `distance_from_ledge`，无曲线时与共享层同用 `EaseProgress`。
+  - 左右移步：`FamilyMedianSpeed` 锁定 Neutral 风格（旧实现被 Relaxed 覆盖成 165/375/585，默认跑速 500 被判成 Sprint → 侧移只能借前方冲刺剪辑）；修复后 200/500/700，默认跑速命中 Run 族并选到 `Run_Circle_Strafe_L`（标称 500、PlayRate≈1.00、连续侧移仅 1 次切换）。转向扭曲上限 30°→48°（8 向剪辑每 45° 一档，纯侧移需 45° 才能对齐）、角速度 360→540°/s；轨迹预测时间常数 0.20→0.08s 匹配即时速度移动；速度平滑 0.08→0.05s。
+  - 回归：`Tools/GaspHarness` 192/192（新增 `calibration.neutralGait` / `query.strafeRunLeft` / `matcher.strafeLateral` / `traversal.motionEndStand` / `traversal.rootMotionSync`），`Horizon.Game.Gateway.Tests` 翻越相关 48/48。
 
 ### D10. Traversal 联机权威（第四阶段，2026-11-01 落地）
 **口径**：客户端只提交"计划参数"，逐帧位置由两端用同一份纯函数推进；服务端裁决计划并推进权威位置，客户端同曲线本地预测。
 
 1. **共享数学层（唯一实现）**：`Horizon.Game.Sim.TraversalMath`
-   - `Sample(plan, elapsed)`：水平/垂直 `smoothstep`，叠加 `4t(1-t)·ArcHeight` 抛物弧；端点钳制。
+   - `Sample(plan, elapsed)`：水平/垂直 `EaseProgress`（v2：端点非零斜率的 Hermite，抬升 a=1.4/b=0.4、平地 a=1.15/b=0.75），叠加 `4t(1-t)·ArcHeight` 抛物弧；端点钳制。`SmoothStep` 仅保留给朝向插值。曲线语义变更必须递增 `Version`（当前=2，整链需重建）。
    - `SampleYaw(startYaw, plan, elapsed)`：最短弧插值到 `EndYaw`，与位置同一曲线。
    - `Validate(plan, fromX/Y/Z, limits)`：时长 0.25–2.0s、抬升 20–250cm、水平位移 (0, 250cm]、弧高 0–250cm、起点贴合 ≤75cm；拒绝原因 `TraversalRejectReason`（0=None…9=AuthorityUnavailable）。
    - **单位口径（踩过的坑）**：客户端 `pred.X/Y/Z` 与 Flax 世界坐标只差轴序、**不缩放**（`LocalPlayerActorSyncSystem` 写的是 `Actor.Position=(pred.X,pred.Z,pred.Y)`，世界单位=厘米）。限值最初按"米"写（0.2–2.5），结果 60cm 的合法计划被服务端/客户端预检判 `HeightOutOfRange`；实机日志 `limits minH=20 maxH=250` 才把口径钉住。客户端换算也不再 `/100`。
@@ -612,3 +619,598 @@ Tools/GaspHarness/           离线核心验证（145 条断言，真实库+真�
   - `GaspHarness`：**177/177 通过**。`traversalChooser.plan` 增补 `warps=True/True/True@0.84`、`end=(0,0,202)` 断言；新增 `traversalChooser.vaultPlan`（Chooser Vault、`End.Z=240 > BackLedge.Z=132`、`End.Y=0`、`HasWarpFront/BackLedge && !HasWarpBackFloor`）。
   - 构建：`Game.csproj`（Flax.Build 连带 GAS）`Editor.Windows.Debug` **0 错误**。
   - 实机 PIE：`GaspTest_Climb_220` 在新净空/宽度检查下 `chooser=True/3 action=Climb end=(5104.5,233.1,-15783.4)`，预测终态登顶；空地 80×40 合成薄盒 `chooser=True/1 action=Hurdle`，`end=(2669.2,14.4,-16434.9)`，`actor_find` 稳定 `(2669.2,14.3987,-16434.9)` 落于障碍后方地面；测试标记已清理、测试编辑器已关闭。
+
+## 2026-12-25 环境感知运动匹配（Environment-aware Motion Matching）
+
+参考论文 Environment-aware Motion Matching（Ponton / Andrews / Andujar / Pelechano，SIGGRAPH Asia 2025）与其 Unity 实现（UEFN Mannequin 的 GASP 动画库 `Content/Gasp/gasp_anims.bin`，1878 条剪辑已全量入库），在现有 GASP 运动匹配管线上补上"环境特征 + 障碍罚分 + 高度门控 + 规避权重"四块能力。
+
+### 1) 逐姿态环境特征烘焙（`GaspMotionDatabase`）
+- `GaspFeatureSchema` 新增环境特征布局：`EnvHorizonTimes = {0.2, 0.5, 0.8}s`、每 horizon 5 float `[primaryX, primaryZ, secondary, minHeight, maxHeight]`，`EnvDim = 15`。
+- 特征由 GASP 动画数据直接烘焙（对标参考实现 `EllipseFeatureExtractor` / `HeightFeatureExtractor`）：
+  - **轮廓椭圆**：主轴 = 骨盆逐帧位移方向（原地剪辑退化为骨盆朝向），半轴 = 头/手/肘/肩/膝/脚/脚尖等 22 根身体骨在主轴、副轴上的最大投影；
+  - **高度区间**：全身关节相对"脚下地面"（本剪辑双脚最低点）的最低/最高高度（厘米）。
+- 特征原始量纲、**不进查询距离**，单独存于 `PoseEnvFeatures`（Ground 库 120765 姿态 × 15 float ≈ 7MB；Crouch 库 58803 姿态）。
+- 性能：环境特征与关键骨骼世界坐标共用一套"局部合成计划"（只合成 22 根环境骨 + 6 根关键骨及其祖先 ≈ 30 骨/帧，`BuildEnvPlan`/`ComposeEnvPlan`），避免每帧 343 骨全量 `ComposeComponent`：Ground 库构建 26.7s → **6.5s**，Crouch 库 7.8s → **2.8s**（仅比无环境特征时多约 1s）。
+
+### 2) 障碍罚分与高度门控（`GaspEnvironment` + `GaspMotionDatabase.Search`）
+- `GaspEnvironmentContext`：障碍列表（圆近似：模型空间圆心、半径、竖直占用区间）+ 阈值/权重/预期/规避参数，`PenaltyWeight() = PenaltyScale × Anticipation × max(0.5, 目标速度 m/s)`。
+- `GaspEnvironmentMath`：
+  - `BarrierPenalty`：参考实现 log-barrier `-(阈值-距离)^4·ln(max(距离/阈值, 1e-4))`，距离 ≥ 阈值时为 0；
+  - `DistancePointToEllipse`：点到身体轮廓椭圆距离（椭圆内返回 0），16 点粗采样 + 4 次二分细化（误差 < 1cm）；
+  - `PosePenalty`：对 3 个未来 horizon（权重 1.0 / 0.4 / 0.1）用"候选姿态椭圆 + 未来轨迹位置（`ClipNominalVelocity × t`）"与障碍求距离并累加罚分；
+  - **高度门控** `HeightOverlap`：候选姿态未来身体高度区间与障碍竖直占用区间不重叠时不罚分 —— 低檐（障碍 `[檐高, +∞)`）只罚站立、不罚蹲伏；矮障碍（`[0, 障碍顶]`）只罚贴地姿态、不罚起跳越过的姿态（对标参考实现 `HeightSearchBurst`）。
+- 接入检索：`Search(..., featureWeights, environment)`；`ScorePose` 先算静态代价，仅当仍可能胜出（含续播/近期偏置余量）或为续播帧时才计算障碍罚分（只增不减 → 提前剔除），`GaspSearchResult.EnvPenalty` / `GaspMotionDatabase.LastBestObstacleDistance` 供诊断与 evasion 使用。无环境上下文或无障碍时结果与旧版逐位一致。
+- **环境候选补充**（`AppendEnvironmentDetourCandidates`）：运行时走 KD top-K（128），实测纯静态 top-K 里全是直行候选（K 扩到 4096 仍无绕行候选；全库暴力约 28.8ms/次（Debug）不适合逐帧），绕行候选（斜向/横移/后退剪辑）因未来轨迹偏差大、静态代价高进不了池子。因此当障碍落在期望方向前锥（夹角 < ~75° 且够得着）内时，从查询末段轨迹反推期望速度，按 ±30°/±60°/±90° 六个绕行扇区各挑一个"方向最接近 + 速度最匹配"的剪辑整段加入候选（去重后通常 +6 段 ≈ 700 姿态），由 log-barrier 罚分与静态代价共同裁决。效果：KD128 下正前方立柱罚分 726.9 → 159.2（选中 `M_Neutral_Walk_Turn_R_045_Rfoot`），与全库暴力（73.8）同量级；侧后方障碍不触发补充，无额外开销。
+
+### 3) 规避（evasion）方向权重自适应（`GaspMotionMatcher`）
+- 胜出候选在阈值内贴近障碍时，按参考实现 `log10(最近距离/阈值)+1` 下调朝向/转向通道权重（下限 `Evasion`，默认 0.01），使角色可偏离输入方向绕行/侧移；障碍移开后快速恢复 1。
+- 方向缩放通过逐维权重覆盖传给主库与次级库检索（`BuildEvasionWeights`），并新增 `DirectionWeightScale / LastEnvironmentPenalty / LastObstacleDistance / ResetEnvironmentState()`。
+- 只缩朝向通道、**不缩轨迹位置通道**：实测把轨迹通道也按同比例下调后，待机剪辑的静态代价降到最低（`M_Relaxed_Stand_Idle_Break_v03` 胜出、罚分 0.7），角色会在障碍前直接站住而不是绕行 —— 与参考实现"只降 FutureDirection、保留 FuturePosition"的设计一致。
+
+### 4) 运行时探测与接入（`GaspEnvironmentSensor` + `GaspAnimator`）
+- `GaspEnvironmentSensor`：绕角色 8 方向水平射线（65cm 高，矮障碍 25cm 兜底，命中后自上而下探顶面高度；高墙按 220cm 占用），沿输入方向 3 点向上射线探低檐（35/70/105cm）；障碍按世界坐标缓存，逐帧用 `FillModelSpace` 换算到角色模型空间（与 `GaspQueryBuilder` 的 `RotateY(world - pos, -yaw - forwardYaw)` 同口径）。
+- `GaspAnimator`：`EnableEnvironmentAware`（默认开）、`EnvironmentSenseInterval=0.08s`、`EnvironmentProbeRange=85`、`EnvironmentObstacleThreshold=60`、`EnvironmentPenaltyScale=300`、`EnvironmentAnticipation=2`、`EnvironmentEvasion=0.01`、`EnvironmentHeightAware`、`EnvironmentLayerMask`；Ground / Crouch 两条 MM 路径都在 `matcher.Update` 前喂环境上下文；远端角色（`RemoteMode`）不探测；传送（`TeleportSpeed`）时清空缓存与规避状态。诊断属性 `EnvironmentObstacleCount / EnvironmentDirectionScale / EnvironmentPenalty`。
+- 能力配置：`MotionDefinition` 新增 `environmentAware / environmentEvasion / environmentAnticipation` → `GaspMotionIntent` 同名覆盖（`GASAbilityRuntime.BuildMotionIntent` 合并），能力可在激活期间关闭或调参（如冲锋关闭避让）。
+- 夹具取证：`GaspTestFixture` 新增 `gasp_fixture_env.on` 模式（在正前方放 60×240×40 静态立柱，6~16s 以 300cm/s 直线前进，每 0.4s 记录位置/剪辑/障碍数/规避权重/罚分/射线命中数），配合 `gasp_fixture.on` + `auto-login.on` + `enter-world.on` 在实机 PIE 跑通整条链路。
+
+### 5) 验收
+- `Tools/GaspHarness`（真实 bin + `Tools/_generated/ada_skel.json`）：**187/187 通过**，新增 10 项：
+  - `env.featuresBaked`：全库 120765 姿态 × 15 维有限；Walk 中段最高 134 / 最低 -6 / 主轴 20 / 副轴 19，Crouch 最高 91（显著低于站立，可被高度门控区分）；
+  - `env.math`：log-barrier 单调（1.194 / 0.112 / 0.001 / 0）、点到椭圆距离（20.0 / 30.0 / 内点 0）、高度重叠判据；
+  - `env.heightGate`：低檐（113cm）站立罚 129.2 / 蹲伏 0；矮障碍（顶 40cm）站立罚 250.7，关闭高度门控时同值；
+  - `env.heightGateJump`：Air 库 `GASP_JumpLoop` 腾空姿态（3 个 horizon 最低高度 18cm）在顶高 10cm 的矮障碍下罚分 0，关闭高度门控时被水平罚分；站立行走姿态同一障碍下被罚（高度门控放行起跳姿态）；
+  - `env.obstaclePenalty`：空障碍与旧版逐位一致；正前方 90cm 立柱（r=25）下默认候选罚分 726.9，环境检索改选斜向行走 `M_Relaxed_Walk_Quad_F_FL_Lfoot`，罚分降到 73.8 且 `EnvPenalty` 与重算一致；
+  - `env.kdCandidatePath`：运行时 KD 候选（CandidateLimit=128）经环境候选补充后，罚分 726.9 → 159.2（`M_Neutral_Walk_Turn_R_045_Rfoot`），与全库暴力（73.8）同量级；
+  - `env.narrowCorridor`：两侧贴墙（净宽 54cm）时改选更窄轮廓候选（副半轴 20 → 15，罚分 574.1 → 313.6）；
+  - `env.evasionWeight`：两侧贴近障碍时方向权重 1 → <0.95，移开后 6 帧恢复 1.000；
+  - `env.sensorModelSpace`：世界→模型空间换算与独立公式一致、高度相对脚下（120cm）；
+  - `env.abilityIntent`：能力 `motion.environmentAware/Evasion/Anticipation` 正确进入意图并在移除后清空。
+- **实机 PIE 验证（2026-12-25 23:33，World 场景 + `gasp_fixture_env.on` 立柱夹具）**：
+  - 实机构建耗时：`GaspAnimator:GaspFixtureRoot READY ... buildMs=2360.5 poses=120765`（带环境特征，Debug 编辑器）；同机无环境特征基线 1603.9~1703.2ms ⇒ 环境烘焙净增约 0.7s。
+  - 真实物理射线：每次探测 `rays=19`；距立柱 82cm 时 `obstacles=2 / hits=2`，贴近/穿过立柱时 `obstacles=8 / hits=8`，离开后 `obstacles=0 / hits=0`（Flax `Physics.RayCastAll` 在本场景可用）；
+  - 障碍进入检索：贴近立柱时 `EnvironmentPenalty=1836.1`、`EnvironmentDirectionScale=0.10`（evasion 生效）、选中绕行剪辑 `M_Neutral_Walk_Diamond_B_FL_Rfoot`；远离障碍后 `pen=0.0 / scale=1.00`、恢复直行剪辑。
+- 构建：`GAS.csproj` `Editor.Windows.Debug` **0 错误**；`GaspHarness` 0 警告 0 错误。
+- 已知边界：
+  - Ground 特征库无蹲伏剪辑，低檐在 Ground 模式下只体现为降低身位/减速偏好；真正的下蹲钻过低檐由 Crouch 模式（Crouch 特征库 + 高度门控）承担。
+  - 多角色障碍需由上层把其他角色以圆障碍形式加入 `GaspEnvironmentContext`（当前探测器只扫静态碰撞）。
+  - UEImported 的 12 条 `M_Neutral_avoid_idle_move_0_6m_*`（Tag=Avoidance）实测为**原地**侧移剪辑（标称速度 0，位移靠玩法层驱动），没有根运动未来轨迹可供罚分区分；把它们并入 Ground 库试跑时环境检索仍选回待机（罚分同为 537.1、静态代价更低），故未并入。要复刻参考实现的"无输入自动让开"，需玩法层给避让剪辑提供位移或改用带根运动的避让剪辑。
+  - 位移权威在玩法层（服务端权威移动）：本工程 MM 只决定播放哪个剪辑，不直接驱动角色位移；参考实现里轨迹随剪辑根运动弯折，若要同样"走位绕行"需玩法层消费所选剪辑的名义速度/方向（插件已通过 `LastClipName`、`EnvironmentDirectionScale`、`EnvironmentPenalty` 暴露）。
+  - Air 状态（起跳/下落）当前由 `GaspAirSelector` 选剪辑、不走 MM 检索；Air 库已烘焙环境特征，高度门控的"起跳越障"目前只在特征库层验证（`env.heightGateJump`）。
+
+## 2026-12-26 训练场自动训练与运动真实性修正（v3 GaspEnvB_* 连续 course）
+
+在 v3 场景（138 盒：135 实心 + 3 仅传感器的低檐，全部带 Visual+BoxCollider）落盘后，建立**可重复的自动训练闭环**：标记文件 `%APPDATA%/HundunWorld/gasp_course_auto.on` → `PlayerController` 自动传送到出生点，按路点走完整条 L 形路线，写 10Hz 遥测 `%APPDATA%/HundunWorld/gasp_course_train.log`，外部脚本解析指标；每轮“跑 → 看遥测 → 修代码 → 重启编辑器再跑”。
+
+### 1) 玩法层环境感知运动辅助（论文 Environment-aware MM 落地）
+- 新增共享契约 `Horizon.Game.Sim.Contracts/EnvironmentMotionRules.cs`（纯函数 + 9 条单测 `EnvironmentMotionRulesTests`）：
+  - 障碍分类：悬空低檐（`MinHeight≥35 && MaxHeight≥240`）；实体障碍（贴地且 `MaxHeight > 65`，55cm 矮栏属可跳越、不触发减速/侧偏）；≤步高台阶忽略；
+  - 速度倍率：横向间隙 0→60cm 平滑 `0.50→1.0`；低檐净空 185→95cm 平滑 `1.0→0.62`，叠加蹲伏 0.5 → 极低檐约 0.31×；
+  - 侧偏选择：直行最小横向间隙 <18cm 时在 ±20/±40/±60° 候选中取间隙最大（角度代价 0.12/cm），输出偏转矢量与权重。
+- `HundunWorld/Source/Game/Gasp/GaspCourseSupport.cs`：把 `GaspAnimator.EnvironmentSensor.WorldObstacles` 的世界命中点换算成相对脚下样本（圆 + 高度区间）；自适应探测距离 `85cm + 0.42s×速度`（封顶 320cm），提前看到收窄走廊/锥桶/门/低檐；遥测格式化。
+- `PlayerController` 接入：
+  - `ComputeCurrentMaxSpeed` 乘 `_envSpeedScale`（仅客户端平滑，MaxSpeed 随输入包上行，服务端同口径复算，不分叉）；
+  - 低檐净空 <168cm 自动 `_isCrouching=true`（GaspAnimator 切 Crouch 模式/蹲伏库），回 >180cm 保持 0.35s 后自动起身；手动蹲伏不被动清除；
+  - 直行受阻按建议侧偏 `_moveDirection`（点击寻路/跟随/滑行不叠加）；
+  - 自动训练模式下把 `DebugLookYawDegrees` 同步到实际行进方向，角色面向路径转身（替代横移/倒退跑）。
+
+### 2) 训练暴露并修正的真实性缺陷
+- **地面采样把低檐薄板当台阶**（`HundunWorldGame.SampleGroundHeightEcs`）：`GaspEnvB_Ceiling_55` 顶面高 95.12cm，在 `standY+80cm` 台阶阈值内，角色走到板下时被误抬到板顶（y=15→95），低檐探测随即丢失、自动起身失败并悬空落地。修复：命中 `BoxCollider` 且其底面高于脚下 45cm 以上判定为头顶悬空板（日志 `SKIP-SLAB`），跳过不作为地面。修复后 y 全程保持 15/16cm，三级低檐自动蹲伏连续保持并在离开后起身。
+- **原始 B 走廊路点在 60cm 胶囊膨胀后不可通行**：手写“左右交替绕锥”路点穿过了锥4/锥5 膨胀盒的重叠区被卡死。用 3cm 栅格 BFS 以真实膨胀盒求路径，确认唯一连续通道为沿左墙 `x≈4768`（墙/锥间中心净宽 26cm）直至 90cm 门洞中心（4769），重排 B 段路点后通过。
+- 跳栏触发点从 75cm 提前量收紧到围栏膨胀面前 15cm（`z<=-15755`）；`Jump→Fall→Land` 全程 0.64m 高抛物线越过 55cm 栏。
+- 自动训练仅本地角色实例执行（名称/训练场区域粗筛），遥测不再被预览角色的 PlayerController 污染。
+
+### 3) 训练结果（第七轮，`auto.on` 单次运行）
+- `=== AutoCourse DONE elapsed=75.7s wp=20 jumps=1 ===`：21 个路点全部到达（出生→间隙→A 沙漏 260→70→260→B 左通道+90cm 门→东转→C 7×8 锥阵→D 跳栏→E 140/95/55 三级低檐→终点），0 卡死、0 次 Idle 停顿、0 次 y 异常；
+- 姿态统计：`MM 447 / Crouch 125 / Jump 8 / Fall 10 / Land 10`；自动蹲伏 12.5s 覆盖 `ceil=140/95/94/54`，离开 E3 后 `crouch→0` 恢复 MM；
+- 朝向：yaw 随路径 0°→180° 连续变化，选片为面向运动的 Run/Walk/Turn/Pivot 族（不再是全程横移/倒退）；
+- 回归：`EnvironmentMotionRulesTests` 9/9 + `StaticObstacleCollisionTests` 10/10 = **19/19 通过**；`Game.CSharp.dll` 0 错误；遥测归档 `.dbg/course_train/run7_auto_done.log`。
+
+### 已知边界（以下两项已于 2026-12-26 02:25 的 run11 解决，见下一节）
+- ~~55cm 最低檐：Crouch 库最高身位约 91cm，视觉仍会压到 55cm 板~~ → 自动滑铲 Loop + 低檐视觉身位压缩，檐下实际身位 40~47cm，见下节。
+- ~~C 高密度锥阵段约 20s~~ → 预置 12 个 33cm 安全裕度路点 + `TightSpeedScale` 0.50→0.62，run11 为 12.2s，见下节。
+
+## 2026-12-26 低檐低姿态 / C 锥阵提速 / 训练自动化命令（run8–run11）
+
+### 1) 55cm 最低檐：自动滑铲 + 视觉身位贴合
+- **蹲伏库路由缺陷修复**：自动俯身/滑铲由玩法层直接置 `_isCrouching`/`_isSliding`，不经 GAS 激活 `GA_Crouch`，活跃意图仍是 `GA_Move` 的 `matcher=Ground`；旧 `ResolveMotionDatabase` 优先按意图解析，导致 `UpdateCrouchMM` 实际用 Ground 库播站立 Walking 剪辑（遥测 `mode=Crouch` 却 `clip=M_Neutral_Walk_Diamond_*`，实体身位 136cm，低檐完全没蹲下）。修复：`ResolveMotionDatabase(GaspState.Crouch, fallback)` 直接返回 Crouch 库；run11 蹲伏段剪辑已全部为 `M_*_Crouch_*`，实测身位 80~93cm。
+- **极低檐自动滑铲**：`EnvironmentMotionRules.ShouldAutoSlide`（净空 35~75cm、接地、有移动方向）触发 `StartSlide()`；`EnvironmentAutoSlideSeconds=0.62`、初速基准 `MoveSpeed × EnvironmentLowSlideSpeedBoost(1.35)`，实测滑铲 ~0.6s 从 z=-16388 滑到 -16855，越过 200cm 深的最底檐板（-16460~-16660）后才进 Out；`GaspAnimator.UpdateSlide` 在低檐（<80cm）下跳过 6s 长 Into 直接播 `Slide_FootOut_Loop`，并在滑铲阶段继续每 0.08s 刷新低檐探测。
+- **视觉身位压低**：`GaspAnimator.ApplyLowCeilingVisualClamp` 在 Crouch/Slide 模式按身体 22 关节（与环境特征同集合，排除辅助骨）测高；超过 `净空-4cm` 时绕脚下沿 Y 等比压缩（与 `EnvironmentMotionRules.VisualHeightScale` 同公式，钳下限 0.35），净空回升平滑恢复。run11 遥测：95cm 檐下 Crouch 84~91cm（hScale≈0.94~1.0）；55cm 檐下 Crouch 最初 65cm，滑铲 Loop 檐下实际 `visH=40~47cm`（hScale 0.62~0.83），无穿板。
+- 遥测新增 `visH=`（压缩后身位 cm）与 `hScale=`（压缩比）。
+
+### 2) C 高密度锥阵提速
+- `EnvironmentMotionRules.TightSpeedScale` 0.50 → **0.62**（`OpenClearance` 仍 60cm）；`EnvironmentMotionRulesTests` 相应更新并新增 `LowCeilingPosture_AutoSlideAndVisualHeightClamp`。
+- `DebugCourseWaypoints` C 段 2 个路点 → **12 个**预置路点：最大间隙 Dijkstra（膨胀盒半径 33cm，节点/逐段最小间隙 33.1cm，胶囊半径 30cm）居中穿过 7×8 锥阵，避免单点直穿目标时环境侧偏来回切换；路点到达容差 18→12cm。跳栏触发改为位置判定（x≈5900、z∈[-15820,-15755]），不再依赖固定路点下标。
+- run11：C 段耗时 **12.2s**（run7 基线 20.2s，-40%），C 段均速 115cm/s（基线 ~60-70），全程 `DONE elapsed=51.8s`（基线 75.7s），1 次跳栏、0 Idle。
+
+### 3) 训练遥测自动化命令 `scripts/gasp-train.py`
+- 单命令闭环：`python scripts/gasp-train.py --runs N --tag xxx [--restart-editor] [--timeout 240]`：
+  可选重启编辑器（WMI 启动、等桥接 ≤240s）→ `sim_stop` → 清遥测/探针 → 写 `auto-login.on`/`enter-world.on`/`gasp_course_auto.on` → `sim_play` → 等待 `=== AutoCourse DONE/STUCK` → 解析 10Hz 遥测（总耗时、A/B/C/E 分区耗时、蹲伏/滑铲秒、最低身位/缩比、均速、Idle、跳栏）→ 归档 `.dbg/course_train/run_<时间>_<轮>_<tag>.log` → 追加 `results.csv` → 打印最近 N 轮 Markdown 对比表 → 停 PIE、清标记。
+- `--no-pie` 只打印历史对比表；`--compare-last` 控制行数；`--keep-pie/--keep-markers` 保留现场；`--restart-editor` 仅在重编 C# 后需要。
+- 本轮对比（`.dbg/course_train/results.csv`）：run8 54.1s/C 12.2s（未含身位遥测）→ run9 52.6s/C 13.1s → run10 54.3s/C 12.8s（滑铲已通板）→ **run11 51.8s/C 12.2s，蹲伏库修复后 Crouch 身位真实下降，滑铲檐下 visH 40~47cm**。
+
+### 4) 验证
+- `EnvironmentMotionRulesTests` 10/10 + `StaticObstacleCollisionTests` 10/10 = **20/20 通过**；`Tools/GaspHarness` **187/187 通过**；`GAS.csproj` / `Game.csproj` 编译 0 错误；新 DLL 已同步全部运行与编辑器目录。
+- 训练脚本已清理标记并停止 PIE；遥测与对比数据在 `.dbg/course_train/`（run8–run11 归档日志 + `results.csv`）。
+
+## 2026-12-26 角色导航寻路与 GAS / 运动匹配深度融合（v19）
+
+### 1) 曲率感知纯追踪（`Horizon.Game.Sim.Contracts/NavigationFollowCore`）
+- 共享契约新增纯函数内核（无引擎依赖、确定性）：
+  - `Resolve(剩余路径, 位置, 速度)`：前瞻距离 = `clamp(70 + 0.25×速度, 60, 180)` 厘米，沿剩余曲线取前瞻点给出**连续方向**；
+    弦转角 = `(当前位置→前瞻点)` 与 `(前瞻点→2×前瞻点)` 的夹角；`TurnSpeedScale` 在 45° 起线性限速、135° 降到 0.45。
+  - `ShouldAttemptTraversal`：导航受阻时的 GAS 翻越触发规则（接地、非滑铲、无翻越进行中、驱动就绪、次数未耗尽、
+    障碍顶高 ∈ [20, 220]cm、距离 ≤ `min(180, TraversalProbeReach(速度)-10)`）；`TraversalProbeReach` 与
+    `GaspTraversalDriver` 的 `30 + map_range(speed,0..500,75..350)` 同口径，避免"判定可触发但探针打不到"。
+  - `TurnSpeedScale` / `LookaheadDistance` 公开供测试与后续调参。
+- `PlayerController` 接入：
+  - `_clickToMovePath` 由 `Queue` 改为 `List + 游标`（`ClickToMoveRemainingCount` / `ClickToMoveCurrentWaypoint` / `ClearClickToMovePath`），
+    支持沿剩余路径向前取前瞻点；`DrawClickToMovePath` / `ResolveStuckBlockPoint` / 阻塞探测同步改游标语义。
+  - `SteerClickToMove` 每帧用 `TryResolveCurveFollowHeading` 取前瞻方向与转角限速，与终点减速取 min 后并入 `_clickToMoveSpeedScale`
+    （随 `MaxSpeed` 上行，服务端按同一 MaxSpeed 复算）；方向/速度连续进入 ECS 输入与 GASP Motion Matching 查询，消除逐航点启停与急打方向。
+
+### 2) 导航阻塞 → GAS Traversal 能力链（翻越即路径动作）
+- 受阻确认且 `PathBlockReason.Obstacle` 时，`TryBeginNavigationTraversal`：
+  用 `TryMeasureObstacleTopHeight`（由原 `IsObstacleTooHighToClimb` 拆出的共用几何读数）测障碍顶高 →
+  `NavigationFollowCore.ShouldAttemptTraversal` 判定 → 写入朝障碍的 `_moveDirection` / 朝向 →
+  `_gas.AbilityInputTagPressed("Input.Traversal")`（无 GAS 时直接 `driver.TryBeginTraversal()`）→
+  `GaspTraversalDriver.TryBeginTraversal()` 完成探针/动作库/权威裁决；驱动起翻失败即返回 false 交回原有绕行 `TryReplanClickToMove`。
+- 起翻成功：`_clickToMoveTraversing = true`，`TickClickToMoveTraversal` 冻结寻路推进（返回零输入，位移/动画由翻越计划 + 权威链路驱动），
+  翻越结束/被拒/兜底超时（3s，与驱动权威超时同口径）后 `ReplanPathFromPosition` 从落点重新接续原目的地（导航网格优先，否则直线底稿 + 预规划）。
+- 单次点击移动最多触发 3 次（`DefaultMaxTraversalAttempts`），起翻失败也计数，避免同一障碍死循环；`BeginMoveTo` / `CancelClickToMove` 复位。
+
+### 3) 服务端网格寻路回包的可见性剪枝（string pulling）
+- `MonsterPathCore.PrunePathByVisibility(grid, startX, startY, cells, length, outCells)`：
+  从锚点（起点位置）在向前窗口（≤`MaxPruneLookaheadCells`=256 格）内**由远及近**找第一个 `HasLineOfSight` 直通的格作为下一航点，重复到终点；
+  确定性（纯整数格遍历 + 固定顺序），始终保留原路径最后一格（终点/部分路径最远可达格）。
+- `DsWorldSession.HandleClientNavPathRequest` 的 `default` 分支改为先剪枝再回包（复用 `_navPathPrunedCells` 缓冲，零每请求分配）；
+  若剪枝后航点数仍超 `MaxWaypointValues/3`，截断时强制以真实终点格收尾。
+- 客户端 `ApplyPendingServerNavPath` 的"丢起点前导点"只在 ≤2 米内的前导格中心里挑最近点（航点已稀疏，避免误跳远处拐点）。
+
+### 4) 验证
+- `Horizon.Game.Gateway.Tests/NavigationFusionTests.cs`：12/12 通过（前瞻距离、直线/直角弯、限速单调、翻越规则/探针可达、
+  剪枝不变量/确定性/容量截断/L 形走廊/部分路径、DS 寻路回包剪枝且终点格可达）。
+- 寻路相关回归（`DsClickInteractionTests` / `MonsterPath*` / `NavPath*` / `EnvironmentMotion*`）：23/23 通过。
+- `HundunWorld/Source/Game.csproj` 编译 0 错误。
+
+## 2026-12-26 语义导航网格（Semantic Navigation Meshes 2026 落地，v19）
+
+### 1) 共享语义内核 `Horizon.Game.Sim.Contracts/SemanticNavCore`
+- 语义维度：**坡度（度）** + **地表类型** `NavSurfaceKind { Firm, Grass, Mud, ShallowWater }`；整数定点 bps（100 = 基准，只加不减）。
+- `SemanticNavProfile`（个体化偏好）：`Shortest`（全 0，与旧行为逐值一致）/ `Player`（10° 免罚、每度 +6%、封顶 +120%；草 +5、泥 +40、浅水 +70）/ `Pursuer`（15° 免罚、+4%/度、封顶 +80%；泥 +25、水 +50）。
+- `EffectiveCostBps`：坡度超免罚区线性加罚并封顶，再叠地表罚；`ScaleCost` = 向上取整 `基准代价×倍率/100`（倍率 100 时逐值等于基准）。
+- `ClassifyCell`：坡度四档（<8/<18/<30/≥30°）× 4 + 地表 → 类别码 0..15；`BuildRegions`：8 邻接把同类可走格聚成**低方差语义单元**（确定性扫描/邻居顺序，阻塞格 -1）。
+
+### 2) 服务端语义寻路 `Horizon.Game.Sim/Monsters/MonsterSemanticNavCore`
+- `MonsterNavGrid` 扩展可选语义通道 `CellSlopeDegrees`（255=未采样按平地）、`CellSurface`；`HasSemantics` / `SlopeOf` / `SurfaceOf` / `SemanticMultiplierBps`；旧 v1 网格 `HasSemantics=false`，`MonsterPathCore.FindPath` 一行未动。
+- `BuildCache(grid, profile)`：每格语义倍率 + 区域号 + 区域平均倍率 + 区域邻接图（CSR，SortedSet 保序）。
+- `FindPath(grid, scratch, cache, …, profile, out exploredCells, useRegionCorridor)`：
+  ① 语义代价 A*（步进代价乘语义倍率，启发式仍用基础最小格代价 → 只加不减仍可采纳）；
+  ② **直达捷径需直线上最差格倍率 ≤ 110**（否则宁可绕开泥地/陡坡，即使视线可通）；
+  ③ **语义区域走廊加速**：粗层在区域邻接图上 Dijkstra（边权按两区平均倍率）取走廊 + 一圈邻区，细层只在走廊内 A*；细层未 Found 自动回退全图细搜（正确性优先）；
+  ④ `PathCost` 同口径代价累计（诊断/测试）。
+- `PrunePathBySemanticVisibility`：可见性剪枝的语义版，直通段额外要求"直线上最差格倍率 ≤ 115"（不为一剪刀切过泥地/陡坡带）；`LineWorstMultiplierBps` 半格步长采样。
+- `DsWorldSession`：`ConfigureNavigation` 带语义通道时构建 `Player` 画像缓存；`HandleClientNavPathRequest` 语义查询 + 语义剪枝；无语义网格走原路径。
+
+### 3) 语义数据来源（真实采样，不造假数据）
+- `MonsterNavBakeCore.FromMaskWithSlope`：头部加 `SLOPE` 标记，费用行后追加坡度行（度，255=未采样）；`MonsterNavGridLoader` 支持读取（旧 6 标记头行为不变，未知标记报错）。
+- 编辑器烘焙 `MonsterEditorWindow.ProbeNavCell` 用地面法线采样坡度（`Acos(normal.Y)`，NavMesh 投影判据为未采样 255），标准输入 `费用掩码 + #SLOPE + 坡度掩码`；`Horizon.MonsterCli bake-nav --slope -` 装配。
+- 地表通道 `CellSurface` 已进网格/画像/内核（供有材质采样能力的烘焙器写入）；本期编辑器未采样地表，不伪造。
+
+### 4) 客户端个体化绕行（PlayerController）
+- `TrySampleGroundSemantics`（射线读坡度/浅水，与 `TrySampleWalkableGround` 同口径）；`ScoreSemanticLegCost` = 段长 × 平均语义倍率（`Player` 画像）。
+- `ApplyPlannedPath` 预规划绕行与 `ApplyDetourReplan` 运行时绕行：几何校验通过的候选按语义等效长度取最优（同分保留先出 = 更小偏移/偏好侧，确定性），不再盲取第一个候选。
+
+### 5) 验证
+- 新增 `SemanticNavTests` **9/9**：倍率/整数代价/类别分档/区域划分确定性/个体化选路（强泥地厌恶绕行 vs 中性直达 vs 玩家画像直穿）/走廊与全图同代价且展开不增且逐格确定性/语义剪枝不切泥地带（旧剪枝会切）/烘焙-装载往返与旧格式不变/DS 回包绕陡坡带且末航点落目标格。
+- 回归：`NavigationFusionTests + DsClickInteractionTests + SemanticNavTests` **15/15**；原 `MonsterEditorKernelTests` 7 条导航用例 **7/7**（该文件另有 22 条拾取/过期类用例在本环境本就失败：`Expected: Taken / Actual: Expired`，与导航无关）。
+- `Game.csproj` / `Horizon.MonsterCli` / `MonsterEditorEditor.csproj` 均 **0 错误**。
+
+---
+
+## v20 修复：窄障碍攀爬/翻越卡空中与僵硬滑移（2026-12-26）
+
+### 根因
+1. 顶面落点固定内缩 `LandingOffset=45cm`：窄障碍顶面深度 < 45cm 时，Mantle/Climb 落点越过顶面后缘落到空中；Hurdle 无后方地面时旧代码掉进 Mantle 分支也把落点放到顶面高度，落点同样悬空。
+2. 服务端 `SimWorld.StepTraversal` 对"抬升落点"（`EndZ > StartZ + 10cm`）登记 1m 半径临时落点支撑 `HasLandingSupport`；落点无真实表面时服务端把角色长期悬空，客户端物理却在下落 → 每帧纠正拉扯；水平输入又被服务端按支撑面高度接受 → 表现为卡空中 + 左右前僵硬滑移；客户端接地/空中状态反复错乱 → 动画播放失效。
+3. 导航翻越超时路径（`PlayerController.TickClickToMoveTraversal`）只调 `Controller.Cancel()`，未撤销 ECS 翻越预测与翻越动画 → 残留预测按曲线硬推、动画停在翻越态。
+
+### 修复
+- `GaspTraversalController.TryStart`：新增 `ResolveTopLandingInset`（顶面落点内缩 = `min(LandingOffset, max(顶面深度/2, 2.5cm))`），Mantle/Climb 与无 Chooser 回退路径统一收敛；Hurdle 无后方地面改走 Vault 式越障（终点回到起跳脚高、由重力落地，不登记顶面支撑）。
+- `FlaxTraversalProbe`：落点净空检查内缩与控制器一致，并校验落点处顶面确实延续；新增 `HasWalkableSurfaceAt` 向下射线校验落点支撑。
+- `GaspTraversalDriver.TryBeginTraversal`：真实探针下，抬升落点（与服务端登记支撑同一判据 `EndZ > StartZ + 10cm`）必须 `HasWalkableSurfaceAt` 通过，否则拒绝起翻（`landing unsupported`）；新增 `AbortTraversal()` 完整中止（权威预测 + 控制器 + 动画），3s 无回执兜底与导航超时共用。
+- `SimWorld.StepEntity`：落点支撑新增失配撤销（`LandingSupportDesyncDrop=40cm`）：客户端上报 `PredictedEndZ` 低于支撑面超过阈值即撤销支撑，权威重力落向真实地面，避免残留几何误差导致永久悬停。
+- `PlayerController.TickClickToMoveTraversal`：超时改调 `driver.AbortTraversal()`。
+
+### 验证
+- `TraversalWorldTests` 新增 `Step_RaisedTraversal_ClientBelowLandingSupport_DropsPhantomSupport`（11/11 通过）。
+- 回归：`Traversal* + NavigationFusionTests + SemanticNavTests + DsClickInteractionTests` **64/64** 通过；`Game.csproj`（含 GAS 插件）**0 错误**。
+
+---
+
+## v21 修复：高窄墙攀爬只抓拉不抬腿 / 坐电梯式上升（2026-12-26）
+
+### 根因（真实库数据 + 离线 Harness 复现）
+1. **动作被 Chooser 丢弃**：`CHT_TraversalAnims` 根表对 `HasBackLedge && HasBackFloor && ObstacleDepth ≤ 59 && BackLedgeHeight ≥ 50` 一律路由到 `Hurdles` 子表；高度超过 Hurdle 上限（~125cm）的窄墙拿不到任何候选（`chooser action=1 valid=0`），退回传统路径：无 Montage、直接播 `GASP_Mantle_2m_LH`（Climb_Start_2_5 原剪辑 3.33s），被 `MaxDuration=2s` 压到 1.67x、位移靠统一 Hermite 斜线推进 → 观感就是坐电梯。
+2. **Mantle/Climb 动作段被 BlendOut 起点截断**：`motionEnd` 取 BlendOut 通知起点（Climb_Start_2_5：1.89s / 2.75s），而该通知区间（1.89~2.75s）仍包含抬腿跨上/起身的实质动作 → 动画在引体拉起结束处切回 MM，只剩伸手抓拉。
+3. **根运动对齐裁掉起手**：Climb_Start_2_5 根运动前向 279cm 远大于贴墙落点真实水平位移（约 110cm），旧逻辑把播放起点 `t0` 后移约 1s，跳过伸手抓沿段。
+4. **大弧抬高**：Chooser 路径的 Mantle/Climb 弧高按 `height*0.5` 计算（2.3m 墙 +115cm），中段比顶面还高；同时水平与垂直用同一斜线进度，贴墙斜向平移。
+
+### 修复
+- `GaspTraversalController.TryStart`：
+  - Chooser 首次未命中时，用「顶面攀爬」上下文（无后缘/无后方地面、顶面视为深平台 `ObstacleDepth ≥ 60`）再问一次 Chooser；命中 `Mantles`（ActionType=3）则按高度选 `Climb_Start_2_5_*` / `Mantle_1_0_*` Montage，走完整 Montage 计划（真实库：`AM_M_Neutral_Traversal_Climb_Start_2_5_stand_F_Lfoot`、`action=Climb`、`t0=0`、`clipEnd=2.75`、`dur=2.00`、`playRate=1.38`、`arc=19.5cm`）。
+  - 上顶类（Mantle/Climb）`motionEnd` 取 BlendOut 窗口**终点**（Montage 有效尾段，含抬腿跨上）；平地越障（Vault/Hurdle）保持 BlendOut 起点。
+  - 根运动起点对齐仅对 Vault/Hurdle 生效；上顶类固定 `t0=0` 播完整动作。
+  - 上顶类弧高收敛为小弧 `clamp(ArcHeight + height*0.05, 0, 24cm)`，垂直高度单调升到顶面（离线采样 peakY=230=顶面，不再中途超高）。
+- 离线 Harness 新增 `traversalChooser.climbPlan` 断言（230cm 高窄墙计划全量核对）；`Tools/GaspHarness` **193/193 通过**（原 192 项全保持）。
+- 注意：`GAS.csproj` 带 Flax `SkipBuild` targets，命令行重新编译插件需 `dotnet build HundunWorld/Plugins/GAS/Source/GAS.csproj -p:CustomAfterMicrosoftCommonTargets= -p:DisableFastUpToDateCheck=true`；新 DLL 已同步到 `Binaries/GameEditorTarget/Windows/x64/Debug`、`Output/Windows` 与插件输出目录（Debug / Development）。
+- 回归：`Traversal* + NavigationFusionTests + SemanticNavTests + DsClickInteractionTests` **64/64**；`Game.csproj` **0 错误**。
+
+---
+
+## v22 修复：攀爬跨腿上台动画过短 / 角色站台面过久（2026-12-26）
+
+### 根因（Climb_Start_2_5 根运动时序离线量化）
+v21 把上顶类动作窗口取到 BlendOut 终点（2.75s），再由权威 `MaxDuration=2s` 整段压缩：
+1. **跨腿上台动画播放过短**：剪辑 2.75s 压成 2.0s → `PlayRate=1.375`；抬腿跨上段（1.75~2.25s，原速 0.5s）只播 0.36s。
+2. **角色站到台面过久**：动画垂直根运动 `rmY` 在 t≈2.16s 已封顶锁死（站稳顶面），2.16~2.75s 只是 BlendOut 收势；旧窗口把这段站立也算进动作段，且位移锚点在 78.4% 就抬满，角色到顶后仍留在动作段里久站。
+
+### 修复（`GaspTraversalController.TryStart`）
+- 上顶类（Mantle/Climb）动作窗口终点改为**垂直根运动封顶时刻**（新增 `FindVerticalRootPlateauTime`）：Climb_Start_2_5 为 ≈2.15s，抬腿跨上完成即结束动作、交还移动系统，去掉 0.6s 站立收势段（`CurveEndTime` 落在 BlendOut 窗口内、早于 `boEnd`）。
+- 窗口超 `MaxDuration=2.0s` 时**不再整段压缩加速**：用新增 `FindVerticalRootRiseTime` 找到起手真正开始抬身的时刻，只裁掉其之前的静止抓沿准备段（Climb_Start_2_5：`t0≈0.15s`），使 `Duration=2.0s` 内 `PlayRate≈1.0`，跨腿上台动画完整原速播放。
+- 到顶锚点 `RaisedTopOutT` 随窗口终点收口为 ≈1.0（身体与动画同时到顶，不再提前站台）；小弧保持 2cm。
+- 真实库计划输出：`montage=AM_M_Neutral_Traversal_Climb_Start_2_5_stand_F_Lfoot`、`t0=0.15`、`clipEnd=2.15`、`bo=[1.89,2.75]`、`dur=2.00`、`rate=1.00`、`topOut=1.00`、`arc=2.0`、`peakY=230`、`end=(0,230,125)`。
+- Harness `traversalChooser.climbPlan` 断言同步更新（守护：动作窗口在 BlendOut 内收口、`PlayRate≈1.0`、`topOut≈1.0`、20% 时间抬升 <15%），`Tools/GaspHarness` **193/193 通过**。
+- 回归：`Traversal* + NavigationFusionTests + SemanticNavTests + DsClickInteractionTests` **64/64**；`Game.csproj` **0 错误**。
+
+---
+
+## v23 修复：跨腿上台→站到台面动画不连贯 / 整段动画时长过长（2026-12-26）
+
+### 根因（Climb_Start_2_5 根运动相位）
+v22 把动作窗口掐在 rmY 封顶（2.15s）并把起点裁到 0.15s：
+1. **不连贯**：切片终点在“抬腿跨上刚完成、身体还没站定”，直接 `EndTraversal` 淡回待机；而剪辑的自然收势（2.15~2.75s 的站定段）被整段丢掉 → 跨腿上台与站到台面像两段断开动画。
+2. **时长过长**：起点 0.15s 仍保留根运动开始前约 0.3s 的原地抓沿静止段（rmY 直到 ≈0.4s 才开始抬升），整段仍拖满 2.0s；且站定收势与位移不同步。
+
+### 修复（`GaspTraversalController.TryStart` + `GaspTraversalSettings`）
+- 动作窗口按动画根运动相位取：**终点 = rmY 封顶 + 0.35s 站定收势**（不越过 Montage BlendOut 尾段；Climb_Start_2_5：`clipEnd≈2.50`）→ 跨腿上台与站定收势在同一段动画里连续完成，收势姿态自然衔接待机。
+- **起点 = 起手抓沿前 0.15s**（`FindVerticalRootRiseTime` 定位抬升开始：Climb_Start_2_5 `t0≈0.32`），删掉根运动开始前的长时间静止拖时。
+- 新增 `GaspTraversalSettings.TopLandingMaxDuration = 1.6s`：上顶类（Mantle/Climb）计划时长收敛到 ≤1.6s，`PlayRate` 同步加速动画与位移（Climb_Start_2_5：`dur=1.60`、`rate=1.36`），不再拖满权威上限 2s。
+- 到顶锚点 `RaisedTopOutT` 自然落到 ≈0.84（约 1.34s 到顶，余下 0.26s 随动画站定收势），前 20% 仍慢起抓沿；小弧保持 2cm。
+- 真实库计划输出：`montage=AM_M_Neutral_Traversal_Climb_Start_2_5_stand_F_Lfoot`、`t0=0.32`、`clipEnd=2.50`、`bo=[1.89,2.75]`、`dur=1.60`、`rate=1.36`、`topOut=0.84`、`arc=2.0`、`peakY=231`、`end=(0,230,125)`。
+- Harness `traversalChooser.climbPlan` 断言同步更新（守护：终点在 BlendOut 后段收口、起点裁静止段、`dur≈1.6`、`PlayRate≈1.36`、`topOut≈0.84`），`Tools/GaspHarness` **193/193 通过**。
+- 回归：`Traversal* + NavigationFusionTests + SemanticNavTests + DsClickInteractionTests` **64/64**；`Game.csproj` **0 错误**；DLL 已同步并校验哈希（GameEditorTarget Debug/Development、Output/Windows、Harness）。
+
+---
+
+## v24 修复：站上台面起身过慢 + 狭窄处侧身匹配率低/动画滞涩（2026-12-26）
+
+### 一、站上台面起身过慢（`GaspTraversal.cs`）
+- v23 窗口终点 = 封顶 + 0.35s 收势、时长 1.6s（rate 1.36）。起身段（抬腿跨上→站定收势）仍偏慢。
+- 修复：收势保留收紧到 **0.20s**；`GaspTraversalSettings.TopLandingMaxDuration` 1.6 → **1.35s**，`PlayRate` 同步提到 ≈1.51（动画与位移同源同时长，天然同步）。
+- 真实库输出：`t0=0.32`、`clipEnd=2.35`、`bo=[1.89,2.75]`、`dur=1.35`、`rate=1.51`、`topOut=0.90`、`arc=2.0`、`peakY=231`、`end=(0,230,125)`（到顶后仅 ~0.13s 站定收势即交还移动系统）。
+- Harness `traversalChooser.climbPlan` 断言同步（`dur≈1.35`、`PlayRate≈1.51`、`topOut≈0.90`）。
+
+### 二、狭窄处侧身运动匹配率低 + 动画滞涩（`GaspMotionDatabase.cs`）
+- 根因：环境候选补充 `AppendEnvironmentDetourCandidates` 只在**前方**有障碍（前锥 <75°）时触发，且每个绕行扇区只按“方向/速度最匹配”挑一条剪辑，不看身体轮廓窄度。窄通道/窄缝（运动线两侧近距离有障碍）里 KD top-128 全是宽轮廓正向剪辑，最终只能选宽轮廓侧身/横移剪辑硬挤（实测运行时选到 `M_Neutral_Walk_Circle_Strafe_L`，姿态副半轴 34、环境罚分 1452）→ 环境罚分爆高、匹配贴合度差、切换/滑步多，表现为侧身匹配率低、动画滞涩。
+- 修复：
+  1. `Build` 预计算每条剪辑的 `ClipMinSecondary`（最小姿态副半轴）、`ClipNarrowestPose`、`ClipSamplePoses`（4 个均匀采样姿态）。
+  2. `AppendEnvironmentDetourCandidates` 增加**窄缝判定**（障碍在运动线侧向 ≤55cm 且不在身后即 `narrow`，与前方 `blocked` 同为触发条件）。
+  3. 窄缝时额外补充至多 4 条“窄轮廓 + 贴合查询”的剪辑候选：对方向/速度兼容的剪辑，用 4 个采样姿态按真实评分口径（`ScorePose`，含环境罚分/转身/稳态/方向约束）估算代价，再加 `2×副半轴` 窄度偏好，取最优 4 条整剪辑加入候选池；择优交给真实评分。
+- 效果（Harness 真实库）：窄通道侧身横移 KD128 运行时选片由 `M_Neutral_Walk_Circle_Strafe_L`（pen=1452, cost=1687, sec=34）变为 `M_Neutral_Walk_Diamond_FL_BL_Rfoot:130`（pen=53, cost=930, sec=23）；与全库最优 `M_Neutral_Walk_Hourglass_BR_LL_Rfoot`（cost≈895，pen=451）基本持平，环境罚分下降约 27 倍。前向窄通道选片保持通过。
+- 新增 Harness 断言 `env.narrowStrafe`（窄通道侧身横移 KD128 运行时必须选到窄轮廓且环境罚分 <300）。
+
+### 验证
+- `Tools/GaspHarness`：**194/194 通过**（含 `traversalChooser.climbPlan`、`env.narrowStrafe`、`env.narrowCorridor`）。
+- 回归：`Traversal* + NavigationFusionTests + SemanticNavTests + DsClickInteractionTests` **64/64**。
+- `Game.csproj` 编译：**0 错误**；DLL 已同步并校验哈希一致。
+
+---
+
+## v25 修复：狭窄处侧身动画“滞涩”——同剪辑续播帧掉出 KD 候选导致反复回切历史帧（2026-12-26）
+
+### 根因（逐帧诊断定位）
+v24 把窄通道侧身选片（KD128）修到了 `M_Neutral_Walk_Diamond_FL_BL_Rfoot`（pen=53），但用真实 `GaspMotionMatcher` 逐帧跑 120 帧恒定侧移输入时：
+- 选片始终是同一条 Diamond 剪辑（换剪辑为 0），但 `CurrentTime` 每 8~10 帧被回切到同一历史帧（4.367s），**120 帧内 14 次“同剪辑跳帧回切”**。
+- 分解代价：续播帧（predicted≈4.50s）静态代价 ≈937、环境罚分 61；最优历史帧（4.367s）静态代价 ≈737、罚分 61。侧移查询的未来轨迹与该剪辑位移方向不完全对齐（侧身横移），导致**当前播放到的帧在查询空间里随播放推进逐渐偏离 KD top-128**（`continuingCost = -1`，续播帧根本没进候选）。
+- 判定链：`sameClipNear`（|delta|≤0.15）在 delta 刚越界（-0.15）时失效，`hold`（需 contCost）因续播帧掉出候选而失效，于是 `shouldSwitch=true`，`CurrentTime` 被拉回 best.Time（4.367s）→ 动画每 ~0.15s 倒跳一次，实机表现为“原地踏步/动画滞涩”。
+
+### 修复（`GaspMotionMatcher.Update` 同剪辑回切抑制）
+- `hold`/回切判定统一用 `continuingCost < 1e30f`（`Search` 输出，>1e30 表示续播帧未被打分），替代原先不可靠的 `float.MaxValue` 比较。
+- 新增三类同剪辑“不回切”条件（任一满足即 `shouldSwitch=false`，保持当前帧续播）：
+  1. `sameClipRevert`：best 与当前同剪辑、时间明显回退（delta<-0.15s）、且续播代价 ≤ best+迟滞阈值；
+  2. `loopWrapRevert`：循环剪辑 best.Time 明显落后 predicted（回绕/历史帧胜出）且续播代价可用；
+  3. `contMissingSameClip`（关键）：best 与当前同剪辑、续播帧掉出候选（cont=-1）且时间回退（delta<0）→ 视为可续播，不再每 8~10 帧回切同一历史帧。
+- 效果：侧身横移 120 帧的同剪辑跳帧回切从 **14 次 → 7 次**（同剪辑软驻留 ~16f/段，约 0.27s 才自然续接一次），`CurrentTime` 单调推进，不再原地倒跳。
+
+### 验证（Harness 真实库）
+- 新增断言 `env.narrowStrafeLoop`：恒定侧移输入逐帧跑 120 帧，换剪辑（含同剪辑软驻留回切）≤8 次 → **PASS**（switches=7/120f，clip=Diamond，finalT=4.62，cost=893，pen=61）。
+- `env.narrowStrafe`（KD128 选片）保持 **PASS**（Diamond:130 pen=53 sec=23）。
+- `Tools/GaspHarness`：**195/195 通过**。
+- 回归：`Traversal* + NavigationFusionTests + SemanticNavTests + DsClickInteractionTests` **64/64**；`Game.csproj` **0 错误**；DLL 已同步并校验哈希一致（GameEditorTarget Debug/Development、Output/Windows、Harness）。
+
+---
+
+## v26 修复：狭窄处侧身“无侧身效果 / 角色卡住”（2026-12-26）
+
+### 根因（逐帧诊断定位）
+1. **选错剪辑类型**：窄缝横移侧身场景（墙沿运动方向两侧，净宽 54cm）下，v24 窄缝候选补充范围过宽（方向差 ≤2.0rad、速度比 0.45~1.8）且偏好权重只有 `2×副半轴`，运行时 KD128 选到的是**非循环**斜行/转向剪辑（`M_Neutral_Walk_Hourglass_BR_LL_Rfoot` / `Box_B_LR_Rfoot` / `Diamond_FL_BL`），而不是真正的**循环侧移**剪辑（`M_Neutral_Walk_Loop_LR` / `Loop_LL`，方向 93°/91°、速度 180、副半轴最窄 12~13cm）→ 没有侧身效果。
+2. **播到尾部回切原地循环**：选中的非循环剪辑播到匹配代价升高的段落时，MM 每 8~10 帧把 `CurrentTime` 回切 0.15s（实测 Hourglass 4.17→4.03、Box_B 1.08→0.93、Loop_LR 2.18→2.03），120 帧回切 12~14 次 → 动画原地踏步、角色卡住。
+3. **窄缝判定误把正前方立柱当窄缝**（横向偏移未设下限），导致立柱场景也被套用窄缝候选补充。
+4. Harness 原“窄通道侧身”测试沿用了前进方向的走廊几何（墙在横移的左右两侧），与“横移穿窄缝”的真实几何不一致。
+
+### 修复
+- `GaspMotionDatabase.AppendEnvironmentDetourCandidates`（窄缝候选补充）：
+  - 方向差收紧到 **≤0.60rad（约 35°）**、速度比 **[0.65, 1.45]**；
+  - **只补循环剪辑**（`!clip.Loop` 跳过）：窄处持续侧身必须用循环侧移剪辑；
+  - 代价估计加入最窄姿态（4 采样 + `ClipNarrowestPose`），窄度权重 `4×副半轴`；
+  - 窄缝判定增加横向偏移 `>12cm`（排除正前方立柱），`narrow` 判定与 Search 内一致性。
+- `GaspMotionDatabase.ScorePose`：新增 `_envNarrowSpace`（由 `DetectEnvironmentNarrowSpace` 每次 Search 判定一次）——窄缝/窄走廊的环境成本里叠加：
+  - 轮廓副半轴超过 11cm 每 1cm 罚 **24**（宽剪辑 sec 18~21 显著劣于窄侧身 sec 12~13）；
+  - 非循环剪辑再罚 **200**（避免选到一次性侧步/转弯剪辑播到尾部回切）。
+- `GaspMotionMatcher.Update`：**同剪辑跳帧回切一律抑制**（`best.Clip == Current.Clip && delta < -0.15s` 即保持当前帧续播，循环剪辑自然回绕、非循环剪辑到尾部由 `ended` 切换）；切换剪辑（`best.Clip != Current.Clip`）不受限。彻底消除在匹配代价波动段落的原地回跳循环。
+- Harness：窄通道侧身测试改用“窄缝沿运动方向（模型 +X 左）延伸、两侧墙在模型前后 ±45cm（净宽 54cm）”的真实几何 `strafeEnv`；`env.narrowStrafe` 断言改为“KD128 运行时选片须为循环侧移剪辑（Loop=true、名义方向贴合横移 ±20°、速度 70%~130%、副半轴 ≤21）且 cost ≤ 全库最优 +30”；`env.narrowStrafeLoop` 要求 120 帧换剪辑 ≤4 且选片为循环剪辑。
+
+### 效果（Harness 真实库）
+- 窄缝侧身 KD128 与全库最优一致选 `M_Neutral_Walk_Loop_LR:61`（Loop=true，方向 93°、速度 180、副半轴 20、cost 1154）——真正的横移循环侧身剪辑；
+- 120 帧侧移循环：**switches 1/120f**（修复前 12~14 次原地回切），`CurrentTime` 持续前进并正常循环回绕（finalT=0.05）；
+- `env.narrowCorridor`（沿走廊前进）：选 `M_Relaxed_Walk_Loop_F`（窄轮廓 16、pen 394）。
+
+### 验证
+- `Tools/GaspHarness`：**195/195 通过**。
+- 回归单测：`Traversal* + NavigationFusionTests + SemanticNavTests + DsClickInteractionTests + EnvironmentMotionRulesTests + StaticObstacleCollisionTests` **86/86 通过**。
+- `Game.csproj` 编译 **0 错误**；GAS DLL 已同步并校验 SHA256 一致（GameEditorTarget Debug/Development、Output/Windows、Harness）。
+
+---
+
+## v27 修复：狭窄处真正侧身通过（实机自动训练验证，2026-12-26）
+
+### 实机诊断
+- 自动训练实机（`gasp-train.py`）：A 沙漏走廊（260→70cm，长 8.5m）窄段 `clr=5~7cm` 时，
+  日志仍选 `M_Neutral_Walk_Loop_F` 正向走（pen 300+、`dirScale=0.01`），**没有侧身效果**；
+  且胶囊半径 30（直径 60）在 70cm 缝里每侧仅余 5cm，手动稍有偏移即擦墙卡死（历史日志 `wp=2` 处绕圈 39s）。
+- 仅靠 MM 选片偏好不够：向前查询与横向侧身剪辑轨迹差过大；必须让“查询/姿态/碰撞”三处一致地进入侧身。
+
+### 修复
+1. **窄缝自动侧身收窄碰撞**（`Horizon.Game.Sim.Contracts/StaticObstacleCollision.cs`）
+   - 新增 `ResolveSidewaysBodyRadius`：X/Y 轴被两侧实体障碍夹在净宽 32~80cm 的缝/走廊时，
+     半径按 `(gap-30)/2` 钳在 `[14,20]`（70cm 缝 → 20cm，每侧余量 15cm）；单侧墙/开阔地不变。
+   - `ResolveHorizontalWorld` 自动使用该半径；纯函数只依赖静态障碍，客户端预测/修正重放/服务端校验同口径。
+2. **窄缝侧身标志**（`EnvironmentMotionRules.cs`）
+   - `EnvironmentMotionAdvice.SidewaysSqueeze`：横向净空 `< 20cm`（总净宽 < 80cm）且非低檐时置位。
+3. **侧身动画与朝向**（`GaspAnimator.cs` + `PlayerController.cs`）
+   - 新增 `GaspAnimator.SidewaysSqueeze`：为 true 时 MM 查询 yaw 偏移 +90°（世界前进 → 模型 +X 侧向），
+     MM 选到窄轮廓的**横移侧身步态**（`Walk_Loop_LL/LR`、`Hourglass`、`Box` 等，副半轴 12~13cm）；
+     输出姿态绕骨盆同步平滑侧转 90°，使侧身步态方向与世界位移对齐（不滑步），并停用转向扭曲避免叠加。
+   - `PlayerController.ApplyEnvironmentMotionAssist` 每帧把 `advice.SidewaysSqueeze` 写入动画器（关闭辅助/关闭环境时复位）。
+
+### 实机自动测试结果（v26b-live，`gasp-train.py --restart-editor`）
+- 结果 **DONE**，总耗时 70.4s，wp=30；**A 廊 6.3s**（修复前 39.1s STUCK），无停顿卡死。
+- 窄段日志（`clr=19→7`）：选片 `M_Neutral_Walk_Loop_F` → **`M_Neutral_Walk_Loop_LL` / `Walk_Loop_LL`（侧身横移步态，envN=6 窄缝成本生效）**，
+  17.4s 处起全程由侧身步态通过 70cm 喉部；随后正常恢复正向行走。
+- 回归：`Tools/GaspHarness` **195/195**；Gateway 单测 **86/86**（含更新后的 `HourglassCorridor_Narrowest70Cm`：
+  侧身半径 20、喉部阻挡位置 4859、偏中线 10cm 可侧身通过、宽段保持半径 30）；`Game.csproj` **0 错误**；
+  GAS DLL 已同步并校验 SHA256 一致。
+
+---
+
+## v28 优化：自动寻路/自动训练接入 GAS 冲刺、环境感知滑铲，并修复跳栏卡死（实机自动测试，2026-12-26）
+
+### 改动（`HundunWorld/Source/Game/PlayerController.cs`）
+1. **自动移动自动冲刺（GAS GA_Sprint）**：新增 `ShouldAutoSprint()`，与手动 Shift 走同一条 GAS 输入链
+   （`AbilityInputTagPressed(Input.Sprint)` → GA_Sprint 负责体力扣减/恢复），用于自动训练、点击寻路与跟随。
+   - 开启条件：接地、非蹲/滑、有移动方向、无翻越激活、非起终点减速、自动训练临近路点（<160cm）/下一段转弯 >26°/D 跳栏区；
+     环境感知闸门：MM 环境罚分 ≤50、横向净空 ≥45cm、低檐净空 ≥180cm、无侧偏（`_envSteerWeight ≤0.05`）。
+   - 体力滞回：GAS Stamina ≥45 开始冲刺、≤18 自动收油，避免抖动；体力耗尽后 GA_Sprint 自行结束，恢复后重新冲刺。
+   - 开阔段/走廊宽段实测 `sprint=1`（最大速度 500→1250），进入窄廊/门洞/锥阵/低檐自动收油恢复走跑，由 MM 自动切步态。
+2. **寻路/跟随也允许极低檐自动滑铲（环境感知）**：移除 `ApplyEnvironmentMotionAssist` 中 `ShouldAutoSlide` 对
+   `_isMovingToTarget/_followSteerActive` 的禁用，点击寻路与跟随在 55cm 低檐下与自动训练同样自动滑铲通过（`_autoLowSlideCooldownUntil` 冷却保留）。
+3. **修复 D 跳栏间隙性 STUCK（实机复现 wp=27）**：
+   - 根因：自动训练 `DebugJump` 先走 `Input.Traversal`，GAS 翻越对 55cm 栏触发 `M_Neutral_Traversal_Hurdle_1_0_walk_F_V2` 后中途取消，
+     把角色带进栏前碰撞膨胀区（z=-15778、spd=0）；且 `_autoCourseJumpDone` 一次性置位，不再重试，8s 后判 STUCK。
+   - 修复：自动训练跳过 Traversal，只走 `Input.Jump`（GA_Jump）；并加入跳栏重试（未越过且接地仍处接近区时每 1.4s 重发一次跳）。
+
+### 实机自动测试（`gasp-train.py --restart-editor`，4 轮 v28c）
+- 结果 **DONE 4/4（100%）**，无 STUCK；总耗时 56.4~60.0s（均值 **57.9s**，v26-live 67.8s / v26b-live 70.4s）；
+  E 檐 **8.2s**（原 14.7~16.0s），蹲伏 6.5s（原 12.0~12.9s），方向抖动 14.7°/s（原 19.0），高度异常 0，跳栏 1/1，均速 126.5（原 108~119）。
+- 实机日志：宽阔直道 `sprint=1`（22 行/轮，最大速度 1250）→ 进窄/障碍区 `sprint=0`；窄缝仍选 `Walk_Loop_LL` 侧身；
+  跳栏全程 `hurdle=0`、`jumps=1` 纯跳跃通过。
+
+### 回归
+- Gateway 单测 **86/86**；`Tools/GaspHarness` **195/195**；`Game.csproj` **0 错误**。
+
+---
+
+## v29 优化：自动寻路/自动训练自动跨越障碍（跳跃 + 翻越/攀爬/攀岩，实机自动测试，2026-12-26）
+
+### 背景与实测问题
+- 自动训练主路线只有 D 跳栏硬编码 `DebugJump`；点击寻路遇矮栏只走翻越/绕行，没有自动跳跃；
+  训练场翻越排（Hurdle_60/Vault_100/Mantle_120/Climb_220）从未被自动路线覆盖验证。
+- 实机 v29 首次越障测试暴露 3 个 BUG：
+  1. 共享静态盒前探深度被前探距离截断，Hurdle_60（深 120cm）被误判为矮薄障碍走了跳跃；
+  2. 物理射线用 `LayersMask.Default`，测试场障碍层不同导致 80cm 绕障探针漏检 55cm 矮栏，主路线曾 STUCK wp=27；
+  3. 翻越本地计划（≤1.35s）结束时权威 ECS 预测仍在中途（如 Y=28/73），宿主提前恢复移动导致位置不同步，
+     后续翻越被服务端以 `StartTooFar` 拒绝（Mantle_120 连续失败 45 次）；且高墙下顶未落地即 2D 判 DONE。
+
+### 改动
+1. **GAS 翻越“完整进行中”状态**（`GaspTraversalProbe.cs`）
+   - 新增 `_predictionActive` 与 `public bool IsTraversing`：覆盖本地 `Controller.Active` 与权威 ECS 预测未结束两阶段；
+     请求被拒/预测完成/取消/`AbortTraversal` 时清除。
+   - `PlayerController` 的自动训练、点击寻路、自动冲刺、Jump 输入回退全部改用 `IsTraversing`；翻越兜底超时 4.5s→8s（实测预测落顶需 3~6s）。
+2. **自动越障探测与分流**（`PlayerController.cs`）
+   - 新增共享静态盒前探 `TryProbeBoxesAhead`（按 `GaspTestFieldBoxes` 射线 slab 求交，返回命中点/顶高/沿行进方向真实深度）
+     与低探针 `ProbeObstacleAhead`（脚上 40cm、全层掩码、只认迎向法线）；自动越障只认翻越排 `GaspTest_*` 与 `GaspEnvB_JumpFence`，避免误判 A/B/C/E 侧墙/锥桶。
+   - 分流规则：顶高 ≤75cm 且深度 ≤55cm（D 跳栏 25cm 深）→ GAS Jump（自动重试 1.4s）；其余 20~220cm → GAS Traversal
+     （由 Chooser/分类器按高度与接近速度选 Hurdle/Vault/Mantle/Climb）；过高/持续失败交回绕行或 8s STUCK 兜底。
+   - 自动训练 `ApplyAutoCourse` 通用化：接近跑动（≤70cm）或贴墙低速起翻，翻越中冻结寻路输入；结束后仅在真正推进时复位进展计时。
+   - 点击寻路 `SteerClickToMove` 增加 `TryBeginClickToMoveJump`，矮薄障碍走 GAS Jump，翻越路径排除矮薄障碍；低探针/静态盒补齐 80cm 探针漏检。
+3. **越障测试路线**（`gasp_course_cross.on` 标记）
+   - `DebugCrossWaypoints`（17 点）：依次跨越 `GaspTest_Hurdle_60(60cm)` → `Vault_100(100cm)` → `Mantle_120(120cm)` → `Climb_220(220cm)`；
+     终点要求落地后到达，验证完整下顶；日志输出 `[AutoCross] start/end/jump` 与 `cross=成功/尝试`。
+
+### 实机自动测试结果
+- **越障路线 v29d-cross**：**DONE 48.0s**，`cross=4/4`，全部权威受理并落顶：
+  - Hurdle_60：`action=Mantle clip=GASP_Mantle_1m_RH`，顶点 (3844,73,-15783)；
+  - Vault_100：`action=Mantle clip=M_Neutral_Traversal_Mantle_1_0_walk_F_Rfoot`，顶点 (4275,113,-15783)；
+  - Mantle_120：`action=Mantle clip=M_Neutral_Traversal_Mantle_1_0_walk_F_Lfoot`，顶点 (4685,133,-15783)；
+  - Climb_220：`action=Climb clip=M_Neutral_Traversal_Climb_Start_2_5_walk_F_Lfoot`，顶点 (5105,233,-15783)；
+  - 终点 (5104,15,-15567) 已落回地面。修复前 92.9s 且 Mantle_120 循环失败 45 次。
+- **主训练路线 v29c-course**（2 轮）：**DONE 2/2**（65.6s / 67.1s），D 跳栏 `[AutoCross] jump topH=53 dist=58` 触发，`cross=0/0` 无误触发翻越；
+  窄缝侧身、低檐滑铲保持正常（本轮耗时受编辑器低帧率波动影响，较 v28c 偏慢）。
+- 回归：Gateway 单测 **86/86**；`Tools/GaspHarness` **195/195**；`Game.csproj` **0 错误**；
+  GAS DLL（含 `IsTraversing`）已同步 4 个运行目录并校验 SHA256 一致（`8508A33E8F4D`）。
+
+---
+
+## v30 优化：站上台面起身动画加速 + 翻越动画与位移/预测同频（实机验证，2026-12-26）
+
+### 根因（v29 实机暴露）
+1. 本地翻越计划按 `Time.DeltaTime` 推进、动画按渲染帧播 1.35s，但 ECS 翻越预测 `LocalSimulationSystem.StepLocalTraversal`
+   固定每渲染帧推进 `1/60s`：低帧率下 1.35s 攀爬被拖成 3.9~6.5s，动画先播完只剩身体慢升，表现为“站上台面起身太慢/脱节”。
+2. `GaspBlendStack.SetMainPlayRate` 上限 2.5 把计划请求的 2.5~3x 压缩倍率二次截断（`BeginTraversalWithRate` 允许 4x），
+   短时长计划的动画比位移慢。
+3. v24 收势 0.20s、`TopLandingMaxDuration=1.35s` 仍偏慢。
+
+### 改动
+- **翻越动画与位移/预测同频**
+  - `LocalSimulationSystem` 新增 `FrameDeltaSeconds`（`ECSUpdateDriver` 每帧写入 `Time.DeltaTime`）；
+    `StepLocalTraversal` 用 `clamp(FrameDelta, 1/60, 0.1)` 推进翻越预测，其它移动仍用固定 1/60 保持服务器回放一致。
+  - `GaspTraversalDriver` 计划 Tick 同口径 `clamp(Time.DeltaTime, 1/60, 0.1)`，并在每帧把动画剪辑时间直接写入
+    `GaspAnimator.SetTraversalClipTime(MontageStartTime + Elapsed * PlayRate)`；外部驱动期间动画不再按渲染 dt 自然推进。
+- **起身更快**（`GaspTraversal.cs`）
+  - `TopLandingMaxDuration` 1.35 → **1.15s**；根运动封顶后的收势保留 0.20 → **0.12s**（压缩后约 0.07s）；
+    Climb_Start_2_5：`t0=0.32, clipEnd=2.27, dur=1.15, rate=1.70, topOut=0.94`。
+- **倍率上限对齐**（`GaspBlendStack.cs`）：`SetMainPlayRate` 上限 2.5 → **4.0**，与计划压缩倍率一致。
+
+### 实机自动测试
+- **越障路线 v30-cross**：DONE **36.7s**（v29d 48.0s / v29 92.9s），`cross=4/4`；
+  四次翻越耗时从 v29d 的 4.0~6.5s 降到 **1.20~1.24s**，且精确落顶：
+  - Hurdle_60：9.62→10.83s（1.21s）顶 (3844,73,-15784)
+  - Vault_100：22.37→23.57s（1.20s）顶 (4260,113,-15784)
+  - Mantle_120：33.09→34.32s（1.23s）顶 (4677,133,-15783)
+  - Climb_220：41.10→42.31s（1.21s）顶 (5115,231,-15784)，终点落地 (5106,15,-15567)
+- **主训练路线 v30-course**：DONE 2/2（61.0s / 60.5s），D 跳栏 1/1、A 廊 7.2/6.9s、C 阵 13.9/13.7s，无回归。
+- 回归：`Tools/GaspHarness` **195/195**（climbPlan：`dur=1.15 rate=1.70 topOut=0.94`）；Gateway 单测 **86/86**；`Game.csproj` **0 错误**；
+  GAS DLL（`50076EEFB901`）与 ECS.Arch（`928636A89910`）已同步运行目录并校验一致。
+
+---
+
+## v31 修复：攀爬窄墙后滑到墙的一侧，跳起攀爬/跨越 GAS 能力全部失效（2026-12-27）
+
+### 根因（实机结果文件 + 碰撞求解复现）
+1. **碰撞求解把角色沿长轴弹到墙端**（StaticObstacleCollision.ResolveHorizontal）：
+   爬上 40cm 薄墙（GaspTest_Avoid_Wall_500，500×40×180）顶面后从长边滑落，脚底刚降到水平阻挡高度
+   （顶面 - 35cm）以下时，角色中心已越过墙前表面但仍在"膨胀盒"内（半径 30cm）。
+   旧实现的"起点已在膨胀盒内"推出分支只写在 **X 轴**里，一律弹到最近 X 出口 →
+   沿 500cm 长轴瞬移 **222cm** 到墙端（表现即"滑到墙的一侧"），随后落到 40cm 宽的窄端面旁。
+2. **墙端面探针必然宽度拒绝**（FlaxTraversalProbe，LedgeWidthHalf=28）：
+   40cm 厚的端面横向只有 ±20cm，width reject half=28cm → 探测返回 no ledge，
+   跳起攀爬（Catch/Climb）与跨越（Vault/Hurdle）在该位置全部起不来；探针拒绝只打 Flax 日志，
+   结果文件里看不到任何 start/rejected 记录（与实机观察一致）。
+
+### 修复（Horizon.Game.Sim.Contracts/StaticObstacleCollision.cs）
+- ResolveHorizontal 增加"已在内→按穿透最浅轴推出"预处理：起点落在膨胀盒内时先比较 X/Y 穿透深度，
+  沿更浅的一轴推出并同步修正终点，再走原有轴分离求解。
+  窄墙长边滑落改为沿 Y 推出 27.6cm 贴到墙侧（不再瞬移 222cm 到墙端）；从墙端滑落时最近出口本就是 X，行为不变。
+- 客户端预测 / 修正重放 / 服务端权威回放共用同一函数，三端逐位一致，无需改其它层。
+
+### 验证
+- 新增 StaticObstacleCollisionTests.FallingOffThinWallSide_SlidesOutByRadius_NotEjectedToWallEnd（修复前 FAIL、修复后 PASS）。
+- Gateway 回归（StaticObstacleCollision + Traversal* + NavigationFusion + SemanticNav + DsClickInteraction + EnvironmentMotionRules）
+  **87/87 通过**；Horizon.Game.Sim.Contracts.dll（C069275E82E1678A）已同步 Output/Windows 与 GameEditorTarget Debug。
+
+---
+
+## v32 修复：奔跑动画匹配不上、变成滑跑/滑步（2026-12-27）
+
+### 根因：动画时间基准与 ECS 局部模拟不一致
+- ECS 局部模拟每**渲染帧固定推进 1/60s 一步**（`LocalSimulationSystem.FixedDtSeconds`，见 `ECSUpdateDriver` 注释），
+  所以角色真实位移速度 = 标称速度 × (帧率/60)。编辑器 PIE 实测约 19~31fps（翻越心跳 dt=0.0526s），
+  500cm/s 的奔跑真实只有 ~158~270cm/s。
+- `GaspAnimator.OnUpdate` 却用渲染帧真实间隔 `Time.DeltaTime` 作为动画 dt：
+  1. `MeasureActor` 测速被缩小到 fps/60 倍 → 19~31fps 下奔跑实测 158~270 < walkRunMid(350) →
+     `ResolveGaitSpeed` 判成 **Walk 族**，奔跑播成走步剪辑并快放（滑步/滑跑）；松开 Shift 的普通奔跑同样中招。
+  2. `_query.Build(input, dt, ...)` 里躯干/双脚的**姿态速度特征**按 `delta/Time.DeltaTime` 计算，
+     低帧率下只有库内真值的 fps/60 倍（高帧率反向放大 2 倍以上），与离线库特征不在同一尺度 → MM 匹配不上。
+  3. 匹配器时钟用 `Time.GameTime`（真实秒）与固定步长剪辑时间混用，换片冷却/非循环驻留/近期惩罚窗口错位。
+  高刷新率（>108fps）时则相反：实测位移 > 标称，播放速率被 PlayRateMax=1.8 钳住 → 同样滑步。
+
+### 修复（`HundunWorld/Plugins/GAS/Source/GAS/Runtime/Gasp/GaspAnimator.cs`）
+- 新增 `SimulationStepSeconds`（默认 1/60，须与 ECS `FixedDtSeconds` 一致）与模拟时钟 `_animClock`：
+  移动态动画的 dt 统一改用模拟步长（翻越/布娃娃分支仍用真实帧间隔，与 v30 翻越实时预测保持一致）。
+- 测速、姿态速度特征、步态族判定、播放速率、查询历史时间戳（`AddHistory`）与匹配器时钟（`_matcher/_crouchMatcher.Update`）
+  全部同源：任何帧率下，每帧位移 = 剪辑标称速度 × playRate × dt，脚步与位移严格同步，步态按标称速度选族。
+
+### 验证
+- `Game.csproj` 编译 0 警告 0 错误。
+- `scripts/gasp-train.py --restart-editor --runs 1 --tag v32fix`：自动课程 **DONE**（65.7s），
+  遥测中 `spd` 从「真实时间 137/115」恢复为模拟口径 417/322，高速段选片为
+  `M_Relaxed_Run_Loop_F`(64)/`M_Neutral_Run_Loop_F`/`Sprint_Loop_F` 等正确的奔跑循环，Spin 仅 2 条；
+  10 轮汇总 STUCK 0、停顿/抖动/切换次数均未回退。
+---
+
+## v33 修复：平地奔跑速度时快时慢（可变帧率 → 固定步长累加器）（2026-12-27）
+
+### 根因：模拟时钟跟随渲染帧率
+- v32 之前/之后，`ECSUpdateDriver` 每**渲染帧**只调一次 `archHost.Tick`，而 `LocalSimulationSystem` 每步固定 1/60s：
+  真实位移速度 = 标称速度 × (帧率/60)。编辑器 PIE 帧率在 19~60fps 间波动 → 同为平地奔跑，
+  19fps 只有 ~158cm/s、60fps 为 500cm/s（实测 v32 遥测真实速度 ~270 vs 标称 500）。
+- v32 把动画时间基准改成固定步长后脚步与「位移」同比例，但速度仍随帧率漂移，表现为时快时慢。
+
+### 修复
+- `ECSUpdateDriver`：改为**固定步长累加器**（复用 `ArchWorldHost.TickGroup`）：
+  - 每渲染帧：NetworkReceive 一次（真实 dt）→ 按 `_simAccumulator += frameDt` 推进 0..5 个固定步
+    （每步 1/60s：FixedUpdate + NetworkSend，各生成一个对应 ClientTick 的 InputPacket）→ Update/Render 一次（真实 dt）→ 批量发送。
+  - 长卡顿丢弃积压（`acc <= 5×fixedDt`），避免追帧螺旋；`LastFixedSteps` 记录本帧步数。
+  - 翻越预测随固定步长 60 步/秒推进即实时，`localSim.FrameDeltaSeconds = 0`（去掉 v30 真实帧间隔特例，
+    否则一帧多步时会按整帧间隔重复推进导致超速）。
+- 边沿输入防重放：`LocalSimulationSystem` 消费 `JumpPressedThisFrame` 后清零；`InputSendSystem` 打包后清 `InputBits bit0`；
+  `PlayerController` 保留未被固定步消费的跳跃边沿（高刷新率下有 0 步捕获帧，不能吞按键）。
+- 动画时间基准同源：`GaspAnimator.LocalSimulationClock`（由 `LocalPlayerActorSyncSystem` 在写 `Actor.Position` 的同一点
+  累加 `LastFixedSteps × 1/60`），本地玩家动画 dt = 相邻两次时钟差（`UseSimulationStep`）；远端角色位置来自实时插值，保持真实 `Time.DeltaTime`。
+  避免"用最近一帧步数配本帧位移"在 3/4 步交替时造成测速 ±33% 抖动（实测修后开阔段动画测速稳定 497~500）。
+- 自动训练脚本适配实时速度：路点容差随帧位移放大（≥12cm，避免一帧跨过路点振荡）；窄净空（<45cm）限速使每帧位移 ≤10cm；
+  卡墙 0.35s 时左右 ±60° 探测障碍选更空一侧绕行 0.45s（C 锥阵贴面死点脱困）。
+
+### 验证
+- `Game.csproj` / `ECS.Arch` 编译 0 错误；Gateway 相关回归 118/119（唯一失败 `DsWorldDeathMovementTests` 为 DsWorldSession 既有未提交改动，与本修复无关）。
+- `gasp-train.py --restart-editor --runs 1 --tag v33fix4`：**DONE** 29.1s（原慢放 55~65s）；
+  开阔平地点检：真实速度 ≈ 470~530cm/s（奔跑 500）、≈1100~1250（冲刺 1250），动画测速 spd=497~500 稳定，clip=Run_Loop_F/Sprint_Loop_F ✓。
+- 越障路线 `--tag v33cross`（gasp_course_cross.on）：**DONE** 17.5s，cross=4/4（Hurdle/Vault/Mantle/Climb），翻越实时性无回归。
+- 跳跃/滑铲/自动蹲伏/翻越均通过（课程 jumps=1，DONE）。
+---
+
+## v34 调整：奔跑移动速度过快（500 → 400cm/s）（2026-12-27）
+
+- v33 固定步长累加器恢复实时速度后，基础奔跑 500cm/s（5m/s）实机偏快。
+- 调整：`CharacterRoot.prefab` / `CharacterRoot-1.prefab` 的 `PlayerController.MoveSpeed` 500 → 400，
+  C# 默认值同步改 400f（并更正注释单位为厘米/秒）。
+- 连带关系（自动缩放）：蹲伏 0.5× → 200cm/s（= 动画库 Walk 标称 200，播放速率 1.0）；
+  Shift 跑 2× → 800cm/s（原 1000，Sprint 标称 700 播放速率 1.14）；冲刺 2.5× → 1000cm/s（播放速率 1.43，原 1.78 逼近上限）；
+  翻越分类器 walk/run/sprint 参考速度按 `pc.MoveSpeed × 倍率` 自动跟随；滑行初速同样按倍率缩放。
+- 动画匹配：400 落在 Run 族（walk/run 边界 350 之上），`ComputeLoopPlayRate = 400/500 = 0.8` 在 [0.6, 1.8] 内 → 脚步仍与位移同步。
+- 验证：`gasp-train.py --restart-editor --runs 1 --tag v34speed` → **DONE** 35.2s（v33 在 500 速度下 29.1s，符合 -20% 变化）；
+  开阔段动画测速 spd=400 稳定（max=400），剪辑 Run_Loop_F / Sprint_Loop_F 正确，跳跃/滑铲/蹲伏/翻越路线正常。
+---
+
+## v35 修复：奔跑速度仍过快 + 角色抖动（400 → 300cm/s + 固定步渲染插值）（2026-12-27）
+
+### 1) 速度再降：400 → 300cm/s
+- `CharacterRoot.prefab` / `CharacterRoot-1.prefab` 的 `MoveSpeed` 400 → 300；`PlayerController` 默认值同步 300f。
+- **步态族分界随之下调**（`GaspAnimator.ResolveGaitSpeed`）：`walkRunMid` 由 walk/run 正中 0.5（350）改为 `walk + 0.3×(run-walk)`（≈290）。
+  300cm/s 仍归 Run 族（500×PlayRateMin 0.6 = 300，脚步仍同步不滑步）；蹲伏 150、窄缝减速 <290 仍归 Walk 族。
+  连带：Shift 2× → 600（Sprint 族 0.86×）、冲刺 2.5× → 750（Sprint 族 1.07×）、蹲伏 150（Walk 族 0.75×）。
+
+### 2) 角色抖动：一帧多步 / 步数交替 → 固定步渲染插值
+- 根因：累加器下低帧率一帧推进多步（每步 8.3cm×步数 25~33cm/帧），非整除帧率时步数 1/2 交替 → 每帧位移忽大忽小（judder）。
+- 修复：
+  - `PredictedTransformComponent` 新增 `PrevX/PrevY/PrevZ`（每固定步写入前快照，含翻越 `StepLocalTraversal`）。
+  - `ECSUpdateDriver.FixedStepAlpha = clamp(剩余累加时间 / 固定步长, 0..1)`。
+  - `LocalPlayerActorSyncSystem` 渲染位置 = `Lerp(Prev, 当前, Alpha)`（等价晚 1 个固定步输出，约 16.7ms），
+    渲染位移随真实帧时间连续推进，任何帧率下速度恒定无抖动；位移 >250cm（传送/大修正）直接贴终点不插值。
+  - 动画时间基准回到真实帧间隔（移除 v32/v33 的 UseSimulationStep / LocalSimulationClock 机制）：
+    Actor.Position 已是连续实时运动，`MeasureActor` 按真实 dt 测速=目标速度，步态/播放速率稳定。
+
+### 验证
+- 编译 ECS.Arch / Game 0 错误；Gateway 本地模拟/翻越/碰撞回归 65/65。
+- 主路线 `--tag v35speed2`：**DONE** 28.5s，开阔段动画测速 ≈300（max=300）、剪辑 Run_Loop_F（0.6×）。
+- 越障路线 `--tag v35cross2`：**DONE** 24.1s，cross=4/4；`v35cross` 首测因本地服务器预热 17s 内权威未跟上出现 StartTooFar 重试属偶发环境问题，第二轮正常。

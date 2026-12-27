@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using FlaxEngine;
 
@@ -40,9 +41,15 @@ namespace HundunWorld.GAS.Gasp
                     if (added > 0)
                         db.SourcePath += "|mirror";
                 }
-                Databases[key] = db;
                 if (db.IsLoaded)
+                {
+                    Databases[key] = db;
                     DatabaseLoads++;
+                }
+                else
+                {
+                    Databases.Remove(key);
+                }
                 Debug.Log($"[GaspRuntimeCache] db {(db.IsLoaded ? "load" : "fail")} key={key} err={db.Error}");
                 return db;
             }
@@ -64,11 +71,28 @@ namespace HundunWorld.GAS.Gasp
                 }
 
                 var motion = new GaspMotionDatabase();
-                bool built = motion.Build(db, skeleton, modeTag);
-                MotionDatabases[key] = motion;
-                if (built)
+                bool built = false;
+                try
+                {
+                    built = motion.Build(db, skeleton, modeTag);
+                }
+                catch (Exception ex)
+                {
+                    // 构建异常不外抛（否则调用方每帧都会在同一处失败），按构建失败处理并允许下次重试。
+                    Debug.LogWarning($"[GaspRuntimeCache] motion build exception tag={modeTag} key={key}: {ex}");
+                }
+                bool ok = built && motion.IsBuilt;
+                if (ok)
+                {
+                    MotionDatabases[key] = motion;
                     MotionBuilds++;
-                Debug.Log($"[GaspRuntimeCache] motion {(built ? "build" : "fail")} tag={modeTag} key={key} ms={motion.BuildMilliseconds:F1} poses={motion.Poses.Count} err={motion.Error}");
+                }
+                else
+                {
+                    // 失败的构建实例不进缓存：一次意外失败不能污染缓存（否则后续要么命中坏实例、要么拿不到新库）。
+                    MotionDatabases.Remove(key);
+                }
+                Debug.Log($"[GaspRuntimeCache] motion {(ok ? "build" : "fail")} tag={modeTag} key={key} ms={motion.BuildMilliseconds:F1} poses={motion.Poses.Count} err={motion.Error}");
                 return motion;
             }
         }

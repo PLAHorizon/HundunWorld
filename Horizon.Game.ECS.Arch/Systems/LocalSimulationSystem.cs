@@ -5,6 +5,7 @@ using Horizon.Game.Sim;
 using Horizon.Game.Core.World;
 using Horizon.Game.ECS.Arch.Components;
 using Horizon.Game.ECS.Arch.Core;
+using Horizon.Game.ECS.Arch.Network;
 // MovementFormula 统一使用 Horizon.Game.Sim 版本（原 Core.Sim 副本已收敛删除）。
 using MovementFormula = Horizon.Game.Sim.MovementFormula;
 
@@ -23,6 +24,12 @@ public sealed class LocalSimulationSystem : ArchSystemBase
 {
     /// <summary>固定时间步长（秒），默认 1/60 秒。</summary>
     public float FixedDtSeconds { get; set; } = 1f / 60f;
+
+    /// <summary>
+    /// 本渲染帧实际间隔（秒），由客户端更新驱动每帧写入。翻越预测按它推进（下限固定步长、上限 0.1s），
+    /// 使低帧率下翻越位移与实时动画同速；其它移动预测仍按固定 1/60 步长保持确定性与回放一致。
+    /// </summary>
+    public float FrameDeltaSeconds { get; set; } = 0f;
 
     /// <summary>
     /// 单帧移动推进（阶段 1.3）：三段跳冲量/跳跃计数/公式调用唯一实现，与
@@ -191,6 +198,10 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             // 改用 JumpPressedThisFrame（仅按下边沿为 true）后，持续按住只触发一次 jumpCount++。
             // 非轻功分支原 jumpCount = 1 重置保证只跳一次，边沿触发后行为一致。
             var isJumpPressed = input.JumpPressedThisFrame;
+            // 固定步长累加器会让同一渲染帧推进多步：边沿只允许本步消费一次，
+            // 否则三步会被当成连按三次（轻功三段跳一帧耗光）。
+            if (isJumpPressed)
+                input.JumpPressedThisFrame = false;
 
             if (!_jumpCounts.ContainsKey(entity.Id))
                 _jumpCounts[entity.Id] = 0;
@@ -287,6 +298,11 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             // 地面未知（采样 NaN 或无采样器）时保持上一帧判定，避免把“未知”误报成腾空。
             pred.Grounded = groundedKnown ? isGroundedNow : wasGrounded;
 
+            // 记录本步开始前的位置，供渲染帧在 Prev → 当前 之间插值（平滑跨帧位移，消除抖动）。
+            pred.PrevX = pred.X;
+            pred.PrevY = pred.Y;
+            pred.PrevZ = pred.Z;
+
             pred.X = nx;
             pred.Y = ny;
             pred.Z = nz;
@@ -295,6 +311,25 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             if (isLocal)
             {
                 pred.ClientTick = CurrentClientTick;
+
+                // 重放历史必须在预测完成时立即登记（早于同组 order=20 的 ReconciliationSystem），
+                // 而不是等到 NetworkSend 组的 InputSendSystem 才写：否则收到服务端修正时，本帧刚预测的
+                // tick 尚未入历史，重放漏掉未确认步把 pred 硬拽回服务端旧位置（实测单次拽回 346cm）。
+                // InputHistoryBuffer.Add 自身有 ClientTick 严格递增去重，随后 InputSendSystem 的 Add 会被安全忽略。
+                InputHistoryBuffer.Instance.Add(new Horizon.Game.Message.Sync.InputPacket
+                {
+                    CharacterId = netId.EntityId,
+                    ClientTick = pred.ClientTick,
+                    InputBits = input.InputBits | (pred.Grounded ? (1u << 7) : 0u),
+                    LookYaw = input.LookYaw,
+                    LookPitch = input.LookPitch,
+                    MoveX = input.MoveX,
+                    MoveY = input.MoveY,
+                    PredictedEndX = pred.X,
+                    PredictedEndY = pred.Y,
+                    PredictedEndZ = pred.Z,
+                    MaxSpeed = input.MaxSpeed,
+                });
 
                 // 修复：将 input.LookYaw 写入 pred.Yaw，使 LocalPlayerActorSyncSystem 能读到朝向。
                 // 原实现完全不更新 pred.Yaw，导致 LocalPlayerActorSyncSystem 读到的 Yaw 永远是初始值 0。
@@ -315,6 +350,10 @@ public sealed class LocalSimulationSystem : ArchSystemBase
     private void StepLocalTraversal(World world, Entity entity, ref PredictedTransformComponent pred,
         TraversalRuntime traversal, bool isLocal)
     {
+        // 翻越预测用真实帧间隔（下限 1/60、上限 0.1s）：低帧率下不再拖成慢动作，与动画同速落顶。
+        float stepDt = FrameDeltaSeconds > FixedDtSeconds
+            ? System.MathF.Min(FrameDeltaSeconds, 0.1f)
+            : FixedDtSeconds;
         var step = Stepper.Step(new MovementStepInput
         {
             X = pred.X,
@@ -325,8 +364,11 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             TraversalActive = true,
             TraversalPlan = traversal.Plan,
             TraversalElapsed = traversal.Elapsed,
-        }, FixedDtSeconds);
+        }, stepDt);
 
+        pred.PrevX = pred.X;
+        pred.PrevY = pred.Y;
+        pred.PrevZ = pred.Z;
         pred.X = step.X;
         pred.Y = step.Y;
         pred.Z = step.Z;

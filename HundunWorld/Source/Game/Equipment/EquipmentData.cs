@@ -44,6 +44,12 @@ namespace HundunWorld.Game.Equipment
         /// <summary>刚性模式下相对骨骼绑定位置的角色轴旋转。</summary>
         public Quaternion Rotation = Quaternion.Identity;
 
+        /// <summary>
+        /// 贴合缩放（默认 1 = 不缩放）。非刚性件围绕所映射主骨原点按主骨局部轴缩放，用于头发等
+        /// 贴体装饰补偿装备骨架与主身体骨架的尺寸差（避免发丝埋进头皮）。
+        /// </summary>
+        public Vector3 FitScale = Vector3.One;
+
         /// <summary>件专属材质路径（null 用 <see cref="EquipmentData.SkinnedMaterialPath"/>）。</summary>
         public string MaterialPath;
     }

@@ -106,6 +106,12 @@ namespace HundunWorld.Game.Planet
         private readonly int[] _bands = new int[5];
         private bool _paletteNullLogged, _rebaseSkippedLogged, _rebaseLogged;
 
+        /// <summary>世界模式下远景地形壳是否已把当前计划的块全部铺完（非世界模式恒为 true）。</summary>
+        public bool IsSettled => !_worldMode || _streamer == null || _streamer.IsSettled;
+
+        /// <summary>世界模式下远景地形壳还欠多少块（0 表示已经铺满）。</summary>
+        public int PendingTileCount => _worldMode && _streamer != null ? _streamer.PendingCount : 0;
+
         public override void OnStart()
         {
             _markerPath = MarkerPath();

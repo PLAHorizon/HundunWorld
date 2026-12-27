@@ -1375,10 +1375,20 @@ namespace HundunWorld.Game.Equipment
             }
         }
 
-        private static SkinnedEquipPiece Piece(string path, string rigidBone = null)
+        private static SkinnedEquipPiece Piece(string path, string rigidBone = null, Vector3? fitScale = null)
         {
-            return new SkinnedEquipPiece { ModelPath = path, RigidBone = rigidBone };
+            return new SkinnedEquipPiece { ModelPath = path, RigidBone = rigidBone, FitScale = fitScale ?? Vector3.One };
         }
+
+        /// <summary>
+        /// 五行朝元发型件贴合缩放（主 head 骨局部轴：X=上下、Y=前后、Z=左右）。
+        /// IdaFaber 头部比 bodyShape 身体头窄（x -7.0..12.8 / z ±8.6 vs 身体 x -7.7..14.3 / z ±9.3），
+        /// 只对齐 head 骨后刘海/发顶整体嵌进头皮；1.10 等比仍只留 ~1cm 余量、观感偏紧。
+        /// 现在上下 1.12、前后 1.26、左右 1.16：发壳前缘外扩约 2.3~3.9cm、侧向约 1.5~5.0cm
+        /// （y168 前向 +2.5 / y171 侧向 +2.2 / y174 顶侧 +1.5），发顶约 180.2 高出颅顶 ~3.8cm；
+        /// 前后向单独加厚而不大幅撑宽，避免两侧鬓发被甩离脸颊，同时不拉长马尾（下沿约 76.9）。
+        /// </summary>
+        public static readonly Vector3 WuxingHairFitScale = new Vector3(1.12f, 1.26f, 1.16f);
 
         private static EquipmentData BuildWuxingSetData(int equipmentId, EquipmentSlot slot)
         {
@@ -1398,8 +1408,8 @@ namespace HundunWorld.Game.Equipment
                 data.Type = EquipmentType.Accessory;
                 data.SkinnedPieces = new[]
                 {
-                    Piece(WuxingArmorDir + "SK_MMO_AC_M_HAIR_02.flax"),
-                    Piece(WuxingArmorDir + "SK_MMO_AC_M_HAIR_02_BANGS.flax"),
+                    Piece(WuxingArmorDir + "SK_MMO_AC_M_HAIR_02.flax", null, WuxingHairFitScale),
+                    Piece(WuxingArmorDir + "SK_MMO_AC_M_HAIR_02_BANGS.flax", null, WuxingHairFitScale),
                 };
             }
             else if (slot == EquipmentSlot.Body)

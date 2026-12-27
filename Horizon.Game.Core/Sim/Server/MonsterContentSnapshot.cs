@@ -822,6 +822,47 @@ public static class MonsterNavGridLoader
                 }
             }
 
+            // 可选语义通道标记（v19 语义导航网格）：头里出现 SLOPE 表示费用行之后还有 h 行坡度（度）。
+            // 旧文件（6 个头部标记）走同一分支但 hdrSlope=false，行为逐字不变。
+            var hdrSlope = false;
+            for (var i = 6; i < header.Length; i++)
+            {
+                if (string.Equals(header[i], "SLOPE", StringComparison.OrdinalIgnoreCase))
+                {
+                    hdrSlope = true;
+                }
+                else
+                {
+                    error = "头部有未知语义通道标记：" + header[i];
+                    return empty;
+                }
+            }
+
+            byte[] slopes = null;
+            if (hdrSlope)
+            {
+                if (lines.Length < 1 + h + h)
+                {
+                    error = string.Format("缺少坡度语义行：期望追加 {0} 行，实得 {1}", h, lines.Length - 1 - h);
+                    return empty;
+                }
+                slopes = new byte[w * h];
+                for (var y = 0; y < h; y++)
+                {
+                    var parts = lines[1 + h + y].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length < w)
+                    {
+                        error = string.Format("坡度第 {0} 行只有 {1} 个值（期望 {2}）", y + 1, parts.Length, w);
+                        return empty;
+                    }
+                    for (var x = 0; x < w; x++)
+                    {
+                        var v = int.Parse(parts[x], CultureInfo.InvariantCulture);
+                        slopes[y * w + x] = (byte)Math.Clamp(v, 0, 255);
+                    }
+                }
+            }
+
             return new MonsterNavGrid
             {
                 Width = w,
@@ -830,6 +871,7 @@ public static class MonsterNavGridLoader
                 OriginX = ox,
                 OriginY = oy,
                 CellCost = costs,
+                CellSlopeDegrees = slopes,
             };
         }
         catch (Exception ex)

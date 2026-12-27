@@ -62,6 +62,12 @@ namespace HundunWorld.Game.PCG
         /// <summary>最近一次生成是否成功（诊断用）。</summary>
         public bool LastGenerateOk { get; private set; }
 
+        /// <summary>开场自动生成是否已有结论（成功，或重试次数用尽后放弃）。过场加载就绪判定用。</summary>
+        public bool IsGenerationSettled => !AutoGenerate || _generated;
+
+        /// <summary>当前持有的四季森林体积（只读，过场加载就绪判定用）。</summary>
+        public PCGVolume Volume => _volume;
+
         /// <summary>当前场景里的这份 Demo（聊天指令用）。</summary>
         public static SeasonForestDemo Instance { get; private set; }
 

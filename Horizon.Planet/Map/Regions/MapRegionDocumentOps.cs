@@ -71,27 +71,13 @@ public static class MapRegionDocumentOps
             if (!string.IsNullOrWhiteSpace(region.Color)) usedColors.Add(region.Color.Trim());
 
         var created = new List<MapRegion>();
+        // 2a) 正常大小的分量：新切出来的区域，继承相邻区域的层级，配一个新颜色
         for (int comp = 1; comp <= componentCount; comp++)
         {
             if (compRegion[comp] != null) continue;
+            if (arrangement.Components[comp].CellCount < MinRegionCells) continue;
 
-            MapRegion? inherited = null;
-            int bestShared = -1;
-            foreach (var adjacency in arrangement.Adjacencies)
-            {
-                int other = adjacency.ComponentA == comp ? adjacency.ComponentB
-                    : adjacency.ComponentB == comp ? adjacency.ComponentA : 0;
-                if (other <= 0 || other > componentCount) continue;
-
-                var neighbor = compRegion[other];
-                if (neighbor == null) continue;
-                if (adjacency.BoundaryCells > bestShared)
-                {
-                    bestShared = adjacency.BoundaryCells;
-                    inherited = neighbor;
-                }
-            }
-
+            var inherited = FindLargestAdjacentRegion(arrangement, compRegion, comp, componentCount);
             int newId = document.NextRegionId++;
             string color = MapRegionPalette.Next(usedColors);
             usedColors.Add(color);
@@ -101,6 +87,34 @@ public static class MapRegionDocumentOps
                 Id = newId,
                 Name = "新区域" + newId,
                 Kind = inherited != null ? inherited.Kind : MapRegionKind.Locality,
+                Color = color,
+                Description = "",
+                Markers = new List<MapMarker>(),
+            };
+            compRegion[comp] = region;
+            created.Add(region);
+        }
+
+        // 2b) 交汇节点旁只有一两个像元的夹缝分量：不单独建区域，并入相邻区域，避免出现无意义的碎片区域
+        for (int comp = 1; comp <= componentCount; comp++)
+        {
+            if (compRegion[comp] != null) continue;
+            var neighbor = FindLargestAdjacentRegion(arrangement, compRegion, comp, componentCount);
+            if (neighbor != null)
+            {
+                compRegion[comp] = neighbor;
+                continue;
+            }
+
+            // 找不到已认领的相邻区域（极端情况）：仍建一个区域兜底，避免分量丢失
+            int newId = document.NextRegionId++;
+            string color = MapRegionPalette.Next(usedColors);
+            usedColors.Add(color);
+            var region = new MapRegion
+            {
+                Id = newId,
+                Name = "新区域" + newId,
+                Kind = MapRegionKind.Locality,
                 Color = color,
                 Description = "",
                 Markers = new List<MapMarker>(),
@@ -122,6 +136,17 @@ public static class MapRegionDocumentOps
             region.Markers = new List<MapMarker>();
         }
 
+        // 夹缝分量并入了相邻区域：同一个区域可能对应多个分量，主分量取像元数最多的那个
+        var ownerComp = new Dictionary<int, int>();
+        for (int comp = 1; comp <= componentCount; comp++)
+        {
+            var region = compRegion[comp];
+            if (region == null) continue;
+            if (!ownerComp.TryGetValue(region.Id, out int owner) ||
+                arrangement.Components[comp].CellCount > arrangement.Components[owner].CellCount)
+                ownerComp[region.Id] = comp;
+        }
+
         var newRegions = new List<MapRegion>(componentCount);
         var compToRegionId = new int[componentCount + 1];
         var regionToComp = new Dictionary<int, int>();
@@ -130,13 +155,15 @@ public static class MapRegionDocumentOps
             var region = compRegion[comp];
             if (region == null) continue;
 
+            compToRegionId[comp] = region.Id;
+            if (ownerComp[region.Id] != comp) continue;
+
             var info = arrangement.Components[comp];
             region.Seed = new MapGeoPoint(info.SeedLatDeg, info.SeedLonDeg);
             region.AreaKm2 = info.AreaKm2;
             if (region.Markers == null) region.Markers = new List<MapMarker>();
 
             newRegions.Add(region);
-            compToRegionId[comp] = region.Id;
             regionToComp[region.Id] = comp;
         }
 
@@ -165,8 +192,9 @@ public static class MapRegionDocumentOps
         document.Regions = newRegions;
         document.NextRegionId = Math.Max(document.NextRegionId, MaxRegionId(newRegions) + 1);
 
-        // 4) 区域级相邻关系
-        var adjacencies = new List<MapRegionAdjacency>();
+        // 4) 区域级相邻关系：以“共用边界曲线段”为准（只在节点处碰到一点不算相邻）
+        var gridCells = new Dictionary<(int A, int B), int>();
+        var multiSidePairs = new HashSet<(int A, int B)>();
         foreach (var adjacency in arrangement.Adjacencies)
         {
             if (adjacency.ComponentA < 1 || adjacency.ComponentA > componentCount) continue;
@@ -176,8 +204,48 @@ public static class MapRegionDocumentOps
             int b = compToRegionId[adjacency.ComponentB];
             if (a == 0 || b == 0 || a == b) continue;
             if (a > b) (a, b) = (b, a);
-            adjacencies.Add(new MapRegionAdjacency { RegionA = a, RegionB = b, BoundaryCells = adjacency.BoundaryCells });
+            gridCells.TryGetValue((a, b), out int cells);
+            gridCells[(a, b)] = cells + adjacency.BoundaryCells;
         }
+
+        var adjacentPairs = new HashSet<(int A, int B)>();
+        for (int i = 0; i < arrangement.Polylines.Count; i++)
+        {
+            if (!arrangement.IsCurveEffective(i)) continue;
+            var sides = arrangement.CurveNeighborComponents(i);
+            if (sides.Count == 2)
+            {
+                int a = compToRegionId[sides[0]];
+                int b = compToRegionId[sides[1]];
+                if (a == 0 || b == 0 || a == b) continue;
+                if (a > b) (a, b) = (b, a);
+                adjacentPairs.Add((a, b));
+            }
+            else if (sides.Count > 2)
+            {
+                // 未打断的多侧曲线（一条曲线穿过多块区域）：其两侧区域里凡栅格相邻的都算相邻
+                for (int x = 0; x < sides.Count; x++)
+                {
+                    for (int y = x + 1; y < sides.Count; y++)
+                    {
+                        int a = compToRegionId[sides[x]];
+                        int b = compToRegionId[sides[y]];
+                        if (a == 0 || b == 0 || a == b) continue;
+                        if (a > b) (a, b) = (b, a);
+                        if (gridCells.ContainsKey((a, b))) multiSidePairs.Add((a, b));
+                    }
+                }
+            }
+        }
+        adjacentPairs.UnionWith(multiSidePairs);
+
+        var adjacencies = new List<MapRegionAdjacency>(adjacentPairs.Count);
+        foreach (var pair in adjacentPairs)
+        {
+            gridCells.TryGetValue(pair, out int cells);
+            adjacencies.Add(new MapRegionAdjacency { RegionA = pair.A, RegionB = pair.B, BoundaryCells = cells });
+        }
+        adjacencies.Sort((x, y) => x.RegionA != y.RegionA ? x.RegionA.CompareTo(y.RegionA) : x.RegionB.CompareTo(y.RegionB));
 
         // 5) 校验告警
         var warnings = new List<string>();
@@ -243,6 +311,37 @@ public static class MapRegionDocumentOps
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// 移动曲线控制点；如果该点是与其他曲线共用的节点（端点重合），一起移动，
+    /// 保证打断后的共用边界/共用曲线段在端点处始终相连、不开口。
+    /// </summary>
+    public static bool MoveCurvePoint(MapRegionDocument document, int curveId, int pointIndex,
+                                      double lat, double lon, double weldToleranceRadians = 1e-5)
+    {
+        if (document == null) throw new ArgumentNullException(nameof(document));
+        var curve = document.FindCurve(curveId);
+        if (curve == null || pointIndex < 0 || pointIndex >= curve.Points.Count) return false;
+
+        var oldDir = curve.Points[pointIndex].ToDirection();
+        curve.Points[pointIndex] = new MapGeoPoint(lat, lon);
+
+        int last = curve.Points.Count - 1;
+        if (pointIndex != 0 && pointIndex != last) return true;
+
+        foreach (var other in document.Curves)
+        {
+            if (ReferenceEquals(other, curve) || other.Points == null || other.Points.Count < 2) continue;
+
+            if (PlanetVector3.AngleBetween(oldDir, other.Points[0].ToDirection()) <= weldToleranceRadians)
+                other.Points[0] = new MapGeoPoint(lat, lon);
+
+            int otherLast = other.Points.Count - 1;
+            if (otherLast != 0 && PlanetVector3.AngleBetween(oldDir, other.Points[otherLast].ToDirection()) <= weldToleranceRadians)
+                other.Points[otherLast] = new MapGeoPoint(lat, lon);
+        }
+        return true;
     }
 
     /// <summary>在指定位置放置一个标识（归属由所在区域决定；返回 null 表示没有区域可放）。</summary>
@@ -369,5 +468,31 @@ public static class MapRegionDocumentOps
         foreach (var region in regions)
             if (region.Id > max) max = region.Id;
         return max;
+    }
+
+    /// <summary>小于此像元数的连通分量（交汇节点旁被几条曲线夹出来的一两个像元的缝隙）不单独建区域，并入相邻区域。</summary>
+    private const int MinRegionCells = 4;
+
+    /// <summary>在分量的相邻分量里找一个已认领区域的、共享边界最长的邻居。</summary>
+    private static MapRegion? FindLargestAdjacentRegion(PlanetRegionArrangement arrangement, MapRegion?[] compRegion,
+                                                        int comp, int componentCount)
+    {
+        MapRegion? best = null;
+        int bestShared = -1;
+        foreach (var adjacency in arrangement.Adjacencies)
+        {
+            int other = adjacency.ComponentA == comp ? adjacency.ComponentB
+                : adjacency.ComponentB == comp ? adjacency.ComponentA : 0;
+            if (other <= 0 || other > componentCount) continue;
+
+            var neighbor = compRegion[other];
+            if (neighbor == null) continue;
+            if (adjacency.BoundaryCells > bestShared)
+            {
+                bestShared = adjacency.BoundaryCells;
+                best = neighbor;
+            }
+        }
+        return best;
     }
 }

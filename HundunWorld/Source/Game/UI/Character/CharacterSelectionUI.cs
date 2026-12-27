@@ -323,16 +323,16 @@ namespace HundunWorld.Game.UI.Character
                         CharacterService.Instance.SelectCharacter(character);
                         OnCharacterSelected?.Invoke();
 
-                        // 降级路径：CharacterManager 不可用，直接通过 GameSceneManager 切换到游戏世界场景
-                        // （与主路径 CharacterManager.EnterGameAsync 中的场景切换写法一致）
+                        // 降级路径：CharacterManager 不可用，走统一的场景流程编排（TransitionScene → World）
+                        // （与主路径 CharacterManager.EnterGameAsync 共用 GameSceneManager.StartFlow）
                         var sceneManager = GameSceneManager.Instance ?? GameSceneManager.GetOrCreate();
                         if (sceneManager != null)
                         {
-                            Debug.Log("[CharacterSelectionUI] 降级路径：启动场景切换到 GameWorld");
-                            bool transitionStarted = sceneManager.TransitionTo(SceneType.GameWorld);
+                            Debug.Log("[CharacterSelectionUI] 降级路径：启动场景流程（TransitionScene → World）");
+                            bool transitionStarted = sceneManager.StartFlow(GameSceneManager.SceneFlow.EnterGame);
                             if (!transitionStarted)
                             {
-                                Debug.LogError("[CharacterSelectionUI] 降级路径：GameSceneManager.TransitionTo(GameWorld) 返回 false，场景切换未启动");
+                                Debug.LogError("[CharacterSelectionUI] 降级路径：场景流程启动失败，TransitionScene → World 未开始");
                             }
                         }
                         else

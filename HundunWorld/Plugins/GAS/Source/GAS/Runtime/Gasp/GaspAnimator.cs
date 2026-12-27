@@ -54,7 +54,7 @@ namespace HundunWorld.GAS.Gasp
         public float PlayRateMax = 1.8f;
 
         [Header("速度/平滑")]
-        public float VelocitySmoothing = 0.08f;
+        public float VelocitySmoothing = 0.05f;
         public float YawSmoothing = 0.10f;
         public float TeleportSpeed = 6000f;
 
@@ -86,9 +86,34 @@ namespace HundunWorld.GAS.Gasp
         [Tooltip("GASP 接触曲线驱动：脚从支撑切入摆动时贴地权重下降速度（1/s）")]
         public float FootUnplantSpeed = 10f;
 
+        [Header("环境感知运动匹配（Environment-aware Motion Matching）")]
+        [Tooltip("绕角色探测障碍并参与 MM 检索罚分：绕开立柱/障碍、低檐下蹲、矮障碍起跳")]
+        public bool EnableEnvironmentAware = true;
+        [Tooltip("障碍探测刷新间隔（秒）：间隔内复用世界空间障碍，逐帧只做模型空间换算")]
+        public float EnvironmentSenseInterval = 0.08f;
+        [Tooltip("水平障碍探测距离（厘米）")]
+        public float EnvironmentProbeRange = 85f;
+        [Tooltip("log-barrier 触发阈值（厘米）：身体投影椭圆到障碍表面小于它才罚分")]
+        public float EnvironmentObstacleThreshold = 45f;
+        [Tooltip("环境罚分整体缩放（换算到 MM 代价量纲）")]
+        public float EnvironmentPenaltyScale = 170f;
+        [Tooltip("预期系数：乘目标速度（m/s），速度越快越早避让")]
+        public float EnvironmentAnticipation = 2f;
+        [Tooltip("规避下限：障碍贴近时方向通道权重最低降到此比例，允许角色偏离输入方向绕行")]
+        public float EnvironmentEvasion = 0.01f;
+        [Tooltip("高度门控：候选姿态未来身体高度区间与障碍不重叠时不罚分（下蹲钻低檐/起跳越矮障碍）")]
+        public bool EnvironmentHeightAware = true;
+        [Tooltip("障碍探测层掩码（0 = 全部层）")]
+        public uint EnvironmentLayerMask = 0;
+
         [Header("调试")]
         public bool DebugLog;
         public float DebugLogInterval = 0.5f;
+
+        // 动画时钟（按真实帧间隔累加）：供匹配器冷却/续播时长与查询历史时间戳使用。
+        // 本地玩家 Actor.Position 已由 LocalPlayerActorSyncSystem 按固定步插值成连续实时运动（v35），
+        // 因此动画统一使用渲染真实帧间隔，测速与位移严格一致。
+        private float _animClock;
 
         private AnimatedModel _model;
         private SkinnedModel _asset;
@@ -97,12 +122,18 @@ namespace HundunWorld.GAS.Gasp
         private GaspMotionDatabase _motionDb;
         private GaspMotionDatabase _crouchMotionDb;
         private string _skeletonKey;
-        private bool _crouchRuntimeResolved;
         private bool _crouchRuntimeOk;
+        private float _crouchRuntimeRetryAt;
+        private bool _crouchRuntimeWarned;
+        /// <summary>蹲伏特征库构建失败后的重试间隔（秒）：失败不锁存，也不每帧重建。</summary>
+        public float CrouchRuntimeRetrySeconds = 2f;
         private GaspBlendStack _blend;
         private GaspMotionMatcher _matcher;
         private GaspMotionMatcher _crouchMatcher;
         private GaspQueryBuilder _query;
+        private GaspEnvironmentSensor _envSensor;
+        private GaspEnvironmentContext _envContext;
+        private float _envSenseTimer;
         private IGaspCharacterContext _controller;
         private bool _legacyWasDisabled;
         private GASAbilitySystemComponent _gas;
@@ -122,6 +153,8 @@ namespace HundunWorld.GAS.Gasp
         /// <summary>模型是否带可用动画图；没有图时以绑定姿态为底，由 OnUpdate 直接写骨骼。</summary>
         private bool _hasGraph;
         private bool _traversalActive;
+        /// <summary>翻越动画时间由翻越驱动按计划进度外部写入（与位移/预测同源），本帧不再按渲染 dt 自然推进。</summary>
+        private bool _traversalTimeExternallyDriven;
         private int _applyCount;
         private float _logTimer;
         private bool _loggedInitFailure;
@@ -157,6 +190,36 @@ namespace HundunWorld.GAS.Gasp
         private const float IdleExitSpeed = 50f;
         /// <summary>最近一帧被抵消的剪辑累计根偏航（度，正=原本会右转）。诊断用。</summary>
         public float LastTurnYawCancelDegrees { get; private set; }
+        /// <summary>当前环境上下文里的障碍数量（诊断用）。</summary>
+        public int EnvironmentObstacleCount => _envContext != null ? _envContext.Obstacles.Count : 0;
+        /// <summary>当前方向通道权重缩放（1=不规避，越小越偏离输入方向绕行；诊断用）。</summary>
+        public float EnvironmentDirectionScale => _matcher != null ? _matcher.DirectionWeightScale : 1f;
+        /// <summary>最近一次检索胜出候选叠加的环境障碍罚分（诊断用）。</summary>
+        public float EnvironmentPenalty => _matcher != null ? _matcher.LastEnvironmentPenalty : 0f;
+        /// <summary>环境探测器（诊断/夹具取证用）。</summary>
+        public GaspEnvironmentSensor EnvironmentSensor => _envSensor;
+        /// <summary>当前低檐净空（厘米，相对脚下；无低檐=float.MaxValue）；滑铲阶段同样刷新。</summary>
+        public float EnvironmentCeilingClearance { get; private set; } = float.MaxValue;
+        /// <summary>最近一帧测得的骨骼姿态高度（厘米，未压缩前；低姿态贴合/遥测用）。</summary>
+        public float LastVisualPoseHeight { get; private set; }
+        /// <summary>低檐视觉身位竖向压缩比例（1=不压缩，&lt;1=整体压低贴合净空；遥测用）。</summary>
+        public float LastVisualHeightScale { get; private set; } = 1f;
+        /// <summary>最近实测地面坡度（度；沿角色朝向上坡为正、下坡为负；平地约 0）。</summary>
+        public float LastGroundSlopeDegrees { get; private set; }
+        private float _steadyMoveSeconds;
+        private float _visualHeightScale = 1f;
+        private int[] _bodyHeightNodes;
+        /// <summary>身体关节（与环境特征同集合；排除 root/ik/weapon/socket 等辅助骨，避免把固定高度的控制骨当头顶）。</summary>
+        private static readonly string[] BodyHeightNodeNames =
+        {
+            "pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head",
+            "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r",
+            "hand_l", "hand_r", "thigh_l", "thigh_r", "calf_l", "calf_r",
+            "foot_l", "foot_r", "ball_l", "ball_r",
+        };
+        private const float LowCeilingDirectLoopClearance = 80f;
+        private const float LowCeilingVisualMargin = 4f;
+        private const float MinVisualHeightScale = 0.35f;
         private float _fallPeak = 0f;
         private float _lastVerticalSpeed;
         private bool _hasGroundedSource;
@@ -328,8 +391,18 @@ namespace HundunWorld.GAS.Gasp
 
         /// <summary>转向扭曲（Steering Warping）：把剪辑的标称朝向扭到实际移动朝向。</summary>
         public bool EnableSteeringWarp = true;
-        public float MaxSteerDegrees = 30f;
-        public float SteerRateDegreesPerSecond = 360f;
+        /// <summary>转向扭曲单帧上限（度）。8 向步态剪辑只有每 45° 一档（_F/_FL/.../_L 无 90° 剪辑），
+        /// 纯左右移步时目标方向与斜向剪辑差 45°：上限必须 ≥45°，否则被钳到 30° 后残留 15°
+        /// → 脚朝斜前方、身体横移的“僵硬滑动”。</summary>
+        public float MaxSteerDegrees = 48f;
+        /// <summary>转向扭曲角速度（度/秒）：45° 侧移对齐在 ~83ms 内完成，横移起步不再拖泥带水。</summary>
+        public float SteerRateDegreesPerSecond = 540f;
+
+        /// <summary>
+        /// 窄缝侧身通过（由玩法层按环境横向净空设置）：为 true 时 MM 查询按模型侧向 90° 构造
+        /// （选窄轮廓的横移侧身步态），输出姿态整体绕骨盆侧转 90°，使侧身步态与世界前进方向对齐（不滑步）。
+        /// </summary>
+        public bool SidewaysSqueeze { get; set; }
         [Tooltip("Orientation Warping：把转向角按上半身/下半身分流（由 enable_strafewarping 曲线门控）")]
         public bool EnableOrientationWarp = true;
         public float OrientationUpperBodyShare = 0.35f;
@@ -356,6 +429,8 @@ namespace HundunWorld.GAS.Gasp
 
         private float _steerTarget;
         private float _steerApplied;
+        // 窄缝侧身：姿态侧转角的平滑当前值（弧度，0 或 ±π/2）。
+        private float _sidewaysApplied;
 
         /// <summary>KD 树候选上限：稠密（本地）/稀疏（远端降级）。</summary>
         public int DenseCandidateLimit = 128;
@@ -383,6 +458,14 @@ namespace HundunWorld.GAS.Gasp
         public float LastClipHeadingRad { get; private set; }
         /// <summary>最近一帧查询轨迹的世界坐标（索引同 GaspFeatureSchema.TrajectoryTimes）。</summary>
         public Vector3[] DebugTrajectory => _query.LastWorldTrajectory;
+
+        /// <summary>
+        /// 外部（ECS 同步系统）写入的“渲染位移对应的模拟时间增量”（秒）：= 本帧推进的固定步数×步长 + 插值系数增量×步长。
+        /// 本地玩家的 Actor.Position 是固定步位置的插值输出，动画测速/步态/播放速率必须与位移同源用模拟时间推进；
+        /// 用真实帧间隔会让低帧率截断步数时测得速度抖动、步态族在 Walk/Run 间翻跳且播放速率被夹到下限 → 滑跑。
+        /// &lt;= 0 表示未接入（远端角色等），回退真实帧间隔。
+        /// </summary>
+        public float SimulationDeltaSeconds { get; set; } = -1f;
 
         public override void OnStart()
         {
@@ -418,13 +501,22 @@ namespace HundunWorld.GAS.Gasp
             // 允许运行期调扭转保留量（实机 A/B：网格拧麻花时先调这个）。
             _skel.TwistRetention = Mathf.Clamp(TwistRetention, 0f, 1f);
 
-            float dt = Mathf.Max(Time.DeltaTime, 0.0001f);
+            float realDt = Mathf.Max(Time.DeltaTime, 0.0001f);
+            // 移动态动画必须与 ECS 局部模拟同时间基准：本地玩家位置由 LocalPlayerActorSyncSystem
+            // 按固定步插值输出，其对应的模拟时间增量由该同系统写入 SimulationDeltaSeconds。
+            // 用真实帧间隔在低帧率下会与位移脱节（固定步被截断 → 位移慢于真实时间，脚步按真实时间播放 → 滑跑）。
+            float dt = SimulationDeltaSeconds > 0f
+                ? Mathf.Clamp(SimulationDeltaSeconds, 0.0001f, 0.25f)
+                : realDt;
+            _animClock += dt;
             if (_traversalActive)
             {
                 // 翻越期间由 Traversal 控制器独占姿态，不跑 MM/空中状态机/脚部 IK。
+                // 翻越时间轴由控制器按真实帧间隔推进（v30），这里同步用 realDt。
                 _stateMachine?.Tick(new GaspStateInput { Grounded = true, Traversal = true });
                 _steerTarget = 0f;
-                _blend.Update(dt, _db);
+                if (!_traversalTimeExternallyDriven)
+                    _blend.Update(realDt, _db);
                 TraversalMovingValue = _traversalMontage != null
                     ? _traversalMontage.GetCurveValue("MovingTraversal", _blend.MainTime)
                     : 0f;
@@ -436,8 +528,8 @@ namespace HundunWorld.GAS.Gasp
             {
                 _stateMachine?.Tick(new GaspStateInput { Ragdoll = true });
                 _steerTarget = 0f;
-                UpdateRagdoll(dt);
-                _blend.Update(dt, _db);
+                UpdateRagdoll(realDt);
+                _blend.Update(realDt, _db);
                 if (_flaxRagdoll != null && _flaxRagdoll.Active && !_ragdollGetUp)
                 {
                     // Flax 刚体布娃娃：用逐骨物理变换直接写回模型姿态。
@@ -468,7 +560,7 @@ namespace HundunWorld.GAS.Gasp
                 Sliding = stateSliding,
                 Interaction = _interactionActive,
             });
-            _query.AddHistory(Time.GameTime, Actor.Position);
+            _query.AddHistory(_animClock, Actor.Position);
 
             // 运行态自证（1s 节流）：翻越退出后姿态不对时，先看是 MM 选错、空中状态卡住，还是脚部 IK 压秤。
             if (DebugLog && Time.GameTime - _lastStateDiagAt > 1f)
@@ -745,6 +837,7 @@ namespace HundunWorld.GAS.Gasp
                 Database = _motionDb,
                 // LOD：本地玩家用宽候选保证选库质量；远端角色只花稀疏候选的成本。
                 CandidateLimit = RemoteMode ? SparseCandidateLimit : DenseCandidateLimit,
+                EnableNonLoopHoldLimit = true,
             };
             _blended = new GaspPoseBuffer(_skel.Count);
             _localPose = new Matrix[_skel.Count];
@@ -765,8 +858,9 @@ namespace HundunWorld.GAS.Gasp
             // Crouch 移动模式：特征库改为首次进入蹲伏时按需构建（见 EnsureCrouchRuntime），
             // 避免初始化阶段为未使用的模式额外构建 223 条蹲伏剪辑的特征。
             _skeletonKey = skeletonKey;
-            _crouchRuntimeResolved = false;
             _crouchRuntimeOk = false;
+            _crouchRuntimeRetryAt = 0f;
+            _crouchRuntimeWarned = false;
             _crouchMotionDb = null;
             _crouchMatcher = null;
             _crouchIdleClip = FindClipByName("Crouch_Idle_Loop");
@@ -815,6 +909,14 @@ namespace HundunWorld.GAS.Gasp
             _footUpSignL = ResolveFootUpSign(initialComp, _skel.FootL);
             _footUpSignR = ResolveFootUpSign(initialComp, _skel.FootR);
             _query = new GaspQueryBuilder(_skel, initialComp, _motionDb.ForwardYaw);
+            _envContext = new GaspEnvironmentContext();
+            _envSensor = new GaspEnvironmentSensor
+            {
+                Owner = Actor,
+                ProbeRange = EnvironmentProbeRange,
+                LayerMask = EnvironmentLayerMask == 0 ? uint.MaxValue : EnvironmentLayerMask,
+            };
+            _envSenseTimer = 0f;
 
             _controller = ResolveCharacterContext();
             if (DisableLegacyLocomotion)
@@ -864,13 +966,24 @@ namespace HundunWorld.GAS.Gasp
             if (_hasLastPosition)
             {
                 var delta = pos - _lastPosition;
-                _lastVerticalSpeed = delta.Y / dt;
-                delta.Y = 0f;
                 float speed = delta.Length / dt;
                 if (speed <= TeleportSpeed)
+                {
+                    _lastVerticalSpeed = delta.Y / dt;
+                    delta.Y = 0f;
                     velocity = delta / dt;
+                }
                 else
+                {
+                    // 传送：水平/垂直速度都必须归零。旧实现只重置水平速度，仍拿传送前后的 Y 差算
+                    // _lastVerticalSpeed（可能达数千 cm/s），落点会误触发 Fall→Land 1.2s（开局原地空落）。
                     velocity = _smoothedVelocity;
+                    _lastVerticalSpeed = 0f;
+                    // 障碍缓存与规避状态立即失效，下一帧重新探测。
+                    _envSenseTimer = 0f;
+                    _matcher?.ResetEnvironmentState();
+                    _crouchMatcher?.ResetEnvironmentState();
+                }
             }
             _lastPosition = pos;
             _hasLastPosition = true;
@@ -960,6 +1073,12 @@ namespace HundunWorld.GAS.Gasp
         /// </summary>
         private GaspMotionDatabase ResolveMotionDatabase(GaspState state, GaspMotionDatabase fallback)
         {
+            // 蹲伏模式必须使用 Crouch 特征库：自动俯身/低檐滑铲由玩法层直接置 _isCrouching，不经 GAS 激活
+            // GA_Crouch，此时活跃意图仍是 GA_Move 的 matcher=Ground；若优先按意图解析会把蹲伏 MM 拉回
+            // 站立地面库（实机表现为蹲伏模式却播 Walking 站姿，低檐下视觉完全没蹲下）。手动蹲伏的
+            // GA_Crouch 本也解析到同一个 _crouchMotionDb，这里直接以 Crouch 库为准。
+            if (state == GaspState.Crouch)
+                return fallback ?? _crouchMotionDb;
             if (_poseSearchRouter == null || !_poseSearchRouter.UseMotionMatching(state))
                 return fallback;
             string intentMatcher = _gasIntent?.Matcher;
@@ -990,6 +1109,77 @@ namespace HundunWorld.GAS.Gasp
                 : ContinuationWindow;
             // per-schema 特征权重：能力声明 featureProfile 时切换权重族，否则默认等权（null）。
             matcher.FeatureWeights = GaspFeatureProfiles.Resolve(intent?.FeatureProfile);
+        }
+
+        /// <summary>
+        /// 环境感知：按间隔绕角色重扫障碍（世界空间缓存），逐帧换算到角色模型空间并喂给匹配器。
+        /// 低檐探测沿输入方向（无输入时沿角色朝向）；远端角色不探测以省物理开销。
+        /// </summary>
+        private void ApplyEnvironmentAwareness(float dt, GaspMotionMatcher matcher, in GaspMotionInput input)
+        {
+            if (matcher == null)
+                return;
+            var intent = _gasIntent;
+            bool aware = EnableEnvironmentAware && (intent?.EnvironmentAware == null || intent.EnvironmentAware.Value);
+            if (!aware || RemoteMode || _envSensor == null || _envContext == null)
+            {
+                EnvironmentCeilingClearance = float.MaxValue;
+                if (matcher.Environment != null)
+                {
+                    matcher.Environment = null;
+                    matcher.ResetEnvironmentState();
+                }
+                return;
+            }
+            float evasion = intent?.EnvironmentEvasion != null ? Mathf.Max(0f, intent.EnvironmentEvasion.Value) : EnvironmentEvasion;
+            float anticipation = intent?.EnvironmentAnticipation != null
+                ? Mathf.Max(0.05f, intent.EnvironmentAnticipation.Value)
+                : EnvironmentAnticipation;
+            var forward = input.HasInput && input.DesiredVelocityLocal.LengthSquared > 1e-4f
+                ? RotateY(input.DesiredVelocityLocal, _lastYaw + _motionDb.ForwardYaw)
+                : RotateY(Vector3.Forward, _lastYaw);
+            _envSenseTimer -= dt;
+            if (_envSenseTimer <= 0f)
+            {
+                _envSenseTimer = Mathf.Max(0.01f, EnvironmentSenseInterval);
+                _envSensor.Owner = Actor;
+                _envSensor.ProbeRange = EnvironmentProbeRange;
+                _envSensor.LayerMask = EnvironmentLayerMask == 0 ? uint.MaxValue : EnvironmentLayerMask;
+                _envSensor.Sense(Actor.Position, forward);
+            }
+            _envSensor.FillModelSpace(Actor.Position, _lastYaw, _motionDb.ForwardYaw, _envContext);
+            RefreshCeilingClearance();
+            _envContext.ObstacleThreshold = EnvironmentObstacleThreshold;
+            _envContext.PenaltyScale = EnvironmentPenaltyScale;
+            _envContext.Anticipation = anticipation;
+            _envContext.TargetSpeed = new Vector3(input.Velocity.X, 0f, input.Velocity.Z).Length;
+            // 低檐/蹲伏空间内（<170cm）不能把方向通道权重压到 0.01：否则 MM 完全无视朝向与期望方向，
+            // 在低檐下乱选 Pivot_B_F / Quad_BL_F 等背向折返剪辑。Evasion 仅作方向权重下限，不影响障碍避让罚分。
+            if (EnvironmentCeilingClearance < 170f)
+                evasion = Mathf.Max(evasion, 0.75f);
+            _envContext.Evasion = evasion;
+            _envContext.HeightAware = EnvironmentHeightAware;
+            matcher.EnvironmentEvasion = evasion;
+            matcher.Environment = _envContext;
+        }
+
+        /// <summary>从最近一次环境探测缓存里取最低低檐净空（相对当前脚下高度；无低檐=MaxValue）。</summary>
+        private void RefreshCeilingClearance()
+        {
+            float min = float.MaxValue;
+            if (_envSensor != null && Actor != null)
+            {
+                float feetY = Actor.Position.Y;
+                var obs = _envSensor.WorldObstacles;
+                for (int i = 0; i < obs.Count; i++)
+                {
+                    var o = obs[i];
+                    float h = o.MinY - feetY;
+                    if (h >= 40f && h <= _envSensor.CeilingProbeHeight && o.MaxY > feetY + 200f && h < min)
+                        min = h;
+                }
+            }
+            EnvironmentCeilingClearance = min;
         }
 
         /// <summary>把路由器上注册的该状态次级特征库同步给匹配器（多库协同检索）。</summary>
@@ -1156,7 +1346,11 @@ namespace HundunWorld.GAS.Gasp
             _query.Build(input, dt, _queryValues);
             ApplyMatcherTuning(_matcher);
             ApplyRouterSecondaries(_matcher, GaspState.Ground);
-            bool switched = _matcher.Update(_queryValues, dt, Time.GameTime, gasContinuationBias, SwitchThreshold, input.Gait, input.YawRate, playRate);
+            ApplyEnvironmentAwareness(dt, _matcher, input);
+            _matcher.GroundSlopeDegrees = LastGroundSlopeDegrees;
+            _steadyMoveSeconds = input.HasInput ? _steadyMoveSeconds + dt : 0f;
+            _matcher.SteadyLocomotion = _steadyMoveSeconds > 0.6f;
+            bool switched = _matcher.Update(_queryValues, dt, _animClock, gasContinuationBias, SwitchThreshold, input.Gait, input.YawRate, playRate);
             LastCost = _matcher.LastCost;
             LastContinuingCost = _matcher.LastContinuingCost;
             LastSwitched = switched;
@@ -1192,10 +1386,13 @@ namespace HundunWorld.GAS.Gasp
         private GaspMotionInput BuildMotionInput(Vector3 velocity, float yawRate, bool grounded, GaspMotionDatabase motion)
         {
             float facingScale = _gasIntent != null ? Mathf.Max(0f, _gasIntent.FacingScale) : 1f;
+            // 窄缝侧身：查询按模型侧向 90° 构造（世界前进 → 模型 +X 侧移），MM 会选窄轮廓的横移侧身步态；
+            // 输出姿态随后绕骨盆同步侧转 90°（见 ApplyPose 前），保证步态方向与世界位移一致。
+            float queryYaw = _lastYaw + (SidewaysSqueeze ? Mathf.Pi * 0.5f : 0f);
             var input = new GaspMotionInput
             {
                 Position = Actor.Position,
-                Yaw = _lastYaw,
+                Yaw = queryYaw,
                 // 朝向通道：真实偏航角速度按 GAS intent.facingScale 缩放后喂给 MM facing 特征与原地转身判定。
                 YawRate = yawRate * facingScale,
                 Velocity = velocity,
@@ -1220,10 +1417,18 @@ namespace HundunWorld.GAS.Gasp
                     var d = dirWorld;
                     d.Y = 0f;
                     d.Normalize();
-                    float speed = ResolveGaitSpeed(targetSpeed, motion);
+                    // 目标速度 vs 实测速度：正常满帧时按目标速度取步态族（与 500 基础移速匹配）；
+                    // 被碰撞减速或低帧率时实际位移明显低于目标（实测可低至 0.35×），若仍用目标速度
+                    // 会持续播 Sprint/Run 剪辑并把播放速率压到 0.3×（慢动作滑步）。此时改用实测速度
+                    // 选步态（落回 Walk/Run 族），让动画节奏与真实位移一致。
+                    float measuredSpeed = new Vector3(velocity.X, 0f, velocity.Z).Length;
+                    float speedForGait = targetSpeed;
+                    if (measuredSpeed > 30f && measuredSpeed < targetSpeed * 0.85f)
+                        speedForGait = measuredSpeed;
+                    float speed = ResolveGaitSpeed(speedForGait, motion);
                     var calibratedWorld = d * speed;
                     input.Velocity = calibratedWorld;
-                    input.DesiredVelocityLocal = RotateY(calibratedWorld, -_lastYaw - motion.ForwardYaw);
+                    input.DesiredVelocityLocal = RotateY(calibratedWorld, -queryYaw - motion.ForwardYaw);
                     input.Gait = GaitOfSpeed(speed, motion);
                     input.HasInput = true;
                 }
@@ -1277,7 +1482,10 @@ namespace HundunWorld.GAS.Gasp
             float walkRef = walk > 1f ? walk : (run > 1f ? run : targetSpeed);
             float runRef = run > 1f ? run : walkRef;
             float sprintRef = sprint > 1f ? sprint : runRef;
-            float walkRunMid = (walkRef + runRef) * 0.5f;
+            // Walk/Run 分界从正中 0.5 下移到 0.3（= walk+0.3*(run-walk)≈290cm/s）：
+            // 基础奔跑调速到 300cm/s 后仍归 Run 族（500×PlayRateMin=300，脚步同步不滑步），
+            // 低于该值的慢速（蹲伏 150、窄缝环境减速）仍走 Walk 族。
+            float walkRunMid = walkRef + (runRef - walkRef) * 0.3f;
             float runSprintMid = (runRef + sprintRef) * 0.5f;
             if (targetSpeed < walkRunMid)
                 return walkRef;
@@ -1493,46 +1701,65 @@ namespace HundunWorld.GAS.Gasp
         }
 
         /// <summary>
-        /// 按需构建 Crouch 特征库：只在第一次进入蹲伏模式时构建并缓存，失败也只尝试一次。
+        /// 按需构建 Crouch 特征库：首次进入蹲伏模式时构建并缓存。
+        /// 构建失败（或异常）不锁存：按 CrouchRuntimeRetrySeconds 冷却后重试，
+        /// 避免一次意外失败后蹲伏匹配永久失效（只能永远回退地面库）。
         /// </summary>
         private bool EnsureCrouchRuntime()
         {
-            if (_crouchRuntimeResolved)
-                return _crouchRuntimeOk;
+            if (_crouchRuntimeOk)
+                return true;
             if (_db == null || _skel == null || _motionDb == null)
-            {
-                _crouchRuntimeResolved = true;
-                _crouchRuntimeOk = false;
+                return false; // 主运行时尚未就绪：不算失败，不做锁存
+            if (Time.GameTime < _crouchRuntimeRetryAt)
                 return false;
-            }
-            _crouchMotionDb = GaspRuntimeCache.GetMotionDatabase(_db, _skel, _skeletonKey ?? "<unknown>", GaspClipTag.Crouch);
-            // Crouch 构建会重新标定 FrameFix，完成后以地面库的标定结果为准，保持骨架轴系一致。
-            _skel.SetFrameFix(_motionDb.FrameFix);
-            if (_crouchMotionDb != null && _crouchMotionDb.IsBuilt)
+
+            GaspMotionDatabase crouchDb = null;
+            try
             {
+                crouchDb = GaspRuntimeCache.GetMotionDatabase(_db, _skel, _skeletonKey ?? "<unknown>", GaspClipTag.Crouch);
+                // Crouch 构建会重新标定 FrameFix，完成后以地面库的标定结果为准，保持骨架轴系一致。
+                _skel.SetFrameFix(_motionDb.FrameFix);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[GaspAnimator] 蹲伏特征库构建异常，稍后重试: " + ex);
+            }
+
+            if (crouchDb != null && crouchDb.IsBuilt)
+            {
+                _crouchMotionDb = crouchDb;
                 if (_crouchMatcher == null)
                 {
                     _crouchMatcher = new GaspMotionMatcher
                     {
-                        Database = _crouchMotionDb,
+                        Database = crouchDb,
                         CandidateLimit = RemoteMode ? SparseCandidateLimit : DenseCandidateLimit,
+                        EnableNonLoopHoldLimit = true,
                     };
                 }
                 else
                 {
-                    _crouchMatcher.Database = _crouchMotionDb;
+                    _crouchMatcher.Database = crouchDb;
                 }
-                _poseSearchRouter?.RegisterDatabase(GaspState.Crouch, _crouchMotionDb);
+                _poseSearchRouter?.RegisterDatabase(GaspState.Crouch, crouchDb);
                 _crouchRuntimeOk = true;
+                _crouchRuntimeWarned = false;
+                return true;
             }
-            else
+
+            _crouchMotionDb = null;
+            _crouchMatcher = null;
+            _crouchRuntimeOk = false;
+            _crouchRuntimeRetryAt = Time.GameTime + Mathf.Max(0.1f, CrouchRuntimeRetrySeconds);
+            if (!_crouchRuntimeWarned)
             {
-                _crouchMotionDb = null;
-                _crouchMatcher = null;
-                _crouchRuntimeOk = false;
+                _crouchRuntimeWarned = true;
+                Debug.LogWarning("[GaspAnimator] 蹲伏特征库构建失败，"
+                                 + $"{Mathf.Max(0.1f, CrouchRuntimeRetrySeconds):F1}s 后重试: "
+                                 + (crouchDb != null ? crouchDb.Error : "<exception>"));
             }
-            _crouchRuntimeResolved = true;
-            return _crouchRuntimeOk;
+            return false;
         }
 
         private void EnterCrouchMode()
@@ -1608,7 +1835,11 @@ namespace HundunWorld.GAS.Gasp
             _query.Build(input, dt, _queryValues);
             ApplyMatcherTuning(_crouchMatcher);
             ApplyRouterSecondaries(_crouchMatcher, GaspState.Crouch);
-            bool switched = _crouchMatcher.Update(_queryValues, dt, Time.GameTime, gasContinuationBias, SwitchThreshold, 0, input.YawRate, playRate);
+            ApplyEnvironmentAwareness(dt, _crouchMatcher, input);
+            _crouchMatcher.GroundSlopeDegrees = LastGroundSlopeDegrees;
+            _steadyMoveSeconds = input.HasInput ? _steadyMoveSeconds + dt : 0f;
+            _crouchMatcher.SteadyLocomotion = _steadyMoveSeconds > 0.6f;
+            bool switched = _crouchMatcher.Update(_queryValues, dt, _animClock, gasContinuationBias, SwitchThreshold, 0, input.YawRate, playRate);
             LastCost = _crouchMatcher.LastCost;
             LastContinuingCost = _crouchMatcher.LastContinuingCost;
             LastSwitched = switched;
@@ -1641,8 +1872,25 @@ namespace HundunWorld.GAS.Gasp
 
         private void UpdateSlide(float dt, Vector3 velocity, bool crouching)
         {
+            // 滑铲分支原先不更新 LastPlanarVelocity：遥测 spd 冻结在滑前蹲伏值，探测速度也随之失真。
+            LastPlanarVelocity = velocity;
             _moveMode = GaspMoveMode.Slide;
             bool sliding = IsSlidingState();
+            // 滑铲阶段不走 Ground/Crouch 的 ApplyEnvironmentAwareness，这里仍周期刷新低檐探测，
+            // 滑出低檐后净空立即回升，视觉身位压缩及时释放、Out 剪辑正常直立。
+            if (Actor != null && _envSensor != null)
+            {
+                _envSenseTimer -= dt;
+                if (_envSenseTimer <= 0f)
+                {
+                    _envSenseTimer = Mathf.Max(0.01f, EnvironmentSenseInterval);
+                    _envSensor.Owner = Actor;
+                    _envSensor.ProbeRange = EnvironmentProbeRange;
+                    _envSensor.LayerMask = EnvironmentLayerMask == 0 ? uint.MaxValue : EnvironmentLayerMask;
+                    _envSensor.Sense(Actor.Position, RotateY(Vector3.Forward, _lastYaw));
+                }
+                RefreshCeilingClearance();
+            }
             if (_slidePhase == SlidePhase.None)
             {
                 if (!sliding)
@@ -1651,24 +1899,32 @@ namespace HundunWorld.GAS.Gasp
                     return;
                 }
                 _slideStyle = GaspSlideStyle.FootOut;
-                int clip = GaspSlideSelector.Select(_db, _slideStyle, GaspSlideClipPhase.Into, _lastFootstepSide,
-                    false, false, 0, out string reason);
+                // 极低檐下已处于蹲伏，直接进 Slide Loop（FootOut 低姿 51~58cm），跳过 6s 长 Into 里前 0.5s 仍直立的部分。
+                bool startInLoop = EnvironmentCeilingClearance < LowCeilingDirectLoopClearance;
+                int clip = startInLoop
+                    ? GaspSlideSelector.Select(_db, _slideStyle, GaspSlideClipPhase.Loop, 0, false, false, 0, out string reason)
+                    : -1;
                 if (clip < 0)
-                    clip = GaspSlideSelector.Select(_db, _slideStyle, GaspSlideClipPhase.Loop, 0, false, false, 0, out reason);
+                    clip = GaspSlideSelector.Select(_db, _slideStyle, GaspSlideClipPhase.Into, _lastFootstepSide,
+                        false, false, 0, out string reasonInto);
+                if (clip < 0)
+                    clip = GaspSlideSelector.Select(_db, _slideStyle, GaspSlideClipPhase.Loop, 0, false, false, 0, out _);
                 if (clip < 0)
                 {
                     _slidePhase = SlidePhase.None;
                     _moveMode = GaspMoveMode.Ground;
                     return;
                 }
-                _slidePhase = SlidePhase.Into;
+                bool loopClip = startInLoop && _db.Clips[clip].Loop;
+                _slidePhase = loopClip ? SlidePhase.Loop : SlidePhase.Into;
+                if (loopClip) _slideLoopClip = clip;
                 _matcher.HasCurrent = false;
                 if (_crouchMatcher != null) _crouchMatcher.HasCurrent = false;
                 _restIdle = false;
                 _crouchRestIdle = false;
                 var c = _db.Clips[clip];
                 LastClipName = c.Name;
-                _blend.Play(clip, 0f, false, 0.08f, 0.15f);
+                _blend.Play(clip, 0f, loopClip, 0.08f, 0.15f);
             }
 
             if (_slidePhase == SlidePhase.Into)
@@ -1834,6 +2090,20 @@ namespace HundunWorld.GAS.Gasp
             bool hasR = _footPlantR > 0.01f && TryGroundTarget(ankR, modelXf, out groundR, out normalR);
             if (!hasL && !hasR)
                 return;
+            // 实测地面坡度（沿角色朝向，上坡为正）：供 MM 在平地门控 Slope_up/down 剪辑。
+            {
+                Vector3 n = hasL && hasR ? (normalL + normalR) * 0.5f : (hasL ? normalL : normalR);
+                float nlen = n.Length;
+                if (nlen > 1e-4f)
+                {
+                    n /= nlen;
+                    Vector3 fwd = RotateY(Vector3.Forward, _lastYaw);
+                    float forwardUp = -(n.X * fwd.X + n.Z * fwd.Z);
+                    float slopeDeg = Mathf.Asin(Mathf.Clamp(forwardUp, -1f, 1f)) * Mathf.RadiansToDegrees;
+                    float kSlope = 1f - Mathf.Exp(-Mathf.Max(dt, 0.0001f) * 5f);
+                    LastGroundSlopeDegrees = Mathf.Lerp(LastGroundSlopeDegrees, slopeDeg, kSlope);
+                }
+            }
             Vector3 targetL = hasL ? Vector3.Lerp(ankL, groundL, _footPlantL) : ankL;
             Vector3 targetR = hasR ? Vector3.Lerp(ankR, groundR, _footPlantR) : ankR;
 
@@ -2070,9 +2340,18 @@ namespace HundunWorld.GAS.Gasp
                     GaspPoseWarp.RotateYAbout(_componentPose, _skel.Pelvis, -rootYawCancel);
                 }
 
+                // 窄缝侧身：整套姿态绕骨盆平滑侧转 90°（身体侧对走廊），并停用转向扭曲避免叠加过扭。
+                float sideTarget = (SidewaysSqueeze && !_traversalActive && DebugPoseMode == 0) ? Mathf.Pi * 0.5f : 0f;
+                _sidewaysApplied = GaspPoseWarp.Approach(_sidewaysApplied, sideTarget,
+                    SteerRateDegreesPerSecond, Mathf.Max(Time.DeltaTime, 0.0001f));
+                if (Mathf.Abs(_sidewaysApplied) > 1e-4f && _skel.Pelvis >= 0)
+                    GaspPoseWarp.RotateYAbout(_componentPose, _skel.Pelvis, _sidewaysApplied);
+
                 // 转向扭曲：绕骨盆竖轴把整套姿态扭向实际移动方向（IK 之前，脚部对齐随后纠正）。
+                float steerTarget = (_traversalActive || DebugPoseMode != 0 || Mathf.Abs(_sidewaysApplied) > 0.05f)
+                    ? 0f : _steerTarget;
                 _steerApplied = GaspPoseWarp.Approach(_steerApplied,
-                    (_traversalActive || DebugPoseMode != 0) ? 0f : _steerTarget,
+                    steerTarget,
                     SteerRateDegreesPerSecond, Mathf.Max(Time.DeltaTime, 0.0001f));
                 if (Mathf.Abs(_steerApplied) > 1e-4f)
                 {
@@ -2103,6 +2382,8 @@ namespace HundunWorld.GAS.Gasp
                     _moveMode != GaspMoveMode.Interaction)
                     ApplyFootPlacement(Mathf.Max(Time.DeltaTime, 0.0001f));
 
+                ApplyLowCeilingVisualClamp();
+
                 _model.SetCurrentPose(_componentPose, false);
                 _applyCount++;
                 _query.SetAppliedComponentPose(_componentPose, Mathf.Max(Time.DeltaTime, 0.0001f));
@@ -2117,6 +2398,99 @@ namespace HundunWorld.GAS.Gasp
             {
                 _inside = false;
             }
+        }
+
+        /// <summary>
+        /// 低檐视觉身位贴合：蹲伏/滑铲姿态高于 净空-余量 时，绕脚下把整体骨骼沿 Y 等比压低
+        /// （例：55cm 檐下 Crouch 95cm→≤51cm、Slide Loop 58cm→≤51cm），避免 55cm 板体与身体穿插。
+        /// 净空回升后平滑恢复 1.0；只在 Crouch/Slide 模式生效，不影响站立/跳跃姿态。
+        /// </summary>
+        private void ApplyLowCeilingVisualClamp()
+        {
+            float clearance = EnvironmentCeilingClearance;
+            bool lowMode = _moveMode == GaspMoveMode.Crouch || _moveMode == GaspMoveMode.Slide;
+            float target = 1f;
+            float ground = 0f;
+            bool needMeasure = _componentPose != null && _skel != null && _skel.Count > 0
+                && (_visualHeightScale < 0.999f || (lowMode && clearance < 900f));
+            if (needMeasure)
+            {
+                int count = _skel.Count;
+                if (_bodyHeightNodes == null)
+                {
+                    var list = new List<int>(BodyHeightNodeNames.Length);
+                    for (int i = 0; i < BodyHeightNodeNames.Length; i++)
+                    {
+                        int node = _skel.Find(BodyHeightNodeNames[i]);
+                        if (node >= 0 && node < count) list.Add(node);
+                    }
+                    _bodyHeightNodes = list.ToArray();
+                }
+                float top = float.MinValue;
+                float feet = float.MaxValue;
+                int footL = _skel.FootL, footR = _skel.FootR;
+                for (int i = 0; i < _bodyHeightNodes.Length; i++)
+                {
+                    float y = _componentPose[_bodyHeightNodes[i]].TranslationVector.Y;
+                    if (y > top) top = y;
+                }
+                if (top == float.MinValue)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        float y = _componentPose[i].TranslationVector.Y;
+                        if (y > top) top = y;
+                    }
+                }
+                if (footL >= 0 && footL < count) feet = Mathf.Min(feet, _componentPose[footL].TranslationVector.Y);
+                if (footR >= 0 && footR < count) feet = Mathf.Min(feet, _componentPose[footR].TranslationVector.Y);
+                if (feet == float.MaxValue) feet = 0f;
+                ground = feet;
+                float height = Mathf.Max(0f, top - feet);
+                LastVisualPoseHeight = height;
+                if (lowMode && clearance < 900f)
+                {
+                    // 与共享契约 EnvironmentMotionRules.VisualHeightScale 同口径（GAS 不引用 Sim.Contracts，这里保留同公式）。
+                    float allowed = clearance - LowCeilingVisualMargin;
+                    if (allowed > 5f && height > allowed)
+                        target = Mathf.Max(MinVisualHeightScale, allowed / height);
+                }
+                else if (clearance >= 900f)
+                    target = 1f;
+            }
+            float dt = Mathf.Max(Time.DeltaTime, 0.0001f);
+            float rate = target < _visualHeightScale ? 24f : 7f;
+            _visualHeightScale = Mathf.Lerp(_visualHeightScale, target, 1f - Mathf.Exp(-dt * rate));
+            if (Mathf.Abs(_visualHeightScale - 1f) < 0.004f)
+                _visualHeightScale = 1f;
+            if (_visualHeightScale < 0.999f && _componentPose != null)
+            {
+                int count = _skel.Count;
+                for (int i = 0; i < count; i++)
+                {
+                    var m = _componentPose[i];
+                    m.M42 = ground + (m.M42 - ground) * _visualHeightScale;
+                    _componentPose[i] = m;
+                }
+            }
+            LastVisualHeightScale = _visualHeightScale;
+        }
+
+        /// <summary>玩法层外部传送后清空运动历史：避免把传送前后的位移差当成下落速度触发 Fall/Land。</summary>
+        public void NotifyTeleported()
+        {
+            _lastVerticalSpeed = 0f;
+            _smoothedVelocity = Vector3.Zero;
+            _hasLastPosition = false;
+            _phase = AirPhase.Ground;
+            _landTimer = 0f;
+            _landElapsed = 0f;
+            _landWasMoving = false;
+            _airTakeoffClip = -1;
+            _steadyMoveSeconds = 0f;
+            _envSenseTimer = 0f;
+            _matcher?.ResetEnvironmentState();
+            _crouchMatcher?.ResetEnvironmentState();
         }
 
         /// <summary>
@@ -2160,10 +2534,19 @@ namespace HundunWorld.GAS.Gasp
             _crouchMatcher = null;
             _crouchMotionDb = null;
             _skeletonKey = null;
-            _crouchRuntimeResolved = false;
             _crouchRuntimeOk = false;
             _blend = null;
             _query = null;
+            _envSensor = null;
+            _envContext = null;
+            _envSenseTimer = 0f;
+            EnvironmentCeilingClearance = float.MaxValue;
+            LastVisualPoseHeight = 0f;
+            _visualHeightScale = 1f;
+            LastVisualHeightScale = 1f;
+            LastGroundSlopeDegrees = 0f;
+            _steadyMoveSeconds = 0f;
+            _bodyHeightNodes = null;
             _moveMode = GaspMoveMode.Ground;
             _slidePhase = SlidePhase.None;
             _crouchRestIdle = false;
@@ -2248,6 +2631,7 @@ namespace HundunWorld.GAS.Gasp
             if (!_ready || clipIndex < 0 || clipIndex >= _db.Clips.Count)
                 return false;
             _traversalActive = true;
+            _traversalTimeExternallyDriven = false;
             _traversalMontage = null;
             TraversalMovingValue = 0f;
             _restIdle = false;
@@ -2264,6 +2648,18 @@ namespace HundunWorld.GAS.Gasp
             return true;
         }
 
+        /// <summary>
+        /// 由翻越驱动按翻越计划进度直接写入动画剪辑时间（与位移/权威预测同一时钟）：
+        /// 避免低帧率下动画按渲染帧先播完、身体仍按固定步慢升导致的“起身很慢/动作脱节”。
+        /// </summary>
+        public void SetTraversalClipTime(float clipTime)
+        {
+            if (!_traversalActive)
+                return;
+            _traversalTimeExternallyDriven = true;
+            _blend.SetMainTime(Mathf.Max(0f, clipTime));
+        }
+
         /// <summary>翻越结束：恢复普通 MM 检索。</summary>
         public void EndTraversal()
         {
@@ -2271,6 +2667,7 @@ namespace HundunWorld.GAS.Gasp
                 return;
             Debug.Log("[GaspAnimator] EndTraversal");
             _traversalActive = false;
+            _traversalTimeExternallyDriven = false;
             _traversalMontage = null;
             TraversalMovingValue = 0f;
             _matcher.HasCurrent = false;
@@ -2312,6 +2709,7 @@ namespace HundunWorld.GAS.Gasp
             _moveMode = GaspMoveMode.Interaction;
             _phase = AirPhase.Ground;
             _traversalActive = false;
+            _traversalTimeExternallyDriven = false;
             _slidePhase = SlidePhase.None;
             _restIdle = false;
             _crouchRestIdle = false;
@@ -2728,6 +3126,7 @@ namespace HundunWorld.GAS.Gasp
             _ragdollElapsed = 0f;
             _ragdollGetUpClip = -1;
             _traversalActive = false;
+            _traversalTimeExternallyDriven = false;
             _interactionActive = false;
             _interactionOut = false;
             _interactionMontage = null;

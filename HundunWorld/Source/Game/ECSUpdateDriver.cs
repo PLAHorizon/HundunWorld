@@ -23,6 +23,29 @@ namespace HundunWorld.Game
 
         private bool _firstUpdate = true;
 
+        /// <summary>固定模拟步长（秒），与 LocalSimulationSystem.FixedDtSeconds 默认值一致。</summary>
+        public const float FixedStepSeconds = 1f / 60f;
+
+        /// <summary>单渲染帧最多追赶的固定步数：覆盖低至 5fps 仍保持实时速度（旧值 5 只覆盖 12fps，
+        /// PIE 实测 7~9fps 时被截断 → 模拟慢于真实时间 → 位移慢于动画脚步，表现为滑跑）；长卡顿后丢弃积压防螺旋追帧。</summary>
+        private const int MaxFixedStepsPerFrame = 12;
+
+        /// <summary>最近一帧实际推进的固定模拟步数（本地玩家动画据此对齐模拟时间基准）。</summary>
+        public static int LastFixedSteps { get; private set; }
+
+        /// <summary>最近一帧实际使用的固定模拟步长（秒），供动画换算模拟时间增量。</summary>
+        public static float LastFixedStepSeconds { get; private set; } = FixedStepSeconds;
+
+        /// <summary>
+        /// 固定步插值系数（0..1）：本帧剩余累加时间占一个固定步的比例。
+        /// LocalPlayerActorSyncSystem 用它在 PredictedTransform.Prev → 当前 之间插值得到渲染位置，
+        /// 使渲染位移随真实帧时间连续推进（等价于晚 1 个固定步输出），消除低/非整除帧率下的位移抖动。
+        /// </summary>
+        public static float FixedStepAlpha { get; private set; } = 1f;
+
+        /// <summary>固定模拟时间累加器（秒）：低帧率一帧推进多步，高帧率部分帧推进 0 步。</summary>
+        private float _simAccumulator;
+
         /// <summary>
         /// 上次输出"握手未完成"诊断日志的游戏时间（秒），用于限频。
         /// </summary>
@@ -171,6 +194,7 @@ namespace HundunWorld.Game
                                 if (sys is ReconciliationSystem recon)
                                 {
                                     recon.Diagnostics = sink;
+                                    recon.WarningLogger ??= msg => Debug.LogWarning(msg);
 
                                     // 配置外化注入：风暴检测参数（由外部配置加载逻辑在启动时设置）
                                     if (ReconciliationStormThreshold.HasValue)
@@ -231,13 +255,67 @@ namespace HundunWorld.Game
                             _diagnosticsInjected = true;
                         }
 
-                        archHost.Tick(TimeSpan.FromSeconds(Time.DeltaTime));
+                        // 可变帧率 → 固定步长累加器：每渲染帧按真实帧间隔推进 0..MaxFixedStepsPerFrame 个固定步。
+                        // 旧实现每渲染帧只推 1 步（固定 1/60s），真实位移速度 = 标称速度 × 帧率/60：
+                        // PIE 19fps 下奔跑只有 158cm/s、60fps 为 500cm/s → 同在平地奔跑也时快时慢。
+                        // 累加器保证恒定 60 tick/s（实时速度）：低帧率一帧推进多步，每个固定步照常产生一个
+                        // InputPacket（客户端 tick 与服务端 1/60s 权威回放逐 tick 对齐），高帧率部分帧推进 0 步。
+                        float frameDt = Time.DeltaTime;
+                        LocalSimulationSystem localSim = null;
+                        foreach (var sys in archHost.GetSystems(Horizon.Game.ECS.Arch.Core.SystemGroup.FixedUpdate))
+                        {
+                            if (sys is LocalSimulationSystem ls)
+                            {
+                                localSim = ls;
+                                break;
+                            }
+                        }
+                        float fixedDt = localSim != null && localSim.FixedDtSeconds > 0f
+                            ? localSim.FixedDtSeconds : FixedStepSeconds;
+                        LastFixedStepSeconds = fixedDt;
+                        if (localSim != null)
+                        {
+                            // 翻越预测随固定步长推进即为实时（60 步/秒），不再用真实帧间隔特例
+                            // （否则一帧多步时会按整帧间隔重复推进 → 超速）。
+                            localSim.FrameDeltaSeconds = 0f;
+                        }
 
-                        // 消费 InputSendQueue：将 ECS 管线产生的 InputPacket 发送到服务端
+                        // 收包组每渲染帧一次：消费服务端快照/事件。
+                        archHost.TickGroup(Horizon.Game.ECS.Arch.Core.SystemGroup.NetworkReceive,
+                            TimeSpan.FromSeconds(frameDt));
+
+                        _simAccumulator += frameDt;
+                        float maxAccumulated = fixedDt * MaxFixedStepsPerFrame;
+                        if (_simAccumulator > maxAccumulated)
+                            _simAccumulator = maxAccumulated; // 长卡顿/断点后丢弃积压，避免螺旋追帧
+
+                        int fixedSteps = 0;
+                        while (_simAccumulator >= fixedDt && fixedSteps < MaxFixedStepsPerFrame)
+                        {
+                            // 固定步：LocalSimulation（预测/翻越/跳跃）+ Reconciliation + 发送组打包该 tick 的 InputPacket。
+                            archHost.TickGroup(Horizon.Game.ECS.Arch.Core.SystemGroup.FixedUpdate,
+                                TimeSpan.FromSeconds(fixedDt));
+                            archHost.TickGroup(Horizon.Game.ECS.Arch.Core.SystemGroup.NetworkSend,
+                                TimeSpan.FromSeconds(fixedDt));
+                            _simAccumulator -= fixedDt;
+                            fixedSteps++;
+                        }
+                        LastFixedSteps = fixedSteps;
+                        FixedStepAlpha = fixedDt > 0f
+                            ? Math.Clamp(_simAccumulator / fixedDt, 0f, 1f)
+                            : 1f;
+
+                        // 逐帧逻辑与渲染同步每渲染帧一次（真实帧间隔）。
+                        archHost.TickGroup(Horizon.Game.ECS.Arch.Core.SystemGroup.Update,
+                            TimeSpan.FromSeconds(frameDt));
+                        archHost.TickGroup(Horizon.Game.ECS.Arch.Core.SystemGroup.Render,
+                            TimeSpan.FromSeconds(frameDt));
+
+                        // 消费 InputSendQueue：将本帧产生的 InputPacket（可能多步）批量发送到服务端
                         FlushInputSendQueue();
 
                         // [RemoteVisibility] 周期可见性审计核对（spec 5.4.1 规则 1：0.5~1s）。
-                        TickVisibilityAudit(Time.DeltaTime);
+                        TickVisibilityAudit(frameDt);
                     }
                 }
                 catch (Exception ex)

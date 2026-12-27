@@ -88,6 +88,39 @@ namespace HundunWorld.Game.Planet
                 ? "散布渲染器未启动"
                 : $"{_instance._patches.Count} 块 patch / {_instance._instances} 个实例";
 
+        /// <summary>
+        /// 当前窗口的植被摆放进度（过场加载就绪判定用，主线程调用）。
+        /// built 把"确实为空、已记账"的 patch 也算作已处理，否则空 patch 会被误判成永远做不完。
+        /// </summary>
+        public static void GetWindowProgress(PlanetNearFieldDriver driver, out int built, out int total)
+        {
+            built = 0;
+            total = 0;
+
+            var instance = _instance;
+
+            if (instance == null)
+                return;
+
+            driver ??= instance.Driver;
+
+            if (driver == null)
+                return;
+
+            var desired = driver.DesiredPatches;
+
+            if (desired == null)
+                return;
+
+            total = desired.Count;
+
+            for (int i = 0; i < desired.Count; i++)
+            {
+                if (instance._patches.ContainsKey(desired[i]))
+                    built++;
+            }
+        }
+
         public override void OnStart()
         {
             base.OnStart();

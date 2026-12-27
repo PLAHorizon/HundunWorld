@@ -108,6 +108,125 @@ namespace PlanetRegionEditorEditor
         }
     }
 
+    /// <summary>
+    /// 左侧清单的卡片行：左侧图标块（汉字徽标或标识矢量图标）+ 标题 + 副标题 + 右侧徽标/摘要。
+    /// 支持悬停、选中、告警三种状态；告警行用琥珀色底 + 左侧竖条 + 徽标醒目提示（如「未分割」曲线）。
+    /// </summary>
+    internal sealed class SidebarRow : Control
+    {
+        public string Glyph = string.Empty;
+        public Color GlyphColor = InspectorTheme.TextSecondary;
+        public MapMarkerKind? MarkerKind;
+        public string Title = string.Empty;
+        public string Subtitle = string.Empty;
+        public string RightText = string.Empty;
+        public Color RightColor = InspectorTheme.TextMuted;
+        public string Badge = string.Empty;
+        public Color BadgeColor = InspectorTheme.Amber;
+        public bool Selected;
+        public bool Warning;
+        public Color Accent = InspectorTheme.Cyan;
+        public event Action Clicked;
+
+        private bool _hover;
+
+        public SidebarRow()
+        {
+            AutoFocus = false;
+        }
+
+        public override void Draw()
+        {
+            base.Draw();
+            if (Width <= 0f || Height <= 0f) return;
+
+            // 底色：选中 > 告警 > 悬停
+            if (Selected)
+                Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), InspectorTheme.SelectedBg);
+            if (Warning)
+                Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), new Color(0.96f, 0.66f, 0.28f, 0.13f));
+            if (_hover && !Selected)
+                Render2D.FillRectangle(new Rectangle(0f, 0f, Width, Height), InspectorTheme.HoverBg);
+
+            if (Selected)
+                Render2D.FillRectangle(new Rectangle(0f, 0f, 3f, Height), Accent);
+            else if (Warning)
+                Render2D.FillRectangle(new Rectangle(0f, 0f, 3f, Height), InspectorTheme.Amber);
+
+            // 左侧图标：标识用矢量图标，其余用带底色的汉字徽标
+            float cy = Height * 0.5f;
+            float textX;
+            if (MarkerKind.HasValue)
+            {
+                PlanetRegionMarkerIcons.DrawMarkerIcon(new Float2(18f, cy), 7f, MarkerKind.Value, false);
+                textX = 32f;
+            }
+            else
+            {
+                const float box = 20f;
+                float bx = 8f;
+                float by = cy - box * 0.5f;
+                Render2D.FillRectangle(new Rectangle(bx, by, box, box), new Color(GlyphColor.R, GlyphColor.G, GlyphColor.B, 0.20f));
+                Render2D.DrawText(Style.Current.FontSmall, Glyph ?? string.Empty,
+                    new Rectangle(bx, by, box, box), GlyphColor, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+                textX = 34f;
+            }
+
+            // 右侧区域：有徽标时画胶囊徽标，否则画摘要文字
+            float rightW = 0f;
+            if (!string.IsNullOrEmpty(Badge))
+            {
+                rightW = Mathf.Max(44f, Badge.Length * 11f + 12f);
+                float bx = Mathf.Max(textX + 40f, Width - rightW - 6f);
+                float bh = 18f;
+                float by = cy - bh * 0.5f;
+                Render2D.FillRectangle(new Rectangle(bx, by, rightW, bh), new Color(BadgeColor.R, BadgeColor.G, BadgeColor.B, 0.22f));
+                Render2D.FillRectangle(new Rectangle(bx, by, 2f, bh), BadgeColor);
+                Render2D.DrawText(Style.Current.FontSmall, Badge,
+                    new Rectangle(bx + 2f, by, rightW - 4f, bh), BadgeColor, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap);
+            }
+            else if (!string.IsNullOrEmpty(RightText))
+            {
+                rightW = Mathf.Min(Width * 0.36f, 64f);
+                Render2D.DrawText(Style.Current.FontSmall, RightText,
+                    new Rectangle(Width - rightW - 6f, 0f, rightW, Height), RightColor,
+                    TextAlignment.Far, TextAlignment.Center, TextWrapping.NoWrap);
+            }
+
+            float titleW = Mathf.Max(20f, Width - textX - rightW - 10f);
+            var titleColor = Warning ? InspectorTheme.GoldBright : InspectorTheme.TextPrimary;
+            Render2D.DrawText(Style.Current.FontMedium, Title ?? string.Empty,
+                new Rectangle(textX, 4f, titleW, 18f), titleColor, TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
+            if (!string.IsNullOrEmpty(Subtitle))
+            {
+                Render2D.DrawText(Style.Current.FontSmall, Subtitle,
+                    new Rectangle(textX, 21f, titleW, 15f), InspectorTheme.TextMuted, TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap);
+            }
+        }
+
+        public override void OnMouseEnter(Float2 location)
+        {
+            _hover = true;
+            base.OnMouseEnter(location);
+        }
+
+        public override void OnMouseLeave()
+        {
+            _hover = false;
+            base.OnMouseLeave();
+        }
+
+        public override bool OnMouseUp(Float2 location, MouseButton button)
+        {
+            if (button == MouseButton.Left && ContainsPoint(ref location))
+            {
+                Clicked?.Invoke();
+                return true;
+            }
+            return base.OnMouseUp(location, button);
+        }
+    }
+
     /// <summary>可点击的标识列表行：图标 + 名称 + 右侧类型，悬停/选中高亮。</summary>
     internal sealed class InspectorListRow : Control
     {

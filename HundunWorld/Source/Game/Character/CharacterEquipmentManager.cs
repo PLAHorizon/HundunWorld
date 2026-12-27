@@ -29,12 +29,14 @@ namespace HundunWorld.Game.Character
             public readonly SkinnedModel Model;
             public readonly MaterialBase Material;
             public readonly string RigidBone;
+            public readonly Vector3 FitScale;
 
-            public EquipmentSkinnedView(SkinnedModel model, MaterialBase material, string rigidBone)
+            public EquipmentSkinnedView(SkinnedModel model, MaterialBase material, string rigidBone, Vector3? fitScale = null)
             {
                 Model = model;
                 Material = material;
                 RigidBone = rigidBone;
+                FitScale = fitScale ?? Vector3.One;
             }
         }
 
@@ -708,7 +710,7 @@ namespace HundunWorld.Game.Character
                 var att = _skinnedAttachments[i];
                 if (att.Model == null) continue;
                 bool rigid = att.IsRigid;
-                list.Add(new EquipmentSkinnedView(att.Model, att.Material, rigid ? att.RigidBoneName : null));
+                list.Add(new EquipmentSkinnedView(att.Model, att.Material, rigid ? att.RigidBoneName : null, att.FitScale));
             }
             return list;
         }
@@ -1111,6 +1113,7 @@ namespace HundunWorld.Game.Character
                 Actor = animated,
                 Model = model,
                 Material = mat,
+                FitScale = spec.FitScale,
             };
             if (!string.IsNullOrEmpty(spec.RigidBone))
                 att.SetRigid(spec.RigidBone, spec.Offset, spec.Rotation);

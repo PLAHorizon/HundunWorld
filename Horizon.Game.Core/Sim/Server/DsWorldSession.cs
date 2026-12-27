@@ -977,6 +977,12 @@ public sealed class DsWorldSession
     /// <summary>v18：玩家点击寻路的复用路径缓冲（格索引；避免每请求分配）。</summary>
     private readonly int[] _navPathCells = new int[MonsterPathCore.MaxPathCells];
 
+    /// <summary>v19：点击寻路回包的可见性剪枝缓冲（压掉逐格锯齿后的拐点序列，复用避免每请求分配）。</summary>
+    private readonly int[] _navPathPrunedCells = new int[MonsterPathCore.MaxPathCells];
+
+    /// <summary>v19：玩家点击寻路的语义区域缓存（网格带坡度/地表语义通道时构建一次；null = 无语义，走旧网格 A*）。</summary>
+    private MonsterSemanticNavCache _semanticNavCache;
+
     /// <summary>世界对象交互半径（米）。</summary>
     private const float WorldObjectInteractRadiusMeters = 4f;
 
@@ -5808,6 +5814,7 @@ public sealed class DsWorldSession
     public void ConfigureNavigation(MonsterNavGrid grid)
     {
         _navGrid = grid;
+        _semanticNavCache = null;
         if (!grid.IsValid)
         {
             _navScratch = null;
@@ -5815,6 +5822,14 @@ public sealed class DsWorldSession
         }
         _navScratch ??= new MonsterNavScratch();
         _navScratch.EnsureCapacity(grid.Width * grid.Height);
+
+        // v19：网格带坡度/地表语义通道时构建语义区域缓存（玩家点击寻路按 Player 画像个体化选路）。
+        // 旧 v1 网格（无语义通道）不建缓存，后续查询逐字走原 MonsterPathCore.FindPath。
+        if (grid.HasSemantics)
+        {
+            var profile = SemanticNavProfile.Player;
+            _semanticNavCache = MonsterSemanticNavCore.BuildCache(in grid, in profile);
+        }
     }
 
     /// <summary>当前是否已装入可用的导航网格（诊断与自检用）。</summary>
@@ -8656,8 +8671,21 @@ public sealed class DsWorldSession
             float sx = pos?.X ?? player.SpawnX;
             float sy = pos?.Y ?? player.SpawnY;
 
-            var outcome = MonsterPathCore.FindPath(in _navGrid, _navScratch, sx, sy,
-                request.DestX, request.DestZ, _navPathCells, out var pathLength);
+            var semanticProfile = SemanticNavProfile.Player;
+            MonsterPathResult outcome;
+            int pathLength;
+            if (_semanticNavCache != null)
+            {
+                // v19 语义导航寻路：按玩家画像（偏好平缓/硬地、避泥避浅水）个体化代价，
+                // 语义区域走廊加速 + 语义可见性剪枝（不为一剪刀切过泥地/陡坡带）。
+                outcome = MonsterSemanticNavCore.FindPath(in _navGrid, _navScratch, _semanticNavCache, sx, sy,
+                    request.DestX, request.DestZ, in semanticProfile, _navPathCells, out pathLength, out _);
+            }
+            else
+            {
+                outcome = MonsterPathCore.FindPath(in _navGrid, _navScratch, sx, sy,
+                    request.DestX, request.DestZ, _navPathCells, out pathLength);
+            }
 
             switch (outcome)
             {
@@ -8673,11 +8701,32 @@ public sealed class DsWorldSession
 
                 default:
                 {
-                    int count = Math.Min(pathLength, NavPathResultPacket.MaxWaypointValues / 3);
+                    // v19：A* 逐格路径先做可见性剪枝（string pulling），只把必要拐点发给客户端，
+                    // 减少航点数量与客户端圆角平滑的锯齿失真；带语义通道时改用语义剪枝
+                    // （直通段额外要求"直线上最差格语义倍率 ≤ 阈值"，不切过泥地/陡坡带）。
+                    var rawCount = Math.Min(pathLength, _navPathCells.Length);
+                    var prunedCount = _semanticNavCache != null
+                        ? MonsterSemanticNavCore.PrunePathBySemanticVisibility(in _navGrid, sx, sy,
+                            _navPathCells.AsSpan(0, rawCount), rawCount, _navPathPrunedCells, in semanticProfile,
+                            MonsterSemanticNavCore.DefaultPruneSegmentToleranceBps, _semanticNavCache.CellMultiplierBps)
+                        : MonsterPathCore.PrunePathByVisibility(in _navGrid, sx, sy,
+                            _navPathCells.AsSpan(0, rawCount), rawCount, _navPathPrunedCells);
+                    if (prunedCount <= 0)
+                    {
+                        result.ResultCode = NavPathResultCode.NoPath;
+                        break;
+                    }
+
+                    int maxWaypoints = NavPathResultPacket.MaxWaypointValues / 3;
+                    int count = Math.Min(prunedCount, maxWaypoints);
                     var points = new float[count * 3];
                     for (var i = 0; i < count; i++)
                     {
-                        MonsterPathCore.CellToWorld(in _navGrid, _navPathCells[i], out var ecsX, out var ecsY);
+                        // 极端长路径被上限截断时，最后一格强制用剪枝路径的真实终点，避免丢掉目标
+                        var cell = i == count - 1 && prunedCount > count
+                            ? _navPathPrunedCells[prunedCount - 1]
+                            : _navPathPrunedCells[i];
+                        MonsterPathCore.CellToWorld(in _navGrid, cell, out var ecsX, out var ecsY);
                         points[i * 3] = ecsX;              // Flax X
                         points[i * 3 + 1] = request.DestY; // 高度沿用点击点（网格不含高度）
                         points[i * 3 + 2] = ecsY;          // Flax Z

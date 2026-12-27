@@ -202,10 +202,11 @@ namespace PlanetRegionEditorEditor
             SelectedCurveId = curve.Id;
             SelectedPointIndex = -1;
             SelectedMarkerId = 0;
+            LinkRegionToCurve(curve.Id);
             DraftChanged?.Invoke();
             SelectionChanged?.Invoke();
             HintRequested?.Invoke(closed
-                ? "已生成闭环曲线：球面被划分为新的相邻区域"
+                ? "已生成闭环曲线：与已有曲线交汇处会自动切割并共用边界"
                 : "已生成开放曲线（两端若都接在已有曲线上会分割区域）");
         }
 
@@ -240,6 +241,44 @@ namespace PlanetRegionEditorEditor
         {
             SelectedCurveId = curveId;
             SelectedPointIndex = -1;
+            SelectedMarkerId = 0;
+            LinkRegionToCurve(curveId);
+            SelectionChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// 选中曲线时联动区域：当前区域已是该曲线两侧之一则保留，否则自动选中它切出的一侧
+        /// （两侧都有时取面积较小的一侧，通常就是刚分出来的区域）；曲线未形成分割时清空区域选中。
+        /// </summary>
+        private void LinkRegionToCurve(int curveId)
+        {
+            var catalog = _controller?.Catalog;
+            if (catalog == null) return;
+
+            var neighbors = PlanetRegionLinkage.GetCurveNeighborRegions(catalog, curveId);
+            if (neighbors.Count == 0)
+            {
+                SelectedRegionId = 0;
+                return;
+            }
+
+            for (int i = 0; i < neighbors.Count; i++)
+            {
+                if (neighbors[i].Id == SelectedRegionId) return;
+            }
+
+            var pick = neighbors[0];
+            for (int i = 1; i < neighbors.Count; i++)
+            {
+                if (neighbors[i].AreaKm2 < pick.AreaKm2) pick = neighbors[i];
+            }
+            SelectedRegionId = pick.Id;
+        }
+
+        /// <summary>只切换联动区域、保留当前选中曲线（检查器「两侧区域」按钮用）。</summary>
+        public void SelectLinkedRegion(int regionId)
+        {
+            SelectedRegionId = regionId;
             SelectedMarkerId = 0;
             SelectionChanged?.Invoke();
         }
@@ -322,9 +361,12 @@ namespace PlanetRegionEditorEditor
                     SelectedCurveId = 0;
                     SelectedPointIndex = -1;
                 }
-                else if (SelectedPointIndex >= curve.Points.Count)
+                else
                 {
-                    SelectedPointIndex = -1;
+                    if (SelectedPointIndex >= curve.Points.Count)
+                        SelectedPointIndex = -1;
+                    // 曲线改动/撤销后重新对齐联动区域，避免停在一条已无关的区域上
+                    LinkRegionToCurve(SelectedCurveId);
                 }
             }
             if (SelectedMarkerId != 0 && catalog.Document.FindMarker(SelectedMarkerId) == null) SelectedMarkerId = 0;
@@ -481,6 +523,12 @@ namespace PlanetRegionEditorEditor
                     color = new Color(0.62f, 0.90f, 1f, 0.95f);
                     thickness = 2.2f;
                 }
+                else if (curve.Shared)
+                {
+                    // 共用曲线段：两条交汇曲线重合段合并后的边界，两侧区域共用，用暖金色加粗突出
+                    color = new Color(1f, 0.80f, 0.48f, 0.96f);
+                    thickness = 2.1f;
+                }
                 else if (arrangement.IsCurveEffective(i))
                 {
                     color = new Color(0.95f, 0.86f, 0.62f, 0.92f);
@@ -501,6 +549,7 @@ namespace PlanetRegionEditorEditor
 
             for (int p = 0; p < selectedCurve.Points.Count; p++)
             {
+                if (selectedCurve.Points[p].Auto) continue; // 自动切线引导点只参与几何，不显示控制点
                 if (!TryProjectDir(view, selectedCurve.Points[p].ToDirection(), out var pt)) continue;
 
                 bool isSelectedPoint = p == SelectedPointIndex;
@@ -548,6 +597,18 @@ namespace PlanetRegionEditorEditor
             var catalog = _controller?.Catalog;
             if (catalog == null) return;
 
+            // 选中曲线时把两侧相邻区域一起高亮（曲线 ↔ 区域联动，一眼看清这条边界分开的是哪两块）
+            List<int> linkedRegionIds = null;
+            if (SelectedCurveId != 0)
+            {
+                var linked = PlanetRegionLinkage.GetCurveNeighborRegions(catalog, SelectedCurveId);
+                if (linked.Count > 0)
+                {
+                    linkedRegionIds = new List<int>(linked.Count);
+                    for (int i = 0; i < linked.Count; i++) linkedRegionIds.Add(linked[i].Id);
+                }
+            }
+
             foreach (var region in catalog.Regions)
             {
                 var dir = region.Seed.ToDirection();
@@ -555,21 +616,25 @@ namespace PlanetRegionEditorEditor
                 if (!TryProjectDir(view, dir, out var pt)) continue;
 
                 bool selected = region.Id == SelectedRegionId;
+                bool linked = linkedRegionIds != null && linkedRegionIds.Contains(region.Id);
                 var color = PlanetRegionMarkerIcons.ParseHex(region.Color, new Color(0.85f, 0.8f, 0.6f, 1f));
-                PlanetRegionMarkerIcons.FillCircle(pt, selected ? 5f : 3.5f, color, 12);
+                PlanetRegionMarkerIcons.FillCircle(pt, selected ? 5f : (linked ? 4.5f : 3.5f), color, 12);
                 if (selected) PlanetRegionMarkerIcons.DrawCircleRing(pt, 9f, Color.White, 1.8f);
+                else if (linked) PlanetRegionMarkerIcons.DrawCircleRing(pt, 8f, new Color(1f, 0.86f, 0.45f, 0.95f), 1.5f);
 
                 string label = region.DisplayName;
                 if (string.IsNullOrWhiteSpace(label)) continue;
 
-                var font = selected || region.Kind == MapRegionKind.Continent
+                var font = selected || linked || region.Kind == MapRegionKind.Continent
                     ? Style.Current.FontMedium
                     : Style.Current.FontSmall;
                 var textColor = selected
                     ? Color.White
-                    : new Color(color.R * 0.55f + 0.45f, color.G * 0.55f + 0.45f, color.B * 0.55f + 0.45f, 1f);
+                    : linked
+                        ? new Color(1f, 0.92f, 0.62f, 1f)
+                        : new Color(color.R * 0.55f + 0.45f, color.G * 0.55f + 0.45f, color.B * 0.55f + 0.45f, 1f);
 
-                PlanetRegionMarkerIcons.DrawLabel(new Float2(pt.X, pt.Y - (selected ? 18f : 15f)), label,
+                PlanetRegionMarkerIcons.DrawLabel(new Float2(pt.X, pt.Y - (selected || linked ? 18f : 15f)), label,
                     textColor, font);
             }
         }
@@ -956,6 +1021,7 @@ namespace PlanetRegionEditorEditor
             {
                 foreach (var ctrl in curve.Points)
                 {
+                    if (ctrl.Auto) continue; // 自动切线引导点不参与吸附
                     if (!TryProjectDir(view, ctrl.ToDirection(), out var pt)) continue;
                     float d = Distance(pt, location);
                     if (d >= best) continue;
@@ -1057,6 +1123,7 @@ namespace PlanetRegionEditorEditor
             {
                 for (int i = 0; i < selectedCurve.Points.Count; i++)
                 {
+                    if (selectedCurve.Points[i].Auto) continue; // 自动切线引导点不可选中/拖动
                     if (!TryProjectDir(view, selectedCurve.Points[i].ToDirection(), out var pt)) continue;
                     if (Distance(pt, location) > PointHitRadius) continue;
 
@@ -1110,6 +1177,7 @@ namespace PlanetRegionEditorEditor
             {
                 for (int i = 0; i < curve.Points.Count; i++)
                 {
+                    if (curve.Points[i].Auto) continue; // 自动切线引导点不可选中/拖动
                     if (!TryProjectDir(view, curve.Points[i].ToDirection(), out var pt)) continue;
                     float d = Distance(pt, location);
                     if (d >= best) continue;
@@ -1123,6 +1191,7 @@ namespace PlanetRegionEditorEditor
                 SelectedCurveId = hitCurve.Id;
                 SelectedPointIndex = hitPointIndex;
                 SelectedMarkerId = 0;
+                LinkRegionToCurve(hitCurve.Id);
                 _dragCurveId = hitCurve.Id;
                 _dragPointIndex = hitPointIndex;
                 _dragOriginPoint = hitCurve.Points[hitPointIndex].Clone();
@@ -1150,9 +1219,11 @@ namespace PlanetRegionEditorEditor
             }
             if (hitCurveIndex >= 0 && hitCurveIndex < catalog.Document.Curves.Count)
             {
-                SelectedCurveId = catalog.Document.Curves[hitCurveIndex].Id;
+                int hitCurveId = catalog.Document.Curves[hitCurveIndex].Id;
+                SelectedCurveId = hitCurveId;
                 SelectedPointIndex = -1;
                 SelectedMarkerId = 0;
+                LinkRegionToCurve(hitCurveId);
                 SelectionChanged?.Invoke();
                 return true;
             }

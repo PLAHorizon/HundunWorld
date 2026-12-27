@@ -75,7 +75,13 @@ public sealed class ReconciliationSystem : ArchSystemBase
     /// 让预测在正常窗口内收敛；Ack 恢复后 InputHistoryBuffer 自然清理。
     /// </para>
     /// </summary>
-    public int MaxReplayInputs { get; set; } = 12;
+    public int MaxReplayInputs { get; set; } = 256;
+
+    /// <summary>
+    /// 可选告警日志出口（由宿主 Game 层接到 Debug.LogWarning，确保写进 Flax 日志文件）。
+    /// ECS.Arch 纯逻辑层不依赖 FlaxEngine；默认 Log 属性多数装配路径未赋值，关键修正诊断走这里。
+    /// </summary>
+    public Action<string>? WarningLogger { get; set; }
 
     /// <summary>
     /// 诊断事件汇（可选）。由游戏层 DI 注入，null 时不输出诊断日志，保证零开销。
@@ -88,7 +94,7 @@ public sealed class ReconciliationSystem : ArchSystemBase
     /// <summary>
     /// 服务端最近一次 Ack 确认到的客户端 tick。
     /// 修复（角色移动后仍被吸附回原地）：用于检测过期 Correction。
-    /// 当 Correction.LastProcessedClientTick < _lastAckedClientTick 时，
+    /// 当 Correction.LastProcessedClientTick &lt; _lastAckedClientTick 时，
     /// 说明该 Correction 对应的输入批次已被更新的 Ack 覆盖，
     /// 其重放所需的输入已被清理，必须跳过否则角色会被拉回旧位置。
     /// </summary>
@@ -225,21 +231,26 @@ public sealed class ReconciliationSystem : ArchSystemBase
     /// </remarks>
     private void ProcessInputAck(World world)
     {
-        if (!InputAckReceiveBuffer.Instance.TryTake(out var ack) || ack == null)
+        long maxProcessedTick = -1;
+        int drained = 0;
+        while (drained < 32 && InputAckReceiveBuffer.Instance.TryTake(out var ack) && ack != null)
+        {
+            drained++;
+            if (ack.LastProcessedClientTick > maxProcessedTick)
+                maxProcessedTick = ack.LastProcessedClientTick;
+        }
+        if (maxProcessedTick < 0)
         {
             return;
         }
 
-        var lastProcessedTick = ack.LastProcessedClientTick;
-
-        // 记录最新 Ack tick，供 ProcessCorrection 检测过期 Correction。
-        if (lastProcessedTick > _lastAckedClientTick)
+        if (maxProcessedTick > _lastAckedClientTick)
         {
-            _lastAckedClientTick = lastProcessedTick;
+            _lastAckedClientTick = maxProcessedTick;
         }
 
         // 仅清理已确认的输入历史。world 参数保留以维持调用签名一致性。
-        InputHistoryBuffer.Instance.ClearUpTo(lastProcessedTick);
+        InputHistoryBuffer.Instance.ClearUpTo(maxProcessedTick);
     }
 
     /// <summary>
@@ -298,6 +309,18 @@ public sealed class ReconciliationSystem : ArchSystemBase
                 return;
             }
 
+            // 过期/未来修正前置过滤：必须在风暴计数与位置修改之前判定，避免无效包触发风暴冷却或脏重放。
+            var ct = correction.LastProcessedClientTick;
+            if (ct < _lastAckedClientTick)
+            {
+                Diagnostics?.OnStaleCorrectionSkipped(netId.EntityId, ct, _lastAckedClientTick);
+                return;
+            }
+            if (ct > pred.ClientTick + 2)
+            {
+                return;
+            }
+
             var drift = MovementFormula.Distance3D(
                 pred.X, pred.Y, pred.Z,
                 correction.CorrectedX, correction.CorrectedY, correction.CorrectedZ);
@@ -336,20 +359,8 @@ public sealed class ReconciliationSystem : ArchSystemBase
 
                 TotalCorrectionsApplied++;
 
-                // P-F10 回弹诊断：限频输出每次校正的关键数据（偏差/权威位置/预测位置/tick），
-                // 用于定位"静止后移动被拉回"的根因（权威位置为何落后于预测）。
-                {
-                    var diagCount = System.Threading.Interlocked.Increment(ref _correctionDiagCount);
-                    if (diagCount <= 10 || diagCount % 60 == 1)
-                    {
-                        Log?.LogDebug(
-                            $"[ReconciliationSystem] P-F10 校正#{diagCount}: EntityId={netId.EntityId}, drift={drift:F2}m, " +
-                            $"权威=({correction.CorrectedX:F2},{correction.CorrectedY:F2},{correction.CorrectedZ:F2}), " +
-                            $"预测=({pred.X:F2},{pred.Y:F2},{pred.Z:F2}), Reason={correction.Reason}, " +
-                            $"CorrectedTick={correction.LastProcessedClientTick}, LastAcked={_lastAckedClientTick}, " +
-                            $"Reason2=ServerTick{correction.ServerTick}");
-                    }
-                }
+                // P-F10 回弹诊断：单位是厘米（PositionEpsilon=50cm，DriftMeters 字段名历史遗留但值是 cm）。
+                float predBeforeX = pred.X, predBeforeY = pred.Y, predBeforeZ = pred.Z;
 
                 // [Phase C2] 记录预测误差供游戏层采集
                 LastPredictionError = drift;
@@ -401,14 +412,42 @@ public sealed class ReconciliationSystem : ArchSystemBase
                 // 服务端持续 Correction → 修正风暴 → 其他客户端看到权威位置跳变。
                 // 只重放最近的 MaxReplayInputs 帧（GetFromTick 返回按 tick 升序，取尾部），
                 // 历史积压不再一次性推飞 pred；Ack 恢复后缓冲自然清理。
+                if (unconfirmedInputs != null && unconfirmedInputs.Count > 0)
+                {
+                    // 防御性按 ClientTick 升序排序：重放顺序必须与服务端回放顺序一致。
+                    for (int i = 1; i < unconfirmedInputs.Count; i++)
+                    {
+                        var keyItem = unconfirmedInputs[i];
+                        int j = i - 1;
+                        while (j >= 0 && unconfirmedInputs[j].ClientTick > keyItem.ClientTick)
+                        {
+                            unconfirmedInputs[j + 1] = unconfirmedInputs[j];
+                            j--;
+                        }
+                        unconfirmedInputs[j + 1] = keyItem;
+                    }
+                }
+
+                // 完整性兜底：若本地已预测到 pred.ClientTick，但历史缓冲里最新输入仍未覆盖到该 tick，
+                // 此时直接吸附到 replayTarget 等于丢掉末尾若干步已预测位移 → 角色向后回弹。
+                // 宁可跳过本包（后续新修正或 Ack 很快会到），也不做“缺步重放”的倒退吸附。
+                if (pred.ClientTick > lastProcessedTick
+                    && (unconfirmedInputs == null || unconfirmedInputs.Count == 0
+                        || unconfirmedInputs[unconfirmedInputs.Count - 1].ClientTick < pred.ClientTick))
+                {
+                    Diagnostics?.OnStaleCorrectionSkipped(netId.EntityId, lastProcessedTick, _lastAckedClientTick);
+                    return;
+                }
+
                 if (unconfirmedInputs != null && unconfirmedInputs.Count > MaxReplayInputs)
                 {
-                    var skip = unconfirmedInputs.Count - MaxReplayInputs;
-                    var replaySpan = unconfirmedInputs.GetRange(skip, MaxReplayInputs);
+                    // 从 lastProcessedTick 状态重放，只能取紧接其后的【头部】连续输入；
+                    // 旧实现取尾部 GetRange(skip, N) 等于从 tick=900 的位置去走 tick=1050 之后的方向，数学上必然错位。
+                    var replaySpan = unconfirmedInputs.GetRange(0, MaxReplayInputs);
                     _truncatedReplayCount++;
-                    Log?.LogDebug(
-                        $"[ReconciliationSystem] 重放截断: 未确认={unconfirmedInputs.Count} > 上限={MaxReplayInputs}，" +
-                        $"仅重放最近 {MaxReplayInputs} 帧（累计截断 {_truncatedReplayCount} 次）");
+                    WarningLogger?.Invoke(
+                        $"[ReconciliationSystem] 重放截断(头部): 未确认={unconfirmedInputs.Count} > 上限={MaxReplayInputs}，" +
+                        $"仅重放前 {MaxReplayInputs} 帧（累计截断 {_truncatedReplayCount} 次）");
                     unconfirmedInputs = replaySpan;
                 }
 
@@ -519,35 +558,31 @@ public sealed class ReconciliationSystem : ArchSystemBase
                         pred.Grounded = isGrounded;
                 }
 
-                // 修复（角色移动后仍被吸附回原地）：原实现使用平滑插值（tSmooth=0.25），
-                // 每帧仅应用 25% 的修正量。修正后 pred 处于中间位置（既非旧预测也非正确重放结果），
-                // 下一帧 LocalSimulationSystem 从中间位置继续预测，服务端从正确位置继续，
-                // 两端持续分叉 → drift 始终 > CorrectionThreshold → 每几帧触发一次 Correction →
-                // 角色被反复拉回，永远无法真正移动。
-                // 正确做法：直接将 pred 设置为重放结果（replayX/Y/Z）。
-                // 重放结果 = 服务端权威位置 + 未确认输入重放，是客户端应有的正确预测位置。
-                // 视觉平滑由 FlaxActorSyncSystem/LocalPlayerActorSyncSystem 在 Actor 层处理，
-                // ECS 逻辑层必须立即对齐，否则下一帧预测从错误位置继续，导致校正死循环。
-                // 阻尼平滑追平（SmoothDamp）：替代瞬移，临界阻尼弹簧使追平更自然（首帧位移小、渐增、无过冲）。
-                // smoothTime = 1 / SmoothCorrectionSpeed ≈ 0.067s（约 4 帧 @60fps 追平）。
-                var smoothTime = 1f / SmoothCorrectionSpeed;
-                SmoothDamp3(
-                    ref pred.X, ref pred.Y, ref pred.Z,
-                    ref pred.ReconcileVelX, ref pred.ReconcileVelY, ref pred.ReconcileVelZ,
-                    replayX, replayY, replayZ,
-                    smoothTime, dt);
+                // 直接将 pred 对齐到完整重放结果（服务端权威位置 + 全部未确认输入重放）。
+                // 旧实现只在"新修正包到达的那一拍"调 SmoothDamp3 且传入渲染帧 dt（FixedUpdate 旧按渲染帧驱动时可达 0.12s），
+                // 单帧跳 87% 误差，且 ReconcileVel 只在两拍之间冻结、0.001cm 收敛条件永远达不到，残速持续把 pred 往旧目标拽。
+                pred.X = replayX;
+                pred.Y = replayY;
+                pred.Z = replayZ;
                 pred.Vz = replayVz;
+                pred.ReconcileVelX = 0f;
+                pred.ReconcileVelY = 0f;
+                pred.ReconcileVelZ = 0f;
 
-                // 追平完成后（剩余漂移 < 0.001m）清零速度状态并完全对齐，避免速度残留污染正常预测
-                var remainingDrift = MovementFormula.Distance3D(pred.X, pred.Y, pred.Z, replayX, replayY, replayZ);
-                if (remainingDrift < 0.001f)
+                var snapDist = MovementFormula.Distance3D(predBeforeX, predBeforeY, predBeforeZ, replayX, replayY, replayZ);
+                var diagCount = System.Threading.Interlocked.Increment(ref _correctionDiagCount);
+                if (drift >= 50f || snapDist > 60f || diagCount <= 5 || diagCount % 50 == 0)
                 {
-                    pred.X = replayX;
-                    pred.Y = replayY;
-                    pred.Z = replayZ;
-                    pred.ReconcileVelX = 0f;
-                    pred.ReconcileVelY = 0f;
-                    pred.ReconcileVelZ = 0f;
+                    int n = unconfirmedInputs?.Count ?? 0;
+                    long firstTick = n > 0 ? unconfirmedInputs![0].ClientTick : -1;
+                    long lastTick = n > 0 ? unconfirmedInputs![n - 1].ClientTick : -1;
+                    WarningLogger?.Invoke(
+                        $"[ReconciliationSystem] 应用修正#{diagCount}: Reason={correction.Reason}, ServerTick={correction.ServerTick}, " +
+                        $"driftCm={drift:F1}, 修正前pred=({predBeforeX:F1},{predBeforeY:F1},{predBeforeZ:F1}), " +
+                        $"服务端权威=({correction.CorrectedX:F1},{correction.CorrectedY:F1},{correction.CorrectedZ:F1}), " +
+                        $"重放目标=({replayX:F1},{replayY:F1},{replayZ:F1}), predTick={pred.ClientTick}, " +
+                        $"LastProcessed={lastProcessedTick}, LastAcked={_lastAckedClientTick}, " +
+                        $"未确认={n}[{firstTick}..{lastTick}]");
                 }
             }
         });

@@ -50,6 +50,13 @@ public sealed class InputHistoryBuffer
     {
         lock (_lock)
         {
+            // 只接受 ClientTick 严格递增的新输入：若 NetworkSend 在同一 FixedUpdate 间跑了多次，
+            // 同一 pred.ClientTick 会被重复打包写入历史，重放时把该 tick 位移算两遍，且破坏 ClearUpTo 的单调假设。
+            if (_count > 0 && packet.ClientTick <= _buffer[(_head + _count - 1) % Capacity].ClientTick)
+            {
+                return;
+            }
+
             var index = (_head + _count) % Capacity;
             _buffer[index] = packet;
 
@@ -118,18 +125,22 @@ public sealed class InputHistoryBuffer
     {
         lock (_lock)
         {
-            while (_count > 0)
+            // 全量压实而非只看队头：即便历史里混入个别乱序/迟到包，也不残留 ClientTick<=tick 的旧输入
+            // 干扰后续 GetFromTick 重放窗口。
+            int write = 0;
+            for (int i = 0; i < _count; i++)
             {
-                if (_buffer[_head].ClientTick <= tick)
-                {
-                    _head = (_head + 1) % Capacity;
-                    _count--;
-                }
-                else
-                {
-                    break;
-                }
+                var packet = _buffer[(_head + i) % Capacity];
+                if (packet.ClientTick <= tick)
+                    continue;
+                _buffer[(_head + write) % Capacity] = packet;
+                write++;
             }
+            for (int i = write; i < _count; i++)
+            {
+                _buffer[(_head + i) % Capacity] = default!;
+            }
+            _count = write;
         }
     }
 

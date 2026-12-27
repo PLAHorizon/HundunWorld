@@ -26,6 +26,18 @@ namespace HundunWorld.GAS.Gasp
 
         public const int PoseOffset = TrajectoryDim + FacingDim;
 
+        // ---- 环境特征（Environment-aware Motion Matching，原始量纲、不进查询距离） ----
+        // 每个姿态按 3 个未来 horizon 各存 5 个 float：[primaryX, primaryZ, secondary, minHeight, maxHeight]。
+        // primaryX/primaryZ 是身体投影轮廓椭圆的主轴向量（主轴 = 骨盆位移方向，长度 = 主半轴），
+        // secondary 是副半轴；minHeight/maxHeight 是全身关节相对脚下地面的高度区间（厘米）。
+        // 检索时用它们与障碍做 log-barrier 罚分（高度区间不重叠则不罚 → 自然选出下蹲/起跳姿态）。
+        public static readonly float[] EnvHorizonTimes = { 0.2f, 0.5f, 0.8f };
+        public const int EnvHorizonCount = 3;
+        public const int EnvEllipseDim = 3;
+        public const int EnvHeightDim = 2;
+        public const int EnvPerHorizonDim = EnvEllipseDim + EnvHeightDim;
+        public const int EnvDim = EnvHorizonCount * EnvPerHorizonDim;
+
         // 原始权重（平方代价前的系数）；数组在静态构造里展开到 Dimension。
         private const float WeightTrajectory = 0.02f;
         private const float WeightFacing = 100f;

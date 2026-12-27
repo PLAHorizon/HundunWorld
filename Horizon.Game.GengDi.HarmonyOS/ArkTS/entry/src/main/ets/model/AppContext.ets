@@ -45,7 +45,7 @@ export class AppContext {
     private hostContext: Context | null = null;
     private certPreparing: Promise<string> | null = null;
     /** API 基地址（直连宿主机 https 端口，配合内置自签证书 caPath 信任） */
-    baseUrl: string = 'https://192.168.88.100:5101/';
+    baseUrl: string = 'https://192.168.1.78:5101/';
     /** 内置服务器证书在沙箱中的落地路径（供 @ohos http caPath 使用，空串表示未就绪） */
     serverCertPath: string = '';
     /** WebAPI Bearer Token（AccessToken） */
@@ -62,8 +62,8 @@ export class AppContext {
     machineId: string = '';
     /** 登录通行证 ID */
     passportId: string = '';
-    /** IM 网关地址（直连宿主机局域网 IP，与 baseUrl 同网段；网关服务端绑定 192.168.88.100 非 0.0.0.0，NAT 环回 10.0.2.2 不可达） */
-    imHost: string = '192.168.88.100';
+    /** IM 网关地址（直连宿主机局域网 IP，与 baseUrl 同网段；网关服务端绑定 192.168.1.78 非 0.0.0.0，NAT 环回 10.0.2.2 不可达） */
+    imHost: string = '192.168.1.78';
     imPort: number = 31000;
     /** 当前登录用户 */
     user: CurrentUser = new CurrentUser();
@@ -146,13 +146,13 @@ export class AppContext {
                 }
                 // 旧默认地址（http 模拟器通道会被服务端 307 到自签 https）迁移到证书信任的直连地址
                 if (this.baseUrl.includes('10.0.2.2')) {
-                    this.baseUrl = 'https://192.168.88.100:5101/';
+                    this.baseUrl = 'https://192.168.1.78:5101/';
                     await this.prefs.put(KEY_BASE_URL, this.baseUrl);
                     await this.prefs.flush();
                 }
-                // IM 网关同样迁移：服务端监听 192.168.88.100:31000（非 0.0.0.0），模拟器 NAT 环回 10.0.2.2 不可达
+                // IM 网关同样迁移：服务端监听 192.168.1.78:31000（非 0.0.0.0），模拟器 NAT 环回 10.0.2.2 不可达
                 if (this.imHost.includes('10.0.2.2')) {
-                    this.imHost = '192.168.88.100';
+                    this.imHost = '192.168.1.78';
                     await this.prefs.put(KEY_IM_HOST, this.imHost);
                     await this.prefs.flush();
                 }

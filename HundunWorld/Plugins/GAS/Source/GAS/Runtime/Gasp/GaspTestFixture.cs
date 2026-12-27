@@ -28,6 +28,10 @@ namespace HundunWorld.GAS.Gasp
         private GaspTraversalDriver _traversal;
         private bool _traversalRequested;
         private bool _traversalDoneLogged;
+        private bool _envTest;
+        private BoxCollider _envPillar;
+        private float _envNextLog;
+        private bool _envDone;
         private float _time;
         private bool _turnTest;
         private int _phase = -1;
@@ -136,6 +140,71 @@ namespace HundunWorld.GAS.Gasp
                 SpawnRemoteFixture(scene);
             if (HasMarker("gasp_fixture_traverse.on"))
                 SetUpTraversalTest(scene);
+            if (HasMarker("gasp_fixture_env.on"))
+                SetUpEnvironmentTest(scene);
+        }
+
+        /// <summary>
+        /// 环境感知运动匹配夹具：在正前方放一根静态立柱（BoxCollider），
+        /// 驱动夹具角色沿 +Z 直线前进，验证真实物理射线 → 障碍上下文 → 检索罚分 → 绕行选剪辑整条链路。
+        /// </summary>
+        private void SetUpEnvironmentTest(FlaxEngine.Scene scene)
+        {
+            _envTest = true;
+            FlaxEngine.Scene target = scene;
+            for (int i = 0; i < Level.ScenesCount; i++)
+            {
+                var s = Level.GetScene(i);
+                if (s != null && s.Name == "World")
+                {
+                    target = s;
+                    break;
+                }
+            }
+            _envPillar = new BoxCollider
+            {
+                Name = "GaspEnvPillar",
+                Size = new Vector3(60, 240, 40),
+                IsActive = true,
+            };
+            Level.SpawnActor(_envPillar, target);
+            _envPillar.Position = new Vector3(0, 100, 200);
+            _envPillar.IsActive = true;
+            Line($"env test ready scene={target.Name} pillar=({_envPillar.Position.X:F0},{_envPillar.Position.Y:F0},{_envPillar.Position.Z:F0})"
+                 + $" size=({_envPillar.Size.X:F0},{_envPillar.Size.Y:F0},{_envPillar.Size.Z:F0})");
+        }
+
+        /// <summary>夹具环境测试驱动：6~16s 以 300cm/s 直线前进，每 0.4s 记录位置/剪辑/障碍/规避权重/罚分。</summary>
+        private void UpdateEnvironmentTest(float dt)
+        {
+            if (_envDone)
+                return;
+            if (_time > 6f && _time < 16f)
+            {
+                var p = _root.Position;
+                p.Z += 300f * dt;
+                _root.Position = p;
+            }
+            if (_time >= _envNextLog && _time > 4f)
+            {
+                _envNextLog = _time + 0.4f;
+                var p = _root.Position;
+                var sensor = _gasp != null ? _gasp.EnvironmentSensor : null;
+                Line($"env t={_time:F1} pos=({p.X:F0},{p.Z:F0}) clip={(_gasp != null ? _gasp.LastClipName : "?")}"
+                     + $" obstacles={(_gasp != null ? _gasp.EnvironmentObstacleCount : -1)}"
+                     + $" scale={(_gasp != null ? _gasp.EnvironmentDirectionScale : -1f):F2}"
+                     + $" pen={(_gasp != null ? _gasp.EnvironmentPenalty : -1f):F1}"
+                     + $" rays={(sensor != null ? sensor.LastRayCount : -1)} hits={(sensor != null ? sensor.LastHitCount : -1)}"
+                     + $" ready={(_gasp != null && _gasp.IsReady)}");
+            }
+            if (_time > 16f)
+            {
+                _envDone = true;
+                var p = _root.Position;
+                Line($"env done pos=({p.X:F0},{p.Z:F0}) clip={(_gasp != null ? _gasp.LastClipName : "?")}"
+                     + $" obstacles={(_gasp != null ? _gasp.EnvironmentObstacleCount : -1)}");
+                WriteResult();
+            }
         }
 
         private void SetUpTraversalTest(FlaxEngine.Scene scene)
@@ -222,6 +291,12 @@ namespace HundunWorld.GAS.Gasp
 
             if (!MoveTest)
                 return;
+
+            if (_envTest)
+            {
+                UpdateEnvironmentTest(dt);
+                return;
+            }
 
             if (_traversal != null)
             {

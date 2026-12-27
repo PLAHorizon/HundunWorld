@@ -115,10 +115,10 @@ public enum TraversalRejectReason : byte
 /// </summary>
 public static class TraversalMath
 {
-    /// <summary>曲线版本；曲线语义变更必须递增（协议协商用）。</summary>
-    public const int Version = 1;
+    /// <summary>曲线版本；曲线语义变更必须递增（协议协商用）。v2：非零端点速度的 Hermite 缓动（抬升/平地两套）。</summary>
+    public const int Version = 2;
 
-    /// <summary>平滑步进 smoothstep(t)=t²(3-2t)，端点速度为 0，避免起止瞬移感。</summary>
+    /// <summary>平滑步进 smoothstep(t)=t²(3-2t)，端点速度为 0；保留用于朝向插值与旧参照。</summary>
     public static float SmoothStep(float t)
     {
         t = Clamp01(t);
@@ -126,8 +126,28 @@ public static class TraversalMath
     }
 
     /// <summary>
+    /// 位置进度曲线（Hermite：p(0)=0, p(1)=1, 起点斜率 a、终点斜率 b）。
+    /// smoothstep 两端速度为 0：起步“顿一下”才动、落地前急停，攀爬/跨越显得滞涩；
+    /// 动画根运动本身是带初速的（站立起跳也要把角色送出去），因此改用端点非零斜率的缓动：
+    /// <list type="bullet">
+    /// <item>抬升（攀爬/爬高，EndZ-StartZ &gt; 10cm）：a=1.4, b=0.4 —— 发力拉起快、上平台收得稳。</item>
+    /// <item>平地（跨越/翻越，起终同高附近）：a=1.15, b=0.75 —— 接近匀速，和 UE 根运动的近线性位移一致。</item>
+    /// </list>
+    /// 两条曲线都单调递增（p' ≥ 0），端点精确。
+    /// </summary>
+    public static float EaseProgress(float t, bool raised)
+    {
+        t = Clamp01(t);
+        float a = raised ? 1.4f : 1.15f;
+        float b = raised ? 0.4f : 0.75f;
+        float t2 = t * t;
+        float t3 = t2 * t;
+        return a * (t3 - 2f * t2 + t) + (-2f * t3 + 3f * t2) + b * (t3 - t2);
+    }
+
+    /// <summary>
     /// 按计划采样 <paramref name="elapsedSeconds"/> 时刻的位置（越界钳制到端点）。
-    /// 水平/垂直用 smoothstep 插值；<see cref="TraversalPlan.ArcHeight"/> 叠加 4t(1-t) 抛物弧。
+    /// 水平/垂直用 <see cref="EaseProgress"/>（抬升/平地两套）；<see cref="TraversalPlan.ArcHeight"/> 叠加 4t(1-t) 抛物弧。
     /// </summary>
     public static (float X, float Y, float Z) Sample(in TraversalPlan plan, float elapsedSeconds)
     {
@@ -135,7 +155,8 @@ public static class TraversalMath
             return (plan.EndX, plan.EndY, plan.EndZ);
 
         var t = Clamp01(elapsedSeconds / plan.Duration);
-        var s = SmoothStep(t);
+        bool raised = plan.EndZ - plan.StartZ > 10f;
+        var s = EaseProgress(t, raised);
         var x = plan.StartX + (plan.EndX - plan.StartX) * s;
         var y = plan.StartY + (plan.EndY - plan.StartY) * s;
         var z = plan.StartZ + (plan.EndZ - plan.StartZ) * s;
@@ -185,7 +206,10 @@ public static class TraversalMath
 
         var height = plan.EndZ - plan.StartZ;
         bool raisedOk = height >= limits.MinHeight && height <= limits.MaxHeight;
-        bool landingOk = height <= 0f && height >= -limits.MaxDropHeight;
+        // 平地跨障（Hurdle/Vault 落到障碍后方同高地面）起终 Z 差在 0 附近：地形射线采样有 ±1cm 微差，
+        // 严格 height<=0 会把 height=+0.03cm 的平地 Hurdle 同时排除在 raisedOk(≥MinHeight) 与 landingOk 之外
+        // → 掷硬币式 HeightOutOfRange 拒绝 → 客户端已本地起翻又被权威秒拒闪切。给 2cm 容差（远小于 MinHeight=20）。
+        bool landingOk = height <= 2f && height >= -limits.MaxDropHeight;
         if (!raisedOk && !landingOk)
             return TraversalRejectReason.HeightOutOfRange;
 

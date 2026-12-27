@@ -54,6 +54,8 @@ namespace HundunWorld.Game.Core
         public bool Bloom { get; set; } = true;
         public bool DepthOfField { get; set; } = true;
         public bool DynamicLighting { get; set; } = false;
+        /// <summary>光线追踪等级：0关闭 1低 2中 3高 4极高。属于设备相关能力，只保存在本机，不随账号同步。</summary>
+        public int RayTracingQuality { get; set; } = 3;
         public bool UiAnimations { get; set; } = true;
 
         // ===== 音频设置 =====

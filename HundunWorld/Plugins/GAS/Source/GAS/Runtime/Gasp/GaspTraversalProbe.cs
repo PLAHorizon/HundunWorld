@@ -176,9 +176,15 @@ namespace HundunWorld.GAS.Gasp
                 }
             }
 
-            // 落点上方净空：不能只查前缘，内缩 LandingOffset 处被低檐/悬挑挡住同样不能站人。
-            float landingInset = Mathf.Min(depth, 45f);
+            // 落点上方净空：不能只查前缘，内缩落点处被低檐/悬挑挡住同样不能站人。
+            // 内缩距离与 GaspTraversalController 顶面落点一致（窄顶取深度一半），保证查的就是真实落点。
+            float landingInset = Mathf.Min(Mathf.Max(depth * 0.5f, 2.5f), 45f);
             var landingXZ = frontXZ + inward * landingInset;
+            if (!TopSurfaceContinues(landingXZ, topY))
+            {
+                Debug.Log($"[GaspTraversalProbe] landing unsupported inset={landingInset:F0} depth={depth:F0} at=({landingXZ.X:F0},{landingXZ.Y:F0},{landingXZ.Z:F0})");
+                return false;
+            }
             if (RayCastFirstNonSelf(landingXZ + Vector3.Up * 4f, Vector3.Up, CeilingClearance, out RayCastHit landingCeilHit))
             {
                 Debug.Log($"[GaspTraversalProbe] landing ceiling reject at=({landingCeilHit.Point.X:F0},{landingCeilHit.Point.Y:F0},{landingCeilHit.Point.Z:F0}) col={landingCeilHit.Collider?.Name}");
@@ -228,6 +234,20 @@ namespace HundunWorld.GAS.Gasp
             if (!RayCastFirstNonSelf(start, Vector3.Down, 90f, out RayCastHit hit))
                 return false;
             return hit.Normal.Y >= MinTopNormalY && hit.Point.Y >= topY - 8f;
+        }
+
+        /// <summary>
+        /// 落点支撑校验：在给定世界点（脚底）向下探测可站立表面，命中高度与点高度差在 tolerance 内才算有支撑。
+        /// 服务端对「抬升落点」（EndZ &gt; StartZ + 10cm）会登记落点支撑；客户端起点必须确认终点脚下真有表面，
+        /// 否则窄障碍顶面落空时会被服务端支撑悬停在半空（卡空中 + 纠正滑移 + 动画状态错乱）。
+        /// </summary>
+        public bool HasWalkableSurfaceAt(Vector3 pointWorld, float tolerance = 20f)
+        {
+            float reach = Mathf.Max(tolerance, 5f);
+            var start = pointWorld + Vector3.Up * reach;
+            if (!RayCastFirstNonSelf(start, Vector3.Down, reach * 2f, out RayCastHit hit))
+                return false;
+            return hit.Normal.Y >= MinTopNormalY && Mathf.Abs(hit.Point.Y - pointWorld.Y) <= reach;
         }
 
         private bool RayCastFirstNonSelf(Vector3 start, Vector3 dir, float distance, out RayCastHit hit)
@@ -298,6 +318,7 @@ namespace HundunWorld.GAS.Gasp
         private bool _authoritySubscribed;
         private float _authorityRequestAt = -1f;
         private bool _authorityResolved;
+        private bool _predictionActive;
         private float _lastHeartbeatAt;
 
         /// <summary>
@@ -365,6 +386,13 @@ namespace HundunWorld.GAS.Gasp
         }
 
         public GaspTraversalController Controller => _controller;
+
+        /// <summary>
+        /// 翻越是否进行中：包含本地控制器 Active 与权威 ECS 预测未结束两种阶段。
+        /// 实机发现本地动画/计划结束（约 1.35s）后权威预测仍会推进 1~2 秒才落顶，
+        /// 宿主寻路必须以本属性冻结输入，直到预测真正结束再续接路线，避免半空恢复移动与位置不同步。
+        /// </summary>
+        public bool IsTraversing => (_controller != null && _controller.Active) || _predictionActive;
         public IGaspTraversalProbe ProbeOverride { get; set; }
         public string LastMessage { get; private set; } = "";
         public Vector3 LastStartPosition { get; private set; }
@@ -494,18 +522,22 @@ namespace HundunWorld.GAS.Gasp
             // （实测：服务端不认这个包时会持续下发 Correction 把人拽回，形成纠正风暴）。
             if (_authorityRequestAt > 0f && !_authorityResolved && Time.GameTime - _authorityRequestAt > 3f)
             {
-                _authorityResolved = true;
-                _authorityRequestAt = -1f;
                 Debug.LogWarning("[GaspTraversal] 权威 3s 无回执，取消本地翻越预测");
-                _authority?.Cancel();
-                if (_controller != null && _controller.Active)
-                    _controller.Cancel();
-                _gasp?.EndTraversal();
+                AbortTraversal();
             }
 
             // 冷却衰减必须在非 Active 时也跑：Cancel() 会把 cooldown 设回 0.4s，
             // 若只在 Active 分支里 Tick，一次取消后 cooldown 永远不递减，翻越被永久锁死（实测 30 次重试全报"冷却中"）。
-            _controller.Tick(Mathf.Max(Time.DeltaTime, 0.0001f));
+            // 与 ECS 翻越预测同一时钟推进：真实帧间隔钳制 [1/60, 0.1s]（与 LocalSimulationSystem.FrameDeltaSeconds 同口径），
+            // 低帧率下计划/动画不再按 1/60 固定步被拖慢，也不会出现动画先播完、身体还在慢升的脱节。
+            float tickDt = Mathf.Clamp(Time.DeltaTime, 1f / 60f, 0.1f);
+            _controller.Tick(tickDt);
+            if (_controller.Active && _controller.Plan != null && _gasp != null)
+            {
+                // 动画剪辑时间直接由计划进度写入（MontageStartTime + Elapsed * PlayRate），与位移/预测逐帧对齐。
+                var syncPlan = _controller.Plan;
+                _gasp.SetTraversalClipTime(syncPlan.MontageStartTime + syncPlan.Elapsed * syncPlan.PlayRate);
+            }
             if (_controller.Active && Time.GameTime - _lastHeartbeatAt > 0.5f)
             {
                 _lastHeartbeatAt = Time.GameTime;
@@ -612,9 +644,23 @@ namespace HundunWorld.GAS.Gasp
                 return false;
             }
 
-            LastClip = _controller.Plan.ClipName;
-            LastStartPosition = _controller.Plan.StartPosition;
-            LastEndPosition = _controller.Plan.EndPosition;
+            var startedPlan = _controller.Plan;
+            // 落点支撑校验：与 SimWorld 登记落点临时支撑的判据一致（EndZ > StartZ + 10cm），
+            // 抬升落点必须真有可站立表面；窄障碍顶面落空时拒绝起翻，避免服务端把角色悬停半空。
+            if (ProbeOverride == null && _probe != null
+                && startedPlan.EndPosition.Y > startedPlan.StartPosition.Y + 10f
+                && !_probe.HasWalkableSurfaceAt(startedPlan.EndPosition))
+            {
+                _controller.Cancel();
+                LastMessage = "落点无支撑（窄障碍顶面不足以落脚）";
+                Debug.LogWarning($"[GaspTraversal] start rejected: landing unsupported end=({startedPlan.EndPosition.X:F0},{startedPlan.EndPosition.Y:F0},{startedPlan.EndPosition.Z:F0}) depth={ledge.ObstacleDepth:F0}");
+                WriteResult($"start rejected reason=landing unsupported end=({startedPlan.EndPosition.X:F1},{startedPlan.EndPosition.Y:F1},{startedPlan.EndPosition.Z:F1}) depth={ledge.ObstacleDepth:F0}");
+                return false;
+            }
+
+            LastClip = startedPlan.ClipName;
+            LastStartPosition = startedPlan.StartPosition;
+            LastEndPosition = startedPlan.EndPosition;
             bool began = _controller.Plan.Montage != null
                 ? _gasp.BeginTraversalMontage(_controller.Plan.Montage, _controller.Plan.Clip, _controller.Plan.PlayRate, _controller.Plan.MontageStartTime)
                 : _gasp.BeginTraversalWithRate(_controller.Plan.Clip, _controller.Plan.PlayRate);
@@ -639,7 +685,6 @@ namespace HundunWorld.GAS.Gasp
             }
 
             LastMessage = "started";
-            var startedPlan = _controller.Plan;
             Debug.Log($"[GaspTraversal] start clip={LastClip} montage={startedPlan.MontageName} action={startedPlan.ActionName}"
                       + $" chooser={startedPlan.FromChooser} chooserAction={startedPlan.ChooserAction}"
                       + $" h={ledge.Height:F0} depth={ledge.ObstacleDepth:F0} backLedge={ledge.HasBackLedge} backFloor={ledge.HasBackFloor}"
@@ -653,6 +698,22 @@ namespace HundunWorld.GAS.Gasp
                         + $" speed={speed:F0} duration={startedPlan.Duration:F2} rate={startedPlan.PlayRate:F2} arc={startedPlan.ArcHeight:F0}"
                         + $" start=({LastStartPosition.X:F1},{LastStartPosition.Y:F1},{LastStartPosition.Z:F1}) end=({LastEndPosition.X:F1},{LastEndPosition.Y:F1},{LastEndPosition.Z:F1})");
             return true;
+        }
+
+        /// <summary>
+        /// 完整中止当前翻越：撤销权威预测（ECS 翻越状态）、取消控制器并结束翻越动画。
+        /// 宿主超时/强制中断时必须走这里——只调 <see cref="GaspTraversalController.Cancel"/> 会让
+        /// ECS 预测继续按曲线推进、动画停在翻越态，表现为角色僵硬滑移且动画不恢复。
+        /// </summary>
+        public void AbortTraversal()
+        {
+            _authorityResolved = true;
+            _authorityRequestAt = -1f;
+            _predictionActive = false;
+            _authority?.Cancel();
+            if (_controller != null && _controller.Active)
+                _controller.Cancel();
+            _gasp?.EndTraversal();
         }
 
         /// <summary>
@@ -680,6 +741,7 @@ namespace HundunWorld.GAS.Gasp
             if (!_authority.Begin(request, out reason))
                 return false;
             _authorityResolved = false;
+            _predictionActive = true;
             _authorityRequestAt = Time.GameTime;
             return true;
         }
@@ -740,6 +802,7 @@ namespace HundunWorld.GAS.Gasp
             LastMessage = "authority rejected：" + rejectReason;
             Debug.LogWarning($"[GaspTraversal] 服务端拒绝翻越：{rejectReason}");
             WriteResult($"authority rejected {rejectReason} status={(int)result.Status}");
+            _predictionActive = false;
             if (_controller != null && _controller.Active)
                 _controller.Cancel();
             _gasp?.EndTraversal();
@@ -749,6 +812,7 @@ namespace HundunWorld.GAS.Gasp
         {
             LastMessage = "finished(prediction)";
             WriteResult($"prediction finished actor=({Actor.Position.X:F1},{Actor.Position.Y:F1},{Actor.Position.Z:F1})");
+            _predictionActive = false;
             _gasp?.EndTraversal();
             _nextAllowedTime = Time.GameTime + CooldownSeconds;
         }
@@ -756,6 +820,7 @@ namespace HundunWorld.GAS.Gasp
         private void OnPredictionCancelled()
         {
             LastMessage = "cancelled(prediction)";
+            _predictionActive = false;
             _gasp?.EndTraversal();
         }
 

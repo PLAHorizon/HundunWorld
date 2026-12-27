@@ -119,6 +119,11 @@ namespace HundunWorld.GAS.Gasp
         public float ArcHeight = 8f;
         /// <summary>翻越计划最长时长（与权威 TraversalLimits.MaxDuration=2s 对齐）；超出时通过播放倍率压缩动画。</summary>
         public float MaxDuration = 2.0f;
+        /// <summary>
+        /// 上顶类（Mantle/Climb）计划目标时长上限（秒，必须 ≤ 权威 MaxDuration）：动作本身偏长（2.25m 攀爬剪辑 2.7s+），
+        /// 收敛到更短的连续动作时长；“站上台面起身”段由 PlayRate 同步加速，避免起身过慢。
+        /// </summary>
+        public float TopLandingMaxDuration = 1.15f;
     }
 
     /// <summary>
@@ -162,22 +167,80 @@ namespace HundunWorld.GAS.Gasp
         public Vector3 WarpBackFloorPosition;
         public float WarpBackFloorTime;
 
+        /// <summary>剪辑总时长（秒），用于把 [CurveStartTime, CurveEndTime] 换算成曲线采样位置。</summary>
+        public float ClipLength;
+        /// <summary>实际播放的剪辑起始时间（根运动对齐后可能晚于 0，跳过跑近/准备段）。</summary>
+        public float CurveStartTime;
+        /// <summary>实际播放的剪辑结束时间（BlendOut 通知起点，动作真正交还给移动系统的时刻）。</summary>
+        public float CurveEndTime;
+        /// <summary>
+        /// 上顶类（Mantle/Climb）专用：动画根运动垂直抬升到达顶面的归一化时刻（0~1）。
+        /// &gt;0 时启用"攀爬节奏曲线"：前 <see cref="RaisedTopOutT"/> 段按慢起慢停完成全部抬升，
+        /// 之后保持在顶面收势（对齐动画 rmY 到顶后锁死的真实形态），消除"电梯式缓慢上升"。
+        /// 0 = 不启用（平地越障/无抬升类）。
+        /// </summary>
+        public float RaisedTopOutT;
+
         public bool Done => Elapsed >= Duration;
         public float Alpha => Mathf.Saturate(Duration <= 1e-4f ? 1f : Elapsed / Duration);
 
         /// <summary>
-        /// 把当前时间进度映射成空间进度：有 distance_from_ledge 曲线时按曲线归一化值推进
-        /// （贴近/离开边缘的速度跟随 UE 资产曲线），无曲线时回退到 smoothstep。
+        /// 空间进度曲线：与共享层 <c>TraversalMath</c> 同一条 Hermite 缓动（抬升类快起缓停、平地类近匀速），
+        /// 端点速度非零，避免 smoothstep 起步停顿/落地急停的“滞涩、僵硬”。
+        /// 参数 a=起点斜率、b=终点斜率：抬升（攀爬/爬高）a=1.4,b=0.4；平地（跨越/翻越）a=1.15,b=0.75。
+        /// </summary>
+        public static float EaseProgress(float t, bool raised)
+        {
+            t = Mathf.Clamp(t, 0f, 1f);
+            float a = raised ? 1.4f : 1.15f;
+            float b = raised ? 0.4f : 0.75f;
+            float t2 = t * t;
+            float t3 = t2 * t;
+            return a * (t3 - 2f * t2 + t) + (-2f * t3 + 3f * t2) + b * (t3 - t2);
+        }
+
+        /// <summary>
+        /// 把当前时间进度映射成空间进度：有 distance_from_ledge 曲线时按 [CurveStartTime, CurveEndTime]
+        /// 播放窗口内的曲线值归一化推进（位移速度跟随 UE 资产根运动），无曲线时用 <see cref="EaseProgress"/>。
+        /// 上顶类（<see cref="RaisedTopOutT"/> &gt; 0）走专属"攀爬节奏曲线"：抓墙慢起、引体中段爆发、
+        /// 在动画到顶时刻 <see cref="RaisedTopOutT"/> 完成全部抬升并保持到顶面收势。
         /// </summary>
         public float EvaluateWarpedAlpha()
         {
             float a = Alpha;
+            bool raised = EndPosition.Y - StartPosition.Y > 10f;
+
+            // 上顶类专属节奏：动画根运动垂直抬升到顶后（rmY 锁死），位移必须同步停在顶面收势，
+            // 否则身体会在动画已站稳的阶段继续被曲线匀速顶上去 → "坐电梯般缓慢上升"。
+            if (RaisedTopOutT > 0.01f && raised)
+            {
+                if (a >= RaisedTopOutT)
+                    return 1f;
+                // 抓墙期（前段）几乎不抬身（对齐动画前 ~18% rmY≈0），引体期爆发跨上。
+                const float grabPhase = 0.22f;
+                float localT = a / RaisedTopOutT;
+                if (localT < grabPhase)
+                    return (localT / grabPhase) * 0.08f;
+                float pullT = (localT - grabPhase) / (1f - grabPhase);
+                float pull = Mathf.SmoothStep(0f, 1f, pullT);
+                return 0.08f + pull * 0.92f;
+            }
+
             if (DistanceCurve == null || DistanceCurve.Length < 2)
-                return Mathf.SmoothStep(0f, 1f, a);
+                return EaseProgress(a, raised);
             float range = DistanceCurveMax - DistanceCurveMin;
             if (range < 1e-4f)
-                return Mathf.SmoothStep(0f, 1f, a);
-            float pos = a * (DistanceCurve.Length - 1);
+                return EaseProgress(a, raised);
+            float pos;
+            if (CurveEndTime > CurveStartTime + 1e-4f && ClipLength > 1e-4f)
+            {
+                float time = CurveStartTime + (CurveEndTime - CurveStartTime) * a;
+                pos = Mathf.Clamp(time / ClipLength, 0f, 1f) * (DistanceCurve.Length - 1);
+            }
+            else
+            {
+                pos = a * (DistanceCurve.Length - 1);
+            }
             int i0 = Mathf.Clamp((int)Mathf.Floor(pos), 0, DistanceCurve.Length - 1);
             int i1 = Mathf.Min(i0 + 1, DistanceCurve.Length - 1);
             float frac = pos - i0;
@@ -430,6 +493,41 @@ namespace HundunWorld.GAS.Gasp
                                 action = GaspTraversalAction.Mantle;
                         }
                     }
+                    // 高而窄的障碍（顶面深度 < 59cm、高度超出 Hurdle 上限）会被根表路由到 Hurdles，
+                    // 但 Hurdles 子表按高度（≤约 125cm）筛不到候选 → Chooser 空手而回并退回传统路径
+                    //（无 Montage、完整攀爬动作被 2s 上限硬压、位移单调斜升像坐电梯）。
+                    // 这类几何实际要“攀上顶面”而非翻过去：用顶面攀爬上下文（无后缘/无后方地面、
+                    // 顶面视为深平台）再问一次 Chooser，命中 Mantles 子表的 Climb_Start_2_5 / Mantle_1_0 Montage。
+                    if (!usedChooser)
+                    {
+                        valid.Clear();
+                        var mantleCtx = new GaspTraversalChooserContext
+                        {
+                            HasFrontLedge = true,
+                            HasBackLedge = false,
+                            HasBackFloor = false,
+                            ObstacleHeight = ledge.Height,
+                            ObstacleDepth = Mathf.Max(ledge.ObstacleDepth, 60f),
+                            BackLedgeHeight = ledge.BackLedgeHeight,
+                            MovementMode = movementMode,
+                            Gait = gait,
+                            Speed = speed,
+                        };
+                        var mantleResult = GaspTraversalChooserEvaluator.EvaluateDetailed(Database, root, mantleCtx, valid);
+                        int mantleAction = mantleResult.ActionType;
+                        if (mantleAction == 3 && valid.Count > 0)
+                        {
+                            montage = PickMontage(valid, ledge.Side, out clip);
+                            if (montage != null && clip >= 0)
+                            {
+                                usedChooser = true;
+                                chooserAction = mantleAction;
+                                action = ledge.Height >= GaspTraversalClassifier.ClimbMinHeight
+                                    ? GaspTraversalAction.Climb
+                                    : GaspTraversalAction.Mantle;
+                            }
+                        }
+                    }
                     if (!usedChooser)
                         LastReason = $"chooser action={chooserAction} valid={valid.Count}";
                 }
@@ -450,6 +548,7 @@ namespace HundunWorld.GAS.Gasp
             }
 
             Vector3 end;
+            Vector3 inwardDir = Vector3.Zero;
             float arcHeight = Settings.ArcHeight;
             Vector3 warpFrontPos = default;
             Quaternion warpFrontRot = rotation;
@@ -472,6 +571,7 @@ namespace HundunWorld.GAS.Gasp
                 if (frontPos == Vector3.Zero)
                     frontPos = new Vector3(ledge.WallPoint.X, ledge.TopPoint.Y, ledge.WallPoint.Z);
                 var inward = -frontN;
+                inwardDir = inward;
 
                 var chosenClip = Database.Clips[clip];
                 var warpCurve = chosenClip.DistanceFromLedge;
@@ -549,11 +649,13 @@ namespace HundunWorld.GAS.Gasp
                     // 抛物线弧高必须越过障碍高度。
                     arcHeight = Mathf.Clamp(Mathf.Max(Settings.ArcHeight, ledge.Height + 15f), 0f, 240f);
                 }
-                else if (action == GaspTraversalAction.Vault)
+                else if (action == GaspTraversalAction.Vault || action == GaspTraversalAction.Hurdle)
                 {
                     // 参考 OnCompleted：Vault 结束进入 Falling，不吸附平台顶面。
                     // 水平越过薄障碍（后缘 + 曲线残余根运动；无曲线时默认 LandingOffset），Y 回到起跳脚高，
                     // 之后由重力落向后方真实地面；同时避免在顶面登记落点支撑把角色悬在空中。
+                    // Hurdle 无后方地面时同样走这里：旧实现会掉进 Mantle 分支落到顶面高度，
+                    // 窄障碍顶面落点越过后缘 → 服务端登记悬空落点支撑 → 角色卡在半空僵硬滑移。
                     var basePos = ledge.HasBackLedge
                         ? ledge.BackLedgeLocation
                         : frontPos + inward * Mathf.Min(ledge.ObstacleDepth, 80f);
@@ -566,11 +668,14 @@ namespace HundunWorld.GAS.Gasp
                 }
                 else
                 {
-                    // Mantle/Climb：落到平台顶面（前缘向内 LandingOffset）。
-                    end = frontPos + inward * Settings.LandingOffset;
+                    // Mantle/Climb：落到平台顶面（前缘向内）。窄障碍顶面深度可能小于 LandingOffset，
+                    // 固定内缩 45cm 会越过顶面后缘落到空中 → 落点按顶面深度一半收敛，保证脚下真有顶面支撑。
+                    float topInset = ResolveTopLandingInset(ledge, Settings.LandingOffset);
+                    end = frontPos + inward * topInset;
                     end.Y = frontPos.Y;
-                    // 抬高弧线与高度成比例：跨越墙沿时脚部已越过顶面，避免斜穿墙体。
-                    arcHeight = Mathf.Clamp(Mathf.Max(Settings.ArcHeight, ledge.Height * 0.5f), 0f, 240f);
+                    // 上顶类只叠加小幅越沿弧线：旧版按 height*0.5 加弧（2.3m 墙 +115cm）会让中段比顶面还高，
+                    // 人物像坐电梯一样斜向上飘；小弧让垂直高度单调升到顶面，贴合攀爬动画的拉起节奏。
+                    arcHeight = Mathf.Clamp(Settings.ArcHeight + ledge.Height * 0.05f, 0f, 24f);
                 }
                 // 权威层限制水平位移 ≤250cm，预留 10cm 安全边。
                 const float MaxPlanarDistance = 240f;
@@ -590,36 +695,239 @@ namespace HundunWorld.GAS.Gasp
                 if (n.LengthSquared < 1e-5f)
                     n = Vector3.Backward;
                 n.Normalize();
-                end = ledge.TopPoint - n * Settings.LandingOffset;
+                // 顶面落点同样按顶面深度收敛：窄障碍顶面深度不足 LandingOffset 时不会落到顶面外悬空。
+                float topInset = ResolveTopLandingInset(ledge, Settings.LandingOffset);
+                inwardDir = -n;
+                if (ledge.HasFrontLedge && ledge.FrontLedgeLocation != Vector3.Zero)
+                    end = ledge.FrontLedgeLocation + inwardDir * topInset;
+                else
+                    end = ledge.TopPoint + inwardDir * topInset;
                 end.Y = ledge.TopPoint.Y;
             }
 
-            float clipLength = Database.Clips[clip].Length;
-            float explicitLength = usedChooser && montage != null && montage.Length > 0.05f ? montage.Length : clipLength;
-            float maxDuration = Settings.MaxDuration > 0.2f ? Settings.MaxDuration : 2.0f;
-            float duration = clipDurationOverride > 0f
-                ? clipDurationOverride
-                : Mathf.Min(explicitLength, maxDuration);
-            duration = Mathf.Clamp(duration, 0.2f, maxDuration);
-            float playRate = explicitLength > 0.01f ? Mathf.Clamp(explicitLength / duration, 1f, 4f) : 1f;
+            var clipInfo = Database.Clips[clip];
+            float clipLength = clipInfo.Length;
 
-            var curve = Database.Clips[clip].DistanceFromLedge;
-            float curveMin = 0f, curveMax = 0f;
-            if (curve != null && curve.Length >= 2)
+            // 有效“动作段”终点：优先取 Montage 的 BlendOut 通知起点（BP_NotifyState_MontageBlendOut 之后
+            // 角色已交还给移动系统，后续只是跑出去/收势）。旧实现拿整段 Montage（常 2~3.3s）压到 2s，
+            // 动画提前淡出、位移曲线却还拖满 2s → 攀爬/爬高/跨越全程“滞涩 + 僵硬滑动”。
+            float montageRate = montage != null && montage.RateScale > 0.01f ? montage.RateScale : 1f;
+            float motionEnd = usedChooser && montage != null && montage.Length > 0.05f ? montage.Length : clipLength;
+            // 上顶类（Mantle/Climb）：BlendOut 通知区间（如 Climb_Start_2_5 的 1.89s~2.75s）仍包含
+            // 抬腿跨上/起身的实质动作；旧实现取区间起点当动作结束，会在引体拉起结束处直接切回 MM
+            //（只剩伸手抓拉、没有抬腿，身体被位移曲线顶上去）。改为播到 BlendOut 结束（Montage 有效尾段）。
+            // 平地越障（Vault/Hurdle）：BlendOut 起点即已越过障碍，沿用起点尽快交还移动系统。
+            bool topLandingAction = action == GaspTraversalAction.Mantle || action == GaspTraversalAction.Climb;
+            if (usedChooser && montage != null && montage.BlendOutWindows.Count > 0)
             {
-                curveMin = curve[0];
-                curveMax = curve[0];
-                for (int i = 1; i < curve.Length; i++)
+                float boStart = montage.BlendOutWindows[0].StartTime;
+                float boEnd = montage.BlendOutWindows[0].EndTime;
+                if (topLandingAction && boEnd > boStart + 0.05f && boEnd <= clipLength + 0.05f)
+                    motionEnd = boEnd;
+                else if (boStart > 0.05f && boStart < motionEnd)
+                    motionEnd = boStart;
+            }
+            float clipEnd = usedChooser ? Mathf.Clamp(motionEnd * montageRate, 0.05f, clipLength) : clipLength;
+
+            // 上顶类（Mantle/Climb）动作窗口校准（按动画自身根运动相位取窗口）：
+            // 动画真实节奏 = 抓沿起势 → 引体拉起 → 抬腿跨上（rmY 封顶）→ 站定收势（rmY 不变，仅 BlendOut 淡出）。
+            // 旧实现两种截法都不连贯：播到 BlendOut 结束再压到 2s → 跨腿上台一闪而过；
+            // 掐在 rmY 封顶 → 跨腿上台半途截断直接切待机，与“站到台面”的动画断开。
+            // 现在终点 = 封顶后保留一小段站定收势（不越过 Montage 有效尾段），让“跨腿上台→站到台面”
+            // 在同一段动画里连贯完成；起点在下方只保留起手抓沿姿态约 0.15s，删掉根运动开始前的静止拖时。
+            float topOutClipTime = -1f;
+            float riseStartClipTime = -1f;
+            bool raisedPlanEarly = end.Y - feetPosition.Y > 10f;
+            if (usedChooser && topLandingAction && raisedPlanEarly && clipInfo.HasRootMotionTranslation
+                && clipInfo.RootMotionSourcePositions != null && clipInfo.RootMotionSourcePositions.Length >= 4)
+            {
+                topOutClipTime = FindVerticalRootPlateauTime(clipInfo, 0f, clipEnd);
+                if (topOutClipTime > 0.5f)
                 {
-                    if (curve[i] < curveMin) curveMin = curve[i];
-                    if (curve[i] > curveMax) curveMax = curve[i];
+                    riseStartClipTime = FindVerticalRootRiseTime(clipInfo, 0f, clipEnd);
+                    // 封顶后只保留 0.12s 站定收势（压缩后约 0.07s）：姿态落到站定即交还待机，起身不再拖慢。
+                    float settleEnd = Mathf.Min(clipEnd, topOutClipTime + 0.12f);
+                    clipEnd = Mathf.Max(topOutClipTime, settleEnd);
                 }
             }
+
+            // 水平位移方向 & 离前缘的水平距离：把根运动/时长对齐到真实几何。
+            float flatDx = end.X - feetPosition.X;
+            float flatDz = end.Z - feetPosition.Z;
+            float travel = Mathf.Sqrt(flatDx * flatDx + flatDz * flatDz);
+            Vector3 travelDir = inwardDir;
+            if (travel > 1e-3f)
+                travelDir = new Vector3(flatDx / travel, 0f, flatDz / travel);
+            else if (travelDir.LengthSquared < 1e-6f)
+                travelDir = Vector3.Forward;
+            if (travelDir.LengthSquared > 1e-6f)
+                travelDir.Normalize();
+
+            float gap = 0f;
+            if (usedChooser)
+            {
+                var frontRef = ledge.HasFrontLedge
+                    ? ledge.FrontLedgeLocation
+                    : new Vector3(ledge.WallPoint.X, ledge.TopPoint.Y, ledge.WallPoint.Z);
+                gap = (frontRef.X - feetPosition.X) * travelDir.X + (frontRef.Z - feetPosition.Z) * travelDir.Z;
+                if (gap < 0f) gap = 0f;
+                // 计划被权威水平位移上限截短到够不到前沿 → 直接拒绝，避免“在半空/墙前落地”。
+                if (travel > 0.5f && travel < gap + 1f)
+                {
+                    LastReason = $"离边缘太远：需要 {gap:F0}cm，上限只剩 {travel:F0}cm";
+                    RejectCount++;
+                    return false;
+                }
+            }
+
+            // 根运动对齐：按剪辑 root 的真实前向位移取播放起点 t0，使播放窗口内动画“地面速度”
+            // 与计划位移一致（否则动画在原地跑 500cm/s、身体只挪 140cm/s → 脚底打滑）。
+            // 仅用于平地越障（Vault/Hurdle 含跑近段）：上顶类（Mantle/Climb）的 UE 根运动（2.5m 攀爬约 2.8m）
+            // 远大于贴墙落点的真实位移，若后移起点会裁掉伸手抓沿/引体起手段，让动画从半空姿态开播。
+            float t0 = 0f;
+            bool travelAdjusted = false;
+            if (!topLandingAction && usedChooser && clipInfo.HasRootMotionTranslation && clipInfo.RootMotionSourcePositions != null
+                && clipInfo.RootMotionSourcePositions.Length >= 2 && clipEnd > 0.05f)
+            {
+                Vector3 rmBase = clipInfo.SampleRootMotionSourcePosition(0f);
+                float rEnd = clipInfo.SampleRootMotionSourcePosition(clipEnd).Y - rmBase.Y;
+                if (rEnd > 20f)
+                {
+                    float target = Mathf.Min(travel, 240f);
+                    float rStartTarget = rEnd - target;
+                    // 只有剪辑根运动明显超过计划位移（>20cm，例如跑动变体含跑近段）才后移起点；
+                    // 几厘米的差值是站立短剪辑的自然收尾，后移只会白白丢掉起手姿态。
+                    if (rStartTarget > 20f)
+                    {
+                        // 根运动累计位移单调递增：二分找到“剩余位移恰好等于计划位移”的起点。
+                        float lo = 0f, hi = clipEnd;
+                        for (int it = 0; it < 28; it++)
+                        {
+                            float mid = (lo + hi) * 0.5f;
+                            float rm = clipInfo.SampleRootMotionSourcePosition(mid).Y - rmBase.Y;
+                            if (rm < rStartTarget) lo = mid;
+                            else hi = mid;
+                        }
+                        t0 = (lo + hi) * 0.5f;
+                    }
+                    float spanTravel = rEnd - (clipInfo.SampleRootMotionSourcePosition(t0).Y - rmBase.Y);
+                    if (spanTravel > 5f && spanTravel < travel - 1f)
+                    {
+                        // 站立/慢走短剪辑的根运动比几何目标短：终点收缩到真实根运动位移（仍须越过前沿）。
+                        if (spanTravel >= gap + 10f)
+                        {
+                            travel = spanTravel;
+                            travelAdjusted = true;
+                        }
+                    }
+                    else if (rEnd > travel * 1.06f)
+                    {
+                        travelAdjusted = true;
+                    }
+                }
+            }
+            if (travelAdjusted)
+            {
+                end.X = feetPosition.X + travelDir.X * travel;
+                end.Z = feetPosition.Z + travelDir.Z * travel;
+            }
+
+            // 上顶类窗口起点：只保留起手抓沿姿态约 0.15s，删掉根运动开始前长时间原地不动的拖时段。
+            if (topLandingAction && topOutClipTime > 0f && riseStartClipTime > 0.15f)
+                t0 = Mathf.Max(0f, riseStartClipTime - 0.15f);
+
+            // 计划时长 = 播放窗口时长（[t0, clipEnd]）；超上限才压缩并用 PlayRate 同步加速动画。
+            // 下限与服务端 TraversalLimits.MinDuration=0.25s 对齐（旧实现 0.2s 会被权威拒绝）。
+            float maxDuration = Settings.MaxDuration > 0.25f ? Settings.MaxDuration : 2.0f;
+            // 上顶类动作偏长：收敛到更短的目标时长（TopLandingMaxDuration），由 PlayRate 同步加速，
+            // 避免“跨腿上台→站到台面”整段动画拖太久；等待动画与位移仍用同一时长，天然同步。
+            float durationCap = maxDuration;
+            if (topLandingAction && topOutClipTime > 0f && Settings.TopLandingMaxDuration > 0.25f)
+                durationCap = Mathf.Min(durationCap, Settings.TopLandingMaxDuration);
+            float span = Mathf.Max(0.05f, clipEnd - t0);
+            float duration;
+            if (clipDurationOverride > 0f)
+            {
+                duration = Mathf.Clamp(clipDurationOverride, 0.25f, durationCap);
+            }
+            else
+            {
+                duration = Mathf.Clamp(span, 0.25f, durationCap);
+            }
+            float playRate = Mathf.Clamp(span / duration, 0.25f, 4f);
+
+            var curve = clipInfo.DistanceFromLedge;
+            bool hasCurve = curve != null && curve.Length >= 2;
+            float curveMin = 0f, curveMax = 0f;
+            if (hasCurve)
+            {
+                // 曲线归一化范围取实际播放窗口 [t0, clipEnd]，起点/终点进度恰好 0/1。
+                float v0 = clipInfo.SampleCurve("distance_from_ledge", t0, curve[0]);
+                float v1 = clipInfo.SampleCurve("distance_from_ledge", clipEnd, curve[curve.Length - 1]);
+                if (v1 > v0 + 1e-3f)
+                {
+                    curveMin = v0;
+                    curveMax = v1;
+                }
+                else
+                {
+                    curveMin = curve[0];
+                    curveMax = curve[0];
+                    for (int i = 1; i < curve.Length; i++)
+                    {
+                        if (curve[i] < curveMin) curveMin = curve[i];
+                        if (curve[i] > curveMax) curveMax = curve[i];
+                    }
+                }
+            }
+            // 供日志/烟雾检查：动作真正结束的剪辑时间（上顶类 = 根运动封顶 + 站定收势）。
+            float explicitLength = clipEnd;
+
+            // 上顶类节奏锚点：扫描播放窗口 [t0, clipEnd] 内根运动 rmY，找到"到达峰值并锁死"的时刻。
+            // 位移曲线在该归一化时刻前完成全部抬升、之后保持在顶面收势——避免动画已站稳而身体还在爬升。
+            float raisedTopOutT = 0f;
+            bool raisedPlan = end.Y - feetPosition.Y > 10f;
+            if (topLandingAction && raisedPlan && clipInfo.HasRootMotionTranslation
+                && clipInfo.RootMotionSourcePositions != null && clipInfo.RootMotionSourcePositions.Length >= 4
+                && clipEnd > t0 + 0.1f)
+            {
+                float rmBaseY = clipInfo.SampleRootMotionSourcePosition(t0).Y;
+                float rmPeakY = rmBaseY;
+                float peakT = t0;
+                int pts = clipInfo.RootMotionSourcePositions.Length;
+                float clipRate = clipInfo.Length > 1e-4f ? clipInfo.Length : 1f;
+                // 窗口内逐点扫描 rmY；记录最大抬升首次出现的时刻。
+                for (int f = 0; f < pts; f++)
+                {
+                    float ft = (float)f / (pts - 1) * clipRate;
+                    if (ft < t0 - 1e-4f || ft > clipEnd + 1e-4f)
+                        continue;
+                    float y = clipInfo.RootMotionSourcePositions[f].Y - rmBaseY;
+                    if (y > rmPeakY + 0.5f)
+                    {
+                        rmPeakY = y;
+                        peakT = ft;
+                    }
+                }
+                if (rmPeakY > 20f)
+                {
+                    // 归一化到计划播放窗口：窗口终点 = 封顶 + 站定收势，锚点在 0.8 左右（约 80% 处身体到顶，
+                    // 余下 ~0.25s 与动画的“站定收势”同步收尾，不再到顶后久站）。
+                    // 仍钳制下限 0.55，避免极端短剪辑的抬升段被压太短。
+                    float spanClip = clipEnd - t0;
+                    float nt = (peakT - t0) / spanClip;
+                    raisedTopOutT = Mathf.Clamp(nt, 0.55f, 1f);
+                    // 攀爬节奏曲线本身已含"慢起-爆发-到顶保持"的抬升形状，中段不需要再叠加抛物线弧，
+                    // 否则弧峰与快抬段重叠会让身体越过顶面（peakY > endY）。收敛为仅保留极小的越沿余量。
+                    arcHeight = Mathf.Min(arcHeight, 2f);
+                }
+            }
+
             Plan = new GaspTraversalPlan
             {
                 Clip = clip,
-                ClipName = Database.Clips[clip].Name,
-                Duration = Mathf.Max(0.2f, duration),
+                ClipName = clipInfo.Name,
+                Duration = duration,
                 StartPosition = feetPosition,
                 EndPosition = end,
                 StartRotation = rotation,
@@ -627,14 +935,18 @@ namespace HundunWorld.GAS.Gasp
                 ArcHeight = arcHeight,
                 Elapsed = 0f,
                 PlayRate = playRate,
-                DistanceCurve = curve != null && curve.Length >= 2 ? curve : null,
+                DistanceCurve = hasCurve ? curve : null,
                 DistanceCurveMin = curveMin,
                 DistanceCurveMax = curveMax,
+                ClipLength = clipLength,
+                CurveStartTime = t0,
+                CurveEndTime = clipEnd,
+                RaisedTopOutT = raisedTopOutT,
                 Montage = montage,
                 MontageName = montage != null ? montage.Name : "",
                 ActionName = action.ToString(),
                 ChooserAction = (byte)chooserAction,
-                MontageStartTime = 0f,
+                MontageStartTime = t0,
                 MontageLength = explicitLength,
                 FromChooser = usedChooser,
                 HasWarpFrontLedge = hasWarpFront,
@@ -655,6 +967,69 @@ namespace HundunWorld.GAS.Gasp
             StartedThisTick = true;
             StartCount++;
             return true;
+        }
+
+        /// <summary>
+        /// 顶面落点的内缩距离：宽平台沿用 <paramref name="landingOffset"/>（45cm），
+        /// 窄障碍顶面（<see cref="GaspLedgeInfo.ObstacleDepth"/> 较小）收敛到顶面深度一半，避免落点越过顶面后缘悬空。
+        /// </summary>
+        private static float ResolveTopLandingInset(in GaspLedgeInfo ledge, float landingOffset)
+        {
+            float depth = ledge.HasBackLedge && ledge.ObstacleDepth > 0.5f ? ledge.ObstacleDepth : 220f;
+            return Mathf.Min(landingOffset, Mathf.Max(depth * 0.5f, 2.5f));
+        }
+
+        /// <summary>
+        /// 扫描剪辑 [from, to] 窗口内的垂直根运动，返回抬升“封顶”时刻（最后一次显著上升的采样时间）。
+        /// 攀爬/上顶动画在该时刻之后根运动垂直分量不再抬升（只是 BlendOut 收势/站立），
+        /// 可作为动作窗口的真实终点；无抬升或数据缺失返回 -1。
+        /// </summary>
+        private static float FindVerticalRootPlateauTime(GaspClip clip, float from, float to)
+        {
+            if (clip == null || !clip.HasRootMotionTranslation || clip.RootMotionSourcePositions == null)
+                return -1f;
+            int pts = clip.RootMotionSourcePositions.Length;
+            if (pts < 4 || clip.Length <= 1e-4f)
+                return -1f;
+            float baseY = clip.SampleRootMotionSourcePosition(from).Y;
+            float peakY = 0f;
+            float peakT = from;
+            for (int f = 0; f < pts; f++)
+            {
+                float ft = (float)f / (pts - 1) * clip.Length;
+                if (ft < from - 1e-4f || ft > to + 1e-4f)
+                    continue;
+                float y = clip.RootMotionSourcePositions[f].Y - baseY;
+                if (y > peakY + 0.5f)
+                {
+                    peakY = y;
+                    peakT = ft;
+                }
+            }
+            return peakY > 20f ? peakT : -1f;
+        }
+
+        /// <summary>
+        /// 扫描剪辑 [from, to] 窗口内的垂直根运动，返回抬升首次开始的时刻（相对 <paramref name="from"/> 的基线抬升超过 5cm）。
+        /// 用于在窗口超长时裁掉起手前的静止准备段（该时刻之前动画尚未真正抬身），保留原速抬升段。
+        /// </summary>
+        private static float FindVerticalRootRiseTime(GaspClip clip, float from, float to)
+        {
+            if (clip == null || !clip.HasRootMotionTranslation || clip.RootMotionSourcePositions == null)
+                return -1f;
+            int pts = clip.RootMotionSourcePositions.Length;
+            if (pts < 4 || clip.Length <= 1e-4f)
+                return -1f;
+            float baseY = clip.SampleRootMotionSourcePosition(from).Y;
+            for (int f = 0; f < pts; f++)
+            {
+                float ft = (float)f / (pts - 1) * clip.Length;
+                if (ft < from - 1e-4f || ft > to + 1e-4f)
+                    continue;
+                if (clip.RootMotionSourcePositions[f].Y - baseY > 5f)
+                    return ft;
+            }
+            return -1f;
         }
 
         /// <summary>在 Chooser 给出的候选 Montage 中按存在性与左右脚侧别挑选，返回可播放剪辑索引。</summary>

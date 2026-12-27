@@ -152,7 +152,9 @@ namespace HundunWorld.GAS.Gasp
         public void SetMainPlayRate(float rate)
         {
             if (_players.Count > 0)
-                _players[_players.Count - 1].PlayRate = Mathf.Clamp(rate, 0.2f, 2.5f);
+                // 上限与服务端/翻越计划压缩倍率口径一致（≤4x）：旧 2.5 上限会把短时长攀爬请求的 3x+ 倍率截断，
+                // 导致动画比位移/计划慢、起身段被拖长。
+                _players[_players.Count - 1].PlayRate = Mathf.Clamp(rate, 0.2f, 4f);
         }
 
         /// <summary>

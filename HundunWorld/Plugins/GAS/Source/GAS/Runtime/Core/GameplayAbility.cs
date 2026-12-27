@@ -54,6 +54,10 @@ namespace HundunWorld.GAS.Core
         public float? ContinuationWindow;
         public bool ResetMatcherOnEnter;
         public bool ResetMatcherOnExit;
+        /// <summary>环境感知覆盖（来自能力 motion 配置；null 用 GaspAnimator 默认值）。</summary>
+        public bool? EnvironmentAware;
+        public float? EnvironmentEvasion;
+        public float? EnvironmentAnticipation;
         public string ActiveSignature = "";
     }
 

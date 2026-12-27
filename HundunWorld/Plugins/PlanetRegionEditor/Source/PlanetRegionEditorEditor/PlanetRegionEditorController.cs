@@ -68,9 +68,13 @@ namespace PlanetRegionEditorEditor
 
             _undo.Clear();
             _redo.Clear();
-            Dirty = false;
+            bool normalized = MapCurveIntersections.Normalize(Catalog.Document, Catalog.Document.GridLevel);
+            if (normalized) Catalog.Rebuild();
+            Dirty = normalized;
             LastError = "";
-            LastAction = "已载入 " + DocumentPath;
+            LastAction = normalized
+                ? "已载入并自动切割/合并交汇曲线（记得保存）"
+                : "已载入 " + DocumentPath;
             Changed?.Invoke();
             return true;
         }
@@ -160,7 +164,8 @@ namespace PlanetRegionEditorEditor
             if (curve == null || pointIndex < 0 || pointIndex >= curve.Points.Count) return false;
 
             PushUndo();
-            curve.Points[pointIndex] = new MapGeoPoint(lat, lon);
+            // 共用节点（多条曲线端点重合处）一起移动，保证打断后的曲线始终相连
+            MapRegionDocumentOps.MoveCurvePoint(Catalog.Document, curveId, pointIndex, lat, lon);
             RebuildAfterEdit("已移动曲线控制点");
             return true;
         }
@@ -198,6 +203,11 @@ namespace PlanetRegionEditorEditor
         {
             var curve = Catalog.Document.FindCurve(curveId);
             if (curve == null) return false;
+            if (curve.Shared && closed)
+            {
+                LastError = "共用曲线段不能改为闭环";
+                return false;
+            }
             if (closed && curve.Points.Count < 3)
             {
                 LastError = "闭环曲线至少需要 3 个控制点";
@@ -317,10 +327,12 @@ namespace PlanetRegionEditorEditor
 
         private void RebuildAfterEdit(string action)
         {
+            // 交汇 / 重合的两条曲线自动打断，把重合段合并成一条相邻区域共用的曲线段
+            bool merged = MapCurveIntersections.Normalize(Catalog.Document, Catalog.Document.GridLevel);
             Catalog.Rebuild();
             Dirty = true;
             LastError = "";
-            LastAction = action;
+            LastAction = merged ? action + "（交汇曲线已自动切割/合并）" : action;
             Changed?.Invoke();
         }
 

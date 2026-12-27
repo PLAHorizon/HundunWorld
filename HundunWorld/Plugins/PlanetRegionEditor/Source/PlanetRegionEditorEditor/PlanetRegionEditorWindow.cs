@@ -197,7 +197,7 @@ namespace PlanetRegionEditorEditor
             float bodyHeight = Math.Max(160f, height - ToolbarHeight - 6f);
 
             // 停靠到右侧时窗口可能很窄：两侧面板按比例收缩，保证中间画布还有可用宽度
-            _leftWidth = Mathf.Clamp(width * 0.2f, 160f, 252f);
+            _leftWidth = Mathf.Clamp(width * 0.21f, 176f, 272f);
             _inspectorWidth = Mathf.Clamp(width * 0.26f, 220f, 380f);
             float canvasWidth = Math.Max(200f, width - _leftWidth - _inspectorWidth - 18f);
 
@@ -268,7 +268,53 @@ namespace PlanetRegionEditorEditor
                 $"{warnings}{draft}{action}{error}{hint}";
         }
 
-        // ── 左侧清单 ─────────────────────────────────────────────────────
+        // ── 左侧清单（分组卡片 + 图标） ───────────────────────────────────
+
+        private const float SidebarPad = 6f;
+        private const float SidebarHeaderH = 26f;
+        private const float SidebarRowH = 38f;
+
+        private float AddSidebarRow(Panel card, float y, float width, SidebarRow row)
+        {
+            row.Parent = card;
+            row.Bounds = new Rectangle(0f, y, width, SidebarRowH);
+            return y + SidebarRowH + 1f;
+        }
+
+        private static float AddSidebarEmptyText(Panel card, float y, float width, string text)
+        {
+            new Label(10f, y, Mathf.Max(40f, width - 20f), 24f)
+            {
+                Parent = card,
+                Text = text,
+                TextColor = InspectorTheme.TextMuted,
+                HorizontalAlignment = TextAlignment.Near,
+                VerticalAlignment = TextAlignment.Center,
+                ClipText = true,
+                AutoFocus = false,
+            };
+            return y + 26f;
+        }
+
+        /// <summary>画一张分组卡片：标题条 + 深色卡片底（行由调用方用 <see cref="AddSidebarRow"/> 累加，最后设置高度）。</summary>
+        private Panel BeginSidebarCard(float y, float cardW, string title, string right, Color accent)
+        {
+            var card = new Panel(ScrollBars.None)
+            {
+                Parent = _leftPanel,
+                BackgroundColor = InspectorTheme.CardBg,
+                Bounds = new Rectangle(SidebarPad, y, cardW, 0f),
+            };
+            new InspectorSectionHeader
+            {
+                Parent = card,
+                Bounds = new Rectangle(0f, 0f, cardW, SidebarHeaderH),
+                Title = title,
+                Right = right,
+                Accent = accent,
+            };
+            return card;
+        }
 
         private void BuildLeftPanel()
         {
@@ -276,77 +322,151 @@ namespace PlanetRegionEditorEditor
             _leftPanel.DisposeChildren();
 
             var catalog = _controller.Catalog;
-            float y = 6f;
-
-            new Label(8f, y, _leftWidth - 18f, 20f)
-            {
-                Text = $"区域划分（{catalog.Regions.Count} 区 / {catalog.Curves.Count} 线）",
-                Parent = _leftPanel,
-            };
-            y += 24f;
-
-            if (catalog.Regions.Count == 0)
-            {
-                new Label(8f, y, _leftWidth - 18f, 20f) { Text = "（还没有区域）", Parent = _leftPanel };
-                y += 24f;
-            }
-
-            var regions = new List<MapRegion>(catalog.Regions);
-            regions.Sort((a, b) => b.AreaKm2.CompareTo(a.AreaKm2));
-            foreach (var region in regions)
-            {
-                var captured = region;
-                bool selected = region.Id == _canvas.SelectedRegionId;
-                string kind = MapRegionKindNames.Name(region.Kind);
-                string markers = region.Markers.Count > 0 ? $" · 标识{region.Markers.Count}" : "";
-                string text = $"{(selected ? "▶ " : "")}{region.DisplayName} [{kind}] {FormatArea(region.AreaKm2)}{markers}";
-
-                var button = new Button(6f, y, _leftWidth - 16f, 24f) { Text = text, Parent = _leftPanel };
-                button.Clicked += () => OnRegionRowClicked(captured);
-                y += RowHeight;
-            }
-
-            y += 6f;
-            new Label(8f, y, _leftWidth - 18f, 20f) { Text = $"曲线（{catalog.Curves.Count}）", Parent = _leftPanel };
-            y += 22f;
-
             var arrangement = catalog.Arrangement;
-            for (int i = 0; i < catalog.Curves.Count; i++)
-            {
-                var curve = catalog.Curves[i];
-                var captured = curve;
-                bool selected = curve.Id == _canvas.SelectedCurveId;
-                bool effective = arrangement.IsCurveEffective(i);
-                string type = curve.Closed ? "闭环" : "开放";
-                string smooth = curve.Smooth ? "平滑" : "折线";
-                string name = string.IsNullOrWhiteSpace(curve.Name) ? "" : " " + curve.Name;
-                string state = effective ? "" : " ⚠未分割";
-                string text = $"{(selected ? "▶ " : "")}#{curve.Id} {type}/{smooth}{name}{state}";
+            float cardW = Mathf.Max(120f, _leftWidth - SidebarPad * 2f - 2f);
+            float y = SidebarPad;
 
-                var button = new Button(6f, y, _leftWidth - 16f, 24f) { Text = text, Parent = _leftPanel };
-                button.Clicked += () => OnCurveRowClicked(captured);
-                y += RowHeight;
-            }
-
-            y += 6f;
             int markerTotal = 0;
             foreach (var region in catalog.Regions) markerTotal += region.Markers.Count;
-            new Label(8f, y, _leftWidth - 18f, 20f) { Text = $"标识（{markerTotal}）", Parent = _leftPanel };
-            y += 22f;
 
-            foreach (var region in catalog.Regions)
+            // 顶部总览条：一眼看清规模
+            new InspectorSectionHeader
             {
-                foreach (var marker in region.Markers)
-                {
-                    var captured = marker;
-                    bool selected = marker.Id == _canvas.SelectedMarkerId;
-                    string text = $"{(selected ? "▶ " : "")}{PlanetRegionMarkerIcons.MarkerGlyph(marker.Kind)} {marker.Name}" +
-                                  $"（{MapMarkerKindNames.Name(marker.Kind)} · {region.DisplayName}）";
+                Parent = _leftPanel,
+                Bounds = new Rectangle(SidebarPad, y, cardW, SidebarHeaderH),
+                Title = "区域划分",
+                Right = $"{catalog.Regions.Count} 区 · {catalog.Curves.Count} 线 · {markerTotal} 标识",
+                Accent = InspectorTheme.Gold,
+            };
+            y += SidebarHeaderH + 6f;
 
-                    var button = new Button(6f, y, _leftWidth - 16f, 24f) { Text = text, Parent = _leftPanel };
-                    button.Clicked += () => OnMarkerRowClicked(captured);
-                    y += RowHeight;
+            // 重点提示：未形成分割的曲线（不构成区域边界，需要闭合或吸附）
+            var ineffective = new List<MapCurve>();
+            for (int i = 0; i < catalog.Curves.Count; i++)
+            {
+                if (!arrangement.IsCurveEffective(i)) ineffective.Add(catalog.Curves[i]);
+            }
+            if (ineffective.Count > 0)
+            {
+                var first = ineffective[0];
+                var alert = new SidebarRow
+                {
+                    Glyph = "!",
+                    GlyphColor = InspectorTheme.Amber,
+                    Title = $"{ineffective.Count} 条曲线未分割",
+                    Subtitle = "不构成区域边界，点击定位到第一条",
+                    Badge = "需处理",
+                    BadgeColor = InspectorTheme.Amber,
+                    Warning = true,
+                    Accent = InspectorTheme.Amber,
+                };
+                alert.Clicked += () => OnCurveRowClicked(first);
+                y = AddSidebarRow(_leftPanel, y, cardW, alert);
+                y += 6f;
+            }
+
+            // 区域卡片
+            {
+                var card = BeginSidebarCard(y, cardW, "区域", $"{catalog.Regions.Count} 个", InspectorTheme.Gold);
+                float ry = SidebarHeaderH + 2f;
+                var regions = new List<MapRegion>(catalog.Regions);
+                regions.Sort((a, b) => b.AreaKm2.CompareTo(a.AreaKm2));
+                if (regions.Count == 0)
+                    ry = AddSidebarEmptyText(card, ry, cardW, "还没有区域：画一条闭环曲线即可划分");
+
+                foreach (var region in regions)
+                {
+                    var captured = region;
+                    string kindName = MapRegionKindNames.Name(region.Kind);
+                    Color regionColor = PlanetRegionMarkerIcons.ParseHex(region.Color, InspectorTheme.Gold);
+                    var row = new SidebarRow
+                    {
+                        Glyph = string.IsNullOrEmpty(kindName) ? "区" : kindName.Substring(0, 1),
+                        GlyphColor = regionColor,
+                        Title = region.DisplayName,
+                        Subtitle = $"#{region.Id} · {FormatArea(region.AreaKm2)}" +
+                                   (region.Markers.Count > 0 ? $" · 标识 {region.Markers.Count}" : ""),
+                        RightText = kindName,
+                        RightColor = InspectorTheme.TextSecondary,
+                        Selected = region.Id == _canvas.SelectedRegionId,
+                        Accent = InspectorTheme.Gold,
+                    };
+                    row.Clicked += () => OnRegionRowClicked(captured);
+                    ry = AddSidebarRow(card, ry, cardW, row);
                 }
+                card.Bounds = new Rectangle(SidebarPad, y, cardW, ry + 2f);
+                y += card.Bounds.Size.Y + 8f;
+            }
+
+            // 曲线卡片：未分割的曲线用琥珀色底 + 竖条 + 徽标重点标注
+            {
+                string curveRight = ineffective.Count > 0
+                    ? $"{catalog.Curves.Count} 条 · ⚠ {ineffective.Count} 未分割"
+                    : $"{catalog.Curves.Count} 条";
+                var card = BeginSidebarCard(y, cardW, "曲线", curveRight, InspectorTheme.Cyan);
+                float ry = SidebarHeaderH + 2f;
+                if (catalog.Curves.Count == 0)
+                    ry = AddSidebarEmptyText(card, ry, cardW, "还没有曲线：工具栏选「画曲线」开始勾画");
+
+                for (int i = 0; i < catalog.Curves.Count; i++)
+                {
+                    var curve = catalog.Curves[i];
+                    var captured = curve;
+                    bool effective = arrangement.IsCurveEffective(i);
+                    string type = curve.Shared ? "共用" : curve.Closed ? "闭环" : "开放";
+                    string smooth = curve.Smooth ? "平滑" : "折线";
+                    int visiblePoints = 0;
+                    foreach (var p in curve.Points)
+                        if (!p.Auto) visiblePoints++;
+                    string name = string.IsNullOrWhiteSpace(curve.Name) ? "未命名曲线" : curve.Name;
+                    Color accent = !effective ? InspectorTheme.Amber : curve.Shared ? InspectorTheme.Gold : InspectorTheme.Cyan;
+
+                    var row = new SidebarRow
+                    {
+                        Glyph = curve.Shared ? "共" : curve.Closed ? "环" : "弧",
+                        GlyphColor = accent,
+                        Title = $"#{curve.Id} {name}",
+                        Subtitle = $"{type} · {smooth} · {visiblePoints} 点",
+                        Badge = effective ? "" : "未分割",
+                        BadgeColor = InspectorTheme.Amber,
+                        Selected = curve.Id == _canvas.SelectedCurveId,
+                        Warning = !effective,
+                        Accent = accent,
+                    };
+                    row.Clicked += () => OnCurveRowClicked(captured);
+                    ry = AddSidebarRow(card, ry, cardW, row);
+                }
+                card.Bounds = new Rectangle(SidebarPad, y, cardW, ry + 2f);
+                y += card.Bounds.Size.Y + 8f;
+            }
+
+            // 标识卡片
+            {
+                var card = BeginSidebarCard(y, cardW, "标识", $"{markerTotal} 个", InspectorTheme.Green);
+                float ry = SidebarHeaderH + 2f;
+                if (markerTotal == 0)
+                    ry = AddSidebarEmptyText(card, ry, cardW, "还没有标识：工具栏选「放标识」后点击球面");
+
+                foreach (var region in catalog.Regions)
+                {
+                    foreach (var marker in region.Markers)
+                    {
+                        var captured = marker;
+                        string kindName = MapMarkerKindNames.Name(marker.Kind);
+                        var row = new SidebarRow
+                        {
+                            MarkerKind = marker.Kind,
+                            GlyphColor = PlanetRegionMarkerIcons.MarkerColor(marker.Kind),
+                            Title = string.IsNullOrWhiteSpace(marker.Name) ? kindName : marker.Name,
+                            Subtitle = $"{kindName} · {region.DisplayName}",
+                            Selected = marker.Id == _canvas.SelectedMarkerId,
+                            Accent = InspectorTheme.Green,
+                        };
+                        row.Clicked += () => OnMarkerRowClicked(captured);
+                        ry = AddSidebarRow(card, ry, cardW, row);
+                    }
+                }
+                card.Bounds = new Rectangle(SidebarPad, y, cardW, ry + 2f);
             }
         }
 
@@ -650,6 +770,19 @@ namespace PlanetRegionEditorEditor
                 ("边界", borderCurveIds.Count > 0 ? string.Join(" ", borderCurveIds.ConvertAll(id => "#" + id)) : "无（尚未勾画）", InspectorTheme.TextPrimary));
             y += 4f;
 
+            // 边界曲线快捷按钮：点一下选中该曲线（选中曲线会自动联动到它两侧的区域）
+            if (borderCurveIds.Count > 0)
+            {
+                var specs = new List<(string text, Action action)>();
+                for (int i = 0; i < borderCurveIds.Count && i < 4; i++)
+                {
+                    int curveId = borderCurveIds[i];
+                    specs.Add(($"曲线 #{curveId}", () => _canvas.SelectCurve(curveId)));
+                }
+                y = AddButtonRow(y, contentW, 24f, specs.ToArray());
+                y += 2f;
+            }
+
             // 区域标识列表：直接点行定位到地图上的标识
             y = AddSubTitle(y, contentW, $"区域标识（{region.Markers.Count}）");
             if (region.Markers.Count == 0)
@@ -693,14 +826,42 @@ namespace PlanetRegionEditorEditor
             y = AddSectionHeader(y, width, "曲线", $"#{curve.Id}", InspectorTheme.Cyan);
 
             // 状态用颜色区分：绿色=已分隔两侧区域，琥珀=未形成分割
-            string statusText = effective
-                ? "● 已分隔两侧区域（相邻区域共用这条边界）"
-                : "● 未形成分割（请闭合，或把两端吸附到已有曲线上）";
+            string statusText = curve.Shared
+                ? "● 共用曲线段（相邻区域共用这条边界，编辑会同步两侧）"
+                : effective
+                    ? "● 已分隔两侧区域（相邻区域共用这条边界）"
+                    : "● 未形成分割（请闭合，或把两端吸附到已有曲线上）";
             y = AddWrappedText(y, contentW, statusText, effective ? InspectorTheme.Green : InspectorTheme.Amber, 17f, 2);
             y += 2f;
 
-            string form = $"{(curve.Closed ? "闭环" : "开放")} · {(curve.Smooth ? "平滑" : "折线")} · {curve.Points.Count} 点";
-            y = AddInfoCard(y, contentW, ("形态", form, InspectorTheme.TextPrimary));
+            string shapeName = curve.Shared ? "共用段" : curve.Closed ? "闭环" : "开放";
+            int visiblePoints = 0;
+            foreach (var p in curve.Points)
+                if (!p.Auto) visiblePoints++;
+            string form = $"{shapeName} · {(curve.Smooth ? "平滑" : "折线")} · {visiblePoints} 点";
+            var neighborRegions = PlanetRegionLinkage.GetCurveNeighborRegions(catalog, curve.Id);
+            string neighborText = neighborRegions.Count > 0
+                ? string.Join("、", neighborRegions.ConvertAll(r => r.DisplayName))
+                : "未分割（不构成区域边界）";
+            y = AddInfoCard(y, contentW,
+                ("形态", form, InspectorTheme.TextPrimary),
+                ("两侧", neighborText, neighborRegions.Count > 0 ? InspectorTheme.GoldBright : InspectorTheme.Amber));
+            y += 2f;
+
+            // 两侧区域联动：点一下切换选中到该侧区域（保留当前曲线选中，检查器仍显示这条曲线）
+            if (neighborRegions.Count > 0)
+            {
+                var regionSpecs = new List<(string text, Action action)>();
+                for (int i = 0; i < neighborRegions.Count && i < 2; i++)
+                {
+                    var linked = neighborRegions[i];
+                    bool isCurrent = linked.Id == _canvas.SelectedRegionId;
+                    regionSpecs.Add(($"{(isCurrent ? "● " : "")}区域 · {FitName(linked.DisplayName, 5)}",
+                        () => _canvas.SelectLinkedRegion(linked.Id)));
+                }
+                y = AddButtonRow(y, contentW, 24f, regionSpecs.ToArray());
+                y += 2f;
+            }
 
             var nameBox = new TextBox(false, 0f, 0f, 100f)
             {
@@ -712,17 +873,30 @@ namespace PlanetRegionEditorEditor
             int curveId = curve.Id;
             bool closed = curve.Closed;
             bool smooth = curve.Smooth;
+            bool shared = curve.Shared;
 
-            y = AddButtonRow(y, contentW, 24f,
-                ("应用名称", () => _controller.RenameCurve(curveId, nameBox.Text)),
-                (closed ? "改为开放" : "改为闭环", () => _controller.SetCurveClosed(curveId, !closed)));
-            y = AddButtonRow(y, contentW, 24f,
-                (smooth ? "改为折线" : "改为平滑", () => _controller.SetCurveSmooth(curveId, !smooth)),
-                ("删除曲线", () => _controller.RemoveCurve(curveId)));
+            if (shared)
+            {
+                y = AddButtonRow(y, contentW, 24f,
+                    ("应用名称", () => _controller.RenameCurve(curveId, nameBox.Text)),
+                    (smooth ? "改为折线" : "改为平滑", () => _controller.SetCurveSmooth(curveId, !smooth)));
+                y = AddButtonRow(y, contentW, 24f, ("删除共用段", () => _controller.RemoveCurve(curveId)));
+            }
+            else
+            {
+                y = AddButtonRow(y, contentW, 24f,
+                    ("应用名称", () => _controller.RenameCurve(curveId, nameBox.Text)),
+                    (closed ? "改为开放" : "改为闭环", () => _controller.SetCurveClosed(curveId, !closed)));
+                y = AddButtonRow(y, contentW, 24f,
+                    (smooth ? "改为折线" : "改为平滑", () => _controller.SetCurveSmooth(curveId, !smooth)),
+                    ("删除曲线", () => _controller.RemoveCurve(curveId)));
+            }
             y += 2f;
 
             y = AddWrappedText(y, contentW,
-                "提示：删除曲线会让两侧区域自动合并；选中控制点后按 Delete 删除该点，拖拽控制点可微调曲线形状。",
+                shared
+                    ? "提示：共用曲线段是两条交汇曲线重合的部分，两侧区域共用这条边界；拖动控制点两侧同步变化，删除共用段会让两侧区域合并。"
+                    : "提示：删除曲线会让两侧区域自动合并；选中控制点后按 Delete 删除该点，拖拽控制点可微调曲线形状。",
                 InspectorTheme.TextMuted, 16f, 3);
             y = AddDivider(y, width);
         }
@@ -894,6 +1068,13 @@ namespace PlanetRegionEditorEditor
             if (areaKm2 >= 1e8) return $"{areaKm2 / 1e8:0.00}亿km²";
             if (areaKm2 >= 1e4) return $"{areaKm2 / 1e4:0.0}万km²";
             return $"{areaKm2:0}km²";
+        }
+
+        /// <summary>按钮文字用：按字数截断长名称，避免窄检查器里按钮文字被裁。</summary>
+        private static string FitName(string name, int maxChars)
+        {
+            if (string.IsNullOrEmpty(name)) return "未命名";
+            return name.Length <= maxChars ? name : name.Substring(0, Math.Max(1, maxChars - 1)) + "…";
         }
 
         private static int IndexOfKind(MapRegionKind kind)

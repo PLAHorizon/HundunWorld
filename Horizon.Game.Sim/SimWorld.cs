@@ -43,6 +43,12 @@ public sealed class SimWorld
     /// </summary>
     public const float LandingSupportRadius = 100f;
 
+    /// <summary>
+    /// 落点支撑失配撤销阈值（厘米）：客户端上报的预测 Z 低于落点支撑超过该值，说明支撑点在客户端
+    /// 并没有真实落脚面（窄障碍顶面落空 / 障碍已移走），撤销临时支撑让权威重力落向真实地面。
+    /// </summary>
+    public const float LandingSupportDesyncDrop = 40f;
+
     public SimWorld(MovementValidator.Options? options = null)
     {
         _validator = new MovementValidator(options ?? new MovementValidator.Options());
@@ -431,13 +437,44 @@ public sealed class SimWorld
 
         if (e.PendingInputs.Count > 0)
         {
-            // 朝向取本 tick 积压的最后一个输入（批量回放期间的朝向刷新语义）。
-            e.Yaw = e.PendingInputs[e.PendingInputs.Count - 1].LookYaw;
-            e.LastInputBits = e.PendingInputs[e.PendingInputs.Count - 1].InputBits;
-
             e.EnsureInputBuffer(e.PendingInputs.Count);
-            e.PendingInputs.CopyTo(e.PendingInputBuffer!, 0);
-            ReadOnlySpan<InputPacket> inputs = new(e.PendingInputBuffer!, 0, e.PendingInputs.Count);
+            // 过滤已处理过的旧 tick（迟到/冗余链路混入）并按 ClientTick 升序排列：
+            // 否则乱序到达的批次会把 LastProcessedClientTick 水位倒退，或让旧方向覆盖新方向。
+            int writeCount = 0;
+            for (int i = 0; i < e.PendingInputs.Count; i++)
+            {
+                var pkt = e.PendingInputs[i];
+                if (pkt != null && pkt.ClientTick > e.LastProcessedClientTick)
+                    e.PendingInputBuffer![writeCount++] = pkt;
+            }
+            var arr = e.PendingInputBuffer!;
+            for (int i = 1; i < writeCount; i++)
+            {
+                var keyItem = arr[i];
+                int j = i - 1;
+                while (j >= 0 && arr[j].ClientTick > keyItem.ClientTick)
+                {
+                    arr[j + 1] = arr[j];
+                    j--;
+                }
+                arr[j + 1] = keyItem;
+            }
+            for (int i = writeCount; i < e.PendingInputs.Count; i++)
+                arr[i] = null!;
+            e.PendingInputs.Clear();
+            if (writeCount == 0)
+            {
+                e.LastSyncTick = serverTick;
+                return new StepResult(
+                    e.EntityId, startPos, startYaw, new WorldPosition(e.X, e.Y, e.Z), e.Vz, 0f, 0f,
+                    e.MovementMode, e.Yaw, e.IsGrounded, false, e.LastProcessedClientTick, null);
+            }
+
+            // 朝向取本批最后一个输入（批量回放期间的朝向刷新语义）。
+            e.Yaw = arr[writeCount - 1].LookYaw;
+            e.LastInputBits = arr[writeCount - 1].InputBits;
+
+            ReadOnlySpan<InputPacket> inputs = new(arr, 0, writeCount);
 
             // P-F12 输入间隙回放起点修复：间隙后吸附到首个缺失间隙输入的 PredictedEnd
             // （其位移已含在终点内），回放跳过首个输入只重放其余 → 权威终点 = 客户端最后上报终点，零过冲。
@@ -454,7 +491,10 @@ public sealed class SimWorld
 
             replayedFrameCount = replayInputs.Length;
             replayStartPos = new WorldPosition(e.X, e.Y, e.Z);
-            var clientEnd = new WorldPosition(e.ReportedEndX, e.ReportedEndY, e.ReportedEndZ);
+            // clientEnd 取本批最后一包的 PredictedEnd（若上方跳过了间隙首包，e.ReportedEnd 与批次末端一致；
+            // 若 e.ReportedEnd 曾被外部覆盖则以实际回放序列末端为准，保证 drift 校验基准与回放终点对齐）。
+            var lastInBatch = inputs[inputs.Length - 1];
+            var clientEnd = new WorldPosition(lastInBatch.PredictedEndX, lastInBatch.PredictedEndY, lastInBatch.PredictedEndZ);
 
             // 1.3.4：跨 tick 跳跃状态持久化——把实体遗留计数传入权威回放（轻功连按跨批延续段数），
             // 回写结果计数供下一批使用；接地时校验器内部已清零（见 MovementValidator 地面约束分支）。
@@ -479,9 +519,12 @@ public sealed class SimWorld
                 var sdy = e.Y - e.LandingSupportY;
                 if (sdx * sdx + sdy * sdy > LandingSupportRadius * LandingSupportRadius)
                     e.HasLandingSupport = false;
+                // 客户端已明显落到支撑面以下（真实物理无落脚面）：撤销临时支撑，
+                // 避免服务端把角色长期悬停在半空、与客户端持续纠正震荡（卡空中 + 僵硬滑移）。
+                else if (inputs.Length > 0 && lastInBatch.PredictedEndZ < e.LandingSupportZ - LandingSupportDesyncDrop)
+                    e.HasLandingSupport = false;
             }
 
-            e.PendingInputs.Clear();
             e.LastSyncTick = serverTick;
             e.LastProcessedClientTick = inputs[inputs.Length - 1].ClientTick;
             e.LastStepReplayedInputCount = replayInputs.Length;

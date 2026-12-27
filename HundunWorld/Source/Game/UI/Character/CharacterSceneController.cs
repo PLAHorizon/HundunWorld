@@ -331,7 +331,7 @@ namespace HundunWorld.Game.UI.Character
 
             UIStateManager.Instance?.ClearUserSession();
             var sceneManager = GameSceneManager.Instance;
-            sceneManager?.TransitionTo(SceneType.Login);
+            sceneManager?.StartFlow(GameSceneManager.SceneFlow.ReturnToLogin);
         }
 
         private void OnCreateBtnClicked()

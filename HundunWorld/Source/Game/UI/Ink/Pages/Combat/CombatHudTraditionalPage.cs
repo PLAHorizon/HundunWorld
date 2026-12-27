@@ -3235,7 +3235,7 @@ _minimapContainer.AddChild(_minimap);
         {
             var sceneManager = HundunWorld.Game.UI.GameSceneManager.Instance;
             if (sceneManager != null)
-                sceneManager.TransitionTo(Horizon.Game.Message.Enums.SceneType.CharacterSelection);
+                sceneManager.StartFlow(HundunWorld.Game.UI.GameSceneManager.SceneFlow.ReturnToCharacterSelect);
 
             var gameState = HundunWorld.Game.Core.GameStateManager.Instance;
             if (gameState != null)

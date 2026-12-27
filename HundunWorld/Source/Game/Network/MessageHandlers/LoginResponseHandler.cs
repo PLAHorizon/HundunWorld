@@ -142,38 +142,18 @@ namespace ManagedHundunWorld.Network.Handlers
                                 }
                             });
                             
-                            // 3. 使用GameSceneManager切换到角色选择场景
+                            // 3. 登录获得授权：交统一场景流程编排（TransitionScene → Character）
                             var sceneManager = GameSceneManager.GetOrCreate();
                             if (sceneManager != null)
                             {
-                                FlaxEngine.Debug.Log("[LoginResponseHandler] 使用GameSceneManager切换场景");
-                                
-                                // 订阅场景切换完成事件，在场景加载完成后同步状态
-                                void OnTransitionCompleted(SceneType from, SceneType to)
+                                if (!sceneManager.StartFlow(GameSceneManager.SceneFlow.LoginAuthorized))
                                 {
-                                    sceneManager.TransitionCompleted -= OnTransitionCompleted;
-                                    
-                                    FlaxEngine.Debug.Log($"[LoginResponseHandler] 场景切换完成: {from} -> {to}");
-                                    
-                                    // 同步UIStateManager的场景状态（仅在状态不一致时）
-                                    var sm = UIStateManager.Instance;
-                                    if (sm != null && sm.CurrentScene != to)
-                                    {
-                                        sm.TransitionToScene(to, false);
-                                    }
-                                }
-                                
-                                sceneManager.TransitionCompleted += OnTransitionCompleted;
-                                
-                                if (!sceneManager.TransitionTo(SceneType.CharacterSelection))
-                                {
-                                    sceneManager.TransitionCompleted -= OnTransitionCompleted;
-                                    FlaxEngine.Debug.LogError("[LoginResponseHandler] 场景切换启动失败");
+                                    FlaxEngine.Debug.LogError("[LoginResponseHandler] 场景流程启动失败");
                                     UIHelper.ShowError("场景切换失败，请重试");
                                 }
                                 else
                                 {
-                                    FlaxEngine.Debug.Log("[LoginResponseHandler] 场景切换已启动，等待加载完成");
+                                    FlaxEngine.Debug.Log("[LoginResponseHandler] 登录授权后的场景流程已启动（TransitionScene → Character）");
                                 }
                             }
                             else
@@ -297,33 +277,18 @@ namespace ManagedHundunWorld.Network.Handlers
                                 }
                             });
                             
+                            // 登录获得授权：交统一场景流程编排（TransitionScene → Character）
                             var sceneManager = GameSceneManager.GetOrCreate();
                             if (sceneManager != null)
                             {
-                                FlaxEngine.Debug.Log("[LoginResponseHandler] 使用GameSceneManager切换场景");
-                                
-                                void OnTransitionCompleted(SceneType from, SceneType to)
+                                if (!sceneManager.StartFlow(GameSceneManager.SceneFlow.LoginAuthorized))
                                 {
-                                    sceneManager.TransitionCompleted -= OnTransitionCompleted;
-                                    FlaxEngine.Debug.Log($"[LoginResponseHandler] 场景切换完成: {from} -> {to}");
-                                    var sm = UIStateManager.Instance;
-                                    if (sm != null && sm.CurrentScene != to)
-                                    {
-                                        sm.TransitionToScene(to, false);
-                                    }
-                                }
-                                
-                                sceneManager.TransitionCompleted += OnTransitionCompleted;
-                                
-                                if (!sceneManager.TransitionTo(SceneType.CharacterSelection))
-                                {
-                                    sceneManager.TransitionCompleted -= OnTransitionCompleted;
-                                    FlaxEngine.Debug.LogError("[LoginResponseHandler] 场景切换启动失败");
+                                    FlaxEngine.Debug.LogError("[LoginResponseHandler] 场景流程启动失败");
                                     UIHelper.ShowError("场景切换失败，请重试");
                                 }
                                 else
                                 {
-                                    FlaxEngine.Debug.Log("[LoginResponseHandler] 场景切换已启动，等待加载完成");
+                                    FlaxEngine.Debug.Log("[LoginResponseHandler] 登录授权后的场景流程已启动（TransitionScene → Character）");
                                 }
                             }
                             else

@@ -61,7 +61,7 @@ public sealed class SslPinnedCertificateTests
         {
             try
             {
-                var connectTask = tcpProbe.ConnectAsync("192.168.88.100", 5101);
+                var connectTask = tcpProbe.ConnectAsync("192.168.1.78", 5101);
                 var finished = await System.Threading.Tasks.Task.WhenAny(
                     connectTask, System.Threading.Tasks.Task.Delay(3000));
                 if (finished != connectTask || !tcpProbe.Connected)
@@ -78,7 +78,7 @@ public sealed class SslPinnedCertificateTests
         using var handler = SslConfiguration.CreateTestEnvironmentHandler();
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
         // 只要拿到任意 HTTP 状态码即证明自签 TLS 握手成功（400/404/307 均可）
-        using var response = await client.GetAsync("https://192.168.88.100:5101/FlowerSpecies/list");
+        using var response = await client.GetAsync("https://192.168.1.78:5101/FlowerSpecies/list");
         Assert.True((int)response.StatusCode > 0);
     }
 }

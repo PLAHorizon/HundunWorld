@@ -19,6 +19,8 @@ namespace HundunWorld.GAS.Gasp
         public int Frame;
         public float Time;
         public float Cost;
+        /// <summary>本次胜出候选叠加的环境障碍罚分（无环境检索时为 0）。</summary>
+        public float EnvPenalty;
         public bool Valid => PoseIndex >= 0;
     }
 
@@ -35,6 +37,8 @@ namespace HundunWorld.GAS.Gasp
         public readonly List<GaspDatabasePose> Poses = new List<GaspDatabasePose>();
 
         private GaspFeatureKdTree _kdTree;
+        /// <summary>KD 构建/查询失败后永久降级为全库暴力检索：一次失败不能拖垮后续所有检索。</summary>
+        private bool _kdTreeDisabled;
         private readonly object _kdLock = new object();
 
         /// <summary>
@@ -53,18 +57,39 @@ namespace HundunWorld.GAS.Gasp
         {
             if (_kdTree != null && _kdTree.IsBuilt)
                 return _kdTree;
-            if (Poses.Count == 0)
+            if (_kdTreeDisabled || Poses.Count == 0)
                 return null;
             lock (_kdLock)
             {
                 if (_kdTree != null && _kdTree.IsBuilt)
                     return _kdTree;
+                if (_kdTreeDisabled)
+                    return null;
                 var features = new float[Poses.Count][];
                 for (int i = 0; i < features.Length; i++)
-                    features[i] = Poses[i].Features;
+                {
+                    var f = Poses[i].Features;
+                    if (f == null || f.Length < GaspFeatureSchema.Dimension)
+                    {
+                        // 特征数据不完整：降级为暴力检索（不抛异常、不每次检索都重建）。
+                        _kdTreeDisabled = true;
+                        return null;
+                    }
+                    features[i] = f;
+                }
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var tree = new GaspFeatureKdTree();
-                tree.Build(features);
+                try
+                {
+                    tree.Build(features);
+                }
+                catch (Exception)
+                {
+                    // 单次 KD 构建失败只降级本库为暴力检索，后续检索仍可正常匹配。
+                    _kdTreeDisabled = true;
+                    _kdTree = null;
+                    return null;
+                }
                 KdTreeBuildMilliseconds = (float)sw.Elapsed.TotalMilliseconds;
                 _kdTree = tree;
                 return _kdTree;
@@ -73,6 +98,16 @@ namespace HundunWorld.GAS.Gasp
 
         /// <summary>逐剪辑“净转向”（终点朝向 − 起点朝向，弧度，绕竖轴）：静止查询据此避开转身剪辑。</summary>
         public float[] ClipYawDelta = Array.Empty<float>();
+        /// <summary>坡度剪辑标记：+1=Slope_up / -1=Slope_down / 0=普通平地剪辑（平地检索时罚掉坡度剪辑）。</summary>
+        public sbyte[] ClipSlopeSign = Array.Empty<sbyte>();
+        /// <summary>原地大旋转剪辑标记（名字含 Spin/360）：无显著 yawRate 时罚掉，避免直行时播原地转圈。</summary>
+        public sbyte[] ClipSpinMark = Array.Empty<sbyte>();
+        /// <summary>Pivot 转身剪辑标记（名字含 Pivot）：稳定行进/微转向时罚掉，避免走路/蹲伏反复播 Pivot_F_B 折返。</summary>
+        public sbyte[] ClipPivotMark = Array.Empty<sbyte>();
+        private float _groundSlopeDegrees = float.NaN;
+        private bool _steadyLocomotion;
+        // 窄缝/窄走廊（运动线两侧近距离有障碍）：开启“窄轮廓循环侧身”成本项，见 ScorePose。
+        private bool _envNarrowSpace;
         /// <summary>
         /// 带整体转向的剪辑的逐帧骨盆偏航曲线（弧度，相对剪辑首帧，累计不回卷），无转向的剪辑为 null。
         /// 直接量姿态本身而不是根骨元数据：元数据曲线的转向节奏与实际渲染姿态不一致，
@@ -117,6 +152,8 @@ namespace HundunWorld.GAS.Gasp
 
         private float[] _queryRef;
         private float[] _searchWeights;
+        private float _desiredYawRate;
+        private byte _desiredGait;
         private int[] _candIdx;
         private float[] _candDist;
         private int[] _allIdx;
@@ -126,6 +163,12 @@ namespace HundunWorld.GAS.Gasp
         /// <summary>每个剪辑从“支撑脚速度”推断出的标称移动速度（模型空间，厘米/秒）。</summary>
         public Vector3[] ClipNominalVelocity;
         public float[] ClipNominalSpeed;
+        /// <summary>每条剪辑姿态轮廓的最小副半轴（正面投影窄度，厘米）；无环境特征时为 null。窄通道候选补充用。</summary>
+        public float[] ClipMinSecondary;
+        /// <summary>每条剪辑副半轴最小的姿态索引（-1 = 无）。</summary>
+        public int[] ClipNarrowestPose;
+        /// <summary>每条剪辑 4 个均匀采样姿态索引（-1 = 无）：窄通道候选快速估静态匹配代价用。</summary>
+        public int[] ClipSamplePoses;
         /// <summary>模型空间里的“前进方向”偏航角（弧度）。Ada+ALS 实测为 π（模型前向是 -Z）。</summary>
         public float ForwardYaw { get; private set; }
         /// <summary>各族标称速度（厘米/秒），用于把游戏速度换算成查询速度。</summary>
@@ -135,6 +178,34 @@ namespace HundunWorld.GAS.Gasp
         public bool IsBuilt { get; private set; }
         public string Error { get; private set; }
         public float BuildMilliseconds { get; private set; }
+
+        /// <summary>
+        /// 逐姿态环境特征（原始量纲、不参与查询距离）：每个姿态 <see cref="GaspFeatureSchema.EnvDim"/> 个 float，
+        /// 按 3 个未来 horizon 依次存放 [primaryX, primaryZ, secondary, minHeight, maxHeight]（厘米）。
+        /// 检索时由 <see cref="GaspEnvironmentMath.PosePenalty"/> 与障碍做 log-barrier 罚分。
+        /// </summary>
+        public float[] PoseEnvFeatures;
+        public bool HasEnvironmentFeatures
+            => PoseEnvFeatures != null && Poses.Count > 0
+               && PoseEnvFeatures.Length == Poses.Count * GaspFeatureSchema.EnvDim;
+
+        /// <summary>
+        /// 最近一次带环境检索中，胜出候选在阈值内最近的一次障碍距离（厘米；未触发环境罚分时为 float.MaxValue）。
+        /// 匹配器据此做 evasion 方向权重自适应。
+        /// </summary>
+        public float LastBestObstacleDistance { get; private set; } = float.MaxValue;
+
+        /// <summary>环境特征参与计算的身体关节（按名解析，缺骨自动跳过）。</summary>
+        private int[] _envNodes = Array.Empty<int>();
+        /// <summary>只合成“关键骨骼 + 环境关节及其祖先”的局部合成计划（父在子前）；null 表示回退整具骨架合成。</summary>
+        private int[] _envPlanNodes;
+        private int[] _envPlanParents;
+        private Matrix[] _planWorld;
+        private GaspEnvironmentContext _env;
+        private float _bestEnvNearest;
+        private int[] _candStamp;
+        private int _candStampGen;
+        private readonly int[] _detourClipPick = new int[12];
 
         private GaspPoseBuffer _pose;
         private GaspPoseBuffer _tmpPose;
@@ -163,6 +234,8 @@ namespace HundunWorld.GAS.Gasp
             public Vector3[] Head;
             public Vector3[] HandL;
             public Vector3[] HandR;
+            /// <summary>逐帧环境特征（5 float/帧：主轴X、主轴Z、副半轴、最低高度、最高高度，厘米）。</summary>
+            public float[] EnvFrame;
 
             /// <summary>把帧号按剪辑循环/钳制语义映射到目标帧（与 GaspClip.Sample 的时间回绕一致）。</summary>
             public int FrameIndex(int frame, int offset)
@@ -224,6 +297,8 @@ namespace HundunWorld.GAS.Gasp
             _tmpLocal = new Matrix[skeleton.Count];
             _tmpWorld = new Matrix[skeleton.Count];
             _chain = new Matrix[64];
+            _envNodes = ResolveEnvNodes(skeleton);
+            BuildEnvPlan();
 
             // 全剪辑绑定：此前只给 Ground 剪辑绑通道，Air/Traversal 剪辑播放时通道全部未命中、
             // 回落成 bind 姿态（实机 Mantle 呈"躺姿"且 0/343 骨骼在动）。绑定只是按名解析，一次性成本。
@@ -305,6 +380,14 @@ namespace HundunWorld.GAS.Gasp
                 }
             }
 
+            int totalPoses = 0;
+            for (int ci = 0; ci < clips; ci++)
+            {
+                if (anim.Clips[ci].Tag == ModeTag)
+                    totalPoses += anim.Clips[ci].FrameCount;
+            }
+            PoseEnvFeatures = totalPoses > 0 ? new float[totalPoses * GaspFeatureSchema.EnvDim] : null;
+
             for (int ci = 0; ci < clips; ci++)
             {
                 var clip = anim.Clips[ci];
@@ -318,6 +401,8 @@ namespace HundunWorld.GAS.Gasp
                     float t = f / (float)clip.SampleRate;
                     var features = new float[GaspFeatureSchema.Dimension];
                     BuildFeatures(clip, ClipNominalVelocity[ci], f, cache, features);
+                    if (PoseEnvFeatures != null)
+                        BuildEnvFeatures(f, cache, PoseEnvFeatures, Poses.Count * GaspFeatureSchema.EnvDim);
                     Poses.Add(new GaspDatabasePose
                     {
                         Clip = ci,
@@ -329,8 +414,47 @@ namespace HundunWorld.GAS.Gasp
                 }
             }
 
-            IsBuilt = Poses.Count > 0;
-            if (!IsBuilt)
+            // 每剪辑最小副半轴：窄通道/侧身场景候选补充时用于挑“又窄又贴合查询”的剪辑。
+            if (PoseEnvFeatures != null && Poses.Count > 0)
+            {
+                ClipMinSecondary = new float[clips];
+                ClipNarrowestPose = new int[clips];
+                for (int ci = 0; ci < clips; ci++)
+                {
+                    ClipMinSecondary[ci] = 999f;
+                    ClipNarrowestPose[ci] = -1;
+                }
+                for (int pi = 0; pi < Poses.Count; pi++)
+                {
+                    int ci = Poses[pi].Clip;
+                    float sec = PoseEnvFeatures[pi * GaspFeatureSchema.EnvDim + 2];
+                    if (sec < ClipMinSecondary[ci])
+                    {
+                        ClipMinSecondary[ci] = sec;
+                        ClipNarrowestPose[ci] = pi;
+                    }
+                }
+                ClipSamplePoses = new int[clips * 4];
+                for (int ci = 0; ci < clips; ci++)
+                {
+                    for (int s = 0; s < 4; s++)
+                        ClipSamplePoses[ci * 4 + s] = -1;
+                    int n = ClipPoseCount[ci];
+                    if (n <= 0)
+                        continue;
+                    for (int s = 0; s < 4; s++)
+                    {
+                        int f = (int)(n * (s + 1) / 5f);
+                        if (f >= n)
+                            f = n - 1;
+                        int pi = ClipFirstPose[ci] + f;
+                        if (pi >= 0 && pi < Poses.Count)
+                            ClipSamplePoses[ci * 4 + s] = pi;
+                    }
+                }
+            }
+
+            if (Poses.Count == 0)
             {
                 sw.Stop();
                 BuildMilliseconds = (float)sw.Elapsed.TotalMilliseconds;
@@ -341,6 +465,19 @@ namespace HundunWorld.GAS.Gasp
             // 净转向：起点 → 终点骨盆朝向差（用于静止查询的转身剪辑惩罚）。
             ClipYawDelta = new float[clips];
             ClipTurnYawCurves = new float[clips][];
+            ClipSlopeSign = new sbyte[clips];
+            ClipSpinMark = new sbyte[clips];
+            ClipPivotMark = new sbyte[clips];
+            for (int ci = 0; ci < clips; ci++)
+            {
+                var c = anim.Clips[ci];
+                string nm = c.Name ?? "";
+                if (nm.IndexOf("Slope_up", StringComparison.OrdinalIgnoreCase) >= 0) ClipSlopeSign[ci] = 1;
+                else if (nm.IndexOf("Slope_down", StringComparison.OrdinalIgnoreCase) >= 0) ClipSlopeSign[ci] = -1;
+                if (nm.IndexOf("Spin", StringComparison.OrdinalIgnoreCase) >= 0
+                    || nm.IndexOf("_360", StringComparison.OrdinalIgnoreCase) >= 0) ClipSpinMark[ci] = 1;
+                if (nm.IndexOf("Pivot", StringComparison.OrdinalIgnoreCase) >= 0) ClipPivotMark[ci] = 1;
+            }
             for (int ci = 0; ci < clips; ci++)
             {
                 var c = anim.Clips[ci];
@@ -386,9 +523,12 @@ namespace HundunWorld.GAS.Gasp
 
             // KD 树延迟到首次需要候选裁剪的检索再构建（见 EnsureKdTree）。
             _kdTree = null;
+            _kdTreeDisabled = false;
             sw.Stop();
             // 启动耗时口径：逐帧特征、标称速度、落脚点等基础数据构建（不含按需延迟的 KD 树）。
             BuildMilliseconds = (float)sw.Elapsed.TotalMilliseconds;
+            // 所有表都建完才置 IsBuilt：中途抛出异常时实例不能处于“已构建但表不完整”的坏状态。
+            IsBuilt = true;
             return true;
         }
 
@@ -571,6 +711,7 @@ namespace HundunWorld.GAS.Gasp
         {
             var list = new List<float>();
             var metaLoops = new List<float>();
+            float neutralForward = 0f;
             float forwardLoop = 0f;
             for (int i = 0; i < Anim.Clips.Count; i++)
             {
@@ -585,7 +726,13 @@ namespace HundunWorld.GAS.Gasp
                 {
                     metaLoops.Add(c.MetadataSpeed);
                     if (c.Name.EndsWith("_F", StringComparison.OrdinalIgnoreCase))
+                    {
                         forwardLoop = c.MetadataSpeed;
+                        // 库里有 Neutral 与 Relaxed 两套风格（Relaxed 更慢，例如 Walk 165 vs 200）：
+                        // 运行时角色用的是 Neutral 步态，标定必须锁定 Neutral，否则默认移速会被标成 Sprint。
+                        if (c.Name.IndexOf("neutral", StringComparison.OrdinalIgnoreCase) >= 0)
+                            neutralForward = c.MetadataSpeed;
+                    }
                 }
                 if (ClipNominalSpeed[i] < 20f)
                     continue;
@@ -593,6 +740,8 @@ namespace HundunWorld.GAS.Gasp
             }
             if (metaLoops.Count > 0)
             {
+                if (neutralForward > 20f)
+                    return neutralForward;
                 if (forwardLoop > 20f)
                     return forwardLoop;
                 metaLoops.Sort();
@@ -636,8 +785,129 @@ namespace HundunWorld.GAS.Gasp
         }
 
         /// <summary>
-        /// 逐帧采样一个 Ground 剪辑，只计算特征所需的关键骨骼世界坐标与骨盆朝向。
-        /// 使用 GetNodeWorld 只合成目标节点的祖先链（约 40 次矩阵变换），避免每帧铺满 343 根骨。
+        /// 环境特征参与计算的身体关节（按名解析）：只用真实身体骨，排除 root / ik_ / weapon / gun / socket 等辅助骨。
+        /// 这些骨覆盖头、手、肘、肩、膝、脚、脚尖，足以给出地面投影轮廓椭圆与全身高度区间。
+        /// </summary>
+        private static readonly string[] EnvNodeNames =
+        {
+            "pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "head",
+            "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r",
+            "hand_l", "hand_r", "thigh_l", "thigh_r", "calf_l", "calf_r",
+            "foot_l", "foot_r", "ball_l", "ball_r",
+        };
+
+        private static int[] ResolveEnvNodes(GaspSkeleton skel)
+        {
+            var list = new List<int>(EnvNodeNames.Length);
+            for (int i = 0; i < EnvNodeNames.Length; i++)
+            {
+                int node = skel.Find(EnvNodeNames[i]);
+                if (node >= 0)
+                    list.Add(node);
+            }
+            if (list.Count == 0)
+            {
+                // 名字体系不同（旧 Ada 骨架等）：回退到语义骨位
+                int[] fallback = { skel.Pelvis, skel.Head, skel.HandL, skel.HandR, skel.FootL, skel.FootR, skel.ThighL, skel.ThighR, skel.CalfL, skel.CalfR, skel.BallL, skel.BallR };
+                for (int i = 0; i < fallback.Length; i++)
+                {
+                    if (fallback[i] >= 0 && !list.Contains(fallback[i]))
+                        list.Add(fallback[i]);
+                }
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>
+        /// 生成“关键骨骼 + 环境关节及其祖先”的局部合成计划：每帧只合成这 ~30 根骨，
+        /// 而不是整具 343 骨全量 ComposeComponent（环境特征烘焙的主要耗时来源）。
+        /// 若骨架父索引不是拓扑序（父在子前）则置 null，回退全量合成。
+        /// </summary>
+        private void BuildEnvPlan()
+        {
+            _envPlanNodes = null;
+            _envPlanParents = null;
+            _planWorld = null;
+            int count = Skeleton.Count;
+            if (count <= 0)
+                return;
+            var needed = new bool[count];
+            void Mark(int node)
+            {
+                while (node >= 0 && node < count && !needed[node])
+                {
+                    needed[node] = true;
+                    node = Skeleton.Parents[node];
+                }
+            }
+            for (int i = 0; i < _envNodes.Length; i++)
+                Mark(_envNodes[i]);
+            Mark(Skeleton.Pelvis);
+            Mark(Skeleton.FootL);
+            Mark(Skeleton.FootR);
+            Mark(Skeleton.Head);
+            Mark(Skeleton.HandL);
+            Mark(Skeleton.HandR);
+            int n = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (needed[i])
+                    n++;
+            }
+            if (n == 0)
+                return;
+            var nodes = new int[n];
+            var parents = new int[n];
+            var planIndex = new int[count];
+            for (int i = 0; i < count; i++)
+                planIndex[i] = -1;
+            int k = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (!needed[i])
+                    continue;
+                nodes[k] = i;
+                int p = Skeleton.Parents[i];
+                if (p < 0 || p >= count)
+                {
+                    parents[k] = -1;
+                }
+                else if (planIndex[p] < 0)
+                {
+                    // 父骨还没进计划：父索引大于子索引（非拓扑序），回退全量合成保证正确。
+                    return;
+                }
+                else
+                {
+                    parents[k] = planIndex[p];
+                }
+                planIndex[i] = k;
+                k++;
+            }
+            _envPlanNodes = nodes;
+            _envPlanParents = parents;
+            _planWorld = new Matrix[n];
+        }
+
+        /// <summary>按局部合成计划只合成需要的骨骼到 <see cref="_world"/>（已乘 FrameFix）。</summary>
+        private void ComposeEnvPlan()
+        {
+            var frameFix = Skeleton.FrameFix;
+            for (int k = 0; k < _envPlanNodes.Length; k++)
+            {
+                int node = _envPlanNodes[k];
+                var t = _pose.Local[node];
+                var local = Matrix.Transformation(t.Scale, t.Orientation, t.Translation);
+                int pp = _envPlanParents[k];
+                var world = pp >= 0 ? local * _planWorld[pp] : local;
+                _planWorld[k] = world;
+                _world[node] = world * frameFix;
+            }
+        }
+
+        /// <summary>
+        /// 逐帧采样一个 Ground 剪辑：关键骨骼世界坐标、骨盆朝向 + 环境特征原料
+        /// （全身关节相对骨盆的偏移，用于轮廓椭圆与高度区间；参考实现 EllipseFeatureExtractor / HeightFeatureExtractor）。
         /// </summary>
         private ClipFrameCache BuildClipFrameCache(GaspClip clip)
         {
@@ -654,29 +924,133 @@ namespace HundunWorld.GAS.Gasp
                 Head = new Vector3[n],
                 HandL = new Vector3[n],
                 HandR = new Vector3[n],
+                EnvFrame = new float[n * GaspFeatureSchema.EnvPerHorizonDim],
             };
             int pelvis = Skeleton.Pelvis;
             int footL = Skeleton.FootL, footR = Skeleton.FootR;
             int head = Skeleton.Head, handL = Skeleton.HandL, handR = Skeleton.HandR;
+            int[] envNodes = _envNodes;
+            int ec = envNodes.Length;
+            bool usePlan = _envPlanNodes != null && _envPlanNodes.Length > 0;
+            var dx = ec > 0 ? new float[n * ec] : null;
+            var dz = ec > 0 ? new float[n * ec] : null;
+            var dy = ec > 0 ? new float[n * ec] : null;
             for (int f = 0; f < n; f++)
             {
                 float t = f / (float)clip.SampleRate;
                 GaspPoseUtil.SampleClip(clip, t, Skeleton, _pose, _scratch);
-                var pelvisWorld = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, pelvis, _chain);
-                cache.PelvisPos[f] = pelvisWorld.TranslationVector;
+                if (usePlan)
+                    ComposeEnvPlan();
+                else
+                    GaspPoseUtil.ComposeComponent(_pose, Skeleton, _local, _world, true);
+                var pelvisWorld = _world[pelvis];
+                var pw = pelvisWorld.TranslationVector;
+                cache.PelvisPos[f] = pw;
                 cache.PelvisYaw[f] = GaspSkeleton.YawFromMatrix(pelvisWorld);
                 if (footL >= 0)
-                    cache.FootL[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, footL, _chain).TranslationVector;
+                    cache.FootL[f] = _world[footL].TranslationVector;
                 if (footR >= 0)
-                    cache.FootR[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, footR, _chain).TranslationVector;
+                    cache.FootR[f] = _world[footR].TranslationVector;
                 if (head >= 0)
-                    cache.Head[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, head, _chain).TranslationVector;
+                    cache.Head[f] = _world[head].TranslationVector;
                 if (handL >= 0)
-                    cache.HandL[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, handL, _chain).TranslationVector;
+                    cache.HandL[f] = _world[handL].TranslationVector;
                 if (handR >= 0)
-                    cache.HandR[f] = GaspPoseUtil.GetNodeWorld(_pose, Skeleton, handR, _chain).TranslationVector;
+                    cache.HandR[f] = _world[handR].TranslationVector;
+                if (ec > 0)
+                {
+                    int off = f * ec;
+                    for (int k = 0; k < ec; k++)
+                    {
+                        var w = _world[envNodes[k]].TranslationVector;
+                        dx[off + k] = w.X - pw.X;
+                        dy[off + k] = w.Y - pw.Y;
+                        dz[off + k] = w.Z - pw.Z;
+                    }
+                }
             }
+            float groundY = float.MaxValue;
+            for (int f = 0; f < n; f++)
+            {
+                if (footL >= 0)
+                    groundY = Mathf.Min(groundY, cache.FootL[f].Y);
+                if (footR >= 0)
+                    groundY = Mathf.Min(groundY, cache.FootR[f].Y);
+            }
+            if (groundY == float.MaxValue)
+                groundY = 0f;
+            BuildClipEnvFrames(clip, cache, dx, dz, dy, ec, groundY);
             return cache;
+        }
+
+        /// <summary>
+        /// 把逐帧关节偏移压成环境特征（5 float/帧）：
+        /// 主轴 = 骨盆位移方向（近似原地时退化为骨盆朝向），半轴 = 关节在主轴/副轴上的最大投影；
+        /// 高度区间 = 全身关节相对“脚下地面”（本剪辑双脚最低点）的最低/最高高度。
+        /// </summary>
+        private static void BuildClipEnvFrames(GaspClip clip, ClipFrameCache cache, float[] dx, float[] dz, float[] dy, int ec, float groundY)
+        {
+            int n = cache.Count;
+            int stride = GaspFeatureSchema.EnvPerHorizonDim;
+            if (ec <= 0 || dx == null)
+            {
+                // 没有任何环境关节（极端退化骨架）：保持零值（检索时不会产生罚分）
+                return;
+            }
+            for (int f = 0; f < n; f++)
+            {
+                int next = cache.FrameIndex(f, 1);
+                float ax = cache.PelvisPos[next].X - cache.PelvisPos[f].X;
+                float az = cache.PelvisPos[next].Z - cache.PelvisPos[f].Z;
+                float len = Mathf.Sqrt(ax * ax + az * az);
+                if (len < 1f)
+                {
+                    // 原地剪辑：主轴退化为骨盆朝向（椭圆对称，符号无关）
+                    float yaw = cache.PelvisYaw[f];
+                    ax = Mathf.Sin(yaw);
+                    az = Mathf.Cos(yaw);
+                    len = 1f;
+                }
+                ax /= len;
+                az /= len;
+                float maxPrimary = 0f, maxSecondary = 0f;
+                float minDy = float.MaxValue, maxDy = float.MinValue;
+                int off = f * ec;
+                for (int k = 0; k < ec; k++)
+                {
+                    float x = dx[off + k];
+                    float z = dz[off + k];
+                    float y = dy[off + k];
+                    float p = Mathf.Abs(x * ax + z * az);
+                    float s = Mathf.Abs(-x * az + z * ax);
+                    if (p > maxPrimary) maxPrimary = p;
+                    if (s > maxSecondary) maxSecondary = s;
+                    if (y < minDy) minDy = y;
+                    if (y > maxDy) maxDy = y;
+                }
+                float pelvisAboveGround = cache.PelvisPos[f].Y - groundY;
+                int eo = f * stride;
+                cache.EnvFrame[eo] = ax * maxPrimary;
+                cache.EnvFrame[eo + 1] = az * maxPrimary;
+                cache.EnvFrame[eo + 2] = maxSecondary;
+                cache.EnvFrame[eo + 3] = minDy + pelvisAboveGround;
+                cache.EnvFrame[eo + 4] = maxDy + pelvisAboveGround;
+            }
+        }
+
+        /// <summary>把当前帧在 3 个未来 horizon 上的环境特征写入 <paramref name="dst"/>（相对 <paramref name="dstOffset"/>）。</summary>
+        private static void BuildEnvFeatures(int frame, ClipFrameCache cache, float[] dst, int dstOffset)
+        {
+            int stride = GaspFeatureSchema.EnvPerHorizonDim;
+            for (int h = 0; h < GaspFeatureSchema.EnvHorizonCount; h++)
+            {
+                float t = GaspFeatureSchema.EnvHorizonTimes[h];
+                int fh = cache.FrameIndex(frame, Mathf.RoundToInt(t * cache.Rate));
+                int src = fh * stride;
+                int o = dstOffset + h * stride;
+                for (int k = 0; k < stride; k++)
+                    dst[o + k] = cache.EnvFrame[src + k];
+            }
         }
 
         private Vector3 ComputeNominalVelocity(GaspClip clip, ClipFrameCache cache)
@@ -812,16 +1186,27 @@ namespace HundunWorld.GAS.Gasp
         /// 同一剪辑内接近“续播时间”的候选给负偏置；连续成本另给出，供上层做迟滞。
         /// </summary>
         /// <param name="candidateLimit">候选上限；&lt;= 0 表示全库暴力（与旧行为逐位一致）。</param>
+        /// <param name="environment">环境感知检索上下文（障碍 + 罚分参数）；null 或无障碍时与旧行为逐位一致。</param>
         public bool Search(float[] query, int currentClip, float currentTime, float deltaTime,
             float continuationBias, Dictionary<long, float> recent, float now, byte desiredGait,
             out GaspSearchResult best, out float continuingCost, int candidateLimit = 0, float desiredYawRate = 0f,
             float recentPenalty = 150f, float recentWindow = 0.3f, float continuationWindow = 0.35f,
-            float[] featureWeights = null)
+            float[] featureWeights = null, GaspEnvironmentContext environment = null,
+            float groundSlopeDegrees = float.NaN, bool steadyLocomotion = false,
+            bool nonLoopHoldExpired = false)
         {
             best = new GaspSearchResult { PoseIndex = -1, Cost = float.MaxValue };
             continuingCost = float.MaxValue;
+            _groundSlopeDegrees = groundSlopeDegrees;
+            _steadyLocomotion = steadyLocomotion;
             _queryRef = query;
             _searchWeights = featureWeights;
+            _desiredYawRate = desiredYawRate;
+            _desiredGait = desiredGait;
+            _env = environment != null && environment.HasObstacles && HasEnvironmentFeatures ? environment : null;
+            _envNarrowSpace = _env != null && DetectEnvironmentNarrowSpace(query);
+            _bestEnvNearest = float.MaxValue;
+            LastBestObstacleDistance = float.MaxValue;
             if (!IsBuilt)
                 return false;
 
@@ -844,13 +1229,33 @@ namespace HundunWorld.GAS.Gasp
             if (useTree)
             {
                 int k = Math.Min(candidateLimit, Poses.Count);
-                if (_candIdx == null || _candIdx.Length < k)
+                if (_candIdx == null || _candIdx.Length < k || _candDist == null || _candDist.Length < k)
                 {
-                    _candIdx = new int[k];
-                    _candDist = new float[k];
+                    _candIdx = new int[Math.Max(k, _candIdx != null ? _candIdx.Length : 0)];
+                    _candDist = new float[Math.Max(k, _candDist != null ? _candDist.Length : 0)];
                 }
-                candidateCount = tree.QueryKnn(query, k, _candIdx, _candDist, featureWeights);
-                candidates = _candIdx;
+                try
+                {
+                    candidateCount = tree.QueryKnn(query, k, _candIdx, _candDist, featureWeights);
+                }
+                catch (Exception)
+                {
+                    // KD 查询失败（数据/权重异常）：本库降级为全量暴力检索，不影响本次与后续检索。
+                    _kdTreeDisabled = true;
+                    useTree = false;
+                    candidateCount = 0;
+                }
+                if (useTree)
+                {
+                    if (_env != null)
+                        candidateCount = AppendEnvironmentDetourCandidates(query, candidateCount);
+                    candidates = _candIdx;
+                }
+                else
+                {
+                    candidates = _allIdx;
+                    candidateCount = _allIdx != null ? _allIdx.Length : 0;
+                }
             }
             else
             {
@@ -867,23 +1272,272 @@ namespace HundunWorld.GAS.Gasp
                     sawContinuation = true;
                 ScorePose(i, ref best, ref continuingCost, predictedTime, continueFrame,
                     currentClip, continuationBias, recent, now, desiredGait, desiredYawRate,
-                    recentPenalty, recentWindow, continuationWindow);
+                    recentPenalty, recentWindow, continuationWindow, nonLoopHoldExpired);
             }
 
             // KD 候选可能不含"续播帧"：补评一次，保证迟滞用的 continuingCost 始终可用。
             if (contIndex >= 0 && !sawContinuation)
                 ScorePose(contIndex, ref best, ref continuingCost, predictedTime, continueFrame,
                     currentClip, continuationBias, recent, now, desiredGait, desiredYawRate,
-                    recentPenalty, recentWindow, continuationWindow);
+                    recentPenalty, recentWindow, continuationWindow, nonLoopHoldExpired);
 
             LastCandidatesScored = candidateCount + (contIndex >= 0 && !sawContinuation ? 1 : 0);
+            if (_env != null)
+                LastBestObstacleDistance = _bestEnvNearest;
             return best.Valid;
+        }
+
+        /// <summary>障碍是否贴在运动线两侧（窄缝/窄走廊）：横向偏移 >12cm（排除正前方立柱）、横向净距 ≤55cm 且不在身后。</summary>
+        private bool DetectEnvironmentNarrowSpace(float[] query)
+        {
+            if (_env == null)
+                return false;
+            int trajLast = GaspFeatureSchema.TrajectoryDim - 1;
+            float lastTime = GaspFeatureSchema.TrajectoryTimes[GaspFeatureSchema.TrajectoryTimes.Length - 1];
+            float invScale = 1f / (Mathf.Max(GaspFeatureSchema.SqrtWeights[trajLast], 1e-6f) * Mathf.Max(lastTime, 1e-3f));
+            float vx = query[trajLast - 1] * invScale;
+            float vz = query[trajLast] * invScale;
+            float speed = Mathf.Sqrt(vx * vx + vz * vz);
+            if (speed < 40f)
+                return false;
+            float dx = vx / speed;
+            float dz = vz / speed;
+            float reach = speed * 0.6f + 90f;
+            var obstacles = _env.Obstacles;
+            for (int k = 0; k < obstacles.Count; k++)
+            {
+                var ob = obstacles[k];
+                float ox = ob.Center.X, oz = ob.Center.Y;
+                float d = Mathf.Sqrt(ox * ox + oz * oz);
+                if (d - ob.Radius <= reach * 1.5f && ox * dx + oz * dz > -25f)
+                {
+                    float lat = Mathf.Abs(ox * dz - oz * dx);
+                    if (lat > 12f && lat - ob.Radius <= 55f)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 环境感知的候选补充。参考实现靠全库扫描让"绕行"候选参与竞争；本工程运行时走 KD top-K，
+        /// 斜向/横移/后退等绕行剪辑因未来轨迹与输入方向偏差大、静态代价高，进不了 top-K。
+        /// 当障碍落在期望方向前锥内时，额外把名义速度方向落在 ±30°/±60°/±90° 扇区、速度与期望匹配的剪辑整段加入候选，
+        /// 由 log-barrier 罚分与静态代价共同裁决：绕行剪辑罚分低可胜出；绕行方向也被挡住时静态代价更低的候选仍胜出。
+        /// 返回补充后的候选数量。
+        /// </summary>
+        private int AppendEnvironmentDetourCandidates(float[] query, int count)
+        {
+            if (_env == null || ClipNominalVelocity == null || _candIdx == null)
+                return count;
+            int trajLast = GaspFeatureSchema.TrajectoryDim - 1;
+            float lastTime = GaspFeatureSchema.TrajectoryTimes[GaspFeatureSchema.TrajectoryTimes.Length - 1];
+            float invScale = 1f / (Mathf.Max(GaspFeatureSchema.SqrtWeights[trajLast], 1e-6f) * Mathf.Max(lastTime, 1e-3f));
+            float vx = query[trajLast - 1] * invScale;
+            float vz = query[trajLast] * invScale;
+            float speed = Mathf.Sqrt(vx * vx + vz * vz);
+            if (speed < 40f)
+                return count;
+            float dx = vx / speed;
+            float dz = vz / speed;
+            float desiredAngle = Mathf.Atan2(dx, dz);
+
+            // 只有障碍落在期望方向前锥内（夹角 < ~75° 且够得着）才需要补充绕行候选；
+            // 另外走廊/窄缝（运动线两侧近距离有障碍）即使前方无阻挡也要补充“窄轮廓/侧身”候选，
+            // 否则 KD top-K 全是宽轮廓正向剪辑 → 窄处只能选宽剪辑硬挤（侧身匹配不上、动画滞涩）。
+            float reach = speed * 0.6f + 90f;
+            bool blocked = false;
+            bool narrow = false;
+            var obstacles = _env.Obstacles;
+            for (int k = 0; k < obstacles.Count; k++)
+            {
+                var ob = obstacles[k];
+                float ox = ob.Center.X, oz = ob.Center.Y;
+                float d = Mathf.Sqrt(ox * ox + oz * oz);
+                if (d - ob.Radius <= reach
+                    && d > 1e-3f && (ox * dx + oz * dz) / d >= 0.25f)
+                    blocked = true;
+                // 窄缝判定：障碍在运动线侧向 55cm 以内（扣除半径）、横向偏移 >12cm（排除正前方立柱）、且不在身后。
+                if (d - ob.Radius <= reach * 1.5f && ox * dx + oz * dz > -25f)
+                {
+                    float lat = Mathf.Abs(ox * dz - oz * dx);
+                    if (lat > 12f && lat - ob.Radius <= 55f)
+                        narrow = true;
+                }
+            }
+            if (!blocked && !narrow)
+                return count;
+
+            // 为 ±30°/±60°/±90° 六个绕行方向各挑一个速度最匹配、方向最接近的剪辑
+            int picks = 0;
+            for (int a = 0; a < 6; a++)
+            {
+                float target = ((a & 1) == 0 ? 1f : -1f) * (30f + (a >> 1) * 30f) * (Mathf.Pi / 180f);
+                float bestScore = float.MaxValue;
+                int bestClip = -1;
+                for (int ci = 0; ci < ClipNominalVelocity.Length; ci++)
+                {
+                    if (ClipPoseCount[ci] <= 0)
+                        continue;
+                    var v = ClipNominalVelocity[ci];
+                    float cs = Mathf.Sqrt(v.X * v.X + v.Z * v.Z);
+                    if (cs < 40f)
+                        continue;
+                    float ratio = cs / speed;
+                    if (ratio < 0.45f || ratio > 1.8f)
+                        continue;
+                    float delta = Mathf.Atan2(v.X, v.Z) - desiredAngle;
+                    delta = Mathf.Atan2(Mathf.Sin(delta), Mathf.Cos(delta));
+                    float diff = Mathf.Abs(delta - target);
+                    if (diff > 0.6f)
+                        continue;
+                    bool already = false;
+                    for (int p = 0; p < picks; p++)
+                    {
+                        if (_detourClipPick[p] == ci)
+                        {
+                            already = true;
+                            break;
+                        }
+                    }
+                    if (already)
+                        continue;
+                    float score = diff + 0.4f * Mathf.Abs(ratio - 1f);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestClip = ci;
+                    }
+                }
+                if (bestClip >= 0)
+                    _detourClipPick[picks++] = bestClip;
+            }
+
+            // 窄缝/走廊：补充若干“轮廓窄且与查询方向/速度匹配”的侧身剪辑（横移/侧步循环等），
+            // 让环境罚分能在真正贴得过去的窄轮廓剪辑里选，而不是只能在宽剪辑或方向偏差大的剪辑里选。
+            // 方向差收紧到 ≤0.60rad（约 35°）、速度比 [0.65,1.45]：窄处横移输入时
+            // M_Neutral_Walk_Diamond_FL_BL（方向偏后 38°、斜后走）这类“窄但方向不对”的剪辑不再入选
+            // （实测选到它 → 没有侧身效果、像倒走/卡住）。
+            // 评分 = min(4 采样姿态 + 最窄姿态) 按真实评分口径（含环境罚分/现实性约束）的代价 + 4×副半轴。
+            // 估代价会复调 ScorePose（dummy 结果），这里保护真实的最近障碍距离不被临时评估污染。
+            float savedEnvNearest = _bestEnvNearest;
+            if (narrow && ClipMinSecondary != null && ClipSamplePoses != null)
+            {
+                for (int n = 0; n < 4 && picks < _detourClipPick.Length; n++)
+                {
+                    int bestClip = -1;
+                    float bestScore = float.MaxValue;
+                    for (int ci = 0; ci < ClipNominalVelocity.Length; ci++)
+                    {
+                        if (ClipPoseCount[ci] <= 0 || ci >= ClipMinSecondary.Length)
+                            continue;
+                        var v = ClipNominalVelocity[ci];
+                        float cs = Mathf.Sqrt(v.X * v.X + v.Z * v.Z);
+                        if (cs < 40f)
+                            continue;
+                        // 窄处持续侧身必须用循环剪辑：一次性（非循环）侧步剪辑播到尾部后只能回切早段
+                        // 或结束，导致原地反复跳播/卡住（实测 Hourglass_BR_LL 4.17s→4.03s 每 ~9 帧回切）。
+                        if (!Anim.Clips[ci].Loop)
+                            continue;
+                        float ratio = cs / speed;
+                        if (ratio < 0.65f || ratio > 1.45f)
+                            continue;
+                        float delta = Mathf.Atan2(v.X, v.Z) - desiredAngle;
+                        delta = Mathf.Atan2(Mathf.Sin(delta), Mathf.Cos(delta));
+                        if (Mathf.Abs(delta) > 0.60f)
+                            continue;
+                        bool already = false;
+                        for (int p = 0; p < picks; p++)
+                        {
+                            if (_detourClipPick[p] == ci)
+                            {
+                                already = true;
+                                break;
+                            }
+                        }
+                        if (already)
+                            continue;
+                        // 用 4 个均匀采样姿态 + 最窄姿态按真实评分口径（含环境罚分/转身/稳态/方向约束）估可达代价。
+                        float pred = float.MaxValue;
+                        int sb = ci * 4;
+                        for (int s = 0; s < 5; s++)
+                        {
+                            int sp;
+                            if (s < 4)
+                                sp = sb + s < ClipSamplePoses.Length ? ClipSamplePoses[sb + s] : -1;
+                            else
+                                sp = ci < ClipNarrowestPose.Length ? ClipNarrowestPose[ci] : -1;
+                            if (sp < 0 || sp >= Poses.Count)
+                                continue;
+                            var dummy = new GaspSearchResult { PoseIndex = -1, Cost = float.MaxValue };
+                            float dummyCont = float.MaxValue;
+                            ScorePose(sp, ref dummy, ref dummyCont, 0f, -1, -1, 0f, null, 0f,
+                                _desiredGait, _desiredYawRate, 0f, 0f, 0f, false);
+                            if (dummy.PoseIndex >= 0 && dummy.Cost < pred)
+                                pred = dummy.Cost;
+                        }
+                        if (pred >= float.MaxValue)
+                            continue;
+                        float score = pred + 4f * ClipMinSecondary[ci];
+                        if (score < bestScore)
+                        {
+                            bestScore = score;
+                            bestClip = ci;
+                        }
+                    }
+                    if (bestClip < 0)
+                        break;
+                    _detourClipPick[picks++] = bestClip;
+                }
+            }
+
+            _bestEnvNearest = savedEnvNearest;
+
+            if (picks == 0)
+                return count;
+
+            if (_candStamp == null || _candStamp.Length < Poses.Count)
+            {
+                _candStamp = new int[Poses.Count];
+                _candStampGen = 0;
+            }
+            _candStampGen++;
+            if (_candStampGen == int.MaxValue)
+            {
+                Array.Clear(_candStamp, 0, _candStamp.Length);
+                _candStampGen = 1;
+            }
+            for (int i = 0; i < count; i++)
+                _candStamp[_candIdx[i]] = _candStampGen;
+            for (int p = 0; p < picks; p++)
+            {
+                int ci = _detourClipPick[p];
+                int first = ClipFirstPose[ci];
+                int n = ClipPoseCount[ci];
+                for (int f = 0; f < n; f++)
+                {
+                    int pose = first + f;
+                    if (_candStamp[pose] == _candStampGen)
+                        continue;
+                    _candStamp[pose] = _candStampGen;
+                    if (count >= _candIdx.Length)
+                    {
+                        int cap = _candIdx.Length + Math.Max(64, n);
+                        Array.Resize(ref _candIdx, cap);
+                        // 候选下标与距离缓冲必须同步扩容：长候选数组配短距离缓冲会让后续 QueryKnn 越界。
+                        if (_candDist != null)
+                            Array.Resize(ref _candDist, cap);
+                    }
+                    _candIdx[count++] = pose;
+                }
+            }
+            return count;
         }
 
         private void ScorePose(int i, ref GaspSearchResult best, ref float continuingCost,
             float predictedTime, int continueFrame, int currentClip, float continuationBias,
             Dictionary<long, float> recent, float now, byte desiredGait, float desiredYawRate,
-            float recentPenalty, float recentWindow, float continuationWindow)
+            float recentPenalty, float recentWindow, float continuationWindow, bool nonLoopHoldExpired)
         {
             var p = Poses[i];
             var clip = Anim.Clips[p.Clip];
@@ -893,6 +1547,91 @@ namespace HundunWorld.GAS.Gasp
             float cost = GaspFeatureSchema.Distance(_queryRef, p.Features, _searchWeights);
             if (desiredGait > 0 && clip.Gait > 0 && clip.Gait != desiredGait)
                 cost += 2000f;
+
+            bool isPivotClip = ClipPivotMark != null && p.Clip >= 0 && p.Clip < ClipPivotMark.Length
+                               && ClipPivotMark[p.Clip] != 0;
+
+            // 现实性约束（仅在 Animator 传入真实地面坡度时启用；离线单测默认 NaN 保持旧行为逐位一致）：
+            // 1) 平地/方向不符不播坡度剪辑（实测平地直行被选 Slope_up/down 十余帧/秒，明显失真）；
+            // 2) 直行不播原地 Spin/360 剪辑；3) 顺带加大无转向输入时的整体转身剪辑罚分。
+            if (!float.IsNaN(_groundSlopeDegrees) && p.Clip >= 0)
+            {
+                if (ClipSlopeSign != null && p.Clip < ClipSlopeSign.Length && ClipSlopeSign[p.Clip] != 0)
+                {
+                    bool up = ClipSlopeSign[p.Clip] > 0;
+                    bool slopeMatches = up ? _groundSlopeDegrees >= 4f : _groundSlopeDegrees <= -4f;
+                    if (!slopeMatches)
+                        cost += 280f;
+                }
+                float absYawRate = Mathf.Abs(desiredYawRate);
+                if (ClipSpinMark != null && p.Clip < ClipSpinMark.Length && ClipSpinMark[p.Clip] != 0
+                    && absYawRate < 2.2f)
+                    cost += 650f;
+                if (p.Clip < ClipYawDelta.Length)
+                {
+                    float rawYaw = ClipYawDelta[p.Clip];
+                    float nyaw = Mathf.Abs(rawYaw);
+                    if (absYawRate < 0.10f && nyaw > 0.1f)
+                        cost += 180f * Mathf.Min(nyaw / Mathf.Pi, 1f);
+                    // 大角度转身/180° Pivot 剪辑在微转向时仍被选中（实测路点拐角 yawRate 尖峰 2~3rad/s
+                    // 或瞬降回 0 后连播 Spin_360 / Pivot_F_B 数秒）：只有真实快转输入才放行。
+                    if (nyaw > 1.2f)
+                    {
+                        if (absYawRate < 1.2f)
+                            cost += 420f * Mathf.Min(nyaw / Mathf.Pi, 1f);
+                        else if (rawYaw * desiredYawRate < 0f && absYawRate >= 0.35f)
+                            cost += 380f;
+                    }
+                }
+                // Pivot（F↔B 折返）本质是从一个运动方向刹停折返，不能用来推进稳定直线/微转向移动；
+                // Crouch_Pivot_B_F 在低檐前进时尤其失真（实测蹲伏 80cm/s 播折返剪辑）。
+                if (isPivotClip)
+                {
+                    if (_steadyLocomotion)
+                        cost += 820f;
+                    else if (desiredGait > 0 && absYawRate < 1.6f)
+                        cost += 680f;
+                    else if (desiredGait == 0 && absYawRate < 1.2f)
+                        cost += 300f;
+                }
+                // 候选剪辑标称运动方向与查询期望未来轨迹方向反向（如前进输入播 *_B / Pivot_B_F / 背向 Hourglass）罚分。
+                // Pivot 的支撑脚滑动方向对 F_B 双向不可靠，跳过 Pivot 的方向罚分（已由 Pivot 专项门控处理）。
+                if (!isPivotClip && ClipNominalVelocity != null && p.Clip < ClipNominalVelocity.Length
+                    && _queryRef != null)
+                {
+                    int trajLast = GaspFeatureSchema.TrajectoryDim - 1;
+                    float lastTime = GaspFeatureSchema.TrajectoryTimes[GaspFeatureSchema.TrajectoryTimes.Length - 1];
+                    float invScale = 1f / (Mathf.Max(GaspFeatureSchema.SqrtWeights[trajLast], 1e-6f) * Mathf.Max(lastTime, 1e-3f));
+                    float qx = _queryRef[trajLast - 1] * invScale;
+                    float qz = _queryRef[trajLast] * invScale;
+                    float qSpeed = Mathf.Sqrt(qx * qx + qz * qz);
+                    var cv = ClipNominalVelocity[p.Clip];
+                    float cSpeed = Mathf.Sqrt(cv.X * cv.X + cv.Z * cv.Z);
+                    if (qSpeed > 140f && cSpeed > 60f)
+                    {
+                        float cosDir = (qx * cv.X + qz * cv.Z) / (qSpeed * cSpeed);
+                        if (cosDir < -0.2f)
+                            cost += 950f * (-cosDir - 0.2f);
+                    }
+                }
+                // 稳定行进（已持续移动 >0.6s）时，Start/Transition 起止过渡剪辑不再作为首选：
+                // 否则续播迟滞会反复选回 Start 剪辑（实测一条直线走廊 40% 帧播 Walk_Start）。
+                if (_steadyLocomotion && !clip.Loop)
+                {
+                    string cn = clip.Name ?? "";
+                    if (cn.IndexOf("_Start_", StringComparison.OrdinalIgnoreCase) >= 0
+                        || cn.IndexOf("Transition", StringComparison.OrdinalIgnoreCase) >= 0)
+                        cost += 360f;
+                }
+            }
+
+            // 非循环剪辑超时未播完：惩罚当前剪辑全部帧（而非单帧），防止 MM 选回当前剪辑的另一帧刷新计时"自我锁死"。
+            if (nonLoopHoldExpired && p.Clip == currentClip)
+            {
+                cost += 700f;
+                if (!clip.Loop && p.Time < predictedTime - 0.2f)
+                    cost += 800f;
+            }
 
             // 静止时避开大转身剪辑（TurnIP 的姿势与站立很像，但播放起来会原地转 90°/180°）。
             // 阈值不能太高：静止转向（右键转视角）的角速度约 0.4~2 rad/s，阈值 0.5 会把慢转时的
@@ -914,8 +1653,32 @@ namespace HundunWorld.GAS.Gasp
                     cost -= 100f;
             }
 
-            if (p.Clip == currentClip && continueFrame >= 0 && p.Frame == continueFrame)
-                continuingCost = cost;
+            bool isContinuationPose = p.Clip == currentClip && continueFrame >= 0 && p.Frame == continueFrame;
+            float envPenalty = 0f;
+            float envNearest = float.MaxValue;
+            if (_env != null)
+            {
+                // 环境罚分只增不减：静态代价已明显超过当前最优（并留出续播/近期偏置的余量）时不必再算障碍，
+                // 与参考实现 FeatureCheck 的提前剔除同思路。
+                if (isContinuationPose || !best.Valid || cost < best.Cost + continuationBias + recentPenalty)
+                {
+                    envPenalty = GaspEnvironmentMath.PosePenalty(this, i, _env, out envNearest);
+                    cost += envPenalty;
+                    if (_envNarrowSpace)
+                    {
+                        // 窄缝/窄走廊：在环境成本上叠加“持续侧移的窄轮廓循环”偏好。
+                        // 1) 轮廓副半轴超过 11cm 每 1cm 罚 24：宽剪辑（sec 18~21）显著劣于窄侧身剪辑（sec 12~13）；
+                        // 2) 非循环剪辑再罚 200：窄处持续侧身必须用循环剪辑，否则播到尾部只能回切早段/换剪辑，
+                        //    实测选到一次性剪辑（Hourglass/Box_B）时在 0.93~1.20s 间反复跳播 → 无侧身效果、角色卡住。
+                        float sec = PoseEnvFeatures != null ? PoseEnvFeatures[i * GaspFeatureSchema.EnvDim + 2] : 12f;
+                        float extra = Mathf.Max(0f, sec - 11f) * 24f;
+                        if (p.Clip >= 0 && p.Clip < Anim.Clips.Count && !Anim.Clips[p.Clip].Loop)
+                            extra += 200f;
+                        envPenalty += extra;
+                        cost += extra;
+                    }
+                }
+            }
 
             if (p.Clip == currentClip && continuationWindow > 1e-4f)
             {
@@ -929,6 +1692,11 @@ namespace HundunWorld.GAS.Gasp
                 && recent.TryGetValue(key, out float stamp) && now - stamp < recentWindow)
                 cost += recentPenalty;
 
+            // continuingCost 必须与 best.Cost 同一口径（含续播折扣、近期罚分、超时罚分之后再记），
+            // 否则折扣后的 best.Cost 与同剪辑 continuation 原始 cost 比较会把"续播帧自己"误判为更优而跳帧。
+            if (isContinuationPose)
+                continuingCost = cost;
+
             if (cost < best.Cost)
             {
                 best.Cost = cost;
@@ -936,6 +1704,8 @@ namespace HundunWorld.GAS.Gasp
                 best.Clip = p.Clip;
                 best.Frame = p.Frame;
                 best.Time = p.Time;
+                best.EnvPenalty = envPenalty;
+                _bestEnvNearest = envNearest;
             }
         }
 

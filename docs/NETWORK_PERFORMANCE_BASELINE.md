@@ -1,6 +1,6 @@
 ﻿# MMORPG 网络同步性能基线报告
 
-> 生成时间：2026-12-22 23:48:30
+> 生成时间：2026-12-26 13:11:43
 > 由 `NetworkPerformanceBaselineReportTests.GeneratePerformanceBaselineReport` 自动生成。
 
 ## 1. 测试环境
@@ -48,8 +48,8 @@
 | MaxLatencyMs | 33.33 |
 | TotalPacketsEncoded | 80,000 |
 | TotalPacketsDecoded | 80,000 |
-| PacketsEncodedPerSecond | 273953 |
-| ElapsedMs（墙钟） | 292.0 |
+| PacketsEncodedPerSecond | 248760 |
+| ElapsedMs（墙钟） | 321.6 |
 
 ## 4. 弱网压测数据
 

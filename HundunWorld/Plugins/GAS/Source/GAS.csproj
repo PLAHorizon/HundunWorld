@@ -257,6 +257,7 @@
     <Compile Include="GAS\Runtime\Gasp\GaspBoneMask.cs" />
     <Compile Include="GAS\Runtime\Gasp\GaspDataAssetBaker.cs" />
     <Compile Include="GAS\Runtime\Gasp\GaspDebugDraw.cs" />
+    <Compile Include="GAS\Runtime\Gasp\GaspEnvironment.cs" />
     <Compile Include="GAS\Runtime\Gasp\GaspFeatureKdTree.cs" />
     <Compile Include="GAS\Runtime\Gasp\GaspFeatureSchema.cs" />
     <Compile Include="GAS\Runtime\Gasp\GaspFlaxRagdoll.cs" />

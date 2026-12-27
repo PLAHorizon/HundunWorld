@@ -92,7 +92,8 @@ namespace Horizon.WebApi
                 })
                 .Configure<GatewayOptions>(options =>
                 {
-                    options.GatewayListRefreshPeriod = TimeSpan.FromMinutes(10);
+                    // 与 Game.Gateway / IM.Gateway 对齐：更快刷新网关列表，避免集群 IP 切换后卡在陈旧网关地址上
+                    options.GatewayListRefreshPeriod = TimeSpan.FromSeconds(15);
                 })
                 .Configure<ConnectionOptions>(options =>
                 {

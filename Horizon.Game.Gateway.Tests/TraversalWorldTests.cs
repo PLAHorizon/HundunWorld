@@ -255,6 +255,37 @@ public class TraversalWorldTests
     }
 
     [Fact]
+    public void Step_RaisedTraversal_ClientBelowLandingSupport_DropsPhantomSupport()
+    {
+        var world = NewWorld();
+        world.Validator.EntityGroundHeightSampler = (_, _, _) => 0f;
+        var e = Spawn(world);
+        var plan = Plan();
+        Assert.Equal(TraversalRejectReason.None, world.TryBeginTraversal(EntityId, plan, 100));
+
+        long tick = 100;
+        while (world.IsTraversalActive(EntityId) && tick < 200)
+            world.Step(++tick);
+        Assert.True(e.HasLandingSupport);
+
+        // 窄障碍顶面落空：客户端真实物理已在下方地面（PredictedEndZ 远低于落点支撑）。
+        // 服务端必须撤销临时落点支撑，否则会把角色悬停半空、持续纠正拉扯。
+        world.SubmitInput(EntityId, new InputPacket
+        {
+            CharacterId = EntityId,
+            ClientTick = 20,
+            MoveX = 0f,
+            MoveY = 0f,
+            MaxSpeed = 6f,
+            PredictedEndX = e.X,
+            PredictedEndY = e.Y,
+            PredictedEndZ = 0f,
+        }, e.X, e.Y, 0f);
+        world.Step(++tick);
+        Assert.False(e.HasLandingSupport);
+    }
+
+    [Fact]
     public void TryBeginTraversal_InvalidPlan_RejectedWithSameReasonsAsMath()
     {
         var world = NewWorld();

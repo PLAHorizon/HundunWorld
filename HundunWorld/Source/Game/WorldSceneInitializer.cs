@@ -73,6 +73,11 @@ namespace HundunWorld
             Actor.AddScript<HundunWorld.Game.Planet.WorldWeatherRuntimeBootstrap>();
             Debug.Log("[WorldSceneInitializer] 已挂载世界天气运行时引导");
 
+            // 光追光照：DDGI 全局光照 + SDF 软件光追反射/SSR + 实时天光 + 长距离太阳阴影 + 模型 SDF
+            var rayTracedLighting = Actor.AddScript<HundunWorld.Game.Rendering.Lighting.WorldRayTracedLighting>();
+            rayTracedLighting?.EnsureApplied();
+            Debug.Log("[WorldSceneInitializer] 已挂载世界光追光照系统");
+
             // 立即检查角色是否已生成（可能在场景加载过程中已由网络响应触发）
             CheckPlayerSpawned();
         }

@@ -20,6 +20,7 @@ using Horizon.Game.GAS.Contracts;
 using HundunWorld.GAS.Core;
 using HundunWorld.GAS.Gasp;
 using UIMouseCapture = HundunWorld.Game.UI.UIMouseCapture;
+using EnvironmentObstacleSample = Horizon.Game.Sim.EnvironmentObstacleSample;
 
 namespace HundunWorld.Game
 {
@@ -70,10 +71,12 @@ namespace HundunWorld.Game
 
 
         /// <summary>
-        /// 移动速度（基础速度）
+        /// 移动速度（基础奔跑速度，单位厘米/秒；Prefab 里序列化的 300 即 3m/s）。
+        /// 实时化后 500/400 实机都偏快，取 300（动画库 Run 标称 500 的 0.6 倍 = PlayRateMin，
+        /// 步态族归 Run，脚步与位移仍按 0.6 播放速率同步）。
         /// </summary>
-        [Tooltip("角色移动速度")]
-        public float MoveSpeed { get; set; } = 5.0f;
+        [Tooltip("角色基础奔跑速度（厘米/秒）")]
+        public float MoveSpeed { get; set; } = 300f;
 
         /// <summary>
         /// 跑步速度倍数
@@ -153,9 +156,50 @@ namespace HundunWorld.Game
         private bool _isMovingToTarget = false;
 
         /// <summary>
-        /// 点击移动的剩余路径点（导航网格路径或单点直线目标）。
+        /// 点击移动的路径点（平滑曲线；游标之前为已消费，游标起为剩余路径）。
+        /// 用 List + 游标而不是 Queue：曲率感知纯追踪要沿"剩余路径"向前取前瞻点，队列只能看队首。
         /// </summary>
-        private readonly Queue<Vector3> _clickToMovePath = new Queue<Vector3>();
+        private readonly List<Vector3> _clickToMovePath = new List<Vector3>(256);
+
+        /// <summary>当前跟随游标：指向 <see cref="_clickToMovePath"/> 中尚未到达的第一个点。</summary>
+        private int _clickToMoveCursor;
+
+        /// <summary>剩余路径点数（游标之后）。</summary>
+        private int ClickToMoveRemainingCount => _clickToMovePath.Count - _clickToMoveCursor;
+
+        /// <summary>当前航点（调用前需保证 <see cref="ClickToMoveRemainingCount"/> &gt; 0）。</summary>
+        private Vector3 ClickToMoveCurrentWaypoint => _clickToMovePath[_clickToMoveCursor];
+
+        /// <summary>清空剩余路径并复位游标。</summary>
+        private void ClearClickToMovePath()
+        {
+            _clickToMovePath.Clear();
+            _clickToMoveCursor = 0;
+        }
+
+        // ── GAS Traversal 融合（导航遇可翻越障碍时经 GAS 能力链触发翻越，完成后接续路径）──
+
+        /// <summary>导航触发的翻越是否进行中（进行中冻结寻路推进，位移由翻越权威链路推进）。</summary>
+        private bool _clickToMoveTraversing;
+
+        /// <summary>本次翻越触发时的角色位置（用于判定是否真的越过障碍）。</summary>
+        private Vector3 _clickToMoveTraversalStart;
+
+        /// <summary>本次点击移动已尝试的导航翻越次数（防止同一障碍死循环触发）。</summary>
+        private int _clickToMoveTraversalAttempts;
+
+        /// <summary>导航翻越进行时长（秒）：超过兜底时长仍 Active 视为驱动卡死，主动收尾。</summary>
+        private float _clickToMoveTraversalElapsed;
+
+        /// <summary>导航翻越兜底时长（秒）：需覆盖本地计划（≤1.35s）+ 权威 ECS 预测落顶（实测 3~6s）。</summary>
+        private const float ClickToMoveTraversalTimeoutSeconds = 8f;
+
+        /// <summary>导航自动跳跃（矮薄障碍）冷却截止时间（秒），避免同一次越障连发跳跃。</summary>
+        private float _clickToMoveJumpCooldownUntil;
+
+        /// <summary>曲率感知纯追踪的前瞻缓冲（复用，避免每帧分配）。</summary>
+        private readonly Horizon.Game.Sim.NavigationPathPoint[] _clickToMoveFollowBuffer =
+            new Horizon.Game.Sim.NavigationPathPoint[1024];
 
         /// <summary>
         /// 点击移动的看门狗计时（秒）：超时自动停下，避免长路径上因目标点失效而无限推输入。
@@ -656,6 +700,19 @@ namespace HundunWorld.Game
         /// <summary>调试：为 true 时视作按住冲刺键（用于走通冲刺/滑行链路）。false = 关闭。</summary>
         public bool DebugSprint { get; set; }
 
+        /// <summary>自动移动（自动训练 / 点击寻路 / 跟随）在开阔无障碍直道自动冲刺（经 GAS 输入链激活 GA_Sprint）。</summary>
+        public bool AutoSprintWhenMoving = true;
+
+        /// <summary>自动冲刺体力滞回：体力 ≥ 该值开始冲刺，≤ 该值收油（由 GAS Stamina 属性驱动）。</summary>
+        public float AutoSprintStaminaOn = 45f;
+        public float AutoSprintStaminaOff = 18f;
+
+        /// <summary>自动冲刺所需的最小环境横向净空 / 低檐净空（厘米），窄缝、门洞、低檐、障碍近旁不冲刺。</summary>
+        public float AutoSprintMinClearance = 45f;
+        public float AutoSprintMinCeiling = 180f;
+
+        private bool _autoSprintLatched;
+
         private bool _prevDebugCrouch;
 
         private float _lastDebugTeleportX = float.NaN;
@@ -679,6 +736,8 @@ namespace HundunWorld.Game
             if (game == null) return;
             bool ok = game.TryTeleportLocalPlayerTo(new Vector3(DebugTeleportX, 0f, DebugTeleportZ), 0f, "DebugTeleport");
             Debug.Log($"[DebugTeleport] ({DebugTeleportX:F1}, {DebugTeleportZ:F1}) ok={ok}");
+            if (ok)
+                ResetEnvironmentAssistState();
         }
 
         /// <summary>
@@ -760,12 +819,187 @@ namespace HundunWorld.Game
         /// </summary>
         public bool DebugJump { get; set; }
 
+        // ── 环境感知运动辅助（GaspEnvB_* 训练场 / 论文 Environment-aware Motion Matching）──
+
+        /// <summary>
+        /// 调试/训练遥测：为 true 时每 0.2s 输出 [CourseTrain] 行（位置/速度/环境间隙/姿态/剪辑/罚分），
+        /// 并打开 GaspAnimator 自身状态日志；默认 false 不影响生产。
+        /// </summary>
+        public bool DebugCourseTelemetry { get; set; }
+
+        /// <summary>
+        /// 环境感知运动辅助开关：探测距离随速度自适应（85cm + 0.42s×速度）、窄处/低檐临近平滑降速、
+        /// 低檐自动俯身、直行受阻向空隙侧偏。关闭后行为回到纯输入驱动。
+        /// </summary>
+        public bool EnvironmentMotionAssist { get; set; } = true;
+
+        /// <summary>侧偏辅助强度 [0,1]：0 = 不偏转方向，仅保留降速/俯身。</summary>
+        public float EnvironmentAssistSteerStrength { get; set; } = 0.9f;
+
+        /// <summary>低檐自动俯身阈值（厘米净空）：低于此值自动蹲伏，高于 阈值+12cm 延时恢复。</summary>
+        public float EnvironmentAutoCrouchClearance { get; set; } = 168f;
+
+        /// <summary>极低檐自动滑铲阈值（厘米净空）：低于此值且接地前行时自动切滑铲（低姿）通过，默认 75cm。</summary>
+        public float EnvironmentAutoSlideClearance { get; set; } = 75f;
+        /// <summary>自动低檐滑铲维持时长（秒）：蹲伏初速偏低，需覆盖 105cm 预判 + 200cm 檐板深 + 余量。</summary>
+        public float EnvironmentAutoSlideSeconds { get; set; } = 0.62f;
+        /// <summary>自动低檐滑铲相对基础移速的初速倍率（与 MoveSpeed 单位无关）：蹲伏初速太低会停在檐板中间。</summary>
+        public float EnvironmentLowSlideSpeedBoost { get; set; } = 1.35f;
+
+        /// <summary>
+        /// 自测自动训练：标记文件 %APPDATA%/HundunWorld/gasp_course_auto.on 存在时自动置 true；
+        /// 自动传送到路线起点 → 沿 GaspEnvB_* 连续 course 走完全程（含跳栏/低檐）→ 写遥测文件。
+        /// </summary>
+        public bool DebugAutoCourse { get; set; }
+
+        /// <summary>训练遥测输出文件（为空用 %APPDATA%/HundunWorld/gasp_course_train.log）。</summary>
+        public string DebugCourseTelemetryFile { get; set; } = "";
+
+        /// <summary>环境探测距离（cm）当前值，供遥测/回归读取。</summary>
+        public float EnvironmentProbeRangeCurrent => _envAnimator != null ? _envAnimator.EnvironmentProbeRange : 0f;
+
+        private GaspAnimator _envAnimator;
+        private readonly EnvironmentObstacleSample[] _envSamples = new EnvironmentObstacleSample[32];
+        private float _envSpeedScale = 1f;
+        private float _envClearance = float.MaxValue;
+        private float _envCeiling = float.MaxValue;
+        private float _envSteerWeight;
+        private float _envSteerX;
+        private float _envSteerZ;
+        // 侧偏目标滞回：候选方向左右翻转时保持已选侧 ≥0.28s，避免逐帧之字抖动。
+        private float _envSteerTargetX;
+        private float _envSteerTargetZ;
+        private float _envSteerTargetWeight;
+        private float _envSteerHoldUntil;
+        private float _envSteerInputX;
+        private float _envSteerInputZ;
+        private bool _autoCrouching;
+        private float _autoCrouchReleaseAt;
+        private bool _autoLowSliding;
+        private float _autoLowSlideCooldownUntil;
+        private float _courseTelemetryAt;
+
+        // 自动训练（gasp_course_auto.on）：路线点 = 出生点 → 间隙 → A 沙漏 → B 之字+门 → 东转 → C 锥阵 → D 跳栏 → E 天花板。
+        private bool _autoCourseStarted;
+        private float _autoCourseStartedAt;
+        private int _autoCourseWaypoint;
+        private float _autoCourseLastProgressAt;
+        private float _autoCourseLookYaw;
+        private bool _hasAutoCourseLookYaw;
+        private float _autoCourseProgressX;
+        private float _autoCourseProgressZ;
+        private bool _autoCourseJumpDone;
+        private float _autoCourseJumpClearAt;
+        private int _autoCourseJumps;
+        private float _autoCourseJumpRetryAt;
+        private bool _autoCourseFinished;
+        private float _autoCourseNextStartTry;
+        private float _autoCourseProbeAt;
+        private bool _autoCourseMarkerPresent;
+        // 自动越障（GAS Traversal：Hurdle/Vault/Mantle/Climb）状态
+        private bool _autoCourseCrossRoute;
+        private bool _autoCourseTraversing;
+        private float _autoCourseTraversalElapsed;
+        private Vector3 _autoCourseTraversalStart;
+        private float _autoCourseBlockedElapsed;
+        /// <summary>自动训练窄缝限速系数（1=不限速）：实时化后低帧率每帧位移变大，窄缝里反应式转向可能一步撞进障碍卡死。</summary>
+        private float _autoCourseInputScale = 1f;
+        /// <summary>自动训练卡墙侧滑：累计"几乎没动"的时长（秒）、绕行截止时间与绕行方向（±1）。</summary>
+        private float _autoCourseStuckAccum;
+        private float _autoCourseDetourUntil;
+        private float _autoCourseDetourSign;
+        private Vector3 _autoCoursePrevPos;
+        private bool _autoCourseHasPrevPos;
+        private float _autoCourseCrossCooldownAt;
+        private bool _autoCourseObstacleAhead;
+        private int _autoCourseTraversals;
+        private int _autoCourseTraversalOk;
+        /// <summary>自动越障：矮薄障碍（≤75cm 且顶面延续不足）走纯跳跃的判定高度（厘米）。</summary>
+        private const float AutoCrossMaxJumpHeight = 75f;
+        /// <summary>自动越障前探：水平射线高度（脚上厘米，覆盖 45~220cm 的矮墙/跳栏/高墙）。</summary>
+        private const float AutoCrossProbeHeight = 40f;
+        /// <summary>自动越障前探距离（厘米）。</summary>
+        private const float AutoCrossBlockProbeDistance = 110f;
+        /// <summary>自动训练翻越兜底时长（秒）：本地计划 ≤1.35s，权威 ECS 预测在高负载/低帧率下实测需 3~6s 才落顶。</summary>
+        private const float AutoCourseTraversalTimeoutSeconds = 8f;
+
+        private static readonly float[,] DebugCourseWaypoints =
+        {
+            { 4874f, -15990f }, // 0 接近原有 Mantle/Climb 间隙
+            { 4874f, -15758f }, // 1 穿过 180cm 间隙（中心 4874）
+            { 4874f, -15602f }, // 2 A 沙漏走廊入口
+            { 4874f, -15200f }, // 3 A 喉部 70cm
+            { 4874f, -14790f }, // 4 A 出口
+            { 4850f, -14712f }, // 5 进 B 前左移（避开锥1 南侧）
+            { 4768f, -14700f }, // 6 B 左通道入口（墙 4754 / 锥1 4780 之间 26cm）
+            { 4768f, -14440f }, // 7 沿左通道过锥2/3/4
+            { 4768f, -14200f }, // 8 沿左通道过锥5/6/7
+            { 4769f, -14175f }, // 9 门洞前对中（开口中心 4769）
+            { 4769f, -14030f }, // 10 穿 90cm 门洞出北口
+            { 4874f, -14015f }, // 11 北侧过渡
+            { 5300f, -14008f }, // 12 右转向东
+            { 5900f, -14040f }, // 13 C 锥阵北侧
+            // C 高密度锥阵预置路点：最大间隙 Dijkstra（膨胀盒半径 33cm，余量>胶囊 3cm）居中线，
+            // 逐点/逐段 33cm 安全裕度校验；避免单点直穿目标让侧偏来回抖动导致低速绕圈。
+            { 5900f, -14175f }, // 14 C 锥阵北入口（间隙 92cm）
+            { 5894f, -14325f }, // 15 C 锥阵上段左偏
+            { 5840f, -14405f }, // 16 C 锥阵上段左绕
+            { 5865f, -14475f }, // 17 C 中上过渡
+            { 5900f, -14540f }, // 18 C 中段中线
+            { 5910f, -14605f }, // 19 C 中段
+            { 5960f, -14675f }, // 20 C 中下右偏
+            { 6020f, -14820f }, // 21 C 右侧通道（间隙 45cm）
+            { 5960f, -14945f }, // 22 C 回中
+            { 5905f, -15105f }, // 23 C 下段中线
+            { 5955f, -15225f }, // 24 C 下段右偏
+            { 5905f, -15375f }, // 25 C 锥阵南出口
+            { 5900f, -15755f }, // 26 D 跳栏前起跳位
+            { 5900f, -16095f }, // 27 越过跳栏
+            { 5900f, -16320f }, // 28 E 低檐区
+            { 5900f, -16560f }, // 29 E 最低檐 55cm（自动滑铲通过）
+            { 5900f, -17030f }, // 30 终点（离开低檐，验证自动起身）
+        };
+
+        // 越障测试路线（gasp_course_cross.on 存在时启用）：依次验证 GaspTest 翻越排
+        // GaspTest_Hurdle_60（60cm 矮墙→Hurdle/Vault）→ Vault_100（100cm 中墙→Vault）→
+        // Mantle_120（120cm 平台→Mantle）→ Climb_220（220cm 高墙→Climb 攀岩）；障碍前表面 Flax Z=-15828.4。
+        private static readonly float[,] DebugCrossWaypoints =
+        {
+            { 3844f, -15915f }, // 0 Hurdle_60 前（前表面 -15828.4，留 ~87cm）
+            { 3844f, -15640f }, // 1 越过 Hurdle_60（60cm）
+            { 4455f, -15640f }, // 2 绕 Vault_100 东侧
+            { 4455f, -15945f }, // 3 绕到 Vault_100 南侧
+            { 4264f, -15945f }, // 4 对准 Vault_100
+            { 4264f, -15915f }, // 5 Vault_100 前
+            { 4264f, -15640f }, // 6 越过 Vault_100（100cm）
+            { 4874f, -15640f }, // 7 回到 Mantle/Climb 间隙北口
+            { 4874f, -15945f }, // 8 沿间隙到南侧
+            { 4684f, -15945f }, // 9 对准 Mantle_120
+            { 4684f, -15915f }, // 10 Mantle_120 前
+            { 4684f, -15640f }, // 11 越过 Mantle_120（120cm 平台）
+            { 4874f, -15640f }, // 12 间隙北口
+            { 4874f, -15945f }, // 13 间隙南侧
+            { 5104f, -15945f }, // 14 对准 Climb_220
+            { 5104f, -15915f }, // 15 Climb_220 前
+            { 5104f, -15530f }, // 16 越过 Climb_220（220cm 攀岩）并落到北侧地面（验证完整下顶）
+        };
+
+        /// <summary>按是否越障测试路线返回当前自动训练路点表。</summary>
+        private static float[,] ActiveAutoCourseWaypoints(bool crossRoute)
+            => crossRoute ? DebugCrossWaypoints : DebugCourseWaypoints;
+
         #endregion
 
         #region 生命周期方法
 
         public override void OnStart()
         {
+            if (HasCourseMarker("gasp_course_auto.on"))
+            {
+                DebugAutoCourse = true;
+                DebugCourseTelemetry = true;
+            }
+            CourseProbe($"OnStart actor={Actor?.Name} auto={DebugAutoCourse} telem={DebugCourseTelemetry} enableInput={EnableInput}");
             // 获取输入管理器
             _inputManager = Actor.Parent?.GetScript<InputManager>();
             _qinggongSystem = Actor.Parent?.GetScript<global::Game.Character.Movement.QinggongSystem>();
@@ -964,6 +1198,11 @@ namespace HundunWorld.Game
                 }
             }
 
+            // 纯代码自动训练（标记文件触发）：按路线点驱动方向/跳栏脉冲/卡死重试，遥测落盘。
+            ApplyAutoCourse(Time.DeltaTime);
+            // 环境感知运动辅助：自适应探测距离 → 窄处/低檐临近平滑降速 → 低檐自动俯身 → 直行受阻向空隙侧偏。
+            ApplyEnvironmentMotionAssist(Time.DeltaTime);
+
             HandleAuxiliaryInputs();
             UpdateGroundedFromEcs();
             UpdateAimState();
@@ -989,6 +1228,8 @@ namespace HundunWorld.Game
             {
                 _inputSendAccumulator = 0f;
             }
+
+            TickCourseTelemetry();
         }
 
         /// <summary>
@@ -1091,9 +1332,14 @@ namespace HundunWorld.Game
                 input.MoveSpeedScale = moveSpeedScale;
                 // 调试注入：DebugMoveForward / DebugMoveStrafe 非 0 时覆盖移动输入（生产恒为 0）。走真实预测/服务端链路。
                 // 滑行中 _moveDirection 已被锁定为滑行方向，输入也必须跟着它走（不能用调试方向覆盖）。
+                // 环境辅助已在 OnUpdate 改写 _moveDirection（含调试输入分支）；这里统一按它写输入，
+                // 调试输入保留原始模拟量（未满推时降低幅值），与旧行为一致且侧偏/滑行同样生效。
                 var debugMove = (DebugMoveForward != 0f || DebugMoveStrafe != 0f) && !_isSliding;
-                input.MoveX = movementLocked ? 0f : debugMove ? Mathf.Clamp(DebugMoveStrafe, -1f, 1f) : _moveDirection.X;
-                input.MoveY = movementLocked ? 0f : debugMove ? Mathf.Clamp(DebugMoveForward, -1f, 1f) : _moveDirection.Z;
+                float debugMagnitude = debugMove
+                    ? Mathf.Clamp(Mathf.Sqrt(DebugMoveForward * DebugMoveForward + DebugMoveStrafe * DebugMoveStrafe), 0f, 1f)
+                    : 1f;
+                input.MoveX = movementLocked ? 0f : debugMove ? _moveDirection.X * debugMagnitude : _moveDirection.X * _autoCourseInputScale;
+                input.MoveY = movementLocked ? 0f : debugMove ? _moveDirection.Z * debugMagnitude : _moveDirection.Z * _autoCourseInputScale;
 
                 // 获取视角朝向（含 Camera 缺失降级逻辑）；点击移动时改为面向行进方向
                 TryGetLookYawPitch(out float lookYaw, out float lookPitch);
@@ -1131,6 +1377,13 @@ namespace HundunWorld.Game
                 // 但 InputBits bit0 仍需保持边沿语义以兼容服务端原逻辑（服务端无需改动）。
                 bool jumpPressedRaw = (inputBits & 0x1) != 0 || (!gasReady && DebugJump);
                 bool jumpPressedThisFrame = !slowed && jumpPressedRaw && !_prevJumpPressed;
+                // 固定步长累加器下，高刷新率渲染帧可能推进 0 个固定步（捕获帧）：
+                // 上一帧写入的跳跃边沿若还没被 LocalSimulationSystem 消费，必须保留下来，否则按键被吞。
+                bool unconsumedJumpEdge = input.JumpPressedThisFrame;
+                if (unconsumedJumpEdge && !slowed)
+                    jumpPressedThisFrame = true;
+                if (jumpPressedThisFrame)
+                    inputBits |= 0x01; // 保留边沿位（与服务端 bit0 边沿语义一致）
                 if (!jumpPressedThisFrame)
                 {
                     inputBits &= 0xFE; // 清除 bit0（跳跃位）
@@ -1496,11 +1749,20 @@ namespace HundunWorld.Game
                 var traversalTag = _gas.GetInputTag("Traversal", "Input.Traversal");
                 if (jumpDown)
                 {
-                    _gas.AbilityInputTagPressed(traversalTag);
-                    bool traversing = _traversalDriver != null && _traversalDriver.Controller != null &&
-                                      _traversalDriver.Controller.Active;
-                    if (!traversing)
+                    bool autoCourseJump = _autoCourseStarted && !_autoCourseFinished;
+                    if (!autoCourseJump)
+                    {
+                        _gas.AbilityInputTagPressed(traversalTag);
+                        bool traversing = _traversalDriver != null && _traversalDriver.IsTraversing;
+                        if (!traversing)
+                            _gas.AbilityInputTagPressed(_gas.GetInputTag("Jump", "Input.Jump"));
+                    }
+                    else
+                    {
+                        // 自动训练：D 跳栏（55cm 低栏）走纯跳跃，不走翻越——翻越触发 Hurdle 动画后中途取消
+                        // 会把角色带进栏前膨胀区卡死（实机复现 STUCK wp=27：z=-15778 贴栏 spd=0）。
                         _gas.AbilityInputTagPressed(_gas.GetInputTag("Jump", "Input.Jump"));
+                    }
                 }
                 else if (jumpHeld && _traversalDriver != null && Time.GameTime - _lastHoldTraversalAt >= 0.08f)
                 {
@@ -1510,8 +1772,9 @@ namespace HundunWorld.Game
             }
 
             // 处理冲刺输入：经 GAS → GA_Sprint（持续型能力负责体力扣减/恢复与冲刺状态）。
+            // 自动移动（自动训练/点击寻路/跟随）在开阔直道按环境感知自动冲刺，与手动 Shift 走同一条 GAS 输入链。
             bool sprintPressed = (_inputManager != null ? _inputManager.IsActionPressed("Sprint") : Input.GetKey(KeyboardKeys.Shift))
-                                 || DebugSprint;
+                                 || DebugSprint || ShouldAutoSprint();
             if (gasReady)
             {
                 GameplayTag sprintTag = _gas.GetInputTag("Sprint", "Input.Sprint");
@@ -1627,6 +1890,13 @@ namespace HundunWorld.Game
             if (_followSteerActive && _followSteerSpeedScale < 1f)
             {
                 baseSpeed *= _followSteerSpeedScale;
+            }
+
+            // 环境感知运动辅助：受限空间（窄走廊/门洞/锥阵/低檐临近）按间隙平滑降速。
+            // 倍率只由本地环境感知决定并以 MaxSpeed 随输入包上行，服务端按同一 MaxSpeed 复算，两端不分叉。
+            if (EnvironmentMotionAssist && !_isSliding && _envSpeedScale < 0.999f)
+            {
+                baseSpeed *= _envSpeedScale;
             }
 
             return baseSpeed * HundunWorld.Game.Network.MountClientService.Instance.MovementSpeedMultiplier;
@@ -1788,7 +2058,7 @@ namespace HundunWorld.Game
             // 不在这里收手的话，跟随服务下一帧就会把目的地抢回去，表现为"点了不走、人在原地抖"。
             CancelFollowSteer();
 
-            _clickToMovePath.Clear();
+            ClearClickToMovePath();
             _clickToMoveBestFinalDistance = float.MaxValue;
             _clickToMoveFinalStallElapsed = 0f;
             _clickToMoveSpeedScale = 1f;
@@ -1800,6 +2070,9 @@ namespace HundunWorld.Game
             _clickToMoveBlockedElapsed = 0f;
             _clickToMoveBlockedReason = HundunWorld.Game.Navigation.PathBlockReason.None;
             _clickToMoveBlockPoint = Vector3.Zero;
+            _clickToMoveTraversing = false;
+            _clickToMoveTraversalAttempts = 0;
+            _clickToMoveTraversalElapsed = 0f;
 
             // 新的一次点击：作废上一次尚未回执的服务端寻路请求
             lock (_serverNavPathLock)
@@ -1842,7 +2115,7 @@ namespace HundunWorld.Game
             _clickToMoveElapsed = 0f;
             FlaxEngine.Debug.Log($"[ClickToMove] 点击=({target.X:F0},{target.Y:F0},{target.Z:F0}) " +
                                  $"落点=({destination.X:F0},{destination.Y:F0},{destination.Z:F0}) " +
-                                 $"路径点={_clickToMovePath.Count} " +
+                                 $"路径点={ClickToMoveRemainingCount} " +
                                  $"导航网格={(baseIsNav ? "有（导航底稿）" : (EnableLocalAvoidance ? "无（预规划+本地避障兜底）" : "无（预规划+直线兜底）"))}");
         }
 
@@ -1920,11 +2193,13 @@ namespace HundunWorld.Game
                 rawPoints.Add(new Vector3(flat[i], flat[i + 1], flat[i + 2]));
             if (rawPoints.Count == 0) return;
 
-            // 服务端航点以格中心为单位（常把起点也带回来）：丢掉「越走越远」的前导点，从最近点开始跟随
+            // 服务端航点已做可见性剪枝（v19）：只剩拐点，航点间距可达十几米。
+            // 因此"丢前导点"只在贴近起点（≤2 米）的前导格中心里做，绝不把远处拐点当作起点前导点跳过。
             int startIndex = 0;
             float best = HorizontalDistanceSq(position, rawPoints[0]);
             for (int i = 1; i < rawPoints.Count; i++)
             {
+                if (best > 200f * 200f) break;
                 float d = HorizontalDistanceSq(position, rawPoints[i]);
                 if (d > best) break;
                 best = d;
@@ -1951,7 +2226,7 @@ namespace HundunWorld.Game
             _clickToMoveStuckElapsed = 0f;
 
             Debug.Log($"[ClickToMove] 采用服务端寻路航点：{rawPoints.Count} 点（从第 {startIndex} 点开始跟随），" +
-                      $"平滑后路径点={_clickToMovePath.Count}");
+                      $"平滑后路径点={ClickToMoveRemainingCount}");
         }
 
         private static float HorizontalDistanceSq(Vector3 a, Vector3 b)
@@ -1967,6 +2242,13 @@ namespace HundunWorld.Game
         /// </summary>
         private Vector3 SteerClickToMove()
         {
+            var position = Actor != null ? Actor.Position : Vector3.Zero;
+
+            // GAS Traversal 融合：导航触发的翻越进行中——冻结寻路推进（位移/动画由翻越权威链路推进），
+            // 翻越结束后从落点重新接续到原目的地。
+            if (_clickToMoveTraversing)
+                return TickClickToMoveTraversal(position);
+
             _clickToMoveElapsed += Time.DeltaTime;
             if (_clickToMoveElapsed >= ClickToMoveMaxSeconds)
             {
@@ -1974,13 +2256,23 @@ namespace HundunWorld.Game
                 return Vector3.Zero;
             }
 
-            var position = Actor != null ? Actor.Position : Vector3.Zero;
-
             // 受阻前探：前方是障碍 / 无法翻越攀爬 / 深水无法趟过游过 / 悬崖无落点时，
             // 持续受阻即实时重规划绕行，而不是等 2 秒卡住后直接放弃本次移动。
             if (_isGrounded && UpdateClickToMoveBlockDetection(position))
             {
                 _clickToMoveBlockedElapsed = 0f;
+
+                // GAS 能力融合：障碍顶沿在 GASP 翻越可跨越区间内时，优先把"绕行"升级为"经 GAS 能力链触发翻越"，
+                // 由 GaspTraversalDriver 完成探测/选库/权威裁决；不满足触发条件或探测失败时回落到原有绕行重规划。
+                if (_clickToMoveBlockedReason == HundunWorld.Game.Navigation.PathBlockReason.Obstacle)
+                {
+                    // 矮薄障碍（如单道矮栏）经 GAS 自动跳跃越过；可翻越/攀爬/攀岩障碍经 GAS Traversal。
+                    if (TryBeginClickToMoveJump(position, _clickToMoveBlockPoint, out var jumpHeading))
+                        return jumpHeading;
+                    if (TryBeginNavigationTraversal(position, _clickToMoveBlockPoint, out var traversalHeading))
+                        return traversalHeading;
+                }
+
                 if (!TryReplanClickToMove(_clickToMoveBlockedReason, _clickToMoveBlockPoint, "前方受阻"))
                 {
                     CancelClickToMove();
@@ -2002,23 +2294,23 @@ namespace HundunWorld.Game
                 }
             }
 
-            while (_clickToMovePath.Count > 0)
+            while (ClickToMoveRemainingCount > 0)
             {
-                var waypoint = _clickToMovePath.Peek();
+                var waypoint = ClickToMoveCurrentWaypoint;
                 // 只取水平分量：垂直由 ECS 的地面采样与重力负责，写进输入会让速度校验看到假位移
                 var delta = waypoint - position;
                 delta.Y = 0f;
                 float distance = delta.Length;
 
                 // 终点用紧容差；中间曲线点用更紧的 60 厘米容差，避免连跳两点把圆角走成折线
-                bool isFinal = _clickToMovePath.Count == 1;
+                bool isFinal = ClickToMoveRemainingCount == 1;
                 float arrival = isFinal
                     ? ClickToMoveFinalArrivalRadius
                     : Mathf.Min(ClickToMoveArrivalRadius, ClickToMoveCurveArrivalRadius);
 
                 if (distance <= arrival)
                 {
-                    _clickToMovePath.Dequeue();
+                    _clickToMoveCursor++;
                     continue;
                 }
 
@@ -2048,6 +2340,16 @@ namespace HundunWorld.Game
                     _clickToMoveSpeedScale = 1f;
                 }
 
+                // 曲率感知纯追踪（GAS / 运动匹配融合）：沿剩余曲线按速度展开的前瞻距离取点作为方向，
+                // 并在弯道前按前瞻窗口的弦转角给出限速倍率。方向与速度都是连续量，直接进入 ECS 输入包，
+                // GASP Motion Matching 拿到连续的期望速度/轨迹，不再在逐航点之间启停与急打方向。
+                if (TryResolveCurveFollowHeading(position, out var followHeading, out float turnSpeedScale))
+                {
+                    heading = followHeading;
+                    if (turnSpeedScale < _clickToMoveSpeedScale)
+                        _clickToMoveSpeedScale = turnSpeedScale;
+                }
+
                 // 避障：前方有静态障碍就改走侧向。探测距离不超过剩余距离，
                 // 否则目标就在跟前时会拿障碍去绕一段根本不存在的路。
                 heading = ApplyObstacleAvoidance(heading, distance);
@@ -2058,6 +2360,189 @@ namespace HundunWorld.Game
 
             CancelClickToMove();
             return Vector3.Zero;
+        }
+
+        /// <summary>
+        /// 曲率感知纯追踪：把"剩余路径（游标起）"交给共享契约 <see cref="Horizon.Game.Sim.NavigationFollowCore"/>，
+        /// 取前瞻目标点方向与转角限速倍率。剩余路径为空或方向退化时返回 false（调用方沿用航点方向）。
+        /// </summary>
+        private bool TryResolveCurveFollowHeading(Vector3 position, out Vector3 heading, out float turnSpeedScale)
+        {
+            heading = Vector3.Zero;
+            turnSpeedScale = 1f;
+
+            int count = ClickToMoveRemainingCount;
+            if (count <= 0)
+                return false;
+            if (count > _clickToMoveFollowBuffer.Length)
+                count = _clickToMoveFollowBuffer.Length;
+
+            for (int i = 0; i < count; i++)
+            {
+                var p = _clickToMovePath[_clickToMoveCursor + i];
+                _clickToMoveFollowBuffer[i] = new Horizon.Game.Sim.NavigationPathPoint(p.X, p.Z);
+            }
+
+            // 实测平面速度用于让前瞻距离随速度展开（静止/慢走看得近，跑动看得远）
+            float planarSpeed = _envAnimator != null ? _envAnimator.LastPlanarVelocity.Length : 0f;
+            var target = Horizon.Game.Sim.NavigationFollowCore.Resolve(
+                _clickToMoveFollowBuffer.AsSpan(0, count), position.X, position.Z, planarSpeed);
+            if (!target.HasTarget)
+                return false;
+
+            heading = new Vector3(target.HeadingX, 0f, target.HeadingZ);
+            turnSpeedScale = target.SpeedScale;
+            return true;
+        }
+
+        /// <summary>
+        /// 导航自动跳跃：矮薄障碍（顶高 ≤75cm 且顶面不延续，如单道跳栏）走 GAS Jump 越过；
+        /// 触发与冷却由 <c>_clickToMoveJumpCooldownUntil</c> 管理，返回 true 表示该障碍由跳跃处理（不再交给绕行/翻越）。
+        /// </summary>
+        private bool TryBeginClickToMoveJump(Vector3 position, Vector3 blockPoint, out Vector3 heading)
+        {
+            heading = Vector3.Zero;
+            var delta = blockPoint - position;
+            delta.Y = 0f;
+            float distance = delta.Length;
+            if (distance < 1f)
+                return false;
+            heading = delta / distance;
+            if (_traversalDriver != null && _traversalDriver.IsTraversing)
+                return false;
+            if (!IsThinLowObstacle(position, heading, blockPoint, out float topHeight))
+                return false;
+
+            if (_isGrounded && !_isSliding && Time.GameTime >= _clickToMoveJumpCooldownUntil)
+            {
+                _clickToMoveJumpCooldownUntil = Time.GameTime + 0.8f;
+                _moveDirection = heading;
+                _clickToMoveLookYaw = Mathf.Atan2(heading.X, heading.Z);
+                _hasClickToMoveLookYaw = true;
+                if (_gas != null && _gas.IsInitialized)
+                    _gas.AbilityInputTagPressed(_gas.GetInputTag("Jump", "Input.Jump"));
+                FlaxEngine.Debug.Log($"[ClickToMove] 自动跳跃越障：顶高={topHeight:F0} 距离={distance:F0}");
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 导航触发的 GAS 翻越：在受阻确认点判定障碍是否落在 GASP Traversal 可跨越区间，
+        /// 满足条件时经 GAS 能力链（GA_Traversal → GaspTraversalDriver）起翻；驱动探测失败则返回 false 交回绕行重规划。
+        /// </summary>
+        private bool TryBeginNavigationTraversal(Vector3 position, Vector3 blockPoint, out Vector3 heading)
+        {
+            heading = Vector3.Zero;
+
+            var delta = blockPoint - position;
+            delta.Y = 0f;
+            float distance = delta.Length;
+            if (distance < 1f)
+                return false;
+            heading = delta / distance;
+
+            // 矮薄障碍交给自动跳跃，避免 Hurdle 翻越中途取消卡进障碍前膨胀区。
+            if (IsThinLowObstacle(position, heading, blockPoint, out _))
+                return false;
+
+            if (_traversalDriver == null && Actor != null)
+                _traversalDriver = Actor.GetScript<GaspTraversalDriver>();
+            var driver = _traversalDriver;
+            bool driverReady = driver != null && driver.Enable && driver.Controller != null;
+            bool active = driverReady && driver.IsTraversing;
+
+            // 障碍顶沿高度：只在 GASP Traversal 可跨越区间内才值得触发；探不到顶沿/过高交给绕行
+            if (!TryMeasureObstacleTopHeight(position, heading, blockPoint, out float topHeight))
+                return false;
+
+            float planarSpeed = _envAnimator != null ? _envAnimator.LastPlanarVelocity.Length : 0f;
+            bool gasReady = _gas != null && _gas.IsInitialized;
+            if (!Horizon.Game.Sim.NavigationFollowCore.ShouldAttemptTraversal(
+                    _isGrounded, _isSliding, active, driverReady,
+                    _clickToMoveTraversalAttempts, Horizon.Game.Sim.NavigationFollowCore.DefaultMaxTraversalAttempts,
+                    distance, topHeight, planarSpeed))
+                return false;
+
+            // 翻越方向即导航受阻方向：GaspTraversalDriver 从 IGaspCharacterContext.MoveDirectionWorld 取探测方向，
+            // 先把输入方向写成朝障碍，保证驱动的探针射线打向障碍而不是上一帧的残留方向。
+            _moveDirection = heading;
+            _clickToMoveLookYaw = Mathf.Atan2(heading.X, heading.Z);
+            _hasClickToMoveLookYaw = true;
+
+            if (gasReady)
+                _gas.AbilityInputTagPressed(_gas.GetInputTag("Traversal", "Input.Traversal"));
+            else
+                driver.TryBeginTraversal();
+
+            // 无论驱动是否起翻都计入尝试：同一障碍（如无台沿/距权威拒绝/冷却中）不会被反复触发
+            _clickToMoveTraversalAttempts++;
+            if (driver.Controller == null || !driver.IsTraversing)
+                return false;
+
+            _clickToMoveTraversalStart = position;
+            _clickToMoveTraversalElapsed = 0f;
+            _clickToMoveTraversing = true;
+            FlaxEngine.Debug.Log($"[ClickToMove] GAS 翻越接续：障碍顶高={topHeight:F0} 距离={distance:F0} " +
+                                 $"动作={driver.Controller.Plan?.ActionName} 剪辑={driver.LastClip} 次数={_clickToMoveTraversalAttempts}");
+            return true;
+        }
+
+        /// <summary>
+        /// 导航翻越进行中的逐帧推进：翻越期间冻结寻路（返回零输入，位移/动画由翻越计划与权威链路推进）；
+        /// 翻越结束/被拒/超时后从当前落点重新接续到原目的地，下一帧按新路径继续跟随。
+        /// </summary>
+        private Vector3 TickClickToMoveTraversal(Vector3 position)
+        {
+            _clickToMoveTraversalElapsed += Time.DeltaTime;
+            var driver = _traversalDriver;
+            bool active = driver != null && driver.IsTraversing;
+
+            if (active && _clickToMoveTraversalElapsed < ClickToMoveTraversalTimeoutSeconds)
+                return Vector3.Zero;
+
+            // 超时强制中断必须走驱动完整中止（撤销 ECS 翻越预测 + 结束翻越动画）：
+            // 只 Cancel 控制器会让预测继续按曲线推进、动画停在翻越态，角色僵硬滑移且动画不恢复。
+            if (active)
+                driver.AbortTraversal();
+
+            _clickToMoveTraversing = false;
+            _clickToMoveTraversalElapsed = 0f;
+
+            var landed = Actor != null ? Actor.Position : position;
+            bool advanced = HorizontalDistanceSq(landed, _clickToMoveTraversalStart) > 30f * 30f
+                            || Mathf.Abs(landed.Y - _clickToMoveTraversalStart.Y) > 10f;
+
+            // 成功登顶/越障：新位置通常已在障碍另一侧，直线到目的地不再受阻；
+            // 被权威拒绝/取消：仍在原地重规划，由尝试次数与驱动冷却兜底，不重复无脑起翻。
+            ReplanPathFromPosition(landed, advanced ? "GAS翻越后续接" : "GAS翻越被拒后续接");
+            FlaxEngine.Debug.Log($"[ClickToMove] GAS 翻越结束：advanced={advanced} " +
+                                 $"pose=({landed.X:F0},{landed.Y:F0},{landed.Z:F0}) 新路径点={ClickToMoveRemainingCount}");
+            return Vector3.Zero;
+        }
+
+        /// <summary>从指定位置重新规划到本次点击目的地（本地导航网格优先，否则直线底稿 + 预校验/绕行），并复位卡住计时。</summary>
+        private bool ReplanPathFromPosition(Vector3 position, string sourceTag)
+        {
+            if (Actor == null)
+                return false;
+
+            if (NarrativePro.Navigation.NavigatorStatics.IsNavigationReady()
+                && NarrativePro.Navigation.NavigatorStatics.TryFindPath(position, _clickToMoveDestination, out var freshCorners)
+                && freshCorners != null && freshCorners.Length > 1)
+            {
+                var freshBase = new List<Vector3>(freshCorners.Length + 1) { position };
+                for (int i = 1; i < freshCorners.Length; i++)
+                    freshBase.Add(freshCorners[i]);
+                ApplyPlannedPath(position, freshBase[freshBase.Count - 1], freshBase, true, sourceTag, out _, out _);
+            }
+            else
+            {
+                var fallback = new List<Vector3>(2) { position, _clickToMoveDestination };
+                ApplyPlannedPath(position, _clickToMoveDestination, fallback, false, sourceTag, out _, out _);
+            }
+
+            ResetClickToMoveReplanState(position);
+            return ClickToMoveRemainingCount > 0;
         }
 
         /// <summary>
@@ -2226,13 +2711,13 @@ namespace HundunWorld.Game
         /// </summary>
         private bool UpdateClickToMoveBlockDetection(Vector3 position)
         {
-            if (_clickToMovePath.Count == 0)
+            if (ClickToMoveRemainingCount == 0)
             {
                 _clickToMoveBlockedElapsed = 0f;
                 return false;
             }
 
-            var waypoint = _clickToMovePath.Peek();
+            var waypoint = ClickToMoveCurrentWaypoint;
             var delta = waypoint - position;
             delta.Y = 0f;
             float distance = delta.Length;
@@ -2252,9 +2737,24 @@ namespace HundunWorld.Game
 
             if (!DetectBlockAlongHeading(position, heading, probeDistance, out var reason, out var blockPoint))
             {
-                _clickToMoveBlockedElapsed = 0f;
-                _clickToMoveBlockedReason = HundunWorld.Game.Navigation.PathBlockReason.None;
-                return false;
+                // 低矮薄障碍（≤75cm，如单道跳栏）在 80cm 绕障探针上方漏检：低探针/共享静态盒补齐为 Obstacle，供自动跳跃处理。
+                bool lowThin = false;
+                if (TryProbeBoxesAhead(position, heading, probeDistance, out var lowPoint, out float lowTop, out float lowDepth, true))
+                {
+                    lowThin = lowTop <= AutoCrossMaxJumpHeight && lowDepth <= 55f;
+                }
+                else if (ProbeObstacleAhead(position, heading, probeDistance, out lowPoint))
+                {
+                    lowThin = IsThinLowObstacle(position, heading, lowPoint, out _);
+                }
+                if (!lowThin)
+                {
+                    _clickToMoveBlockedElapsed = 0f;
+                    _clickToMoveBlockedReason = HundunWorld.Game.Navigation.PathBlockReason.None;
+                    return false;
+                }
+                reason = HundunWorld.Game.Navigation.PathBlockReason.Obstacle;
+                blockPoint = lowPoint;
             }
 
             _clickToMoveBlockedElapsed += Time.DeltaTime;
@@ -2327,52 +2827,184 @@ namespace HundunWorld.Game
         }
 
         /// <summary>
-        /// 障碍顶沿是否高到无法翻越/攀爬：从障碍命中点正上方往下探顶沿，
-        /// 顶沿高度超过 <see cref="ClickToMoveMaxClimbHeight"/>（或在该高度内根本探不到顶）即判定为无法跨越。
+        /// 测量障碍顶沿相对脚下地面的高度（厘米）：从障碍命中点正上方往下探顶沿。
+        /// 探不到顶沿或只探到脚下地面（顶沿更高/被更高墙体挡住）返回 false。
+        /// 供"是否可翻越"判定与 GAS Traversal 触发决策共用同一份几何读数。
         /// </summary>
-        private bool IsObstacleTooHighToClimb(Vector3 position, Vector3 heading, RayCastHit hit)
+        private bool TryMeasureObstacleTopHeight(Vector3 position, Vector3 heading, Vector3 hitPoint, out float topHeight)
         {
-            var topProbe = new Vector3(hit.Point.X, position.Y + ClickToMoveMaxClimbHeight + 100f, hit.Point.Z)
+            topHeight = 0f;
+            var topProbe = new Vector3(hitPoint.X, position.Y + ClickToMoveMaxClimbHeight + 100f, hitPoint.Z)
                            + heading * 10f;
-            if (Physics.RayCast(topProbe, Vector3.Down, out RayCastHit topHit,
-                    ClickToMoveMaxClimbHeight + 200f, LayersMask.Default, false)
-                && !IsIgnorableHit(topHit))
-            {
-                float topHeight = topHit.Point.Y - position.Y;
-                // 只探到脚下地面（顶沿在更高处/被更高墙体挡住）：该处没有可站上去的顶
-                if (topHeight <= 0.5f) return true;
-                return topHeight > ClickToMoveMaxClimbHeight;
-            }
+            if (!Physics.RayCast(topProbe, Vector3.Down, out RayCastHit topHit,
+                    ClickToMoveMaxClimbHeight + 200f, uint.MaxValue, false)
+                || IsIgnorableHit(topHit))
+                return false;
 
+            float height = topHit.Point.Y - position.Y;
+            if (height <= 0.5f) return false; // 只探到脚下地面：该处没有可站上去的顶
+            topHeight = height;
             return true;
         }
 
         /// <summary>
+        /// 障碍顶沿是否高到无法翻越/攀爬：顶沿高度超过 <see cref="ClickToMoveMaxClimbHeight"/>
+        /// （或在该高度内根本探不到顶）即判定为无法跨越。
+        /// </summary>
+        private bool IsObstacleTooHighToClimb(Vector3 position, Vector3 heading, RayCastHit hit)
+        {
+            if (!TryMeasureObstacleTopHeight(position, heading, hit.Point, out float topHeight))
+                return true;
+            return topHeight > ClickToMoveMaxClimbHeight;
+        }
+
+        /// <summary>
         /// 在指定水平位置采样可站地面：排除角色/可选中实体，水面下必须能在可趟深度内找到朝上的水底。
+        /// <para>
+        /// 两条兜底（与角色 ECS 贴地的 <c>HundunWorldGame.SampleGroundHeightEcs</c> 同口径）：
+        /// ① 射线先打到角色身体等应忽略对象时继续沿射线往下找，而不是直接判无落点；
+        /// ② 物理射线打不到任何地形碰撞面时回落到星球高度场（近景地形的碰撞可能未烘焙/流送滞后）。
+        /// 少了这两条会把整片平坦可走的地形误判为 NoGround，表现为点击寻路刚走两步就反复"重规划"
+        /// 直至次数用尽而莫名中断。
+        /// </para>
         /// </summary>
         private bool TrySampleWalkableGround(Vector3 probePoint, float feetY, out float groundY)
         {
             groundY = feetY;
             var from = new Vector3(probePoint.X, feetY + 180f, probePoint.Z);
             float maxDrop = 180f + ClickToMoveCliffDropLimit + 200f;
-            if (!Physics.RayCast(from, Vector3.Down, out RayCastHit hit, maxDrop, LayersMask.Default, false))
-                return false;
-            if (IsIgnorableHit(hit)) return false;
-
-            if (IsWaterSurface(hit))
+            if (Physics.RayCastAll(from, Vector3.Down, out RayCastHit[] hits, maxDrop, LayersMask.Default, false))
             {
-                var below = new Vector3(hit.Point.X, hit.Point.Y - 2f, hit.Point.Z);
-                if (!Physics.RayCast(below, Vector3.Down, out RayCastHit bedHit, ClickToMoveMaxWadeDepth,
-                        LayersMask.Default, false))
-                    return false;
-                if (IsIgnorableHit(bedHit) || IsWaterSurface(bedHit) || bedHit.Normal.Y <= 0.5f)
-                    return false;
-                hit = bedHit;
+                System.Array.Sort(hits, (a, b) => a.Distance.CompareTo(b.Distance));
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var hit = hits[i];
+                    if (IsIgnorableHit(hit)) continue;
+
+                    if (IsWaterSurface(hit))
+                    {
+                        // 水面：水下能在可趟深度内找到朝上的水底才算可站（浅水），踩不到底就是不可通行
+                        var below = new Vector3(hit.Point.X, hit.Point.Y - 2f, hit.Point.Z);
+                        bool hasBed = Physics.RayCast(below, Vector3.Down, out RayCastHit bedHit,
+                            ClickToMoveMaxWadeDepth, LayersMask.Default, false)
+                            && !IsIgnorableHit(bedHit) && !IsWaterSurface(bedHit) && bedHit.Normal.Y > 0.5f;
+                        if (!hasBed) return false;
+                        groundY = bedHit.Point.Y;
+                        return true;
+                    }
+
+                    if (hit.Normal.Y <= 0.5f) return false; // 朝下的面/垂直面不是可站地面
+                    groundY = hit.Point.Y;
+                    return true;
+                }
             }
 
-            if (hit.Normal.Y <= 0.5f) return false; // 朝下的面/垂直面不是可站地面
-            groundY = hit.Point.Y;
+            return TrySamplePlanetGroundFallback(probePoint, feetY, out groundY);
+        }
+
+        /// <summary>
+        /// 物理射线没有打到任何地形碰撞面时的地面兜底：采样星球高度场（DEM + GM 编辑覆盖层，
+        /// 与近景地形、角色 ECS 贴地同源）。接受范围与物理射线同包络（起点脚上 180、向下
+        /// 180+悬崖落差容差+200）：高于射线起点按陡壁/高台、低于射线末端按悬崖，都算无落点。
+        /// </summary>
+        private static bool TrySamplePlanetGroundFallback(Vector3 probePoint, float feetY, out float groundY)
+        {
+            groundY = feetY;
+            var game = HundunWorldGame.Instance;
+            if (game == null) return false;
+            if (!game.TrySamplePlanetGroundY(probePoint.X, probePoint.Z, out float planetY)) return false;
+
+            const float probeUp = 180f;
+            float maxDrop = probeUp + ClickToMoveCliffDropLimit + 200f;
+            if (planetY > feetY + probeUp || planetY < feetY + probeUp - maxDrop) return false;
+            groundY = planetY;
             return true;
+        }
+
+        /// <summary>语义地形采样步长（厘米）：绕行候选打分时沿线段每隔这么远采一次坡度/水面。</summary>
+        private const float SemanticTerrainSampleSpacing = 100f;
+
+        /// <summary>
+        /// 采样可站地面并读出语义维度：坡度（地面法线夹角，度）与地表类型（水面下可趟水底 = 浅水，其余按硬地）。
+        /// 与 <see cref="TrySampleWalkableGround"/> 同一套射线口径（水面转到水底、排除可选中实体），只是多带语义读数。
+        /// </summary>
+        private bool TrySampleGroundSemantics(Vector3 probePoint, float feetY, out float groundY,
+            out int slopeDegrees, out Horizon.Game.Sim.NavSurfaceKind surface)
+        {
+            groundY = feetY;
+            slopeDegrees = 0;
+            surface = Horizon.Game.Sim.NavSurfaceKind.Firm;
+
+            var from = new Vector3(probePoint.X, feetY + 180f, probePoint.Z);
+            float maxDrop = 180f + ClickToMoveCliffDropLimit + 200f;
+            if (Physics.RayCastAll(from, Vector3.Down, out RayCastHit[] hits, maxDrop, LayersMask.Default, false))
+            {
+                System.Array.Sort(hits, (a, b) => a.Distance.CompareTo(b.Distance));
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var hit = hits[i];
+                    if (IsIgnorableHit(hit)) continue;
+
+                    if (IsWaterSurface(hit))
+                    {
+                        var below = new Vector3(hit.Point.X, hit.Point.Y - 2f, hit.Point.Z);
+                        bool hasBed = Physics.RayCast(below, Vector3.Down, out RayCastHit bedHit,
+                            ClickToMoveMaxWadeDepth, LayersMask.Default, false)
+                            && !IsIgnorableHit(bedHit) && !IsWaterSurface(bedHit) && bedHit.Normal.Y > 0.5f;
+                        if (!hasBed) return false;
+                        hit = bedHit;
+                        surface = Horizon.Game.Sim.NavSurfaceKind.ShallowWater;
+                    }
+
+                    if (hit.Normal.Y <= 0.5f) return false;
+                    groundY = hit.Point.Y;
+                    float ny = Mathf.Clamp(hit.Normal.Y, -1f, 1f);
+                    slopeDegrees = Mathf.RoundToInt((float)(System.Math.Acos(ny) * 180.0 / System.Math.PI));
+                    return true;
+                }
+            }
+
+            // 无地形碰撞面：用星球高度场兜底，坡度按与上一采样点的高差估算（prevY 即调用方传的 feetY）
+            if (!TrySamplePlanetGroundFallback(probePoint, feetY, out groundY))
+                return false;
+            float rise = groundY - feetY;
+            slopeDegrees = Mathf.RoundToInt((float)(System.Math.Atan2(System.Math.Abs(rise), SemanticTerrainSampleSpacing) * 180.0 / System.Math.PI));
+            return true;
+        }
+
+        /// <summary>
+        /// 语义个体化路段的"等效长度"：段长 × 语义地形倍率（bps，越低越偏好）。
+        /// 倍率来自共享内核 <see cref="Horizon.Game.Sim.SemanticNavCore.EffectiveCostBps"/> + 玩家画像
+        /// （与点击寻路一致的个体偏好：偏好缓坡、避浅水/泥地）。采样点越界/不可走按最差倍率计。
+        /// </summary>
+        private long ScoreSemanticLegCost(Vector3 from, Vector3 to)
+        {
+            var flat = to - from;
+            flat.Y = 0f;
+            float length = flat.Length;
+            if (length < 1f) return 0;
+
+            var dir = flat / length;
+            int steps = Mathf.Clamp((int)Mathf.Ceil(length / SemanticTerrainSampleSpacing), 1, 8);
+            var profile = Horizon.Game.Sim.SemanticNavProfile.Player;
+            int sumBps = 0;
+            float prevY = from.Y;
+            for (int i = 1; i <= steps; i++)
+            {
+                var sample = from + dir * (length * i / steps);
+                if (TrySampleGroundSemantics(sample, prevY, out float groundY, out int slopeDeg, out var surface))
+                {
+                    sumBps += Horizon.Game.Sim.SemanticNavCore.EffectiveCostBps(in profile, slopeDeg, surface);
+                    prevY = groundY;
+                }
+                else
+                {
+                    sumBps += 400; // 采不到可站地面（理论上已被几何校验挡掉）：按最差计
+                }
+            }
+
+            int avgBps = sumBps / steps;
+            return (long)(length * avgBps / 100f);
         }
 
         /// <summary>
@@ -2514,16 +3146,31 @@ namespace HundunWorld.Game
                 HundunWorld.Game.Navigation.DynamicPathReplanCore.BuildDetourCandidates(segStart, blockPoint, destination,
                     ClickToMoveDetourOffsets, preferredSide, candidates);
 
+                // 语义个体化绕行选择（Semantic Navigation Meshes）：几何校验通过的候选里，
+                // 按"语义地形代价 = 段长 × 地形语义倍率（坡度/浅水）"取最优，而不是盲取第一个候选。
+                // 分数相同保留先出现者（= 更小偏移 / 偏好侧），保持确定性。
                 bool inserted = false;
+                int bestCandidate = -1;
+                long bestCandidateCost = long.MaxValue;
+                Vector3 bestStandPoint = default;
                 for (int c = 0; c < candidates.Count; c++)
                 {
                     if (!TryValidateDetourStandPoint(segStart, candidates[c].Point, out var standPoint)) continue;
-                    baseCorners.Insert(segIndex + 1, standPoint);
-                    preferredSide = candidates[c].Side;
-                    _avoidanceSide = candidates[c].Side;
+                    long cost = ScoreSemanticLegCost(segStart, standPoint);
+                    if (cost < bestCandidateCost)
+                    {
+                        bestCandidateCost = cost;
+                        bestCandidate = c;
+                        bestStandPoint = standPoint;
+                    }
+                }
+                if (bestCandidate >= 0)
+                {
+                    baseCorners.Insert(segIndex + 1, bestStandPoint);
+                    preferredSide = candidates[bestCandidate].Side;
+                    _avoidanceSide = candidates[bestCandidate].Side;
                     detours++;
                     inserted = true;
-                    break;
                 }
 
                 if (!inserted)
@@ -2550,28 +3197,28 @@ namespace HundunWorld.Game
 
             settledEnd = smoothed[smoothed.Count - 1];
 
-            _clickToMovePath.Clear();
+            ClearClickToMovePath();
             for (int i = 1; i < smoothed.Count; i++)
-                _clickToMovePath.Enqueue(smoothed[i]);
-            while (_clickToMovePath.Count > 1 && HorizontalDistanceSq(_clickToMovePath.Peek(), start) <= 1f)
-                _clickToMovePath.Dequeue();
-            if (_clickToMovePath.Count == 0)
-                _clickToMovePath.Enqueue(settledEnd);
+                _clickToMovePath.Add(smoothed[i]);
+            while (ClickToMoveRemainingCount > 1 && HorizontalDistanceSq(ClickToMoveCurrentWaypoint, start) <= 1f)
+                _clickToMoveCursor++;
+            if (ClickToMoveRemainingCount == 0)
+                _clickToMovePath.Add(settledEnd);
 
             _clickToMoveUsesNavMesh = baseIsNav;
             _clickToMovePlannedValidated = fullyValidated;
 
             FlaxEngine.Debug.Log($"[ClickToMove] 路径规划({sourceTag})：折线点={baseCorners.Count} 预插绕行={detours} " +
                                  $"预校验={(fullyValidated ? "通过" : "未完全通过（运行时重规划兜底）")} " +
-                                 $"平滑点={_clickToMovePath.Count} 终点=({settledEnd.X:F0},{settledEnd.Y:F0},{settledEnd.Z:F0})");
-            return _clickToMovePath.Count;
+                                 $"平滑点={ClickToMoveRemainingCount} 终点=({settledEnd.X:F0},{settledEnd.Y:F0},{settledEnd.Z:F0})");
+            return ClickToMoveRemainingCount;
         }
 
         /// <summary>卡住时用当前路径方向估算前方阻挡点（用于绕行方向与候选点锚定）。</summary>
         private Vector3 ResolveStuckBlockPoint(Vector3 position)
         {
-            if (Actor == null || _clickToMovePath.Count == 0) return position;
-            var delta = _clickToMovePath.Peek() - position;
+            if (Actor == null || ClickToMoveRemainingCount == 0) return position;
+            var delta = ClickToMoveCurrentWaypoint - position;
             delta.Y = 0f;
             float len = delta.Length;
             if (len < 1f) return position;
@@ -2626,7 +3273,7 @@ namespace HundunWorld.Game
                 {
                     ResetClickToMoveReplanState(position);
                     FlaxEngine.Debug.Log($"[ClickToMove] 动态重规划(导航网格)：触发={trigger} 原因={reason} " +
-                                         $"路径点={_clickToMovePath.Count} 次数={_clickToMoveReplanCount}");
+                                         $"路径点={ClickToMoveRemainingCount} 次数={_clickToMoveReplanCount}");
                     return true;
                 }
 
@@ -2665,18 +3312,33 @@ namespace HundunWorld.Game
             HundunWorld.Game.Navigation.DynamicPathReplanCore.BuildDetourCandidates(position, blockPoint,
                 _clickToMoveDestination, ClickToMoveDetourOffsets, _avoidanceSide >= 0 ? 1 : -1, candidates);
 
+            // 语义个体化绕行：先收齐通过几何校验的候选，再按语义地形代价选最优（同分保留先出现者）。
+            int bestCandidate = -1;
+            long bestCandidateCost = long.MaxValue;
+            Vector3 bestStandPoint = default;
             for (int i = 0; i < candidates.Count; i++)
             {
                 var candidate = candidates[i];
                 if (!TryValidateDetourStandPoint(position, candidate.Point, out var standPoint)) continue;
+                long cost = ScoreSemanticLegCost(position, standPoint);
+                if (cost < bestCandidateCost)
+                {
+                    bestCandidateCost = cost;
+                    bestCandidate = i;
+                    bestStandPoint = standPoint;
+                }
+            }
 
-                var corners = new List<Vector3>(4) { position, standPoint, _clickToMoveDestination };
+            if (bestCandidate >= 0)
+            {
+                var candidate = candidates[bestCandidate];
+                var corners = new List<Vector3>(4) { position, bestStandPoint, _clickToMoveDestination };
                 ApplyPlannedPath(position, _clickToMoveDestination, corners, false, "运行时绕行", out _, out _);
                 _avoidanceSide = candidate.Side;
                 ResetClickToMoveReplanState(position);
                 FlaxEngine.Debug.Log($"[ClickToMove] 动态重规划(绕行)：触发={trigger} 原因={reason} " +
-                                     $"绕行点=({standPoint.X:F0},{standPoint.Y:F0},{standPoint.Z:F0}) 侧={candidate.Side} " +
-                                     $"偏移={candidate.Offset:F0} 次数={_clickToMoveReplanCount}");
+                                     $"绕行点=({bestStandPoint.X:F0},{bestStandPoint.Y:F0},{bestStandPoint.Z:F0}) 侧={candidate.Side} " +
+                                     $"偏移={candidate.Offset:F0} 语义代价={bestCandidateCost} 次数={_clickToMoveReplanCount}");
                 return true;
             }
 
@@ -2703,13 +3365,13 @@ namespace HundunWorld.Game
         /// </summary>
         private void DrawClickToMovePath()
         {
-            if (Actor == null || _clickToMovePath.Count == 0) return;
+            if (Actor == null || ClickToMoveRemainingCount == 0) return;
 
             var previous = Actor.Position + Vector3.Up * ClickToMoveGroundLift;
 
-            foreach (var waypoint in _clickToMovePath)
+            for (int i = _clickToMoveCursor; i < _clickToMovePath.Count; i++)
             {
-                var next = waypoint + Vector3.Up * ClickToMoveGroundLift;
+                var next = _clickToMovePath[i] + Vector3.Up * ClickToMoveGroundLift;
                 FlaxEngine.DebugDraw.DrawLine(previous, next, ClickToMovePathColor, 0f, false);
                 previous = next;
             }
@@ -2736,7 +3398,10 @@ namespace HundunWorld.Game
         private void CancelClickToMove()
         {
             _isMovingToTarget = false;
-            _clickToMovePath.Clear();
+            ClearClickToMovePath();
+            _clickToMoveTraversing = false;
+            _clickToMoveTraversalAttempts = 0;
+            _clickToMoveTraversalElapsed = 0f;
             _clickToMoveElapsed = 0f;
             _clickToMoveSpeedScale = 1f;
             _clickToMoveBestFinalDistance = float.MaxValue;
@@ -3255,6 +3920,868 @@ namespace HundunWorld.Game
 
         #endregion
 
+        #region 环境感知运动辅助（论文 Environment-aware Motion Matching 玩法层落地）
+
+        private void ResetEnvironmentAssistState()
+        {
+            _envSpeedScale = 1f;
+            _envSteerWeight = 0f;
+            _envSteerX = 0f;
+            _envSteerZ = 0f;
+            _envSteerTargetX = 0f;
+            _envSteerTargetZ = 0f;
+            _envSteerTargetWeight = 0f;
+            _envSteerHoldUntil = 0f;
+            _envSteerInputX = 0f;
+            _envSteerInputZ = 0f;
+            _envClearance = float.MaxValue;
+            _envCeiling = float.MaxValue;
+            _autoLowSliding = false;
+            _autoLowSlideCooldownUntil = 0f;
+            if (_autoCrouching)
+            {
+                _autoCrouching = false;
+                if (_isCrouching && !_isSliding)
+                    _isCrouching = false;
+            }
+        }
+
+        /// <summary>
+        /// 每帧环境运动辅助。数据源：<see cref="GaspAnimator.EnvironmentSensor"/> 的真实物理射线障碍缓存
+        /// （世界坐标、圆近似 + 高度区间）。经共享契约 <c>EnvironmentMotionRules</c> 求值后：
+        /// 1) 按速度展开探测距离（85cm + 0.42s×速度，≤320cm）提前看到收窄/锥桶/门板；
+        /// 2) 速度倍率平滑写入 _envSpeedScale → ComputeCurrentMaxSpeed 随 MaxSpeed 上行（两端同口径）；
+        /// 3) 低檐净空低于阈值自动蹲伏（GaspAnimator 读 _isCrouching 切 Crouch 模式），离开延时起身；
+        /// 4) 直行受阻时按候选方向间隙择优侧偏（保留原始输入幅值，只改方向）。
+        /// </summary>
+        private void ApplyEnvironmentMotionAssist(float dt)
+        {
+            if (Actor == null)
+                return;
+            if (_envAnimator == null)
+                _envAnimator = Actor.GetScript<GaspAnimator>();
+            var anim = _envAnimator;
+            if (!EnvironmentMotionAssist || anim == null)
+            {
+                _envSpeedScale = Mathf.Lerp(_envSpeedScale, 1f, Mathf.Saturate(dt * 6f));
+                _envSteerWeight = 0f;
+                _envClearance = float.MaxValue;
+                _envCeiling = float.MaxValue;
+                if (anim != null)
+                    anim.SidewaysSqueeze = false;
+                if (_autoCrouching && _isCrouching && !_isSliding)
+                {
+                    _autoCrouching = false;
+                    _isCrouching = false;
+                }
+                return;
+            }
+
+            if (DebugCourseTelemetry)
+                anim.DebugLog = true;
+
+            // 测速：优先用动画器上一帧的实测速度；起步/站定时给一个小基准，让探测随速度平滑展开。
+            float planarSpeed = anim.LastPlanarVelocity.Length;
+            float speedForProbe = Mathf.Max(planarSpeed, 140f);
+            anim.EnvironmentProbeRange = HundunWorld.Game.Gasp.GaspCourseSupport.AdaptiveProbeRange(speedForProbe);
+
+            int n = HundunWorld.Game.Gasp.GaspCourseSupport.BuildSamples(anim, Actor.Position, _envSamples.AsSpan());
+            var advice = Horizon.Game.Sim.EnvironmentMotionRules.Evaluate(
+                _envSamples.AsSpan(0, n), _moveDirection.X, _moveDirection.Z, speedForProbe);
+
+            _envSpeedScale = Mathf.Lerp(_envSpeedScale, advice.SpeedScale, Mathf.Saturate(dt * 5f));
+            _envClearance = advice.HorizontalClearance;
+            _envCeiling = advice.CeilingClearance;
+            // 窄缝侧身：横向净空 < 20cm（总宽 < 80cm）时由动画层侧转 90° 呈现侧身步态，
+            // 碰撞求解同口径收窄半径（StaticObstacleCollision.ResolveSidewaysBodyRadius）。
+            anim.SidewaysSqueeze = advice.SidewaysSqueeze;
+
+            // 侧偏目标滞回：选定一侧后至少保持 0.28s，除非输入方向明显改变（>25°）或同侧新目标；
+            // 避免在窄缝里左右候选逐帧翻转导致走之字（实测 C/E 方向抖动 49~83°/s）。
+            float now = Time.GameTime;
+            float mdx = _moveDirection.X, mdz = _moveDirection.Z;
+            float mlen = Mathf.Sqrt(mdx * mdx + mdz * mdz);
+            if (mlen > 1e-4f)
+            {
+                mdx /= mlen;
+                mdz /= mlen;
+            }
+            float crouchThreshold = Mathf.Max(EnvironmentAutoCrouchClearance, 1f);
+            // 低檐/蹲伏通道要求直穿（水平面不再为水平障碍侧偏）：否则 94cm 檐下侧偏会把人推离走廊中线，
+            // 导致 55cm 檐入口从 x=5900 漂到 5886、yaw 跟着乱摆。
+            bool suppressSteer = _isCrouching || advice.CeilingClearance < crouchThreshold;
+            if (!suppressSteer && advice.SteerWeight > 0.02f && mlen > 1e-4f)
+            {
+                bool haveTarget = _envSteerTargetWeight > 0.02f;
+                float inputDot = haveTarget ? mdx * _envSteerInputX + mdz * _envSteerInputZ : 1f;
+                float sideDot = haveTarget ? advice.SteerX * _envSteerTargetX + advice.SteerZ * _envSteerTargetZ : 1f;
+                bool canSwitch = !haveTarget || now >= _envSteerHoldUntil || inputDot < 0.90f || sideDot > 0.20f;
+                if (canSwitch)
+                {
+                    _envSteerTargetX = advice.SteerX;
+                    _envSteerTargetZ = advice.SteerZ;
+                    _envSteerTargetWeight = advice.SteerWeight;
+                    _envSteerHoldUntil = now + 0.28f;
+                    _envSteerInputX = mdx;
+                    _envSteerInputZ = mdz;
+                }
+                else
+                {
+                    // 保持已选侧但按当前受阻程度限幅，避免保持期内转向过强。
+                    _envSteerTargetWeight = Mathf.Min(_envSteerTargetWeight, Mathf.Max(advice.SteerWeight, 0.20f));
+                }
+            }
+            else
+            {
+                _envSteerTargetWeight = Mathf.Lerp(_envSteerTargetWeight, 0f, Mathf.Saturate(dt * 6f));
+                if (_envSteerTargetWeight < 0.01f)
+                {
+                    _envSteerTargetWeight = 0f;
+                    _envSteerTargetX = 0f;
+                    _envSteerTargetZ = 0f;
+                }
+            }
+            float steerBlend = 1f - Mathf.Exp(-dt * 5f);
+            _envSteerWeight = Mathf.Lerp(_envSteerWeight, _envSteerTargetWeight, steerBlend);
+            _envSteerX = Mathf.Lerp(_envSteerX, _envSteerTargetX, steerBlend);
+            _envSteerZ = Mathf.Lerp(_envSteerZ, _envSteerTargetZ, steerBlend);
+
+            // 低檐自动俯身：净空低于 EnvironmentAutoCrouchClearance（默认 168cm）即自动蹲伏，
+            // 回到 阈值+12cm 以上并保持 0.35s 后自动起身；手动蹲伏（_autoCrouching=false）不被自动释放。
+            if (advice.CeilingClearance < crouchThreshold && !_isCrouching && !_isSliding)
+            {
+                _isCrouching = true;
+                _autoCrouching = true;
+                _autoCrouchReleaseAt = Time.GameTime + 0.35f;
+            }
+            else if (_autoCrouching && !_isSliding)
+            {
+                if (advice.CeilingClearance < crouchThreshold + 12f)
+                    _autoCrouchReleaseAt = Time.GameTime + 0.35f;
+                else if (Time.GameTime >= _autoCrouchReleaseAt)
+                {
+                    _autoCrouching = false;
+                    if (_isCrouching)
+                        _isCrouching = false;
+                }
+            }
+
+            // 极低檐自动滑铲（论文 Fig.19 卧倒/贴地段）：净空 < 75cm（55cm 最低檐）且接地前行时
+            // 自动切滑铲低姿态通过，方向锁定进入时方向；滑出低檐后恢复站姿/蹲伏。
+            if (Horizon.Game.Sim.EnvironmentMotionRules.ShouldAutoSlide(
+                    advice.CeilingClearance, _isGrounded, _moveDirection.LengthSquared > 0.001f)
+                && !_isSliding
+                && Time.GameTime >= _autoLowSlideCooldownUntil)
+            {
+                StartSlide();
+                if (_isSliding)
+                {
+                    _autoLowSliding = true;
+                    _autoCrouching = true;
+                    _autoCrouchReleaseAt = Time.GameTime + 0.35f;
+                    _currentMoveSpeed = Mathf.Max(_currentMoveSpeed, MoveSpeed * Mathf.Max(1f, EnvironmentLowSlideSpeedBoost));
+                    float sec = Mathf.Max(0.1f, EnvironmentAutoSlideSeconds);
+                    _slideDuration = Mathf.Min(_slideDuration, sec);
+                    _autoLowSlideCooldownUntil = Time.GameTime + sec + 0.6f;
+                }
+            }
+            else if (_autoLowSliding && !_isSliding)
+            {
+                _autoLowSliding = false;
+            }
+
+            // 直行受阻：向空隙侧偏（点击寻路/跟随自带避障，不叠加；滑行锁方向不叠加；低檐/蹲伏直穿不侧偏）。
+            if (!_isMovingToTarget && !_followSteerActive && !_isSliding && !suppressSteer
+                && _moveDirection.LengthSquared > 1e-6f && _envSteerWeight > 0.01f)
+            {
+                var steer = new Horizon.Game.Sim.EnvironmentMotionAdvice(
+                    1f, 0f, float.MaxValue, _envSteerX, _envSteerZ, Mathf.Saturate(_envSteerWeight), false);
+                _moveDirection = HundunWorld.Game.Gasp.GaspCourseSupport.BlendDirection(
+                    _moveDirection, in steer, EnvironmentAssistSteerStrength);
+            }
+        }
+
+        // ── 自动训练（标记文件 gasp_course_auto.on）──
+
+        private static string CourseDataDir =>
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HundunWorld");
+
+        private static bool HasCourseMarker(string fileName)
+        {
+            try { return System.IO.File.Exists(System.IO.Path.Combine(CourseDataDir, fileName)); }
+            catch { return false; }
+        }
+
+        private string CourseTelemetryPath()
+        {
+            if (!string.IsNullOrEmpty(DebugCourseTelemetryFile))
+                return DebugCourseTelemetryFile;
+            return System.IO.Path.Combine(CourseDataDir, "gasp_course_train.log");
+        }
+
+        private static void CourseProbe(string msg)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(CourseDataDir);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(CourseDataDir, "gasp_course_probe.log"),
+                    msg + "\n", System.Text.Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        private void WriteCourseTelemetryLine(string line)
+        {
+            try
+            {
+                string path = CourseTelemetryPath();
+                string dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.AppendAllText(path, line + "\n", System.Text.Encoding.UTF8);
+            }
+            catch
+            {
+                // 遥测失败不影响运动逻辑
+            }
+        }
+
+        /// <summary>只让真正本地玩家对应的 PlayerController 跑自动训练（排除预览/远端角色实例）。</summary>
+        private bool IsAutoCourseLocalActor()
+        {
+            if (Actor == null)
+                return false;
+            string n = Actor.Name ?? "";
+            if (n.StartsWith("LocalPlayer", StringComparison.Ordinal))
+                return true;
+            // 预览/远端角色与登录场景在原点附近；训练场区域（出生点周边 30m）内才视为世界本地角色。
+            var p = Actor.Position;
+            return p.X >= 3500f && p.X <= 6500f && p.Z >= -18500f && p.Z <= -13500f;
+        }
+
+        /// <summary>
+        /// 自动移动（自动训练 / 点击寻路 / 跟随）是否应自动冲刺：
+        /// 只在开阔无障碍、接地、非蹲/滑、环境感知无障碍近旁（MM 环境障碍数 0、横向净空≥45cm、低檐≥180cm、无侧偏）
+        /// 且不临近转弯/跳栏时开启；体力按滞回阈值由 GAS GA_Sprint 消耗/恢复驱动，避免开合抖动。
+        /// </summary>
+        private bool ShouldAutoSprint()
+        {
+            if (!AutoSprintWhenMoving)
+                return false;
+            bool autoMoving = (_autoCourseStarted && !_autoCourseFinished) || _isMovingToTarget || _followSteerActive;
+            if (!autoMoving)
+                return false;
+            if (!_isGrounded || _isCrouching || _isSliding)
+                return false;
+            if (_moveDirection.LengthSquared <= 0.05f)
+                return false;
+            if (_traversalDriver != null && _traversalDriver.IsTraversing)
+                return false;
+            if (_autoCourseTraversing || _autoCourseObstacleAhead)
+                return false;
+            var anim = _envAnimator;
+            if (anim == null && Actor != null)
+            {
+                anim = Actor.GetScript<GaspAnimator>();
+                _envAnimator = anim;
+            }
+            if (anim != null && anim.EnvironmentPenalty > 50f)
+                return false;
+            if (_envClearance < AutoSprintMinClearance || _envCeiling < AutoSprintMinCeiling)
+                return false;
+            if (_envSteerWeight > 0.05f)
+                return false;
+            if (_isMovingToTarget && _clickToMoveSpeedScale < 0.92f)
+                return false;
+            if (_followSteerActive && _followSteerSpeedScale < 0.92f)
+                return false;
+            // 自动训练：临近路点/转弯前收油（避免冲过路点）；越障路线靠近障碍时不冲刺，保持可控接近速度。
+            if (_autoCourseStarted && !_autoCourseFinished && Actor != null)
+            {
+                var wps = ActiveAutoCourseWaypoints(_autoCourseCrossRoute);
+                if (wps != null)
+                {
+                    var pos = Actor.Position;
+                    int wpCount = wps.GetLength(0);
+                    int wp = Mathf.Clamp(_autoCourseWaypoint, 0, wpCount - 1);
+                    float tx = wps[wp, 0], tz = wps[wp, 1];
+                    float dx = tx - pos.X, dz = tz - pos.Z;
+                    float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                    if (dist < (_autoCourseCrossRoute ? 90f : 160f))
+                        return false;
+                    if (wp < wpCount - 1)
+                    {
+                        float nx = wps[wp + 1, 0] - tx, nz = wps[wp + 1, 1] - tz;
+                        float la = Mathf.Sqrt(dx * dx + dz * dz);
+                        float lb = Mathf.Sqrt(nx * nx + nz * nz);
+                        if (la > 1e-3f && lb > 1e-3f && (dx * nx + dz * nz) / (la * lb) < 0.90f)
+                            return false; // 下一段转弯 >约 26°：提前收油
+                    }
+                    if (Mathf.Abs(pos.X - 5900f) <= 340f && pos.Z <= -15620f && pos.Z >= -15845f)
+                        return false; // D 跳栏区
+                }
+            }
+            float stamina = _gas != null && _gas.IsInitialized ? _gas.GetAttribute("Stamina") : CurrentStamina;
+            if (stamina <= AutoSprintStaminaOff)
+                _autoSprintLatched = false;
+            else if (stamina >= AutoSprintStaminaOn)
+                _autoSprintLatched = true;
+            return _autoSprintLatched && stamina > AutoSprintStaminaOff;
+        }
+
+        /// <summary>
+        /// 越障前探：在低探针高度（脚上 40cm）沿行进方向找静态障碍命中点。
+        /// 与绕障用的 80cm 探针互补：能覆盖 55~75cm 的矮栏/矮墙（80cm 探针会从上方越过漏检）。
+        /// </summary>
+        private bool ProbeObstacleAhead(Vector3 position, Vector3 heading, float probeDistance, out Vector3 hitPoint)
+        {
+            hitPoint = position;
+            if (Actor == null)
+                return false;
+            // 物理射线：层掩码取全层（与 GASP Traversal 探针一致），避免测试场/场景障碍层不同导致漏检；
+            // 只认正面迎向行进方向的障碍面（法线与前进方向夹角 >~37°），排除擦到侧墙/路锥边角的误判。
+            var origin = position + Vector3.Up * AutoCrossProbeHeight;
+            if (Physics.RayCast(origin, heading, out RayCastHit hit, probeDistance, uint.MaxValue, false)
+                && !IsIgnorableHit(hit) && !IsWaterSurface(hit) && IsBlockingCollider(hit))
+            {
+                var n = hit.Normal;
+                float nLen = Mathf.Sqrt(n.X * n.X + n.Z * n.Z);
+                float hLen = Mathf.Sqrt(heading.X * heading.X + heading.Z * heading.Z);
+                if (nLen > 0.2f && hLen > 1e-3f && Mathf.Abs(n.Y) < 0.4f
+                    && (n.X * heading.X + n.Z * heading.Z) / (nLen * hLen) < -0.8f)
+                {
+                    hitPoint = hit.Point;
+                    return true;
+                }
+            }
+            // 共享契约静态盒表兜底（GaspTestField 障碍盒：客户端/服务端碰撞同源，不依赖渲染碰撞体）。
+            return TryProbeBoxesAhead(position, heading, probeDistance, out hitPoint, out _, out _, true);
+        }
+
+        /// <summary>
+        /// 共享契约静态盒前探：在 <see cref="Horizon.Game.Sim.StaticObstacleCollision.GaspTestFieldBoxes"/> 中沿水平射线
+        /// 找最近的可跨越障碍盒（顶高 20~220cm 且非脚下平台/悬空天花板），返回命中点、顶高与沿行进方向的障碍深度。
+        /// 坐标：静态盒 ECS 的 X→Flax X、ECS Y→Flax Z、ECS Z→Flax Y(向上)。
+        /// <paramref name="traversalOnly"/> 时只认翻越排 GaspTest_* 与 D 跳栏（避免把 A/B/C/E 走廊侧墙/锥桶当越障目标）。
+        /// </summary>
+        private static bool TryProbeBoxesAhead(Vector3 position, Vector3 heading, float maxDist,
+            out Vector3 hitPoint, out float topHeight, out float depthAlong, bool traversalOnly = false)
+        {
+            hitPoint = position;
+            topHeight = 0f;
+            depthAlong = 0f;
+            float hx = heading.X, hz = heading.Z;
+            if (hx * hx + hz * hz < 1e-6f)
+                return false;
+
+            var boxes = Horizon.Game.Sim.StaticObstacleCollision.GaspTestFieldBoxes;
+            float best = float.MaxValue;
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                var b = boxes[i];
+                if (traversalOnly && !(b.Name.StartsWith("GaspTest_", System.StringComparison.Ordinal)
+                                       || b.Name.IndexOf("JumpFence", System.StringComparison.Ordinal) >= 0))
+                    continue;
+                float top = b.MaxZ - position.Y;
+                float bottom = b.MinZ - position.Y;
+                if (top < 20f || top > ClickToMoveMaxClimbHeight + 1f)
+                    continue;
+                if (bottom > 180f)
+                    continue; // 悬空过高（天花板）不算水平阻挡
+                float tMin = 0f, tMax = maxDist;
+                if (!SlabRange(b.MinX - position.X, b.MaxX - position.X, hx, ref tMin, ref tMax))
+                    continue;
+                if (!SlabRange(b.MinY - position.Z, b.MaxY - position.Z, hz, ref tMin, ref tMax))
+                    continue;
+                if (tMin > tMax || tMax <= 0f || tMin >= best)
+                    continue;
+                best = tMin;
+                topHeight = top;
+                // 障碍沿行进方向的真实深度（不随前探距离截断）：D 跳栏 25cm（薄） vs Hurdle/Vault/Mantle/Climb 120~140cm（厚）
+                depthAlong = Mathf.Abs(hx) * (b.MaxX - b.MinX) + Mathf.Abs(hz) * (b.MaxY - b.MinY);
+                hitPoint = new Vector3(position.X + hx * tMin, position.Y + top * 0.5f, position.Z + hz * tMin);
+            }
+            return best < float.MaxValue;
+        }
+
+        /// <summary>射线与一维区间 slab 求交（更新 [tMin,tMax]）。</summary>
+        private static bool SlabRange(float min, float max, float dir, ref float tMin, ref float tMax)
+        {
+            if (Mathf.Abs(dir) < 1e-6f)
+                return min <= 0f && max >= 0f;
+            float t1 = min / dir;
+            float t2 = max / dir;
+            if (t1 > t2)
+            {
+                float tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
+            if (t1 > tMin) tMin = t1;
+            if (t2 < tMax) tMax = t2;
+            return tMin <= tMax;
+        }
+
+        /// <summary>
+        /// 判定障碍是否为"矮且薄"（如单道跳栏 55cm）：顶高 ≤ <see cref="AutoCrossMaxJumpHeight"/>，
+        /// 且沿行进方向 45~80cm 处顶面已消失（不是厚平台/矮墙）。矮薄障碍走纯跳跃，
+        /// 其余（Hurdle_60 厚矮墙、Vault_100、Mantle_120、Climb_220）走 GAS Traversal 翻越/攀爬/攀岩。
+        /// </summary>
+        private bool IsThinLowObstacle(Vector3 position, Vector3 heading, Vector3 hitPoint, out float topHeight)
+        {
+            topHeight = 0f;
+            if (!TryMeasureObstacleTopHeight(position, heading, hitPoint, out topHeight))
+                return false;
+            if (topHeight > AutoCrossMaxJumpHeight)
+                return false;
+
+            float topY = position.Y + topHeight;
+            for (float d = 45f; d <= 80f; d += 35f)
+            {
+                var probe = new Vector3(hitPoint.X + heading.X * d, topY + 30f, hitPoint.Z + heading.Z * d);
+                if (Physics.RayCast(probe, Vector3.Down, out RayCastHit aheadTop, 140f, uint.MaxValue, false)
+                    && !IsIgnorableHit(aheadTop) && aheadTop.Point.Y >= topY - 18f)
+                    return false; // 顶面延续：厚平台/矮墙，交给 Traversal（Hurdle/Vault/Mantle）
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 自动训练触发的 GAS 翻越/攀爬/攀岩：经 GAS 输入链（Input.Traversal → GA_Traversal → GaspTraversalDriver）
+        /// 起翻；方向取当前路点行进方向，驱动按障碍高度与接近速度分类 Hurdle/Vault/Mantle/Climb。
+        /// </summary>
+        private bool TryBeginAutoCourseTraversal(Vector3 position, Vector3 heading, float topHeight)
+        {
+            if (_traversalDriver == null && Actor != null)
+                _traversalDriver = Actor.GetScript<GaspTraversalDriver>();
+            var driver = _traversalDriver;
+            bool driverReady = driver != null && driver.Enable && driver.Controller != null;
+            if (!driverReady || driver.IsTraversing)
+                return false;
+            if (!_isGrounded || _isSliding)
+                return false;
+            if (topHeight < 20f || topHeight > ClickToMoveMaxClimbHeight + 1f)
+                return false;
+
+            // 翻越方向即行进方向：驱动从上下文 MoveDirectionWorld 取探测方向
+            _moveDirection = heading;
+            _autoCourseLookYaw = Mathf.Atan2(heading.X, heading.Z) * Mathf.RadiansToDegrees;
+            _hasAutoCourseLookYaw = true;
+            DebugLookYawDegrees = _autoCourseLookYaw;
+
+            bool gasReady = _gas != null && _gas.IsInitialized;
+            if (gasReady)
+                _gas.AbilityInputTagPressed(_gas.GetInputTag("Traversal", "Input.Traversal"));
+            else
+                driver.TryBeginTraversal();
+
+            if (driver.Controller == null || !driver.IsTraversing)
+            {
+                _autoCourseCrossCooldownAt = Time.GameTime + 0.35f;
+                return false;
+            }
+            _autoCourseTraversing = true;
+            _autoCourseTraversalElapsed = 0f;
+            _autoCourseTraversalStart = position;
+            _autoCourseTraversals++;
+            WriteCourseTelemetryLine(
+                $"[AutoCross] start t={Time.GameTime:F2} wp={_autoCourseWaypoint} topH={topHeight:F0}"
+                + $" action={driver.Controller.Plan?.ActionName} clip={driver.LastClip}"
+                + $" pos=({position.X:F0},{position.Y:F0},{position.Z:F0})");
+            return true;
+        }
+
+        /// <summary>
+        /// 纯代码自动训练驱动：等本地角色进入世界并接地后，权威传送到路线起点（出生点），
+        /// 逐路点朝目标方向写 _moveDirection（随后交环境辅助按间隙减速/侧偏），
+        /// 在 D 跳栏前发一次 DebugJump 边沿（Go 翻越/跳跃），到终点或 8s 无进展（卡住）写汇总行并结束。
+        /// </summary>
+        /// <summary>绕 Y 轴旋转水平方向（自动训练卡墙绕行用）。</summary>
+        private static Vector3 AutoCourseRotateY(Vector3 dir, float angle)
+        {
+            float c = Mathf.Cos(angle), s = Mathf.Sin(angle);
+            return new Vector3(dir.X * c + dir.Z * s, 0f, -dir.X * s + dir.Z * c);
+        }
+
+        /// <summary>沿给定水平方向探测到最近静态障碍盒的距离（无命中返回 maxDist）。</summary>
+        private static float AutoCourseFreeDistance(Vector3 pos, Vector3 heading, float maxDist)
+        {
+            if (!TryProbeBoxesAhead(pos, heading, maxDist, out var hit, out _, out _, false))
+                return maxDist;
+            var d = hit - pos;
+            d.Y = 0f;
+            return Mathf.Clamp(d.Length, 0f, maxDist);
+        }
+
+        private void ApplyAutoCourse(float dt)
+        {
+            if (!DebugAutoCourse && !_autoCourseMarkerPresent)
+                return;
+            if (!_autoCourseMarkerPresent)
+            {
+                _autoCourseMarkerPresent = HasCourseMarker("gasp_course_auto.on");
+                if (!_autoCourseMarkerPresent)
+                    return;
+            }
+            if (Actor == null || _autoCourseFinished)
+            {
+                _autoCourseInputScale = 1f;
+                return;
+            }
+
+            if (!_autoCourseStarted)
+            {
+                if (!IsAutoCourseLocalActor())
+                    return;
+                if (Time.GameTime < _autoCourseNextStartTry)
+                    return;
+                if (Time.GameTime >= _autoCourseProbeAt)
+                {
+                    _autoCourseProbeAt = Time.GameTime + 1f;
+                    bool ent = TryFindLocalPlayerEntity();
+                    CourseProbe($"wait t={Time.GameTime:F1} entity={ent} grounded={_isGrounded} game={HundunWorldGame.Instance != null} pos=({Actor.Position.X:F0},{Actor.Position.Z:F0})");
+                }
+                if (!TryFindLocalPlayerEntity() || !_isGrounded)
+                {
+                    _autoCourseNextStartTry = Time.GameTime + 0.4f;
+                    return;
+                }
+                var game = HundunWorldGame.Instance;
+                if (game == null)
+                {
+                    _autoCourseNextStartTry = Time.GameTime + 0.4f;
+                    return;
+                }
+                // 越障测试路线（gasp_course_cross.on）：从 GaspTest 翻越排南侧出发；否则走原训练课程路线。
+                _autoCourseCrossRoute = HasCourseMarker("gasp_course_cross.on");
+                var startPos = _autoCourseCrossRoute ? new Vector3(3844f, 15f, -15965f) : new Vector3(4684f, 15f, -16288f);
+                bool ok = game.TryTeleportLocalPlayerTo(startPos, 0f, "AutoCourseStart");
+                CourseProbe($"teleport ok={ok} t={Time.GameTime:F1} cross={_autoCourseCrossRoute}");
+                if (!ok)
+                {
+                    _autoCourseNextStartTry = Time.GameTime + 0.5f;
+                    return;
+                }
+                // 传送落点已是地面：立刻标接地并清空动画器运动历史，避免开局误播 Fall→Land 1.2s。
+                _isGrounded = true;
+                var teleportedAnim = _envAnimator ?? Actor.GetScript<GaspAnimator>();
+                _envAnimator = teleportedAnim;
+                teleportedAnim?.NotifyTeleported();
+                _autoCourseStarted = true;
+                _autoCourseStartedAt = Time.GameTime;
+                _autoCourseWaypoint = 0;
+                _autoCourseJumpDone = false;
+                _autoCourseJumpClearAt = 0f;
+                _autoCourseJumps = 0;
+                _autoCourseJumpRetryAt = 0f;
+                _autoCourseTraversing = false;
+                _autoCourseTraversalElapsed = 0f;
+                _autoCourseBlockedElapsed = 0f;
+                _autoCourseCrossCooldownAt = 0f;
+                _autoCourseObstacleAhead = false;
+                _autoCourseTraversals = 0;
+                _autoCourseTraversalOk = 0;
+                DebugJump = false;
+                _autoCourseFinished = false;
+                _autoCourseProgressX = startPos.X;
+                _autoCourseProgressZ = startPos.Z;
+                _autoCourseLastProgressAt = Time.GameTime;
+                _autoCourseStuckAccum = 0f;
+                _autoCourseDetourUntil = 0f;
+                _autoCourseDetourSign = 0f;
+                _autoCourseHasPrevPos = false;
+                _hasAutoCourseLookYaw = false;
+                _autoCourseNextStartTry = Time.GameTime + 1.5f;
+                ResetEnvironmentAssistState();
+                WriteCourseTelemetryLine(
+                    $"=== AutoCourse start t={Time.GameTime:F2} waypoints={ActiveAutoCourseWaypoints(_autoCourseCrossRoute).GetLength(0)}"
+                    + $" cross={_autoCourseCrossRoute}"
+                    + $" assist={EnvironmentMotionAssist} autoCrouch={EnvironmentAutoCrouchClearance:F0} ===");
+                return;
+            }
+
+            if (Time.GameTime - _autoCourseStartedAt < 1.2f)
+                return;
+
+            var pos = Actor.Position;
+
+            // GAS 翻越/攀爬/攀岩进行中：冻结寻路输入（位移与动画由翻越权威链路推进），
+            // 结束后从落点续接当前路点（落顶/越障后继续沿路线前进）。
+            if (_autoCourseTraversing)
+            {
+                _autoCourseTraversalElapsed += dt;
+                var tdriver = _traversalDriver != null ? _traversalDriver : Actor.GetScript<GaspTraversalDriver>();
+                _traversalDriver = tdriver;
+                bool tactive = tdriver != null && tdriver.IsTraversing;
+                if (tactive && _autoCourseTraversalElapsed < AutoCourseTraversalTimeoutSeconds)
+                {
+                    _moveDirection = Vector3.Zero;
+                    _autoCourseLastProgressAt = Time.GameTime; // 翻越期间不计入卡死判定
+                    return;
+                }
+                if (tactive)
+                    tdriver.AbortTraversal();
+                _autoCourseTraversing = false;
+                _autoCourseTraversalElapsed = 0f;
+                _autoCourseCrossCooldownAt = Time.GameTime + (tactive ? 0.8f : 0.5f);
+
+                var landed = Actor.Position;
+                float hdx = landed.X - _autoCourseTraversalStart.X;
+                float hdz = landed.Z - _autoCourseTraversalStart.Z;
+                float dy = landed.Y - _autoCourseTraversalStart.Y;
+                bool advanced = hdx * hdx + hdz * hdz > 30f * 30f || Mathf.Abs(dy) > 10f;
+                if (advanced)
+                {
+                    _autoCourseTraversalOk++;
+                    _autoCourseProgressX = landed.X;
+                    _autoCourseProgressZ = landed.Z;
+                    _autoCourseLastProgressAt = Time.GameTime;
+                }
+                // 未推进（被权威拒绝/超时中止）不复位进展计时：连续失败由 8s 卡死兜底暴露，而不是无限重试。
+                WriteCourseTelemetryLine(
+                    $"[AutoCross] end t={Time.GameTime:F2} advanced={advanced} ok={_autoCourseTraversalOk}/{_autoCourseTraversals}"
+                    + $" action={tdriver?.Controller?.Plan?.ActionName} clip={tdriver?.LastClip}"
+                    + $" pos=({landed.X:F0},{landed.Y:F0},{landed.Z:F0}) wp={_autoCourseWaypoint}");
+                return;
+            }
+
+            var wps = ActiveAutoCourseWaypoints(_autoCourseCrossRoute);
+            int wpCount = wps.GetLength(0);
+
+            // 推进路点（12cm 容差；固定步长累加器恢复实时速度后，低帧率下每帧位移可达数十 cm，
+            // 容差至少覆盖一帧最大位移（冲刺 12.5m/s），避免一帧跨过路点后回头振荡）。
+            float wpTolerance = Mathf.Max(12f, 1250f * Mathf.Clamp(dt, 0f, 0.1f));
+            float tx = wps[_autoCourseWaypoint, 0];
+            float tz = wps[_autoCourseWaypoint, 1];
+            float dx = tx - pos.X;
+            float dz = tz - pos.Z;
+            float dist = Mathf.Sqrt(dx * dx + dz * dz);
+            while (dist < wpTolerance && _autoCourseWaypoint < wpCount - 1)
+            {
+                _autoCourseWaypoint++;
+                tx = wps[_autoCourseWaypoint, 0];
+                tz = wps[_autoCourseWaypoint, 1];
+                dx = tx - pos.X;
+                dz = tz - pos.Z;
+                dist = Mathf.Sqrt(dx * dx + dz * dz);
+            }
+
+            // 卡墙侧滑：固定步长实时化后，低帧率单帧位移变大，窄缝/锥阵里反应式转向一旦正面撞上
+            // 障碍面，碰撞求解只有法向反推、没有切向分量 → 原地卡死（v33 实测 C 锥阵 x≈5988 卡死）。
+            // 连续 0.35s 位移 < 2cm 时，向左右各偏 60° 探测障碍，选更空的一侧绕行 0.45s（仅自动训练）。
+            float spdx = pos.X - _autoCoursePrevPos.X;
+            float spdz = pos.Z - _autoCoursePrevPos.Z;
+            float stepMoved = _autoCourseHasPrevPos ? Mathf.Sqrt(spdx * spdx + spdz * spdz) : 999f;
+            _autoCoursePrevPos = pos;
+            _autoCourseHasPrevPos = true;
+            if (stepMoved < 2f && _autoCourseWaypoint < wpCount - 1)
+                _autoCourseStuckAccum += dt;
+            else
+                _autoCourseStuckAccum = 0f;
+            if (_autoCourseStuckAccum >= 0.35f && Time.GameTime >= _autoCourseDetourUntil && dist > 1e-3f
+                && !(_autoCourseObstacleAhead
+                     && (Time.GameTime < _autoCourseJumpRetryAt || Time.GameTime < _autoCourseCrossCooldownAt)))
+            {
+                var head = new Vector3(dx / dist, 0f, dz / dist);
+                float probeDist = 160f;
+                float posSide = AutoCourseFreeDistance(pos, AutoCourseRotateY(head, Mathf.Pi / 3f), probeDist);
+                float negSide = AutoCourseFreeDistance(pos, AutoCourseRotateY(head, -Mathf.Pi / 3f), probeDist);
+                _autoCourseDetourSign = posSide >= negSide ? 1f : -1f;
+                _autoCourseDetourUntil = Time.GameTime + 0.45f;
+                _autoCourseStuckAccum = 0f;
+                WriteCourseTelemetryLine(
+                    $"[AutoCourse] detour t={Time.GameTime:F2} wp={_autoCourseWaypoint} sign={_autoCourseDetourSign:F0}"
+                    + $" free(+60)={posSide:F0} free(-60)={negSide:F0} pos=({pos.X:F0},{pos.Z:F0})");
+            }
+
+            _autoCourseObstacleAhead = false;
+            // 单帧跳跃边沿清除；上一跳已结算则允许下一拍重试。
+            if (DebugJump && Time.GameTime >= _autoCourseJumpClearAt)
+                DebugJump = false;
+            if (_autoCourseJumpDone && Time.GameTime >= _autoCourseJumpRetryAt)
+                _autoCourseJumpDone = false;
+
+            // 自动越障：前方静态障碍（薄矮栏→经 GAS 跳跃；其余可翻越/攀爬/攀岩障碍→经 GAS Traversal，
+            // 由 Chooser/分类器按高度与速度选 Hurdle/Vault/Mantle/Climb）。
+            if (dist > 1e-3f && _isGrounded && !_isSliding && !_autoCrouching)
+            {
+                var moveHeading = new Vector3(dx / dist, 0f, dz / dist);
+                float probeDist = Mathf.Min(AutoCrossBlockProbeDistance, dist + 30f);
+                Vector3 crossPoint = pos;
+                float crossTop = 0f, crossDepth = 0f;
+                bool boxHit = probeDist >= 30f
+                    && TryProbeBoxesAhead(pos, moveHeading, probeDist, out crossPoint, out crossTop,
+                        out crossDepth, true);
+                if (boxHit && crossTop >= 20f && crossTop <= ClickToMoveMaxClimbHeight)
+                {
+                    var bd = crossPoint - pos;
+                    bd.Y = 0f;
+                    float blockDist = bd.Length;
+                    _autoCourseObstacleAhead = true;
+                    // 顶高 ≤75cm 且沿行进方向深度 ≤55cm：矮薄障碍（D 跳栏 25cm 深）→ 纯跳跃；
+                    // 其余（Hurdle_60/Vault_100/Mantle_120/Climb_220，深度 120~140cm）→ GAS Traversal。
+                    if (crossDepth <= 55f && crossTop <= AutoCrossMaxJumpHeight)
+                    {
+                        _autoCourseBlockedElapsed = 0f;
+                        // 矮薄障碍（如 D 跳栏 55cm）：纯跳跃越过，避免 Hurdle 翻越中途取消卡进栏前膨胀区。
+                        if (!_autoCourseJumpDone && Time.GameTime >= _autoCourseJumpRetryAt)
+                        {
+                            DebugJump = true;
+                            _autoCourseJumpClearAt = Time.GameTime + 0.08f;
+                            _autoCourseJumpDone = true;
+                            _autoCourseJumps++;
+                            _autoCourseJumpRetryAt = Time.GameTime + 1.4f;
+                            WriteCourseTelemetryLine(
+                                $"[AutoCross] jump t={Time.GameTime:F2} wp={_autoCourseWaypoint} topH={crossTop:F0}"
+                                + $" dist={blockDist:F0} pos=({pos.X:F0},{pos.Y:F0},{pos.Z:F0})");
+                        }
+                    }
+                    else
+                    {
+                        var crossAnim = _envAnimator ?? Actor.GetScript<GaspAnimator>();
+                        float planarSpeed = crossAnim != null ? crossAnim.LastPlanarVelocity.Length : 0f;
+                        _autoCourseBlockedElapsed += dt;
+                        // 仅在跑动贴近（保留跑步步态→Hurdle/Vault 分类）、被挡停（贴近且低速）或持续受阻时起翻；
+                        // 目标盒限定为翻越排/D 跳栏，不会把走廊侧墙/锥桶误当越障目标。
+                        bool approachRun = planarSpeed >= 200f && blockDist <= 70f;
+                        bool blockedHard = planarSpeed < 130f && blockDist <= 85f;
+                        if ((approachRun || blockedHard || _autoCourseBlockedElapsed >= 0.35f) && blockDist <= 100f
+                            && Time.GameTime >= _autoCourseCrossCooldownAt
+                            && TryBeginAutoCourseTraversal(pos, moveHeading, crossTop))
+                            return;
+                    }
+                }
+                else
+                {
+                    _autoCourseBlockedElapsed = 0f;
+                }
+            }
+            else
+            {
+                _autoCourseBlockedElapsed = 0f;
+            }
+
+            // 进展/卡死检测：>30cm 记进展；>8s 无进展判卡住。
+            float movedSq = (pos.X - _autoCourseProgressX) * (pos.X - _autoCourseProgressX)
+                          + (pos.Z - _autoCourseProgressZ) * (pos.Z - _autoCourseProgressZ);
+            if (movedSq > 900f)
+            {
+                _autoCourseProgressX = pos.X;
+                _autoCourseProgressZ = pos.Z;
+                _autoCourseLastProgressAt = Time.GameTime;
+            }
+            else if (Time.GameTime - _autoCourseLastProgressAt > 8f)
+            {
+                _autoCourseFinished = true;
+                _moveDirection = Vector3.Zero;
+                DebugLookYawDegrees = float.NaN;
+                WriteCourseTelemetryLine(
+                    $"=== AutoCourse STUCK t={Time.GameTime:F2} elapsed={Time.GameTime - _autoCourseStartedAt:F1}s"
+                    + $" wp={_autoCourseWaypoint} pos=({pos.X:F0},{pos.Y:F0},{pos.Z:F0})"
+                    + $" jumps={_autoCourseJumps} cross={_autoCourseTraversalOk}/{_autoCourseTraversals} ===");
+                return;
+            }
+
+            // 越障测试路线终点要求落地后到达（避免从 220cm 高墙下顶途中 2D 容差提前判 DONE）。
+            if (_autoCourseWaypoint == wpCount - 1 && dist < Mathf.Max(45f, wpTolerance) && (!_autoCourseCrossRoute || _isGrounded))
+            {
+                _autoCourseFinished = true;
+                _moveDirection = Vector3.Zero;
+                DebugLookYawDegrees = float.NaN;
+                WriteCourseTelemetryLine(
+                    $"=== AutoCourse DONE t={Time.GameTime:F2} elapsed={Time.GameTime - _autoCourseStartedAt:F1}s"
+                    + $" wp={_autoCourseWaypoint} pos=({pos.X:F0},{pos.Y:F0},{pos.Z:F0})"
+                    + $" jumps={_autoCourseJumps} cross={_autoCourseTraversalOk}/{_autoCourseTraversals}"
+                    + $" route={(_autoCourseCrossRoute ? "cross" : "course")} ===");
+                return;
+            }
+
+            // 朝路点方向（随后环境辅助再做侧偏）；自动训练把视角/朝向同步到实际行进方向，
+            // 让角色面向路径转身（论文式“只按前进”而不是横移/倒退完成整条路线）。
+            if (dist > 1e-3f)
+            {
+                _moveDirection = new Vector3(dx / dist, 0f, dz / dist);
+                // 固定步长累加器实时化后，低帧率下每帧位移可达 25~40cm，C 锥阵等窄缝（间隙 45cm）里
+                // 反应式转向（每渲染帧更新一次）容易一步撞进障碍面并卡死；训练脚本在窄净空内限速，
+                // 保证每帧位移 ≤10cm 让转向来得及修正（仅自动训练生效，不影响玩家输入）。
+                _autoCourseInputScale = 1f;
+                if (_envClearance > 0f && _envClearance < 45f)
+                {
+                    float speedFor10CmPerFrame = 10f / Mathf.Max(Time.DeltaTime, 0.001f);
+                    _autoCourseInputScale = Mathf.Clamp(speedFor10CmPerFrame / Mathf.Max(CurrentTargetSpeed, 1f), 0.15f, 1f);
+                }
+                if (Time.GameTime < _autoCourseDetourUntil)
+                {
+                    // 卡墙侧滑绕行中：按探测结果偏转 ±60°，速度至少保留 ~200cm/s 尽快脱出死点。
+                    _moveDirection = AutoCourseRotateY(_moveDirection, _autoCourseDetourSign * Mathf.Pi / 3f);
+                    _autoCourseInputScale = Mathf.Max(_autoCourseInputScale,
+                        Mathf.Clamp(200f / Mathf.Max(CurrentTargetSpeed, 1f), 0.15f, 1f));
+                }
+                // 路点朝向角速度限幅（≤240°/s）：旧实现把 DebugLookYawDegrees 直接设为路点 Atan2，
+                // 拐角处单帧跳 80°~90°，yawRate 尖峰直接诱发 MM 选 Walk_Spin_F_360_R 等原地转圈剪辑。
+                float targetYawDeg = Mathf.Atan2(_moveDirection.X, _moveDirection.Z) * Mathf.RadiansToDegrees;
+                if (!_hasAutoCourseLookYaw)
+                {
+                    _autoCourseLookYaw = targetYawDeg;
+                    _hasAutoCourseLookYaw = true;
+                }
+                else
+                {
+                    float deltaDeg = targetYawDeg - _autoCourseLookYaw;
+                    while (deltaDeg > 180f) deltaDeg -= 360f;
+                    while (deltaDeg < -180f) deltaDeg += 360f;
+                    float maxStep = 240f * Mathf.Clamp(dt, 0.001f, 0.1f);
+                    deltaDeg = Mathf.Clamp(deltaDeg, -maxStep, maxStep);
+                    _autoCourseLookYaw += deltaDeg;
+                    while (_autoCourseLookYaw > 180f) _autoCourseLookYaw -= 360f;
+                    while (_autoCourseLookYaw < -180f) _autoCourseLookYaw += 360f;
+                }
+                DebugLookYawDegrees = _autoCourseLookYaw;
+            }
+            else
+            {
+                _moveDirection = Vector3.Zero;
+                _autoCourseInputScale = 1f;
+            }
+        }
+
+        /// <summary>训练遥测：0.1s 节流写一行到遥测文件 [CourseTrain]（位置/速度/环境间隙/姿态/剪辑/罚分/探测距离/路点）。</summary>
+        private void TickCourseTelemetry()
+        {
+            if (!DebugCourseTelemetry || Actor == null || !_autoCourseStarted || _autoCourseFinished)
+                return;
+            if (Time.GameTime < _courseTelemetryAt)
+                return;
+            _courseTelemetryAt = Time.GameTime + 0.1f;
+            var anim = _envAnimator;
+            if (anim == null)
+            {
+                anim = Actor.GetScript<GaspAnimator>();
+                _envAnimator = anim;
+            }
+            var pos = Actor.Position;
+            float yaw = Actor.Orientation.EulerAngles.Y;
+            Vector3 planarVel = anim != null ? anim.LastPlanarVelocity : Vector3.Zero;
+            string line = HundunWorld.Game.Gasp.GaspCourseSupport.FormatTelemetry(
+                Time.GameTime, pos, yaw, planarVel.Length, CurrentTargetSpeed, _moveDirection,
+                _envSpeedScale, _envClearance, _envCeiling,
+                _isCrouching, _autoCrouching, _isSliding, _isGrounded, _isSprinting,
+                anim != null ? anim.LastMode : "-", anim != null ? anim.LastClipName : "-",
+                anim != null ? anim.EnvironmentObstacleCount : 0,
+                anim != null ? anim.EnvironmentPenalty : 0f,
+                anim != null ? anim.EnvironmentDirectionScale : 1f,
+                anim != null ? anim.EnvironmentProbeRange : 0f,
+                _envSteerWeight,
+                anim != null ? anim.LastVisualPoseHeight * anim.LastVisualHeightScale : 0f,
+                anim != null ? anim.LastVisualHeightScale : 1f)
+                + $" wp={_autoCourseWaypoint} fin={(_autoCourseFinished ? 1 : 0)}"
+                + $" assist={(EnvironmentMotionAssist ? 1 : 0)} jump={(_autoCourseJumpDone ? 1 : 0)}"
+                + $" cross={(_autoCourseTraversing ? 1 : 0)}";
+            WriteCourseTelemetryLine(line);
+        }
+
+        #endregion
+
         #region 冲刺和滑行系统
 
         /// <summary>
@@ -3281,6 +4808,7 @@ namespace HundunWorld.Game
         /// </summary>
         private void HandleCrouchInput()
         {
+            _autoCrouching = false;
             if (!_isSliding)
             {
                 _isCrouching = !_isCrouching;
@@ -3401,7 +4929,10 @@ namespace HundunWorld.Game
             _slideDuration = 0f;
             _slideDirection = Vector3.Zero;
             _currentMoveSpeed = 0f;
-            _isCrouching = false;
+            // 极低檐自动滑铲结束时若仍处于自动蹲伏（仍在檐下/刚出檐未满 0.35s 释放延时），保持蹲伏交给
+            // 低檐延时起身逻辑，避免滑出板边立刻起身撞板又重蹲的姿态闪切。
+            if (!_autoCrouching)
+                _isCrouching = false;
         }
 
         #endregion

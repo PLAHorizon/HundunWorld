@@ -662,7 +662,10 @@ public sealed class RegionWeatherPcgBridge : Script
         return null;
     }
 
-    public string Describe() => $"queue={Queue.Describe()}; lastError={LastError}";
+        /// <summary>是否还有未完成的天气驱动重建（队列待处理，或分块流送仍在续跑）。过场加载就绪判定用。</summary>
+        public bool HasPendingWork => Queue.Count > 0 || _streaming.Count > 0;
+
+        public string Describe() => $"queue={Queue.Describe()}; lastError={LastError}";
 
     /// <summary>把 PCG 队列、预算与失败状态追加到诊断页行列表。</summary>
     public void AppendDiagnostics(List<string> lines)

@@ -69,6 +69,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private static readonly string[] ChatFontOptions = { "小", "标准", "大" };
         private static readonly string[] ChatFontValues = { "small", "normal", "large" };
         private static readonly string[] ShadowQualityOptions = { "关闭", "低", "中", "高", "极高" };
+        private static readonly string[] RayTracingOptions = { "关闭", "低", "中", "高", "极高" };
 
         private ContainerControl _root;
         private InkPanel _leftPanel;
@@ -539,6 +540,9 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 0f, ColumnWidth);
             _toggles["antiAliasing"] = AddToggleRow(page, 288f, "抗锯齿", "基于空间抗锯齿，使画面边缘更平滑，减少锯齿感",
                 GameStateManager.Instance.Settings.AntiAliasing, "antiAliasing", 0f, ColumnWidth);
+            _dropdowns["rayTracing"] = AddDropdownRow(page, 360f, "光线追踪", "软件光追：全局光照、反射与接触阴影；关闭后回退传统光照",
+                RayTracingOptions, IndexOfClamped(GameStateManager.Instance.Settings.RayTracingQuality, RayTracingOptions.Length), "rayTracing",
+                0f, ColumnWidth);
 
             _toggles["vsync"] = AddToggleRow(page, 0f, "垂直同步", "防止画面撕裂，可能略微增加输入延迟",
                 GameStateManager.Instance.Settings.VSync, "vsync", rightX, ColumnWidth);
@@ -554,7 +558,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             var performance = new InkPanel
             {
                 Parent = page,
-                Location = new Float2(0f, 376f),
+                Location = new Float2(0f, 448f),
                 Size = new Float2(MainInnerWidth, 118f),
                 BackgroundColor = InkWashTheme.BaseTertiary,
                 BorderColor = InkFlatTokens.Hairline,
@@ -841,6 +845,10 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 case "shadowQuality":
                     s.ShadowQuality = Mathf.Clamp(index, 0, ShadowQualityOptions.Length - 1);
                     break;
+                case "rayTracing":
+                    s.RayTracingQuality = Mathf.Clamp(index, 0, RayTracingOptions.Length - 1);
+                    HundunWorld.Game.Rendering.Lighting.WorldRayTracedLighting.SetQualityLevel(s.RayTracingQuality);
+                    break;
                 case "pickupFilter":
                     s.PickupQualityFilter = index;
                     break;
@@ -931,6 +939,8 @@ namespace HundunWorld.Game.UI.Ink.Pages
             s.VSync = true;
             s.DepthOfField = true;
             s.DynamicLighting = false;
+            s.RayTracingQuality = 2;
+            HundunWorld.Game.Rendering.Lighting.WorldRayTracedLighting.SetQualityLevel(2);
             s.TargetFPS = 60;
             AfterLocalChange();
             RefreshFromLocal();
@@ -980,6 +990,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
                 SetDropdown("resolution", FindResolutionIndex());
                 SetDropdown("fps", FindFpsIndex());
                 SetDropdown("shadowQuality", IndexOfClamped(s.ShadowQuality, ShadowQualityOptions.Length));
+                SetDropdown("rayTracing", IndexOfClamped(s.RayTracingQuality, RayTracingOptions.Length));
                 SetDropdown("pickupFilter", IndexOfClamped(s.PickupQualityFilter, PickupFilterOptions.Length));
                 SetDropdown("maxTracked", IndexOfClamped(s.MaxTrackedQuests - 1, TrackedQuestOptions.Length));
                 SetDropdown("chatFont", FindChatFontIndex());
@@ -1070,12 +1081,13 @@ namespace HundunWorld.Game.UI.Ink.Pages
         private void UpdatePerformanceEstimate()
         {
             var s = GameStateManager.Instance.Settings;
-            int score = s.QualityPreset * 12 + s.ShadowQuality * 3 + (s.DynamicLighting ? 24 : 0) + (s.DepthOfField ? 4 : 0);
+            int score = s.QualityPreset * 12 + s.ShadowQuality * 3 + (s.DynamicLighting ? 24 : 0) + (s.DepthOfField ? 4 : 0)
+                + s.RayTracingQuality * 6;
             string level = score <= 34 ? "性能流畅" : (score <= 58 ? "性能均衡" : "负载较高");
             int low = Math.Max(30, 112 - score);
             int high = low + 6;
             _performanceTitle.Text = $"当前配置预估 · {level}";
-            _performanceText.Text = $"画面质量尚可，预计帧率 {low}-{high} FPS。若出现卡顿，可适当降低「画质档位」或关闭「动态光影」。";
+            _performanceText.Text = $"画面质量尚可，预计帧率 {low}-{high} FPS。若出现卡顿，可适当降低「画质档位」「光线追踪」或关闭「动态光影」。";
         }
 
         public override void Update(float deltaTime)

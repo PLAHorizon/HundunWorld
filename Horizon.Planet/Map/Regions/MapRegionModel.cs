@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Horizon.Planet.Map.Regions;
 
@@ -96,6 +97,13 @@ public sealed class MapGeoPoint
     public double Lat { get; set; }
     public double Lon { get; set; }
 
+    /// <summary>
+    /// 自动生成的辅助控制点（曲线切割/合并时为保证节点处切线顺滑而插入的引导点）：
+    /// 参与曲线几何，但在编辑器里不显示、不能拖动，避免干扰手工编辑。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Auto { get; set; }
+
     public MapGeoPoint() { }
 
     public MapGeoPoint(double lat, double lon)
@@ -117,7 +125,7 @@ public sealed class MapGeoPoint
         return new MapGeoPoint(lat * rad2Deg, lon * rad2Deg);
     }
 
-    public MapGeoPoint Clone() => new(Lat, Lon);
+    public MapGeoPoint Clone() => new(Lat, Lon) { Auto = Auto };
 
     public override string ToString() =>
         string.Format(CultureInfo.InvariantCulture, "({0:0.####}°, {1:0.####}°)", Lat, Lon);
@@ -135,6 +143,13 @@ public sealed class MapCurve
     public bool Closed { get; set; }
     public bool Smooth { get; set; } = true;
     public List<MapGeoPoint> Points { get; set; } = new();
+
+    /// <summary>
+    /// 是否为两条曲线重合段合并出的“共用曲线段”：相邻区域共用这一条边界，
+    /// 编辑它两侧区域同步变化（由 <see cref="MapCurveIntersections.Normalize"/> 生成）。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Shared { get; set; }
 }
 
 /// <summary>地图区域上的标识（城市 / 界碑 / NPC / 野怪出没点等）。</summary>

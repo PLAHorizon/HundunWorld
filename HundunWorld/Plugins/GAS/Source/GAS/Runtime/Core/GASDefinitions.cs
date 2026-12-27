@@ -75,6 +75,12 @@ namespace HundunWorld.GAS.Core
         public float? continuationWindow;
         public bool resetMatcherOnEnter;
         public bool resetMatcherOnExit;
+        /// <summary>环境感知开关覆盖：false = 该能力激活期间关闭障碍探测与罚分（如冲锋/固定套路）。</summary>
+        public bool? environmentAware;
+        /// <summary>规避下限覆盖：障碍贴近时方向通道权重最低降到此比例。</summary>
+        public float? environmentEvasion;
+        /// <summary>预期系数覆盖：乘目标速度（m/s），速度越快越早避让。</summary>
+        public float? environmentAnticipation;
     }
 
     /// <summary>GameplayEffect 属性修饰（Content/GAS/Effects.json）。</summary>

@@ -98,11 +98,6 @@ namespace HundunWorld.Game.UI.Authentication
         private DateTime _lastFinalizeLoginUtc = DateTime.MinValue;
         private static readonly TimeSpan FinalizeLoginReentryWindow = TimeSpan.FromSeconds(3);
 
-        /// <summary>
-        /// 「切换到角色选择场景」是否已受理（受理到切换完成之间为 true）。
-        /// 登录收尾会在极短时间内多次触达切换入口，重复受理会堆积完成回调并触发多余的强制复位。
-        /// </summary>
-        private bool _ccTransitionPending = false;
         private string _currentUsername = "";
         private bool _rememberPassword = false;
         private TaskCompletionSource<LoginResponse> _loginTcs;
@@ -635,8 +630,8 @@ namespace HundunWorld.Game.UI.Authentication
         }
 
         /// <summary>
-        /// 在主线程发起「切换到角色选择场景」。
-        /// 内含残留切换状态兜底复位 + 一次重试，避免玩家因上一次未闭环的切换而永久卡在登录界面。
+        /// 在主线程发起「登录获得授权 → TransitionScene → Character」统一场景流程。
+        /// 同目标重复请求由场景管理器内部复用当前切换；失败时强制复位残留状态后重试一次。
         /// </summary>
         private void StartCharacterSelectionTransition()
         {
@@ -650,58 +645,30 @@ namespace HundunWorld.Game.UI.Authentication
                     return;
                 }
 
-                // 登录收尾存在多条并发路径，本方法会在数百毫秒内被调用多次。
-                // 每次都挂一个完成回调会让回调堆积（实测一次登录 6 次"场景切换完成"），
-                // 因此这里做一次性受理：已受理过就直接返回，完成/失败时再解除。
-                if (_ccTransitionPending)
+                // 统一流程编排：过渡场景 TransitionScene → 目标场景 Character。
+                // 重复触发（WebApi/TCP 并发收尾）由场景管理器同目标去重，不再重复堆积完成回调。
+                if (sceneManager.StartFlow(GameSceneManager.SceneFlow.LoginAuthorized))
                 {
-                    FlaxEngine.Debug.Log("[AuthenticationManager] 角色选择场景切换已受理，忽略重复请求");
-                    return;
-                }
-                _ccTransitionPending = true;
-
-                FlaxEngine.Debug.Log("[AuthenticationManager] 使用GameSceneManager切换场景");
-
-                void OnTransitionCompleted(SceneType from, SceneType to)
-                {
-                    sceneManager.TransitionCompleted -= OnTransitionCompleted;
-                    _ccTransitionPending = false;
-                    FlaxEngine.Debug.Log($"[AuthenticationManager] 场景切换完成: {from} -> {to}");
-
-                    var sm = UIStateManager.Instance;
-                    if (sm != null && sm.CurrentScene != to)
-                    {
-                        sm.TransitionToScene(to, false);
-                    }
-                }
-
-                sceneManager.TransitionCompleted += OnTransitionCompleted;
-
-                if (sceneManager.TransitionTo(SceneType.CharacterSelection))
-                {
-                    FlaxEngine.Debug.Log("[AuthenticationManager] 场景切换已启动，等待加载完成");
+                    FlaxEngine.Debug.Log("[AuthenticationManager] 登录授权后的场景流程已启动（TransitionScene → Character）");
                     return;
                 }
 
                 // 首次启动失败：通常是被上一次未闭环切换留下的残留状态拒绝。
                 // 强制复位状态机后重试一次，避免玩家卡在登录界面。
-                FlaxEngine.Debug.LogWarning("[AuthenticationManager] 场景切换启动失败，强制复位残留切换状态后重试一次");
+                FlaxEngine.Debug.LogWarning("[AuthenticationManager] 场景流程启动失败，强制复位残留切换状态后重试一次");
                 sceneManager.ForceResetTransition("登录后切换角色选择场景失败");
 
-                if (sceneManager.TransitionTo(SceneType.CharacterSelection))
+                if (sceneManager.StartFlow(GameSceneManager.SceneFlow.LoginAuthorized))
                 {
-                    FlaxEngine.Debug.Log("[AuthenticationManager] 复位后重试成功，场景切换已启动");
+                    FlaxEngine.Debug.Log("[AuthenticationManager] 复位后重试成功，登录授权后的场景流程已启动");
                     return;
                 }
 
-                sceneManager.TransitionCompleted -= OnTransitionCompleted;
-                _ccTransitionPending = false;
-                FlaxEngine.Debug.LogError("[AuthenticationManager] 场景切换启动失败（复位重试后仍失败）");
+                FlaxEngine.Debug.LogError("[AuthenticationManager] 场景流程启动失败（复位重试后仍失败）");
                 UIHelper.ShowError("场景切换失败，请重试");
             }
             catch (Exception ex)
             {
-                _ccTransitionPending = false;
                 FlaxEngine.Debug.LogError($"[AuthenticationManager] 切换角色选择场景异常: {ex.Message}");
                 UIHelper.ShowError("场景切换失败，请重试");
             }

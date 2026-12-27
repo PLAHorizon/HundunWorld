@@ -170,7 +170,7 @@ public sealed class PlanetRegionArrangement
 
         var components = BuildComponents(labels, cols, rows, componentCount, radiusCm, polylines, effectiveIndices.ToArray());
         var adjacencies = BuildAdjacencies(labels, cols, rows, componentCount);
-        var curveNeighbors = BuildCurveNeighbors(labels, cols, rows, polylines.Length);
+        var curveNeighbors = BuildCurveNeighbors(labels, cols, rows, polylines, effective, effectiveIndices.ToArray(), components);
 
         return new PlanetRegionArrangement(
             gridLevel, cols, rows, labels, polylines, effective, effectiveIndices.ToArray(),
@@ -183,20 +183,206 @@ public sealed class PlanetRegionArrangement
             ? _curveNeighbors[curveIndex]
             : Array.Empty<int>();
 
-    private static int[][] BuildCurveNeighbors(int[] labels, int cols, int rows, int curveCount)
+    /// <summary>
+    /// 曲线两侧相邻的分量编号（升序）。
+    /// 不能直接统计曲线像元的 8 邻域：两条曲线贴近（窄缝只隔一两格）时，邻域会越过窄缝探到
+    /// 另一条曲线另一侧的区域，导致每条曲线都“挨着”全部区域，曲线与区域联动就会选错。
+    /// 改为沿曲线采样、向法线两侧各偏移约 1.5 格探测，用曲线侧向签名解析归属；
+    /// 贴着其他曲线的采样点（窄缝处）跳过，并按出现次数过滤零星越界探到的分量。
+    /// </summary>
+    private static int[][] BuildCurveNeighbors(
+        int[] labels, int cols, int rows, CurvePolyline[] polylines, bool[] effective,
+        int[] effectiveIndices, ArrangementComponent[] components)
     {
-        var sets = new HashSet<int>[curveCount];
+        int curveCount = polylines.Length;
+        var result = new int[curveCount][];
+        double cellAngle = 2.0 * Math.PI / cols;
+        double offsetRad = Math.Min(cellAngle * 1.5, 0.2);
+        double tanOffset = Math.Tan(offsetRad);
+        double squeezeCos = Math.Cos(Math.Min(cellAngle * 2.0, 0.3));
+
+        for (int ci = 0; ci < curveCount; ci++)
+        {
+            result[ci] = Array.Empty<int>();
+            if (!effective[ci]) continue;
+
+            var samples = polylines[ci].Samples;
+            int n = samples.Length;
+            if (n < 2) continue;
+
+            bool closed = polylines[ci].Closed;
+            int step = Math.Max(1, n / 48);
+            var counts = new Dictionary<int, int>();
+
+            for (int s = 0; s < n; s += step)
+            {
+                var p = samples[s];
+                if (IsSqueezedAgainstOtherCurve(p, polylines, effectiveIndices, ci, squeezeCos)) continue;
+
+                int prevIdx = s == 0 ? (closed ? n - 1 : 0) : s - 1;
+                int nextIdx = s == n - 1 ? (closed ? 0 : n - 1) : s + 1;
+                var tangent = samples[nextIdx] - samples[prevIdx];
+                if (tangent.LengthSquared < 1e-18) continue;
+                tangent = tangent.Normalized();
+
+                var normal = PlanetVector3.Cross(p, tangent);
+                if (normal.LengthSquared < 1e-18) continue;
+                normal = normal.Normalized();
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var probe = (p + normal * (side * tanOffset)).Normalized();
+                    // 窄缝处的采样点已跳过，偏移 1.5 格后的像元就是该侧真实区域；栅格查不到时再退回侧向签名
+                    if (!TryResolveProbeByGrid(labels, cols, rows, probe, out int comp) &&
+                        !TryResolveComponentBySignature(probe, polylines, effectiveIndices, components, out comp))
+                        continue;
+                    counts.TryGetValue(comp, out int count);
+                    counts[comp] = count + 1;
+                }
+            }
+
+            if (counts.Count == 0)
+            {
+                // 整条曲线都贴在其他曲线旁边（极窄夹层）：退回像元邻域统计，至少有两侧可联动
+                result[ci] = BuildCurveNeighborsByGrid(labels, cols, rows, ci);
+                continue;
+            }
+
+            int max = 0;
+            foreach (var kv in counts)
+                if (kv.Value > max) max = kv.Value;
+
+            int threshold = Math.Max(2, max / 10);
+            var sides = new List<int>(2);
+            foreach (var kv in counts)
+                if (kv.Value >= threshold) sides.Add(kv.Key);
+
+            if (sides.Count < 2 && counts.Count > 1)
+            {
+                // 曲线太短 / 大部分贴着其他曲线时，两侧各只探到一两次：按出现次数取最多的两侧，保证能联动
+                sides.Clear();
+                foreach (var kv in counts)
+                    sides.Add(kv.Key);
+                sides.Sort((x, y) =>
+                {
+                    int cmp = counts[y].CompareTo(counts[x]);
+                    return cmp != 0 ? cmp : x.CompareTo(y);
+                });
+                if (sides.Count > 2) sides.RemoveRange(2, sides.Count - 2);
+            }
+
+            sides.Sort();
+            result[ci] = sides.ToArray();
+        }
+
+        return result;
+    }
+
+    /// <summary>按栅格标签解析探测点所在分量：像元是曲线时在 3 圈内找最近的分量像元。</summary>
+    private static bool TryResolveProbeByGrid(int[] labels, int cols, int rows, in PlanetVector3 direction, out int component)
+    {
+        component = 0;
+        DirectionToGrid(direction, cols, rows, out double fc, out double fr);
+        int col = (int)Math.Floor(fc);
+        col %= cols;
+        if (col < 0) col += cols;
+        int row = (int)Math.Floor(fr);
+        if (row < 0) row = 0;
+        else if (row >= rows) row = rows - 1;
+
+        int label = labels[row * cols + col];
+        if (label > 0)
+        {
+            component = label;
+            return true;
+        }
+
+        for (int ring = 1; ring <= 3; ring++)
+        {
+            for (int dr = -ring; dr <= ring; dr++)
+            {
+                int rr = row + dr;
+                if (rr < 0 || rr >= rows) continue;
+                for (int dc = -ring; dc <= ring; dc++)
+                {
+                    if (Math.Abs(dr) != ring && Math.Abs(dc) != ring) continue;
+                    int cc = col + dc;
+                    if (cc < 0) cc += cols;
+                    else if (cc >= cols) cc -= cols;
+
+                    int lab = labels[rr * cols + cc];
+                    if (lab > 0)
+                    {
+                        component = lab;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>采样点是否贴着另一条生效曲线：此时偏移探测会越到另一条曲线外侧，跳过该点。</summary>
+    private static bool IsSqueezedAgainstOtherCurve(
+        in PlanetVector3 point, CurvePolyline[] polylines, int[] effectiveIndices, int selfIndex, double squeezeCos)
+    {
+        for (int k = 0; k < effectiveIndices.Length; k++)
+        {
+            int other = effectiveIndices[k];
+            if (other == selfIndex) continue;
+
+            var pts = polylines[other].Samples;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                if (PlanetVector3.Dot(point, pts[i]) > squeezeCos) return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>按曲线侧向签名解析分量（不退回栅格；落在曲线上或签名不匹配时返回 false）。</summary>
+    private static bool TryResolveComponentBySignature(
+        in PlanetVector3 direction, CurvePolyline[] polylines, int[] effectiveIndices,
+        ArrangementComponent[] components, out int component)
+    {
+        component = 0;
+        var signature = ComputeSignature(direction, polylines, effectiveIndices, out bool valid);
+        if (!valid) return false;
+
+        for (int c = 1; c < components.Length; c++)
+        {
+            var candidate = components[c].Signature;
+            if (candidate.Length != signature.Length) continue;
+
+            bool match = true;
+            for (int i = 0; i < signature.Length; i++)
+            {
+                if (candidate[i] == signature[i]) continue;
+                match = false;
+                break;
+            }
+
+            if (match)
+            {
+                component = c;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>兜底：按曲线像元的 8 邻域统计相邻分量（仅在整条曲线都被挤在极窄夹层时使用）。</summary>
+    private static int[] BuildCurveNeighborsByGrid(int[] labels, int cols, int rows, int curveIndex)
+    {
+        var set = new HashSet<int>();
+        int curveLabel = -(curveIndex + 1);
 
         for (int r = 0; r < rows; r++)
         {
             int rowBase = r * cols;
             for (int c = 0; c < cols; c++)
             {
-                int lab = labels[rowBase + c];
-                if (lab >= 0) continue;
-
-                int owner = -lab - 1;
-                if (owner < 0 || owner >= curveCount) continue;
+                if (labels[rowBase + c] != curveLabel) continue;
 
                 for (int dr = -1; dr <= 1; dr++)
                 {
@@ -210,28 +396,16 @@ public sealed class PlanetRegionArrangement
                         else if (cc >= cols) cc -= cols;
 
                         int nlab = labels[rr * cols + cc];
-                        if (nlab <= 0) continue;
-
-                        (sets[owner] ??= new HashSet<int>()).Add(nlab);
+                        if (nlab > 0) set.Add(nlab);
                     }
                 }
             }
         }
 
-        var result = new int[curveCount][];
-        for (int i = 0; i < curveCount; i++)
-        {
-            if (sets[i] == null || sets[i].Count == 0)
-            {
-                result[i] = Array.Empty<int>();
-                continue;
-            }
-            var arr = new int[sets[i].Count];
-            sets[i].CopyTo(arr);
-            Array.Sort(arr);
-            result[i] = arr;
-        }
-        return result;
+        var arr = new int[set.Count];
+        set.CopyTo(arr);
+        Array.Sort(arr);
+        return arr;
     }
 
     private static void RasterizeAndFill(int[] labels, CurvePolyline[] polylines, bool[] effective,
@@ -814,8 +988,8 @@ public sealed class PlanetRegionArrangement
     }
 
     /// <summary>
-    /// 精确归属：方向 → 分量编号（1 起始）。先按曲线侧向签名与各分量种子匹配；
-    /// 未命中（落在曲线上或退化情形）时退回栅格，并在附近几圈内找最近的分量。
+    /// 精确归属：方向 → 分量编号（1 起始）。方向落在区域像元上时直接按栅格标签返回（最精确）；
+    /// 落在曲线上或退化情形时按曲线侧向签名匹配，仍未命中时退回栅格在附近几圈找最近的分量。
     /// </summary>
     public bool TryResolveComponent(in PlanetVector3 direction, out int component)
     {
@@ -823,6 +997,16 @@ public sealed class PlanetRegionArrangement
         double len = direction.Length;
         if (!(len > 0) || !double.IsFinite(len)) return false;
         var dir = direction / len;
+
+        int cell = CellIndexAt(dir, out _, out _);
+        int label = _labels[cell];
+        if (label > 0)
+        {
+            component = label;
+            return true;
+        }
+        // 落在曲线像元上：先按栅格向外扩几圈找最近的分量（最贴近实际区域），找不到再用侧向签名
+        if (TryResolveComponentByGrid(dir, out component)) return true;
 
         if (_effectiveIndices.Length > 0)
         {

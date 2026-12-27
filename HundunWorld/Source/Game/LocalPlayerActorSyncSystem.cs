@@ -5,6 +5,7 @@ using Game.Character.Attributes;
 using Horizon.Game.ECS.Arch.Components;
 using Horizon.Game.Message.Sync.Components;
 using HundunWorld.Game.Character;
+using HundunWorld.GAS.Gasp;
 // 消除 PredictedTransformComponent 命名空间歧义：
 // ECS.Arch.Components.PredictedTransformComponent 是客户端本地预测组件（LocalSimulationSystem 操作），
 // Message.Sync.Components.PredictedTransformComponent 是网络序列化版本。
@@ -46,6 +47,12 @@ namespace HundunWorld.Game
 
         /// <summary>角色动画控制器引用。</summary>
         private CharacterAnimationController _animationController;
+
+        /// <summary>GASP 动画器引用：每帧把渲染位移对应的模拟时间增量喂给它，保证动画与位移同时间基准。</summary>
+        private GaspAnimator _gaspAnimator;
+
+        /// <summary>上一帧的固定步插值系数，用于计算本帧渲染位移对应的模拟时间增量。</summary>
+        private float _lastFixedAlpha = 1f;
 
         /// <summary>动画参数是否已初始化（资源未加载时延迟初始化，回退方案用）。</summary>
         private bool _animationParamsInitialized;
@@ -92,6 +99,9 @@ namespace HundunWorld.Game
             // 查找角色动画控制器
             _animationController = Actor.GetScript<CharacterAnimationController>();
 
+            // GASP 动画器（可能稍后挂载，OnUpdate 里缺失时会重查）
+            _gaspAnimator = Actor.GetScript<GaspAnimator>();
+
             Debug.Log($"[LocalPlayerActorSyncSystem] 初始化完成。AnimatedModel={_animatedModel != null}, AnimationController={_animationController != null}");
         }
 
@@ -128,8 +138,34 @@ namespace HundunWorld.Game
                 // Flax.X = ECS.X（左右）
                 // Flax.Y = ECS.Z（上下）
                 // Flax.Z = ECS.Y（前后）
-                var targetPos = new Vector3(pred.X, pred.Z, pred.Y);
+                // 固定步插值：渲染位置 = Prev → 当前 按 FixedStepAlpha 线性插值（晚 1 个固定步输出）。
+                // 一帧可能推进多步（低帧率）或 0/1/2 步交替（非整除帧率），直接贴当前固定步位置会让
+                // 每帧位移忽大忽小（角色抖动）；插值后渲染位移随真实帧时间连续推进，速度恒定且无抖动。
+                float alpha = ECSUpdateDriver.FixedStepAlpha;
+                float ix = pred.X, iy = pred.Y, iz = pred.Z;
+                // 传送/大幅修正（>2.5m）时不插值，直接贴终点，避免一帧横扫过中间地形。
+                float pdx = pred.X - pred.PrevX;
+                float pdy = pred.Y - pred.PrevY;
+                float pdz = pred.Z - pred.PrevZ;
+                if (pdx * pdx + pdy * pdy + pdz * pdz <= 250f * 250f)
+                {
+                    ix = pred.PrevX + pdx * alpha;
+                    iy = pred.PrevY + pdy * alpha;
+                    iz = pred.PrevZ + pdz * alpha;
+                }
+                var targetPos = new Vector3(ix, iz, iy);
                 Actor.Position = targetPos;
+
+                // 把本帧渲染位移对应的模拟时间增量喂给 GASP 动画器：
+                // 渲染位置 = (S-1+alpha) 个固定步处，相邻两帧的增量 = (本帧步数 + 插值系数增量) × 步长。
+                // 动画测速、步态族判定、播放速率据此与位移严格同源（低帧率下不再因固定步被截断而滑跑）。
+                if (_gaspAnimator == null)
+                    _gaspAnimator = Actor.GetScript<GaspAnimator>();
+                float simDelta = (ECSUpdateDriver.LastFixedSteps + alpha - _lastFixedAlpha)
+                    * ECSUpdateDriver.LastFixedStepSeconds;
+                _lastFixedAlpha = alpha;
+                if (_gaspAnimator != null)
+                    _gaspAnimator.SimulationDeltaSeconds = Mathf.Max(simDelta, 0.0001f);
 
                 // P-F10 回弹诊断：单帧位置跳变超过 2m 时告警（限频：前 10 次 + 每 60 次）。
                 // 首帧/场景切换后无参照，跳过。门槛必须按 cm 写：世界单位是 cm（引擎 DefaultGravity=-981，
@@ -171,8 +207,8 @@ namespace HundunWorld.Game
                     else
                     {
                         float dt = Mathf.Clamp(Time.DeltaTime, 0.0001f, 0.05f);
-                        float alpha = 1f - Mathf.Exp(-dt / YawVisualSmoothTime);
-                        _visualYawRadians += yawDelta * alpha;
+                        float yawAlpha = 1f - Mathf.Exp(-dt / YawVisualSmoothTime);
+                        _visualYawRadians += yawDelta * yawAlpha;
                     }
                 }
                 float yawDeg = _visualYawRadians * Mathf.RadiansToDegrees;

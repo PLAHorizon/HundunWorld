@@ -936,6 +936,11 @@ namespace GaspHarness
             }
             Check("calibration.gaitSpeeds", mdb.WalkSpeed > 20f && mdb.RunSpeed > mdb.WalkSpeed && mdb.SprintSpeed > mdb.RunSpeed,
                 $"walk={mdb.WalkSpeed:F0} run={mdb.RunSpeed:F0} sprint={mdb.SprintSpeed:F0}");
+            // Neutral 与 Relaxed 两套风格并存（Walk 200 vs 165）：标定必须锁 Neutral，
+            // 否则基础移速 500 会落到 Relaxed 的 Sprint(585) 族，默认跑步被当成冲刺选剪辑（侧移滑步）。
+            Check("calibration.neutralGait",
+                Mathf.Abs(mdb.WalkSpeed - 200f) < 1.5f && Mathf.Abs(mdb.RunSpeed - 500f) < 1.5f && Mathf.Abs(mdb.SprintSpeed - 700f) < 1.5f,
+                $"walk={mdb.WalkSpeed:F1} run={mdb.RunSpeed:F1} sprint={mdb.SprintSpeed:F1}");
 
             for (int ci = 0; ci < db.Clips.Count; ci++)
             {
@@ -1287,6 +1292,66 @@ namespace GaspHarness
                         back.Valid ? db.Clips[back.Clip].Name : "<none>");
                     Check("query.dirL", left.Valid && db.Clips[left.Clip].Name.Contains("L"), left.Valid ? db.Clips[left.Clip].Name : "<none>");
                     Check("query.dirR", right.Valid && db.Clips[right.Clip].Name.Contains("R"), right.Valid ? db.Clips[right.Clip].Name : "<none>");
+
+                    // 左右移步（侧移）：默认跑速 500cm/s 必须落在 Run 族并选到带方向的 Run 剪辑
+                    // （修复前标定取到 Relaxed：500 被当成 Sprint(585)，侧移只能借用前方冲刺剪辑 → 僵硬滑步）。
+                    {
+                        var fwdDir = DirOf("M_Neutral_Walk_Loop_F");
+                        var flDir = DirOf("M_Neutral_Walk_Loop_FL");
+                        var leftDir = Vector3.Cross(fwdDir, Vector3.Up);
+                        if (Vector3.Dot(leftDir, flDir) < 0f)
+                            leftDir = -leftDir;
+                        leftDir = new Vector3(leftDir.X, 0f, leftDir.Z);
+                        if (leftDir.LengthSquared > 1e-4f) leftDir.Normalize();
+                        float strafeSpeed = mdb.RunSpeed;
+                        var strafeInput = new GaspMotionInput
+                        {
+                            Velocity = RotY(leftDir * strafeSpeed, mdb.ForwardYaw),
+                            DesiredVelocityLocal = leftDir * strafeSpeed,
+                            HasInput = true,
+                            Grounded = true,
+                            Gait = 2,
+                        };
+                        qb.Build(strafeInput, 1f / 60f, query);
+                        mdb.Search(query, -1, 0f, 0f, 0f, recent, -10f, 2, out var strafeBest, out _);
+                        string strafeName = strafeBest.Valid ? db.Clips[strafeBest.Clip].Name : "<none>";
+                        // 期望：专用侧移剪辑（Run_Circle_Strafe_L）或带左向的 Run 剪辑；绝不能是 Sprint/正前方剪辑。
+                        Check("query.strafeRunLeft",
+                            strafeBest.Valid && strafeName.IndexOf("Run_", StringComparison.OrdinalIgnoreCase) >= 0
+                            && (strafeName.IndexOf("Strafe_L", StringComparison.OrdinalIgnoreCase) >= 0
+                                || strafeName.IndexOf("_FL", StringComparison.OrdinalIgnoreCase) >= 0
+                                || strafeName.IndexOf("_BL", StringComparison.OrdinalIgnoreCase) >= 0
+                                || strafeName.IndexOf("LL", StringComparison.OrdinalIgnoreCase) >= 0)
+                            && strafeName.IndexOf("Sprint", StringComparison.OrdinalIgnoreCase) < 0,
+                            $"{strafeName} speed={strafeSpeed:F0} nominal={mdb.ClipNominalSpeed[strafeBest.Clip]:F0}");
+
+                        // 连续侧移 1.5s：剪辑应稳定在侧移族（不来回跳步），且标称速度与跑速一致（播放倍率≈1，不打滑）。
+                        if (strafeBest.Valid)
+                        {
+                            var strafeMatcher = new GaspMotionMatcher { Database = mdb };
+                            int strafeSwitches = 0;
+                            float sNow = 0f;
+                            float dt = 1f / 60f;
+                            for (int i = 0; i < 90; i++)
+                            {
+                                qb.Build(strafeInput, dt, query);
+                                if (strafeMatcher.Update(query, dt, sNow, 150f, 150f, 2))
+                                    strafeSwitches++;
+                                sNow += dt;
+                            }
+                            string finalName = strafeMatcher.HasCurrent ? db.Clips[strafeMatcher.Current.Clip].Name : "<none>";
+                            float nominal = strafeMatcher.HasCurrent ? mdb.ClipNominalSpeed[strafeMatcher.Current.Clip] : 0f;
+                            float rate = nominal > 20f ? strafeSpeed / nominal : 0f;
+                            Check("matcher.strafeLateral",
+                                strafeMatcher.HasCurrent && strafeSwitches <= 8
+                                && finalName.IndexOf("Run_", StringComparison.OrdinalIgnoreCase) >= 0
+                                && (finalName.IndexOf("Strafe_L", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || finalName.IndexOf("_FL", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || finalName.IndexOf("_BL", StringComparison.OrdinalIgnoreCase) >= 0)
+                                && rate > 0.85f && rate < 1.25f,
+                                $"final={finalName} switches={strafeSwitches}/90 nominal={nominal:F0} rate={rate:F2}");
+                        }
+                    }
 
                     // 调试绘制数据源：查询轨迹世界采样（过去=输入位置回退、未来=沿世界速度方向且保持平面）。
                     {
@@ -2102,6 +2167,120 @@ namespace GaspHarness
                         $"started={startedVault} montage={vplan?.MontageName} action={vplan?.ChooserAction}/{vplan?.ActionName} "
                         + $"arc={vplan?.ArcHeight:F0} end=({vplan?.EndPosition.X:F0},{vplan?.EndPosition.Y:F0},{vplan?.EndPosition.Z:F0}) "
                         + $"backLedgeZ={vaultLedge.BackLedgeLocation.Z:F0} reason={tcVault.LastReason}");
+
+                    // 攀爬高窄墙（Climb_Start_2_5）：动作段必须播到 BlendOut 结束（含抬腿跨上），
+                    // 起点不被根运动对齐裁掉（t0=0），弧高只做小弧（不出现高过顶面的“电梯”轨迹）。
+                    var climbLedge = new GaspLedgeInfo
+                    {
+                        Found = true,
+                        WallPoint = new Vector3(0f, 160f, 105f),
+                        TopPoint = new Vector3(0f, 230f, 117f),
+                        WallNormal = new Vector3(0f, 0f, -1f),
+                        Height = 230f,
+                        Side = 0,
+                        HasFrontLedge = true,
+                        FrontLedgeLocation = new Vector3(0f, 230f, 105f),
+                        FrontLedgeNormal = new Vector3(0f, 0f, -1f),
+                        HasBackLedge = true,
+                        BackLedgeLocation = new Vector3(0f, 230f, 145f),
+                        BackLedgeNormal = new Vector3(0f, 0f, 1f),
+                        HasBackFloor = true,
+                        BackFloorLocation = new Vector3(0f, 0f, 177f),
+                        ObstacleDepth = 40f,
+                        BackLedgeHeight = 230f,
+                        MovementMode = 1,
+                        PlanarSpeed = 0f,
+                    };
+                    var tcClimb = new GaspTraversalController { Database = db };
+                    tcClimb.Settings.MaxHeight = 250f;
+                    bool startedClimb = tcClimb.TryStart(climbLedge, Vector3.Zero, Quaternion.Identity, 50f, -1f, 0f, true);
+                    var cp = tcClimb.Plan;
+                    float climbBoStart = cp?.Montage != null && cp.Montage.BlendOutWindows.Count > 0
+                        ? cp.Montage.BlendOutWindows[0].StartTime : -1f;
+                    float climbBoEnd = cp?.Montage != null && cp.Montage.BlendOutWindows.Count > 0
+                        ? cp.Montage.BlendOutWindows[0].EndTime : -1f;
+                    float peakY = 0f;
+                    if (cp != null)
+                    {
+                        float savedElapsed = cp.Elapsed;
+                        for (int i = 0; i <= 100; i++)
+                        {
+                            cp.Elapsed = cp.Duration * i / 100f;
+                            peakY = Mathf.Max(peakY, cp.EvaluatePosition().Y);
+                        }
+                        cp.Elapsed = savedElapsed;
+                    }
+                    // 攀爬节奏曲线守护：到顶锚点在收势窗口内启用，且曲线前段抓墙慢起（20% 时间抬升 <15%）。
+                    float climbAlphaAt20 = 0f;
+                    if (cp != null)
+                    {
+                        float savedElapsed2 = cp.Elapsed;
+                        cp.Elapsed = cp.Duration * 0.2f;
+                        climbAlphaAt20 = cp.EvaluateWarpedAlpha();
+                        cp.Elapsed = savedElapsed2;
+                    }
+                    // 跨腿上台→站到台面 连贯 + 起身加速修复（v24/v30）：
+                    // ①动作窗口终点 = 根运动封顶 + 0.12s 站定收势（落在 BlendOut 窗口后段、早于 boEnd），
+                    //   跨腿上台与站定收势在同一段动画里连续完成，不再半途截断切待机；
+                    // ②窗口起点 = 起手抓沿前 0.15s（删掉根运动开始前的静止拖时）；
+                    // ③总时长收敛到 TopLandingMaxDuration=1.15s，PlayRate≈1.70 同步加速动画与位移（起身更快）；
+                    // ④到顶锚点≈0.94（约 94% 到顶，余下 ~0.07s 随动画站定收势），前 20% 仍慢起。
+                    bool climbPlanOk = startedClimb && cp != null && cp.FromChooser && cp.ChooserAction == 3 &&
+                                       cp.ActionName == "Climb" && cp.MontageName.Contains("Climb_Start_2_5_stand_F_Lfoot") &&
+                                       cp.MontageStartTime > 0.1f && cp.MontageStartTime < 0.5f && climbBoEnd > 2.0f &&
+                                       cp.CurveEndTime > climbBoStart + 0.3f && cp.CurveEndTime < climbBoEnd - 0.1f &&
+                                       cp.Duration > 1.1f && cp.Duration < 1.2f &&
+                                       cp.PlayRate > 1.6f && cp.PlayRate < 1.85f &&
+                                       cp.ArcHeight <= 24f &&
+                                       Mathf.Abs(cp.EndPosition.Y - 230f) < 0.1f && cp.EndPosition.Z > 105f && cp.EndPosition.Z < 145f &&
+                                       peakY <= cp.EndPosition.Y + 6f &&
+                                       cp.RaisedTopOutT > 0.86f && cp.RaisedTopOutT < 0.97f &&
+                                       climbAlphaAt20 < 0.15f;
+                    Check("traversalChooser.climbPlan", climbPlanOk,
+                        $"started={startedClimb} montage={cp?.MontageName} action={cp?.ChooserAction}/{cp?.ActionName} "
+                        + $"t0={cp?.MontageStartTime:F2} clipEnd={cp?.CurveEndTime:F2} bo=[{climbBoStart:F2},{climbBoEnd:F2}] dur={cp?.Duration:F2} rate={cp?.PlayRate:F2} "
+                        + $"topOut={cp?.RaisedTopOutT:F2} arc={cp?.ArcHeight:F1} peakY={peakY:F0} end=({cp?.EndPosition.X:F0},{cp?.EndPosition.Y:F0},{cp?.EndPosition.Z:F0}) reason={tcClimb.LastReason}");
+
+                    // 翻越节奏（滞涩/滑步修复）：计划时长取 Montage 的 BlendOut 通知起点（动作真正结束处），
+                    // 而不是整段 Montage/Length 压到 2s；跑动变体还要把剪辑起点后移到根运动与计划位移匹配处。
+                    {
+                        var mStand = db.FindMontage("AM_M_Neutral_Traversal_Hurdle_1_0_stand_F_V2_Rfoot");
+                        float standEnd = mStand != null && mStand.BlendOutWindows.Count > 0
+                            ? mStand.BlendOutWindows[0].StartTime : -1f;
+                        Check("traversal.motionEndStand",
+                            cplan != null && standEnd > 0.5f && cplan.MontageStartTime < 0.05f
+                            && cplan.Duration > standEnd - 0.05f && cplan.Duration < standEnd + 0.35f
+                            && cplan.PlayRate > 0.9f && cplan.PlayRate < 1.3f,
+                            $"dur={cplan?.Duration:F2} blendOutStart={standEnd:F2} rate={cplan?.PlayRate:F2} start={cplan?.MontageStartTime:F2}");
+
+                        var tcRun = new GaspTraversalController { Database = db };
+                        tcRun.Settings.MaxHeight = 250f;
+                        bool startedRun = tcRun.TryStart(thinLedge, Vector3.Zero, Quaternion.Identity, 40f, -1f, 500f, true);
+                        var rplan = tcRun.Plan;
+                        float planTravel = rplan != null
+                            ? Mathf.Sqrt((rplan.EndPosition.X - rplan.StartPosition.X) * (rplan.EndPosition.X - rplan.StartPosition.X)
+                                       + (rplan.EndPosition.Z - rplan.StartPosition.Z) * (rplan.EndPosition.Z - rplan.StartPosition.Z))
+                            : 0f;
+                        float rootSpeed = 0f, bodySpeed = 0f;
+                        if (startedRun && rplan != null && rplan.Clip >= 0 && rplan.Duration > 0.01f)
+                        {
+                            var rc = db.Clips[rplan.Clip];
+                            if (rc.HasRootMotionTranslation)
+                            {
+                                float rm0 = rc.SampleRootMotionSourcePosition(rplan.MontageStartTime).Y;
+                                float rm1 = rc.SampleRootMotionSourcePosition(rplan.MontageStartTime + rplan.Duration * rplan.PlayRate).Y;
+                                rootSpeed = (rm1 - rm0) / rplan.Duration;
+                            }
+                            bodySpeed = planTravel / rplan.Duration;
+                        }
+                        float mismatch = rootSpeed > 1f ? Mathf.Abs(rootSpeed - bodySpeed) / rootSpeed : 1f;
+                        Check("traversal.rootMotionSync",
+                            startedRun && rplan != null && rplan.FromChooser && rplan.MontageStartTime > 0.05f
+                            && rplan.Duration >= 0.25f && rplan.Duration < 1.3f
+                            && rplan.PlayRate > 0.5f && rplan.PlayRate < 1.6f && mismatch < 0.15f,
+                            $"clip={rplan?.ClipName} dur={rplan?.Duration:F2} rate={rplan?.PlayRate:F2} t0={rplan?.MontageStartTime:F2} "
+                            + $"travel={planTravel:F0} rootV={rootSpeed:F0} bodyV={bodySpeed:F0} mismatch={mismatch:P0}");
+                    }
                 }
             }
 
@@ -3393,6 +3572,407 @@ namespace GaspHarness
                 }
                 Check("mirror.dataAndWorld", mirrorLocalOk && mirrorWorldOk,
                     $"localErr={localErr:F6} worldErr={worldErr:F4} clip={(mirrorMapOk && addedMirror >= 1 ? srcList[0].Name : "-")}");
+            }
+
+            // 13) 环境感知运动匹配（Environment-aware Motion Matching）：
+            //     逐姿态环境特征（轮廓椭圆 + 高度区间）、log-barrier 障碍罚分、高度门控、evasion 方向权重、模型空间换算。
+            {
+                // 13.A) 环境特征烘焙：全库逐姿态 15 float（3 horizon × [主轴X, 主轴Z, 副半轴, 最低高, 最高高]）。
+                bool envBaked = mdb.HasEnvironmentFeatures
+                    && mdb.PoseEnvFeatures.Length == mdb.Poses.Count * GaspFeatureSchema.EnvDim;
+                bool envFinite = envBaked;
+                if (envBaked)
+                {
+                    for (int i = 0; i < mdb.PoseEnvFeatures.Length && envFinite; i++)
+                    {
+                        float v = mdb.PoseEnvFeatures[i];
+                        if (float.IsNaN(v) || float.IsInfinity(v))
+                            envFinite = false;
+                    }
+                }
+                int walkMid = walkClip >= 0 ? FindClip(db, "M_Neutral_Walk_Loop_F") : -1;
+                float walkMaxH = 0f, walkMinH = 0f, walkPrimary = 0f, walkSecondary = 0f;
+                if (envBaked && walkMid >= 0)
+                {
+                    int poseIdx = mdb.ClipFirstPose[walkMid] + db.Clips[walkMid].FrameCount / 2;
+                    int o = poseIdx * GaspFeatureSchema.EnvDim;
+                    walkPrimary = Mathf.Sqrt(mdb.PoseEnvFeatures[o] * mdb.PoseEnvFeatures[o]
+                        + mdb.PoseEnvFeatures[o + 1] * mdb.PoseEnvFeatures[o + 1]);
+                    walkSecondary = mdb.PoseEnvFeatures[o + 2];
+                    walkMinH = mdb.PoseEnvFeatures[o + 3];
+                    walkMaxH = mdb.PoseEnvFeatures[o + 4];
+                }
+                bool walkEnvSane = envBaked && walkMaxH > 130f && walkMaxH < 205f
+                    && walkMinH > -10f && walkMinH < 40f
+                    && walkPrimary > 15f && walkPrimary < 110f
+                    && walkSecondary > 10f && walkSecondary < 80f;
+                // 蹲伏库的全身最高高度应显著低于站立行走（高度门控能区分下蹲/站立）。
+                int crouchLoop = FindClip(db, "M_Neutral_Crouch_Loop_F");
+                float crouchMaxH = 0f, crouchMinH = 0f;
+                bool crouchLower = false;
+                if (envBaked && harnessCrouchDb != null && harnessCrouchDb.HasEnvironmentFeatures && crouchLoop >= 0)
+                {
+                    int poseIdx = harnessCrouchDb.ClipFirstPose[crouchLoop] + db.Clips[crouchLoop].FrameCount / 2;
+                    int o = poseIdx * GaspFeatureSchema.EnvDim;
+                    crouchMinH = harnessCrouchDb.PoseEnvFeatures[o + 3];
+                    crouchMaxH = harnessCrouchDb.PoseEnvFeatures[o + 4];
+                    crouchLower = crouchMaxH < walkMaxH - 20f;
+                }
+                Check("env.featuresBaked", envBaked && envFinite && walkEnvSane && crouchLower,
+                    $"poses={mdb.Poses.Count} dim={GaspFeatureSchema.EnvDim} finite={envFinite} walkMaxH={walkMaxH:F0} walkMinH={walkMinH:F0} primary={walkPrimary:F0} secondary={walkSecondary:F0} crouchMaxH={crouchMaxH:F0} crouchMinH={crouchMinH:F0}");
+
+                // 13.B) 纯数学：log-barrier 单调性、点到椭圆距离、高度重叠判据。
+                float pen0 = GaspEnvironmentMath.BarrierPenalty(0f, 60f);
+                float pen10 = GaspEnvironmentMath.BarrierPenalty(10f, 60f);
+                float pen40 = GaspEnvironmentMath.BarrierPenalty(40f, 60f);
+                float pen60 = GaspEnvironmentMath.BarrierPenalty(60f, 60f);
+                bool barrierOk = pen0 > pen10 && pen10 > pen40 && pen40 > 0f && pen60 == 0f
+                    && !float.IsNaN(pen0) && !float.IsInfinity(pen0);
+                // 椭圆：中心原点、主轴 +Z、半轴 40 / 20
+                float eAhead = GaspEnvironmentMath.DistancePointToEllipse(0f, 0f, 0f, 1f, 40f, 20f, 0f, 60f);
+                float eSide = GaspEnvironmentMath.DistancePointToEllipse(0f, 0f, 0f, 1f, 40f, 20f, 50f, 0f);
+                float eInside = GaspEnvironmentMath.DistancePointToEllipse(0f, 0f, 0f, 1f, 40f, 20f, 0f, 10f);
+                bool ellipseOk = Mathf.Abs(eAhead - 20f) < 1.5f && Mathf.Abs(eSide - 30f) < 1.5f && eInside == 0f;
+                bool heightGateOk = GaspEnvironmentMath.HeightOverlap(0f, 170f, 0f, 60f)
+                    && !GaspEnvironmentMath.HeightOverlap(80f, 170f, 0f, 60f)
+                    && GaspEnvironmentMath.HeightOverlap(0f, 170f, 110f, 400f)
+                    && !GaspEnvironmentMath.HeightOverlap(0f, 100f, 110f, 400f);
+                Check("env.math", barrierOk && ellipseOk && heightGateOk,
+                    $"pen(0/10/40/60)={pen0:F3}/{pen10:F3}/{pen40:F3}/{pen60:F3} ellipseAhead={eAhead:F1} ellipseSide={eSide:F1} inside={eInside:F1} heightGate={heightGateOk}");
+
+                // 13.C) 高度门控：低檐只罚站立、不罚蹲伏；矮障碍只罚贴地姿态、不罚越过它的高度区间。
+                float mfx = -Mathf.Sin(mdb.ForwardYaw);
+                float mfz = Mathf.Cos(mdb.ForwardYaw);
+                if (envBaked && harnessCrouchDb != null && harnessCrouchDb.HasEnvironmentFeatures && walkMid >= 0 && crouchLoop >= 0)
+                {
+                    int standPose = mdb.ClipFirstPose[walkMid] + db.Clips[walkMid].FrameCount / 2;
+                    int crouchPose = harnessCrouchDb.ClipFirstPose[crouchLoop] + db.Clips[crouchLoop].FrameCount / 2;
+                    float ceilingH = (walkMaxH + crouchMaxH) * 0.5f;
+                    var ceilingEnv = new GaspEnvironmentContext { ObstacleThreshold = 60f, PenaltyScale = 300f, Anticipation = 1f, TargetSpeed = 0f, HeightAware = true };
+                    // 低檐：位于模型前方 80cm，占用高度 [ceilingH, 400]
+                    ceilingEnv.AddObstacle(mfx * 80f, mfz * 80f, 25f, ceilingH, 400f);
+                    float standCeilPen = GaspEnvironmentMath.PosePenalty(mdb, standPose, ceilingEnv, out _);
+                    float crouchCeilPen = GaspEnvironmentMath.PosePenalty(harnessCrouchDb, crouchPose, ceilingEnv, out _);
+                    // 矮障碍：占用高度 [0, 40]（贴地），站立/蹲伏姿态高度区间都与之重叠 → 均被罚；
+                    // 关闭高度门控时罚分一致（验证门控只在高度不重叠时放行）。
+                    var lowEnv = new GaspEnvironmentContext { ObstacleThreshold = 60f, PenaltyScale = 300f, Anticipation = 1f, TargetSpeed = 0f, HeightAware = true };
+                    lowEnv.AddObstacle(mfx * 30f, mfz * 30f, 20f, 0f, 40f);
+                    float lowPenStand = GaspEnvironmentMath.PosePenalty(mdb, standPose, lowEnv, out _);
+                    lowEnv.HeightAware = false;
+                    float lowPenStandNoGate = GaspEnvironmentMath.PosePenalty(mdb, standPose, lowEnv, out _);
+                    bool heightOk = standCeilPen > 0f && crouchCeilPen < standCeilPen * 0.25f
+                        && lowPenStand > 0f && Mathf.Abs(lowPenStandNoGate - lowPenStand) < 1e-3f;
+                    Check("env.heightGate", heightOk,
+                        $"ceilH={ceilingH:F0} standCeilPen={standCeilPen:F1} crouchCeilPen={crouchCeilPen:F1} lowPen={lowPenStand:F1} lowPenNoGate={lowPenStandNoGate:F1}");
+                }
+                else
+                {
+                    Check("env.heightGate", false, "env features / crouch db missing");
+                }
+
+                // 13.D) 障碍罚分改变检索结果：正前方立柱挡住默认步态路径 → 选中候选的碰撞罚分必须更低。
+                var envQuery = new float[GaspFeatureSchema.Dimension];
+                var envMatcher = new GaspMotionMatcher { Database = mdb };
+                if (walkClip >= 0)
+                {
+                    var envInitial = new GaspPoseBuffer(skel.Count);
+                    var envScratch = new float[Math.Max(db.MaxStride, 1)];
+                    GaspPoseUtil.SampleClip(db.Clips[walkClip], 0.3f, skel, envInitial, envScratch);
+                    var envLocal = new Matrix[skel.Count];
+                    var envComp = new Matrix[skel.Count];
+                    GaspPoseUtil.ComposeComponent(envInitial, skel, envLocal, envComp, true);
+                    var envQb = new GaspQueryBuilder(skel, envComp, mdb.ForwardYaw);
+                    float walkSpeed = mdb.ClipNominalSpeed[walkClip];
+                    var envWalkInput = new GaspMotionInput
+                    {
+                        Position = Vector3.Zero,
+                        Yaw = 0f,
+                        Velocity = new Vector3(0f, 0f, walkSpeed),
+                        DesiredVelocityLocal = RotY(new Vector3(0f, 0f, walkSpeed), -mdb.ForwardYaw),
+                        HasInput = true,
+                        Grounded = true,
+                    };
+                    envQb.Build(envWalkInput, 1f / 60f, envQuery);
+
+                    var emptyEnv = new GaspEnvironmentContext();
+                    mdb.Search(envQuery, -1, 0f, 0f, 0f, recent, -10f, 1, out var noEnvBest, out _);
+                    mdb.Search(envQuery, -1, 0f, 0f, 0f, recent, -10f, 1, out var emptyEnvBest, out _, environment: emptyEnv);
+                    bool emptySame = noEnvBest.PoseIndex == emptyEnvBest.PoseIndex
+                        && noEnvBest.Cost == emptyEnvBest.Cost && emptyEnvBest.EnvPenalty == 0f;
+
+                    var pillarEnv = new GaspEnvironmentContext { ObstacleThreshold = 60f, PenaltyScale = 300f, Anticipation = 2f, TargetSpeed = walkSpeed, HeightAware = true };
+                    pillarEnv.AddObstacle(mfx * 90f, mfz * 90f, 25f, 0f, 200f);
+                    mdb.Search(envQuery, -1, 0f, 0f, 0f, recent, -10f, 1, out var envBest, out _, environment: pillarEnv);
+                    float penNoEnv = GaspEnvironmentMath.PosePenalty(mdb, noEnvBest.PoseIndex, pillarEnv, out float nearestNoEnv);
+                    float penEnv = GaspEnvironmentMath.PosePenalty(mdb, envBest.PoseIndex, pillarEnv, out float nearestEnv);
+                    bool envSearchOk = envBest.Valid && penNoEnv > 1f
+                        && penEnv <= penNoEnv + 1e-3f
+                        && Mathf.Abs(envBest.EnvPenalty - penEnv) <= 1e-2f * Mathf.Max(1f, penEnv)
+                        && envBest.Cost > 0f;
+                    Check("env.obstaclePenalty", emptySame && envSearchOk,
+                        $"emptySame={emptySame} noEnv={db.Clips[noEnvBest.Clip].Name}:{noEnvBest.Frame} pen0={penNoEnv:F1} nearest0={nearestNoEnv:F1} env={db.Clips[envBest.Clip].Name}:{envBest.Frame} pen1={penEnv:F1} nearest1={nearestEnv:F1} applied={envBest.EnvPenalty:F1} cost={envBest.Cost:F1}");
+
+                    // 13.D1) 窄通道（参考实现 Narrow Corridor）：两侧贴墙时环境检索应改选更窄/更慢的候选（收缩轮廓/降速）。
+                    {
+                        float rx = mfz, rz = -mfx; // 模型空间右向
+                        var corridorEnv = new GaspEnvironmentContext { ObstacleThreshold = 60f, PenaltyScale = 300f, Anticipation = 2f, TargetSpeed = walkSpeed, HeightAware = true };
+                        for (int c = 0; c < 3; c++)
+                        {
+                            float ahead = 30f + c * 60f;
+                            corridorEnv.AddObstacle(mfx * ahead + rx * 45f, mfz * ahead + rz * 45f, 18f, 0f, 200f);
+                            corridorEnv.AddObstacle(mfx * ahead - rx * 45f, mfz * ahead - rz * 45f, 18f, 0f, 200f);
+                        }
+                        mdb.Search(envQuery, -1, 0f, 0f, 0f, recent, -10f, 1, out var corridorBest, out _, environment: corridorEnv);
+                        float corridorPenNoEnv = GaspEnvironmentMath.PosePenalty(mdb, noEnvBest.PoseIndex, corridorEnv, out _);
+                        float corridorPenBest = GaspEnvironmentMath.PosePenalty(mdb, corridorBest.PoseIndex, corridorEnv, out _);
+                        int cOff = noEnvBest.PoseIndex * GaspFeatureSchema.EnvDim;
+                        int eOff = corridorBest.PoseIndex * GaspFeatureSchema.EnvDim;
+                        float noEnvSecondary = mdb.PoseEnvFeatures[cOff + 2];
+                        float envSecondary = mdb.PoseEnvFeatures[eOff + 2];
+                        bool corridorOk = corridorBest.Valid && corridorPenNoEnv > 1f
+                            && corridorPenBest <= corridorPenNoEnv + 1e-3f
+                            && corridorBest.EnvPenalty < corridorPenNoEnv
+                            && (envSecondary < noEnvSecondary || mdb.ClipNominalSpeed[corridorBest.Clip] < mdb.ClipNominalSpeed[noEnvBest.Clip]);
+                        Check("env.narrowCorridor", corridorOk,
+                            $"noEnv={db.Clips[noEnvBest.Clip].Name} v={mdb.ClipNominalSpeed[noEnvBest.Clip]:F0} sec={noEnvSecondary:F0} pen0={corridorPenNoEnv:F1} | env={db.Clips[corridorBest.Clip].Name} v={mdb.ClipNominalSpeed[corridorBest.Clip]:F0} sec={envSecondary:F0} pen1={corridorPenBest:F1}");
+
+                        // 窄通道侧身横移：KD128 运行时也必须选到窄轮廓侧身剪辑（旧实现选到宽轮廓 Circle_Strafe_L，
+                        // 环境罚分 >1400、姿态副半轴 34）。新增窄轮廓候选补充后应与全库最优相当。
+                        {
+                            var latQuery = new float[GaspFeatureSchema.Dimension];
+                            var latInput = new GaspMotionInput
+                            {
+                                Position = Vector3.Zero,
+                                Yaw = 0f,
+                                Velocity = RotY(new Vector3(walkSpeed, 0f, 0f), mdb.ForwardYaw),
+                                DesiredVelocityLocal = new Vector3(walkSpeed, 0f, 0f),
+                                HasInput = true,
+                                Grounded = true,
+                            };
+                            envQb.Build(latInput, 1f / 60f, latQuery);
+                            // 窄缝沿运动方向（模型 +X 左）延伸、两侧贴墙（模型前后 ±45cm，净宽 54cm）：
+                            // 角色横移侧身穿过窄缝，这才是“狭窄处侧身”的真实几何。
+                            var strafeEnv = new GaspEnvironmentContext { ObstacleThreshold = 60f, PenaltyScale = 300f, Anticipation = 2f, TargetSpeed = walkSpeed, HeightAware = true };
+                            for (int c = 0; c < 3; c++)
+                            {
+                                float ahead = 30f + c * 60f;
+                                strafeEnv.AddObstacle(ahead, 45f, 18f, 0f, 200f);
+                                strafeEnv.AddObstacle(ahead, -45f, 18f, 0f, 200f);
+                            }
+                            mdb.Search(latQuery, -1, 0f, 0f, 0f, recent, -10f, 1, out var latKd, out _,
+                                candidateLimit: 128, environment: strafeEnv, groundSlopeDegrees: 0f, steadyLocomotion: true);
+                            mdb.Search(latQuery, -1, 0f, 0f, 0f, recent, -10f, 1, out var latFull, out _,
+                                environment: strafeEnv, groundSlopeDegrees: 0f, steadyLocomotion: true);
+                            float latSec = mdb.PoseEnvFeatures[latKd.PoseIndex * GaspFeatureSchema.EnvDim + 2];
+                            float latFullSec = mdb.PoseEnvFeatures[latFull.PoseIndex * GaspFeatureSchema.EnvDim + 2];
+                            // 窄缝侧身验收：KD128 运行时选片必须与全库最优同量级，且是“循环侧移”剪辑
+                            //（Loop=true、名义方向贴合横移 ±20°、速度贴合输入 70%~130%、轮廓副半轴 ≤21），
+                            // 避免选到非循环斜行/转向剪辑（播到尾部回切 → 无侧身效果/卡住）。
+                            var lv = latKd.Clip >= 0 ? mdb.ClipNominalVelocity[latKd.Clip] : Vector3.Zero;
+                            float latAng = Mathf.Atan2(lv.X, lv.Z) * 57.29578f;
+                            float latSpd = Mathf.Sqrt(lv.X * lv.X + lv.Z * lv.Z);
+                            bool latLoop = latKd.Clip >= 0 && db.Clips[latKd.Clip].Loop;
+                            bool latOk = latKd.PoseIndex >= 0 && latLoop
+                                         && Mathf.Abs(latAng - 90f) <= 20f
+                                         && latSpd >= walkSpeed * 0.7f && latSpd <= walkSpeed * 1.3f
+                                         && latSec <= 21f && latKd.Cost <= latFull.Cost + 30f;
+                            Check("env.narrowStrafe", latOk,
+                                $"kd={db.Clips[latKd.Clip].Name}:{latKd.Frame} loop={latLoop} ang={latAng:F0} spd={latSpd:F0} pen={latKd.EnvPenalty:F0} cost={latKd.Cost:F0} sec={latSec:F0} | "
+                                + $"full={db.Clips[latFull.Clip].Name} cost={latFull.Cost:F0} sec={latFullSec:F0}");
+
+                            // 13.E) 侧身横移循环（窄通道）：同剪辑续播掉出 KD 候选时不应每 8~10 帧回切同一历史帧
+                            //（v24 修复前 switches≈14/120f、CurrentTime 反复回跳→原地踏步/动画滞涩）。
+                            // 用真实 Matcher 逐帧跑 120 帧，要求换剪辑（同剪辑软驻留回切）≤8 次。
+                            {
+                                var loopMatcher = new GaspMotionMatcher
+                                {
+                                    Database = mdb,
+                                    CandidateLimit = 128,
+                                    Environment = strafeEnv,
+                                    GroundSlopeDegrees = 0f,
+                                    SteadyLocomotion = true,
+                                };
+                                int loopSwitches = 0;
+                                float lt = 0f;
+                                for (int f = 0; f < 120; f++)
+                                {
+                                    lt += 1f / 60f;
+                                    loopMatcher.Update(latQuery, 1f / 60f, lt, 150f, 150f, 1, 0f, 1f);
+                                    if (loopMatcher.LastSwitched)
+                                        loopSwitches++;
+                                }
+                                bool loopOk = loopSwitches <= 4 && loopMatcher.Current.Clip >= 0 && db.Clips[loopMatcher.Current.Clip].Loop;
+                                Check("env.narrowStrafeLoop", loopOk,
+                                    $"switches={loopSwitches}/120f clip={db.Clips[loopMatcher.Current.Clip].Name} "
+                                    + $"finalT={loopMatcher.CurrentTime:F2} cost={loopMatcher.LastCost:F0} pen={loopMatcher.LastEnvironmentPenalty:F0}");
+                            }
+
+
+                        }
+                    }
+
+                    // 13.D2) 运行时默认走 KD 候选路径（CandidateLimit=128）：绕行候选由"环境候选补充"纳入，
+                    //        选中候选的障碍罚分必须显著低于"无环境时 KD 选出的候选"，且与全库暴力检索同量级。
+                    int denseLimit = 128;
+                    mdb.Search(envQuery, -1, 0f, 0f, 0f, recent, -10f, 1, out var kdNoEnv, out _, candidateLimit: denseLimit);
+                    mdb.Search(envQuery, -1, 0f, 0f, 0f, recent, -10f, 1, out var kdEnvBest, out _, candidateLimit: denseLimit, environment: pillarEnv);
+                    float kdPenNoEnv = GaspEnvironmentMath.PosePenalty(mdb, kdNoEnv.PoseIndex, pillarEnv, out _);
+                    float kdPenEnv = GaspEnvironmentMath.PosePenalty(mdb, kdEnvBest.PoseIndex, pillarEnv, out _);
+                    bool kdOk = kdEnvBest.Valid && kdPenNoEnv > 1f && kdPenEnv < kdPenNoEnv * 0.5f
+                        && kdPenEnv <= penEnv * 1.5f + 50f
+                        && Mathf.Abs(kdEnvBest.EnvPenalty - kdPenEnv) <= 1e-2f * Mathf.Max(1f, kdPenEnv);
+                    Check("env.kdCandidatePath", kdOk,
+                        $"kdNoEnv={db.Clips[kdNoEnv.Clip].Name}:{kdNoEnv.Frame} pen0={kdPenNoEnv:F1} kdEnv={db.Clips[kdEnvBest.Clip].Name}:{kdEnvBest.Frame} pen1={kdPenEnv:F1} brute={db.Clips[envBest.Clip].Name}:{envBest.Frame} brutePen={penEnv:F1}");
+                }
+                else
+                {
+                    Check("env.obstaclePenalty", false, "walkClip missing");
+                    Check("env.kdCandidatePath", false, "walkClip missing");
+                }
+
+                // 13.D3) 高度门控"起跳越过矮障碍"：Air 库的腾空姿态（GASP_JumpLoop）高度区间抬到矮障碍之上 → 不罚分；
+                //        关闭高度门控时同一姿态被水平罚分（证明是门控放行而非没有碰撞）；站立行走姿态在矮障碍下仍被罚。
+                {
+                    var airDb = new GaspMotionDatabase();
+                    airDb.Build(db, skel, GaspClipTag.Air);
+                    int jumpLoop = FindClip(db, "GASP_JumpLoop");
+                    int jumpPose = -1;
+                    float jumpMinH = 0f, jumpMaxH = 0f;
+                    if (airDb.IsBuilt && airDb.HasEnvironmentFeatures && jumpLoop >= 0 && airDb.ClipFirstPose[jumpLoop] >= 0)
+                    {
+                        int firstP = airDb.ClipFirstPose[jumpLoop];
+                        int jumpFrames = db.Clips[jumpLoop].FrameCount;
+                        for (int f = 0; f < jumpFrames; f++)
+                        {
+                            int pose = firstP + f;
+                            // 取 3 个 horizon 里“最低点”的最小值，保证整个预测区间都腾空在障碍之上
+                            float minAll = float.MaxValue, maxAll = 0f;
+                            for (int h = 0; h < GaspFeatureSchema.EnvHorizonCount; h++)
+                            {
+                                int o = pose * GaspFeatureSchema.EnvDim + h * GaspFeatureSchema.EnvPerHorizonDim;
+                                minAll = Mathf.Min(minAll, airDb.PoseEnvFeatures[o + 3]);
+                                maxAll = Mathf.Max(maxAll, airDb.PoseEnvFeatures[o + 4]);
+                            }
+                            if (minAll > jumpMinH)
+                            {
+                                jumpMinH = minAll;
+                                jumpMaxH = maxAll;
+                                jumpPose = pose;
+                            }
+                        }
+                    }
+                    bool jumpOk = false;
+                    string jumpDetail = "air db / GASP_JumpLoop missing";
+                    if (jumpPose >= 0 && walkMid >= 0)
+                    {
+                        float topH = Mathf.Max(4f, jumpMinH * 0.6f);
+                        var lowObstacle = new GaspEnvironmentContext { ObstacleThreshold = 60f, PenaltyScale = 300f, Anticipation = 1f, TargetSpeed = 0f, HeightAware = true };
+                        lowObstacle.AddObstacle(mfx * 40f, mfz * 40f, 20f, 0f, topH);
+                        float jumpPen = GaspEnvironmentMath.PosePenalty(airDb, jumpPose, lowObstacle, out _);
+                        lowObstacle.HeightAware = false;
+                        float jumpPenNoGate = GaspEnvironmentMath.PosePenalty(airDb, jumpPose, lowObstacle, out _);
+                        lowObstacle.HeightAware = true;
+                        int standPose = mdb.ClipFirstPose[walkMid] + db.Clips[walkMid].FrameCount / 2;
+                        float standPen = GaspEnvironmentMath.PosePenalty(mdb, standPose, lowObstacle, out _);
+                        jumpOk = jumpPen < 1e-3f && jumpPenNoGate > 1f && standPen > 1f
+                            && jumpMinH > 15f && jumpMaxH > jumpMinH;
+                        jumpDetail = $"jumpMinH={jumpMinH:F0} jumpMaxH={jumpMaxH:F0} obstacleTop={topH:F0} jumpPen={jumpPen:F2} jumpPenNoGate={jumpPenNoGate:F1} standPen={standPen:F1} airPoses={airDb.Poses.Count}";
+                    }
+                    Check("env.heightGateJump", jumpOk, jumpDetail);
+                }
+
+                // 13.E) evasion 方向权重自适应：两侧贴近障碍（窄通道）→ 方向通道权重下降；障碍移开 → 恢复 1。
+                if (walkClip >= 0)
+                {
+                    float sideX = mfz, sideZ = -mfx; // 模型空间右向
+                    var evasionEnv = new GaspEnvironmentContext { ObstacleThreshold = 60f, PenaltyScale = 300f, Anticipation = 2f, TargetSpeed = mdb.ClipNominalSpeed[walkClip], Evasion = 0.01f, HeightAware = true };
+                    evasionEnv.AddObstacle(sideX * 55f, sideZ * 55f, 20f, 0f, 200f);
+                    evasionEnv.AddObstacle(-sideX * 55f, -sideZ * 55f, 20f, 0f, 200f);
+                    envMatcher.Environment = evasionEnv;
+                    float now = 0f;
+                    for (int i = 0; i < 20; i++)
+                    {
+                        envMatcher.Update(envQuery, 1f / 60f, now, 150f, 150f, 1);
+                        now += 1f / 60f;
+                    }
+                    float nearScale = envMatcher.DirectionWeightScale;
+                    float nearDist = envMatcher.LastObstacleDistance;
+                    evasionEnv.Clear();
+                    for (int i = 0; i < 6; i++)
+                    {
+                        envMatcher.Update(envQuery, 1f / 60f, now, 150f, 150f, 1);
+                        now += 1f / 60f;
+                    }
+                    float farScale = envMatcher.DirectionWeightScale;
+                    bool evasionOk = envMatcher.HasCurrent && nearScale < 0.95f && nearDist < 60f
+                        && farScale > 0.999f && envMatcher.LastEnvironmentPenalty >= 0f;
+                    Check("env.evasionWeight", evasionOk,
+                        $"nearScale={nearScale:F3} nearDist={nearDist:F1} farScale={farScale:F3} clip={(envMatcher.HasCurrent ? db.Clips[envMatcher.Current.Clip].Name : "-")}");
+                }
+                else
+                {
+                    Check("env.evasionWeight", false, "walkClip missing");
+                }
+
+                // 13.F) 探测器世界→模型空间换算：与 GaspQueryBuilder 轨迹换算同口径（local = RotY(world - pos, -yaw - forwardYaw)），高度相对脚下。
+                {
+                    var sensor = new GaspEnvironmentSensor();
+                    var actorPos = new Vector3(100f, 50f, 200f);
+                    float yaw = 0.3f;
+                    float forwardYaw = mdb.ForwardYaw;
+                    sensor.WorldObstacles.Add(new GaspWorldObstacle
+                    {
+                        Point = new Vector3(150f, 50f, 260f),
+                        Radius = 20f,
+                        MinY = 50f,
+                        MaxY = 170f,
+                    });
+                    var ctx = new GaspEnvironmentContext();
+                    sensor.FillModelSpace(actorPos, yaw, forwardYaw, ctx);
+                    var delta = new Vector3(150f - actorPos.X, 0f, 260f - actorPos.Z);
+                    var expect = RotY(delta, -yaw - forwardYaw);
+                    bool sensorOk = ctx.Obstacles.Count == 1
+                        && Mathf.Abs(ctx.Obstacles[0].Center.X - expect.X) < 1e-3f
+                        && Mathf.Abs(ctx.Obstacles[0].Center.Y - expect.Z) < 1e-3f
+                        && Mathf.Abs(ctx.Obstacles[0].Radius - 20f) < 1e-4f
+                        && Mathf.Abs(ctx.Obstacles[0].MinHeight - 0f) < 1e-3f
+                        && Mathf.Abs(ctx.Obstacles[0].MaxHeight - 120f) < 1e-3f;
+                    float gotX = ctx.Obstacles.Count > 0 ? ctx.Obstacles[0].Center.X : 0f;
+                    float gotZ = ctx.Obstacles.Count > 0 ? ctx.Obstacles[0].Center.Y : 0f;
+                    float gotH = ctx.Obstacles.Count > 0 ? ctx.Obstacles[0].MaxHeight : 0f;
+                    Check("env.sensorModelSpace", sensorOk,
+                        $"center=({gotX:F1},{gotZ:F1}) expect=({expect.X:F1},{expect.Z:F1}) height={gotH:F0}");
+                }
+
+                // 13.G) 能力 motion 配置 → 运动意图 → 环境参数覆盖（environmentAware / environmentEvasion / environmentAnticipation）。
+                {
+                    var envRt = new GASAbilityRuntime();
+                    envRt.Clock = () => 1f;
+                    envRt.Initialize(null, null);
+                    var envDef = new AbilityDefinition
+                    {
+                        ability = "GA_HarnessEnv",
+                        type = "HarnessEnv",
+                        priority = 70,
+                        motion = new MotionDefinition
+                        {
+                            environmentAware = false,
+                            environmentEvasion = 0.25f,
+                            environmentAnticipation = 3.5f,
+                        },
+                    };
+                    var envHandle = envRt.GrantAbility(envDef, 1, true);
+                    var envIntent = envRt.BuildMotionIntent();
+                    bool envIntentOk = envHandle.IsValid && envIntent.EnvironmentAware == false
+                        && envIntent.EnvironmentEvasion.HasValue && Mathf.Abs(envIntent.EnvironmentEvasion.Value - 0.25f) < 1e-4f
+                        && envIntent.EnvironmentAnticipation.HasValue && Mathf.Abs(envIntent.EnvironmentAnticipation.Value - 3.5f) < 1e-4f;
+                    envRt.RemoveAbility(envHandle);
+                    var clearedIntent = envRt.BuildMotionIntent();
+                    bool envClearedOk = clearedIntent.EnvironmentAware == null && clearedIntent.EnvironmentEvasion == null
+                        && clearedIntent.EnvironmentAnticipation == null;
+                    Check("env.abilityIntent", envIntentOk && envClearedOk,
+                        $"aware={envIntent.EnvironmentAware} evasion={envIntent.EnvironmentEvasion} anticipation={envIntent.EnvironmentAnticipation} cleared={envClearedOk}");
+                }
             }
 
             Console.WriteLine($"summary pass={_pass} fail={_fail}");

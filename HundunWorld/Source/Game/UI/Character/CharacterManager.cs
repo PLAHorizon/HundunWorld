@@ -151,31 +151,6 @@ namespace Game.UI.Character
             FlaxEngine.Debug.Log($"[CharacterManager] 收到状态管理器角色列表更新: {_characterList.Count} 个角色");
         }
 
-        /// <summary>
-        /// 自测回执：进世界链每一步都写一行。运行日志在这台机器上不落盘，
-        /// 而"点了进入游戏没反应"只能靠这个定位到具体是哪一步返回 false（仅在 enter-world.on 存在时写）。
-        /// </summary>
-        private static void EnterGameProbe(string step)
-        {
-            try
-            {
-                string dir = System.IO.Path.Combine(
-                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
-                    "HundunWorld");
-                if (!System.IO.File.Exists(System.IO.Path.Combine(dir, "enter-world.on")))
-                    return;
-                System.IO.File.AppendAllText(
-                    System.IO.Path.Combine(dir, "ui-selftest.out"),
-                    $"enter-game {step}{System.Environment.NewLine}");
-            }
-            catch
-            {
-                // 回执写不进去不影响功能
-            }
-        }
-
-
-
         #region 角色列表管理
 
         /// <summary>
@@ -365,14 +340,12 @@ namespace Game.UI.Character
         {
             if (_selectedCharacter == null)
             {
-                EnterGameProbe("no-selection");
                 _errorHandler.HandleValidationError("请先选择一个角色", "character_selection");
                 return false;
             }
 
             if (_isEnteringGame)
             {
-                EnterGameProbe("already-entering");
                 return false;
             }
 
@@ -390,7 +363,6 @@ namespace Game.UI.Character
                 var networkManager = HundunWorldGame.Instance.NetworkManager;
                 if (networkManager == null)
                 {
-                    EnterGameProbe("network-null");
                     FlaxEngine.Debug.LogError("[CharacterManager] NetworkManager 为空，无法进入游戏");
                     _errorHandler.HandleError(UIErrorType.Network, "网络模块未初始化，无法进入游戏。", null, "enter_game_network_null");
                     return false;
@@ -411,7 +383,6 @@ namespace Game.UI.Character
                         : await networkManager.ConnectOnDemandAsync();
                     if (coordinator == null && !acquired)
                     {
-                        EnterGameProbe("gateway-offline");
                         FlaxEngine.Debug.LogWarning("[CharacterManager] 网关不可达，停留在角色选择界面");
                         _errorHandler.HandleError(UIErrorType.Network, "服务器当前不在线，无法进入游戏。请稍后重试。", null, "enter_game_gateway_offline");
                         return false;
@@ -428,7 +399,6 @@ namespace Game.UI.Character
                     if (!networkManager.CanSendMessage()
                         && !(await networkManager.WaitForConnectionAsync(EnterGameConnectGraceMs)))
                     {
-                        EnterGameProbe("gateway-offline");
                         FlaxEngine.Debug.LogWarning("[CharacterManager] 等待建连超时，停留在角色选择界面");
                         _errorHandler.HandleError(UIErrorType.Network, "服务器当前不在线，无法进入游戏。请稍后重试。", null, "enter_game_gateway_offline");
                         return false;
@@ -481,14 +451,13 @@ namespace Game.UI.Character
                 currentState.SelectedCharacter = _selectedCharacter;
                 currentState.IncrementVersion();
 
-                // 3. 直接通过 GameSceneManager 加载 World.scene（带淡入淡出过渡）
+                // 3. 选中角色进入游戏：交统一场景流程编排（TransitionScene → World）
                 var sceneManager = GameSceneManager.Instance ?? GameSceneManager.GetOrCreate();
                 if (sceneManager != null)
                 {
-                    bool transitionStarted = sceneManager.TransitionTo(SceneType.GameWorld);
-                    EnterGameProbe($"transition={transitionStarted}");
-                    FlaxEngine.Debug.Log($"[CharacterManager] GameSceneManager.TransitionTo(GameWorld) 结果: {transitionStarted}");
-                    
+                    bool transitionStarted = sceneManager.StartFlow(GameSceneManager.SceneFlow.EnterGame);
+                    FlaxEngine.Debug.Log($"[CharacterManager] 场景流程[选中角色 → 进入游戏世界]启动结果: {transitionStarted}");
+
                     if (!transitionStarted)
                     {
                         _errorHandler.HandleError(UIErrorType.Transition, "启动场景切换失败", null, "enter_game_transition");
@@ -511,7 +480,6 @@ namespace Game.UI.Character
             }
             catch (Exception ex)
             {
-                EnterGameProbe($"exception={ex.GetType().Name}:{ex.Message}");
                 _errorHandler.HandleError(UIErrorType.System, $"进入游戏失败: {ex.Message}", ex, "enter_game");
                 return false;
             }

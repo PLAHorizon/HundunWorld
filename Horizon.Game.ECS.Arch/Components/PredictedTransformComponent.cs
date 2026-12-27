@@ -27,6 +27,14 @@ public struct PredictedTransformComponent
     public long ClientTick;
 
     /// <summary>
+    /// 上一个固定步结束时的预测位置（渲染插值用）：渲染帧按 ECSUpdateDriver.FixedStepAlpha
+    /// 在 Prev → 当前 之间插值，消除「一帧推进多步 / 步数交替」造成的每帧位移忽大忽小（角色抖动）。
+    /// </summary>
+    public float PrevX;
+    public float PrevY;
+    public float PrevZ;
+
+    /// <summary>
     /// 本地模拟判定：脚底是否贴合地面（LocalSimulationSystem 经 GroundHeightSampler 的接地/下坡吸附结果）。
     /// 上/下坡时角色沿坡面移动，这里为 true；跳跃、自由落体为 false。
     /// InputSendSystem 将其作为 InputBits bit7 上报，服务端据此判定 IsGrounded，避免坡面被误判成滞空。

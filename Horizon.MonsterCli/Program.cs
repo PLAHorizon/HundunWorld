@@ -948,13 +948,14 @@ public static class Program
     {
         string outPath = null;
         string maskArg = null;
+        string slopeArg = null;
         var width = 0;
         var height = 0;
         var cell = 0f;
         var originX = 0f;
         var originY = 0f;
 
-        const string usage = "用法：bake-nav --out <路径> --width N --height M --cell 米 --origin X Y --mask -（掩码走标准输入）或 --mask \"1010…\"";
+        const string usage = "用法：bake-nav --out <路径> --width N --height M --cell 米 --origin X Y --mask -（掩码走标准输入）或 --mask \"1010…\" [--slope -（坡度掩码；与 --mask - 同走标准输入，用 #SLOPE 行分隔）]";
         for (var i = 0; i < rest.Length; i++)
         {
             var key = rest[i].ToLowerInvariant();
@@ -962,6 +963,7 @@ public static class Program
             {
                 case "--out": if (i + 1 < rest.Length) outPath = rest[++i]; break;
                 case "--mask": if (i + 1 < rest.Length) maskArg = rest[++i]; break;
+                case "--slope": if (i + 1 < rest.Length) slopeArg = rest[++i]; break;
                 case "--width": if (i + 1 < rest.Length) int.TryParse(rest[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out width); break;
                 case "--height": if (i + 1 < rest.Length) int.TryParse(rest[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out height); break;
                 case "--cell": if (i + 1 < rest.Length) float.TryParse(rest[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out cell); break;
@@ -980,9 +982,41 @@ public static class Program
 
         // "-" 表示掩码从标准输入读：一整张 256×256 的位图是 6 万多字符，
         // 走命令行参数会被 Windows 的 32K 命令行长度上限和引号转义一起咬到。
-        var mask = string.Equals(maskArg, "-", StringComparison.Ordinal) ? _stdin.ReadToEnd() : maskArg;
+        string mask;
+        string slopeMask = null;
+        if (string.Equals(maskArg, "-", StringComparison.Ordinal))
+        {
+            var stdinText = _stdin.ReadToEnd();
+            if (string.Equals(slopeArg, "-", StringComparison.Ordinal))
+            {
+                // 语义导航网格（v19）：标准输入 = 费用掩码 + "#SLOPE" 行 + 坡度掩码（度，空白分隔）
+                const string separator = "#SLOPE";
+                var sepIndex = stdinText.IndexOf(separator, StringComparison.Ordinal);
+                if (sepIndex >= 0)
+                {
+                    mask = stdinText.Substring(0, sepIndex);
+                    slopeMask = stdinText.Substring(sepIndex + separator.Length);
+                }
+                else
+                {
+                    mask = stdinText;
+                }
+            }
+            else
+            {
+                mask = stdinText;
+                if (slopeArg != null) slopeMask = slopeArg;
+            }
+        }
+        else
+        {
+            mask = maskArg;
+            if (slopeArg != null) slopeMask = string.Equals(slopeArg, "-", StringComparison.Ordinal) ? _stdin.ReadToEnd() : slopeArg;
+        }
 
-        var built = MonsterNavBakeCore.FromMask(width, height, cell, originX, originY, mask);
+        var built = string.IsNullOrWhiteSpace(slopeMask)
+            ? MonsterNavBakeCore.FromMask(width, height, cell, originX, originY, mask)
+            : MonsterNavBakeCore.FromMaskWithSlope(width, height, cell, originX, originY, mask, slopeMask);
         if (built.TotalCells == 0 || string.IsNullOrEmpty(built.Text))
             return Run("bake-nav", false, "装配失败：" + string.Join("；", built.Problems), new Dictionary<string, object?>
             {
@@ -1016,6 +1050,7 @@ public static class Program
                 ["cellSize"] = cell,
                 ["walkable"] = built.WalkableCells,
                 ["total"] = built.TotalCells,
+                ["slopeSampled"] = built.SlopeSampledCells,
                 ["problems"] = built.Problems,
             });
     }

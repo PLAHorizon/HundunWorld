@@ -48,7 +48,7 @@
 		"TypeName": "HundunWorld.Game.PlayerController",
 		"ParentID": "dd0db16a49ae6f0c671a95ace472df12",
 		"V": {
-	"MoveSpeed": 500.0,
+	"MoveSpeed": 300.0,
 	"JumpForce": 240.0
 }
 	},

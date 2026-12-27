@@ -543,7 +543,17 @@ namespace HundunWorld.GAS.Core
             if (!string.IsNullOrEmpty(ability.CostAttribute) && ability.CostAmount > 0f
                 && GetAttribute(ability.CostAttribute) < ability.CostAmount)
                 return false;
-            if (!ability.CanActivate())
+            bool canActivate;
+            try
+            {
+                canActivate = ability.CanActivate();
+            }
+            catch (Exception ex)
+            {
+                Warn($"[GAS] 能力可激活判定异常 {ability.AbilityName}: {ex.Message}");
+                return false;
+            }
+            if (!canActivate)
                 return false;
 
             if (ability.CommitOnActivate && !CommitAbility(spec.Handle))
@@ -551,9 +561,11 @@ namespace HundunWorld.GAS.Core
 
             spec.IsActive = true;
             ability.Active = true;
-            MotionTransition?.Invoke(ability, true);
             try
             {
+                // 运动匹配层通知放进同一个 try：通知抛异常必须回滚能力状态，
+                // 否则能力会永久停在 Active，后续运动匹配意图一直带着它。
+                MotionTransition?.Invoke(ability, true);
                 ApplyAbilityEffects(ability.EffectsOnActivate);
                 ability.ActivateAbility();
             }
@@ -636,7 +648,14 @@ namespace HundunWorld.GAS.Core
                 return;
             spec.IsActive = false;
             spec.Ability.Active = false;
-            MotionTransition?.Invoke(spec.Ability, false);
+            try
+            {
+                MotionTransition?.Invoke(spec.Ability, false);
+            }
+            catch (Exception ex)
+            {
+                Warn($"[GAS] 能力结束通知异常 {spec.Ability.AbilityName}: {ex.Message}");
+            }
             try
             {
                 spec.Ability.OnEndAbility(cancelled);
@@ -721,6 +740,9 @@ namespace HundunWorld.GAS.Core
             bool recentPenaltySet = false;
             bool recentWindowSet = false;
             bool continuationWindowSet = false;
+            bool envAwareSet = false;
+            bool envEvasionSet = false;
+            bool envAnticipationSet = false;
 
             var ordered = _specs.OrderByDescending(s => s.Ability?.Priority ?? 0).ToArray();
             for (int i = 0; i < ordered.Length; i++)
@@ -785,6 +807,21 @@ namespace HundunWorld.GAS.Core
                     intent.ResetMatcherOnEnter = true;
                 if (motion.resetMatcherOnExit)
                     intent.ResetMatcherOnExit = true;
+                if (!envAwareSet && motion.environmentAware.HasValue)
+                {
+                    intent.EnvironmentAware = motion.environmentAware.Value;
+                    envAwareSet = true;
+                }
+                if (!envEvasionSet && motion.environmentEvasion.HasValue)
+                {
+                    intent.EnvironmentEvasion = motion.environmentEvasion.Value;
+                    envEvasionSet = true;
+                }
+                if (!envAnticipationSet && motion.environmentAnticipation.HasValue)
+                {
+                    intent.EnvironmentAnticipation = motion.environmentAnticipation.Value;
+                    envAnticipationSet = true;
+                }
             }
 
             intent.PlayRateScale = playRateScale;

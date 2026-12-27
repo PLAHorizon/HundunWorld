@@ -131,6 +131,9 @@ namespace HundunWorld.Game.UI
 
         #region 初始化
 
+        /// <summary>淡入淡出遮罩画布的层级：必须高于过场 Canvas（4000）与所有常驻 UI 画布（最高 2150）。</summary>
+        private const int MaskCanvasOrder = 5000;
+
         private void InitializeUI()
         {
             // 查找或创建 UICanvas
@@ -140,6 +143,10 @@ namespace HundunWorld.Game.UI
                 Debug.LogError("[SceneTransitionEffect] 无法创建UICanvas");
                 return;
             }
+
+            // 复用的画布也要保证在最顶层（旧值 1000 低于水墨 UI 1300）
+            _canvas.RenderMode = CanvasRenderMode.ScreenSpace;
+            _canvas.Order = MaskCanvasOrder;
 
             // 创建遮罩面板
             _overlayPanel = new Panel
@@ -175,25 +182,12 @@ namespace HundunWorld.Game.UI
 
         private UICanvas FindOrCreateCanvas()
         {
-            // 查找现有的 UICanvas（按名称）
+            // 只用专属的常驻 TransitionCanvas（RootScene 下）。
+            // 不能借用其它场景的 UICanvas：那些画布会随场景卸载被销毁，遮罩也随之失效。
             var existingActor = Level.FindActor("TransitionCanvas");
             if (existingActor != null && existingActor is UICanvas existingCanvas)
             {
                 return existingCanvas;
-            }
-
-            // 从场景中查找任意 UICanvas
-            for (int i = 0; i < Level.ScenesCount; i++)
-            {
-                var scene = Level.GetScene(i);
-                if (scene != null)
-                {
-                    var canvases = scene.GetChildren<UICanvas>();
-                    if (canvases != null && canvases.Length > 0)
-                    {
-                        return canvases[0];
-                    }
-                }
             }
 
             // 创建新的 UICanvas（在 RootScene 下创建，避免被场景切换卸载）
@@ -216,7 +210,7 @@ namespace HundunWorld.Game.UI
             var newCanvas = actor.AddChild<UICanvas>();
             newCanvas.Name = "TransitionCanvas";
             newCanvas.RenderMode = CanvasRenderMode.ScreenSpace;
-            newCanvas.Order = 1000; // 确保在最顶层
+            newCanvas.Order = MaskCanvasOrder; // 确保在最顶层
             newCanvas.IgnoreDepth = true;
             newCanvas.ReceivesEvents = false;
 

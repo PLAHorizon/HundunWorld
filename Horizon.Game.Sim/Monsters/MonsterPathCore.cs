@@ -129,6 +129,40 @@ public struct MonsterNavGrid
         return cost;
     }
 
+    /// <summary>
+    /// 可选语义通道：每格坡度（度，0..90；<see cref="SemanticNavCore.UnknownSlope"/> = 未采样，按平地处理）。
+    /// 长度必须等于格数；null = 无坡度语义（旧 v1 网格）。
+    /// </summary>
+    public byte[] CellSlopeDegrees;
+
+    /// <summary>可选语义通道：每格地表类型（<see cref="NavSurfaceKind"/> 的字节值）；null = 全部硬地。</summary>
+    public byte[] CellSurface;
+
+    /// <summary>是否带语义通道（任一通道长度与格数一致即视为有语义；旧网格为 false，行为完全不变）。</summary>
+    public readonly bool HasSemantics =>
+        IsValid && ((CellSlopeDegrees != null && CellSlopeDegrees.Length == CellCost.Length) ||
+                    (CellSurface != null && CellSurface.Length == CellCost.Length));
+
+    /// <summary>该格坡度（度）；无坡度通道/越界 = 0，未采样 = 0。</summary>
+    public readonly int SlopeOf(int cell)
+    {
+        if (CellSlopeDegrees == null || cell < 0 || cell >= CellSlopeDegrees.Length) return 0;
+        var v = CellSlopeDegrees[cell];
+        return v == SemanticNavCore.UnknownSlope ? 0 : v;
+    }
+
+    /// <summary>该格地表类型；无地表通道/越界 = 硬地。</summary>
+    public readonly NavSurfaceKind SurfaceOf(int cell)
+    {
+        if (CellSurface == null || cell < 0 || cell >= CellSurface.Length) return NavSurfaceKind.Firm;
+        var v = CellSurface[cell];
+        return v <= (byte)NavSurfaceKind.ShallowWater ? (NavSurfaceKind)v : NavSurfaceKind.Firm;
+    }
+
+    /// <summary>该格在给定寻路画像下的语义代价倍率（bps，≥100）。</summary>
+    public readonly int SemanticMultiplierBps(int cell, in SemanticNavProfile profile)
+        => SemanticNavCore.EffectiveCostBps(in profile, SlopeOf(cell), SurfaceOf(cell));
+
     /// <summary>把世界坐标钳进网格内最近的格（目标点在网格外时用，避免"追出图就发呆"）。</summary>
     public readonly int ClampToWorldCell(float x, float y)
     {
@@ -407,6 +441,84 @@ public static class MonsterPathCore
         return false;
     }
 
+    /// <summary>
+    /// 可见性剪枝一次最多向前看多少格（256 格 = 256 米），把"逐格路径压拐点"的复杂度钳在 O(航点数 × 窗口)。
+    /// </summary>
+    public const int MaxPruneLookaheadCells = 256;
+
+    /// <summary>
+    /// 可见性剪枝（string pulling / 漏斗算法的网格版）：把 A* 的逐格路径压成只保留必要拐点的航点序列。
+    /// <para>
+    /// 做法：从锚点（起点位置，随后是上一个输出格中心）出发，在向前窗口内**由远及近**找第一个
+    /// <see cref="HasLineOfSight"/> 直通的格作为下一航点，重复到终点。
+    /// 依据：A* 的 8 邻接逐格路径在客户端会被当成航点再做圆角平滑，逐格锯齿既放大包体也让平滑拐角失真；
+    /// 先做可见性剪枝（对应 Efficient Octree-based 3D Pathfinding / HDA* 的路径剪枝后处理），
+    /// 客户端只需处理少量真正的拐点，包体也显著变小。
+    /// </para>
+    /// <para>
+    /// <b>确定性</b>：纯整数格遍历 + 固定由远及近顺序，同输入必得同输出（金轨迹可复现）。
+    /// 输出永远包含原路径最后一格（终点/部分路径最远可达点）—— 不因剪枝丢掉目标。
+    /// </para>
+    /// </summary>
+    /// <param name="grid">导航网格。</param>
+    /// <param name="startX">起点世界坐标 X（锚点）。</param>
+    /// <param name="startY">起点世界坐标 Y（锚点）。</param>
+    /// <param name="cells">A* 输出（不含起点、含终点）。</param>
+    /// <param name="length">有效长度。</param>
+    /// <param name="outCells">输出：剪枝后的航点格索引，长度 ≤ length。</param>
+    /// <returns>输出航点数（0 = 输入无效）。</returns>
+    public static int PrunePathByVisibility(
+        in MonsterNavGrid grid,
+        float startX,
+        float startY,
+        ReadOnlySpan<int> cells,
+        int length,
+        Span<int> outCells)
+    {
+        if (!grid.IsValid || outCells.Length == 0 || length <= 0)
+            return 0;
+        if (length > cells.Length)
+            length = cells.Length;
+
+        var outLen = 0;
+        var anchorX = startX;
+        var anchorY = startY;
+        var index = 0;
+        var guard = 0;
+
+        while (index < length && outLen < outCells.Length && guard++ < MaxPathCells)
+        {
+            if (index == length - 1)
+            {
+                // 终点（或部分路径的最远可达格）必须保留
+                outCells[outLen++] = cells[index];
+                break;
+            }
+
+            var maxJump = index + MaxPruneLookaheadCells;
+            if (maxJump > length - 1) maxJump = length - 1;
+
+            var chosen = index;
+            for (var j = maxJump; j > index; j--)
+            {
+                var candidate = cells[j];
+                if (!grid.IsWalkable(candidate)) continue;
+                grid.CellCenter(candidate, out var wx, out var wy);
+                if (HasLineOfSight(in grid, anchorX, anchorY, wx, wy))
+                {
+                    chosen = j;
+                    break;
+                }
+            }
+
+            outCells[outLen++] = cells[chosen];
+            grid.CellCenter(cells[chosen], out anchorX, out anchorY);
+            index = chosen + 1;
+        }
+
+        return outLen;
+    }
+
     /// <summary>沿路径推进一步：朝"下一个路点格中心"移动，到阈值即推进游标。</summary>
     /// <param name="grid">导航网格。</param>
     /// <param name="path">路径格（<see cref="FindPath"/> 的输出，不含起点）。</param>
@@ -486,7 +598,7 @@ public static class MonsterPathCore
 
     // ---------- 内部 ----------
 
-    private static int Backtrack(MonsterNavScratch scratch, int endCell, Span<int> outCells)
+    internal static int Backtrack(MonsterNavScratch scratch, int endCell, Span<int> outCells)
     {
         // 先逆序填，再原地反转（不借栈：栈溢出比路径长更糟）。
         var len = 0;
@@ -511,7 +623,7 @@ public static class MonsterPathCore
         return len - 1;
     }
 
-    private static int Heuristic(in MonsterNavGrid grid, int from, int to, int unitCost)
+    internal static int Heuristic(in MonsterNavGrid grid, int from, int to, int unitCost)
     {
         var ax = from % grid.Width;
         var ay = from / grid.Width;
@@ -526,7 +638,7 @@ public static class MonsterPathCore
     }
 
     /// <summary>启发式下界用的最小格代价（图里最便宜的通路）；找不到返回标准代价。</summary>
-    private static int MinCostHint(in MonsterNavGrid grid, bool ignoreHardPenalty = false)
+    internal static int MinCostHint(in MonsterNavGrid grid, bool ignoreHardPenalty = false)
     {
         var min = int.MaxValue;
         for (var i = 0; i < grid.CellCost.Length; i++)
@@ -541,7 +653,7 @@ public static class MonsterPathCore
     }
 
     /// <summary>8 邻接的固定展开顺序（先四正后四斜）。</summary>
-    private static (int Dx, int Dy, bool Diagonal) Neighbor(int cx, int cy, int direction)
+    internal static (int Dx, int Dy, bool Diagonal) Neighbor(int cx, int cy, int direction)
     {
         return direction switch
         {
@@ -565,7 +677,7 @@ public static class MonsterPathCore
         return a < b;
     }
 
-    private static void HeapPush(MonsterNavScratch s, int cell)
+    internal static void HeapPush(MonsterNavScratch s, int cell)
     {
         var i = s.HeapSize++;
         s.Heap[i] = cell;
@@ -578,7 +690,7 @@ public static class MonsterPathCore
         }
     }
 
-    private static int HeapPop(MonsterNavScratch s)
+    internal static int HeapPop(MonsterNavScratch s)
     {
         var top = s.Heap[0];
         s.HeapSize--;

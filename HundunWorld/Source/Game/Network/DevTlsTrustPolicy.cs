@@ -14,8 +14,8 @@ namespace HundunWorld.Game.Network
     /// <summary>
     /// 开发/灰度环境的服务端 TLS 信任策略（游戏客户端 HTTPS 通道专用）。
     /// <para>
-    /// 背景：开发环境 WebApi（如 https://192.168.88.100:5101）使用自签名证书
-    /// （Horizon.WebApi/cert-2026-12-23.pfx，CN=192.168.88.100，SAN=IP 192.168.88.100 / IP 127.0.0.1 / DNS localhost），不在操作系统信任链内。
+    /// 背景：开发环境 WebApi（如 https://192.168.1.78:5101）使用自签名证书
+    /// （Horizon.WebApi/cert.pfx，CN=192.168.1.78 且无 SAN），不在操作系统信任链内。
     /// 发布构建（Development/Release）只定义 BUILD_DEVELOPMENT 而不定义 DEBUG，
     /// 旧的“#if DEBUG 才跳过校验”逻辑在其它电脑上必然走系统校验失败，
     /// 登录 / 刷新令牌报 SSL 连接错误。
@@ -44,11 +44,11 @@ namespace HundunWorld.Game.Network
 
         /// <summary>
         /// 开发环境 WebApi 自签证书指纹（SHA-256，对证书原始数据计算），
-        /// 与 Horizon.Game.GengDi/Core/Security/server_cert.pem、Horizon.WebApi/cert-2026-12-23.pfx
-        /// 为同一张证书（CN=192.168.88.100，有效期至 2031-12-23）。
+        /// 与 Horizon.Game.GengDi/Core/Security/server_cert.pem、Horizon.WebApi/cert-2026-11-07.pfx
+        /// 为同一张证书（CN=192.168.1.78，有效期至 2031-11-07）。
         /// 证书轮换后在游戏目录放置 Config/server_cert.pem 即可覆盖，无需重新编译。
         /// </summary>
-        private const string BuiltInPinnedThumbprint = "5EEBB4B6DE794EBB62C1D23B11D0ADFB0E56F7E31509833F548CE6DE5DF1D216";
+        private const string BuiltInPinnedThumbprint = "502991A3F465FE54D9E022B112866E9D40CDBE636C61B38D33476B78C21661C8";
 
         private static readonly Lazy<string> s_pinnedThumbprint = new Lazy<string>(LoadPinnedThumbprint, isThreadSafe: true);
         private static readonly HashSet<string> s_loggedOnce = new HashSet<string>(StringComparer.Ordinal);

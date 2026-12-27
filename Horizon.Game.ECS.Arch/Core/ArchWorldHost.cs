@@ -167,18 +167,49 @@ public sealed class ArchWorldHost : IDisposable
             EnsureCacheValid();
             foreach (SystemGroup group in Enum.GetValues<SystemGroup>())
             {
-                var snapshot = _systemArraysCache![group];
-                if (snapshot.Length == 0) continue;
-
-                foreach (var sys in snapshot)
-                {
-                    sys.Update(World, deltaTime);
-                }
+                TickGroupCore(group, deltaTime);
             }
         }
         finally
         {
             Interlocked.Exchange(ref _ticking, 0);
+        }
+    }
+
+    /// <summary>
+    /// 只推进指定 <paramref name="group"/> 的系统（不推进其它组）。
+    /// 用于宿主把 FixedUpdate 组按固定步长累加器多步推进，而 Update/Render 组仍按渲染帧推进一次，
+    /// 避免固定步长模拟退化成"每渲染帧走 1/60s"导致低帧率下模拟慢放、输入 tick 水位落后于服务端墙钟。
+    /// </summary>
+    public void TickGroup(SystemGroup group, TimeSpan deltaTime)
+    {
+        ThrowIfDisposed();
+        if (Interlocked.Exchange(ref _ticking, 1) != 0)
+        {
+            throw new InvalidOperationException("ArchWorldHost is already ticking.");
+        }
+
+        try
+        {
+            CurrentTick++;
+            TotalTime += deltaTime;
+            EnsureCacheValid();
+            TickGroupCore(group, deltaTime);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _ticking, 0);
+        }
+    }
+
+    private void TickGroupCore(SystemGroup group, TimeSpan deltaTime)
+    {
+        var snapshot = _systemArraysCache![group];
+        if (snapshot.Length == 0) return;
+
+        foreach (var sys in snapshot)
+        {
+            sys.Update(World, deltaTime);
         }
     }
 

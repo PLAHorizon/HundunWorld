@@ -297,7 +297,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="PlanetRegionEditor.csproj">
-      <Project>{7BA98F4B-2DDE-4300-9961-69BACD235E02}</Project>
+      <Project>{5F1CB629-8FAD-4859-A74C-E78A9BE27338}</Project>
       <Name>PlanetRegionEditor</Name>
     </ProjectReference>
   </ItemGroup>
@@ -310,6 +310,7 @@
     <Compile Include="PlanetRegionEditorEditor\PlanetRegionEditorPlugin.cs" />
     <Compile Include="PlanetRegionEditorEditor\PlanetRegionEditorWindow.cs" />
     <Compile Include="PlanetRegionEditorEditor\PlanetRegionInspectorControls.cs" />
+    <Compile Include="PlanetRegionEditorEditor\PlanetRegionLinkage.cs" />
     <Compile Include="PlanetRegionEditorEditor\PlanetRegionMarkerIcons.cs" />
   </ItemGroup>
   <ItemGroup Condition=" '$(Configuration)|$(Platform)' == 'Editor.Windows.Debug|x64' " >

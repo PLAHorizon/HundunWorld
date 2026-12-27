@@ -2,6 +2,8 @@
 
 ## Flax 客户端构建
 - `Source/Game.csproj` `EnableDefaultItems=false`，新 .cs 必须手工登记；配置 `Editor.Windows.Debug/Development`（`-c Debug` 静默不产出）；产物 `Game.CSharp.dll`，校验 `Binaries/GameEditorTarget/Windows/x64/<Config>/` mtime。Development 收尾 `MSB3073` 属预期（编辑器持有 `Plugins/*/Binaries/*` 依赖 dll）。守卫 `scripts/build-client.ps1` 只认退出码；含中文 .ps1 存 UTF-8 BOM。
+- Flax C# 项目（含 `Plugins/*/Source/*.csproj`）注入 `Flax.Build.CSharp.SkipBuild.targets` 覆盖 `Build` target → `dotnet build -c Debug/Development` 报成功但不编译。真实编译须 `-c Editor.Windows.<Cfg> -p:Platform=x64 -p:CustomAfterMicrosoftCommonTargets= -p:BuildProjectReferences=false -p:OutputPath=bin/verify-<Cfg>/ -p:DocumentationFile=`（先编被引用的核心库到同一 OutputPath），再同步 DLL 到 `Binaries/.../<Cfg>/`。
+- UE 5.9 实际装在 `C:\Users\33011\Epic Games\UE_5.9`（HKCU `SOFTWARE\Epic Games\Unreal Engine\Builds` 的 `5.9`），不在 `C:\Program Files\Epic Games\UE_5.9`；`UEAssetConverter` 的 `-ExportFbx` 依赖工程内 UsmapDumper 插件（位于 `C:\Works\GitHubProjects\20260801\HundunWorld\Plugins\UsmapDumper`）。
 - `Horizon.Planet` 引用 `bin\Debug\net10.0`；改 API 后必须 `dotnet build -c Debug` 并同步影子拷贝（Binaries / Flax Tools 1.13 / `Output/Windows`）。
 - UI 贴图用 `R8G8B8A8_UNorm`（sRGB 会变暗）。日志 `Logs/Log_*.txt` 为 UTF-16LE。
 

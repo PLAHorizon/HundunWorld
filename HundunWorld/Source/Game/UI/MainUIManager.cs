@@ -140,16 +140,9 @@ namespace HundunWorld.Game.UI
         /// <summary>自测：进世界后倒计时到点自动打开拍照页（&lt;=0 表示未启用）。</summary>
         private float _selfTestPhotoDelay = -1f;
 
-        /// <summary>自测：等角色列表就绪后自动进入游戏（enter-world.on），每 0.5 秒重试。</summary>
-        private bool _selfTestEnterWorldPending;
-        private float _selfTestEnterWorldTimer;
-        private float _selfTestEnterWorldDelay = 3f;
-
         /// <summary>自测：ui-shot.on 存在时，导航落地 1 秒后把整屏（含 GUI）抓成 Screenshots/ui-&lt;domId&gt;.png。</summary>
         private string _selfTestShotPage;
         private float _selfTestShotDelay = -1f;
-        private int _selfTestEnterWorldAttempts;
-
         /// <summary>自测回执：运行日志在这台机器上不落盘，只能写文件取证。</summary>
         private static void AppendSelfTestReceipt(string line)
         {
@@ -243,26 +236,6 @@ namespace HundunWorld.Game.UI
                         _selfTestPhotoDelay = -1f;
                         FlaxEngine.Debug.Log("[SelfTest] open-photo.on 命中，自动打开拍照页");
                         NavigateToPage(InkPageDomIds.NavPhotoMode);
-                    }
-                }
-
-                // 自测：角色列表可能比选角页晚到，等到了再自动进世界。
-                if (_selfTestEnterWorldPending)
-                {
-                    // 选角页刚建好时 GameSceneManager 往往还在 Login→CharacterSelection 的切换窗口里，
-                    // 这时请求 GameWorld 会被 TransitionTo 直接拒掉：等切换落定再点。
-                    if (_selfTestEnterWorldDelay > 0f)
-                    {
-                        _selfTestEnterWorldDelay -= deltaTime;
-                    }
-                    else
-                    {
-                        _selfTestEnterWorldTimer -= deltaTime;
-                        if (_selfTestEnterWorldTimer <= 0f)
-                        {
-                            _selfTestEnterWorldTimer = 0.5f;
-                            AutoEnterWorldForSelfTest();
-                        }
                     }
                 }
 
@@ -2819,7 +2792,7 @@ namespace HundunWorld.Game.UI
         {
             var sceneManager = GameSceneManager.Instance;
             if (sceneManager != null)
-                sceneManager.TransitionTo(Horizon.Game.Message.Enums.SceneType.CharacterSelection);
+                sceneManager.StartFlow(GameSceneManager.SceneFlow.ReturnToCharacterSelect);
 
             var gameState = HundunWorld.Game.Core.GameStateManager.Instance;
             if (gameState != null)
@@ -3467,24 +3440,7 @@ namespace HundunWorld.Game.UI
             page.LogoutRequested += OnCcLogoutRequested;
             ApplyCcWatermark(page);
 
-            // 自测：运行时页面控件不在场景树里，自动化工具点不到，用标记文件直接走"进入游戏"。
-            if (HasSelfTestEnterWorldEntry())
-            {
-                _selfTestEnterWorldPending = true;
-                _selfTestEnterWorldDelay = 3f;
-                AppendSelfTestReceipt($"enter-world armed instance={GetHashCode():X8}");
-            }
-
             return page;
-        }
-
-        /// <summary>
-        /// 自测标记：<c>%APPDATA%/HundunWorld/enter-world.on</c> 存在 ⇒ 登录后自动用第一个角色进入游戏。
-        /// 只服务自动化验证（进世界后的 HUD / 拍照模式等没法用编辑器工具点进），正常环境不会有这个文件。
-        /// </summary>
-        private static bool HasSelfTestEnterWorldEntry()
-        {
-            return HasSelfTestMarker("enter-world.on");
         }
 
         /// <summary>
@@ -3540,33 +3496,6 @@ namespace HundunWorld.Game.UI
             {
                 return false;
             }
-        }
-
-        private void AutoEnterWorldForSelfTest()
-        {
-            var manager = global::Game.UI.Character.CharacterManager.Instance;
-            var list = manager?.CharacterList;
-            int mgrCount = list == null ? -1 : list.Count;
-
-            // CharacterManager 有时还没收到镜像（它为 0 而页面已经有行），退回状态管理器这份权威列表。
-            if (list == null || list.Count == 0)
-                list = _stateManager?.CharacterList;
-            int stateCount = list == null ? -1 : list.Count;
-
-            _selfTestEnterWorldAttempts++;
-            if (_selfTestEnterWorldAttempts <= 5)
-                AppendSelfTestReceipt($"enter-world attempt#{_selfTestEnterWorldAttempts} mgr={mgrCount} state={stateCount}");
-
-            if (list == null || list.Count == 0)
-                return; // 角色列表还没到，下一轮再试
-
-            if (manager != null && manager.IsProcessing)
-                return; // 还在处理角色请求（例如刚进选角），别把这次吞掉
-
-            _selfTestEnterWorldPending = false;
-            var first = list[0];
-            AppendSelfTestReceipt($"enter-world fire character={first.CharacterId}");
-            OnCcEnterRequested(first);
         }
 
         /// <summary>创角第一步：性别。</summary>
@@ -3654,9 +3583,6 @@ namespace HundunWorld.Game.UI
             {
                 // 上一条进入请求还在途（按需建连 / 切场景）。这里以前是静默 return，
                 // 玩家连点「进入游戏」看到的全是"没反应"，所以至少要把状态说出来。
-                _selfTestEnterWorldAttempts++;
-                if (_selfTestEnterWorldAttempts <= 8)
-                    AppendSelfTestReceipt($"enter-world busy#{_selfTestEnterWorldAttempts} mgrNull=False");
                 UIHelper.ShowToast("正在进入游戏，请稍候…", ToastType.Info);
                 return;
             }
@@ -3678,7 +3604,6 @@ namespace HundunWorld.Game.UI
             if (!manager.SelectCharacter(info))
             {
                 FlaxEngine.Debug.LogWarning("[MainUIManager] 选择角色失败，未发起进入游戏");
-                AppendSelfTestReceipt("enter-world select=failed");
                 return;
             }
 
@@ -3687,13 +3612,6 @@ namespace HundunWorld.Game.UI
             HundunWorld.Game.Services.BodyShapeStore.Resolve((long)info.CharacterId, info.BodyShape);
 
             bool entered = await manager.EnterGameAsync();
-            AppendSelfTestReceipt($"enter-world enterGame={entered}");
-            if (!entered && _selfTestEnterWorldAttempts < 4 && HasSelfTestEnterWorldEntry())
-            {
-                // 切换窗口冲突这类瞬时失败：隔几秒再试一次，别让走查卡死。
-                _selfTestEnterWorldPending = true;
-                _selfTestEnterWorldDelay = 2.5f;
-            }
         }
 
         /// <summary>选角页删除角色。</summary>
@@ -3724,7 +3642,7 @@ namespace HundunWorld.Game.UI
             }
 
             _stateManager?.ClearUserSession();
-            GameSceneManager.Instance?.TransitionTo(SceneType.Login);
+            GameSceneManager.Instance?.StartFlow(GameSceneManager.SceneFlow.ReturnToLogin);
         }
 
         /// <summary>

@@ -329,6 +329,27 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>正面氛围光（方向光）：近似环境天光，均匀抬亮正面整体</summary>
         private DirectionalLight _ambientLight;
 
+        /// <summary>
+        /// 每盏预览灯的标定参数快照（建灯时记录）。
+        /// <para>
+        /// <see cref="EnsurePreviewLights"/> 每帧比对：若某盏灯的颜色/亮度/朝向被外部系统改写就立即复原。
+        /// 典型事故是昼夜天气系统用 <c>Level.GetActors&lt;DirectionalLight&gt;()[0]</c> 绑太阳，
+        /// 而预览 rig 建在常驻 RootScene、枚举顺序排在 World 的 Sun 之前，主光被按游戏时辰写成
+        /// 低亮度斜射光——预览人物又暗又偏，且真正的世界太阳失去昼夜驱动（天气侧已同步修复，这里兜底）。
+        /// </para>
+        /// </summary>
+        private readonly List<PreviewLightState> _lightStates = new List<PreviewLightState>();
+
+        /// <summary>一盏预览方向光的标定参数。</summary>
+        private struct PreviewLightState
+        {
+            public DirectionalLight Light;
+            public float Pitch;
+            public float Yaw;
+            public Color Color;
+            public float Brightness;
+        }
+
         // ===================================================================
         // 宿主场景与背景板
         // =======================================================================
@@ -1088,7 +1109,7 @@ namespace HundunWorld.Game.UI.Ink.Components
                 if (model == null || !model.IsLoaded) continue;
                 var matPath = !string.IsNullOrEmpty(spec.MaterialPath) ? spec.MaterialPath : data.SkinnedMaterialPath;
                 var material = string.IsNullOrEmpty(matPath) ? null : EquipmentDatabase.GetMaterialByPath(matPath);
-                AddSkinnedMirror(model, material, spec.RigidBone, spec.Offset, spec.Rotation);
+                AddSkinnedMirror(model, material, spec.RigidBone, spec.Offset, spec.Rotation, spec.FitScale);
             }
         }
 
@@ -1111,7 +1132,7 @@ namespace HundunWorld.Game.UI.Ink.Components
 
         /// <summary>创建一个蒙皮装备件镜像（与 <see cref="CharacterEquipmentManager"/> 的世界镜像同构）。</summary>
         private void AddSkinnedMirror(SkinnedModel model, MaterialBase material, string rigidBone,
-            Vector3 rigidOffset = default, Quaternion? rigidRotation = null)
+            Vector3 rigidOffset = default, Quaternion? rigidRotation = null, Vector3? fitScale = null)
         {
             if (model == null || !model.IsLoaded || _modelRoot == null) return;
             var mirror = _modelRoot.AddChild<AnimatedModel>();
@@ -1135,6 +1156,7 @@ namespace HundunWorld.Game.UI.Ink.Components
                 Model = model,
                 Material = material,
                 Slot = EquipmentSlot.Body,
+                FitScale = fitScale ?? Vector3.One,
             };
             if (!string.IsNullOrEmpty(rigidBone))
                 entry.SetRigid(rigidBone, rigidOffset, rigidRotation ?? Quaternion.Identity);
@@ -1509,7 +1531,10 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 关掉镜头光晕类后处理：场景高光会在天幕上打出一大团鬼影（实测画面上方一片 3 倍亮度的光斑），
             // 预览底图只要干净的雾光，不要镜头感。CameraArtifacts 留着——里面的抖动（dither）
             // 正是压掉大块渐变上 1 级色阶横纹的关键。
-            _renderTask.ViewFlags &= ~(ViewFlags.Bloom | ViewFlags.LensFlares | ViewFlags.EyeAdaptation);
+            // MotionBlur 一并关掉：全局开了 10 采样运动模糊，拖拽旋转/程序化待机时会把角色拖出重影，
+            // 静态肖像也不需要它（景深全局本就关闭，这里顺手屏蔽，免得以后开启后把预览也糊掉）。
+            _renderTask.ViewFlags &= ~(ViewFlags.Bloom | ViewFlags.LensFlares | ViewFlags.EyeAdaptation
+                                       | ViewFlags.MotionBlur | ViewFlags.DepthOfField);
             _renderTask.Enabled = true;
 
             // 宿主场景断链防护：场景卸载（退世界/切场景/PIE停止）会销毁预览 Actor，
@@ -1737,39 +1762,55 @@ namespace HundunWorld.Game.UI.Ink.Components
             if (_lightRoot == null)
                 return;
 
-            // 主光（key）：相机前上方偏左，暖白，负责正面主体受光
+            _lightStates.Clear();
+
+            // 曝光标定（2026-12-27，修复主光被天气系统劫持后实测重标）：
+            // 原值 key=9.0/fill=3.4/ambient=1.2/bounce=1.5/rim=2.4 是"主光缺位"下按补光凑出来的，
+            // 主光恢复正常后正面直接过曝洗白（实测人物区均值 65→ 面板发灰）。改为以 4.8 暖主光定型、
+            // 1.9 冷补光托暗部（主辅比约 2.5:1）、1.0 环境光/反弹光抬黑、1.8 轮廓光收边，
+            // 保留明暗塑形同时肤色与甲片不再发灰。
+            // 主光（key）：相机前上方偏左，暖白，负责正面主体受光与高光塑形
             _keyLight = AddPreviewLight("PreviewKeyLight", -38f, 158f,
-                new Color(1f, 0.96f, 0.88f), 9.0f);
+                new Color(1.00f, 0.94f, 0.86f), 4.8f);
 
             // 天光补光（fill）：正面偏右、低角度，冷灰蓝，补亮右侧暗部并与主光形成冷暖对比
             _fillLight = AddPreviewLight("PreviewFillLight", -8f, 206f,
-                new Color(0.80f, 0.86f, 0.96f), 3.4f);
+                new Color(0.80f, 0.88f, 1.00f), 1.9f);
 
             // 正面氛围光（ambient）：近似环境天光，均匀抬亮正面，避免暗色装备/肤色沉进背景
             _ambientLight = AddPreviewLight("PreviewAmbientLight", 0f, 180f,
-                new Color(0.84f, 0.89f, 0.97f), 1.2f);
+                new Color(0.92f, 0.94f, 1.00f), 1.0f);
 
             // 底部反弹光（bounce）：自前下方托一层暖白，照亮下巴、胸甲下缘与眼窝暗部
             _bounceLight = AddPreviewLight("PreviewBounceLight", 33f, 168f,
-                new Color(0.96f, 0.93f, 0.88f), 1.5f);
+                new Color(1.00f, 0.92f, 0.84f), 1.0f);
 
             // 轮廓光（rim）：背后上方，勾肩线/头顶，把人物从暗色天幕里剥出来
             _rimLight = AddPreviewLight("PreviewRimLight", -28f, 4f,
-                new Color(0.90f, 0.93f, 1f), 2.4f);
+                new Color(0.86f, 0.92f, 1.00f), 1.8f);
 
-            FlaxEngine.Debug.Log("[PreviewStage] workbench-v6 lighting ready: key=9.0 fill=3.4 ambient=1.2 bounce=1.5 rim=2.4 (shadows off)");
+            FlaxEngine.Debug.Log("[PreviewStage] studio-v7 lighting ready: key=4.8 fill=1.9 ambient=1.0 bounce=1.0 rim=1.8 (shadows off)");
         }
 
-        /// <summary>在灯光根下创建一盏预览方向光（关闭阴影，指向角色正面一侧）。</summary>
+        /// <summary>在灯光根下创建一盏预览方向光（关闭阴影，指向角色正面一侧），并记录标定参数。</summary>
         private DirectionalLight AddPreviewLight(string name, float pitch, float yaw, Color color, float brightness)
         {
             var light = _lightRoot.AddChild<DirectionalLight>();
             light.Name = name;
-            light.Orientation = Quaternion.Euler(pitch, yaw, 0f);
+            // 用局部朝向：灯光根的 yaw 会随拖拽环视转动，世界朝向在接管/重建时可能带着旧 yaw。
+            light.LocalOrientation = Quaternion.Euler(pitch, yaw, 0f);
             light.Color = color;
             light.Brightness = brightness;
             // 预览舞台没有地面/外部遮挡：关阴影避免自阴影噪点，也规避跨场景后阴影贴图异常整片压黑。
             light.ShadowsMode = ShadowsCastingMode.None;
+            _lightStates.Add(new PreviewLightState
+            {
+                Light = light,
+                Pitch = pitch,
+                Yaw = yaw,
+                Color = color,
+                Brightness = brightness,
+            });
             return light;
         }
 
@@ -1807,7 +1848,44 @@ namespace HundunWorld.Game.UI.Ink.Components
                 || _bounceLight == null || !_bounceLight || !_bounceLight.IsActive
                 || _rimLight == null || !_rimLight || !_rimLight.IsActive;
             if (broken)
+            {
                 RebuildPreviewLights();
+                return;
+            }
+
+            RestoreDriftedPreviewLights();
+        }
+
+        /// <summary>
+        /// 还原被外部系统改写的预览灯（亮度/颜色/局部朝向）。
+        /// 详见 <see cref="_lightStates"/> 注释：昼夜天气系统曾把 PreviewKeyLight 当太阳驱动，
+        /// 这里每帧兜底校验，保证预览布光只由本控件决定。
+        /// </summary>
+        private void RestoreDriftedPreviewLights()
+        {
+            for (int i = 0; i < _lightStates.Count; i++)
+            {
+                var state = _lightStates[i];
+                var light = state.Light;
+                if (light == null || !light)
+                    continue;
+
+                if (Mathf.Abs(light.Brightness - state.Brightness) > 0.01f)
+                    light.Brightness = state.Brightness;
+                if (Mathf.Abs(light.Color.R - state.Color.R) > 0.005f
+                    || Mathf.Abs(light.Color.G - state.Color.G) > 0.005f
+                    || Mathf.Abs(light.Color.B - state.Color.B) > 0.005f)
+                    light.Color = state.Color;
+
+                var e = light.LocalEulerAngles;
+                float dy = e.Y - state.Yaw;
+                while (dy > 180f) dy -= 360f;
+                while (dy < -180f) dy += 360f;
+                if (Mathf.Abs(e.X - state.Pitch) > 0.25f
+                    || Mathf.Abs(dy) > 0.25f
+                    || Mathf.Abs(e.Z) > 0.25f)
+                    light.LocalEulerAngles = new Vector3(state.Pitch, state.Yaw, 0f);
+            }
         }
 
         // ===================================================================
@@ -2349,6 +2427,7 @@ namespace HundunWorld.Game.UI.Ink.Components
                         Actor = mirror,
                         Model = view.Model,
                         Material = view.Material,
+                        FitScale = view.FitScale,
                     };
                     if (!string.IsNullOrEmpty(view.RigidBone))
                         entry.SetRigid(view.RigidBone, Vector3.Zero, Quaternion.Identity);

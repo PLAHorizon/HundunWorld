@@ -61,10 +61,13 @@ public class TraversalMathTests
     {
         var plan = Plan();
         var mid = TraversalMath.Sample(plan, plan.Duration * 0.5f);
-        Assert.Equal((plan.StartX + plan.EndX) * 0.5f, mid.X, 5);
-        Assert.Equal((plan.StartY + plan.EndY) * 0.5f, mid.Y, 5);
-        // smoothstep(0.5)=0.5，弧 4t(1-t)=1 ⇒ 中点 z = 线性中点 + 完整弧高。
-        Assert.Equal((plan.StartZ + plan.EndZ) * 0.5f + plan.ArcHeight, mid.Z, 5);
+        // 抬升计划（EndZ-StartZ=100>10）走 a=1.4/b=0.4 的 Hermite：p(0.5)=0.625，
+        // 不再是对称 smoothstep 的 0.5 —— 起点有初速、落地前收得住（消除翻越起止滞涩）。
+        Assert.Equal(0.625f, TraversalMath.EaseProgress(0.5f, raised: true), 5);
+        Assert.Equal((plan.StartX + plan.EndX) * 0.625f, mid.X, 5);
+        Assert.Equal((plan.StartY + plan.EndY) * 0.625f, mid.Y, 5);
+        // 弧 4t(1-t) 在中点 =1 ⇒ 中点 z = 线性进度中点 + 完整弧高。
+        Assert.Equal((plan.StartZ + plan.EndZ) * 0.625f + plan.ArcHeight, mid.Z, 5);
 
         // 弧的贡献必须逐点可分离：同参数无弧计划在中点差 ArcHeight、在 1/4 处差 0.75×ArcHeight。
         // （终点本来更高时，中点的绝对 Z 不一定最大，所以不能拿"中点最高"当判据。）
@@ -74,6 +77,51 @@ public class TraversalMathTests
         var quarterFlat = TraversalMath.Sample(flat, flat.Duration * 0.25f);
         Assert.Equal(plan.ArcHeight, mid.Z - midFlat.Z, 5);
         Assert.Equal(plan.ArcHeight * 0.75f, quarter.Z - quarterFlat.Z, 5);
+
+        // 平地跨越（起终同高）走 a=1.15/b=0.75，接近匀速：p(0.5)=0.55。
+        var hurdle = Plan(sz: 0f, ez: 0f, arc: 0f);
+        Assert.Equal(0.55f, TraversalMath.EaseProgress(0.5f, raised: false), 5);
+        var hurdleMid = TraversalMath.Sample(hurdle, hurdle.Duration * 0.5f);
+        Assert.Equal((hurdle.StartX + hurdle.EndX) * 0.55f, hurdleMid.X, 5);
+    }
+
+    [Fact]
+    public void EaseProgress_NonZeroEndpointVelocity_Monotonic()
+    {
+        // 端点精确。
+        Assert.Equal(0f, TraversalMath.EaseProgress(0f, true), 6);
+        Assert.Equal(1f, TraversalMath.EaseProgress(1f, true), 6);
+        Assert.Equal(0f, TraversalMath.EaseProgress(0f, false), 6);
+        Assert.Equal(1f, TraversalMath.EaseProgress(1f, false), 6);
+
+        // 起步不再“顿一下”：前 10% 时间已走完 >10% 位移（smoothstep 只有 2.8%）。
+        float raised10 = TraversalMath.EaseProgress(0.1f, true);
+        float flat10 = TraversalMath.EaseProgress(0.1f, false);
+        Assert.True(raised10 > 0.13f, $"raised p(0.1)={raised10}");
+        Assert.True(flat10 > 0.11f, $"flat p(0.1)={flat10}");
+
+        // 抬升比平地更“前快后稳”。
+        Assert.True(raised10 > flat10);
+        Assert.True(TraversalMath.EaseProgress(0.75f, true) > 0.84f);
+        Assert.True(TraversalMath.EaseProgress(0.75f, true) > TraversalMath.EaseProgress(0.75f, false));
+
+        // 全区间单调递增且不越界。
+        foreach (bool raised in new[] { true, false })
+        {
+            float last = 0f;
+            for (int i = 1; i <= 240; i++)
+            {
+                float t = i / 240f;
+                float p = TraversalMath.EaseProgress(t, raised);
+                Assert.True(p >= last - 1e-6f, $"raised={raised} t={t} 回退 {last}->{p}");
+                Assert.InRange(p, 0f, 1f);
+                last = p;
+            }
+            Assert.Equal(1f, last, 5);
+        }
+
+        // 曲线语义已变更：协议版本必须已递增，避免客户端/服务端两套曲线推同一计划。
+        Assert.True(TraversalMath.Version >= 2);
     }
 
     [Fact]

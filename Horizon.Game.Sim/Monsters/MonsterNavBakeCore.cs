@@ -28,6 +28,9 @@ public sealed class MonsterNavBakeResult
 
     /// <summary>可走比例（诊断与断言用）。</summary>
     public float WalkableRatio => TotalCells > 0 ? (float)WalkableCells / TotalCells : 0f;
+
+    /// <summary>已采到坡度的格数（<see cref="FromMaskWithSlope"/> 才有意义；0 = 没带坡度通道）。</summary>
+    public int SlopeSampledCells { get; set; }
 }
 
 /// <summary>
@@ -166,6 +169,73 @@ public static class MonsterNavBakeCore
         if (walkable == 0) result.Problems.Add(AllBlockedProblem);
         else if (walkable == need) result.Problems.Add("整张网格全可走：多半是采样把“什么都算能走”了（探针命中了不存在的默认值）");
 
+        return result;
+    }
+
+    /// <summary>
+    /// 由掩码装配网格，并附带坡度语义通道（Semantic Navigation Meshes 的坡度维度；来自烘焙器的地面法线采样）。
+    /// <para>
+    /// 文本口径：头部在原点之后加 <c>SLOPE</c> 标记，费用 h 行之后再追加 h 行坡度（度，0..90；255 = 未采样）。
+    /// 不传坡度（或 <paramref name="slopeMask"/> 为空）时退化为 <see cref="FromMask"/>，旧文件格式逐字不变。
+    /// </para>
+    /// </summary>
+    /// <param name="slopeMask">每格一个整数（空白分隔，按行或单行均可）：坡度度 0..90，或 255 / -1 表示未采样。</param>
+    public static MonsterNavBakeResult FromMaskWithSlope(
+        int width, int height, float cellSize, float originX, float originY, string mask, string slopeMask)
+    {
+        var result = FromMask(width, height, cellSize, originX, originY, mask);
+        if (string.IsNullOrEmpty(result.Text)) return result; // 费用掩码已报错
+        if (string.IsNullOrWhiteSpace(slopeMask)) return result; // 不传坡度 = 旧格式
+
+        var need = width * height;
+        var slopes = new byte[need];
+        var filled = 0;
+        var tokens = slopeMask.Split(new[] { ' ', '\t', '\r', '\n', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < tokens.Length && filled < need; i++)
+        {
+            if (!int.TryParse(tokens[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
+            {
+                result.Problems.Add(string.Format(CultureInfo.InvariantCulture,
+                    "坡度第 {0} 个记号 '{1}' 不是整数", i + 1, tokens[i]));
+                result.Text = string.Empty;
+                return result;
+            }
+            slopes[filled++] = v < 0 ? byte.MaxValue : (byte)Math.Clamp(v, 0, byte.MaxValue);
+        }
+        if (filled != need)
+        {
+            result.Problems.Add(string.Format(CultureInfo.InvariantCulture,
+                "坡度掩码长度不符：期望 {0} 格（{1}×{2}），实得 {3}", need, width, height, filled));
+            result.Text = string.Empty;
+            return result;
+        }
+
+        // 在首行头末尾加 SLOPE 标记，费用行之后追加坡度行（缓冲顺序与 MonsterNavGridLoader 读序一致）。
+        var baseText = result.Text;
+        var firstNewline = baseText.IndexOf('\n');
+        if (firstNewline < 0)
+        {
+            result.Problems.Add("内部错误：装配文本缺少换行");
+            result.Text = string.Empty;
+            return result;
+        }
+        var builder = new StringBuilder(baseText.Length + need * 3);
+        builder.Append(baseText, 0, firstNewline).Append(" SLOPE").Append('\n');
+        builder.Append(baseText, firstNewline + 1, baseText.Length - firstNewline - 1);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                if (x > 0) builder.Append(' ');
+                builder.Append(slopes[y * width + x].ToString(CultureInfo.InvariantCulture));
+            }
+            builder.Append('\n');
+        }
+        result.Text = builder.ToString();
+        var sampled = 0;
+        for (var i = 0; i < need; i++)
+            if (slopes[i] != byte.MaxValue) sampled++;
+        result.SlopeSampledCells = sampled;
         return result;
     }
 

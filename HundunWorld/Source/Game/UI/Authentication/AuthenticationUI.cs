@@ -483,7 +483,6 @@ namespace HundunWorld.Game.UI.Authentication
             {
                 _loginPanel.LoginButtonClicked += OnLoginButtonClicked;
                 _loginPanel.SwitchToRegisterClicked += OnSwitchToRegisterClicked;
-                TryArmSelfTestAutoLogin(_loginPanel);
             }
 
             // 订阅注册面板事件
@@ -492,34 +491,6 @@ namespace HundunWorld.Game.UI.Authentication
                 _registerPanel.RegisterButtonClicked += OnRegisterButtonClicked;
                 _registerPanel.SwitchToLoginClicked += OnSwitchToLoginClicked;
                 _registerPanel.SendVerificationCodeClicked += OnSendVerificationCodeClicked;
-            }
-        }
-
-        /// <summary>
-        /// 自测：<c>%APPDATA%/HundunWorld/auto-login.on</c> 存在时，面板建好后用预填账号走一次真实登录。
-        /// 只服务自动化验证——登录页是旧式 Flax 面板，编辑器工具（ui_input/ui_invoke）点不到它，
-        /// 没有这条通路就进不了选角/世界，后续页面走查全部卡在登录页。正常环境不会有这个文件。
-        /// </summary>
-        private async void TryArmSelfTestAutoLogin(LoginPanel panel)
-        {
-            try
-            {
-                string marker = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "HundunWorld", "auto-login.on");
-                if (!System.IO.File.Exists(marker))
-                    return;
-
-                await Task.Delay(1500);
-                if (panel == null || _loginPanel != panel || _isProcessing)
-                    return;
-
-                FlaxEngine.Debug.Log($"[SelfTest] auto-login fire accountLen={panel.UsernameInput.Text?.Length ?? 0}");
-                OnLoginButtonClicked(panel);
-            }
-            catch (Exception ex)
-            {
-                FlaxEngine.Debug.LogError($"[SelfTest] auto-login failed: {ex.Message}");
             }
         }
 

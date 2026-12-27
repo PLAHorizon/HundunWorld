@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="MonsterEditor.csproj">
-      <Project>{774ACEA0-7655-4D38-8C0D-B40755388033}</Project>
+      <Project>{439C7F84-661A-4EEB-A87F-7D2410F3CE76}</Project>
       <Name>MonsterEditor</Name>
     </ProjectReference>
   </ItemGroup>

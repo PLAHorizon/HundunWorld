@@ -56,6 +56,7 @@ namespace UEAssetConverterEditor
         private EditorComboBox _modelTargetCombo;
         private CheckBox _importBlendShapesCheck;
         private TextBox _ueProjectBox;
+        private TextBox _ueEditorCmdBox;
         private TextBox _fbxOutputBox;
         private Label _statusLabel;
         private TextBox _logBox;
@@ -64,7 +65,6 @@ namespace UEAssetConverterEditor
         private volatile bool _running;
         private string _lastLayoutSize = string.Empty;
         private string _statusText = "就绪";
-        private string _ueEditorCmdPath = @"C:\Program Files\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe";
 
         public UeAssetConverterWindow(Editor editor) : base(editor, true, ScrollBars.None)
         {
@@ -139,8 +139,14 @@ namespace UEAssetConverterEditor
 
             _ueProjectBox = new TextBox();
             AddRow("UE 工程", _ueProjectBox,
-                "含 UsmapDumper 插件的 .uproject。点「UE 导出 FBX」时会启动它的 UnrealEditor-Cmd。",
-                MakeButton("浏览工程", BrowseUeProjectClicked, "选择 .uproject"));
+                "含 UsmapDumper 插件的 .uproject。点「UE 导出 FBX」时会按它的 EngineAssociation 找到对应引擎的 UnrealEditor-Cmd。",
+                MakeButton("浏览工程", BrowseUeProjectClicked, "选择 .uproject；换工程后会自动重定位 UE 编辑器"));
+
+            _ueEditorCmdBox = new TextBox();
+            AddRow("UE 编辑器", _ueEditorCmdBox,
+                "UnrealEditor-Cmd.exe 路径。留空或失效时自动按 UE 工程版本从 Epic 注册表/常见安装目录定位，也可手动指定。",
+                MakeButton("自动定位", AutoDetectEditorCmdClicked, "按 UE 工程的 EngineAssociation 重新查找 UnrealEditor-Cmd.exe"),
+                MakeButton("浏览", BrowseEditorCmdClicked, "手动选择 UnrealEditor-Cmd.exe"));
 
             _fbxOutputBox = new TextBox();
             AddRow("FBX 导出目录", _fbxOutputBox,
@@ -543,8 +549,64 @@ namespace UEAssetConverterEditor
             if (files != null && files.Length > 0)
             {
                 _ueProjectBox.Text = files[0];
+                // 换工程往往意味着换引擎版本，重新定位，避免沿用旧的 UnrealEditor-Cmd.exe。
+                ResolveEditorCmd(true);
                 SaveSettings();
             }
+        }
+
+        private void BrowseEditorCmdClicked()
+        {
+            string[] files;
+            if (FileSystem.ShowOpenFileDialog(OwnerWindow, null,
+                    "UE 命令行编辑器 (UnrealEditor-Cmd.exe)\0UnrealEditor-Cmd.exe\0所有文件 (*.*)\0*.*\0",
+                    false, "选择 UnrealEditor-Cmd.exe", out files))
+                return;
+
+            if (files != null && files.Length > 0)
+            {
+                _ueEditorCmdBox.Text = files[0];
+                AppendLog("已手动指定 UE 编辑器：" + files[0]);
+                SaveSettings();
+            }
+        }
+
+        private void AutoDetectEditorCmdClicked()
+        {
+            ResolveEditorCmd(true);
+            SaveSettings();
+        }
+
+        /// <summary>
+        /// 取当前可用的 UnrealEditor-Cmd.exe：优先用户显式且有效的配置，否则按 .uproject 自动定位。
+        /// 配置里写了旧引擎的失效路径（重装/搬家后常见）时自动回退到定位，不因此中断导出。
+        /// </summary>
+        private string ResolveEditorCmd(bool forceAutoDetect)
+        {
+            string uproject = (_ueProjectBox.Text ?? string.Empty).Trim();
+            string configured = (_ueEditorCmdBox.Text ?? string.Empty).Trim();
+
+            if (!forceAutoDetect && configured.Length > 0 && File.Exists(configured))
+            {
+                string manual = Path.GetFullPath(configured);
+                if (manual != configured)
+                    _ueEditorCmdBox.Text = manual;
+                return manual;
+            }
+
+            UeEditorCmdResolution resolution = UeEditorCmdResolver.Resolve(
+                uproject, forceAutoDetect ? null : configured);
+            if (resolution == null)
+            {
+                AppendLog(UeEditorCmdResolver.DescribeFailure(uproject, configured));
+                return null;
+            }
+
+            _ueEditorCmdBox.Text = resolution.Path;
+            if (configured.Length > 0 && !File.Exists(configured))
+                AppendLog("原配置的 UE 编辑器不存在，已自动改定位：" + resolution.Path);
+            AppendLog("UE 编辑器（" + resolution.Source + "）：" + resolution.Path);
+            return resolution.Path;
         }
 
         /// <summary>
@@ -580,6 +642,17 @@ namespace UEAssetConverterEditor
                 return;
             }
 
+            if (!UeFbxExportLauncher.HasFbxExportSupport(uproject, out string pluginDetail))
+            {
+                AppendLog("UE 导出 FBX 无法启动：" + pluginDetail);
+                SetStatus("FBX 导出失败：缺少 UsmapDumper 插件", 0f);
+                return;
+            }
+
+            string editorCmd = ResolveEditorCmd(false);
+            if (editorCmd == null)
+                return;
+
             // 相对路径按 Flax 工程根解析，方便与 Flax 的 Saved 目录共用。
             if (!Path.IsPathRooted(outputRoot))
                 outputRoot = Path.GetFullPath(Path.Combine(Globals.ProjectFolder, outputRoot));
@@ -596,7 +669,7 @@ namespace UEAssetConverterEditor
                 try
                 {
                     int exitCode = await UeFbxExportLauncher.RunAsync(
-                        _ueEditorCmdPath,
+                        editorCmd,
                         uproject,
                         contentRoot,
                         DeriveMountPoint(contentRoot),
@@ -676,8 +749,10 @@ namespace UEAssetConverterEditor
                 ? settings.SourceTypeIndex
                 : 0;
 
-            _ueProjectBox.Text = settings.UeProjectPath ?? @"C:\Works\GitHubProjects\20260801\HundunWorld\HundunWorld.uproject";
-            _ueEditorCmdPath = string.IsNullOrWhiteSpace(settings.UeEditorCmdPath) ? _ueEditorCmdPath : settings.UeEditorCmdPath;
+            _ueProjectBox.Text = settings.UeProjectPath ?? string.Empty;
+            _ueEditorCmdBox.Text = settings.UeEditorCmdPath ?? string.Empty;
+            // 配置为空或指向已搬走的旧引擎时，按 .uproject 版本自动定位并回填。
+            ResolveEditorCmd(false);
             _fbxOutputBox.Text = string.IsNullOrWhiteSpace(settings.FbxExportFolder)
                 ? @"Saved\UEAssetConverter\FbxFab"
                 : settings.FbxExportFolder;
@@ -704,7 +779,7 @@ namespace UEAssetConverterEditor
                     ModelTargetIndex = Math.Max(0, _modelTargetCombo.SelectedIndex),
                     ImportBlendShapes = _importBlendShapesCheck.Checked,
                     UeProjectPath = (_ueProjectBox.Text ?? string.Empty).Trim(),
-                    UeEditorCmdPath = _ueEditorCmdPath,
+                    UeEditorCmdPath = (_ueEditorCmdBox.Text ?? string.Empty).Trim(),
                     FbxExportFolder = (_fbxOutputBox.Text ?? string.Empty).Trim(),
                 };
 
