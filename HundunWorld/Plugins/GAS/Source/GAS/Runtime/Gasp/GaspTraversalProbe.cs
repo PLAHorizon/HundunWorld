@@ -10,7 +10,7 @@ namespace HundunWorld.GAS.Gasp
     /// Flax 侧翻越探测器：胸高前向射线找墙 → 从墙内上方向下找平台顶 → 高度/坡度/距离过滤。
     /// 全部单位厘米。
     /// </summary>
-    public sealed class FlaxTraversalProbe : IGaspTraversalProbe
+    public sealed class FlaxTraversalProbe : IGaspTraversalProbe, IGaspGapProbe
     {
         public Actor Owner;
         public uint LayerMask = uint.MaxValue;
@@ -227,6 +227,92 @@ namespace HundunWorld.GAS.Gasp
             return true;
         }
 
+        // ── 跨越空隙（Across）探测：复用环境感知的空隙探测核心（GaspGapSensor）──
+        /// <summary>跨越空隙采样起点距离（厘米，避开角色胶囊半径）。</summary>
+        public float GapStartDistance = 20f;
+        /// <summary>跨越空隙采样步长（厘米）。</summary>
+        public float GapStep = 20f;
+        /// <summary>边缘/对岸台面深度细采样步长（厘米）。</summary>
+        public float GapRefineStep = 5f;
+        /// <summary>有效空隙最小宽度（厘米）。</summary>
+        public float GapMinWidth = 30f;
+        /// <summary>有效空隙最大宽度（厘米）。</summary>
+        public float GapMaxWidth = 640f;
+        /// <summary>跨越落点最远水平距离（厘米，须 ≤ 权威 TraversalLimits.MaxHorizontalDistance）。</summary>
+        public float GapMaxDistance = 720f;
+        /// <summary>近侧台面连续性容差（厘米）：与脚高差超过该值即视为离开近侧台面（空隙起点）。</summary>
+        public float GapLevelTolerance = 15f;
+        /// <summary>对岸允许的最高抬升（厘米，须 ≤ 权威 TraversalLimits.GapMaxRiseHeight）。</summary>
+        public float GapMaxRise = 200f;
+        /// <summary>对岸允许的最大落差（厘米，须 ≤ 权威 TraversalLimits.GapMaxDropHeight）。</summary>
+        public float GapMaxDrop = 200f;
+        /// <summary>对岸台面最小落脚深度（厘米，连续支撑长度）。</summary>
+        public float GapMinPlatformDepth = 45f;
+        /// <summary>对岸顶面需高出空隙底面/地面多少厘米才认作对岸台面。</summary>
+        public float GapFarLiftOverFloor = 15f;
+
+        /// <summary>
+        /// 跨越空隙探测：复用环境感知的 <see cref="GaspGapSensor"/>（与起跳剪辑 Across/Cliff 分类同一套射线与判据）：
+        /// 定位近侧台面结束处（空隙前缘）→ 识别对岸台面（支持更高/更低）→ 细扫前缘与台面深度 →
+        /// 落点内缩后校验支撑与头顶净空 → 返回 Action=Across 的落点；非空隙/条件不足返回 false 交给普通翻越或跳跃。
+        /// </summary>
+        public bool TryFindGap(Vector3 feetWorld, Vector3 moveDirWorld, out GaspLedgeInfo info)
+        {
+            info = default;
+            var dir = moveDirWorld;
+            dir.Y = 0f;
+            if (dir.LengthSquared < 1e-5f)
+                return false;
+            dir.Normalize();
+
+            var settings = new GaspGapSenseSettings
+            {
+                StartDistance = GapStartDistance,
+                Step = GapStep,
+                RefineStep = GapRefineStep,
+                MinWidth = GapMinWidth,
+                MaxWidth = GapMaxWidth,
+                MaxDistance = GapMaxDistance,
+                LevelTolerance = GapLevelTolerance,
+                MaxRise = GapMaxRise,
+                MaxDrop = GapMaxDrop,
+                MinPlatformDepth = GapMinPlatformDepth,
+                FarLiftOverFloor = GapFarLiftOverFloor,
+                MinTopNormalY = MinTopNormalY,
+                CeilingClearance = CeilingClearance,
+                MaxInset = 45f,
+            };
+            if (!GaspGapSensor.Sense(Owner, LayerMask, feetWorld, dir, in settings, out var gap))
+            {
+                if (gap.IsGap && !string.IsNullOrEmpty(gap.RejectReason))
+                    Debug.Log($"[GaspTraversalProbe] gap reject: {gap.RejectReason} gapW={gap.GapWidth:F0} farH={gap.Height:F0} depth={gap.PlatformDepth:F0}");
+                return false;
+            }
+
+            info = new GaspLedgeInfo
+            {
+                Found = true,
+                Action = (byte)GaspTraversalAction.Across,
+                IsGapCrossing = true,
+                WallPoint = gap.Landing,
+                TopPoint = gap.Landing,
+                WallNormal = -dir,
+                Height = gap.Height,
+                Side = 0,
+                HasFrontLedge = false,
+                HasBackLedge = false,
+                HasBackFloor = false,
+                ObstacleDepth = gap.PlatformDepth,
+                GapWidth = gap.GapWidth,
+                GapLandingLocation = gap.Landing,
+                FrontLedgeLocation = gap.NearEdge,
+                FrontLedgeNormal = -dir,
+                MovementMode = 1,
+            };
+            Debug.Log($"[GaspTraversalProbe] gap found width={gap.GapWidth:F0}cm farH={gap.Height:F0}cm depth={gap.PlatformDepth:F0}cm landing=({gap.Landing.X:F0},{gap.Landing.Y:F0},{gap.Landing.Z:F0}) dist={gap.LandingDistance:F0}cm");
+            return true;
+        }
+
         /// <summary>在给定水平位置从顶面上方向下探测：命中顶面且高度未明显下降则认为顶面延续。</summary>
         private bool TopSurfaceContinues(Vector3 horizontalPoint, float topY)
         {
@@ -245,9 +331,21 @@ namespace HundunWorld.GAS.Gasp
         {
             float reach = Mathf.Max(tolerance, 5f);
             var start = pointWorld + Vector3.Up * reach;
-            if (!RayCastFirstNonSelf(start, Vector3.Down, reach * 2f, out RayCastHit hit))
+            if (!Physics.RayCastAll(start, Vector3.Down, out RayCastHit[] hits, reach * 2f, LayerMask, false))
                 return false;
-            return hit.Normal.Y >= MinTopNormalY && Mathf.Abs(hit.Point.Y - pointWorld.Y) <= reach;
+            // 遍历全部命中找可站立面：最靠近上方的命中可能是装饰/斜面/悬挑（非可站立），
+            // 旧实现只看最近命中会被它们挡掉，导致落点/落点支撑校验随机失败。
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                if (h.Collider == null || IsSelfOrChild(h.Collider))
+                    continue;
+                if (h.Normal.Y < MinTopNormalY)
+                    continue;
+                if (Mathf.Abs(h.Point.Y - pointWorld.Y) <= reach)
+                    return true;
+            }
+            return false;
         }
 
         private bool RayCastFirstNonSelf(Vector3 start, Vector3 dir, float distance, out RayCastHit hit)
@@ -394,6 +492,8 @@ namespace HundunWorld.GAS.Gasp
         /// </summary>
         public bool IsTraversing => (_controller != null && _controller.Active) || _predictionActive;
         public IGaspTraversalProbe ProbeOverride { get; set; }
+        /// <summary>测试/夹具：替换跨越空隙探测器。</summary>
+        public IGaspGapProbe GapProbeOverride { get; set; }
         public string LastMessage { get; private set; } = "";
         public Vector3 LastStartPosition { get; private set; }
         public Vector3 LastEndPosition { get; private set; }
@@ -610,6 +710,9 @@ namespace HundunWorld.GAS.Gasp
             bool grounded = pc == null || pc.IsGrounded;
             bool crouching = pc != null && pc.IsCrouching;
             _probe.MaxHeight = MaxTraversalHeight;
+            // 与 GaspAnimator 环境感知共用同一层掩码，避免“环境看到/翻越看不到”的感知分叉。
+            if (_gasp != null)
+                _probe.LayerMask = _gasp.EnvironmentLayerMask == 0 ? uint.MaxValue : _gasp.EnvironmentLayerMask;
             // 参考 GASP 蹲伏半高 40 / 站立 60：蹲伏时降低前向射线高度与落点净空要求。
             _probe.ChestHeight = crouching ? 40f : 70f;
             _probe.CeilingClearance = crouching ? 85f : 120f;
@@ -617,9 +720,31 @@ namespace HundunWorld.GAS.Gasp
                 ? 30f + Mathf.Lerp(75f, 350f, Mathf.Clamp(speed / 500f, 0f, 1f))
                 : 105f;
 
-            bool found = _probe.TryFindLedge(Actor.Position, dir, out var ledge);
-            if (!found && ProbeOverride != null)
-                found = ProbeOverride.TryFindLedge(Actor.Position, dir, out ledge);
+            // 跨越空隙（Across）优先于普通翻越：对岸高墙顶比胸口高时，普通胸高射线会先命中对岸墙面
+            // 并误判成 Mantle/Climb（横跨空隙的爬墙动作/直接被拒）→ 经常匹配不上 Across。
+            // 空隙探测内部已排除“台阶/障碍顶面”（见 GaspGapSenseResult.IsGap），不会抢占 Hurdle/Vault/Mantle。
+            // 另外允许短暂离地（土狼时间）：跑动中刚踏出边缘 1~2 帧再按跳也能起跨，条件是脚后方 30cm 内仍有落脚面。
+            bool gapEligible = grounded
+                || (speed > 30f && _probe.HasWalkableSurfaceAt(Actor.Position - dir * 30f, 35f));
+            bool found = false;
+            GaspLedgeInfo ledge = default;
+            if (gapEligible && ProbeOverride == null)
+            {
+                IGaspGapProbe gapProbe = GapProbeOverride ?? (_probe as IGaspGapProbe);
+                if (gapProbe != null && gapProbe.TryFindGap(Actor.Position, dir, out var gapLedge))
+                {
+                    // 落脚侧跟随步态相位（与跳跃起手 Across 剪辑左右脚匹配口径一致）。
+                    gapLedge.Side = (byte)((_gasp != null ? _gasp.LastFootstepSide : 0) & 1);
+                    ledge = gapLedge;
+                    found = true;
+                }
+            }
+            if (!found)
+            {
+                found = _probe.TryFindLedge(Actor.Position, dir, out ledge);
+                if (!found && ProbeOverride != null)
+                    found = ProbeOverride.TryFindLedge(Actor.Position, dir, out ledge);
+            }
             if (!found)
             {
                 LastMessage = "no ledge";
@@ -737,6 +862,9 @@ namespace HundunWorld.GAS.Gasp
                 Duration = plan.Duration,
                 ArcHeight = plan.ArcHeight,
                 EndYaw = YawOfQuaternion(plan.EndRotation),
+                VerticalProfile = plan.VerticalProfile,
+                ArcProfile = plan.ArcProfile,
+                LandOnSupport = plan.LandOnSupport,
             };
             if (!_authority.Begin(request, out reason))
                 return false;

@@ -656,6 +656,24 @@ namespace HundunWorld.Game.UI.Ink.Components
         /// <summary>身体模型异步加载的等待上限（秒）</summary>
         private const float BodyLoadTimeoutSeconds = 20f;
 
+        // ── 蒙皮身体（MetaHuman 外观模式）非阻塞加载状态 ──
+        // 切换角色当角色体型/性别/外观身体模型不同会换 _skinnedBody 的 SkinnedModel；
+        // 旧实现用 Content.Load(...,10000) 同步阻塞，首次加载新资产会把主线程钉住。
+        private SkinnedModel _pendingSkinnedBodyAsset;
+        private string _pendingSkinnedBodyPath;
+        private float _pendingSkinnedBodyElapsed;
+        private const float SkinnedBodyLoadTimeoutSeconds = 20f;
+
+        // ── 头盔蒙皮模型非阻塞加载状态 ──
+        private SkinnedModel _pendingHelmetAsset;
+        private int _pendingHelmetTemplateId;
+        private float _pendingHelmetElapsed;
+
+        // ── 装备挂件依赖资源（蒙皮件/静态网格/材质）非阻塞加载状态 ──
+        private readonly List<FlaxEngine.Asset> _pendingMirrorAssets = new List<FlaxEngine.Asset>();
+        private float _pendingMirrorAssetsElapsed;
+        private const float MirrorAssetLoadTimeoutSeconds = 10f;
+
         /// <summary>
         /// 透明背景模式：跳过自身背景填充与描边，由宿主容器（如 ModelStage）
         /// 提供底色与边框，渲染纹理的透明区域透出宿主背景。
@@ -907,14 +925,21 @@ namespace HundunWorld.Game.UI.Ink.Components
             EquipmentData appearance = _equippedAppearanceTemplateId > 0
                 ? EquipmentDatabase.GetEquipment(_equippedAppearanceTemplateId)
                 : null;
+            // 外观没有独立网格（91001~91004 只改身形）时，BodyScale 仍要生效：先记下来，最后叠到最终比例上。
+            Vector3 appearanceExtraScale = Vector3.One;
             if (appearance != null)
             {
                 var model = ResolveBodyModelForPreview(appearance);
-                if (model != null && !string.IsNullOrEmpty(model.Path))
+                var bodyPath = ResolveEquippedBodyModelPath(appearance, model);
+                if (!string.IsNullOrEmpty(bodyPath))
                 {
-                    _equippedBodyModelPath = model.Path;
+                    _equippedBodyModelPath = bodyPath;
                     _equippedBodyScale = appearance.BodyScale;
                     _equippedBodyMaterial = appearance.OverrideMaterial;
+                }
+                else
+                {
+                    appearanceExtraScale = appearance.BodyScale;
                 }
             }
 
@@ -922,12 +947,21 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 var body = EquipmentDatabase.ResolveEquippedVisual(_equippedBodyTemplateId, EquipmentSlot.Body);
                 var model = ResolveBodyModelForPreview(body);
-                if (model != null && !string.IsNullOrEmpty(model.Path))
+                var bodyPath = ResolveEquippedBodyModelPath(body, model);
+                if (!string.IsNullOrEmpty(bodyPath))
                 {
-                    _equippedBodyModelPath = model.Path;
+                    _equippedBodyModelPath = bodyPath;
                     _equippedBodyScale = body.BodyScale;
                     _equippedBodyMaterial = body.OverrideMaterial;
                 }
+            }
+
+            if (appearanceExtraScale != Vector3.One)
+            {
+                _equippedBodyScale = new Vector3(
+                    _equippedBodyScale.X * appearanceExtraScale.X,
+                    _equippedBodyScale.Y * appearanceExtraScale.Y,
+                    _equippedBodyScale.Z * appearanceExtraScale.Z);
             }
         }
 
@@ -937,6 +971,18 @@ namespace HundunWorld.Game.UI.Ink.Components
             if (data.BodyModel != null) return data.BodyModel;
             if (string.IsNullOrEmpty(data.BodyModelPath)) return null;
             return EquipmentDatabase.RequestBodyModelByPath(data.BodyModelPath);
+        }
+
+        /// <summary>
+        /// 取装备身体模型的绝对路径：优先从配置路径解析（不依赖资产是否已加载完成），
+        /// 配置缺失时回退资产句柄的 Path。资产仍在后台加载时 Path 可能为空，直接读它会让
+        /// "替换身体"丢失路径，表现为换了装备却还是基础身体。
+        /// </summary>
+        private static string ResolveEquippedBodyModelPath(EquipmentData data, SkinnedModel model)
+        {
+            if (data != null && !string.IsNullOrEmpty(data.BodyModelPath))
+                return MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(data.BodyModelPath);
+            return model != null ? model.Path : null;
         }
 
         /// <summary>把身体/外观槽的替换结果应用到预览的蒙皮身体（MetaHuman 外观模式）。</summary>
@@ -958,12 +1004,56 @@ namespace HundunWorld.Game.UI.Ink.Components
                 var path = data?.AttachedSkinnedModelPath;
                 if (!string.IsNullOrEmpty(path))
                 {
-                    helmet = EquipmentDatabase.GetBodyModelByPath(path, 10000.0);
+                    // 非阻塞请求：首次佩戴换新头盔时不把主线程钉在 WaitForLoaded 上，就绪后由 Update 补装。
+                    helmet = EquipmentDatabase.RequestBodyModelByPath(path);
                     if (helmet == null)
-                        FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 选角预览头盔模型加载失败: {path}");
+                    {
+                        FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 选角预览头盔模型请求失败: {path}");
+                    }
+                    else if (!helmet.IsLoaded)
+                    {
+                        if (!helmet.LastLoadFailed)
+                        {
+                            _pendingHelmetAsset = helmet;
+                            _pendingHelmetTemplateId = _equippedHeadTemplateId;
+                            _pendingHelmetElapsed = 0f;
+                            // 先用掉上一顶头盔，避免戴着别的角色的头盔等新资源
+                            if (_equipmentHelmetModel != null && _equipmentHelmetModel.IsActive)
+                                _equipmentHelmetModel.IsActive = false;
+                            _appliedEquipmentHelmetModel = null;
+                            return;
+                        }
+                        helmet = null;
+                    }
                 }
             }
+            _pendingHelmetAsset = null;
+            _pendingHelmetTemplateId = 0;
             ApplyEquipmentHelmetResources(helmet);
+        }
+
+        private void TickPendingHelmet(float deltaTime)
+        {
+            var asset = _pendingHelmetAsset;
+            if (asset == null)
+                return;
+            _pendingHelmetElapsed += deltaTime;
+            if (asset.LastLoadFailed || _pendingHelmetElapsed > SkinnedBodyLoadTimeoutSeconds)
+            {
+                FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 头盔模型未就绪（失败={asset.LastLoadFailed}, 等待={_pendingHelmetElapsed:F1}s）");
+                _pendingHelmetAsset = null;
+                _pendingHelmetTemplateId = 0;
+                return;
+            }
+            if (!asset.IsLoaded)
+                return;
+
+            _pendingHelmetAsset = null;
+            int templateId = _pendingHelmetTemplateId;
+            _pendingHelmetTemplateId = 0;
+            if (templateId != _equippedHeadTemplateId)
+                return;
+            ApplyEquipmentHelmetResources(asset);
         }
 
         /// <summary>当前承载装备挂件的身体 Actor：外观模式用蒙皮身体，其余沿用角色身体。</summary>
@@ -981,6 +1071,8 @@ namespace HundunWorld.Game.UI.Ink.Components
         private void RebuildEquippedAttachmentMirrors()
         {
             ClearEquipmentMirrors();
+            _pendingMirrorAssets.Clear();
+            _pendingMirrorAssetsElapsed = 0f;
             if (_modelRoot == null) return;
 
             // 头部/身体槽也可能以「蒙皮拆件」提供外观（五行朝元：头=发型、身体=胸甲+内衬）。
@@ -1020,17 +1112,31 @@ namespace HundunWorld.Game.UI.Ink.Components
                 // 2) 静态网格（带贴图的武器等）：按挂点骨骼/偏移/旋转/缩放跟随。
                 if (!string.IsNullOrEmpty(data.StaticMeshPath))
                 {
-                    var model = EquipmentDatabase.GetStaticModelByPath(data.StaticMeshPath);
-                    if (model == null || !model.IsLoaded) continue;
+                    // 非阻塞请求：武器模型/材质首次加载时不把主线程钉在 WaitForLoaded 上；
+                    // 未就绪的依赖记入待处理列表，就绪后整组重放一次。
+                    var model = EquipmentDatabase.RequestStaticModelByPath(data.StaticMeshPath);
+                    if (model == null || model.LastLoadFailed) continue;
+                    if (!model.IsLoaded)
+                    {
+                        TrackPendingMirrorAsset(model);
+                        continue;
+                    }
+                    MaterialBase staticMaterial = null;
+                    if (!string.IsNullOrEmpty(data.StaticMaterialPath))
+                    {
+                        staticMaterial = EquipmentDatabase.RequestMaterialByPath(data.StaticMaterialPath);
+                        if (staticMaterial != null && staticMaterial.LastLoadFailed) staticMaterial = null;
+                        if (staticMaterial != null && !staticMaterial.IsLoaded)
+                        {
+                            TrackPendingMirrorAsset(staticMaterial);
+                            continue;
+                        }
+                    }
                     var actor = _modelRoot.AddChild<StaticModel>();
                     actor.Name = "CharacterPreview3D_EquipStatic_" + _staticMirrors.Count;
                     actor.HideFlags = HideFlags.DontSave;
                     actor.Model = model;
-                    if (!string.IsNullOrEmpty(data.StaticMaterialPath))
-                    {
-                        var material = EquipmentDatabase.GetMaterialByPath(data.StaticMaterialPath);
-                        if (material != null) actor.SetMaterial(0, material);
-                    }
+                    if (staticMaterial != null) actor.SetMaterial(0, staticMaterial);
                     var entry = new HundunWorld.Game.Character.CharacterAttachmentSlot(
                         slot, actor, data.AttachmentBoneName, data.AttachmentOffset, data.AttachmentRotation, data.AttachmentScale)
                     {
@@ -1105,12 +1211,67 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 var spec = data.SkinnedPieces[p];
                 if (spec == null || string.IsNullOrEmpty(spec.ModelPath)) continue;
-                var model = EquipmentDatabase.GetBodyModelByPath(spec.ModelPath, 10000.0);
-                if (model == null || !model.IsLoaded) continue;
+                // 非阻塞请求：护甲拆件模型未就绪时先跳过，就绪后由 TickPendingEquipmentMirrors 整组重放。
+                var model = EquipmentDatabase.RequestBodyModelByPath(spec.ModelPath);
+                if (model == null || model.LastLoadFailed) continue;
+                if (!model.IsLoaded)
+                {
+                    TrackPendingMirrorAsset(model);
+                    continue;
+                }
                 var matPath = !string.IsNullOrEmpty(spec.MaterialPath) ? spec.MaterialPath : data.SkinnedMaterialPath;
-                var material = string.IsNullOrEmpty(matPath) ? null : EquipmentDatabase.GetMaterialByPath(matPath);
+                MaterialBase material = null;
+                if (!string.IsNullOrEmpty(matPath))
+                {
+                    material = EquipmentDatabase.RequestMaterialByPath(matPath);
+                    if (material != null && material.LastLoadFailed) material = null;
+                    if (material != null && !material.IsLoaded)
+                    {
+                        TrackPendingMirrorAsset(material);
+                        continue;
+                    }
+                }
                 AddSkinnedMirror(model, material, spec.RigidBone, spec.Offset, spec.Rotation, spec.FitScale);
             }
+        }
+
+        /// <summary>登记一个尚未加载完成且未失败的装备挂件依赖资源。</summary>
+        private void TrackPendingMirrorAsset(FlaxEngine.Asset asset)
+        {
+            if (asset == null || asset.IsLoaded || asset.LastLoadFailed) return;
+            if (!_pendingMirrorAssets.Contains(asset))
+                _pendingMirrorAssets.Add(asset);
+        }
+
+        /// <summary>
+        /// 轮询待加载的装备挂件依赖资源：全部就绪（或部分失败且逾时）后整组重放换装。
+        /// 只在有资源从"加载中"变为"就绪"后重放一次，不会因单个坏资产每帧重建。
+        /// </summary>
+        private void TickPendingEquipmentMirrors(float deltaTime)
+        {
+            if (_pendingMirrorAssets.Count == 0)
+                return;
+
+            _pendingMirrorAssetsElapsed += deltaTime;
+            bool anyLoaded = false;
+            bool anyLoading = false;
+            for (int i = 0; i < _pendingMirrorAssets.Count; i++)
+            {
+                var asset = _pendingMirrorAssets[i];
+                if (asset == null) continue;
+                if (asset.IsLoaded) anyLoaded = true;
+                else if (!asset.LastLoadFailed) anyLoading = true;
+            }
+
+            bool timedOut = _pendingMirrorAssetsElapsed > MirrorAssetLoadTimeoutSeconds;
+            if (anyLoading && !timedOut)
+                return;
+            if (!anyLoaded && !timedOut)
+                return;
+
+            _pendingMirrorAssets.Clear();
+            _pendingMirrorAssetsElapsed = 0f;
+            ReplayEquippedVisuals();
         }
 
         private static EquipmentData ResolvePreviewPieceVisual(int equipmentId, EquipmentSlot slot)
@@ -2947,6 +3108,9 @@ namespace HundunWorld.Game.UI.Ink.Components
             //    没有这一步，UI 点击处理器里的 WaitForLoaded 会把游戏线程钉住，
             //    并让换绑发生在资产还没上传完的帧上（糊面 + 叠影）。
             TryApplyPendingBodyModel(deltaTime);
+            TickPendingSkinnedBody(deltaTime);
+            TickPendingHelmet(deltaTime);
+            TickPendingEquipmentMirrors(deltaTime);
 
             // 头资源的兜底：正常路径是"身体换绑成功后顺手装头"；直进捏脸页等场景里
             // 身体那步没走到时头会一直是空的（资产=<无>、可服务 0/598、预览全黑）。
@@ -3758,64 +3922,127 @@ namespace HundunWorld.Game.UI.Ink.Components
             // 体型档位必须参与取路径：男女各两档后，"蒙皮身体"不再是一具固定资产。
             // 固定取 TemplateSkinnedBodyModelPath 会让女性预览也显示男性身体（身高差 7~9cm，肉眼可见）。
             // 已穿戴身体装备/外观槽时优先用装备替换模型（如 Soldier_Outfit），与世界角色换装同口径。
-            string skinnedPath = !string.IsNullOrEmpty(_equippedBodyModelPath)
-                ? _equippedBodyModelPath
-                : HundunWorld.Game.Equipment.EquipmentDatabase.GetBodyModelPath(_bodyGender, _bodyShapeSlot);
-            Float3 desiredScale = !string.IsNullOrEmpty(_equippedBodyModelPath) ? (Float3)_equippedBodyScale : Float3.One;
+            string skinnedPath = GetCurrentSkinnedBodyPath();
 
             // 路径为空 = 身体资产还没重新导入（2026-12-12 角色资产目录清空）：不加载、不报错，
             // 预览退化成"只有头"，等路径填回后这里会自动接上。
             if (string.IsNullOrEmpty(skinnedPath))
                 return;
 
-            var skinned = Content.Load<SkinnedModel>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(skinnedPath), 10000.0);
-            if (skinned != null && skinned.IsLoaded)
+            // 必须走非阻塞请求（RequestBodyModel / RequestBodyModelByPath）：
+            // 旧实现在这里用 Content.Load(...,10000) 同步等待，切到不同体型/外观身体的角色时
+            // 会把主线程钉住数百毫秒到数秒，表现为"换角色卡顿"。
+            var skinned = RequestSkinnedBodyAsset(skinnedPath);
+            if (skinned == null)
             {
-                if (!ReferenceEquals(_appliedSkinnedBody, skinned))
-                {
-                    // 与 ApplyModelResources 同款竞态安全换绑：先停更新模式再改 SkinnedModel，避免运行期直接换模断言。
-                    var originalMode = _skinnedBody.UpdateMode;
-                    _skinnedBody.UpdateMode = AnimatedModel.AnimationUpdateMode.Never;
-                    _skinnedBody.SkinnedModel = skinned;
-                    try
-                    {
-                        _skinnedBody.SetupSkinningData();
-                        _skinnedBody.ResetAnimation();
-                        _skinnedBody.UpdateAnimation();
-                    }
-                    catch (Exception ex)
-                    {
-                        FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 刷新蒙皮身体失败: {ex.Message}");
-                    }
-                    _skinnedBody.UpdateMode = originalMode;
-                    _appliedSkinnedBody = skinned;
-                    _appliedSkinnedBodyPath = skinnedPath;
-                    _framed = false;
-                    _fitTimer = 0f;
-                    FlaxEngine.Debug.Log($"[CharacterPreview3D] 蒙皮身体已装载: {skinnedPath}");
-                }
-                else if (_appliedSkinnedBodyPath != skinnedPath)
-                {
-                    _appliedSkinnedBodyPath = skinnedPath;
-                }
-
-                if (_skinnedBody.LocalScale != desiredScale)
-                {
-                    _skinnedBody.LocalScale = desiredScale;
-                    _framed = false;
-                    _fitTimer = 0f;
-                }
-
-                if (_equippedBodyMaterial != null && !string.IsNullOrEmpty(_equippedBodyModelPath))
-                {
-                    try { _skinnedBody.SetMaterial(0, _equippedBodyMaterial); }
-                    catch (Exception) { }
-                }
+                FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 蒙皮身体请求失败: {skinnedPath}");
+                return;
             }
-            else
+
+            if (!skinned.IsLoaded)
             {
-                FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 蒙皮身体未就绪（身体滑杆将无可写目标）: {skinnedPath}");
+                _pendingSkinnedBodyAsset = skinned;
+                _pendingSkinnedBodyPath = skinnedPath;
+                _pendingSkinnedBodyElapsed = 0f;
+                return;
             }
+
+            ApplySkinnedBodyAsset(skinned, skinnedPath, (Float3)_equippedBodyScale);
+        }
+
+        /// <summary>当前应显示的蒙皮身体模型路径（优先已穿戴的身体/外观替换模型）。</summary>
+        private string GetCurrentSkinnedBodyPath()
+        {
+            return !string.IsNullOrEmpty(_equippedBodyModelPath)
+                ? _equippedBodyModelPath
+                : HundunWorld.Game.Equipment.EquipmentDatabase.GetBodyModelPath(_bodyGender, _bodyShapeSlot);
+        }
+
+        private SkinnedModel RequestSkinnedBodyAsset(string skinnedPath)
+        {
+            if (!string.IsNullOrEmpty(_equippedBodyModelPath))
+                return HundunWorld.Game.Equipment.EquipmentDatabase.RequestBodyModelByPath(skinnedPath);
+            return HundunWorld.Game.Equipment.EquipmentDatabase.RequestBodyModel(_bodyGender, _bodyShapeSlot);
+        }
+
+        /// <summary>把已加载完成的蒙皮身体模型换绑到 <see cref="_skinnedBody"/>（竞态安全 + 比例/材质/可见性刷新）。</summary>
+        private void ApplySkinnedBodyAsset(SkinnedModel skinned, string skinnedPath, Float3 desiredScale)
+        {
+            if (_skinnedBody == null || skinned == null)
+                return;
+
+            if (!ReferenceEquals(_appliedSkinnedBody, skinned))
+            {
+                // 与 ApplyModelResources 同款竞态安全换绑：先停更新模式再改 SkinnedModel，避免运行期直接换模断言。
+                var originalMode = _skinnedBody.UpdateMode;
+                _skinnedBody.UpdateMode = AnimatedModel.AnimationUpdateMode.Never;
+                _skinnedBody.SkinnedModel = skinned;
+                try
+                {
+                    _skinnedBody.SetupSkinningData();
+                    _skinnedBody.ResetAnimation();
+                    _skinnedBody.UpdateAnimation();
+                }
+                catch (Exception ex)
+                {
+                    FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 刷新蒙皮身体失败: {ex.Message}");
+                }
+                _skinnedBody.UpdateMode = originalMode;
+                _appliedSkinnedBody = skinned;
+                _appliedSkinnedBodyPath = skinnedPath;
+                _framed = false;
+                _fitTimer = 0f;
+                FlaxEngine.Debug.Log($"[CharacterPreview3D] 蒙皮身体已装载: {skinnedPath}");
+            }
+            else if (_appliedSkinnedBodyPath != skinnedPath)
+            {
+                _appliedSkinnedBodyPath = skinnedPath;
+            }
+
+            // 没有装备替换模型时 _equippedBodyScale 仍是"外观叠上来的身形比例"（没穿外观则为 1），必须照用：
+            // 之前按"有没有替换模型"决定用不用比例，等于外观页套装（无独立网格）永远不改变预览身形。
+            if (_skinnedBody.LocalScale != desiredScale)
+            {
+                _skinnedBody.LocalScale = desiredScale;
+                _framed = false;
+                _fitTimer = 0f;
+            }
+
+            if (_equippedBodyMaterial != null && !string.IsNullOrEmpty(_equippedBodyModelPath))
+            {
+                try { _skinnedBody.SetMaterial(0, _equippedBodyMaterial); }
+                catch (Exception) { }
+            }
+
+            ApplyBodyVisibility();
+        }
+
+        /// <summary>轮询在途的蒙皮身体模型：加载完成后套用；请求目标已变化则按新目标重新请求。</summary>
+        private void TickPendingSkinnedBody(float deltaTime)
+        {
+            var asset = _pendingSkinnedBodyAsset;
+            if (asset == null)
+                return;
+
+            _pendingSkinnedBodyElapsed += deltaTime;
+            if (asset.LastLoadFailed || _pendingSkinnedBodyElapsed > SkinnedBodyLoadTimeoutSeconds)
+            {
+                FlaxEngine.Debug.LogWarning($"[CharacterPreview3D] 蒙皮身体未就绪（失败={asset.LastLoadFailed}, 等待={_pendingSkinnedBodyElapsed:F1}s）: {_pendingSkinnedBodyPath}");
+                _pendingSkinnedBodyAsset = null;
+                return;
+            }
+            if (!asset.IsLoaded)
+                return;
+
+            _pendingSkinnedBodyAsset = null;
+            string current = GetCurrentSkinnedBodyPath();
+            if (!string.Equals(current, _pendingSkinnedBodyPath, StringComparison.OrdinalIgnoreCase))
+            {
+                // 加载期间又切了角色/换了装备：丢弃旧结果，按当前目标重新请求。
+                ApplySkinnedBodyResources();
+                return;
+            }
+            ApplySkinnedBodyAsset(asset, _pendingSkinnedBodyPath, (Float3)_equippedBodyScale);
         }
 
         /// <summary>
@@ -4073,6 +4300,9 @@ namespace HundunWorld.Game.UI.Ink.Components
             {
                 // 与本地玩家同一条全质量路径（非远端 LOD）。
                 gasp.RemoteMode = false;
+                // 预览只展示站立待机：走轻量待机模式，跳过每具骨架 1.6~2.4s 的 Motion Matching 特征库构建，
+                // 切换不同体型角色模型时不再卡顿。
+                gasp.PreviewIdleOnly = true;
                 // 展示台上没有地面碰撞体，脚部贴地射线恒无命中；关掉省掉每帧无效射线（姿态与无命中时一致）。
                 gasp.EnableFootPlacement = false;
                 // 预览角色固定站在展示台上，没有 PlayerController 提供接地状态；显式告知已接地，
@@ -4118,6 +4348,7 @@ namespace HundunWorld.Game.UI.Ink.Components
             if (gasp != null)
             {
                 gasp.RemoteMode = false;
+                gasp.PreviewIdleOnly = true;
                 gasp.EnableFootPlacement = false;
                 gasp.SetNetworkGrounded(true);
             }

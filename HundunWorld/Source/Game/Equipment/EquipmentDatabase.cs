@@ -1233,6 +1233,29 @@ namespace HundunWorld.Game.Equipment
         }
 
         /// <summary>
+        /// 非阻塞请求材质：已缓存则复用同一句柄，未缓存则发起异步加载并立即返回。
+        /// 预览换装路径用它替代 <see cref="GetMaterialByPath"/>，避免首次加载时把主线程钉住。
+        /// </summary>
+        public static MaterialBase RequestMaterialByPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (MaterialByPathCache.TryGetValue(path, out var cached) && cached != null && !cached.LastLoadFailed)
+                return cached;
+            try
+            {
+                var asset = Content.LoadAsync<MaterialBase>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path));
+                if (asset == null) return null;
+                MaterialByPathCache[path] = asset;
+                return asset;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[EquipmentDatabase] 材质请求失败: {path} ({ex.Message})");
+                return null;
+            }
+        }
+
+        /// <summary>
         /// 给武器类装备补上物品内容表里的模型路径（表里 modelPath 非空时才补），
         /// 并把挂载骨骼统一成角色骨架名（hand_r/hand_l）。
         /// </summary>
@@ -1323,6 +1346,30 @@ namespace HundunWorld.Game.Equipment
             }
             StaticModelByPathCache[path] = asset;
             return asset;
+        }
+
+        /// <summary>
+        /// 非阻塞请求静态网格模型：已缓存则复用同一句柄，未缓存则发起异步加载并立即返回。
+        /// 预览换装路径用它替代会 <c>WaitForLoaded</c> 最长 10~20 秒的
+        /// <see cref="GetStaticModelByPath"/>，避免切换角色佩戴不同武器时卡顿。
+        /// </summary>
+        public static Model RequestStaticModelByPath(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (StaticModelByPathCache.TryGetValue(path, out var cached) && cached != null && !cached.LastLoadFailed)
+                return cached;
+            try
+            {
+                var asset = Content.LoadAsync<Model>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(path));
+                if (asset == null) return null;
+                StaticModelByPathCache[path] = asset;
+                return asset;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[EquipmentDatabase] 静态模型请求失败: {path} ({ex.Message})");
+                return null;
+            }
         }
 
         /// <summary>槽位对应的套装护甲蒙皮件配方（每槽可多件叠加；无外观的槽返回空数组）。</summary>

@@ -37,6 +37,24 @@ public readonly struct TraversalPlan
     public float EndYaw { get; init; }
 
     /// <summary>
+    /// 上顶类（Mantle/Climb）竖直进度剖面：8 点 × 8bit 打包（t=0,1/7,…,1，低字节在前，值 0..255 → 0..1），
+    /// 首点 0、末点 1、单调递增；0 = 未启用（回退 Hermite 缓动）。由客户端按剪辑自身竖直根运动归一化生成。
+    /// </summary>
+    public ulong VerticalProfile { get; init; }
+
+    /// <summary>
+    /// 平地越障（Vault/Hurdle）弧剖面：8 点 × 8bit 打包（两端 0、峰 1）；0 = 未启用（回退 4t(1-t) 抛物弧）。
+    /// </summary>
+    public ulong ArcProfile { get; init; }
+
+    /// <summary>
+    /// 翻越结束时是否在终点登记“落点临时支撑”：跨越空隙落到对岸高墙/平台顶面（同高或略低）时，
+    /// 服务端物理里没有客户端的动态碰撞体，不登记支撑下一帧重力会把角色拉下平台。
+    /// 普通同高/略低落地（Hurdle 到后方地面）保持 false，仍由地形/静态地面支撑。
+    /// </summary>
+    public bool LandOnSupport { get; init; }
+
+    /// <summary>
     /// 两个端点之间是否都落在同一份计划上：服务端只做"这计划本身合法"的判定，
     /// 位置连续由权威侧在结束时写入 End 保证。
     /// </summary>
@@ -64,8 +82,21 @@ public sealed class TraversalLimits
     /// <summary>最高抬升（厘米）：终点 Z - 起点 Z 的上限（覆盖 Mantle_2m 的 220cm 选库上限）。</summary>
     public float MaxHeight { get; set; } = 250f;
 
-    /// <summary>允许的最大水平位移（厘米）。</summary>
-    public float MaxHorizontalDistance { get; set; } = 250f;
+    /// <summary>
+    /// 允许的最大水平位移（厘米）。默认 800 覆盖“两段高墙间空隙跳越”（Across）的落点距离，
+    /// 并给客户端预测位置与权威位置的偏差留出余量（客户端跨越距离上限 720）；
+    /// 普通 Mantle/Vault/Hurdle 由客户端探针的 245cm 上限约束。
+    /// </summary>
+    public float MaxHorizontalDistance { get; set; } = 800f;
+
+    /// <summary>
+    /// 跨越空隙（Across，<see cref="TraversalPlan.LandOnSupport"/>）允许的对岸最高抬升（厘米）：
+    /// 落点可以明显高于起点（跳到更高一段高墙/平台）。比客户端探针上限（200）宽 20cm 作预测误差余量。
+    /// </summary>
+    public float GapMaxRiseHeight { get; set; } = 220f;
+
+    /// <summary>跨越空隙（Across）允许的对岸最大落差（厘米）：落点可以明显低于起点（客户端探针上限 200）。</summary>
+    public float GapMaxDropHeight { get; set; } = 220f;
 
     /// <summary>弧顶最大额外抬升（厘米）。</summary>
     public float MaxArcHeight { get; set; } = 250f;
@@ -115,8 +146,53 @@ public enum TraversalRejectReason : byte
 /// </summary>
 public static class TraversalMath
 {
-    /// <summary>曲线版本；曲线语义变更必须递增（协议协商用）。v2：非零端点速度的 Hermite 缓动（抬升/平地两套）。</summary>
-    public const int Version = 2;
+    /// <summary>
+    /// 曲线版本；曲线语义变更必须递增（协议协商用）。
+    /// v2：非零端点速度的 Hermite 缓动（抬升/平地两套）。
+    /// v3：竖直分量改用计划携带的根运动剖面（<see cref="TraversalPlan.VerticalProfile"/> /
+    /// <see cref="TraversalPlan.ArcProfile"/>），无剖面时回退 v2 曲线。
+    /// </summary>
+    public const int Version = 3;
+
+    /// <summary>剖面采样点数（8 点 × 8bit = 64bit 打包）。</summary>
+    public const int ProfileSamples = 8;
+
+    /// <summary>
+    /// 把 0..1 的采样值打包成 64bit 剖面（8 点 × 8bit，低字节在前，四舍五入到 0..255）。
+    /// 不足 8 点按 0 补齐；全 0 即 0（表示未启用）。
+    /// </summary>
+    public static ulong PackProfile(ReadOnlySpan<float> values)
+    {
+        ulong packed = 0UL;
+        for (int i = 0; i < ProfileSamples; i++)
+        {
+            float v = i < values.Length ? Clamp01(values[i]) : 0f;
+            var b = (byte)(v * 255f + 0.5f);
+            packed |= (ulong)b << (8 * i);
+        }
+        return packed;
+    }
+
+    /// <summary>
+    /// 按时间进度 <paramref name="t"/>（0..1）线性插值采样打包剖面；<paramref name="packed"/> 为 0 时返回 0。
+    /// 与 <see cref="PackProfile"/> 互逆且纯 float 四则运算，保证两端逐位一致。
+    /// </summary>
+    public static float SampleProfile(ulong packed, float t)
+    {
+        if (packed == 0UL)
+            return 0f;
+        t = Clamp01(t);
+        float pos = t * (ProfileSamples - 1);
+        int i0 = (int)MathF.Floor(pos);
+        if (i0 >= ProfileSamples - 1)
+            return ((packed >> (8 * (ProfileSamples - 1))) & 0xFFUL) / 255f;
+        if (i0 < 0)
+            i0 = 0;
+        float frac = pos - i0;
+        float a = ((packed >> (8 * i0)) & 0xFFUL) / 255f;
+        float b = ((packed >> (8 * (i0 + 1))) & 0xFFUL) / 255f;
+        return a + (b - a) * frac;
+    }
 
     /// <summary>平滑步进 smoothstep(t)=t²(3-2t)，端点速度为 0；保留用于朝向插值与旧参照。</summary>
     public static float SmoothStep(float t)
@@ -147,7 +223,9 @@ public static class TraversalMath
 
     /// <summary>
     /// 按计划采样 <paramref name="elapsedSeconds"/> 时刻的位置（越界钳制到端点）。
-    /// 水平/垂直用 <see cref="EaseProgress"/>（抬升/平地两套）；<see cref="TraversalPlan.ArcHeight"/> 叠加 4t(1-t) 抛物弧。
+    /// 水平用 <see cref="EaseProgress"/>（抬升/平地两套）；竖直分量在计划携带剖面时改用剖面
+    /// （<see cref="TraversalPlan.VerticalProfile"/> 抬升进度 / <see cref="TraversalPlan.ArcProfile"/> 越障弧），
+    /// 否则回退 Hermite 与 4t(1-t) 抛物弧。
     /// </summary>
     public static (float X, float Y, float Z) Sample(in TraversalPlan plan, float elapsedSeconds)
     {
@@ -159,9 +237,18 @@ public static class TraversalMath
         var s = EaseProgress(t, raised);
         var x = plan.StartX + (plan.EndX - plan.StartX) * s;
         var y = plan.StartY + (plan.EndY - plan.StartY) * s;
-        var z = plan.StartZ + (plan.EndZ - plan.StartZ) * s;
+        // 竖直进度：上顶类有根运动剖面时按剪辑自身抬升节奏走（与客户端本地预测同一张表）。
+        var zProgress = raised && plan.VerticalProfile != 0UL
+            ? SampleProfile(plan.VerticalProfile, t)
+            : s;
+        var z = plan.StartZ + (plan.EndZ - plan.StartZ) * zProgress;
         if (plan.ArcHeight != 0f)
-            z += plan.ArcHeight * (4f * t * (1f - t));
+        {
+            float arcFactor = plan.ArcProfile != 0UL
+                ? SampleProfile(plan.ArcProfile, t)
+                : 4f * t * (1f - t);
+            z += plan.ArcHeight * arcFactor;
+        }
         return (x, y, z);
     }
 
@@ -205,13 +292,22 @@ public static class TraversalMath
             return TraversalRejectReason.InvalidDuration;
 
         var height = plan.EndZ - plan.StartZ;
-        bool raisedOk = height >= limits.MinHeight && height <= limits.MaxHeight;
-        // 平地跨障（Hurdle/Vault 落到障碍后方同高地面）起终 Z 差在 0 附近：地形射线采样有 ±1cm 微差，
-        // 严格 height<=0 会把 height=+0.03cm 的平地 Hurdle 同时排除在 raisedOk(≥MinHeight) 与 landingOk 之外
-        // → 掷硬币式 HeightOutOfRange 拒绝 → 客户端已本地起翻又被权威秒拒闪切。给 2cm 容差（远小于 MinHeight=20）。
-        bool landingOk = height <= 2f && height >= -limits.MaxDropHeight;
-        if (!raisedOk && !landingOk)
-            return TraversalRejectReason.HeightOutOfRange;
+        if (plan.LandOnSupport)
+        {
+            // 跨越空隙（Across）：对岸可明显更高或更低（含 2..20cm 的小高差），范围 [-GapMaxDropHeight, GapMaxRiseHeight]。
+            if (height > limits.GapMaxRiseHeight || height < -limits.GapMaxDropHeight)
+                return TraversalRejectReason.HeightOutOfRange;
+        }
+        else
+        {
+            bool raisedOk = height >= limits.MinHeight && height <= limits.MaxHeight;
+            // 平地跨障（Hurdle/Vault 落到障碍后方同高地面）起终 Z 差在 0 附近：地形射线采样有 ±1cm 微差，
+            // 严格 height<=0 会把 height=+0.03cm 的平地 Hurdle 同时排除在 raisedOk(≥MinHeight) 与 landingOk 之外
+            // → 掷硬币式 HeightOutOfRange 拒绝 → 客户端已本地起翻又被权威秒拒闪切。给 2cm 容差（远小于 MinHeight=20）。
+            bool landingOk = height <= 2f && height >= -limits.MaxDropHeight;
+            if (!raisedOk && !landingOk)
+                return TraversalRejectReason.HeightOutOfRange;
+        }
 
         var dx = plan.EndX - plan.StartX;
         var dy = plan.EndY - plan.StartY;

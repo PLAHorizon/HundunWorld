@@ -401,6 +401,63 @@ namespace GaspHarness
                 Check("air.multiClip", ok, $"heavy={heavyName} light={lightName} takeoff={takeoffName} fall={fallName}");
             }
 
+            // 6.0-air-gap) 起跳空隙匹配（v39）：两段高墙间空隙跳越应选 Jump_F_Start_Across；跳崖选 Cliff；
+            //               普通起跳不误选；空隙分类纯函数覆盖 Across / Cliff / 窄缝噪声。
+            {
+                var fwd = new Vector3(0f, 0f, 1f);
+                var gapCtx = new GaspAirContext
+                {
+                    PlanarVelocity = fwd * mdb.RunSpeed,
+                    Forward = fwd,
+                    WalkSpeed = mdb.WalkSpeed,
+                    RunSpeed = mdb.RunSpeed,
+                    SprintSpeed = mdb.SprintSpeed,
+                    FootSide = 0,
+                    Heavy = false,
+                };
+                gapCtx.GapKind = (byte)GaspJumpGapKind.Across;
+                int acrossL = GaspAirSelector.Select(db, gapCtx, GaspAirClipKind.Takeoff, out _);
+                gapCtx.FootSide = 1;
+                int acrossR = GaspAirSelector.Select(db, gapCtx, GaspAirClipKind.Takeoff, out _);
+                gapCtx.FootSide = 0;
+                gapCtx.GapKind = (byte)GaspJumpGapKind.Cliff;
+                int cliff = GaspAirSelector.Select(db, gapCtx, GaspAirClipKind.Takeoff, out _);
+                gapCtx.GapKind = 0;
+                int plain = GaspAirSelector.Select(db, gapCtx, GaspAirClipKind.Takeoff, out _);
+                string nAcrossL = acrossL >= 0 ? db.Clips[acrossL].Name : "none";
+                string nAcrossR = acrossR >= 0 ? db.Clips[acrossR].Name : "none";
+                string nCliff = cliff >= 0 ? db.Clips[cliff].Name : "none";
+                string nPlain = plain >= 0 ? db.Clips[plain].Name : "none";
+                Check("air.gapSelect",
+                    acrossL >= 0 && nAcrossL.Contains("Start_Across_Lfoot") &&
+                    acrossR >= 0 && nAcrossR.Contains("Start_Across_Rfoot") &&
+                    cliff >= 0 && nCliff.Contains("Start_Cliff") &&
+                    plain >= 0 && !nPlain.Contains("Across") && !nPlain.Contains("Cliff") && nPlain.Contains("Start_Run"),
+                    $"acrossL={nAcrossL} acrossR={nAcrossR} cliff={nCliff} plain={nPlain}");
+
+                int count = GaspJumpGap.SampleCount;
+                bool[] flat = new bool[count];
+                for (int i = 0; i < count; i++) flat[i] = true;
+                var kFlat = GaspJumpGap.Classify(flat);
+                bool[] acrossSamples = (bool[])flat.Clone();
+                bool[] cliffSamples = (bool[])flat.Clone();
+                for (int i = 0; i < count; i++)
+                {
+                    float d = GaspJumpGap.StartDistance + i * GaspJumpGap.Step;
+                    if (d >= 40f && d <= 160f) acrossSamples[i] = false;
+                    if (d >= 60f) cliffSamples[i] = false;
+                }
+                var kAcross = GaspJumpGap.Classify(acrossSamples);
+                var kCliff = GaspJumpGap.Classify(cliffSamples);
+                bool[] narrowSamples = (bool[])flat.Clone();
+                narrowSamples[2] = false; // 仅 20cm 单点缺口（台阶缝）应忽略
+                var kNarrow = GaspJumpGap.Classify(narrowSamples);
+                Check("air.gapClassify",
+                    kFlat == GaspJumpGapKind.None && kAcross == GaspJumpGapKind.Across &&
+                    kCliff == GaspJumpGapKind.Cliff && kNarrow == GaspJumpGapKind.None,
+                    $"flat={kFlat} across={kAcross} cliff={kCliff} narrow={kNarrow} samples={count}");
+            }
+
             // 6.0-slide) Slide 进入/循环/退出多剪辑选择。
             {
                 int into = GaspSlideSelector.Select(db, GaspSlideStyle.FootOut, GaspSlideClipPhase.Into, 0, false, false, 0, out _);
@@ -2219,27 +2276,312 @@ namespace GaspHarness
                         climbAlphaAt20 = cp.EvaluateWarpedAlpha();
                         cp.Elapsed = savedElapsed2;
                     }
-                    // 跨腿上台→站到台面 连贯 + 起身加速修复（v24/v30）：
-                    // ①动作窗口终点 = 根运动封顶 + 0.12s 站定收势（落在 BlendOut 窗口后段、早于 boEnd），
-                    //   跨腿上台与站定收势在同一段动画里连续完成，不再半途截断切待机；
-                    // ②窗口起点 = 起手抓沿前 0.15s（删掉根运动开始前的静止拖时）；
-                    // ③总时长收敛到 TopLandingMaxDuration=1.15s，PlayRate≈1.70 同步加速动画与位移（起身更快）；
-                    // ④到顶锚点≈0.94（约 94% 到顶，余下 ~0.07s 随动画站定收势），前 20% 仍慢起。
+                    // 跨腿上台→站到台面 连贯 + 起身加速修复（v24/v30）+ 竖直轴修正（v36）：
+                    // ①窗口/锚点改用根运动“竖直分量”（源空间 Z）：旧实现误用 Y（前向），walk/run 变体的
+                    //   前向位移从 0 秒起就在增长 → 窗口把跑近段 + 落地后跑开段全卷进来，再被 1.15s 上限压缩，
+                    //   PlayRate 高达 2.97~3.30x；且到顶锚点被推到 1.0（动画早到顶、身体还在爬）。
+                    // ②动作窗口终点 = Montage BlendOut 通知起点（动作真正结束处）+ 0.12s 站定收势，
+                    //   起点 = 竖直根运动开始抬升前 0.15s（删掉起手前的静止/走近拖时）；
+                    // ③总时长收敛到 TopLandingMaxDuration=1.15s，PlayRate≈1.38（接近原速，不再被压成一团）；
+                    // ④到顶锚点≈0.69 = 动画到顶时刻在窗口内的归一化位置，身体与动画同一时刻到顶，前 20% 仍慢起。
                     bool climbPlanOk = startedClimb && cp != null && cp.FromChooser && cp.ChooserAction == 3 &&
                                        cp.ActionName == "Climb" && cp.MontageName.Contains("Climb_Start_2_5_stand_F_Lfoot") &&
                                        cp.MontageStartTime > 0.1f && cp.MontageStartTime < 0.5f && climbBoEnd > 2.0f &&
-                                       cp.CurveEndTime > climbBoStart + 0.3f && cp.CurveEndTime < climbBoEnd - 0.1f &&
+                                       cp.CurveEndTime > climbBoStart + 0.05f && cp.CurveEndTime < climbBoEnd - 0.1f &&
                                        cp.Duration > 1.1f && cp.Duration < 1.2f &&
-                                       cp.PlayRate > 1.6f && cp.PlayRate < 1.85f &&
+                                       cp.PlayRate > 1.25f && cp.PlayRate < 1.5f &&
                                        cp.ArcHeight <= 24f &&
                                        Mathf.Abs(cp.EndPosition.Y - 230f) < 0.1f && cp.EndPosition.Z > 105f && cp.EndPosition.Z < 145f &&
                                        peakY <= cp.EndPosition.Y + 6f &&
-                                       cp.RaisedTopOutT > 0.86f && cp.RaisedTopOutT < 0.97f &&
+                                       cp.RaisedTopOutT > 0.6f && cp.RaisedTopOutT < 0.78f &&
                                        climbAlphaAt20 < 0.15f;
                     Check("traversalChooser.climbPlan", climbPlanOk,
                         $"started={startedClimb} montage={cp?.MontageName} action={cp?.ChooserAction}/{cp?.ActionName} "
                         + $"t0={cp?.MontageStartTime:F2} clipEnd={cp?.CurveEndTime:F2} bo=[{climbBoStart:F2},{climbBoEnd:F2}] dur={cp?.Duration:F2} rate={cp?.PlayRate:F2} "
                         + $"topOut={cp?.RaisedTopOutT:F2} arc={cp?.ArcHeight:F1} peakY={peakY:F0} end=({cp?.EndPosition.X:F0},{cp?.EndPosition.Y:F0},{cp?.EndPosition.Z:F0}) reason={tcClimb.LastReason}");
+
+                    // 竖直根运动剖面（v37）：计划携带的 8 点剖面必须与剪辑窗口内竖直根运动归一化进度一致，
+                    // 且本地预测 EvaluatePosition 的 Y 走同一张表（本地 == 权威）。
+                    {
+                        bool profileOk = cp != null && cp.VerticalProfile != 0UL;
+                        float profileMaxErr = 1f;
+                        float evalMidY = 0f, expectMidY = 0f;
+                        if (profileOk)
+                        {
+                            var cc = db.Clips[cp.Clip];
+                            float spanP = cp.CurveEndTime - cp.MontageStartTime;
+                            float zBase = cc.SampleRootMotionSourcePosition(cp.MontageStartTime).Z;
+                            float zEnd = cc.SampleRootMotionSourcePosition(cp.CurveEndTime).Z;
+                            float zRise = zEnd - zBase;
+                            profileOk = zRise > 5f
+                                     && Mathf.Abs(GaspTraversalPlan.SampleProfile(cp.VerticalProfile, 0f)) < 1e-4f
+                                     && Mathf.Abs(GaspTraversalPlan.SampleProfile(cp.VerticalProfile, 1f) - 1f) < 1e-4f;
+                            float lastV = -1f;
+                            profileMaxErr = 0f;
+                            for (int i = 0; i < 8; i++)
+                            {
+                                float t = i / 7f;
+                                float v = GaspTraversalPlan.SampleProfile(cp.VerticalProfile, t);
+                                float ct = cp.MontageStartTime + spanP * t;
+                                float expectV = Mathf.Clamp((cc.SampleRootMotionSourcePosition(ct).Z - zBase) / zRise, 0f, 1f);
+                                profileMaxErr = Mathf.Max(profileMaxErr, Mathf.Abs(v - expectV));
+                                if (v < lastV - 1e-4f) profileOk = false;
+                                lastV = v;
+                            }
+                            profileOk = profileOk && profileMaxErr < 0.02f;
+                            float savedE = cp.Elapsed;
+                            cp.Elapsed = cp.Duration * 0.5f;
+                            evalMidY = cp.EvaluatePosition().Y;
+                            cp.Elapsed = savedE;
+                            float vMid = GaspTraversalPlan.SampleProfile(cp.VerticalProfile, 0.5f);
+                            float arcMid = cp.ArcProfile != 0UL
+                                ? cp.ArcHeight * GaspTraversalPlan.SampleProfile(cp.ArcProfile, 0.5f)
+                                : cp.ArcHeight * Mathf.Sin(0.5f * Mathf.Pi);
+                            expectMidY = cp.StartPosition.Y + (cp.EndPosition.Y - cp.StartPosition.Y) * vMid + arcMid;
+                            profileOk = profileOk && Mathf.Abs(evalMidY - expectMidY) < 0.05f;
+                        }
+                        Check("traversal.climbVerticalProfile", profileOk,
+                            $"profile=0x{cp?.VerticalProfile:X16} maxErr={profileMaxErr:F3} evalMidY={evalMidY:F1} expect={expectMidY:F1}");
+                    }
+
+                    // 平地越障弧剖面（v37）：端点 0、峰 1，且与剪辑窗口内竖直根运动去掉线性基线后的残差形状一致。
+                    {
+                        bool arcOk = cplan != null;
+                        float arcMaxErr = 1f;
+                        float residualPeak = 0f;
+                        if (cplan != null && cplan.Clip >= 0)
+                        {
+                            var cc = db.Clips[cplan.Clip];
+                            float fwd0 = cc.SampleRootMotionSourcePosition(cplan.MontageStartTime).Y;
+                            float fwd1 = cc.SampleRootMotionSourcePosition(cplan.CurveEndTime).Y;
+                            float fwdSpan = fwd1 - fwd0;
+                            float z0 = cc.SampleRootMotionSourcePosition(cplan.MontageStartTime).Z;
+                            float z1 = cc.SampleRootMotionSourcePosition(cplan.CurveEndTime).Z;
+                            var res = new float[8];
+                            for (int i = 0; i < 8; i++)
+                            {
+                                float t = i / 7f;
+                                float s = GaspTraversalPlan.EaseProgress(t, false);
+                                // 与客户端同算法：按前向根运动进度反解剪辑时刻，再取竖直残差。
+                                float lo = cplan.MontageStartTime, hi = cplan.CurveEndTime;
+                                if (fwdSpan > 5f)
+                                {
+                                    for (int it = 0; it < 24; it++)
+                                    {
+                                        float midT = (lo + hi) * 0.5f;
+                                        float f = (cc.SampleRootMotionSourcePosition(midT).Y - fwd0) / fwdSpan;
+                                        if (f < s) lo = midT; else hi = midT;
+                                    }
+                                }
+                                float ct = (lo + hi) * 0.5f;
+                                float lin = z0 + (z1 - z0) * s;
+                                res[i] = cc.SampleRootMotionSourcePosition(ct).Z - lin;
+                                residualPeak = Mathf.Max(residualPeak, res[i]);
+                            }
+                            if (residualPeak > 5f)
+                            {
+                                arcOk = cplan.ArcProfile != 0UL
+                                     && Mathf.Abs(GaspTraversalPlan.SampleProfile(cplan.ArcProfile, 0f)) < 1e-4f
+                                     && Mathf.Abs(GaspTraversalPlan.SampleProfile(cplan.ArcProfile, 1f)) < 1e-4f;
+                                arcMaxErr = 0f;
+                                for (int i = 0; i < 8; i++)
+                                {
+                                    float t = i / 7f;
+                                    float expectA = Mathf.Clamp(res[i] / residualPeak, 0f, 1f);
+                                    arcMaxErr = Mathf.Max(arcMaxErr, Mathf.Abs(GaspTraversalPlan.SampleProfile(cplan.ArcProfile, t) - expectA));
+                                }
+                                arcOk = arcOk && arcMaxErr < 0.02f;
+                            }
+                            else
+                            {
+                                arcOk = cplan.ArcProfile == 0UL;
+                                arcMaxErr = 0f;
+                            }
+                        }
+                        Check("traversal.hurdleArcProfile", arcOk,
+                            $"profile=0x{cplan?.ArcProfile:X16} peakResidual={residualPeak:F1}cm maxErr={arcMaxErr:F3} clip={cplan?.ClipName}");
+                    }
+
+                    // 翻越外部驱动时间轴（v38）：翻越期间 GaspAnimator 用 SetTraversalClipTime 逐帧写主层时间，
+                    // 但必须同时推进权重/惯性衰减（UpdateBlendState）；否则切换瞬间捕获的逐骨偏差永不衰减
+                    // （_elapsed 停在 0 → decay 恒 1），整段攀爬被上一帧（站立/行走）偏移扭曲 → 腿脚错位像被拖上去。
+                    {
+                        int climbClipIdx = FindClip(db, "M_Neutral_Traversal_Climb_Start_2_5_walk_F_Lfoot");
+                        int fromClipIdx = FindClip(db, "M_Neutral_Walk_Loop_F");
+                        if (climbClipIdx >= 0 && fromClipIdx >= 0)
+                        {
+                            var stack = new GaspBlendStack();
+                            stack.Init(skel, Math.Max(db.MaxStride, 1));
+                            stack.InertializationEnabled = true;
+                            var outPose = new GaspPoseBuffer(skel.Count);
+                            var refPose = new GaspPoseBuffer(skel.Count);
+                            var sc = new float[Math.Max(db.MaxStride, 1)];
+                            stack.Play(fromClipIdx, 0.2f, true, 0.1f, 0.1f);
+                            stack.Update(0.4f, db);
+                            stack.Evaluate(db, null, outPose);
+
+                            float t0 = 1.23f, span = 1.86f, dur = 1.15f;
+                            stack.Play(climbClipIdx, t0, false, 0.1f, 0.2f);
+                            stack.Evaluate(db, null, outPose);
+                            bool captured = stack.InertializationActive && stack.InertializedBoneCount > 20;
+                            const float dt = 1f / 60f;
+                            float elapsed = 0f;
+                            for (int f = 0; f < 24; f++) // 0.4s > 0.2s 惯性时长
+                            {
+                                elapsed += dt;
+                                stack.SetMainTime(t0 + span * (elapsed / dur));
+                                stack.UpdateBlendState(dt);
+                                stack.Evaluate(db, null, outPose);
+                            }
+                            float curTime = t0 + span * (elapsed / dur);
+                            GaspPoseUtil.SampleClip(db.Clips[climbClipIdx], curTime, skel, refPose, sc);
+                            float maxErr = 0f, minRot = 1f;
+                            for (int bi = 0; bi < skel.Count; bi++)
+                            {
+                                if (!outPose.Covered[bi] || !refPose.Covered[bi])
+                                    continue;
+                                float d = (outPose.Local[bi].Translation - refPose.Local[bi].Translation).Length;
+                                if (d > maxErr) maxErr = d;
+                                float qd = Math.Abs(Quaternion.Dot(Quaternion.Normalize(outPose.Local[bi].Orientation),
+                                    Quaternion.Normalize(refPose.Local[bi].Orientation)));
+                                if (qd < minRot) minRot = qd;
+                            }
+                            Check("traversal.blendInertialDecay",
+                                captured && !stack.InertializationActive && maxErr < 1e-3f && minRot > 0.9999f
+                                && Mathf.Abs(stack.MainTime - curTime) < 1e-5f,
+                                $"captured={captured} active={stack.InertializationActive} dT={maxErr:F4}cm rotDot={minRot:F5} mainTime={stack.MainTime:F3}");
+                        }
+                    }
+
+                    // 跨越空隙（Across，v22）：两段高墙间空隙跳越的运动匹配——
+                    // 探测→分类→选库→计划（剪辑根运动轨迹扭曲：水平按落点距离缩放、竖直取剪辑弧剖面）。
+                    {
+                        var gapLedge = new GaspLedgeInfo
+                        {
+                            Found = true,
+                            Action = (byte)GaspTraversalAction.Across,
+                            IsGapCrossing = true,
+                            WallPoint = new Vector3(0f, 0f, 300f),
+                            TopPoint = new Vector3(0f, 0f, 300f),
+                            WallNormal = new Vector3(0f, 0f, -1f),
+                            Height = 0f,
+                            Side = 0,
+                            GapWidth = 160f,
+                            GapLandingLocation = new Vector3(0f, 0f, 300f),
+                        };
+                        GaspTraversalClassifier.Classify(ref gapLedge, 300f, true, 200f, 400f, 600f);
+                        byte classified = gapLedge.Action;
+                        int acrossL = GaspTraversalSelector.SelectAcross(db, gapLedge, out _);
+                        gapLedge.Side = 1;
+                        int acrossR = GaspTraversalSelector.SelectAcross(db, gapLedge, out _);
+                        string aL = acrossL >= 0 ? db.Clips[acrossL].Name : "none";
+                        string aR = acrossR >= 0 ? db.Clips[acrossR].Name : "none";
+                        Check("traversal.acrossSelect",
+                            classified == (byte)GaspTraversalAction.Across
+                            && aL.Contains("Start_Across_Lfoot") && aR.Contains("Start_Across_Rfoot"),
+                            $"action={(GaspTraversalAction)classified} left={aL} right={aR}");
+
+                        // 计划：落点 300cm 外同高台面（Side=0），速度 300cm/s。
+                        gapLedge.Side = 0;
+                        var tcGap = new GaspTraversalController { Database = db };
+                        bool startedGap = tcGap.TryStart(gapLedge, Vector3.Zero, Quaternion.Identity, 0f, -1f, 300f, true);
+                        var gp = tcGap.Plan;
+                        bool gapPlanOk = startedGap && gp != null;
+                        float gapProfileErr = 1f;
+                        float gapMidFwd = 0f, gapMidUp = 0f, gapExpectUp = 0f;
+                        if (gapPlanOk)
+                        {
+                            var gc = db.Clips[gp.Clip];
+                            bool hasRm = GaspTraversalController.FindJumpLandWindow(gc, out float landTime, out float maxUp, out float clipFwd);
+                            float travel = 300f;
+                            float warpK = Mathf.Clamp(travel / Mathf.Max(clipFwd, 1f), 0.45f, 2.6f);
+                            float expectDur = Mathf.Clamp(landTime * warpK, 0.25f, 2.0f);
+                            float expectArc = Mathf.Clamp(maxUp * warpK, 0f, 240f);
+                            gapPlanOk = hasRm && gp.ActionName == "Across" && gp.ClipName.Contains("Start_Across")
+                                && gp.LandOnSupport && Mathf.Abs(gp.EndPosition.Z - 300f) < 0.01f
+                                && Mathf.Abs(gp.EndPosition.Y) < 0.01f
+                                && Mathf.Abs(gp.Duration - expectDur) < 0.02f
+                                && Mathf.Abs(gp.ArcHeight - expectArc) < 0.5f
+                                && gp.ArcProfile != 0UL && gp.PlayRate > 0.4f && gp.PlayRate < 2.5f
+                                && gp.CurveEndTime > 0.3f && gp.CurveEndTime < 1.2f;
+                            float z0 = gc.SampleRootMotionSourcePosition(0f).Z;
+                            gapProfileErr = 0f;
+                            for (int i = 0; i < 8; i++)
+                            {
+                                float t = i / 7f;
+                                float expect = maxUp > 1f
+                                    ? Mathf.Clamp((gc.SampleRootMotionSourcePosition(landTime * t).Z - z0) / maxUp, 0f, 1f)
+                                    : Mathf.Sin(Mathf.Pi * t);
+                                if (i == 0 || i == 7) expect = 0f;
+                                gapProfileErr = Mathf.Max(gapProfileErr, Mathf.Abs(GaspTraversalPlan.SampleProfile(gp.ArcProfile, t) - expect));
+                            }
+                            gapPlanOk = gapPlanOk && gapProfileErr < 0.02f;
+
+                            // 本地预测中点：水平按 Hermite(1.15/0.75) 走 55%（165cm），竖直为弧剖面中点。
+                            gp.Elapsed = gp.Duration * 0.5f;
+                            var midPos = gp.EvaluatePosition();
+                            gapMidFwd = midPos.Z;
+                            gapMidUp = midPos.Y;
+                            gapExpectUp = gp.ArcHeight * GaspTraversalPlan.SampleProfile(gp.ArcProfile, 0.5f);
+                            gapPlanOk = gapPlanOk && Mathf.Abs(gapMidFwd - 165f) < 1f && Mathf.Abs(gapMidUp - gapExpectUp) < 0.5f;
+                        }
+                        Check("traversal.acrossPlan", gapPlanOk,
+                            $"started={startedGap} clip={gp?.ClipName} dur={gp?.Duration:F2} rate={gp?.PlayRate:F2} arc={gp?.ArcHeight:F0} "
+                            + $"curveEnd={gp?.CurveEndTime:F2} midFwd={gapMidFwd:F0} midUp={gapMidUp:F1} expectUp={gapExpectUp:F1} profErr={gapProfileErr:F3} reason={tcGap.LastReason}");
+
+                        // 更远距离 + 高差：600cm 空隙，对岸更低 -150cm / 更高 +150cm，均须生成 Across 计划且中点曲线一致。
+                        bool farHeightOk = true;
+                        string farHeightDetail = "";
+                        foreach (float farY in new[] { -150f, 150f })
+                        {
+                            var farLedge = new GaspLedgeInfo
+                            {
+                                Found = true,
+                                Action = (byte)GaspTraversalAction.Across,
+                                IsGapCrossing = true,
+                                WallPoint = new Vector3(0f, farY, 600f),
+                                TopPoint = new Vector3(0f, farY, 600f),
+                                WallNormal = new Vector3(0f, 0f, -1f),
+                                Height = farY,
+                                Side = 0,
+                                GapWidth = 520f,
+                                GapLandingLocation = new Vector3(0f, farY, 600f),
+                            };
+                            var tcFar = new GaspTraversalController { Database = db };
+                            bool startedFar = tcFar.TryStart(farLedge, Vector3.Zero, Quaternion.Identity, 0f, -1f, 300f, true);
+                            var fp = tcFar.Plan;
+                            bool ok = startedFar && fp != null && fp.ActionName == "Across" && fp.LandOnSupport;
+                            float expectDur = 0f, expectArc = 0f, expectFwd = 0f, expectUp = 0f;
+                            float actFwd = 0f, actUp = 0f;
+                            if (ok)
+                            {
+                                var fc = db.Clips[fp.Clip];
+                                bool hasRm = GaspTraversalController.FindJumpLandWindow(fc, out float landTime, out float maxUp, out float clipFwd);
+                                float warpK = Mathf.Clamp(600f / Mathf.Max(clipFwd, 1f), 0.45f, 2.6f);
+                                expectDur = Mathf.Clamp(landTime * warpK, 0.25f, 2.0f);
+                                expectArc = Mathf.Clamp(maxUp * warpK, 0f, 240f);
+                                bool raised = farY - 0f > 10f;
+                                float s = GaspTraversalPlan.EaseProgress(0.5f, raised);
+                                expectFwd = 600f * s;
+                                expectUp = farY * s + fp.ArcHeight * GaspTraversalPlan.SampleProfile(fp.ArcProfile, 0.5f);
+                                fp.Elapsed = fp.Duration * 0.5f;
+                                var pos = fp.EvaluatePosition();
+                                actFwd = pos.Z;
+                                actUp = pos.Y;
+                                ok = hasRm && fp.ClipName.Contains("Start_Across")
+                                    && Mathf.Abs(fp.EndPosition.Z - 600f) < 0.01f
+                                    && Mathf.Abs(fp.EndPosition.Y - farY) < 0.01f
+                                    && Mathf.Abs(fp.Duration - expectDur) < 0.02f
+                                    && Mathf.Abs(fp.ArcHeight - expectArc) < 0.5f
+                                    && Mathf.Abs(actFwd - expectFwd) < 1f
+                                    && Mathf.Abs(actUp - expectUp) < 0.5f;
+                            }
+                            farHeightOk = farHeightOk && ok;
+                            farHeightDetail += $"[farY={farY:F0} started={startedFar} dur={fp?.Duration:F2}/{expectDur:F2} arc={fp?.ArcHeight:F0}/{expectArc:F0} "
+                                + $"midFwd={actFwd:F0}/{expectFwd:F0} midUp={actUp:F1}/{expectUp:F1} reason={tcFar.LastReason}] ";
+                        }
+                        Check("traversal.acrossPlanFarHeight", farHeightOk, farHeightDetail);
+                    }
 
                     // 翻越节奏（滞涩/滑步修复）：计划时长取 Montage 的 BlendOut 通知起点（动作真正结束处），
                     // 而不是整段 Montage/Length 压到 2s；跑动变体还要把剪辑起点后移到根运动与计划位移匹配处。
@@ -2280,6 +2622,102 @@ namespace GaspHarness
                             && rplan.PlayRate > 0.5f && rplan.PlayRate < 1.6f && mismatch < 0.15f,
                             $"clip={rplan?.ClipName} dur={rplan?.Duration:F2} rate={rplan?.PlayRate:F2} t0={rplan?.MontageStartTime:F2} "
                             + $"travel={planTravel:F0} rootV={rootSpeed:F0} bodyV={bodySpeed:F0} mismatch={mismatch:P0}");
+
+                        // 平地越障速度匹配（v36）：翻越期间位移速度 = 角色真实平面速度。
+                        // 旧实现固定 PlayRate=1：位移恒等于剪辑标称根运动速度（run 500 / walk 273cm/s），
+                        // 与本作实际速度（奔跑 300 / 走 150 / 冲刺 600）脱节——翻 80cm 栏被甩出 240cm（1.67×），
+                        // 落地后又骤降回 300，观感是翻墙瞬间加速前冲 + 落地打滑。现在按 实际/标称 缩放倍率，
+                        // 位移与动画同比例缩放，根运动与位移仍严格同步。
+                        foreach (float sp in new[] { 300f, 150f, 600f })
+                        {
+                            var tcSp = new GaspTraversalController { Database = db };
+                            tcSp.Settings.MaxHeight = 250f;
+                            bool startedSp = tcSp.TryStart(thinLedge, Vector3.Zero, Quaternion.Identity, 60f, -1f, sp, true);
+                            var splan = tcSp.Plan;
+                            float spTravel = splan != null
+                                ? Mathf.Sqrt((splan.EndPosition.X - splan.StartPosition.X) * (splan.EndPosition.X - splan.StartPosition.X)
+                                           + (splan.EndPosition.Z - splan.StartPosition.Z) * (splan.EndPosition.Z - splan.StartPosition.Z))
+                                : 0f;
+                            float spBody = splan != null && splan.Duration > 0.01f ? spTravel / splan.Duration : 0f;
+                            float spRoot = 0f;
+                            if (startedSp && splan != null && splan.Clip >= 0 && splan.Duration > 0.01f)
+                            {
+                                var sc = db.Clips[splan.Clip];
+                                if (sc.HasRootMotionTranslation)
+                                {
+                                    float rm0 = sc.SampleRootMotionSourcePosition(splan.MontageStartTime).Y;
+                                    float rm1 = sc.SampleRootMotionSourcePosition(splan.MontageStartTime + splan.Duration * splan.PlayRate).Y;
+                                    spRoot = (rm1 - rm0) / splan.Duration;
+                                }
+                            }
+                            float spMis = spRoot > 1f ? Mathf.Abs(spRoot - spBody) / spRoot : 1f;
+                            Check($"traversal.speedMatch.{sp:F0}",
+                                startedSp && splan != null && splan.FromChooser
+                                && splan.Duration >= 0.25f && splan.Duration <= 2.0f
+                                && splan.PlayRate >= 0.5f && splan.PlayRate <= 1.6f
+                                && Mathf.Abs(spBody - sp) / sp < 0.08f && spMis < 0.15f,
+                                $"clip={splan?.ClipName} dur={splan?.Duration:F2} rate={splan?.PlayRate:F2} "
+                                + $"bodyV={spBody:F0} expect={sp:F0} rootV={spRoot:F0} mismatch={spMis:P0}");
+                        }
+
+                        // 高障碍弧高余量（v36）：越障弧高按障碍跨距内最低弧因子反算，
+                        // 118cm 高、28cm 深、行程 240cm 时前缘余量不再只有 ~2cm（固定 height+15 的老问题）。
+                        {
+                            var tallLedge = thinLedge;
+                            tallLedge.Height = 118f;
+                            tallLedge.ObstacleDepth = 28f;
+                            tallLedge.TopPoint = new Vector3(0f, 118f, frontZ + 12f);
+                            tallLedge.FrontLedgeLocation = new Vector3(0f, 118f, frontZ);
+                            tallLedge.BackLedgeLocation = new Vector3(0f, 118f, frontZ + 28f);
+                            tallLedge.BackFloorLocation = new Vector3(0f, 0f, frontZ + 60f);
+                            tallLedge.BackLedgeHeight = 118f;
+                            var tcTall = new GaspTraversalController { Database = db };
+                            tcTall.Settings.MaxHeight = 250f;
+                            bool startedTall = tcTall.TryStart(tallLedge, Vector3.Zero, Quaternion.Identity, 80f, -1f, 300f, true);
+                            var tplan = tcTall.Plan;
+                            float tallClearance = -999f;
+                            if (tplan != null && tplan.Duration > 0.01f)
+                            {
+                                float travel = tplan.EndPosition.Z - tplan.StartPosition.Z;
+                                tallClearance = 999f;
+                                for (int i = 0; i <= 200; i++)
+                                {
+                                    float t = i / 200f;
+                                    float tt2 = t * t, tt3 = tt2 * t;
+                                    float s = 1.15f * (tt3 - 2f * tt2 + t) + (-2f * tt3 + 3f * tt2) + 0.75f * (tt3 - tt2);
+                                    float arcFactor = tplan.ArcProfile != 0UL
+                                        ? GaspTraversalPlan.SampleProfile(tplan.ArcProfile, t)
+                                        : 4f * t * (1f - t);
+                                    float z = tplan.StartPosition.Y + (tplan.EndPosition.Y - tplan.StartPosition.Y) * s
+                                            + tplan.ArcHeight * arcFactor;
+                                    float along = travel * s;
+                                    if (along >= frontZ && along <= frontZ + 28f)
+                                        tallClearance = Mathf.Min(tallClearance, z - 118f);
+                                }
+                            }
+                            Check("traversal.hurdleClearance",
+                                startedTall && tplan != null && tplan.FromChooser && tallClearance >= 7f,
+                                $"clip={tplan?.ClipName} arc={tplan?.ArcHeight:F1} travel={tplan?.EndPosition.Z:F0} "
+                                + $"minClearance={tallClearance:F1}cm (障碍 118cm 高/28cm 深)");
+                        }
+
+                        // 上顶类 walk/run 变体窗口（v36）：窗口按“竖直根运动”相位取，
+                        // 不再把跑近/走近段与落地后跑开段卷进来（旧：Climb walk 窗口 3.41s 压到 1.15s → rate 2.97x）。
+                        var walkClimbLedge = climbLedge;
+                        walkClimbLedge.PlanarSpeed = 150f;
+                        var tcWalkClimb = new GaspTraversalController { Database = db };
+                        tcWalkClimb.Settings.MaxHeight = 250f;
+                        bool startedWalkClimb = tcWalkClimb.TryStart(walkClimbLedge, Vector3.Zero, Quaternion.Identity, 70f, -1f, 150f, true);
+                        var wcplan = tcWalkClimb.Plan;
+                        Check("traversal.topLandingWalk",
+                            startedWalkClimb && wcplan != null && wcplan.FromChooser
+                            && wcplan.MontageName.Contains("Climb_Start_2_5_walk_F_Lfoot")
+                            && wcplan.MontageStartTime > 0.8f && wcplan.MontageStartTime < 1.5f
+                            && wcplan.Duration > 1.0f && wcplan.Duration < 1.25f
+                            && wcplan.PlayRate > 1.0f && wcplan.PlayRate < 1.85f
+                            && wcplan.RaisedTopOutT > 0.3f && wcplan.RaisedTopOutT < 0.9f,
+                            $"clip={wcplan?.ClipName} montage={wcplan?.MontageName} t0={wcplan?.MontageStartTime:F2} "
+                            + $"end={wcplan?.CurveEndTime:F2} dur={wcplan?.Duration:F2} rate={wcplan?.PlayRate:F2} topOut={wcplan?.RaisedTopOutT:F2}");
                     }
                 }
             }

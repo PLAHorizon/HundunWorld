@@ -605,8 +605,8 @@ public class SyncPacketCodecContractTests
     public void ProtocolVersion_IsStable_AtCurrent()
     {
         // 契约护栏：当前协议版本与代码库声明一致，任何 schema 变更必须显式 bump
-        // v20 = 快速旅行（FastTravelRequest/Result）联机权威。
-        Assert.Equal(20, SyncProtocolVersion.Current);
+        // v22 = TraversalRequestPacket 追加 LandOnSupport（跨越空隙落点登记支撑）。
+        Assert.Equal(22, SyncProtocolVersion.Current);
         Assert.Equal(5, SyncProtocolVersion.MinimumSupported);
         Assert.Equal(4, Horizon.Game.Sim.MovementFormula.FormulaVersion);
     }

@@ -45,6 +45,10 @@ namespace HundunWorld.Game.Services
         /// <summary>远端头发的离散发色下标（随外观读取回执一起下发）。</summary>
         private readonly Dictionary<ulong, int> _remoteHairColor = new Dictionary<ulong, int>();
 
+        /// <summary>远端角色的性别与体型档（随外观读取回执一起下发，决定远端身体模型）。</summary>
+        private readonly Dictionary<ulong, int> _remoteGender = new Dictionary<ulong, int>();
+        private readonly Dictionary<ulong, int> _remoteBodyShape = new Dictionary<ulong, int>();
+
         /// <summary>网络未就绪/发送失败时挂起的补传；由 <see cref="TickPendingHeals"/> 每帧重试。</summary>
         private readonly HashSet<long> _pendingHeal = new HashSet<long>();
 
@@ -368,6 +372,11 @@ namespace HundunWorld.Game.Services
             if (payload == null || payload.Blob == null || payload.Blob.Length == 0)
             {
                 Trace("remote-fetch-empty char=" + response.CharacterId);
+                // 没有捏脸存档也要把性别/体型落到远端：身体模型不依赖捏脸 blob
+                _remoteGender[response.CharacterId] = response.Gender == 1 ? 1 : 0;
+                _remoteBodyShape[response.CharacterId] = response.BodyShape;
+                _remoteHairColor[response.CharacterId] = response.HairColor;
+                TryApplyRemoteBodyIdentity(response.CharacterId);
                 return;
             }
 
@@ -413,11 +422,32 @@ namespace HundunWorld.Game.Services
             }
 
             _remoteHairColor[response.CharacterId] = hairColor;
+            _remoteGender[response.CharacterId] = response.Gender == 1 ? 1 : 0;
+            _remoteBodyShape[response.CharacterId] = response.BodyShape;
             Trace("remote-fetch-ok char=" + response.CharacterId + " bytes=" + payload.Blob.Length
                   + " entries=" + (look.Values?.Count ?? 0) + " published=" + look.Published
-                  + " hair=" + serverHairColor + "/" + hairColor);
+                  + " hair=" + serverHairColor + "/" + hairColor
+                  + " gender=" + response.Gender + " shape=" + response.BodyShape);
 
             TryApplyRemoteLook(response.CharacterId);
+        }
+
+        /// <summary>只把已缓存的性别/体型应用到远端 Actor（外观 blob 为空时走这条）。</summary>
+        private void TryApplyRemoteBodyIdentity(ulong characterId)
+        {
+            var actor = FlaxEngine.Level.FindActor("RemotePlayer_" + characterId);
+            var remote = actor?.GetScript<RemotePlayerActor>();
+            if (remote == null)
+            {
+                return;
+            }
+
+            int gender = 0;
+            int shape = 0;
+            _remoteGender.TryGetValue(characterId, out gender);
+            _remoteBodyShape.TryGetValue(characterId, out shape);
+            remote.ApplyRemoteBodyIdentity(gender, shape);
+            Trace("remote-body char=" + characterId + " actor=" + (actor != null) + " gender=" + gender + " shape=" + shape);
         }
 
         /// <summary>hair.color（0..1）→ 发色板下标；与捏脸页 QuantizeIndex 同一口径。</summary>
@@ -427,17 +457,30 @@ namespace HundunWorld.Game.Services
             return Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp(t, 0f, 1f) * last), 0, last);
         }
 
-        /// <summary>把已缓存的外观套到同名远端 Actor 上；Actor 还没生成时等它生成后再调一次。</summary>
+        /// <summary>
+        /// 把已缓存的外观套到同名远端 Actor 上；Actor 还没生成时等它生成后再调一次。
+        /// 换装换了身体模型后也会被再次调用：先同步性别/体型，再把外观重挂到当前模型上。
+        /// </summary>
         public void TryApplyRemoteLook(ulong characterId)
         {
-            if (!_remoteLooks.TryGetValue(characterId, out MetaHuman.MetaHumanLook look))
+            var actor = FlaxEngine.Level.FindActor("RemotePlayer_" + characterId);
+            var remote = actor?.GetScript<RemotePlayerActor>();
+            if (remote == null)
             {
                 return;
             }
 
-            var actor = FlaxEngine.Level.FindActor("RemotePlayer_" + characterId);
-            var remote = actor?.GetScript<RemotePlayerActor>();
-            if (remote == null)
+            // 性别/体型先于外观：它决定远端身体模型（外观参数写在模型上，换模型后需要重挂）。
+            int gender = 0;
+            int shape = 0;
+            bool hasGender = _remoteGender.TryGetValue(characterId, out gender);
+            bool hasShape = _remoteBodyShape.TryGetValue(characterId, out shape);
+            if (hasGender || hasShape)
+            {
+                remote.ApplyRemoteBodyIdentity(gender, shape);
+            }
+
+            if (!_remoteLooks.TryGetValue(characterId, out MetaHuman.MetaHumanLook look))
             {
                 return;
             }

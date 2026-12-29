@@ -23,6 +23,66 @@ namespace HundunWorld.GAS.Gasp
         /// <summary>0=左脚，1=右脚；用于匹配 *_Lfoot/*_Rfoot 落地/起跳变体。</summary>
         public int FootSide;
         public bool Heavy;
+        /// <summary>起跳环境（见 <see cref="GaspJumpGapKind"/>）：0=普通，1=Across（跨越空隙），2=Cliff（跳崖）。</summary>
+        public byte GapKind;
+    }
+
+    /// <summary>起跳环境分类：决定是否匹配 Jump_F_Start_Across / Jump_F_Start_Cliff 起跳剪辑。</summary>
+    public enum GaspJumpGapKind : byte
+    {
+        None = 0,
+        /// <summary>前方有一段空隙、且对岸有同高可落脚台面（两段高墙/平台之间的空隙）。</summary>
+        Across = 1,
+        /// <summary>前方是空隙/悬崖且探测范围内没有对岸台面（跳下高处）。</summary>
+        Cliff = 2,
+    }
+
+    /// <summary>
+    /// 起跳空隙判定（纯函数，按前方支撑采样序列判定，便于离线测试）：
+    /// 从角色前方逐段探测“脚下同高是否有支撑面”，找第一段连续无支撑区间——
+    /// 宽度 ≥ <see cref="MinGapWidth"/> 且其后重新出现支撑 → <see cref="GaspJumpGapKind.Across"/>；
+    /// 宽度 ≥ <see cref="MinGapWidth"/> 且到采样末尾都没有支撑 → <see cref="GaspJumpGapKind.Cliff"/>。
+    /// 单点/过窄缺口（≤20cm，台阶缝/碰撞缝噪声）忽略，避免普通起跳误匹配。
+    /// </summary>
+    public static class GaspJumpGap
+    {
+        /// <summary>首个采样距离（厘米）：避开角色胶囊自身半径范围。</summary>
+        public const float StartDistance = 20f;
+        /// <summary>采样步长（厘米）。</summary>
+        public const float Step = 20f;
+        /// <summary>有效空隙的最小宽度（厘米）。</summary>
+        public const float MinGapWidth = 30f;
+        /// <summary>最远跨越距离（厘米）：覆盖冲刺跳与 Across 翻越可达的长距离空隙。</summary>
+        public const float MaxDistance = 700f;
+
+        /// <summary>采样点数量（距离 = StartDistance + i*Step，i=0..Count-1）。</summary>
+        public static int SampleCount => (int)((MaxDistance - StartDistance) / Step) + 1;
+
+        public static GaspJumpGapKind Classify(bool[] samples)
+        {
+            if (samples == null || samples.Length == 0)
+                return GaspJumpGapKind.None;
+            float gapStart = -1f, gapEnd = -1f;
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float d = StartDistance + i * Step;
+                if (!samples[i])
+                {
+                    if (gapStart < 0f) gapStart = d;
+                    gapEnd = d;
+                }
+                else if (gapStart >= 0f)
+                {
+                    // 越过空隙后重新踩到同高支撑面：空隙够宽就是跨越（Across）。
+                    if (d - gapStart >= MinGapWidth)
+                        return GaspJumpGapKind.Across;
+                    gapStart = -1f; // 窄缝噪声，继续找
+                }
+            }
+            if (gapStart >= 0f && gapEnd - gapStart >= MinGapWidth)
+                return GaspJumpGapKind.Cliff;
+            return GaspJumpGapKind.None;
+        }
     }
 
     /// <summary>
@@ -64,8 +124,25 @@ namespace HundunWorld.GAS.Gasp
                     if (n.IndexOf("_" + dir + "_", System.StringComparison.OrdinalIgnoreCase) >= 0) score += 4;
                     if (n.EndsWith(foot, System.StringComparison.OrdinalIgnoreCase)) score += 3;
                     else if (n.EndsWith(altFoot, System.StringComparison.OrdinalIgnoreCase)) score += 1;
-                    if (n.IndexOf("Cliff", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                        n.IndexOf("Across", System.StringComparison.OrdinalIgnoreCase) >= 0) score -= 3;
+                    // 起跳环境匹配：跨越空隙用 Across、跳崖用 Cliff；普通起跳仍压低这两类避免误选。
+                    bool isAcross = n.IndexOf("Across", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isCliff = n.IndexOf("Cliff", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (ctx.GapKind == (byte)GaspJumpGapKind.Across)
+                    {
+                        if (isAcross) score += 20;
+                        else if (isCliff) score -= 8;
+                        else score -= 8;
+                    }
+                    else if (ctx.GapKind == (byte)GaspJumpGapKind.Cliff)
+                    {
+                        if (isCliff) score += 20;
+                        else if (isAcross) score -= 8;
+                        else score -= 8;
+                    }
+                    else if (isCliff || isAcross)
+                    {
+                        score -= 3;
+                    }
                 }
                 else
                 {

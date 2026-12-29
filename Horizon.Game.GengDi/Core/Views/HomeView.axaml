@@ -16,40 +16,139 @@
         <converters:CountToVisibilityConverter x:Key="CountToVisibilityConverter" />
         <converters:HexToBrushConverter x:Key="HexToBrushConverter" />
         <converters:MapLayerToForegroundConverter x:Key="MapLayerToForegroundConverter" />
+
+        <!-- 线性图标（24x24 视口，Lucide 风格） -->
+        <StreamGeometry x:Key="IconSproutGeometry">M7 20h10 M10 20c5.5-2.5.8-6.4 3-10 M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z</StreamGeometry>
+        <StreamGeometry x:Key="IconWindGeometry">M3 8h11a2.5 2.5 0 1 0-2.5-2.5 M3 12h15a2.5 2.5 0 1 1-2.5 2.5 M3 16h7</StreamGeometry>
+        <StreamGeometry x:Key="IconTargetGeometry">M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z M12 11.4a.6.6 0 1 0 0 1.2.6.6 0 1 0 0-1.2z</StreamGeometry>
+        <StreamGeometry x:Key="IconNewsGeometry">M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M8 8h8 M8 12h8 M8 16h5</StreamGeometry>
     </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- 可点击卡片（指标卡 / 快捷入口 / 行动卡） -->
+        <Style Selector="Button.GdTile">
+            <Setter Property="Background" Value="{DynamicResource GdCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GdBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource GdRadiusLg}" />
+            <Setter Property="Padding" Value="16 14" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.GdTile:pointerover">
+            <Setter Property="Background" Value="{DynamicResource GdPopoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GdPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.GdTile:pressed">
+            <Setter Property="Background" Value="{DynamicResource GdMutedBrush}" />
+        </Style>
+
+        <!-- 透明小按钮（城市选择等） -->
+        <Style Selector="Button.GdSubtle">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8 5" />
+            <Setter Property="CornerRadius" Value="{DynamicResource GdRadiusMd}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.GdSubtle:pointerover">
+            <Setter Property="Background" Value="{DynamicResource GdMutedBrush}" />
+        </Style>
+
+        <!-- 文本链 -->
+        <Style Selector="Button.GdLink">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="6 4" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource GdPrimaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Foreground" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.GdLink:pointerover">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource GdBrand400Brush}" />
+        </Style>
+        <Style Selector="Button.GdLink:pressed">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource GdBrand600Brush}" />
+        </Style>
+
+        <!-- 行式行动卡（趋势预览） -->
+        <Style Selector="Border.GdRowLink">
+            <Setter Property="Background" Value="{DynamicResource GdMutedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GdBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.GdRowLink:pointerover">
+            <Setter Property="Background" Value="{DynamicResource GdPopoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GdPrimaryBrush}" />
+        </Style>
+    </UserControl.Styles>
 
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       Background="{DynamicResource GdBackgroundBrush}">
-            <StackPanel Spacing="20" Margin="24">
+            <StackPanel Spacing="18" Margin="24">
 
-                <!-- ═══ 1. Hero Header（动态问候 + 日期 + 品牌图标） ═══ -->
-                <StackPanel Orientation="Horizontal" Spacing="16">
-                    <Border Width="64" Height="64" CornerRadius="{DynamicResource GdRadiusLg}"
-                            VerticalAlignment="Center">
+                <!-- ═══ 1. 页头：品牌 + 问候 + 日期胶囊 ═══ -->
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <Border Width="48" Height="48" CornerRadius="14" VerticalAlignment="Center">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
                                 <GradientStop Color="{DynamicResource GdBrand500}" Offset="0" />
                                 <GradientStop Color="{DynamicResource GdBrand700}" Offset="1" />
                             </LinearGradientBrush>
                         </Border.Background>
-                        <ui:IconSourceElement IconSource="{StaticResource SproutIcon}"
-                                              Width="32" Height="32"
-                                              Foreground="{DynamicResource GdPrimaryForegroundBrush}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
+                        <Path Data="{StaticResource IconSproutGeometry}" Width="24" Height="24"
+                              Stretch="Uniform" Stroke="{DynamicResource GdPrimaryForegroundBrush}"
+                              StrokeThickness="1.9" StrokeLineCap="Round" StrokeJoin="Round"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding WelcomeMessage}" FontSize="20" FontWeight="SemiBold"
+                    <StackPanel Grid.Column="1" Margin="14 0 0 0" VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Text="{Binding WelcomeMessage}" FontSize="22" FontWeight="SemiBold"
                                    Foreground="{DynamicResource GdForegroundBrush}" />
-                        <TextBlock Text="{Binding CurrentDateDisplay}" FontSize="13"
-                                   FontFamily="JetBrains Mono, Cascadia Code, ui-monospace, monospace"
-                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
                         <TextBlock Text="天气 · 花卉行情 · 快捷入口，一览即达" FontSize="13"
                                    Foreground="{DynamicResource GdMutedForegroundBrush}" />
                     </StackPanel>
-                </StackPanel>
+                    <Border Grid.Column="2" Background="{DynamicResource GdMutedBrush}"
+                            BorderBrush="{DynamicResource GdBorderBrush}" BorderThickness="1"
+                            CornerRadius="{DynamicResource GdRadiusFull}" Padding="14 7"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:SymbolIcon Symbol="Clock" FontSize="13"
+                                           Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                           VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CurrentDateDisplay}" FontSize="12.5"
+                                       Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
 
                 <!-- ═══ 天气加载中 ═══ -->
                 <Border Background="{DynamicResource GdCardBrush}"
@@ -58,7 +157,7 @@
                         CornerRadius="{DynamicResource GdRadiusLg}"
                         Padding="24"
                         IsVisible="{Binding IsLoadingWeather}">
-                    <StackPanel Spacing="8" HorizontalAlignment="Center">
+                    <StackPanel Spacing="8">
                         <ProgressBar IsIndeterminate="True" Height="3"
                                      Foreground="{DynamicResource GdPrimaryBrush}"
                                      Background="{DynamicResource GdMutedBrush}" />
@@ -68,7 +167,7 @@
                     </StackPanel>
                 </Border>
 
-                <!-- ═══ 2. 天气大卡片（设计稿：平面布局，gradient背景，左栏数据+右栏图表） ═══ -->
+                <!-- ═══ 2. 天气总览卡：左信息 + 右 24 小时温度趋势 ═══ -->
                 <Border CornerRadius="{DynamicResource GdRadiusLg}"
                         BorderBrush="{DynamicResource GdBorderBrush}"
                         BorderThickness="1"
@@ -80,8 +179,9 @@
                             <GradientStop Color="#0F26A69A" Offset="1" />
                         </LinearGradientBrush>
                     </Border.Background>
-                    <Grid ColumnDefinitions="*,280">
-                        <!-- 左栏 -->
+
+                    <Grid ColumnDefinitions="*,380" ColumnSpacing="24">
+                        <!-- 左栏（保持原样式） -->
                         <StackPanel Spacing="12">
                             <!-- 地点 + 更新时间 -->
                             <Grid ColumnDefinitions="*,Auto">
@@ -161,48 +261,51 @@
                                 </TextBlock>
                             </StackPanel>
                         </StackPanel>
-                        <!-- 右栏：24小时温度趋势（真实曲线：渐变面积 + 折线） -->
-                        <Border Grid.Column="1" Margin="24 0 0 0"
-                                Background="#05FFFFFF"
-                                CornerRadius="{DynamicResource GdRadiusMd}"
-                                Padding="12">
-                            <StackPanel Spacing="8">
+
+                        <!-- 右栏：24 小时温度趋势 -->
+                        <Border Grid.Column="1" Background="#08FFFFFF" BorderBrush="#14FFFFFF"
+                                BorderThickness="1" CornerRadius="{DynamicResource GdRadiusMd}"
+                                Padding="16 14">
+                            <Grid RowDefinitions="Auto,*" RowSpacing="10">
                                 <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Text="24小时温度趋势" FontSize="12"
+                                    <TextBlock Text="24 小时温度趋势" FontSize="12.5" FontWeight="Medium"
                                                Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding HourlyCardSummary}" FontSize="11"
-                                               FontFamily="JetBrains Mono, Cascadia Code, ui-monospace, monospace"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                    <TextBlock Grid.Column="1" Text="{Binding HourlyCardSummary}"
+                                               FontSize="11.5"
+                                               FontFamily="{DynamicResource GdFontMono}"
+                                               Foreground="{DynamicResource GdForegroundBrush}"
                                                IsVisible="{Binding HourlyCardSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                 </Grid>
-                                <Border Height="120" Background="#08FFFFFF"
+                                <Border Grid.Row="1" Background="#06FFFFFF"
                                         CornerRadius="{DynamicResource GdRadiusSm}"
-                                        ClipToBounds="True">
-                                    <Panel Margin="4">
-                                        <!-- 有数据：面积填充 + 温度曲线 -->
-                                        <Viewbox Stretch="Fill" IsVisible="{Binding HourlyTemperaturePoints, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                            <Canvas Width="800" Height="80">
-                                                <Polygon Points="{Binding HourlyTemperatureFillPoints}">
-                                                    <Polygon.Fill>
-                                                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-                                                            <GradientStop Color="#667AA9FF" Offset="0" />
-                                                            <GradientStop Color="#007AA9FF" Offset="1" />
-                                                        </LinearGradientBrush>
-                                                    </Polygon.Fill>
-                                                </Polygon>
-                                                <Polyline Points="{Binding HourlyTemperaturePoints}"
-                                                          Stroke="#7AA9FF" StrokeThickness="2" />
-                                            </Canvas>
-                                        </Viewbox>
+                                        ClipToBounds="True" MinHeight="148">
+                                    <Panel>
+                                        <!-- 有数据：面积填充 + 温度曲线（Sparkline 自适应尺寸渲染） -->
+                                        <controls:Sparkline Margin="4 4 4 0"
+                                                            Points="{Binding HourlyTemperaturePoints}"
+                                                            Stroke="#7AA9FF" StrokeThickness="2.4"
+                                                            IsVisible="{Binding HourlyTemperaturePoints, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                            <controls:Sparkline.Fill>
+                                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                                    <GradientStop Color="#557AA9FF" Offset="0" />
+                                                    <GradientStop Color="#007AA9FF" Offset="1" />
+                                                </LinearGradientBrush>
+                                            </controls:Sparkline.Fill>
+                                        </controls:Sparkline>
                                         <!-- 无数据：占位 -->
-                                        <TextBlock Text="📈" FontSize="32"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center"
-                                                   Opacity="0.4"
-                                                   IsVisible="{Binding HourlyTemperaturePoints, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                    IsVisible="{Binding HourlyTemperaturePoints, Converter={x:Static StringConverters.IsNullOrEmpty}}">
+                                            <ui:SymbolIcon Symbol="Clock" FontSize="15"
+                                                           Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                                           VerticalAlignment="Center" />
+                                            <TextBlock Text="暂无逐时温度数据" FontSize="12"
+                                                       Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Panel>
                                 </Border>
-                            </StackPanel>
+                            </Grid>
                         </Border>
                     </Grid>
                 </Border>
@@ -256,10 +359,16 @@
                 </Popup>
 
                 <!-- ═══ 天气加载错误 ═══ -->
-                <Border Classes="GdCard"
+                <Border Background="{DynamicResource GdCardBrush}"
+                        BorderBrush="{DynamicResource GdBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource GdRadiusLg}"
+                        Padding="20"
                         IsVisible="{Binding WeatherLoadError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                    <StackPanel Spacing="8" HorizontalAlignment="Center">
-                        <TextBlock Text="⚠️" FontSize="24" HorizontalAlignment="Center" />
+                    <StackPanel Spacing="10" HorizontalAlignment="Center">
+                        <ui:SymbolIcon Symbol="Important" FontSize="24"
+                                       Foreground="{DynamicResource GdErrorBrush}"
+                                       HorizontalAlignment="Center" />
                         <TextBlock Text="{Binding WeatherLoadError}" FontSize="13"
                                    Foreground="{DynamicResource GdErrorBrush}"
                                    HorizontalAlignment="Center" TextWrapping="Wrap" />
@@ -269,79 +378,93 @@
                     </StackPanel>
                 </Border>
 
-                <!-- ═══ 3. 天气子卡片网格（设计稿：4列，图标容器+标题+描述） ═══ -->
-                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="16"
+                <!-- ═══ 3. 天气指标卡（横向紧凑：图标 + 标题 + 摘要） ═══ -->
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12"
                       IsVisible="{Binding WeatherForecast}">
                     <!-- 逐时预报 -->
-                    <Button Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                            HorizontalContentAlignment="Stretch"
-                            Command="{Binding ToggleHourlyDetailCommand}">
-                        <Border Classes="GdMetricCard">
-                            <StackPanel Spacing="10">
-                                <Border Classes="GdStatIcon" Background="{DynamicResource GdInfoSurfaceBrush}">
-                                    <TextBlock Text="🕐" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="逐时预报" FontSize="14" FontWeight="Medium"
+                    <Button Classes="GdTile" Command="{Binding ToggleHourlyDetailCommand}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Width="38" Height="38" CornerRadius="{DynamicResource GdRadiusMd}"
+                                    Background="{DynamicResource GdInfoSurfaceBrush}" VerticalAlignment="Center">
+                                <ui:SymbolIcon Symbol="Clock" FontSize="17"
+                                               Foreground="{DynamicResource GdInfoBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="逐时预报" FontSize="13.5" FontWeight="Medium"
                                            Foreground="{DynamicResource GdForegroundBrush}" />
                                 <TextBlock Text="{Binding HourlyCardSummary}" FontSize="12"
-                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                           Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                           TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                        </Border>
+                        </Grid>
                     </Button>
                     <!-- 空气质量 -->
-                    <Button Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                            HorizontalContentAlignment="Stretch"
+                    <Button Grid.Column="1" Classes="GdTile"
                             Command="{Binding ToggleAirQualityDetailCommand}">
-                        <Border Classes="GdMetricCard">
-                            <StackPanel Spacing="10">
-                                <Border Classes="GdStatIcon" Background="{DynamicResource GdSuccessSurfaceBrush}">
-                                    <TextBlock Text="🌬️" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="空气质量" FontSize="14" FontWeight="Medium"
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Width="38" Height="38" CornerRadius="{DynamicResource GdRadiusMd}"
+                                    Background="{DynamicResource GdSuccessSurfaceBrush}" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconWindGeometry}" Width="18" Height="18"
+                                      Stretch="Uniform" Stroke="{DynamicResource GdSuccessBrush}"
+                                      StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="空气质量" FontSize="13.5" FontWeight="Medium"
                                            Foreground="{DynamicResource GdForegroundBrush}" />
                                 <TextBlock Text="{Binding AirCardSummary}" FontSize="12"
-                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                           Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                           TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                        </Border>
+                        </Grid>
                     </Button>
                     <!-- 生活指数 -->
-                    <Button Grid.Column="2" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                            HorizontalContentAlignment="Stretch"
+                    <Button Grid.Column="2" Classes="GdTile"
                             IsVisible="{Binding LifeIndices.Count, Converter={StaticResource CountToVisibilityConverter}}"
                             Command="{Binding ToggleLifeIndexDetailCommand}">
-                        <Border Classes="GdMetricCard">
-                            <StackPanel Spacing="10">
-                                <Border Classes="GdStatIcon" Background="{DynamicResource GdWarningSurfaceBrush}">
-                                    <TextBlock Text="🎯" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="生活指数" FontSize="14" FontWeight="Medium"
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Width="38" Height="38" CornerRadius="{DynamicResource GdRadiusMd}"
+                                    Background="{DynamicResource GdWarningSurfaceBrush}" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconTargetGeometry}" Width="18" Height="18"
+                                      Stretch="Uniform" Stroke="{DynamicResource GdWarningBrush}"
+                                      StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="生活指数" FontSize="13.5" FontWeight="Medium"
                                            Foreground="{DynamicResource GdForegroundBrush}" />
                                 <TextBlock Text="{Binding LifeIndexSummary}" FontSize="12"
-                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                           Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                           TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                        </Border>
+                        </Grid>
                     </Button>
                     <!-- 天气资讯 -->
-                    <Button Grid.Column="3" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                            HorizontalContentAlignment="Stretch"
+                    <Button Grid.Column="3" Classes="GdTile"
                             Command="{Binding ToggleNewsDetailCommand}">
-                        <Border Classes="GdMetricCard">
-                            <StackPanel Spacing="10">
-                                <Border Classes="GdStatIcon" Background="{DynamicResource GdInfoSurfaceBrush}">
-                                    <TextBlock Text="📰" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <TextBlock Text="天气资讯" FontSize="14" FontWeight="Medium"
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Width="38" Height="38" CornerRadius="{DynamicResource GdRadiusMd}"
+                                    Background="{DynamicResource GdInfoSurfaceBrush}" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconNewsGeometry}" Width="18" Height="18"
+                                      Stretch="Uniform" Stroke="{DynamicResource GdInfoBrush}"
+                                      StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="天气资讯" FontSize="13.5" FontWeight="Medium"
                                            Foreground="{DynamicResource GdForegroundBrush}" />
                                 <TextBlock Text="最新气象资讯与预警" FontSize="12"
-                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                           Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                           TextTrimming="CharacterEllipsis" />
                             </StackPanel>
-                        </Border>
+                        </Grid>
                     </Button>
                 </Grid>
 
-                <!-- ═══ 4. 节气横幅（设计稿：warning gradient + sun图标 + 标题描述 + badge） ═══ -->
+                <!-- ═══ 4. 节气横幅 ═══ -->
                 <Border CornerRadius="{DynamicResource GdRadiusLg}"
-                        Padding="16 20"
+                        Padding="18 16"
                         IsVisible="{Binding WeatherForecast}">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
@@ -354,7 +477,13 @@
                     </Border.BorderBrush>
                     <Border.BorderThickness>1</Border.BorderThickness>
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <TextBlock Text="☀️" FontSize="28" VerticalAlignment="Center" Margin="0 0 16 0" />
+                        <Border Width="40" Height="40" CornerRadius="{DynamicResource GdRadiusMd}"
+                                Background="#26FF9800" VerticalAlignment="Center" Margin="0 0 14 0">
+                            <ui:IconSourceElement IconSource="{StaticResource LoginWeatherIcon}"
+                                                  Width="20" Height="20"
+                                                  Foreground="{DynamicResource GdWarningBrush}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
                         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="{Binding WeatherForecast.SolarTerm.Name}"
@@ -364,186 +493,228 @@
                                            Foreground="{DynamicResource GdForegroundBrush}" />
                             </StackPanel>
                             <TextBlock Text="{Binding WeatherForecast.SolarTerm.Description}"
-                                       FontSize="13" Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                       FontSize="12.5" Foreground="{DynamicResource GdMutedForegroundBrush}"
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <Border Grid.Column="2" Classes="GdBadge GdWarning" VerticalAlignment="Center">
-                            <!-- 徽标随节气季节变化（原写死「高温预警」，冬天也对显示高温预警） -->
+                            <!-- 徽标随节气季节变化 -->
                             <TextBlock Text="{Binding WeatherForecast.SolarTerm.Season, TargetNullValue='节气'}" />
                         </Border>
                     </Grid>
                 </Border>
 
-                <!-- ═══ 5. 快速访问（设计稿：6列网格，图标+文字居中） ═══ -->
+                <!-- ═══ 5. 快速访问（6 列横向紧凑入口） ═══ -->
                 <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="快速访问" FontSize="16" FontWeight="SemiBold"
+                        <TextBlock Text="快速访问" FontSize="15" FontWeight="SemiBold"
                                    Foreground="{DynamicResource GdForegroundBrush}" />
+                        <TextBlock Grid.Column="1" Text="常用入口" FontSize="12"
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                   VerticalAlignment="Center" />
                     </Grid>
                     <Grid ColumnDefinitions="*,*,*,*,*,*" ColumnSpacing="12">
                         <!-- 行情仪表盘 -->
-                        <Button Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                HorizontalContentAlignment="Stretch"
-                                Command="{Binding QuickNavigateCommand}" CommandParameter="FlowerDashboard">
-                            <Border Classes="GdMetricCard">
-                                <StackPanel Spacing="8" HorizontalAlignment="Center">
-                                    <TextBlock Text="📊" FontSize="28" HorizontalAlignment="Center" />
+                        <Button Classes="GdTile" Padding="14 12" Command="{Binding QuickNavigateCommand}"
+                                CommandParameter="FlowerDashboard">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Border Width="34" Height="34" CornerRadius="{DynamicResource GdRadiusMd}"
+                                        Background="{DynamicResource GdInfoSurfaceBrush}" VerticalAlignment="Center">
+                                    <ui:IconSourceElement IconSource="{StaticResource GaugeIcon}" Width="17" Height="17"
+                                                          Foreground="{DynamicResource GdInfoBrush}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="行情仪表盘" FontSize="13" FontWeight="Medium"
-                                               Foreground="{DynamicResource GdForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
                                     <TextBlock Text="实时行情" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                         </Button>
                         <!-- 花卉市场 -->
-                        <Button Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                HorizontalContentAlignment="Stretch"
+                        <Button Grid.Column="1" Classes="GdTile" Padding="14 12"
                                 Command="{Binding QuickNavigateCommand}" CommandParameter="FlowerShop">
-                            <Border Classes="GdMetricCard">
-                                <StackPanel Spacing="8" HorizontalAlignment="Center">
-                                    <TextBlock Text="🌸" FontSize="28" HorizontalAlignment="Center" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Border Width="34" Height="34" CornerRadius="{DynamicResource GdRadiusMd}"
+                                        Background="{DynamicResource GdPriceSurfaceBrush}" VerticalAlignment="Center">
+                                    <ui:IconSourceElement IconSource="{StaticResource LoginFlowerIcon}" Width="17" Height="17"
+                                                          Foreground="{DynamicResource GdPriceBrush}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="花卉市场" FontSize="13" FontWeight="Medium"
-                                               Foreground="{DynamicResource GdForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
                                     <TextBlock Text="挑选鲜花" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                         </Button>
                         <!-- 种植建议 -->
-                        <Button Grid.Column="2" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                HorizontalContentAlignment="Stretch"
+                        <Button Grid.Column="2" Classes="GdTile" Padding="14 12"
                                 Command="{Binding QuickNavigateCommand}" CommandParameter="FlowerPlantingAdvice">
-                            <Border Classes="GdMetricCard">
-                                <StackPanel Spacing="8" HorizontalAlignment="Center">
-                                    <TextBlock Text="🌱" FontSize="28" HorizontalAlignment="Center" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Border Width="34" Height="34" CornerRadius="{DynamicResource GdRadiusMd}"
+                                        Background="{DynamicResource GdSuccessSurfaceBrush}" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource IconSproutGeometry}" Width="18" Height="18"
+                                          Stretch="Uniform" Stroke="{DynamicResource GdSuccessBrush}"
+                                          StrokeThickness="1.9" StrokeLineCap="Round" StrokeJoin="Round"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="种植建议" FontSize="13" FontWeight="Medium"
-                                               Foreground="{DynamicResource GdForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
                                     <TextBlock Text="养护指南" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                         </Button>
-                        <!-- AI助手 -->
-                        <Button Grid.Column="3" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                HorizontalContentAlignment="Stretch"
+                        <!-- AI 助手 -->
+                        <Button Grid.Column="3" Classes="GdTile" Padding="14 12"
                                 Command="{Binding QuickNavigateCommand}" CommandParameter="FlowerAIAssistant">
-                            <Border Classes="GdMetricCard">
-                                <StackPanel Spacing="8" HorizontalAlignment="Center">
-                                    <TextBlock Text="🤖" FontSize="28" HorizontalAlignment="Center" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Border Width="34" Height="34" CornerRadius="{DynamicResource GdRadiusMd}"
+                                        Background="{DynamicResource GdWarningSurfaceBrush}" VerticalAlignment="Center">
+                                    <ui:IconSourceElement IconSource="{StaticResource AIIcon}" Width="17" Height="17"
+                                                          Foreground="{DynamicResource GdWarningBrush}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="AI助手" FontSize="13" FontWeight="Medium"
-                                               Foreground="{DynamicResource GdForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
                                     <TextBlock Text="智能问答" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                         </Button>
                         <!-- 数据大屏 -->
-                        <Button Grid.Column="4" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                HorizontalContentAlignment="Stretch"
+                        <Button Grid.Column="4" Classes="GdTile" Padding="14 12"
                                 Command="{Binding QuickNavigateCommand}" CommandParameter="FlowerDataScreen">
-                            <Border Classes="GdMetricCard">
-                                <StackPanel Spacing="8" HorizontalAlignment="Center">
-                                    <TextBlock Text="📈" FontSize="28" HorizontalAlignment="Center" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Border Width="34" Height="34" CornerRadius="{DynamicResource GdRadiusMd}"
+                                        Background="{DynamicResource GdCouponBrush}" VerticalAlignment="Center">
+                                    <ui:IconSourceElement IconSource="{StaticResource DataScreenIcon}" Width="17" Height="17"
+                                                          Foreground="{DynamicResource GdCouponTextBrush}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="数据大屏" FontSize="13" FontWeight="Medium"
-                                               Foreground="{DynamicResource GdForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
                                     <TextBlock Text="交易看板" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                         </Button>
                         <!-- 音乐 -->
-                        <Button Grid.Column="5" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
-                                HorizontalContentAlignment="Stretch"
+                        <Button Grid.Column="5" Classes="GdTile" Padding="14 12"
                                 Command="{Binding QuickNavigateCommand}" CommandParameter="MusicDiscover">
-                            <Border Classes="GdMetricCard">
-                                <StackPanel Spacing="8" HorizontalAlignment="Center">
-                                    <TextBlock Text="🎵" FontSize="28" HorizontalAlignment="Center" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Border Width="34" Height="34" CornerRadius="{DynamicResource GdRadiusMd}"
+                                        Background="{DynamicResource GdMutedBrush}" VerticalAlignment="Center">
+                                    <ui:IconSourceElement IconSource="{StaticResource MusicIcon}" Width="17" Height="17"
+                                                          Foreground="{DynamicResource GdForegroundBrush}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="音乐" FontSize="13" FontWeight="Medium"
-                                               Foreground="{DynamicResource GdForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
                                     <TextBlock Text="放松一下" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
                                 </StackPanel>
-                            </Border>
+                            </Grid>
                         </Button>
                     </Grid>
                 </StackPanel>
 
-                <!-- ═══ 花卉行情模块 ═══ -->
-                <Border Classes="GdCard"
+                <!-- ═══ 6. 花卉行情 ═══ -->
+                <Border Background="{DynamicResource GdCardBrush}"
+                        BorderBrush="{DynamicResource GdBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource GdRadiusLg}"
+                        Padding="20"
                         IsVisible="{Binding IsFlowerDataLoaded}">
-                    <StackPanel Spacing="16">
+                    <StackPanel Spacing="14">
+                        <!-- 头部 -->
                         <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <TextBlock Text="🌸" FontSize="20" VerticalAlignment="Center" />
-                                <TextBlock Text="花卉行情" FontSize="18" FontWeight="SemiBold"
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Border Width="30" Height="30" CornerRadius="{DynamicResource GdRadiusMd}"
+                                        Background="{DynamicResource GdPriceSurfaceBrush}">
+                                    <ui:IconSourceElement IconSource="{StaticResource LoginFlowerIcon}"
+                                                          Width="15" Height="15"
+                                                          Foreground="{DynamicResource GdPriceBrush}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="花卉行情" FontSize="16" FontWeight="SemiBold"
                                            Foreground="{DynamicResource GdForegroundBrush}"
                                            VerticalAlignment="Center" />
+                                <TextBlock Text="今日鲜花交易概览" FontSize="12"
+                                           Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                           VerticalAlignment="Center" Margin="2 1 0 0" />
                             </StackPanel>
-                            <Button Grid.Column="1" Content="预警中心 →" Classes="GdGhost"
-                                    Padding="8 4" FontSize="11"
+                            <Button Grid.Column="1" Classes="GdLink"
+                                    Content="预警中心 →"
+                                    VerticalAlignment="Center"
                                     Command="{Binding QuickNavigateCommand}" CommandParameter="FlowerAlertCenter" />
                         </Grid>
-                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16">
-                            <Border Background="{DynamicResource GdInfoSurfaceBrush}"
+
+                        <!-- 三项指标 -->
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                            <Border Background="{DynamicResource GdMutedBrush}"
                                     CornerRadius="{DynamicResource GdRadiusMd}" Padding="16 12">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="今日均价" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding FlowerAvgPrice}" FontSize="22"
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="今日均价" FontSize="12"
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                    <TextBlock Text="{Binding FlowerAvgPrice}" FontSize="24"
                                                FontWeight="SemiBold"
-                                               Foreground="{DynamicResource GdForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               FontFamily="{DynamicResource GdFontMono}"
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
                                 </StackPanel>
                             </Border>
-                            <Border Grid.Column="1" Background="{DynamicResource GdInfoSurfaceBrush}"
+                            <Border Grid.Column="1" Background="{DynamicResource GdMutedBrush}"
                                     CornerRadius="{DynamicResource GdRadiusMd}" Padding="16 12">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="涨跌幅" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="涨跌幅" FontSize="12"
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
                                     <!-- 中国行情惯例：涨红 / 跌绿 / 平盘灰 -->
-                                    <TextBlock Text="{Binding FlowerPriceChange}" FontSize="22"
+                                    <TextBlock Text="{Binding FlowerPriceChange}" FontSize="24"
                                                FontWeight="SemiBold"
-                                               Foreground="{Binding FlowerPriceChangeBrush, Converter={StaticResource HexToBrushConverter}}"
-                                               HorizontalAlignment="Center" />
+                                               FontFamily="{DynamicResource GdFontMono}"
+                                               Foreground="{Binding FlowerPriceChangeBrush, Converter={StaticResource HexToBrushConverter}}" />
                                 </StackPanel>
                             </Border>
-                            <Border Grid.Column="2" Background="{DynamicResource GdInfoSurfaceBrush}"
+                            <Border Grid.Column="2" Background="{DynamicResource GdMutedBrush}"
                                     CornerRadius="{DynamicResource GdRadiusMd}" Padding="16 12">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="预警数" FontSize="11"
-                                               Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                               HorizontalAlignment="Center" />
-                                    <TextBlock Text="{Binding FlowerAlertCount}" FontSize="22"
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="预警数" FontSize="12"
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                    <TextBlock Text="{Binding FlowerAlertCount}" FontSize="24"
                                                FontWeight="SemiBold"
-                                               Foreground="{DynamicResource GdForegroundBrush}"
-                                               HorizontalAlignment="Center" />
+                                               FontFamily="{DynamicResource GdFontMono}"
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
                                 </StackPanel>
                             </Border>
                         </Grid>
-                        <Border Background="{DynamicResource GdInfoSurfaceBrush}"
-                                CornerRadius="{DynamicResource GdRadiusMd}" Padding="16 12"
-                                Cursor="Hand" Tapped="OnFlowerSpeciesDetailTapped">
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="趋势预览" FontSize="12"
-                                           Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                                <TextBlock Text="📈 查看K线走势与预测区间 →" FontSize="13"
-                                           Foreground="{DynamicResource GdBrand400Brush}"
-                                           HorizontalAlignment="Center" />
-                            </StackPanel>
+
+                        <!-- 趋势预览（行式行动卡） -->
+                        <Border Classes="GdRowLink" CornerRadius="{DynamicResource GdRadiusMd}"
+                                Padding="16 12" Cursor="Hand"
+                                Tapped="OnFlowerSpeciesDetailTapped">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="趋势预览" FontSize="13" FontWeight="Medium"
+                                               Foreground="{DynamicResource GdForegroundBrush}" />
+                                    <TextBlock Text="查看 K 线走势与预测区间" FontSize="12"
+                                               Foreground="{DynamicResource GdMutedForegroundBrush}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                            VerticalAlignment="Center">
+                                    <TextBlock Text="查看详情" FontSize="12.5" FontWeight="Medium"
+                                               Foreground="{DynamicResource GdPrimaryBrush}" />
+                                    <ui:IconSourceElement IconSource="{StaticResource NavForwardIcon}"
+                                                          Width="12" Height="12"
+                                                          Foreground="{DynamicResource GdPrimaryBrush}"
+                                                          VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
                         </Border>
                     </StackPanel>
                 </Border>

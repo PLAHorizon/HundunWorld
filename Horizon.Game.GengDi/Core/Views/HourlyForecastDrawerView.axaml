@@ -31,11 +31,11 @@
                             <TextBlock Text="🌡️" FontSize="12" VerticalAlignment="Center" />
                             <TextBlock Text="温度趋势" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource GdForegroundMutedBrush}" VerticalAlignment="Center" />
                         </StackPanel>
-                        <Canvas Width="800" Height="80" ClipToBounds="True"
-                                IsVisible="{Binding HourlyTemperaturePoints, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <Polygon Points="{Binding HourlyTemperatureFillPoints}" Fill="{DynamicResource GdInfoSurfaceBrush}" />
-                            <Polyline Points="{Binding HourlyTemperaturePoints}" Stroke="{DynamicResource GdBrand400Brush}" StrokeThickness="2" />
-                        </Canvas>
+                        <controls:Sparkline Height="88" Margin="0 2"
+                                            Points="{Binding HourlyTemperaturePoints}"
+                                            Stroke="{DynamicResource GdBrand400Brush}" StrokeThickness="2"
+                                            Fill="{DynamicResource GdInfoSurfaceBrush}"
+                                            IsVisible="{Binding HourlyTemperaturePoints, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding WeatherForecast.Hourly}">
                                 <ItemsControl.ItemsPanel>

@@ -41,7 +41,7 @@ namespace HundunWorld.Game.Rendering.Lighting
         [Serialize] public Color SkyLightColorNight = new Color(1.0f, 0.96f, 0.92f);
 
         /// <summary>深夜时实时天光亮度：夜空自带偏蓝的环境光，压低后用中性加法环境色补回，避免夜晚泛蓝。</summary>
-        [Serialize] public float SkyLightNightBrightness = 0.25f;
+        [Serialize] public float SkyLightNightBrightness = 0.28f;
 
         /// <summary>全局光照覆盖距离（cm）。</summary>
         [Serialize] public float GIDistance = 20000f;
@@ -50,7 +50,7 @@ namespace HundunWorld.Game.Rendering.Lighting
         [Serialize] public float GIIntensityDay = 0.15f;
 
         /// <summary>夜间 DDGI 间接光强度：夜间照明以直射月光为主，不靠反射光。</summary>
-        [Serialize] public float GIIntensityNight = 0.06f;
+        [Serialize] public float GIIntensityNight = 0.0672f;
 
         /// <summary>DDGI 多次反弹强度（压低避免间接光累积发灰泛蓝）。</summary>
         [Serialize] public float GIBounceIntensity = 0.4f;
@@ -67,8 +67,8 @@ namespace HundunWorld.Game.Rendering.Lighting
         /// <summary>屏幕空间接触阴影射线长度（0~0.4，0 关闭）。</summary>
         [Serialize] public float ContactShadowsLength = 0.05f;
 
-        /// <summary>满夜时月光亮度（接管主方向光后的亮度）。太暗会导致夜晚全黑，按白天太阳 8 的量级取约一半。</summary>
-        [Serialize] public float MoonLightBrightness = 4.5f;
+        /// <summary>满夜时月光亮度（接管主方向光后的亮度），同时作为全天的光照下限。太暗会导致夜晚全黑，按白天太阳 8 的量级取约六成。</summary>
+        [Serialize] public float MoonLightBrightness = 5.04f;
 
         /// <summary>月光颜色（中性白，不再偏蓝）。</summary>
         [Serialize] public Color MoonLightColor = new Color(0.98f, 0.98f, 0.99f);
@@ -80,7 +80,7 @@ namespace HundunWorld.Game.Rendering.Lighting
         [Serialize] public float MoonYaw = -35f;
 
         /// <summary>满夜时天光环境底噪强度（给 SkyLight 加一层环境光，托住夜晚的暗部）。</summary>
-        [Serialize] public float NightAmbientStrength = 1.3f;
+        [Serialize] public float NightAmbientStrength = 1.456f;
 
         /// <summary>夜间环境光底色（中性灰，避免夜晚整体泛蓝）。</summary>
         [Serialize] public Color NightAmbientColor = new Color(0.76f, 0.77f, 0.80f);
@@ -88,11 +88,20 @@ namespace HundunWorld.Game.Rendering.Lighting
         /// <summary>Sky.SunPower 低于此值视为满夜。</summary>
         [Serialize] public float NightSkyPowerFull = 2f;
 
-        /// <summary>Sky.SunPower 高于此值视为白天。</summary>
-        [Serialize] public float NightSkyPowerNone = 12f;
+        /// <summary>Sky.SunPower 高于此值视为白天。与 NightSkyPowerFull 一起构成早晚过渡带，拉宽到 2–26 让晨昏与正午/深夜之间平滑渐变。</summary>
+        [Serialize] public float NightSkyPowerNone = 26f;
 
         /// <summary>夜间天空亮度上限（Sky.SunPower）：夜晚把大气天空压到接近全黑，避免蓝天被天光/反射/GI 采样后把整场染蓝。</summary>
         [Serialize] public float NightSkyPowerCap = 0.04f;
+
+        /// <summary>晨昏暖色：太阳仰角低于 GoldenHourAngle 后直射光逐渐向此暖色偏移，抵消早晚白光的生硬反差。</summary>
+        [Serialize] public Color GoldenHourTint = new Color(1.0f, 0.72f, 0.46f);
+
+        /// <summary>晨昏暖色最大偏移比例（0 不改色，1 完全变暖色）。</summary>
+        [Serialize] public float GoldenHourStrength = 0.45f;
+
+        /// <summary>晨昏暖色起始太阳仰角（度）：高于此仰角为纯日光，低于后逐渐偏暖。</summary>
+        [Serialize] public float GoldenHourAngle = 22f;
 
         private const string PostFxVolumeName = "WorldRayTracedPostFx";
         private const string PreviewRigPrefix = "CharacterPreview3D";
@@ -393,10 +402,10 @@ namespace HundunWorld.Game.Rendering.Lighting
 
         /// <summary>
         /// 每帧末统一处理昼夜（此时 WeatherDirector 已在本帧 OnUpdate 写过太阳与天空，读到的是它本帧的值）：
-        /// 1) 用 Sky.SunPower 判定昼夜系数；
+        /// 1) 用 Sky.SunPower 在加宽的过渡带（NightSkyPowerFull–NightSkyPowerNone）算出平滑夜权重；
         /// 2) 夜晚把天空亮度压到接近全黑（否则大气天空在夜里仍是蓝色，会被天光/反射/GI 采样后把整场染蓝）；
-        /// 3) 夜晚接管主方向光为直射月光（引擎延迟光照只吃主方向光，另建灯照不到地形；不靠反射光照明）；
-        /// 4) 天光环境色与 DDGI 间接光强度随昼夜更新。白天完全不接管，交回 WeatherDirector。
+        /// 3) 主方向光亮度始终不低于夜间光照亮度（阳光更暗时按夜间光照兜底），低角度逐步加晨昏暖色，入夜后颜色/朝向按同一夜权重平滑过渡到月光；
+        /// 4) 天光环境色与 DDGI 间接光强度随同一夜权重更新，保证正午↔早晚↔深夜全程只做连续渐变。
         /// </summary>
         private void OnEngineLateUpdate()
         {
@@ -419,31 +428,29 @@ namespace HundunWorld.Game.Rendering.Lighting
                 float range = Mathf.Max(NightSkyPowerNone - NightSkyPowerFull, 0.1f);
                 night = 1f - Mathf.Saturate((weatherSkyPower - NightSkyPowerFull) / range);
             }
+            // 平滑夜权重（0 正午 → 1 深夜）：smoothstep 去掉两端折角。
+            // 天空压暗、月光方向/颜色、天光环境与 GI 全用同一个权重，早晚只做连续渐变、不跳变。
+            float nightSmooth = SmoothCurve(night);
 
-            if (Mathf.Abs(night - _nightFactor) >= 0.002f)
+            if (Mathf.Abs(nightSmooth - _nightFactor) >= 0.002f)
             {
                 float last = _nightFactor;
-                _nightFactor = night;
-                ApplyNightEnvironment(night);
+                _nightFactor = nightSmooth;
+                ApplyNightEnvironment(nightSmooth);
 
-                if (Mathf.Abs(night - last) > 0.1f)
+                if (Mathf.Abs(nightSmooth - last) > 0.1f)
                 {
                     FlaxEngine.Debug.Log(
-                        $"[WorldRayTracedLighting] 昼夜更新：night={night:F2} skyPower={weatherSkyPower:F2} " +
+                        $"[WorldRayTracedLighting] 昼夜更新：night={nightSmooth:F2} skyPower={weatherSkyPower:F2} " +
                         $"sunBrightness={(_sun != null ? _sun.Brightness : 0f):F2}");
                 }
             }
 
-            if (night <= 0f) return;
-
-            float moon = Mathf.Saturate((night - 0.35f) / 0.5f);
-            if (moon <= 0f) return;
-
             // 夜间天空压暗到接近全黑：夜晚的大气天空仍呈蓝色，天光/反射/GI 采样它会让整个场景泛蓝
-            // （按 moon 系数渐变，并记录写入值，避免被下帧误当成天气值产生反馈锁死）
-            if (_sky != null)
+            // （按夜权重渐变，并记录写入值，避免被下帧误当成天气值产生反馈锁死）
+            if (_sky != null && nightSmooth > 0f)
             {
-                float capped = Mathf.Lerp(weatherSkyPower, Mathf.Min(weatherSkyPower, NightSkyPowerCap), moon);
+                float capped = Mathf.Lerp(weatherSkyPower, Mathf.Min(weatherSkyPower, NightSkyPowerCap), nightSmooth);
                 _sky.SunPower = capped;
                 _writtenSkyPower = capped;
             }
@@ -452,12 +459,34 @@ namespace HundunWorld.Game.Rendering.Lighting
 
             // 与 WeatherDirector 的亮度模型一致（sunBrightness = sunPower * 0.2），保证黄昏→夜晚平滑过渡
             float weatherBrightness = weatherSkyPower * 0.2f;
-            float moonBrightness = MoonLightBrightness * moon;
-            if (moonBrightness <= weatherBrightness) return;
+            // 光照下限：阳光亮度低于夜间光照亮度时直接抬到夜间光照亮度，避免黄昏/阴天比深夜还暗。
+            // Mathf.Max 连续，亮度不会跳变；颜色/方向只在夜权重内渐变，白天不会因阴天突然换光向。
+            _sun.Brightness = Mathf.Max(weatherBrightness, MoonLightBrightness);
 
-            _sun.Color = MoonLightColor;
-            _sun.Brightness = moonBrightness;
-            _sun.LocalEulerAngles = new Vector3(MoonElevation, MoonYaw, 0f);
+            // WeatherDirector 本帧已写入太阳颜色与朝向，以当帧值为基准做晨昏暖色与月光的连续混合：
+            // 太阳越低越暖（地平线附近最暖），仰角高于 GoldenHourAngle 后完全回归默认日光色。
+            var sunAngles = _sun.LocalEulerAngles;
+            float horizon = 1f - Mathf.Saturate(sunAngles.X / Mathf.Max(GoldenHourAngle, 0.01f));
+            float golden = SmoothCurve(horizon);
+            var sunsetColor = Color.Lerp(_sun.Color, GoldenHourTint, golden * GoldenHourStrength);
+            _sun.Color = Color.Lerp(sunsetColor, MoonLightColor, nightSmooth);
+
+            if (nightSmooth > 0f)
+            {
+                // 入夜后把太阳仰角/方位按同一夜权重平滑抬向月光方向：太阳落到地平线以下时入射方向仍从左上方来，
+                // 不会出现从地下打光或方向突然翻转，与正午阳光、满夜月光都保持连续过渡。
+                _sun.LocalEulerAngles = new Vector3(
+                    Mathf.Lerp(sunAngles.X, MoonElevation, nightSmooth),
+                    Mathf.Lerp(sunAngles.Y, MoonYaw, nightSmooth),
+                    0f);
+            }
+        }
+
+        /// <summary>0–1 的平滑曲线（smoothstep），两端斜率趋零，避免渐变起止出现折角。</summary>
+        private static float SmoothCurve(float x)
+        {
+            x = Mathf.Saturate(x);
+            return x * x * (3f - 2f * x);
         }
 
         /// <summary>昼夜系数变化时更新天光与 GI 间接光强度（只在昼夜变化时触发，不是每帧成本）。</summary>

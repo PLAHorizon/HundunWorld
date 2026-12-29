@@ -508,6 +508,13 @@ namespace HundunWorld.Game.UI
         /// </summary>
         public void ClearUserSession()
         {
+            var oldSession = new UserSession
+            {
+                Username = _userSession.Username,
+                UserId = _userSession.UserId,
+                AccessToken = _userSession.AccessToken,
+                RefreshToken = _userSession.RefreshToken
+            };
             _userSession.Clear();
             _selectedCharacter = null;
             _characterList.Clear();
@@ -516,6 +523,8 @@ namespace HundunWorld.Game.UI
             UserSessionChanged?.Invoke(_userSession);
             SelectedCharacterChanged?.Invoke(null);
             CharacterListUpdated?.Invoke(_characterList);
+            // 发布到全局事件总线，让 CharacterManager 等订阅者同步清掉上一会话残留的选中角色与列表。
+            UIEventBus.Instance.Publish(new UserSessionChangedEvent(oldSession, _userSession));
         }
 
         #endregion

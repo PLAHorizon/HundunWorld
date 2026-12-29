@@ -220,6 +220,24 @@ public abstract class MessageHandlerBase : IMessageHandler
                 var targets = new[] { characterId };
                 await pushService.PushAsync(invMessage, targets);
                 await pushService.PushAsync(equipMessage, targets);
+
+                // 装备变化同步给其他在线角色：远端角色的护甲/外观模型据此换装，
+                // 否则别人眼里的角色永远停在进世界那一刻的装备外观（穿/脱都看不到）。
+                // 喊不到人时跳过（不产生空目标推送，避免影响只验本人快照的路径）。
+                try
+                {
+                    var online = await pushService.GetOnlineCharacterIdsAsync();
+                    if (online != null && online.Count > 0)
+                    {
+                        var peers = online.Where(id => id != characterId).ToList();
+                        if (peers.Count > 0)
+                            await pushService.PushAsync(equipMessage, peers);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(ex, "装备快照推送其他在线角色失败 CharacterId={CharacterId}", characterId);
+                }
             }
             catch (Exception ex)
             {

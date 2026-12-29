@@ -1,17 +1,22 @@
 ﻿# Stage the client's non-asset runtime content into a packaged client folder.
 #
-# Two payloads:
+# Three payloads:
 #   1. PCG raw files  <repo>/HundunWorld/Content/PCG/{Graphs,Scenes,Specs}
 #      Flax packages only cooked assets, so these plain JSON/text files are not
 #      in the build. Without them the client rejects region layer documents and
 #      the world looks untouched.
-#   2. DEM base      <repo>/Data/GEBCO_2026/derived
+#   2. Client data tables  <repo>/HundunWorld/Data/{Items,Npcs,Monsters,PlanetMap}
+#      The client reads them from <GameDir>/Data via Globals.ProjectFolder.
+#      Without Data/Items/client_items.json the item catalog overlay is empty:
+#      equipment names/stats/icons and equipment model paths are all incomplete.
+#   3. DEM base      <repo>/Data/GEBCO_2026/derived
 #      Without it the near-field driver falls back to an analytic ramp, so the
 #      same PCG terrain edit renders at different heights on different clients.
 #
-# Every input is required. A missing folder, a missing manifest.json or an empty
-# content folder is a hard error (exit 2), never a silent skip. After copying,
-# the destination is checked file by file (name + size); a mismatch exits 1.
+# Every required input is checked. A missing folder, a missing manifest.json,
+# a missing client_items.json or an empty content folder is a hard error
+# (exit 2), never a silent skip. After copying, the destination is checked
+# file by file (name + size); a mismatch exits 1.
 #
 # Usage:
 #   powershell -File scripts/stage-client-content.ps1 -GameDir "D:\Games\HundunWorld" -DryRun
@@ -196,6 +201,58 @@ foreach ($folder in $pcgFolders.Keys) {
 }
 
 # ---------------------------------------------------------------------------
+# Client runtime data tables, read by the client from <GameDir>/Data/*.json.
+# Items is required: without client_items.json the overlay is empty and every
+# item falls back to the hardcoded catalog (missing names/attributes/icons and
+# missing equipment model paths). The others are staged when their source exists
+# (NpcStanceCatalog / MonsterTextCatalog / MonsterVisualCatalog / PlanetMapRegionService).
+$clientDataRoot = Join-Path $root 'HundunWorld/Data'
+$clientTables = [ordered]@{
+    'Items/client_items.json'      = $true
+    'Npcs/client_visuals.json'     = $false
+    'Monsters/client_texts.json'   = $false
+    'Monsters/client_visuals.json' = $false
+    'PlanetMap/regions.json'       = $false
+}
+
+Step "客户端运行期内容表 ($clientDataRoot)"
+
+if (-not (Test-Path $clientDataRoot)) {
+    Die ("client data folder not found: {0}" -f $clientDataRoot)
+}
+
+foreach ($rel in $clientTables.Keys) {
+    $required = $clientTables[$rel]
+    $relOs = $rel.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+    $src = Join-Path $clientDataRoot $relOs
+
+    if (-not (Test-Path $src)) {
+        if ($required) {
+            Die ("missing required client table: {0}`n        packaged client would show incomplete item info and no icons (client_items.json)" -f $src)
+        }
+        Info ("skip (source missing): {0}" -f $rel)
+        continue
+    }
+
+    $item = Get-Item $src
+    Info ("{0} ({1})" -f $rel, (Format-Size $item.Length))
+
+    if ($VerifyOnly -or $DryRun) { continue }
+
+    $dst = Join-Path (Join-Path $GameDir 'Data') $relOs
+    $dstDir = Split-Path $dst -Parent
+    if (-not (Test-Path $dstDir)) { New-Item -ItemType Directory -Force $dstDir | Out-Null }
+    if (Test-SameFile $src $dst) { continue }
+
+    try {
+        Copy-Item $src $dst -Force
+    } catch {
+        Bad ("cannot copy {0}: {1}" -f $src, $_.Exception.Message)
+        exit 1
+    }
+}
+
+# ---------------------------------------------------------------------------
 if ($SkipDem) {
     Write-Host "`n==> DEM base: skipped (-SkipDem)" -ForegroundColor Yellow
     Write-Host "    the client will fall back to an analytic ramp; PCG terrain will not match other clients" -ForegroundColor Yellow
@@ -270,6 +327,26 @@ foreach ($folder in $pcgFolders.Keys) {
         }
     }
     Ok ("{0}: {1} file(s) verified" -f $folder, $staged)
+}
+
+foreach ($rel in $clientTables.Keys) {
+    $required = $clientTables[$rel]
+    $relOs = $rel.Replace('/', [System.IO.Path]::DirectorySeparatorChar)
+    $src = Join-Path $clientDataRoot $relOs
+    if (-not (Test-Path $src)) {
+        if ($required) { [void]$script:Missing.Add("$rel (source missing)") }
+        continue
+    }
+    $dst = Join-Path (Join-Path $GameDir 'Data') $relOs
+    if (-not (Test-Path $dst)) {
+        [void]$script:Missing.Add("$rel (missing in package)")
+        continue
+    }
+    if ((Get-Item $dst).Length -ne (Get-Item $src).Length) {
+        [void]$script:Missing.Add("$rel (size differs)")
+        continue
+    }
+    Ok ("{0}: verified" -f $rel)
 }
 
 if (-not $SkipDem) {

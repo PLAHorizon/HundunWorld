@@ -1214,3 +1214,290 @@ v24 把窄通道侧身选片（KD128）修到了 `M_Neutral_Walk_Diamond_FL_BL_R
 - 编译 ECS.Arch / Game 0 错误；Gateway 本地模拟/翻越/碰撞回归 65/65。
 - 主路线 `--tag v35speed2`：**DONE** 28.5s，开阔段动画测速 ≈300（max=300）、剪辑 Run_Loop_F（0.6×）。
 - 越障路线 `--tag v35cross2`：**DONE** 24.1s，cross=4/4；`v35cross` 首测因本地服务器预热 17s 内权威未跟上出现 StartTooFar 重试属偶发环境问题，第二轮正常。
+
+---
+
+## v36 优化：翻墙运动匹配精细化（根运动竖直轴 / 越障速度匹配 / 弧高余量）（2026-12-29）
+
+### 1) 上顶类（Mantle/Climb）窗口误用前向轴 → walk/run 变体被压到 2.97~3.30×
+- 根运动是 UE **源控制空间**（X=左、Y=前、Z=上），`FindVerticalRootPlateauTime` / `FindVerticalRootRiseTime`
+  与 `RaisedTopOutT` 扫描却取了 `.Y`（前向）：
+  - walk/run 变体含走近/跑近段，前向位移从 0 秒就在增长 → “抬升起点”= 0、“封顶”= 剪辑末尾（跑开结束处）；
+  - 窗口把 **跑近 + 翻上 + 落地跑开** 整段卷进来（Climb walk 3.41s、Mantle walk 3.80s），
+    再被 `TopLandingMaxDuration=1.15s` 压缩 → `PlayRate` 2.97~3.30×，翻墙动画压成一团；
+  - 到顶锚点被推到 1.0 → 动画早已站稳、身体还在爬升（0.4s 错位）。
+- 修复：三个扫描全部改用 `.Z`（竖直）；窗口终点 = Montage **BlendOut 通知起点**（UE 认为动作结束处）+ 0.12s 站定收势
+  （既含跨腿上台，又不含落地后走开）；起点 = 竖直根运动开始抬升前 0.15s；锚点下限 0.55 → 0.25（Mantle_1m 站立仅 0.31）。
+- 效果（stand / walk / run）：Climb_Start_2_5 `rate` 2.18 / 2.97 / 1.75 → **1.38 / 1.63 / 1.33**，
+  `topOut` 0.95 / 0.96 / 1.00 → **0.69 / 0.85 / 0.78**；Mantle_1_0 walk `rate` 3.30 → **1.00**（窗口 3.80s→0.80s 原速）。
+
+### 2) 平地越障（Vault/Hurdle）位移速度与角色实际移动速度脱节 → 翻墙瞬间前冲 + 落地打滑
+- 位移走的是剪辑根运动（travel ≈ 窗口内前向根运动），固定 `PlayRate=1` 时翻越速度恒等于剪辑标称速度：
+  run 变体 500cm/s、walk 273cm/s，而 v35 后实际速度为 奔跑 300 / 走 150~200 / 冲刺 600~750。
+  实测 run 翻 53cm 栏被甩出 240cm（500cm/s，1.67×），落地后骤降回 300；walk 1.8×。
+- 修复：`TryStart` 增加速度匹配（与地面运动匹配 `ComputeLoopPlayRate` 同口径）：
+  `speedRate = clamp(实际平面速度 / 窗口内根运动标称速度, 0.55, 1.6)`，`duration = span / speedRate`；
+  `speed < SpeedMatchMinSpeed(60)` 视为站立起翻不缩放，阈值后 60cm/s 内权重 0→1 平滑过渡（避免时长跳变）。
+  位移与动画同比例缩放 → 翻越期间位移速度 = 真实移动速度，根运动与位移仍严格同步（mismatch 0%）。
+- 效果：Hurdle 80×42 奔跑 300：`dur 0.48→0.80`、`rate 1.00→0.60`、`bodyV 500→300`；
+  走 150：`dur 0.88→1.60`、`bodyV 273→150`；冲刺 600：`dur 0.48→0.40`、`bodyV 500→600`；站立起翻不变。
+
+### 3) 高障碍越障弧高余量不足（前缘只剩 ~2cm）
+- 权威轨迹竖直项 = `ArcHeight·4t(1−t)`（起终同高），水平进度 `s(t)=Hermite(1.15,0.75)`；
+  障碍前/后缘落在行程后段时弧线已在下降，固定 `height+15` 在 118~125cm 高、28~42cm 深、行程 240cm 时
+  障碍跨距内余量只剩 ~2cm（脚蹭栏板上沿）。
+- 修复：`MinArcFactorOverObstacle` 把障碍前/后缘投影到行程 → 反解 `t`（二分 Hermite 反函数）→ 取 `4t(1−t)` 较小值，
+  `arc = max(arc, min((height+ArcClearance)/minFactor, height+40))`（`ArcClearance=8cm`，封顶防夸张）。
+- 效果：118cm 高/28cm 深 弧高 133 → **141.6**，跨距内最小余量 ~2cm → **8.2cm**；53cm 矮栏 68 → 68.5（几乎不变）。
+
+### 变更文件
+- `HundunWorld/Plugins/GAS/Source/GAS/Runtime/Gasp/GaspTraversal.cs`
+  （`GaspTraversalSettings` 新增 `SpeedMatchMinSpeed/SpeedMatchMinRate/SpeedMatchMaxRate/ArcClearance`）。
+- `Tools/GaspHarness/Program.cs`：`traversalChooser.climbPlan` 断言更新（rate 1.25~1.5、topOut 0.6~0.78），
+  新增 `traversal.speedMatch.{150,300,600}`、`traversal.topLandingWalk`、`traversal.hurdleClearance`。
+
+### 验证
+- `GAS.csproj` 编译 0 错误；已部署 `GASEditorTarget/.../GAS.CSharp.dll/.pdb/.xml`。
+- `GaspHarness`（`gasp_anims.bin` + `ada_skel.json`）：**pass=200 fail=0**（原 195 + 新增 5 项）。
+- 权威共享层（`TraversalMath` / 协议字段）未改动 → 无需重建/重启 Gateway/Silo/DsHost；
+  客户端编辑器需重启以加载新 GAS 程序集。
+
+### 后续可做（需协议变更，本次未做）
+- 权威竖直曲线目前固定 `Hermite(1.4,0.4)`（抬升）与 `4t(1−t)` 弧，与剪辑自身竖直根运动曲线仍有差异
+  （Climb_2_5 是“快引体-停顿-稳升”）；若要逐帧贴合需在 `TraversalPlan`/请求包增加竖直剖面参数（或采样点），
+  属协议字段扩展，必须整链重建并重启客户端 + Gateway + Silo + DsHost。
+
+## v37 优化：翻越竖直轨迹剖面进共享层（权威曲线逐帧贴合剪辑根运动，协议 v21）（2026-12-29）
+
+### 问题
+v36 后权威侧（`TraversalMath.Sample`）的竖直分量仍是通用缓动：抬升用 `Hermite(1.4,0.4)`、
+平地越障弧用 `4t(1−t)`。而剪辑自身竖直根运动是**有具体相位的**（Climb_2_5 是“抓沿不动→引体爆发→到顶锁死”，
+Hurdle 是“提前起弧→越顶→落地前归零”），通用缓动只能大致近似，权威位置与动画姿态逐帧对不齐。
+
+### 方案：8 点 × 8bit 剖面随计划下发（`ulong VerticalProfile` / `ulong ArcProfile`）
+- `TraversalPlan`（Sim.Contracts）新增 `VerticalProfile`、`ArcProfile`（`ulong`，8 采样点 × 8bit，
+  t=0,1/7,…,1，低字节在前，值 0..255 → 0..1；0 = 未启用回退旧曲线）；
+  `TraversalMath.PackProfile` / `SampleProfile` 为唯一打包/采样实现，`Version` 2 → 3。
+- **上顶类（Mantle/Climb）`VerticalProfile`**：窗口 `[t0, clipEnd]` 内竖直根运动（源空间 Z）
+  归一化进度 `V(t)=(rmZ(t)−rmZ(t0))/(rmZ(clipEnd)−rmZ(t0))`，强制单调、首 0 末 1。
+- **平地越障（Vault/Hurdle）`ArcProfile`**：竖直残差**按前向根运动进度重采样**到计划的水平进度
+  `s(t)=Hermite(1.15,0.75)`（二分反解剪辑时刻），减去两端线性基线、钳 ≥0、除以峰值（两端 0、峰 1）。
+  为什么必须按进度而不是按剪辑时间：根运动起步慢于 Hermite 时（run 变体窗口起点已腾空），
+  按时间取残差会让“到达障碍前沿的时刻”弧高只有峰值的 26% → 弧高再大也压不住障碍；
+  按进度重采样后 2D 轨迹 (水平, 竖直) 仍是剪辑自身的越障弧，水平进度仍由权威 Hermite 决定。
+- `TraversalMath.Sample`：`raised` 时 Z 进度用 `VerticalProfile`（无则 Hermite）；
+  弧项用 `ArcProfile`（无则 `4t(1−t)`）；X/Y 不变。
+- 客户端本地预测 `GaspTraversalPlan.EvaluatePosition` 的 Y 同样改用这两张表（同一时间进度 `Alpha`），
+  本地预测与权威逐帧一致；`EvaluateWarpedAlpha` 节奏曲线与 XY 保持不动。
+- 弧高反算改用实际剖面：`TryStart` 在剖面生成后按 `SampleProfile(ArcProfile, t)` 在障碍跨距内的最低值
+  反算 `arcHeight = max(arc, min((height+ArcClearance)/minFactor, height+40))`，取代 v36 的抛物弧假设。
+- 协议：`TraversalRequestPacket` 追加 `VerticalProfile`（order 14 / Id 12）、`ArcProfile`（order 15 / Id 13），
+  `SyncProtocolVersion.Current` 20 → **21**（末尾追加、旧字段编号不变）。
+  `GaspTraversalRequest` / `GaspHostAdapter` / `DsWorldSession` / `ZoneShardGrain` 全链透传；
+  曲线版本不一致（v2 客户端）仍按 `InvalidNumbers` 拒绝。
+
+### 效果（GaspHarness 实测）
+- Climb_Start_2_5 站立：剖面 `0xFFFFFFEEB4755400`，与窗口内根运动竖直归一化进度逐点误差 **0.002**；
+  中点 `EvaluatePosition().Y=190.5` 与剖面公式完全一致（本地 == 权威）。
+- Hurdle_1_0 站立：弧剖面 `0x000C5CEDFFCD0000`（残差峰 100cm），与剪辑残差形状逐点误差 **0.001**。
+- Hurdle_1_0 奔跑 300 翻 118cm 高/28cm 深：跨距内最小余量 8.2cm → **14.9cm**（剖面把弧峰对齐到障碍跨距）。
+
+### 变更文件
+- 共享/协议：`Horizon.Game.Sim.Contracts/TraversalPlan.cs`、`Horizon.Game.Message/Sync/SyncPackets.cs`（v21）、
+  `Horizon.Game.Core/Sim/Server/DsWorldSession.cs`、`Horizon.Orleans.Grains/World/ZoneShardGrain.cs`。
+- 客户端契约/宿主/插件：`Horizon.Game.GAS.Contracts/GaspContracts.cs`、
+  `HundunWorld/Source/Game/GAS/GaspHostAdapter.cs`、
+  `HundunWorld/Plugins/GAS/Source/GAS/Runtime/Gasp/GaspTraversal.cs`、`GaspTraversalProbe.cs`。
+- 测试：`TraversalMathTests`（剖面打包/采样、抬升剖面驱动 Z、平地弧剖面）、
+  `TraversalProtocolContractTests`（新字段往返）、`DsTraversalTests.Request_VerticalProfile_DrivesAuthorityZ`、
+  `SyncPacketCodecContractTests`（v21）、`Tools/GaspHarness/Program.cs`
+  （新增 `traversal.climbVerticalProfile`、`traversal.hurdleArcProfile`，`hurdleClearance` 改用实际剖面）。
+
+### 验证
+- 全链编译 0 错误（Sim.Contracts / Message / Core / Grains / GAS.Contracts / GAS 插件 / Game / 三宿主）。
+- `Horizon.Game.Gateway.Tests` 翻越相关用例 **51/51 通过**；`GaspHarness` **pass=202 fail=0**。
+- 已用 `scripts/rebuild-restart-chain.ps1` 重建并重启 Silo / Gateway / DsHost（协议 v21）。
+- 客户端需在 Flax 编辑器“重新编译脚本”（或重启编辑器）加载新 `Game.CSharp.dll` + `GAS.CSharp.dll`。
+
+## v38 修复：爬墙时腿脚动画错位（“像下肢残疾被拖上高台”）（2026-12-29）
+
+### 现象
+爬墙（Climb_Start_2_5）时身体被抬上去，但腿/脚姿态明显错乱：双腿像被固定在上一个动作的姿势上、
+整体僵硬地拖在高台/高墙边缘，观感像下肢瘫痪被拖上去。弧越（Hurdle/Vault）也有同类隐患，只是时长短不明显。
+
+### 根因
+v30 引入“翻越时间轴外部驱动”后，`GaspAnimator.OnUpdate` 在 `_traversalActive && _traversalTimeExternallyDriven`
+分支里**整段跳过 `_blend.Update(realDt, _db)`**（因为主层时间已由 `SetTraversalClipTime` 按计划写入）。
+但 `_blend.Update` 同时承担两件与时间无关的事：
+1. `GaspInertializer.Tick(dt)` —— 惯性化偏差的衰减计时；
+2. 各层 `Weight` 向 `Target` 推进与淡出层回收。
+
+`GaspBlendStack.Play` 在开启惯性化时会捕获“上一帧输出 − 翻越剪辑首帧姿态”的逐骨偏差（`_elapsed = 0`）。
+由于 `Tick` 从未被调用，`_elapsed` 永远停在 0 → `CurrentDecay` 恒为 1 → 这份偏差**在整段翻越期间原封不动地叠加**
+到每一帧姿态上。站立/行走与爬墙起手（抓沿腾空、单腿抬高）的髋/膝旋转差异极大，于是整段攀爬动画
+都被这个恒定逐骨偏移扭曲（腿被拧到旧姿势方向），而位置仍按计划上升 —— 正是“被拖上去”的观感。
+
+### 修复
+- `GaspBlendStack` 抽出 `StepPlayerWeight`（权重推进/完成通知/淡出回收），新增
+  `UpdateBlendState(float dt)`：只 `_inertial.Tick(dt)` + 推进权重，**不改写任何层的时间**；
+  `Update(dt, db)` 复用同一 `StepPlayerWeight`（行为不变）。
+- `GaspAnimator.OnUpdate` 翻越分支：`_traversalTimeExternallyDriven` 时改调 `_blend.UpdateBlendState(realDt)`。
+  惯性偏差按 Montage 淡出时长（~0.2s）正常衰减到 0，之后输出与纯剪辑采样逐骨一致；淡入/淡出权重也恢复推进。
+
+### 验证
+- `GaspHarness` 新增 `traversal.blendInertialDecay`：模拟行走→Climb_Start_2_5 切换后逐帧外部写主层时间 +
+  `UpdateBlendState`，断言捕获偏差 >20 骨、0.4s 后惯性失效、输出与纯剪辑采样逐骨误差 <0.001cm / rotDot>0.9999、
+  且 `MainTime` 未被改写。**pass=203 fail=0**。
+- 已部署 `GAS.CSharp.dll`（`Plugins/GAS/Binaries/GASEditorTarget/Windows/x64/Debug`），
+  客户端“重新编译脚本”/重启编辑器后生效；纯客户端修复，无需重启服务端。
+
+## v39 修复：两段高墙间空隙跳越无运动匹配（起跳不走 Across/Cliff 剪辑）（2026-12-29）
+
+### 现象
+站在一段高墙/平台顶面，朝空隙另一侧的高墙起跳跨越时，角色播的是普通起跳剪辑（Stand/Walk/Run），
+不会播库里专门为“跳越空隙”准备的 `M_Neutral_Jump_F_Start_Across_*`（以及跳崖用的 `Jump_F_Start_Cliff_*`），
+滞空姿态与跨越空隙的动作对不上。
+
+### 根因
+`GaspAirSelector.Select`（Air 起跳剪辑打分）把带 `Across` / `Cliff` 字样的起跳剪辑**统一扣 3 分**
+（`GaspModeBehaviors.cs`），且 `GaspAirContext` 里没有任何“前方是空隙/对岸有台面”的环境字段：
+即使库里存在 Across/Cliff 剪辑，普通步态剪辑得分始终更高，二者永远不会被选中。
+
+### 修复
+- `GaspModeBehaviors.cs`
+  - 新增 `GaspJumpGapKind`（None/Across/Cliff）与纯函数 `GaspJumpGap.Classify(bool[] samples)`：
+    前方从 20cm 起每 20cm 采样“脚下同高是否有支撑面”，找第一段连续无支撑区间：
+    宽度 ≥30cm 且其后重新出现支撑 → **Across**；宽度 ≥30cm 且到 520cm 末尾都无支撑 → **Cliff**；
+    单点/≤20cm 窄缝忽略（台阶缝/碰撞缝噪声）。
+  - `GaspAirContext` 增加 `GapKind` 字段；起跳打分按它分支：`Across` 时含 `Across` 的起跳剪辑 +20、
+    其余 -8（`Cliff` 同理）；普通起跳保持原有 -3 压低，避免误选。
+- `GaspAnimator.cs`
+  - `EnterAir` 仅在真正向上起跳（Rising）时调用一次 `ProbeJumpGapKind(velocity)`：沿水平速度方向
+    （无速度时沿角色朝向）逐点向下射线探测（±45cm 同高水平面，排除自身碰撞体），
+    结果写入 `_airGapKind` 并随 `GaspAirContext.GapKind` 传给选择器；`EnterGround` 清零。
+  - 普通地面/跨栏跳跃所有采样点都有支撑 → None，行为不变；从高墙顶朝对岸高墙跳 → Across，
+    选中 `Jump_F_Start_Across_Lfoot/Rfoot`（按落脚侧）；跳向无对岸的深谷 → Cliff，选中 `Jump_F_Start_Cliff_*`。
+
+### 验证
+- `GaspHarness` 新增 `air.gapSelect`（Across 左右脚、Cliff、普通起跳各选对剪辑）与
+  `air.gapClassify`（平地/跨越/跳崖/20cm 窄缝四类判定）→ **pass=205 fail=0**。
+- 已部署 `GAS.CSharp.dll`；纯客户端修复，无需重启服务端。
+
+## v40 实现：两段高墙间空隙跳越的“运动匹配”（Across 翻越动作，协议 v22）（2026-12-29）
+
+### 需求
+v39 只解决了“起跳剪辑选 Across”，但跨越空隙本身没有运动匹配：角色仍走物理跳跃，
+位移轨迹与 `Jump_F_Start_Across` 的根运动无关，跳得高/远/落点全靠物理参数，与动画对不上。
+现在把“跨越空隙”纳入翻越运动匹配体系（与 Mantle/Vault/Hurdle/Climb 同一条客户端预测 + 服务端权威链路）：
+按剪辑根运动做轨迹扭曲，把角色从起跳点精确送到对岸台面落点。
+
+### 实现
+1. **探测（`FlaxTraversalProbe.TryFindGap`，`IGaspGapProbe`）**
+   - 普通边缘探测无结果且角色在地面时，沿移动方向（无输入则朝向）从 20cm 起每 20cm 向下探测
+     “脚下 ±45cm 内是否有可站立面”，找第一段连续无支撑区间（空隙）。
+   - 条件：空隙宽 ∈ [30, 420]cm；对岸重新出现支撑；对岸顶面与脚高差 ∈ [-25, +2]cm（与权威 `landingOk`
+     完全一致）；对岸连续支撑深度 ≥ 45cm（可落脚平台）；落点内缩 = min(45, 深度/2) 且向下有支撑、头顶净空达标。
+   - 返回 `GaspLedgeInfo{ IsGapCrossing=true, GapLandingLocation=落点, GapWidth, Height }`；落脚侧跟随
+     `GaspAnimator.LastFootstepSide`（匹配 Across 剪辑左右脚）。
+2. **分类与选库**
+   - `GaspTraversalAction.Across = 6`；`GaspTraversalClassifier` 对 `IsGapCrossing` 直接判 Across（不走高度门槛）。
+   - `GaspTraversalSelector.SelectAcross`：Across 剪辑是 Air 标签（不是 Traversal 标签），按 `_Start_Across_`
+     检索并按 `Lfoot/Rfoot` 打分选库。
+3. **计划（`GaspTraversalController.TryStartAcross` + `FindJumpLandWindow`）**
+   - 取剪辑根运动窗口：`landTime` = 竖直根运动过峰后回落起点高度（≤1cm）的时刻（Across ≈0.74s，
+     窗口前向位移 ≈324cm、峰值抬升 ≈82cm）。
+   - 运动扭曲：`warpK = clamp(travel / clipFwd, 0.45, 1.9)`；`duration = clamp(landTime * warpK, 0.25, 2.0)`；
+     `playRate = landTime / duration`（保持水平速度与根运动一致）；`arcHeight = clamp(maxUp * warpK, 0, 240)`。
+   - `ArcProfile` = 窗口内竖直根运动 / 峰值（8 点打包，首末 0）→ 权威 `TraversalMath.Sample` 的 Z 逐帧贴合剪辑跳弧；
+     XY 仍走共享 Hermite(1.15/0.75)（实测剪辑前向进度与 Hermite 误差 <4%）。
+   - 计划标记 `LandOnSupport=true`；`ActionName="Across"`；`Montage=null`，用 `BeginTraversalWithRate` 播放，
+     外部时间轴 `SetTraversalClipTime(Elapsed*PlayRate)` 与计划逐帧对齐。
+4. **权威/协议（v22）**
+   - `TraversalPlan` / `TraversalRequestPacket` 追加 `LandOnSupport`（order 16 / Id 14，末尾追加）；
+     `SyncProtocolVersion.Current` 21→22。`GaspTraversalRequest` / `GaspHostAdapter` / `DsWorldSession` /
+     `ZoneShardGrain` 全链透传。
+   - `TraversalLimits.MaxHorizontalDistance` 250→520（覆盖 Across 落点距离；普通翻越仍由客户端探针 245cm 约束）。
+   - `SimWorld.StepTraversal` 结束条件：`EndZ > StartZ + 10 || plan.LandOnSupport` → 登记落点临时支撑
+     （服务端没有动态墙体碰撞体；同高落到对岸平台不登记会被下一帧重力拉下平台）。
+
+### 验证
+- `GaspHarness` 新增 `traversal.acrossSelect`（分类=Across、Lfoot/Rfoot 选对剪辑）与
+  `traversal.acrossPlan`（落点 300cm：dur=0.69s / rate=1.08 / arc=75cm / curveEnd=0.75s /
+  剖面误差 0.002 / 中点水平 165cm 与竖直弧一致 / LandOnSupport=true）→ **pass=207 fail=0**。
+- `Horizon.Game.Gateway.Tests` 翻越相关 54/54 通过：含 `Validate_AcceptsGapAcrossPlan_SameHeightLongDistance`、
+  `Request_GapAcross_SameHeight_LandOnSupport_KeepsCharacterOnFarPlatform`（跑完计划后 30 帧仍站在对岸平台）、
+  `Request_SameHeight_WithoutLandOnSupport_DoesNotRegisterLandingSupport`（普通同高落地不受影响）。
+- 整链已重建并重启（协议 v22；Silo/Gateway/DsHost 因 VS 锁定 PDB 改用 `-p:DebugType=none` 构建后启动）。
+- 已部署 `Game.CSharp.dll` 与 `GAS.CSharp.dll`；编辑器“重新编译脚本”后进 PIE 实测。
+
+## v41 调整：放宽跨越空隙的距离与高差范围（2026-12-29）
+
+### 需求
+v40 只支持“空隙 ≤420cm、对岸与起点同高/略低（[-25, +2]cm）”，跨越距离太短、高差范围太窄。
+现在放宽为长距离 + 对岸明显更高/更低都能走 Across 运动匹配。
+
+### 调整
+1. **限值（权威 + 客户端对齐）**
+   - `TraversalLimits.MaxHorizontalDistance` 520→**750**；新增 `GapMaxRiseHeight=200`、`GapMaxDropHeight=200`。
+   - `TraversalMath.Validate`：`LandOnSupport`（跨越空隙）走高差分支 `height ∈ [-GapMaxDropHeight, +GapMaxRiseHeight]`
+     （覆盖 2..20cm 小高差与 ±200cm 大高差）；非跨越计划保持原 `raisedOk/landingOk` 规则不变。
+   - `GaspTraversalSettings`：`MaxGapDistance=720`、`GapMaxWidth=640`、`GapMaxRiseHeight=200`、`GapMaxDropHeight=200`；
+     `TryStart` 跨越高度门槛由 [-25, +2] 改为 `[-GapMaxDropHeight, +GapMaxRiseHeight]`。
+   - `GaspJumpGap.MaxDistance` 520→700（起跳剪辑 Air 分类覆盖更长空隙）。
+2. **计划扭曲（`TryStartAcross`）**
+   - `warpK = clamp(travel/clipFwd, 0.45, 2.6)`（≈840cm 前向根位移上限）、`duration = clamp(landTime*warpK, 0.25, 2.0)`、
+     `playRate = clamp(landTime/duration, 0.35, 2.5)`、`arcHeight = clamp(maxUp*warpK, 0, 240)`。
+   - 有高差时：竖直基准按端点插值（更高走 raised Hermite 1.4/0.4，更低走平地 Hermite 1.15/0.75），再叠加剪辑弧剖面；
+     客户端预测与服务端 `TraversalMath.Sample` 同一公式。
+3. **探针（`FlaxTraversalProbe.TryFindGap`）**
+   - 改为“从顶面上方向下探测最高可站立顶面”：先按与脚高差 ≤ `GapLevelTolerance=15cm` 定位近侧台面结束处（空隙起点），
+     再从空隙起点记录最低面（地面/沟底），第一块高出最低面 >30cm 的顶面即对岸（深沟无底时第一个顶面即对岸）。
+   - 对岸高差范围放宽到 `[-GapMaxDrop=200, +GapMaxRise=200]`；空隙宽 ∈ [30, 640]cm；落点距离 ≤720cm；
+     仍要求对岸连续顶面深度 ≥45cm、落点有支撑且头顶净空。
+
+### 验证
+- `GaspHarness` 新增 `traversal.acrossPlanFarHeight`（600cm 空隙：对岸 -150cm / +150cm 均生成 Across 计划，
+  时长/弧高/中点水平与竖直曲线与公式一致）→ **pass=208 fail=0**。
+- `Horizon.Game.Gateway.Tests` 翻越相关 **58/58 通过**：新增 `Validate_AcceptsGapAcrossPlan_HeightDifference`
+  （±150cm 接受、2..20cm 小高差接受、±200cm 边界外拒绝、无 LandOnSupport 的 -100cm 仍拒绝）与
+  `Request_GapAcross_LongDistanceDrop_LandOnSupport_KeepsCharacterOnFarPlatform`（600cm/-150cm 权威推进与落点支撑）。
+- Silo/Gateway/DsHost 已用新限值重建并重启；`GAS.CSharp.dll` 已部署到 `Binaries/GameEditorTarget/Windows/x64/Debug`。
+
+## v42 修复：跨越空隙“经常匹配不上” + 环境感知融合（2026-12-29）
+
+### 根因
+1. **普通翻越抢先命中**：`TryBeginTraversal` 先跑 `TryFindLedge`（胸高 70cm 射线），对岸高墙顶高于胸口时
+   会先把对岸墙面判成 Mantle/Climb（横跨空隙的爬墙动作/直接拒绝），空隙探测（Across）根本没机会执行。
+2. **探测对装饰/斜面零容忍**：向下射线只看最近命中，墙体顶面有装饰、斜边或悬挑（非可站立法线）时直接判“无支撑”。
+3. **采样量化过粗**：空隙宽度/对岸台面深度按 20cm 粗采样计，45cm 台面需 3 个采样点（60cm）才通过；
+   30–40cm 空隙也常被量成 20cm 拒绝；落点内缩按粗采样边界计算误差大。
+4. **高差识别阈值过死**：对岸台面需高出空隙底面 30cm 才认作对岸，低矮对岸/接近地面的对岸会漏判。
+5. **踏出边缘 1~2 帧后按跳**：`grounded=false` 直接跳过空隙探测，只能走物理跳跃。
+6. **权威限值无预测余量**：客户端跨越距离上限 720 / 高差 200 与权威 750 / 200 几乎贴合，
+   高速跑动时预测位置与权威位置偏差会让服务端拒绝（Start 取预测位置、End 取渲染 Actor 位置）。
+
+### 修复与环境感知融合
+1. **统一环境空隙感知核心 `GaspGapSensor`（`GaspEnvironment.cs`）**
+   - 新增 `GaspGapSenseSettings` / `GaspGapSenseResult` / `GaspGapSensor`：纯物理射线，
+     与 `GaspEnvironmentSensor` 同层掩码、同自身碰撞体排除、同多命中排序逻辑。
+   - 近侧台面连续性改用“脚高 ±LevelTolerance 内是否有可站立面”（`HasWalkableNearLevel`），
+     顶面上的装饰/斜面不再误判；`TryTopWalkable` 遍历全部命中取最高**可站立**顶面（跳过非可站立命中）。
+   - 台阶/障碍顶面排除：空隙起点顶面高于脚 +15cm 判为非空隙（`IsGap=false`），不会抢占 Hurdle/Vault/Mantle。
+   - 对岸识别阈值 `FarLiftOverFloor=15cm`；近/远前缘与台面深度按 `RefineStep=5cm` 细扫；
+     落点内缩后校验支撑（多命中找可站立面）与头顶净空；结果含 `IsGap/FarFound/GapWidth/Height/PlatformDepth` 等诊断字段。
+   - `GaspEnvironmentSensor` 新增 `SenseGap(...)` + `LastGap` 缓存：按需调用（起跳/翻越瞬间），不增加每帧射线开销。
+2. **翻越驱动（`GaspTraversalDriver.TryBeginTraversal`）**
+   - 空隙探测（Across）优先于普通 `TryFindLedge`；`_probe.LayerMask` 同步 `GaspAnimator.EnvironmentLayerMask`。
+   - 土狼时间：`!grounded` 但水平速度 >30 且脚后 30cm 内有落脚面（±35cm）时仍允许空隙探测，跑动中刚出边缘再按跳也能起跨。
+   - `FlaxTraversalProbe.TryFindGap` 直接委托 `GaspGapSensor.Sense`，`HasWalkableSurfaceAt` 改为遍历多命中找可站立面。
+3. **起跳剪辑分类（`GaspAnimator.ProbeJumpGapKind`）**
+   - 改用 `_envSensor.SenseGap`（与翻越 Across 同一套环境感知）：空隙 + 对岸（支持更高/更低）→ Across，
+     空隙无对岸 → Cliff，台阶/障碍顶面 → None；不再各写一套采样。
+4. **权威余量（`TraversalLimits`）**
+   - `MaxHorizontalDistance` 750→**800**；`GapMaxRiseHeight/GapMaxDropHeight` 200→**220**
+     （客户端探针仍 200/720，多出的 20cm 吸收预测位置偏差，避免服务端误拒）。
+
+### 验证
+- `GaspHarness`：**pass=208 fail=0**（`air.gapSelect`/`air.gapClassify`/`traversal.acrossSelect`/`traversal.acrossPlan`/`traversal.acrossPlanFarHeight` 全过）。
+- `Horizon.Game.Gateway.Tests` 翻越相关：**58/58 通过**（限值用例更新为 801 拒绝、高差 ±220 边界）。
+- Silo/Gateway/DsHost 已重建并重启；`GAS.CSharp.dll` 已部署到 `Plugins/GAS/Binaries` 与 `Binaries/GameEditorTarget/Windows/x64/Debug`。

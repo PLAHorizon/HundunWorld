@@ -150,6 +150,9 @@ namespace HundunWorld.Game.GAS
                 Duration = request.Duration,
                 ArcHeight = request.ArcHeight,
                 EndYaw = request.EndYaw,
+                VerticalProfile = request.VerticalProfile,
+                ArcProfile = request.ArcProfile,
+                LandOnSupport = request.LandOnSupport,
             };
 
             var reject = TraversalMath.Validate(netPlan, netPlan.StartX, netPlan.StartY, netPlan.StartZ, new TraversalLimits());
@@ -202,6 +205,9 @@ namespace HundunWorld.Game.GAS
                 ArcHeight = netPlan.ArcHeight,
                 EndYaw = netPlan.EndYaw,
                 CurveVersion = TraversalMath.Version,
+                VerticalProfile = netPlan.VerticalProfile,
+                ArcProfile = netPlan.ArcProfile,
+                LandOnSupport = netPlan.LandOnSupport,
             };
             _ = sender.SendLocalAsync(packet, characterId);
             return true;

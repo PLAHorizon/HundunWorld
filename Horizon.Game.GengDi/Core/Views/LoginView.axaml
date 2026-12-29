@@ -1,304 +1,397 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Horizon.Game.GengDi.Core.ViewModels"
-             xmlns:models="using:Horizon.Game.GengDi.Models"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              xmlns:controls="using:Horizon.Game.GengDi.Core.Controls"
              x:Class="Horizon.Game.GengDi.Core.Views.LoginView"
              x:DataType="vm:LoginDashboardViewModel">
 
-    <Grid ColumnDefinitions="3*,2*">
-        <!-- ==================== LEFT: Hero 品牌展示区（设计稿：brand-600背景 + 装饰几何 + 信息chip） ==================== -->
+    <UserControl.Resources>
+        <!-- 线性图标几何（24x24 视口，Lucide 风格） -->
+        <StreamGeometry x:Key="IconSproutGeometry">M7 20h10 M10 20c5.5-2.5.8-6.4 3-10 M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8z M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z</StreamGeometry>
+        <StreamGeometry x:Key="IconUserGeometry">M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 1 0 0-8z</StreamGeometry>
+        <StreamGeometry x:Key="IconLockGeometry">M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z M7 11V7a5 5 0 0 1 10 0v4</StreamGeometry>
+        <StreamGeometry x:Key="IconEyeGeometry">M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z</StreamGeometry>
+        <StreamGeometry x:Key="IconEyeOffGeometry">M9.88 9.88a3 3 0 1 0 4.24 4.24 M10.73 5.08A10.4 10.4 0 0 1 12 5c7 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68 M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.39-1.61 M2 2l20 20</StreamGeometry>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- 输入容器：常态 / 聚焦态 -->
+        <Style Selector="Border.GdField">
+            <Setter Property="Background" Value="{DynamicResource GdMutedBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GdBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource GdRadiusMd}" />
+            <Setter Property="Height" Value="46" />
+            <Setter Property="Padding" Value="13 0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.GdField.is-focused">
+            <Setter Property="BorderBrush" Value="{DynamicResource GdPrimaryBrush}" />
+            <Setter Property="Background" Value="{DynamicResource GdBackgroundBrush}" />
+        </Style>
+
+        <!-- 文本链接按钮（忘记密码 / 立即注册） -->
+        <Style Selector="Button.GdLink">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4 2" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="{DynamicResource GdPrimaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Foreground" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.GdLink:pointerover">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource GdBrand400Brush}" />
+        </Style>
+        <Style Selector="Button.GdLink:pressed">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource GdBrand600Brush}" />
+        </Style>
+
+        <!-- 密码可见性切换按钮 -->
+        <Style Selector="Button.GdEye">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.GdEye:pointerover">
+            <Setter Property="Background" Value="{DynamicResource GdSecondaryBrush}" />
+        </Style>
+        <Style Selector="Button.GdEye Path">
+            <Setter Property="Stroke" Value="{DynamicResource GdMutedForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.GdEye:pointerover Path">
+            <Setter Property="Stroke" Value="{DynamicResource GdForegroundBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- 左右栏黄金比例 1.618 : 1（左大右小） -->
+    <Grid ColumnDefinitions="1618*,1000*">
+
+        <!-- ==================== LEFT：品牌展示区 ==================== -->
         <Border Grid.Column="0" ClipToBounds="True">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
                     <GradientStop Color="{DynamicResource GdBrand600}" Offset="0" />
+                    <GradientStop Color="{DynamicResource GdBrand700}" Offset="0.55" />
                     <GradientStop Color="{DynamicResource GdBrand800}" Offset="1" />
                 </LinearGradientBrush>
             </Border.Background>
+
             <Panel>
-                <!-- 装饰几何图形 -->
+                <!-- 装饰层：径向柔光 + 细线圆环 -->
                 <Canvas ClipToBounds="True">
-                    <Ellipse Width="340" Height="340" Canvas.Left="-80" Canvas.Top="-90"
-                             Fill="#1AFFFFFF" />
-                    <Ellipse Width="220" Height="220" Canvas.Left="400" Canvas.Top="380"
-                             Fill="#12FFFFFF" />
-                    <Ellipse Width="120" Height="120" Canvas.Left="350" Canvas.Top="80"
-                             Fill="#1FFFFFFF" />
+                    <Ellipse Width="720" Height="720" Canvas.Left="-280" Canvas.Top="-320">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush Center="50%,50%" GradientOrigin="50%,50%" RadiusX="0.5" RadiusY="0.5">
+                                <GradientStop Color="#4DFFFFFF" Offset="0" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <Ellipse Width="640" Height="640" Canvas.Right="-220" Canvas.Bottom="-260">
+                        <Ellipse.Fill>
+                            <RadialGradientBrush Center="50%,50%" GradientOrigin="50%,50%" RadiusX="0.5" RadiusY="0.5">
+                                <GradientStop Color="#38FFFFFF" Offset="0" />
+                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                            </RadialGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <Ellipse Width="620" Height="620" Canvas.Right="-200" Canvas.Top="-40"
+                             Stroke="#14FFFFFF" StrokeThickness="1" />
+                    <Ellipse Width="420" Height="420" Canvas.Right="-100" Canvas.Top="60"
+                             Stroke="#1FFFFFFF" StrokeThickness="1" />
                 </Canvas>
 
-                <!-- 品牌内容 -->
-                <StackPanel VerticalAlignment="Center" Margin="60" Spacing="24">
-                    <!-- Logo -->
-                    <Border Width="56" Height="56" CornerRadius="{DynamicResource GdRadiusMd}"
-                            Background="#33FFFFFF" HorizontalAlignment="Left">
-                        <ui:IconSourceElement IconSource="{StaticResource SproutIcon}"
-                                              Width="32" Height="32"
-                                              Foreground="{DynamicResource GdPrimaryForegroundBrush}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
-                    </Border>
+                <Grid RowDefinitions="Auto,*,Auto">
 
-                    <TextBlock Text="欢迎回到耕地"
-                               FontSize="32" FontWeight="Bold"
-                               Foreground="{DynamicResource GdPrimaryForegroundBrush}" />
-                    <TextBlock Text="登录账户，继续你的花卉交易与游戏之旅。专业暗色终端，为每一位种植者与商人而生。"
-                               FontSize="14" Foreground="#CCFFFFFF"
-                               TextWrapping="Wrap" MaxWidth="420" />
+                    <!-- 顶部品牌 -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="56 44 56 0">
+                        <Border Width="34" Height="34" CornerRadius="10"
+                                Background="#26FFFFFF" BorderBrush="#3DFFFFFF" BorderThickness="1">
+                            <Path Data="{StaticResource IconSproutGeometry}" Width="19" Height="19"
+                                  Stretch="Uniform" Stroke="#FFFFFFFF" StrokeThickness="1.8"
+                                  StrokeLineCap="Round" StrokeJoin="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <TextBlock Text="耕地" FontSize="16" FontWeight="SemiBold" Foreground="#FFFFFFFF" />
+                            <TextBlock Text="GENGDI" FontSize="10.5" FontWeight="Medium" Foreground="#80FFFFFF"
+                                       LetterSpacing="1.6" VerticalAlignment="Center" Margin="0 2 0 0" />
+                        </StackPanel>
+                    </StackPanel>
 
-                    <!-- 天气卡片预览 · Weather Widget（设计稿 100% 还原）
-                         适配暗色品牌背景: 半透明白色渐变 + 半透明白色边框/文字 -->
-                    <Border MaxWidth="280" CornerRadius="{DynamicResource GdRadiusLg}"
-                            Padding="20" BorderBrush="#33FFFFFF" BorderThickness="1"
-                            Margin="0 16 0 0" HorizontalAlignment="Left">
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                                <GradientStop Color="#1AFFFFFF" Offset="0" />
-                                <GradientStop Color="#0DFFFFFF" Offset="1" />
-                            </LinearGradientBrush>
-                        </Border.Background>
-                        <StackPanel Spacing="12">
-                            <!-- weather-location: 地图图标 + 位置 -->
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <ui:SymbolIcon Symbol="MapPin" FontSize="14"
-                                               Foreground="{DynamicResource GdPrimaryForegroundBrush}" />
-                                <TextBlock Text="{Binding WeatherLocation}" FontSize="13"
-                                           Foreground="#AAFFFFFF" VerticalAlignment="Center" />
-                            </StackPanel>
+                    <!-- 中部主视觉 -->
+                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="56 24"
+                                MaxWidth="440" HorizontalAlignment="Left" Spacing="0">
+                        <TextBlock Text="欢迎回到耕地" FontSize="38" FontWeight="Bold"
+                                   Foreground="#FFFFFFFF" LineHeight="48" />
+                        <TextBlock Text="登录账户，继续你的花卉交易与种植之旅。"
+                                   FontSize="15" Foreground="#B8FFFFFF" LineHeight="24"
+                                   Margin="0 14 0 0" TextWrapping="Wrap" MaxWidth="380"
+                                   HorizontalAlignment="Left" />
 
-                            <!-- weather-main: 左列(状况+风) + 右列(温度) -->
-                            <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Grid.Column="0" Spacing="4" VerticalAlignment="Center">
-                                    <!-- weather-condition: 天气图标 + 状况文本 -->
-                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                        <controls:WeatherIconControl
-                                            WmoCode="{Binding CurrentWeather.Current.WmoCode}"
-                                            WeatherCondition="{Binding CurrentWeather.Current.ConditionText}"
-                                            Width="18" Height="18" />
-                                        <TextBlock Text="{Binding CurrentWeather.Current.ConditionText}"
-                                                   FontSize="14" FontWeight="Medium"
-                                                   Foreground="{DynamicResource GdPrimaryForegroundBrush}" VerticalAlignment="Center" />
+                        <!-- 今日速览卡片：天气 + 花卉行情 -->
+                        <Border Width="360" Margin="0 36 0 0" HorizontalAlignment="Left"
+                                CornerRadius="{DynamicResource GdRadiusXl}" Padding="22 20"
+                                BorderBrush="#2EFFFFFF" BorderThickness="1">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                    <GradientStop Color="#24FFFFFF" Offset="0" />
+                                    <GradientStop Color="#0DFFFFFF" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+
+                            <StackPanel Spacing="0">
+                                <!-- 位置 + 天气图标 -->
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <ui:SymbolIcon Symbol="MapPin" FontSize="13" Foreground="#CCFFFFFF" />
+                                        <TextBlock Text="{Binding WeatherLocation}" FontSize="12.5"
+                                                   Foreground="#CCFFFFFF" VerticalAlignment="Center" />
                                     </StackPanel>
-                                    <!-- weather-meta: 风图标 + 风向风力 -->
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <TextBlock Text="🌬" FontSize="11"
-                                                   Foreground="#AAFFFFFF" VerticalAlignment="Center" />
+                                    <controls:WeatherIconControl Grid.Column="1"
+                                        WmoCode="{Binding CurrentWeather.Current.WmoCode}"
+                                        WeatherCondition="{Binding CurrentWeather.Current.ConditionText}"
+                                        Width="22" Height="22" />
+                                </Grid>
+
+                                <!-- 温度（整体上移 10px）+ 状况 / 风力 -->
+                                <Grid ColumnDefinitions="Auto,*" Margin="0 6 0 0">
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding CurrentWeather.Current.Temperature, StringFormat={}{0}°}"
+                                               FontSize="46" FontWeight="SemiBold" LineHeight="46"
+                                               Foreground="#FFFFFFFF" Margin="0 -10 0 0" />
+                                    <StackPanel Grid.Column="1" Margin="14 0 0 0"
+                                                VerticalAlignment="Center" Spacing="3">
+                                        <TextBlock Text="{Binding CurrentWeather.Current.ConditionText}"
+                                                   FontSize="14" FontWeight="Medium" Foreground="#FFFFFFFF" />
                                         <TextBlock Text="{Binding CurrentWeather.Current.WindDescription}"
-                                                   FontSize="12" Foreground="#AAFFFFFF"
+                                                   FontSize="12" Foreground="#B3FFFFFF" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- 分隔线 -->
+                                <Border Height="1" Background="#24FFFFFF" Margin="0 14 0 12" />
+
+                                <!-- 预报摘要 -->
+                                <TextBlock Text="{Binding WeatherForecastSummary}"
+                                           FontSize="11.5" Foreground="#B3FFFFFF"
+                                           FontFamily="{DynamicResource GdFontMono}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 信息模块：花卉推荐 + 市场指数 -->
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12"
+                              Width="360" Margin="0 12 0 0" HorizontalAlignment="Left">
+                            <Border CornerRadius="{DynamicResource GdRadiusLg}" Padding="16 14"
+                                    BorderBrush="#29FFFFFF" BorderThickness="1">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                        <GradientStop Color="#1FFFFFFF" Offset="0" />
+                                        <GradientStop Color="#0AFFFFFF" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ui:IconSourceElement IconSource="{StaticResource LoginFlowerIcon}"
+                                                              Width="13" Height="13" Foreground="#CCFFFFFF"
+                                                              VerticalAlignment="Center" />
+                                        <TextBlock Text="花卉推荐" FontSize="12" Foreground="#B8FFFFFF"
                                                    VerticalAlignment="Center" />
                                     </StackPanel>
+                                    <TextBlock Text="{Binding FlowerSummary}" FontSize="14"
+                                               FontWeight="SemiBold" Foreground="#FFFFFFFF"
+                                               TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <!-- weather-temp: 当前温度 -->
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding CurrentWeather.Current.Temperature, StringFormat={}{0}°}"
-                                           FontSize="42" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource GdPrimaryForegroundBrush}" LineHeight="42"
-                                           VerticalAlignment="Center" />
-                            </Grid>
-
-                            <!-- weather-forecast: 预报摘要（顶部分隔线） -->
-                            <Border BorderBrush="#33FFFFFF" BorderThickness="0 1 0 0"
-                                    Padding="0 10 0 0">
-                                <TextBlock Text="{Binding WeatherForecastSummary}"
-                                           FontSize="12" Foreground="#AAFFFFFF"
-                                           FontFamily="JetBrains Mono, Cascadia Code, ui-monospace, monospace" />
                             </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 信息 Chip（花卉推荐 + 市场指数） -->
-                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0 12 0 0">
-                        <Border Background="#1AFFFFFF" CornerRadius="{DynamicResource GdRadiusMd}"
-                                Width="172" Height="68" Padding="14 10">
-                            <StackPanel Spacing="4" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="🌸" FontSize="13" />
-                                    <TextBlock Text="花卉推荐" FontSize="12" Foreground="#AAFFFFFF" />
+                            <Border Grid.Column="1" CornerRadius="{DynamicResource GdRadiusLg}" Padding="16 14"
+                                    BorderBrush="#29FFFFFF" BorderThickness="1">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                        <GradientStop Color="#1FFFFFFF" Offset="0" />
+                                        <GradientStop Color="#0AFFFFFF" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <ui:IconSourceElement IconSource="{StaticResource GaugeIcon}"
+                                                              Width="13" Height="13" Foreground="#CCFFFFFF"
+                                                              VerticalAlignment="Center" />
+                                        <TextBlock Text="市场指数" FontSize="12" Foreground="#B8FFFFFF"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="+3.2%" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="#FFFFFFFF" />
                                 </StackPanel>
-                                <TextBlock Text="{Binding FlowerSummary}" FontSize="14"
-                                           FontWeight="SemiBold" Foreground="{DynamicResource GdPrimaryForegroundBrush}" />
-                            </StackPanel>
-                        </Border>
-                        <Border Background="#1AFFFFFF" CornerRadius="{DynamicResource GdRadiusMd}"
-                                Width="172" Height="68" Padding="14 10">
-                            <StackPanel Spacing="4" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="📈" FontSize="13" />
-                                    <TextBlock Text="市场指数" FontSize="12" Foreground="#AAFFFFFF" />
-                                </StackPanel>
-                                <TextBlock Text="+3.2%" FontSize="14"
-                                           FontWeight="SemiBold" Foreground="{DynamicResource GdPrimaryForegroundBrush}" />
-                            </StackPanel>
-                        </Border>
+                            </Border>
+                        </Grid>
                     </StackPanel>
-                </StackPanel>
+
+                    <!-- 底部版权 -->
+                    <TextBlock Grid.Row="2" Margin="56 0 56 40"
+                               Text="© 2026 耕地 GengDi · 花卉交易与种植经营终端"
+                               FontSize="11.5" Foreground="#73FFFFFF" />
+                </Grid>
             </Panel>
         </Border>
 
-        <!-- ==================== RIGHT: 表单区（设计稿：card背景, 居中表单） ==================== -->
-        <Border Grid.Column="1"
-                Background="{DynamicResource GdCardBrush}"
-                Padding="40 48">
+        <!-- ==================== RIGHT：登录表单 ==================== -->
+        <Border Grid.Column="1" Background="{DynamicResource GdCardBrush}"
+                BorderBrush="{DynamicResource GdBorderBrush}" BorderThickness="1 0 0 0"
+                Padding="48 56">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel VerticalAlignment="Center"
-                            Spacing="0"
-                            MaxWidth="380"
-                            HorizontalAlignment="Stretch">
+                <StackPanel VerticalAlignment="Center" MaxWidth="348"
+                            HorizontalAlignment="Stretch" Spacing="0">
 
-                    <!-- Logo + 品牌名 -->
-                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0 0 0 6">
-                        <Border Width="28" Height="28" CornerRadius="{DynamicResource GdRadiusSm}">
+                    <!-- 品牌 -->
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Border Width="30" Height="30" CornerRadius="{DynamicResource GdRadiusMd}">
                             <Border.Background>
                                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
                                     <GradientStop Color="{DynamicResource GdBrand500}" Offset="0" />
                                     <GradientStop Color="{DynamicResource GdBrand700}" Offset="1" />
                                 </LinearGradientBrush>
                             </Border.Background>
-                            <ui:IconSourceElement IconSource="{StaticResource SproutIcon}"
-                                                  Width="16" Height="16"
-                                                  Foreground="{DynamicResource GdPrimaryForegroundBrush}"
-                                                  HorizontalAlignment="Center"
-                                                  VerticalAlignment="Center" />
+                            <Path Data="{StaticResource IconSproutGeometry}" Width="17" Height="17"
+                                  Stretch="Uniform" Stroke="#FFFFFFFF" StrokeThickness="1.9"
+                                  StrokeLineCap="Round" StrokeJoin="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <TextBlock Text="耕地" FontSize="14" FontWeight="SemiBold"
+                        <TextBlock Text="耕地" FontSize="15" FontWeight="SemiBold"
                                    Foreground="{DynamicResource GdForegroundBrush}"
                                    VerticalAlignment="Center" />
                     </StackPanel>
 
                     <!-- 标题 -->
-                    <TextBlock Text="登录" FontSize="26" FontWeight="Bold"
+                    <TextBlock Text="登录" FontSize="28" FontWeight="Bold"
                                Foreground="{DynamicResource GdForegroundBrush}"
-                               Margin="0 0 0 6" />
+                               Margin="0 28 0 0" />
                     <TextBlock Text="使用已注册账户进入客户端" FontSize="13"
                                Foreground="{DynamicResource GdMutedForegroundBrush}"
-                               Margin="0 0 0 28" />
+                               Margin="0 8 0 30" />
 
-                    <!-- 账号输入框 -->
-                    <StackPanel Spacing="8" Margin="0 0 0 18">
-                        <TextBlock Text="账号" FontSize="13" FontWeight="Medium"
-                                   Foreground="{DynamicResource GdForegroundBrush}" />
-                        <Border Background="{DynamicResource GdMutedBrush}"
-                                CornerRadius="{DynamicResource GdRadiusMd}"
-                                BorderBrush="{DynamicResource GdBorderBrush}"
-                                BorderThickness="1" Padding="12 10">
-                            <Grid ColumnDefinitions="Auto,*">
-                                <ui:IconSourceElement IconSource="{StaticResource LoginUserIcon}"
-                                                      Width="18" Height="18" Margin="0 0 10 0"
-                                                      Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                                <TextBox Grid.Column="1"
-                                         Text="{Binding LoginVm.Username}"
-                                         Watermark="请输入用户名或手机号"
-                                         Background="Transparent" BorderThickness="0"
-                                         Foreground="{DynamicResource GdForegroundBrush}"
-                                         FontSize="14" />
-                            </Grid>
-                        </Border>
-                    </StackPanel>
+                    <!-- 账号 -->
+                    <TextBlock Text="账号" FontSize="13" FontWeight="Medium"
+                               Foreground="{DynamicResource GdForegroundBrush}"
+                               Margin="0 0 0 8" />
+                    <Border x:Name="UsernameField" Classes="GdField">
+                        <Grid ColumnDefinitions="Auto,*">
+                            <Path Data="{StaticResource IconUserGeometry}" Width="17" Height="17"
+                                  Stretch="Uniform" Stroke="{DynamicResource GdMutedForegroundBrush}"
+                                  StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+                                  Margin="0 0 10 0" VerticalAlignment="Center" />
+                            <TextBox x:Name="UsernameBox" Grid.Column="1"
+                                     Text="{Binding LoginVm.Username}"
+                                     Watermark="请输入用户名或手机号"
+                                     Background="Transparent" BorderThickness="0"
+                                     Padding="0" MinHeight="0" FontSize="14"
+                                     Foreground="{DynamicResource GdForegroundBrush}"
+                                     VerticalContentAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
 
-                    <!-- 密码输入框 -->
-                    <StackPanel Spacing="8" Margin="0 0 0 16">
-                        <TextBlock Text="密码" FontSize="13" FontWeight="Medium"
-                                   Foreground="{DynamicResource GdForegroundBrush}" />
-                        <Border Background="{DynamicResource GdMutedBrush}"
-                                CornerRadius="{DynamicResource GdRadiusMd}"
-                                BorderBrush="{DynamicResource GdBorderBrush}"
-                                BorderThickness="1" Padding="12 10">
-                            <Grid ColumnDefinitions="Auto,*,Auto">
-                                <ui:IconSourceElement IconSource="{StaticResource LoginLockIcon}"
-                                                      Width="18" Height="18" Margin="0 0 10 0"
-                                                      Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                                <TextBox Grid.Column="1"
-                                         Text="{Binding LoginVm.Password}"
-                                         PasswordChar="*"
-                                         Watermark="请输入密码"
-                                         Background="Transparent" BorderThickness="0"
-                                         Foreground="{DynamicResource GdForegroundBrush}"
-                                         FontSize="14" />
-                                <Button Grid.Column="2" Background="Transparent" BorderThickness="0"
-                                        Padding="4" Cursor="Hand">
-                                    <ui:IconSourceElement IconSource="{StaticResource LoginEyeOffIcon}"
-                                                          Width="18" Height="18"
-                                                          Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                                </Button>
-                            </Grid>
-                        </Border>
-                    </StackPanel>
+                    <!-- 密码 -->
+                    <TextBlock Text="密码" FontSize="13" FontWeight="Medium"
+                               Foreground="{DynamicResource GdForegroundBrush}"
+                               Margin="0 18 0 8" />
+                    <Border x:Name="PasswordField" Classes="GdField">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Path Data="{StaticResource IconLockGeometry}" Width="17" Height="17"
+                                  Stretch="Uniform" Stroke="{DynamicResource GdMutedForegroundBrush}"
+                                  StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+                                  Margin="0 0 10 0" VerticalAlignment="Center" />
+                            <TextBox x:Name="PasswordBox" Grid.Column="1"
+                                     Text="{Binding LoginVm.Password}"
+                                     PasswordChar="*"
+                                     Watermark="请输入密码"
+                                     Background="Transparent" BorderThickness="0"
+                                     Padding="0" MinHeight="0" FontSize="14"
+                                     Foreground="{DynamicResource GdForegroundBrush}"
+                                     VerticalContentAlignment="Center" VerticalAlignment="Center" />
+                            <Button x:Name="TogglePasswordButton" Grid.Column="2" Classes="GdEye"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Panel Width="17" Height="17">
+                                    <Path x:Name="EyeOffIcon" Data="{StaticResource IconEyeOffGeometry}"
+                                          Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.6"
+                                          StrokeLineCap="Round" StrokeJoin="Round" />
+                                    <Path x:Name="EyeOpenIcon" Data="{StaticResource IconEyeGeometry}"
+                                          Width="17" Height="17" Stretch="Uniform" StrokeThickness="1.6"
+                                          StrokeLineCap="Round" StrokeJoin="Round" IsVisible="False" />
+                                </Panel>
+                            </Button>
+                        </Grid>
+                    </Border>
 
                     <!-- 记住我 + 忘记密码 -->
-                    <Grid ColumnDefinitions="*,Auto" Margin="0 0 0 22">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0 12 0 0">
                         <CheckBox Content="记住登录信息"
                                   IsChecked="{Binding LoginVm.RememberLogin}"
                                   Foreground="{DynamicResource GdMutedForegroundBrush}"
                                   FontSize="13" />
-                        <Button Grid.Column="1" Classes="GdGhost" Padding="4 2"
-                                Content="忘记密码？" FontSize="13"
-                                Foreground="{DynamicResource GdPrimaryBrush}" />
+                        <Button Grid.Column="1" Classes="GdLink" Content="忘记密码？"
+                                VerticalAlignment="Center" />
                     </Grid>
 
-                    <!-- 错误信息 -->
-                    <TextBlock Text="{Binding LoginVm.ErrorMessage}"
-                               Foreground="{DynamicResource GdErrorBrush}"
-                               FontSize="13" TextWrapping="Wrap" Margin="0 0 0 12"
-                               IsVisible="{Binding LoginVm.ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <!-- 错误提示 -->
+                    <Border Background="{DynamicResource GdErrorSurfaceBrush}"
+                            CornerRadius="{DynamicResource GdRadiusMd}" Padding="12 9" Margin="0 14 0 0"
+                            IsVisible="{Binding LoginVm.ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:SymbolIcon Symbol="Important" FontSize="14"
+                                           Foreground="{DynamicResource GdErrorBrush}"
+                                           VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding LoginVm.ErrorMessage}"
+                                       Foreground="{DynamicResource GdErrorBrush}"
+                                       FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
 
-                    <!-- 登录按钮（全宽 46px） -->
-                    <Button Classes="GdPrimary" Height="46" FontSize="15"
+                    <!-- 登录按钮 -->
+                    <Button Classes="GdPrimary" Height="48" FontSize="15" FontWeight="SemiBold"
+                            Margin="0 20 0 0"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            IsDefault="True"
                             Command="{Binding LoginVm.LoginCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="登录" VerticalAlignment="Center" />
                             <ui:IconSourceElement IconSource="{StaticResource LoginArrowIcon}"
-                                                  Width="18" Height="18" />
-                            <TextBlock Text="登录" />
+                                                  Width="16" Height="16" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
-                    <!-- 分隔线 "或" -->
-                    <Grid ColumnDefinitions="*,Auto,*" Margin="0 24 0 18">
-                        <Border Background="{DynamicResource GdBorderBrush}" Height="1"
-                                VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Text="或" FontSize="12"
-                                   Foreground="{DynamicResource GdMutedForegroundBrush}"
-                                   Margin="12 0" VerticalAlignment="Center" />
-                        <Border Grid.Column="2" Background="{DynamicResource GdBorderBrush}" Height="1"
-                                VerticalAlignment="Center" />
-                    </Grid>
-
-                    <!-- 第三方登录按钮组 -->
-                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" Margin="0 0 0 24">
-                        <Button Classes="GdOutline" HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Center" Padding="8 10">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="💬" FontSize="14" />
-                                <TextBlock Text="微信" FontSize="13" />
-                            </StackPanel>
-                        </Button>
-                        <Button Grid.Column="1" Classes="GdOutline" HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Center" Padding="8 10">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="🐧" FontSize="14" />
-                                <TextBlock Text="QQ" FontSize="13" />
-                            </StackPanel>
-                        </Button>
-                        <Button Grid.Column="2" Classes="GdOutline" HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Center" Padding="8 10">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <TextBlock Text="📷" FontSize="14" />
-                                <TextBlock Text="扫码" FontSize="13" />
-                            </StackPanel>
-                        </Button>
-                    </Grid>
-
-                    <!-- 底部注册链接 -->
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="4">
+                    <!-- 注册链接 -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                Spacing="2" Margin="0 26 0 0">
                         <TextBlock Text="还没有账号？" FontSize="13"
-                                   Foreground="{DynamicResource GdMutedForegroundBrush}" />
-                        <Button Classes="GdGhost" Padding="4 2"
-                                Command="{Binding LoginVm.NavigateToRegisterCommand}">
-                            <TextBlock Text="立即注册" FontSize="13" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource GdPrimaryBrush}" />
+                                   Foreground="{DynamicResource GdMutedForegroundBrush}"
+                                   VerticalAlignment="Center" />
+                        <Button Classes="GdLink" Command="{Binding LoginVm.NavigateToRegisterCommand}">
+                            <TextBlock Text="立即注册" FontSize="13" FontWeight="SemiBold" />
                         </Button>
                     </StackPanel>
-
                 </StackPanel>
             </ScrollViewer>
         </Border>

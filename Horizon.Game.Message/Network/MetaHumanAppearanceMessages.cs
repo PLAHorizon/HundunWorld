@@ -214,5 +214,21 @@ namespace Horizon.Game.Message.Network
         [MemoryPackOrder(4)]
         [Id(4)]
         public int HairColor { get; set; }
+
+        /// <summary>
+        /// 角色性别（0=男 1=女，取自 CharacterInfo.Gender）。
+        /// 远端角色按它选身体模型：此前远端口径写死男性默认档，女角色在别人眼里会是一具男体。
+        /// </summary>
+        [MemoryPackOrder(5)]
+        [Id(5)]
+        public int Gender { get; set; }
+
+        /// <summary>
+        /// 体型档位（该性别内从 0 起，取自 CharacterInfo.BodyShape）。
+        /// 与 <see cref="Gender"/> 一起决定远端角色的身体模型，避免所有人看起来都是同一个体型。
+        /// </summary>
+        [MemoryPackOrder(6)]
+        [Id(6)]
+        public int BodyShape { get; set; }
     }
 }

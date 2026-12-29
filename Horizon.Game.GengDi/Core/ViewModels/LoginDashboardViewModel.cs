@@ -108,6 +108,7 @@ namespace Horizon.Game.GengDi.Core.ViewModels
             };
             _weatherLocation = "定位中";
             _weatherForecastSummary = "--";
+            _flowerSummary = "--";
         }
 
         public async Task LoadDashboardData()

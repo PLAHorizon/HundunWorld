@@ -71,6 +71,12 @@ namespace Horizon.Game.GAS.Contracts
         public float Duration { get; set; }
         public float ArcHeight { get; set; }
         public float EndYaw { get; set; }
+        /// <summary>上顶类竖直进度剖面（8 点 × 8bit 打包；0 = 未启用）。</summary>
+        public ulong VerticalProfile { get; set; }
+        /// <summary>平地越障弧剖面（8 点 × 8bit 打包；0 = 未启用）。</summary>
+        public ulong ArcProfile { get; set; }
+        /// <summary>结束时在终点登记落点临时支撑（跨越空隙落到对岸台面）。</summary>
+        public bool LandOnSupport { get; set; }
     }
 
     /// <summary>翻越拒绝原因词表，数值与 Horizon.Game.Sim.TraversalRejectReason 逐值对齐。</summary>

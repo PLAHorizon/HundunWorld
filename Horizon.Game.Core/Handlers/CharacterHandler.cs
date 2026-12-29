@@ -918,15 +918,21 @@ namespace Horizon.Game.Core.Handlers
                 }
 
                 int hairColor = 0;
+                int gender = 0;
+                int bodyShape = 0;
                 try
                 {
                     var info = await grain.GetCharacterInfoAsync(null);
                     hairColor = info?.Appearance?.HairColor ?? 0;
+                    gender = info?.Gender ?? 0;
+                    bodyShape = info?.BodyShape ?? 0;
                 }
                 catch
                 {
-                    // 发色只是表现附加项：读不到就回落 0，与读取回执同一口径。
+                    // 发色/性别/体型只是表现附加项：读不到就回落默认，与读取回执同一口径。
                     hairColor = 0;
+                    gender = 0;
+                    bodyShape = 0;
                 }
 
                 await _pushService.PushAsync(new GetCharacterAppearanceResponse
@@ -935,6 +941,8 @@ namespace Horizon.Game.Core.Handlers
                     Success = true,
                     Look = stored,
                     HairColor = hairColor,
+                    Gender = gender,
+                    BodyShape = bodyShape,
                 }, targets);
 
                 Logger.LogInformation("[外观推送] 角色 {CharacterId} rev={Revision} 已推给 {Count} 名在线玩家",
@@ -972,11 +980,16 @@ namespace Horizon.Game.Core.Handlers
                 {
                     var info = await grain.GetCharacterInfoAsync(null);
                     response.HairColor = info?.Appearance?.HairColor ?? 0;
+                    // 性别与体型档决定远端角色用哪一具身体模型，必须随外观一起下发（此前只给了发色）。
+                    response.Gender = info?.Gender ?? 0;
+                    response.BodyShape = info?.BodyShape ?? 0;
                 }
                 catch
                 {
-                    // 发色只是表现附加项：读不到就回落 0，不把整次外观读取判失败。
+                    // 发色/性别/体型只是表现附加项：读不到就回落默认，不把整次外观读取判失败。
                     response.HairColor = 0;
+                    response.Gender = 0;
+                    response.BodyShape = 0;
                 }
                 response.Success = true;
                 return (true, CreateHorizonMessage(response));

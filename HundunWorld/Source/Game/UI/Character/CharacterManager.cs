@@ -312,11 +312,13 @@ namespace Game.UI.Character
             try
             {
                 _selectedCharacter = character;
-                
-                // 更新状态管理器
-                var currentState = _stateManager.GetCurrentState();
-                currentState.SelectedCharacter = character;
-                currentState.IncrementVersion();
+
+                // 更新状态管理器：GetCurrentState() 返回的是快照拷贝，直接改 currentState.SelectedCharacter
+                // 不会写回 UIStateManager._selectedCharacter；必须走 SetSelectedCharacter 才会同步并触发事件。
+                if (_stateManager != null)
+                    _stateManager.SetSelectedCharacter(character);
+                else
+                    FlaxEngine.Debug.LogWarning("[CharacterManager] 状态管理器不可用，选中角色仅记录在管理器内");
 
                 // 发布事件
                 CharacterSelected?.Invoke(character);
@@ -850,6 +852,9 @@ namespace Game.UI.Character
         {
             if (eventData.NewSession?.IsAuthenticated == true)
             {
+                // 新登录：丢弃上一会话（同进程退出登录再登录 / 跨 Play 残留）的选中项，
+                // 让选角页按列表第一项重新默认选中，而不是沿用旧角色。
+                _selectedCharacter = null;
                 // 用户登录成功，加载角色列表
                 _ = LoadCharacterListAsync();
             }

@@ -2669,6 +2669,9 @@ public sealed class DsWorldSession
             Duration = request.Duration,
             ArcHeight = request.ArcHeight,
             EndYaw = request.EndYaw,
+            VerticalProfile = request.VerticalProfile,
+            ArcProfile = request.ArcProfile,
+            LandOnSupport = request.LandOnSupport,
         };
 
         var reason = request.CurveVersion != TraversalMath.Version

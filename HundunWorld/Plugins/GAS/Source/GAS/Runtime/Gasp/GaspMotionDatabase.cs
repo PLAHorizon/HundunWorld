@@ -256,6 +256,44 @@ namespace HundunWorld.GAS.Gasp
         public bool Build(GaspAnimationDatabase anim, GaspSkeleton skeleton)
             => Build(anim, skeleton, GaspClipTag.Ground);
 
+        /// <summary>
+        /// 预览用轻量路径：只做帧修正标定（与 <see cref="Build"/> 同序的 AlignToSkeleton + CalibrateFrameFix），
+        /// 不构建逐帧特征库。预览待机只需"骨架朝向正确 + 播放待机剪辑"，构建整套 Motion Matching 特征
+        /// 单具骨架就要 1.6~2.4s（主线程同步），切角色模型时表现成明显卡顿。
+        /// </summary>
+        public bool CalibrateOnly(GaspAnimationDatabase anim, GaspSkeleton skeleton, GaspClipTag modeTag = GaspClipTag.Ground)
+        {
+            Anim = anim;
+            Skeleton = skeleton;
+            ModeTag = modeTag;
+            Error = null;
+            IsBuilt = false;
+            if (anim == null || !anim.IsLoaded)
+            {
+                Error = "动画库未加载";
+                return false;
+            }
+            if (skeleton == null || skeleton.Pelvis < 0)
+            {
+                Error = "骨架缺少 pelvis";
+                return false;
+            }
+
+            _pose = new GaspPoseBuffer(skeleton.Count);
+            _tmpPose = new GaspPoseBuffer(skeleton.Count);
+            _scratch = new float[Mathf.Max(anim.MaxStride, 1)];
+            _tmpScratch = new float[Mathf.Max(anim.MaxStride, 1)];
+            _local = new Matrix[skeleton.Count];
+            _world = new Matrix[skeleton.Count];
+            _tmpLocal = new Matrix[skeleton.Count];
+            _tmpWorld = new Matrix[skeleton.Count];
+            _chain = new Matrix[64];
+
+            anim.AlignToSkeleton(skeleton);
+            CalibrateFrameFix(anim, skeleton);
+            return FrameFixCalibrated;
+        }
+
         public bool Build(GaspAnimationDatabase anim, GaspSkeleton skeleton, GaspClipTag modeTag)
         {
             Anim = anim;

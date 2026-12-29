@@ -101,8 +101,15 @@ public static class SyncProtocolVersion
     ///        携带目标 Flax 坐标 + 发起时的客户端 tick）与 <see cref="FastTravelResultPacket"/>
     ///        （服务器→客户端，受理标志 + 权威坐标回显）。老客户端不发这类包，行为不变；
     ///        <see cref="MinimumSupported"/> 保持 5 不变。
+    ///   v21 = <see cref="TraversalRequestPacket"/> 追加 <see cref="TraversalRequestPacket.VerticalProfile"/> /
+    ///        <see cref="TraversalRequestPacket.ArcProfile"/>（order 14/15，id 12/13，末尾追加，旧字段编号不变）：
+    ///        把翻越剪辑自身的竖直根运动剖面带给服务端，权威曲线逐帧贴合动画抬升/越障弧，不再只靠通用缓动。
+    ///        <see cref="MinimumSupported"/> 保持 5 不变。
+    ///   v22 = <see cref="TraversalRequestPacket"/> 追加 <see cref="TraversalRequestPacket.LandOnSupport"/>
+    ///        （order 16，id 14，末尾追加，旧字段编号不变）：跨越空隙落到对岸台面时，服务端结束时在终点登记
+    ///        落点临时支撑，避免同高落地被重力拉下平台。<see cref="MinimumSupported"/> 保持 5 不变。
     /// </summary>
-    public const int Current = 20;
+    public const int Current = 22;
 
     /// <summary>
     /// 服务器支持的最低协议版本。低于此版本的客户端握手将被拒绝并收到 <see cref="HandshakeRejectPacket"/>，
@@ -1538,6 +1545,23 @@ public sealed partial class TraversalRequestPacket : SyncPacket
     [MemoryPackOrder(13)]
     [Id(11)]
     public int CurveVersion { get; set; }
+
+    /// <summary>
+    /// 上顶类竖直进度剖面（8 点 × 8bit 打包，低字节在前；0 = 未启用）。v21 末尾追加。
+    /// </summary>
+    [MemoryPackOrder(14)]
+    [Id(12)]
+    public ulong VerticalProfile { get; set; }
+
+    /// <summary>平地越障弧剖面（8 点 × 8bit 打包；0 = 未启用）。v21 末尾追加。</summary>
+    [MemoryPackOrder(15)]
+    [Id(13)]
+    public ulong ArcProfile { get; set; }
+
+    /// <summary>结束时在终点登记落点临时支撑（跨越空隙落到对岸台面）。v22 末尾追加。</summary>
+    [MemoryPackOrder(16)]
+    [Id(14)]
+    public bool LandOnSupport { get; set; }
 
     public TraversalRequestPacket() { Kind = SyncPacketKind.TraversalRequest; }
 }

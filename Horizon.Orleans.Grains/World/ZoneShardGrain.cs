@@ -2339,6 +2339,9 @@ public class ZoneShardGrain : Grain, IZoneShardGrain
             Duration = request.Duration,
             ArcHeight = request.ArcHeight,
             EndYaw = request.EndYaw,
+            VerticalProfile = request.VerticalProfile,
+            ArcProfile = request.ArcProfile,
+            LandOnSupport = request.LandOnSupport,
         };
 
         // 曲线版本不一致时拒绝：两端采样不同曲线会让权威位置与客户端预测持续漂移。

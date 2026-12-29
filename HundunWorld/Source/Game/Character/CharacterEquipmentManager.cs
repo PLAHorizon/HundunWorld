@@ -64,6 +64,16 @@ namespace HundunWorld.Game.Character
         /// <summary>整体外形（外观装备）变化后触发，供 3D 预览等 UI 重新读取角色模型。</summary>
         public static event Action AppearanceChanged;
 
+        /// <summary>
+        /// 服务端下发的角色性别（0 男 / 1 女；-1 = 未指定，沿用从身体模型推断的结果）。
+        /// 远端角色没有本机存档，性别与体型档必须由服务端下发，不能让"没有装备时回退默认身体"
+        /// 落到本机玩家的档位上。
+        /// </summary>
+        public int OverrideGender { get; set; } = -1;
+
+        /// <summary>服务端下发的体型档位（该性别内 0/1；-1 = 未指定，沿用本机 存档）。</summary>
+        public int OverrideBodyShapeSlot { get; set; } = -1;
+
         /// <summary>当前穿戴的外观装备 ID（0 = 未穿外观）。</summary>
         public int CurrentAppearanceId => _currentAppearanceId;
 
@@ -126,7 +136,13 @@ namespace HundunWorld.Game.Character
             var animatedModel = FindAnimatedModel();
             // 只在第一具真实身体模型上判定性别：后续 Initialize 时模型可能已经被外观换成
             // 中性傀儡资产，再按路径推断会把女性角色误判成男性（卸下外观后换回男体）。
-            if (!_genderResolved && animatedModel != null && animatedModel.SkinnedModel != null)
+            // 服务端下发了性别（远端角色）时以服务端为准：模型路径推不出性别。
+            if (OverrideGender >= 0)
+            {
+                _gender = OverrideGender == 1 ? 1 : 0;
+                _genderResolved = true;
+            }
+            else if (!_genderResolved && animatedModel != null && animatedModel.SkinnedModel != null)
             {
                 _gender = DetectGender(animatedModel);
                 _genderResolved = true;
@@ -206,6 +222,15 @@ namespace HundunWorld.Game.Character
             AppearanceChanged?.Invoke();
         }
 
+        /// <summary>
+        /// 按当前装备状态重算并重新应用整套外形（不改变已记录的装备槽位）。
+        /// 远端角色收到服务端下发的性别/体型后用它在"基础身体"与"装备/外观模型"之间重新取舍。
+        /// </summary>
+        public void RefreshVisualBody()
+        {
+            ApplyVisualBody();
+        }
+
         /// <summary>从当前身体模型路径推断性别（Character_2 = 女，其余按男处理）。</summary>
         private static int DetectGender(AnimatedModel animatedModel)
         {
@@ -237,7 +262,7 @@ namespace HundunWorld.Game.Character
 
             _currentAppearanceId = equipmentId;
             ApplyVisualBody();
-            Debug.Log($"[CharacterEquipmentManager] 装备外观: {data.Name} (ID: {equipmentId})");
+            Debug.Log($"[CharacterEquipmentManager] 装备外观: {data.Name} (ID: {equipmentId}, 身形比例={(data.BodyModelPath != null ? "自带网格" : "叠在身体上")} {data.BodyScale.X:F2}/{data.BodyScale.Y:F2}/{data.BodyScale.Z:F2})");
         }
 
         /// <summary>卸下外观，恢复当前身体装备（无身体装备则恢复性别默认身体模型）。</summary>
@@ -277,6 +302,8 @@ namespace HundunWorld.Game.Character
             SkinnedModel targetModel = null;
             MaterialBase overrideMaterial = null;
             Vector3 bodyScale = Vector3.One;
+            // 外观没有独立网格时仍要生效的身形比例（穿戴在回退身体的校准比例之上）
+            Vector3 appearanceExtraScale = Vector3.One;
 
             var appearance = _currentAppearanceId > 0 ? EquipmentDatabase.GetEquipment(_currentAppearanceId) : null;
             if (appearance != null)
@@ -284,9 +311,16 @@ namespace HundunWorld.Game.Character
                 targetModel = ResolveBodyModel(appearance);
                 if (targetModel != null)
                 {
-                    // 外观缩放/材质只对它自己的网格生效
+                    // 外观缩放/材质对它自己的网格生效
                     overrideMaterial = appearance.OverrideMaterial;
                     bodyScale = appearance.BodyScale;
+                }
+                else
+                {
+                    // 外观页套装（91001~91004 玄墨劲装/玄铁重铠/流云霓裳/素雪罗裙）没有独立网格，
+                    // 只靠 BodyScale 重设整套身形。过去只在"外观自带模型"时才取 BodyScale，
+                    // 等于穿了外观什么都不变（本地与远端都不变）；这里让它叠到回退身体的比例上。
+                    appearanceExtraScale = appearance.BodyScale;
                 }
             }
 
@@ -298,8 +332,8 @@ namespace HundunWorld.Game.Character
                 if (body != null)
                 {
                     targetModel = ResolveBodyModel(body);
-                    // 外观没有独立网格时回退到身体装备模型，此时外形参数归身体装备所有
-                    //（如 Soldier_Outfit 的 0.88 校准比例），不能沿用外观为其自身网格配的比例。
+                    // 外观没有独立网格时回退到身体装备模型，此时基准外形参数归身体装备所有
+                    //（如 Soldier_Outfit 的 0.88 校准比例），外观的 BodyScale 只作为额外增减叠上去。
                     if (targetModel != null)
                     {
                         overrideMaterial = body.OverrideMaterial;
@@ -312,11 +346,22 @@ namespace HundunWorld.Game.Character
             {
                 // 装备/外观都没有可用网格时按"性别 + 创角存下的体型档"取身体。
                 // 只传性别会永远拿默认档，换装时体型被打回默认（创角选的第二档丢失）。
-                targetModel = EquipmentDatabase.GetBodyModel(
-                    _gender,
-                    HundunWorld.Game.Services.BodyShapeStore.HasCurrentSlot
+                // 远端角色用服务端下发的性别/体型（Override*），不能落到本机玩家的档位。
+                int fallbackGender = OverrideGender >= 0 ? (OverrideGender == 1 ? 1 : 0) : _gender;
+                int fallbackShape = OverrideBodyShapeSlot >= 0
+                    ? OverrideBodyShapeSlot
+                    : (HundunWorld.Game.Services.BodyShapeStore.HasCurrentSlot
                         ? HundunWorld.Game.Services.BodyShapeStore.CurrentSlot
                         : 0);
+                targetModel = EquipmentDatabase.GetBodyModel(fallbackGender, fallbackShape);
+            }
+
+            if (appearanceExtraScale != Vector3.One)
+            {
+                bodyScale = new Vector3(
+                    bodyScale.X * appearanceExtraScale.X,
+                    bodyScale.Y * appearanceExtraScale.Y,
+                    bodyScale.Z * appearanceExtraScale.Z);
             }
 
             if (targetModel == null)

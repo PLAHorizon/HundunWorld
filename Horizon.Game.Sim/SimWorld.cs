@@ -349,7 +349,7 @@ public sealed class SimWorld
             // 服务端没有客户端 Flax 物理体，没有该支撑时下一帧权威地面只认地形/静态盒，
             // 重力会把站在动态障碍顶面的角色拉回地面（随后 Correction 风暴把客户端也拽下去）。
             // 同高/略低落地（Hurdle 到后方地面）由地形/静态地面支撑，无需临时垫。
-            if (plan.EndZ > plan.StartZ + 10f)
+            if (plan.EndZ > plan.StartZ + 10f || plan.LandOnSupport)
             {
                 e.HasLandingSupport = true;
                 e.LandingSupportX = plan.EndX;

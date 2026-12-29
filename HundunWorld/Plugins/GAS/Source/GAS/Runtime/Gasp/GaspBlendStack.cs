@@ -316,29 +316,48 @@ namespace HundunWorld.GAS.Gasp
                     p.Time = clip.Length;
                 }
 
-                if (p.Target > p.Weight)
-                {
-                    p.Weight = Mathf.Min(1f, p.Weight + dt / p.FadeIn);
-                }
-                else if (p.Target < p.Weight)
-                {
-                    p.Weight = Mathf.Max(0f, p.Weight - dt / p.FadeOut);
-                }
+                StepPlayerWeight(p, dt, i);
+            }
+        }
 
-                if (!p.ReportedCompleted && p.Target >= 1f && p.Weight >= 0.999f)
-                {
-                    p.ReportedCompleted = true;
-                    if (!string.IsNullOrEmpty(p.Profile))
-                        BlendCompleted?.Invoke(p.Profile);
-                }
+        /// <summary>
+        /// 只推进混合层权重与惯性化衰减，不改写任何层的时间（时间轴由外部写入时使用）。
+        /// 翻越期间 <see cref="GaspAnimator.SetTraversalClipTime"/> 按计划逐帧写入主层时间，
+        /// 但不能因此跳过权重推进与 <see cref="GaspInertializer.Tick"/>：
+        /// 否则切换瞬间捕获的惯性偏差永远不衰减（<c>_elapsed</c> 停在 0 → 衰减因子恒为 1），
+        /// 整段翻越姿态都被上一帧（站立/行走）的逐骨偏差扭曲，观感就是“身体被拖上去、腿脚还是旧姿势”。
+        /// </summary>
+        public void UpdateBlendState(float dt)
+        {
+            _inertial.Tick(dt);
+            for (int i = _players.Count - 1; i >= 0; i--)
+                StepPlayerWeight(_players[i], dt, i);
+        }
 
-                if (p.Weight <= 0.0005f && p.Target <= 0f)
-                {
-                    ReleaseSlot(p.Slot);
-                    _players.RemoveAt(i);
-                    if (!string.IsNullOrEmpty(p.Profile))
-                        BlendFinished?.Invoke(p.Profile);
-                }
+        private void StepPlayerWeight(Player p, float dt, int index)
+        {
+            if (p.Target > p.Weight)
+            {
+                p.Weight = Mathf.Min(1f, p.Weight + dt / p.FadeIn);
+            }
+            else if (p.Target < p.Weight)
+            {
+                p.Weight = Mathf.Max(0f, p.Weight - dt / p.FadeOut);
+            }
+
+            if (!p.ReportedCompleted && p.Target >= 1f && p.Weight >= 0.999f)
+            {
+                p.ReportedCompleted = true;
+                if (!string.IsNullOrEmpty(p.Profile))
+                    BlendCompleted?.Invoke(p.Profile);
+            }
+
+            if (p.Weight <= 0.0005f && p.Target <= 0f)
+            {
+                ReleaseSlot(p.Slot);
+                _players.RemoveAt(index);
+                if (!string.IsNullOrEmpty(p.Profile))
+                    BlendFinished?.Invoke(p.Profile);
             }
         }
 

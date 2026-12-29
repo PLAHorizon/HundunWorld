@@ -20,6 +20,12 @@ namespace HundunWorld.GAS.Gasp
         public bool RemoteMode;
         /// <summary>诊断：只把引擎图姿态转正后写回，不写 GASP 姿态。</summary>
         public bool WriteGraphPoseOnly;
+        /// <summary>
+        /// 预览轻量模式：只循环播放待机剪辑并写回绑定骨架，不构建 Motion Matching 特征库。
+        /// 选角/创角预览会在不同体型身体模型间切换，完整特征库首次构建耗时 1.6~2.4s（主线程），
+        /// 会把切换角色卡成明显掉帧；预览只需要与游戏世界一致的站立待机姿态，不需要移动匹配。
+        /// </summary>
+        public bool PreviewIdleOnly;
 
         [Tooltip("留空则读 Content/Gasp/gasp_anims.bin")]
         public string DatabasePath = "";
@@ -300,6 +306,8 @@ namespace HundunWorld.GAS.Gasp
         // Air 多剪辑匹配上下文。
         private int _airTakeoffClip = -1;
         private Vector3 _airForward = Vector3.Forward;
+        /// <summary>本次起跳环境（GaspJumpGapKind）：决定起跳剪辑走 Across / Cliff / 普通。</summary>
+        private byte _airGapKind;
 
         // 程序化叠加层状态：AimOffset / Lean / LookAt。
         private int _spineNode = -1, _headNode = -1;
@@ -498,6 +506,19 @@ namespace HundunWorld.GAS.Gasp
             if (!_ready)
                 return;
 
+            if (PreviewIdleOnly)
+            {
+                // 轻量预览待机：不跑状态机/运动匹配/查询，仅循环播放待机剪辑。
+                if (_idleClip < 0 || _db == null || _blend == null)
+                    return;
+                float idleDt = Mathf.Clamp(Mathf.Max(Time.DeltaTime, 0.0001f), 0.0001f, 0.1f);
+                if (_blend.MainClip != _idleClip)
+                    _blend.Play(_idleClip, 0f, true, 0.15f, 0.15f);
+                _blend.Update(idleDt, _db);
+                ApplyPreviewIdlePose();
+                return;
+            }
+
             // 允许运行期调扭转保留量（实机 A/B：网格拧麻花时先调这个）。
             _skel.TwistRetention = Mathf.Clamp(TwistRetention, 0f, 1f);
 
@@ -517,6 +538,10 @@ namespace HundunWorld.GAS.Gasp
                 _steerTarget = 0f;
                 if (!_traversalTimeExternallyDriven)
                     _blend.Update(realDt, _db);
+                else
+                    // 时间轴虽由计划外部写入，权重推进与惯性化衰减仍必须每帧推进，
+                    // 否则翻越切换捕获的逐骨偏差永不衰减、整段动画被上一帧姿势偏移扭曲（腿脚错位）。
+                    _blend.UpdateBlendState(realDt);
                 TraversalMovingValue = _traversalMontage != null
                     ? _traversalMontage.GetCurveValue("MovingTraversal", _blend.MainTime)
                     : 0f;
@@ -783,6 +808,45 @@ namespace HundunWorld.GAS.Gasp
             {
                 LastError = "动画库加载失败(" + _db.SourcePath + "): " + _db.Error;
                 Debug.LogWarning("[GaspAnimator] " + LastError);
+                return true;
+            }
+
+            if (PreviewIdleOnly)
+            {
+                // 预览不构建 Motion Matching 特征库：只做廉价帧修正标定 + 待机剪辑循环。
+                var calibrator = new GaspMotionDatabase();
+                if (calibrator.CalibrateOnly(_db, _skel, GaspClipTag.Ground))
+                    _skel.SetFrameFix(calibrator.FrameFix);
+                _skel.TwistRetention = Mathf.Clamp(TwistRetention, 0f, 1f);
+
+                _motionDb = null;
+                _restIdleClip = -1;
+                for (int i = 0; i < _db.Clips.Count; i++)
+                {
+                    var ci = _db.Clips[i];
+                    if (ci.Tag != GaspClipTag.Ground || !ci.Loop)
+                        continue;
+                    if (ci.Name.IndexOf("SecondaryMotion", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _restIdleClip = i;
+                        break;
+                    }
+                    if (_restIdleClip < 0 && ci.Name.IndexOf("Idle", StringComparison.OrdinalIgnoreCase) >= 0)
+                        _restIdleClip = i;
+                }
+                _idleClip = _restIdleClip >= 0 ? _restIdleClip : FindClipByName("Idle");
+                _blend = new GaspBlendStack();
+                _blend.Init(_skel, _db.MaxStride);
+                _blended = new GaspPoseBuffer(_skel.Count);
+                _localPose = new Matrix[_skel.Count];
+                _graphLocal = new Matrix[_skel.Count];
+                _componentPose = new Matrix[_skel.Count];
+                _moveMode = GaspMoveMode.Ground;
+                _hasGraph = false;
+                _ready = true;
+                Debug.Log($"[GaspAnimator:{Actor.Name}] READY(preview-idle)"
+                          + $" clip={(_idleClip >= 0 ? _db.Clips[_idleClip].Name : "<none>")}"
+                          + $" skeleton={_skel.Count} cache={GaspRuntimeCache.Summary}");
                 return true;
             }
 
@@ -1523,6 +1587,7 @@ namespace HundunWorld.GAS.Gasp
                 SprintSpeed = _motionDb.SprintSpeed,
                 FootSide = _lastFootstepSide,
                 Heavy = heavy,
+                GapKind = _airGapKind,
             };
         }
 
@@ -1553,8 +1618,13 @@ namespace HundunWorld.GAS.Gasp
             _phase = _lastVerticalSpeed > 50f ? AirPhase.Rising : AirPhase.Falling;
             _fallPeak = _lastVerticalSpeed;
             _airForward = RotateY(Vector3.Forward, _lastYaw);
+            // 起跳环境探测：只在真正向上起跳（Rising）时判定前方空隙/对岸台面，
+            // 决定起跳剪辑走 Jump_F_Start_Across（跨越两墙间隙）/ Jump_F_Start_Cliff（跳崖）。
+            _airGapKind = _phase == AirPhase.Rising ? (byte)ProbeJumpGapKind(velocity) : (byte)0;
             var ctx = BuildAirContext(velocity, _fallPeak, false);
             _airTakeoffClip = GaspAirSelector.Select(_db, ctx, GaspAirClipKind.Takeoff, out string reason);
+            if (_airGapKind != 0 && _airTakeoffClip >= 0)
+                reason += " gap=" + (GaspJumpGapKind)_airGapKind;
             if (_phase == AirPhase.Falling)
                 PlayFallAir();
             else
@@ -1637,6 +1707,7 @@ namespace HundunWorld.GAS.Gasp
             _restIdle = false;
             _crouchRestIdle = false;
             _airTakeoffClip = -1;
+            _airGapKind = 0;
             _fallPeak = 0f;
         }
 
@@ -2197,6 +2268,71 @@ namespace HundunWorld.GAS.Gasp
             return false;
         }
 
+        /// <summary>
+        /// 起跳环境探测（UE GASP Jump 的 Across/Cliff 分支）：复用环境感知的空隙探测核心
+        /// <see cref="GaspGapSensor"/>（与翻越 Across 运动匹配同一套射线/判据，支持对岸更高或更低）：
+        /// 空隙 + 对岸台面 → Across（两段高墙之间跳越）；空隙后无对岸 → Cliff（跳下高处）。
+        /// 仅在向上起跳瞬间调用一次（不是每帧），代价可忽略。
+        /// </summary>
+        private GaspJumpGapKind ProbeJumpGapKind(Vector3 velocity)
+        {
+            if (Actor == null)
+                return GaspJumpGapKind.None;
+            var pos = Actor.Position;
+            var planar = new Vector3(velocity.X, 0f, velocity.Z);
+            Vector3 dir;
+            if (planar.LengthSquared > 30f * 30f)
+                dir = planar.Normalized;
+            else
+                dir = RotateY(Vector3.Forward, _lastYaw);
+            dir.Y = 0f;
+            if (dir.LengthSquared < 1e-4f)
+                return GaspJumpGapKind.None;
+            dir.Normalize();
+
+            var settings = new GaspGapSenseSettings
+            {
+                StartDistance = GaspJumpGap.StartDistance,
+                Step = GaspJumpGap.Step,
+                RefineStep = 5f,
+                MinWidth = GaspJumpGap.MinGapWidth,
+                MaxWidth = 640f,
+                MaxDistance = GaspJumpGap.MaxDistance,
+                LevelTolerance = 15f,
+                MaxRise = 200f,
+                MaxDrop = 200f,
+                // 起跳剪辑只判断对岸是否存在，不要求完整落脚深度/净空。
+                MinPlatformDepth = 20f,
+                FarLiftOverFloor = 15f,
+                MinTopNormalY = 0.7f,
+                CeilingClearance = 0f,
+                MaxInset = 20f,
+            };
+            GaspGapSenseResult gap;
+            bool found;
+            if (_envSensor != null && _envSensor.Owner != null)
+            {
+                _envSensor.Owner = Actor;
+                _envSensor.LayerMask = EnvironmentLayerMask == 0 ? uint.MaxValue : EnvironmentLayerMask;
+                found = _envSensor.SenseGap(pos, dir, in settings, out gap);
+            }
+            else
+            {
+                found = GaspGapSensor.Sense(Actor, uint.MaxValue, pos, dir, in settings, out gap);
+            }
+            if (found)
+                return GaspJumpGapKind.Across;
+            if (!gap.IsGap)
+                return GaspJumpGapKind.None;
+            if (gap.FarFound)
+            {
+                bool farUsable = gap.Height <= settings.MaxRise && gap.Height >= -settings.MaxDrop
+                    && gap.GapWidth >= settings.MinWidth && gap.GapWidth <= settings.MaxWidth;
+                return farUsable ? GaspJumpGapKind.Across : GaspJumpGapKind.None;
+            }
+            return GaspJumpGapKind.Cliff;
+        }
+
         private void LogPoseCompare(string label, int node)
         {
             if (node < 0 || node >= _componentPose.Length || _rawPose == null || node >= _rawPose.Length)
@@ -2212,6 +2348,54 @@ namespace HundunWorld.GAS.Gasp
                       + $" graph=({graph.X:F1},{graph.Y:F1},{graph.Z:F1}) d={(ours - graph).Length:F1}"
                       + $" | local oursT=({oursLocal.Translation.X:F1},{oursLocal.Translation.Y:F1},{oursLocal.Translation.Z:F1})"
                       + $" graphT=({gt.X:F1},{gt.Y:F1},{gt.Z:F1}) qdot={qd:F3}");
+        }
+
+        /// <summary>
+        /// 预览待机姿态写回：无动画图时以绑定姿态为底，叠加待机剪辑混合结果，乘帧修正后整份写回。
+        /// 不走状态机 / 运动匹配 / 脚部 IK / 环境感知，避免任何每帧重成本与初始化特征库构建。
+        /// </summary>
+        private void ApplyPreviewIdlePose()
+        {
+            if (_inside || !_ready || _skel == null || _db == null || _blend == null || _model == null)
+                return;
+            _inside = true;
+            try
+            {
+                int count = _skel.Count;
+                for (int i = 0; i < count; i++)
+                {
+                    var b = _skel.Bind[i];
+                    _graphLocal[i] = Matrix.Transformation(b.Scale, b.Orientation, b.Translation);
+                }
+
+                _blend.Evaluate(_db, _graphLocal, _blended);
+
+                for (int i = 0; i < count; i++)
+                {
+                    var t = _blended.Local[i];
+                    _localPose[i] = Matrix.Transformation(t.Scale, t.Orientation, t.Translation);
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    int p = _skel.Parents[i];
+                    _componentPose[i] = p >= 0 ? _localPose[i] * _componentPose[p] : _localPose[i];
+                }
+                for (int i = 0; i < count; i++)
+                    _componentPose[i] = _componentPose[i] * _skel.FrameFix;
+
+                _model.SetCurrentPose(_componentPose, false);
+                _applyCount++;
+            }
+            catch (Exception ex)
+            {
+                LastError = ex.GetType().Name + ": " + ex.Message;
+                if (_applyCount < 3)
+                    Debug.LogWarning("[GaspAnimator] 预览待机姿态写回失败: " + ex);
+            }
+            finally
+            {
+                _inside = false;
+            }
         }
 
         private void OnAnimationUpdated()
@@ -2599,6 +2783,9 @@ namespace HundunWorld.GAS.Gasp
         public GaspMotionMatcher Matcher => _matcher;
         public GaspPoseBuffer BlendedPose => _blended;
         public bool IsTraversalActive => _traversalActive;
+
+        /// <summary>最近一次落脚侧（0=左，1=右），供翻越/跨越选库匹配左右脚变体。</summary>
+        public int LastFootstepSide => _lastFootstepSide;
         /// <summary>当前翻越 Montage（Chooser 选库得到）；null 表示旧剪辑路径。</summary>
         public GaspMontage TraversalMontage => _traversalMontage;
         /// <summary>Montage RawCurveData "MovingTraversal" 当前值（JustTraversed/连续翻越判定）。</summary>

@@ -15,6 +15,23 @@ namespace HundunWorld.Game
         private string _playerName = "Player";
         private AnimatedModel _animatedModel;
         private bool _metaHumanApplied;
+        private MetaHumanCharacter _metaHuman;
+        private MetaHumanLook _appliedLook;
+        private SkinnedModel _appliedBodyModel;
+        private AnimatedModel _headModel;
+        private bool _headSettled;
+        private bool _remoteIdentityKnown;
+        private int _remoteGender;
+        private int _remoteBodyShapeSlot;
+
+        /// <summary>是否已收到服务端下发的性别/体型档。</summary>
+        public bool RemoteIdentityKnown => _remoteIdentityKnown;
+
+        /// <summary>服务端下发的性别（0 男 / 1 女）。</summary>
+        public int RemoteGender => _remoteGender;
+
+        /// <summary>服务端下发的体型档（该性别内 0/1）。</summary>
+        public int RemoteBodyShapeSlot => _remoteBodyShapeSlot;
 
         /// <summary>服务器分配的实体唯一 ID。</summary>
         public ulong EntityId
@@ -54,12 +71,69 @@ namespace HundunWorld.Game
         }
 
         /// <summary>
-        /// 把服务端下发的 MetaHuman 外观套到本 Actor：只认 Ada 身体（头部形状的承载骨在脸骨上），
+        /// 服务端下发的角色性别/体型档（随外观回执到达）：远端角色按它选身体模型。
+        /// <para>
+        /// 有换装管理器时把身份写进管理器并重算外形（空身体槽回退到对方体型，而不是本机玩家的档位）；
+        /// 没有管理器时直接按同一口径取基础身体模型。
+        /// </para>
+        /// </summary>
+        public void ApplyRemoteBodyIdentity(int gender, int bodyShapeSlot)
+        {
+            _remoteGender = gender == 1 ? 1 : 0;
+            _remoteBodyShapeSlot = Mathf.Clamp(bodyShapeSlot, 0, Equipment.EquipmentDatabase.BodyShapeSlotsPerGender - 1);
+            _remoteIdentityKnown = true;
+
+            var manager = Actor != null ? Actor.GetScript<HundunWorld.Game.Character.CharacterEquipmentManager>() : null;
+            if (manager != null)
+            {
+                manager.OverrideGender = _remoteGender;
+                manager.OverrideBodyShapeSlot = _remoteBodyShapeSlot;
+                manager.RefreshVisualBody();
+                return;
+            }
+
+            if (Actor != null)
+            {
+                HundunWorldGame.EnsureMetaHumanBody(Actor, _remoteGender, _remoteBodyShapeSlot);
+            }
+        }
+
+        /// <summary>把已收到的性别/体型同步给换装管理器（换装初始化前调用，保证回退身体用对方体型）。</summary>
+        public void SyncIdentityToEquipmentManager(HundunWorld.Game.Character.CharacterEquipmentManager manager)
+        {
+            if (manager == null || !_remoteIdentityKnown)
+            {
+                return;
+            }
+            manager.OverrideGender = _remoteGender;
+            manager.OverrideBodyShapeSlot = _remoteBodyShapeSlot;
+        }
+
+        /// <summary>
+        /// 是否是可以承载 MetaHuman 参数的「同源骨架身体」：旧 Ada 身体、四档 bodyShape 身体，
+        /// 以及同骨架的护甲/外观模型。占位人形（Character_1/2）骨架不同族，硬套会让主姿态链跨骨架断言。
+        /// </summary>
+        private static bool IsMetaHumanCarrierBody(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            string normalized = path.Replace('\\', '/');
+            return normalized.IndexOf("Ada_BodyPreview", StringComparison.OrdinalIgnoreCase) >= 0
+                || normalized.IndexOf("bodyShape", StringComparison.OrdinalIgnoreCase) >= 0
+                || normalized.IndexOf("/Items/Equipments/", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// 把服务端下发的 MetaHuman 外观套到本 Actor：只认同源骨架身体（bodyShape / Ada / 护甲外观），
         /// 人形占位身体直接跳过并留痕——硬套会让主姿态链跨骨架，引擎会断言。
+        /// 同一 Actor 换装换了身体模型时会把写回目标重挂到新模型并重放同一份外观。
         /// </summary>
         public bool ApplyMetaHumanLook(MetaHumanLook look, ulong characterId, int hairColorIndex = 0)
         {
-            if (look == null || _metaHumanApplied)
+            if (look == null)
             {
                 return _metaHumanApplied;
             }
@@ -71,10 +145,22 @@ namespace HundunWorld.Game
                 return false;
             }
 
-            if (body.SkinnedModel.Path.IndexOf("Ada_BodyPreview", StringComparison.OrdinalIgnoreCase) < 0)
+            if (!IsMetaHumanCarrierBody(body.SkinnedModel.Path))
             {
                 Debug.LogWarning($"[RemotePlayerActor] 远端外观跳过：角色 {characterId} 的身体不是 MetaHuman 承载模型（{body.SkinnedModel.Path}）");
                 return false;
+            }
+
+            bool sameBody = ReferenceEquals(_appliedBodyModel, body.SkinnedModel);
+            if (_metaHumanApplied && sameBody)
+            {
+                // 同一具身体已套过：外观更新（新修订号/换发色）时重放同一份 look，模型变了（换装）时往下重挂。
+                if (_metaHuman != null && !ReferenceEquals(_appliedLook, look) && _metaHuman.LoadLook(look))
+                {
+                    _appliedLook = look;
+                    Debug.Log($"[RemotePlayerActor] 远端外观已更新：角色 {characterId} rev={look.Revision}");
+                }
+                return true;
             }
 
             // 远端身体同样吃空动画图：用同一套程序化待机（有真实动画时自动让位）。
@@ -83,82 +169,98 @@ namespace HundunWorld.Game
                 body.AddScript<Character.ProceduralIdleDriver>();
             }
 
-            AnimatedModel head = null;
-            try
+            AnimatedModel head = _headModel;
+            if (!_headSettled)
             {
-                var headModel = Content.Load<SkinnedModel>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(Equipment.EquipmentDatabase.HeadModelPath), 10000.0);
-                if (headModel != null && headModel.IsLoaded)
-                {
-                    head = Actor.AddChild<AnimatedModel>();
-                    head.Name = $"RemoteHead_{characterId}";
-                    // 先关逐骨运动模糊再赋模型：缓冲在 OnSet 里就申请，写在赋值后面挡不住断言（#76）
-                    head.PerBoneMotionBlur = false;
-                    head.SkinnedModel = headModel;
-                    head.LocalPosition = Vector3.Zero;
-                    head.LocalScale = Vector3.One;
-                    head.AddScript<Character.WorldHeadMasterPose>();
-                }
-                else
-                {
-                    Debug.LogWarning($"[RemotePlayerActor] 远端头模型未就绪：角色 {characterId}");
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[RemotePlayerActor] 远端头挂载失败（角色 {characterId}）：{ex.Message}");
-            }
-
-            if (head != null)
-            {
+                _headSettled = true;
                 try
                 {
-                    var hairModel = Content.Load<Model>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(Equipment.EquipmentDatabase.HairCardsModelPath), 10000.0);
-                    if (hairModel != null && hairModel.IsLoaded)
+                    var headModel = Content.Load<SkinnedModel>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(Equipment.EquipmentDatabase.HeadModelPath), 10000.0);
+                    if (headModel != null && headModel.IsLoaded)
                     {
-                        var hair = head.AddChild<StaticModel>();
-                        hair.Name = $"RemoteHair_{characterId}";
-                        hair.Model = hairModel;
-
-                        var palette = UI.Ink.Pages.CharacterCreation.CcFacePresets.HairColors;
-                        var hairColor = palette.Length > 0
-                            ? palette[Mathf.Clamp(hairColorIndex, 0, palette.Length - 1)]
-                            : new Color(0.10f, 0.06f, 0.035f);
-                        var hairBase = hair.GetMaterial(0);
-                        if (hairBase != null && hairBase.CreateVirtualInstance() is MaterialInstance hairInstance)
-                        {
-                            hairInstance.SetParameterValue("HairColor", hairColor);
-                            hair.SetMaterial(0, hairInstance);
-                        }
-
-                        // 发型随 look 值走；Owner 在下方才挂上 MetaHumanCharacter，绑定器会懒解析。
-                        hair.AddScript<Character.MetaHumanHairBinder>();
+                        head = Actor.AddChild<AnimatedModel>();
+                        head.Name = $"RemoteHead_{characterId}";
+                        // 先关逐骨运动模糊再赋模型：缓冲在 OnSet 里就申请，写在赋值后面挡不住断言（#76）
+                        head.PerBoneMotionBlur = false;
+                        head.SkinnedModel = headModel;
+                        head.LocalPosition = Vector3.Zero;
+                        head.LocalScale = Vector3.One;
+                        head.AddScript<Character.WorldHeadMasterPose>();
+                        _headModel = head;
+                    }
+                    else
+                    {
+                        Debug.LogWarning($"[RemotePlayerActor] 远端头模型未就绪：角色 {characterId}");
                     }
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"[RemotePlayerActor] 远端头发挂载失败（角色 {characterId}）：{ex.Message}");
+                    Debug.LogWarning($"[RemotePlayerActor] 远端头挂载失败（角色 {characterId}）：{ex.Message}");
+                }
+
+                if (head != null)
+                {
+                    try
+                    {
+                        var hairModel = Content.Load<Model>(MetaHuman.Runtime.MetaHumanAssetUtil.ResolveProjectPath(Equipment.EquipmentDatabase.HairCardsModelPath), 10000.0);
+                        if (hairModel != null && hairModel.IsLoaded)
+                        {
+                            var hair = head.AddChild<StaticModel>();
+                            hair.Name = $"RemoteHair_{characterId}";
+                            hair.Model = hairModel;
+
+                            var palette = UI.Ink.Pages.CharacterCreation.CcFacePresets.HairColors;
+                            var hairColor = palette.Length > 0
+                                ? palette[Mathf.Clamp(hairColorIndex, 0, palette.Length - 1)]
+                                : new Color(0.10f, 0.06f, 0.035f);
+                            var hairBase = hair.GetMaterial(0);
+                            if (hairBase != null && hairBase.CreateVirtualInstance() is MaterialInstance hairInstance)
+                            {
+                                hairInstance.SetParameterValue("HairColor", hairColor);
+                                hair.SetMaterial(0, hairInstance);
+                            }
+
+                            // 发型随 look 值走；Owner 在下方才挂上 MetaHumanCharacter，绑定器会懒解析。
+                            hair.AddScript<Character.MetaHumanHairBinder>();
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning($"[RemotePlayerActor] 远端头发挂载失败（角色 {characterId}）：{ex.Message}");
+                    }
                 }
             }
 
-            var mh = Actor.GetScript<MetaHumanCharacter>() ?? Actor.AddScript<MetaHumanCharacter>();
+            var mh = _metaHuman ?? Actor.GetScript<MetaHumanCharacter>() ?? Actor.AddScript<MetaHumanCharacter>();
             if (mh == null)
             {
                 Debug.LogWarning($"[RemotePlayerActor] 无法添加 MetaHumanCharacter：角色 {characterId}");
                 return false;
             }
+            _metaHuman = mh;
 
             mh.CharacterRole = "remote";
             mh.ApplyOnStart = false;
             mh.TemplateIds = new[] { "metahuman.face_archetype", "metahuman.body_base" };
             mh.TargetModels = head != null ? new[] { body, head } : new[] { body };
             mh.EnableBoneScaleChannel = false;
-            if (!mh.IsLoaded)
+            if (!mh.IsLoaded && !mh.Load())
             {
-                mh.Load();
+                Debug.LogWarning($"[RemotePlayerActor] MetaHuman 装载失败：角色 {characterId}");
+                return false;
             }
 
-            bool applied = mh.LoadLook(look);
+            // 已套过外观但这具身体是换装后的新模型：重挂写回目标并重放同一份外观，
+            // 否则新模型上没有任何脸/体型参数（看起来像退回默认模型）。
+            bool applied = _metaHumanApplied
+                ? mh.RetargetModels(mh.TargetModels) && mh.LoadLook(look)
+                : mh.LoadLook(look);
             _metaHumanApplied = applied;
+            if (applied)
+            {
+                _appliedLook = look;
+                _appliedBodyModel = body.SkinnedModel;
+            }
 
             // 远端也要眨眼（与本地玩家同一套面部空闲动画）；张嘴 demo 关掉，避免隔着距离看到嘴一直动。
             if (applied && head != null)

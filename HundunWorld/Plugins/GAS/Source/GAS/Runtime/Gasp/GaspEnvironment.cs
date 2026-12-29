@@ -241,6 +241,390 @@ namespace HundunWorld.GAS.Gasp
         }
     }
 
+    /// <summary>
+    /// 环境感知的空隙（跨越）探测参数：近侧台面结束处（空隙前缘）+ 对岸台面（空隙后缘）的完整几何。
+    /// 由翻越探测器（Across 运动匹配）与起跳剪辑分类（Across/Cliff）共用，保证两处对环境的判断一致。
+    /// 全部单位厘米。
+    /// </summary>
+    public struct GaspGapSenseSettings
+    {
+        /// <summary>首个采样距离（避开角色胶囊半径）。</summary>
+        public float StartDistance;
+        /// <summary>粗采样步长。</summary>
+        public float Step;
+        /// <summary>边缘/台面深度细采样步长。</summary>
+        public float RefineStep;
+        /// <summary>有效空隙最小宽度。</summary>
+        public float MinWidth;
+        /// <summary>有效空隙最大宽度。</summary>
+        public float MaxWidth;
+        /// <summary>跨越落点最远水平距离。</summary>
+        public float MaxDistance;
+        /// <summary>近侧台面连续性容差：顶面与脚高差超过该值即离开近侧台面。</summary>
+        public float LevelTolerance;
+        /// <summary>对岸允许的最高抬升。</summary>
+        public float MaxRise;
+        /// <summary>对岸允许的最大落差。</summary>
+        public float MaxDrop;
+        /// <summary>对岸台面最小落脚深度（连续顶面长度）。</summary>
+        public float MinPlatformDepth;
+        /// <summary>对岸顶面需高出空隙底面/地面多少才认作对岸台面。</summary>
+        public float FarLiftOverFloor;
+        /// <summary>可站立顶面的最小法线 Y。</summary>
+        public float MinTopNormalY;
+        /// <summary>落点头顶净空要求（&lt;=0 关闭）。</summary>
+        public float CeilingClearance;
+        /// <summary>落点从对岸前缘内缩的最大距离。</summary>
+        public float MaxInset;
+
+        public static GaspGapSenseSettings Default => new GaspGapSenseSettings
+        {
+            StartDistance = 20f,
+            Step = 20f,
+            RefineStep = 5f,
+            MinWidth = 30f,
+            MaxWidth = 640f,
+            MaxDistance = 720f,
+            LevelTolerance = 15f,
+            MaxRise = 200f,
+            MaxDrop = 200f,
+            MinPlatformDepth = 45f,
+            FarLiftOverFloor = 15f,
+            MinTopNormalY = 0.7f,
+            CeilingClearance = 120f,
+            MaxInset = 45f,
+        };
+    }
+
+    /// <summary>环境空隙探测结果（含被拒绝前的中间几何，供起跳剪辑分类与日志诊断）。</summary>
+    public struct GaspGapSenseResult
+    {
+        /// <summary>完整可用：空隙宽度/对岸高差/落脚深度/落点支撑/头顶净空全部达标。</summary>
+        public bool Found;
+        /// <summary>找到了近侧台面结束处。</summary>
+        public bool GapStartFound;
+        /// <summary>近侧台面结束处确实是“往下掉”的空隙（不是台阶/障碍顶面）。</summary>
+        public bool IsGap;
+        /// <summary>找到了对岸候选台面（高度可能超出允许范围，需结合 Height 判断）。</summary>
+        public bool FarFound;
+        /// <summary>空隙内有可测到的底面/地面。</summary>
+        public bool HasFloor;
+        public float FloorY;
+        public float GapWidth;
+        public float Height;
+        public float FarY;
+        public float PlatformDepth;
+        public float NearEdgeDistance;
+        public float FarEdgeDistance;
+        public float LandingDistance;
+        public Vector3 NearEdge;
+        public Vector3 Landing;
+        public string RejectReason;
+    }
+
+    /// <summary>
+    /// 环境感知的空隙探测核心（纯物理射线，不依赖翻越状态机）：
+    /// 1) 近侧台面连续性：从脚高附近向下探测可站立顶面（±LevelTolerance），顶面被装饰/斜面遮挡不影响；
+    /// 2) 对岸识别：从顶面上方往下取“最高可站立顶面”（跳过非可站立命中），先记录空隙底面/地面，
+    ///    之后第一块高出底面 FarLiftOverFloor 的顶面即对岸台面（支持对岸更高/更低）；
+    /// 3) 近/远前缘与台面深度按 RefineStep 细扫，落点内缩后校验支撑与头顶净空。
+    /// 供 <see cref="GaspEnvironmentSensor"/>、翻越探针与起跳剪辑分类共用。
+    /// </summary>
+    public static class GaspGapSensor
+    {
+        public static bool Sense(Actor owner, uint layerMask, Vector3 feetWorld, Vector3 moveDirWorld,
+            in GaspGapSenseSettings s, out GaspGapSenseResult result)
+        {
+            result = default;
+            result.RejectReason = "";
+            var dir = moveDirWorld;
+            dir.Y = 0f;
+            if (dir.LengthSquared < 1e-5f)
+            {
+                result.RejectReason = "方向无效";
+                return false;
+            }
+            dir.Normalize();
+
+            float step = Mathf.Max(s.Step, 1f);
+            float start = Mathf.Max(s.StartDistance, 1f);
+            float maxDist = Mathf.Max(s.MaxDistance, start + step);
+            int count = (int)((maxDist - start) / step) + 1;
+            if (count < 3)
+            {
+                result.RejectReason = "采样数不足";
+                return false;
+            }
+
+            float probeAbove = Mathf.Max(s.MaxRise, 0f) + 20f;
+            float probeLen = Mathf.Max(s.MaxRise, 0f) + Mathf.Max(s.MaxDrop, 0f) + 40f;
+            var hasTop = new bool[count];
+            var topY = new float[count];
+            var near = new bool[count];
+            for (int i = 0; i < count; i++)
+            {
+                var p = feetWorld + dir * (start + i * step);
+                near[i] = HasWalkableNearLevel(owner, layerMask, p, feetWorld.Y, s.LevelTolerance, s.MinTopNormalY);
+                hasTop[i] = TryTopWalkable(owner, layerMask, p, probeAbove, probeLen, s.MinTopNormalY, out topY[i]);
+            }
+
+            int gapStart = -1;
+            for (int i = 0; i < count; i++)
+            {
+                if (!near[i])
+                {
+                    gapStart = i;
+                    break;
+                }
+            }
+            if (gapStart < 0)
+            {
+                result.RejectReason = "前方无空隙";
+                return false;
+            }
+            result.GapStartFound = true;
+
+            // 近侧台面结束处若是明显更高的顶面（台阶/矮墙/平台顶），不是空隙：交给普通翻越，
+            // 避免把“跳上更高平台”误判成跨越空隙。
+            if (hasTop[gapStart] && topY[gapStart] > feetWorld.Y + s.LevelTolerance)
+            {
+                result.RejectReason = $"台阶/障碍顶面非空隙 top={topY[gapStart]:F0}";
+                return false;
+            }
+            result.IsGap = true;
+
+            // 对岸：空隙后第一块高出空隙底面 FarLiftOverFloor 的顶面（深沟无底时第一个顶面即对岸）。
+            int farIdx = -1;
+            float lowestY = float.PositiveInfinity;
+            bool gapHasFloor = false;
+            for (int i = gapStart; i < count; i++)
+            {
+                if (!hasTop[i])
+                    continue;
+                float y = topY[i];
+                if (!gapHasFloor)
+                {
+                    if (i == gapStart)
+                    {
+                        lowestY = y;
+                        gapHasFloor = true;
+                        result.HasFloor = true;
+                        result.FloorY = y;
+                        continue;
+                    }
+                    farIdx = i;
+                    break;
+                }
+                if (y > lowestY + Mathf.Max(s.FarLiftOverFloor, 1f))
+                {
+                    farIdx = i;
+                    break;
+                }
+                if (y < lowestY)
+                {
+                    lowestY = y;
+                    result.FloorY = y;
+                }
+            }
+            if (farIdx < 0)
+            {
+                result.RejectReason = "对岸无支撑";
+                return false;
+            }
+            result.FarFound = true;
+            float farY = topY[farIdx];
+            result.FarY = farY;
+            result.Height = farY - feetWorld.Y;
+
+            float refine = Mathf.Max(s.RefineStep, 1f);
+            float gapSampleDist = start + gapStart * step;
+            float farSampleDist = start + farIdx * step;
+
+            // 近侧前缘细化：在 [gapSampleDist-step, gapSampleDist] 内找最后一个近侧支撑点。
+            float nearEdgeDist = Mathf.Max(0f, gapSampleDist - step);
+            for (float d = gapSampleDist; d >= nearEdgeDist - 1e-3f; d -= refine)
+            {
+                var p = feetWorld + dir * d;
+                if (HasWalkableNearLevel(owner, layerMask, p, feetWorld.Y, s.LevelTolerance, s.MinTopNormalY))
+                {
+                    nearEdgeDist = d;
+                    break;
+                }
+            }
+
+            // 对岸前缘细化：从 farSampleDist 往回细扫，第一个出现对岸顶面的位置。
+            float farEdgeDist = farSampleDist;
+            float farBackLimit = Mathf.Max(nearEdgeDist + refine, farSampleDist - step);
+            for (float d = farSampleDist; d >= farBackLimit - 1e-3f; d -= refine)
+            {
+                var p = feetWorld + dir * d;
+                if (HasWalkableAtHeight(owner, layerMask, p, farY, 8f, s.MinTopNormalY))
+                    farEdgeDist = d;
+                else
+                    break;
+            }
+            result.NearEdgeDistance = nearEdgeDist;
+            result.FarEdgeDistance = farEdgeDist;
+            result.GapWidth = Mathf.Max(0f, farEdgeDist - nearEdgeDist);
+
+            if (result.GapWidth < s.MinWidth)
+            {
+                result.RejectReason = $"空隙过窄 {result.GapWidth:F0}cm";
+                return false;
+            }
+            if (result.GapWidth > s.MaxWidth)
+            {
+                result.RejectReason = $"空隙过宽 {result.GapWidth:F0}cm";
+                return false;
+            }
+            if (result.Height > s.MaxRise || result.Height < -s.MaxDrop)
+            {
+                result.RejectReason = $"对岸高差超范围 {result.Height:F0}cm";
+                return false;
+            }
+
+            // 对岸台面深度：从对岸前缘向前细扫，连续保持同一高度。
+            float platformEnd = farEdgeDist;
+            float scanLimit = Mathf.Max(maxDist, farEdgeDist);
+            for (float d = farEdgeDist; d <= scanLimit + 1e-3f; d += refine)
+            {
+                var p = feetWorld + dir * d;
+                if (!HasWalkableAtHeight(owner, layerMask, p, farY, 8f, s.MinTopNormalY))
+                    break;
+                platformEnd = d;
+            }
+            result.PlatformDepth = Mathf.Max(0f, platformEnd - farEdgeDist);
+            if (result.PlatformDepth < s.MinPlatformDepth)
+            {
+                result.RejectReason = $"对岸落脚深度不足 {result.PlatformDepth:F0}cm";
+                return false;
+            }
+
+            float inset = Mathf.Min(Mathf.Max(s.MaxInset, 0f), result.PlatformDepth * 0.5f);
+            float landingDist = farEdgeDist + inset;
+            if (landingDist > s.MaxDistance)
+            {
+                result.RejectReason = $"跨越距离超限 {landingDist:F0}cm";
+                return false;
+            }
+            var landing = feetWorld + dir * landingDist;
+            landing.Y = farY;
+            if (!HasWalkableAtHeight(owner, layerMask, landing, farY, 10f, s.MinTopNormalY))
+            {
+                result.RejectReason = "落点无支撑";
+                return false;
+            }
+            if (s.CeilingClearance > 0f
+                && RayCastFirst(owner, layerMask, landing + Vector3.Up * 4f, Vector3.Up, s.CeilingClearance, out _))
+            {
+                result.RejectReason = "落点头顶净空不足";
+                return false;
+            }
+
+            var nearEdge = feetWorld + dir * nearEdgeDist;
+            nearEdge.Y = feetWorld.Y;
+            result.LandingDistance = landingDist;
+            result.Landing = landing;
+            result.NearEdge = nearEdge;
+            result.Found = true;
+            return true;
+        }
+
+        private static bool TryTopWalkable(Actor owner, uint layerMask, Vector3 point, float aboveRange,
+            float rayLength, float minTopNormalY, out float surfaceY)
+        {
+            surfaceY = 0f;
+            var start = point + Vector3.Up * Mathf.Max(aboveRange, 5f);
+            if (!Physics.RayCastAll(start, Vector3.Down, out RayCastHit[] hits, Mathf.Max(rayLength, 10f), layerMask, false))
+                return false;
+            System.Array.Sort(hits, (a, b) => a.Distance.CompareTo(b.Distance));
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                if (h.Collider == null || IsSelfOrChild(owner, h.Collider))
+                    continue;
+                // 跳过非可站立命中（装饰/斜面/悬挑底面），继续找更低的顶面。
+                if (h.Normal.Y < minTopNormalY)
+                    continue;
+                surfaceY = h.Point.Y;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool HasWalkableNearLevel(Actor owner, uint layerMask, Vector3 point, float feetY,
+            float tolerance, float minTopNormalY)
+        {
+            float tol = Mathf.Max(tolerance, 1f);
+            var start = new Vector3(point.X, feetY + tol + 2f, point.Z);
+            if (!Physics.RayCastAll(start, Vector3.Down, out RayCastHit[] hits, tol * 2f + 4f, layerMask, false))
+                return false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                if (h.Collider == null || IsSelfOrChild(owner, h.Collider))
+                    continue;
+                if (h.Normal.Y < minTopNormalY)
+                    continue;
+                if (Mathf.Abs(h.Point.Y - feetY) <= tol)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool HasWalkableAtHeight(Actor owner, uint layerMask, Vector3 point, float targetY,
+            float tolerance, float minTopNormalY)
+        {
+            float tol = Mathf.Max(tolerance, 1f);
+            var start = new Vector3(point.X, targetY + tol + 2f, point.Z);
+            if (!Physics.RayCastAll(start, Vector3.Down, out RayCastHit[] hits, tol * 2f + 4f, layerMask, false))
+                return false;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                if (h.Collider == null || IsSelfOrChild(owner, h.Collider))
+                    continue;
+                if (h.Normal.Y < minTopNormalY)
+                    continue;
+                if (Mathf.Abs(h.Point.Y - targetY) <= tol)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool RayCastFirst(Actor owner, uint layerMask, Vector3 start, Vector3 dir, float distance,
+            out RayCastHit hit)
+        {
+            hit = default;
+            if (distance <= 0f)
+                return false;
+            if (!Physics.RayCastAll(start, dir, out RayCastHit[] hits, distance, layerMask, false))
+                return false;
+            System.Array.Sort(hits, (a, b) => a.Distance.CompareTo(b.Distance));
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var h = hits[i];
+                if (h.Collider == null || IsSelfOrChild(owner, h.Collider))
+                    continue;
+                hit = h;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool IsSelfOrChild(Actor owner, Actor candidate)
+        {
+            Actor a = candidate;
+            while (a != null)
+            {
+                if (a == owner)
+                    return true;
+                a = a.Parent;
+            }
+            return false;
+        }
+    }
+
     /// <summary>世界空间障碍（探测器输出，供逐帧转到角色模型空间）。</summary>
     public struct GaspWorldObstacle
     {
@@ -284,6 +668,25 @@ namespace HundunWorld.GAS.Gasp
         public readonly List<GaspWorldObstacle> WorldObstacles = new List<GaspWorldObstacle>(24);
         public int LastRayCount { get; private set; }
         public int LastHitCount { get; private set; }
+
+        /// <summary>最近一次按需空隙探测结果（跨越/起跳分类共用同一份环境感知）。</summary>
+        public GaspGapSenseResult LastGap { get; private set; }
+
+        /// <summary>
+        /// 按需探测前方空隙 + 对岸台面（跨越 Across 运动匹配与起跳剪辑分类共用同一套环境感知射线）。
+        /// 与逐帧 <see cref="Sense"/> 的障碍扫描分离：只在请求跨越/起跳瞬间调用，避免每帧额外射线开销。
+        /// </summary>
+        public bool SenseGap(Vector3 feetWorld, Vector3 dirWorld, in GaspGapSenseSettings settings,
+            out GaspGapSenseResult result)
+        {
+            result = default;
+            result.RejectReason = "";
+            if (Owner == null)
+                return false;
+            bool ok = GaspGapSensor.Sense(Owner, LayerMask, feetWorld, dirWorld, in settings, out result);
+            LastGap = result;
+            return ok;
+        }
 
         /// <summary>绕角色重扫一遍障碍。feetWorld 为脚下地面点，forwardWorld 为前进方向（水平，可为零）。</summary>
         public void Sense(Vector3 feetWorld, Vector3 forwardWorld)

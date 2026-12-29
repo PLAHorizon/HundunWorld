@@ -823,6 +823,16 @@ namespace HundunWorld.Game
                 // 回包可能比 Actor 先到，所以这里也尝试套一次缓存（两处都是幂等的）。
                 if (kind == SelectableKind.Player)
                 {
+                    // 远端换装：与本地玩家同一套 CharacterEquipmentManager（穿戴的护甲/武器/外观模型）。
+                    // 先挂脚本、用已缓存快照套一次（回包可能早于 Actor 到达），
+                    // 再向服务端要权威装备清单；之后穿戴变化由服务端推送并应用到本 Actor。
+                    if (actor.GetScript<CharacterEquipmentManager>() == null)
+                    {
+                        actor.AddScript<CharacterEquipmentManager>();
+                    }
+                    HundunWorld.Game.Network.Handlers.RoleEquipmentSyncHandler.ApplyCachedToRemoteActor(entityId);
+                    _ = HundunWorld.Game.Network.Handlers.RoleEquipmentSyncHandler.RequestAsync(entityId);
+
                     var appearance = HundunWorld.Game.Services.MetaHumanAppearanceService.Instance;
                     appearance.TryApplyRemoteLook(entityId);
                     appearance.RequestRemoteAppearance(entityId);

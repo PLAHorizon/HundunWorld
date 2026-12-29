@@ -35,6 +35,9 @@ public class TraversalProtocolContractTests
             ArcHeight = 0.12f,
             EndYaw = 0.5f,
             CurveVersion = TraversalMath.Version,
+            VerticalProfile = 0x0102030405060708UL,
+            ArcProfile = 0x1122334455667788UL,
+            LandOnSupport = true,
         };
 
         SyncPacketCodec.Encode(packet, out var frame, out var length);
@@ -54,6 +57,9 @@ public class TraversalProtocolContractTests
             Assert.Equal(packet.ArcHeight, round.ArcHeight);
             Assert.Equal(packet.EndYaw, round.EndYaw);
             Assert.Equal(packet.CurveVersion, round.CurveVersion);
+            Assert.Equal(packet.VerticalProfile, round.VerticalProfile);
+            Assert.Equal(packet.ArcProfile, round.ArcProfile);
+            Assert.Equal(packet.LandOnSupport, round.LandOnSupport);
             Assert.Equal(SyncPacketKind.TraversalRequest, round.Kind);
         }
         finally

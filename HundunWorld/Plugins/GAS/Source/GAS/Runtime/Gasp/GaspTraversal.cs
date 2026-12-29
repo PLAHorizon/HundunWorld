@@ -14,6 +14,8 @@ namespace HundunWorld.GAS.Gasp
         Hurdle = 3,
         Climb = 4,
         Catch = 5,
+        /// <summary>跨越空隙（两段高墙/平台之间的间隙）：跳到对岸台面，使用 Jump_F_Start_Across 剪辑。</summary>
+        Across = 6,
     }
 
     /// <summary>翻越检测结果（世界空间，厘米）。对齐 UE GASP Traversal 检查输出（front/back ledge、back floor、depth/height）。</summary>
@@ -51,6 +53,12 @@ namespace HundunWorld.GAS.Gasp
         public byte MovementMode;
         /// <summary>水平速度（厘米/秒）。</summary>
         public float PlanarSpeed;
+        /// <summary>是否为跨越空隙探测结果（Action=Across，跳过 Chooser/高度门槛，走 Across 专用计划）。</summary>
+        public bool IsGapCrossing;
+        /// <summary>跨越空隙的对岸落点（对岸台面顶面内侧，世界空间厘米）。</summary>
+        public Vector3 GapLandingLocation;
+        /// <summary>空隙宽度（近缘到对岸边缘，厘米）。</summary>
+        public float GapWidth;
     }
 
     /// <summary>
@@ -81,6 +89,11 @@ namespace HundunWorld.GAS.Gasp
         {
             ledge.FromAir = !grounded;
             ledge.Gait = GaitFromSpeed(planarSpeed, walkRef, runRef, sprintRef);
+            if (ledge.IsGapCrossing)
+            {
+                ledge.Action = (byte)GaspTraversalAction.Across;
+                return;
+            }
             if (!grounded)
             {
                 ledge.Action = (byte)GaspTraversalAction.Catch;
@@ -108,6 +121,15 @@ namespace HundunWorld.GAS.Gasp
         bool TryFindLedge(Vector3 feetWorld, Vector3 moveDirWorld, out GaspLedgeInfo info);
     }
 
+    /// <summary>
+    /// 跨越空隙探测器接口（射线实现见 FlaxTraversalProbe；测试可替换）：
+    /// 前方有连续空隙且对岸有同高可落脚台面时返回 Action=Across 的探测结果。
+    /// </summary>
+    public interface IGaspGapProbe
+    {
+        bool TryFindGap(Vector3 feetWorld, Vector3 moveDirWorld, out GaspLedgeInfo info);
+    }
+
     public sealed class GaspTraversalSettings
     {
         public float MinHeight = 45f;
@@ -124,6 +146,25 @@ namespace HundunWorld.GAS.Gasp
         /// 收敛到更短的连续动作时长；“站上台面起身”段由 PlayRate 同步加速，避免起身过慢。
         /// </summary>
         public float TopLandingMaxDuration = 1.15f;
+        /// <summary>
+        /// 平地越障（Vault/Hurdle）速度匹配：平面速度高于该值才按“实际速度 / 剪辑根运动标称速度”缩放播放倍率
+        /// （低于该值视为站立起翻，保留剪辑原生节奏，不被拖成慢动作）。
+        /// </summary>
+        public float SpeedMatchMinSpeed = 60f;
+        /// <summary>速度匹配播放倍率下限（过慢的播放会显得像慢动作，低于此值不再继续减速）。</summary>
+        public float SpeedMatchMinRate = 0.55f;
+        /// <summary>速度匹配播放倍率上限（冲刺/高速时最多加速到此倍率，避免动作抽搐）。</summary>
+        public float SpeedMatchMaxRate = 1.6f;
+        /// <summary>越障弧高在障碍前/后缘处要保证的最小离顶余量（厘米）：按跨距内最低弧因子反算弧高。</summary>
+        public float ArcClearance = 8f;
+        /// <summary>跨越空隙（Across）最大水平距离（厘米，必须 ≤ 权威 TraversalLimits.MaxHorizontalDistance）。</summary>
+        public float MaxGapDistance = 720f;
+        /// <summary>跨越空隙允许的最大空隙宽度（厘米）。</summary>
+        public float GapMaxWidth = 640f;
+        /// <summary>跨越空隙允许的对岸最高抬升（厘米，与权威 TraversalLimits.GapMaxRiseHeight 对齐）。</summary>
+        public float GapMaxRiseHeight = 200f;
+        /// <summary>跨越空隙允许的对岸最大落差（厘米，与权威 TraversalLimits.GapMaxDropHeight 对齐）。</summary>
+        public float GapMaxDropHeight = 200f;
     }
 
     /// <summary>
@@ -174,12 +215,56 @@ namespace HundunWorld.GAS.Gasp
         /// <summary>实际播放的剪辑结束时间（BlendOut 通知起点，动作真正交还给移动系统的时刻）。</summary>
         public float CurveEndTime;
         /// <summary>
-        /// 上顶类（Mantle/Climb）专用：动画根运动垂直抬升到达顶面的归一化时刻（0~1）。
+        /// 上顶类（Mantle/Climb）专用：动画根运动竖直分量（源空间 Z）到达顶面的归一化时刻（0~1）。
         /// &gt;0 时启用"攀爬节奏曲线"：前 <see cref="RaisedTopOutT"/> 段按慢起慢停完成全部抬升，
-        /// 之后保持在顶面收势（对齐动画 rmY 到顶后锁死的真实形态），消除"电梯式缓慢上升"。
+        /// 之后保持在顶面收势（对齐动画根运动到顶后锁死的真实形态），消除"电梯式缓慢上升"。
         /// 0 = 不启用（平地越障/无抬升类）。
         /// </summary>
         public float RaisedTopOutT;
+
+        /// <summary>
+        /// 上顶类竖直进度剖面（8 点 × 8bit 打包，低字节在前；0 = 未启用）：
+        /// 窗口内根运动竖直分量归一化进度（首 0 末 1 单调），与共享层 <c>TraversalMath.Sample</c> 同一张表。
+        /// </summary>
+        public ulong VerticalProfile;
+        /// <summary>平地越障弧剖面（8 点 × 8bit 打包；0 = 未启用）：两端 0、峰 1。</summary>
+        public ulong ArcProfile;
+        /// <summary>结束时在终点登记落点临时支撑（跨越空隙落到对岸台面）。</summary>
+        public bool LandOnSupport;
+
+        /// <summary>剖面采样点数（与共享层 <c>TraversalMath.ProfileSamples</c> 一致）。</summary>
+        public const int ProfileSamples = 8;
+
+        /// <summary>把 0..1 的采样值打包成 64bit 剖面（与共享层 <c>TraversalMath.PackProfile</c> 同算法）。</summary>
+        public static ulong PackProfile(float[] values)
+        {
+            ulong packed = 0UL;
+            for (int i = 0; i < ProfileSamples; i++)
+            {
+                float v = values != null && i < values.Length ? Mathf.Clamp(values[i], 0f, 1f) : 0f;
+                var b = (byte)(v * 255f + 0.5f);
+                packed |= (ulong)b << (8 * i);
+            }
+            return packed;
+        }
+
+        /// <summary>按时间进度 t（0..1）线性插值采样打包剖面（与共享层 <c>TraversalMath.SampleProfile</c> 同算法）。</summary>
+        public static float SampleProfile(ulong packed, float t)
+        {
+            if (packed == 0UL)
+                return 0f;
+            t = Mathf.Clamp(t, 0f, 1f);
+            float pos = t * (ProfileSamples - 1);
+            int i0 = (int)Mathf.Floor(pos);
+            if (i0 >= ProfileSamples - 1)
+                return ((packed >> (8 * (ProfileSamples - 1))) & 0xFFUL) / 255f;
+            if (i0 < 0)
+                i0 = 0;
+            float frac = pos - i0;
+            float a = ((packed >> (8 * i0)) & 0xFFUL) / 255f;
+            float b = ((packed >> (8 * (i0 + 1))) & 0xFFUL) / 255f;
+            return a + (b - a) * frac;
+        }
 
         public bool Done => Elapsed >= Duration;
         public float Alpha => Mathf.Saturate(Duration <= 1e-4f ? 1f : Elapsed / Duration);
@@ -210,13 +295,13 @@ namespace HundunWorld.GAS.Gasp
             float a = Alpha;
             bool raised = EndPosition.Y - StartPosition.Y > 10f;
 
-            // 上顶类专属节奏：动画根运动垂直抬升到顶后（rmY 锁死），位移必须同步停在顶面收势，
+            // 上顶类专属节奏：动画根运动竖直分量到顶后（rmZ 锁死），位移必须同步停在顶面收势，
             // 否则身体会在动画已站稳的阶段继续被曲线匀速顶上去 → "坐电梯般缓慢上升"。
             if (RaisedTopOutT > 0.01f && raised)
             {
                 if (a >= RaisedTopOutT)
                     return 1f;
-                // 抓墙期（前段）几乎不抬身（对齐动画前 ~18% rmY≈0），引体期爆发跨上。
+                // 抓墙期（前段）几乎不抬身（对齐动画前 ~18% 竖直根运动≈0），引体期爆发跨上。
                 const float grabPhase = 0.22f;
                 float localT = a / RaisedTopOutT;
                 if (localT < grabPhase)
@@ -252,7 +337,18 @@ namespace HundunWorld.GAS.Gasp
         {
             float t = EvaluateWarpedAlpha();
             var p = Vector3.Lerp(StartPosition, EndPosition, t);
-            p.Y += ArcHeight * Mathf.Sin(Alpha * Mathf.Pi);
+            // 竖直进度改用根运动剖面表（与权威侧 TraversalMath.Sample 同一张表、同一时间进度 Alpha），
+            // 保证本地预测的抬升节奏逐帧贴合剪辑自身竖直根运动且与权威一致。
+            bool raised = EndPosition.Y - StartPosition.Y > 10f;
+            if (VerticalProfile != 0UL && raised)
+                p.Y = StartPosition.Y + (EndPosition.Y - StartPosition.Y) * SampleProfile(VerticalProfile, Alpha);
+            if (ArcHeight != 0f)
+            {
+                float arcFactor = ArcProfile != 0UL
+                    ? SampleProfile(ArcProfile, Alpha)
+                    : Mathf.Sin(Alpha * Mathf.Pi);
+                p.Y += ArcHeight * arcFactor;
+            }
             return p;
         }
 
@@ -293,6 +389,8 @@ namespace HundunWorld.GAS.Gasp
                 return -1;
             }
             var action = (GaspTraversalAction)ledge.Action;
+            if (action == GaspTraversalAction.Across)
+                return SelectAcross(db, in ledge, out reason);
             if (action == GaspTraversalAction.Auto || action == GaspTraversalAction.Mantle)
                 return SelectMantleAlias(db, in ledge, out reason);
 
@@ -331,6 +429,46 @@ namespace HundunWorld.GAS.Gasp
                 return fallback;
             }
             reason = "没有高度匹配的 Mantle 剪辑";
+            return -1;
+        }
+
+        /// <summary>
+        /// 跨越空隙选库：库里的 Jump_F_Start_Across_Lfoot/Rfoot 属 Air 标签（不是 Traversal 标签），
+        /// 按落脚侧（<see cref="GaspLedgeInfo.Side"/>）选 Lfoot/Rfoot，另一侧仅作兜底。
+        /// </summary>
+        public static int SelectAcross(GaspAnimationDatabase db, in GaspLedgeInfo ledge, out string reason)
+        {
+            reason = null;
+            if (db == null || !db.IsLoaded)
+            {
+                reason = "动画库未加载";
+                return -1;
+            }
+            string foot = ledge.Side == 0 ? "Lfoot" : "Rfoot";
+            string altFoot = ledge.Side == 0 ? "Rfoot" : "Lfoot";
+            int best = -1;
+            int bestScore = int.MinValue;
+            for (int i = 0; i < db.Clips.Count; i++)
+            {
+                var clip = db.Clips[i];
+                string n = clip.Name;
+                if (n.IndexOf("_Start_Across_", System.StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+                int score = 10;
+                if (n.EndsWith(foot, System.StringComparison.OrdinalIgnoreCase)) score += 4;
+                else if (n.EndsWith(altFoot, System.StringComparison.OrdinalIgnoreCase)) score += 1;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = i;
+                }
+            }
+            if (best >= 0)
+            {
+                reason = $"action=Across side={foot} score={bestScore}";
+                return best;
+            }
+            reason = "没有匹配的 Across 剪辑";
             return -1;
         }
 
@@ -435,6 +573,18 @@ namespace HundunWorld.GAS.Gasp
                 LastReason = "没有检测到边缘";
                 RejectCount++;
                 return false;
+            }
+            // 跨越空隙（Across）：落点与起点同高（权威 landingOk 区间 [-25, +2]），不走高度门槛/Chooser，
+            // 走专用“根运动轨迹扭曲”计划（水平位移按落点距离缩放、竖直弧取剪辑根运动剖面）。
+            if (ledge.IsGapCrossing || ledge.Action == (byte)GaspTraversalAction.Across)
+            {
+                if (ledge.Height > Settings.GapMaxRiseHeight || ledge.Height < -Settings.GapMaxDropHeight)
+                {
+                    LastReason = $"跨越落点高度超范围 {ledge.Height:F0}cm";
+                    RejectCount++;
+                    return false;
+                }
+                return TryStartAcross(in ledge, feetPosition, rotation, planarSpeed >= 0f ? planarSpeed : ledge.PlanarSpeed, grounded);
             }
             if (ledge.Height < Settings.MinHeight || ledge.Height > Settings.MaxHeight)
             {
@@ -555,6 +705,9 @@ namespace HundunWorld.GAS.Gasp
             bool hasWarpFront = false, hasWarpBackLedge = false, hasWarpBackFloor = false;
             Vector3 warpBackLedgePos = default, warpBackFloorPos = default;
             float warpBackFloorTime = 0f;
+            // 越障跨距两端（用于按实际弧剖面反算所需弧高，见下方弧剖面块）。
+            Vector3 arcFrontEdge = default, arcBackEdge = default;
+            bool hasArcSpan = false;
             if (usedChooser)
             {
                 var frontN = ledge.FrontLedgeNormal;
@@ -687,6 +840,26 @@ namespace HundunWorld.GAS.Gasp
                     end.X = feetPosition.X + flat.X * k;
                     end.Z = feetPosition.Z + flat.Z * k;
                 }
+
+                // 越障弧高按障碍跨距内的最低弧因子反算：权威轨迹的竖直项 = arc·4t(1−t)（起终同高），
+                // 水平进度 s(t)=Hermite(1.15,0.75)。障碍前/后缘落在行程后段时弧线已在下降，
+                // 固定 height+15 在高/深障碍上余量不足（125cm 高、42cm 深、行程 240cm 时前缘只剩 ~2cm，
+                // 脚会蹭到栏板上沿）；按跨距内最小弧因子反算并保证 ≥ArcClearance 余量，封顶 height+40 防夸张。
+                if (action == GaspTraversalAction.Vault || action == GaspTraversalAction.Hurdle)
+                {
+                    var backEdge = ledge.HasBackLedge
+                        ? ledge.BackLedgeLocation
+                        : frontPos + inward * Mathf.Min(ledge.ObstacleDepth, 80f);
+                    arcFrontEdge = frontPos;
+                    arcBackEdge = backEdge;
+                    hasArcSpan = true;
+                    float minFactor = MinArcFactorOverObstacle(feetPosition, end, frontPos, backEdge);
+                    if (minFactor > 0.05f)
+                    {
+                        float need = (ledge.Height + Settings.ArcClearance) / minFactor;
+                        arcHeight = Mathf.Max(arcHeight, Mathf.Min(need, ledge.Height + 40f));
+                    }
+                }
             }
             else
             {
@@ -729,12 +902,16 @@ namespace HundunWorld.GAS.Gasp
             }
             float clipEnd = usedChooser ? Mathf.Clamp(motionEnd * montageRate, 0.05f, clipLength) : clipLength;
 
-            // 上顶类（Mantle/Climb）动作窗口校准（按动画自身根运动相位取窗口）：
-            // 动画真实节奏 = 抓沿起势 → 引体拉起 → 抬腿跨上（rmY 封顶）→ 站定收势（rmY 不变，仅 BlendOut 淡出）。
-            // 旧实现两种截法都不连贯：播到 BlendOut 结束再压到 2s → 跨腿上台一闪而过；
-            // 掐在 rmY 封顶 → 跨腿上台半途截断直接切待机，与“站到台面”的动画断开。
-            // 现在终点 = 封顶后保留一小段站定收势（不越过 Montage 有效尾段），让“跨腿上台→站到台面”
-            // 在同一段动画里连贯完成；起点在下方只保留起手抓沿姿态约 0.15s，删掉根运动开始前的静止拖时。
+            // 上顶类（Mantle/Climb）动作窗口校准（按动画自身“竖直根运动”相位取窗口）：
+            // 动画真实节奏 = 抓沿起势 → 引体拉起（根运动竖直分量上升）→ 到顶（竖直分量封顶）→ 抬腿跨上/站定收势。
+            // 注意根运动是 UE 源控制空间（X=左、Y=前、Z=上），竖直分量是 Z 而不是 Y：
+            // 旧实现误用 Y（前向）判“抬升起点/封顶”，对 walk/run 变体（含走近/跑近段，前向位移从 0 秒就在增长）
+            // 会把整段跑近 + 落地后跑开都算进动作窗口（Mantle walk 3.80s、Climb walk 3.41s），再被
+            // TopLandingMaxDuration 压到 1.15s → PlayRate 高达 2.97~3.30x，翻墙动画被压成一团；
+            // 且窗口终点取“前向位移封顶”对 walk/run 变体落在剪辑末尾（跑开结束处），跨腿上台后还多播一段走开。
+            // 现在：起点 = 竖直根运动开始抬升前 0.15s（删掉跑近/抓沿前的拖时）；
+            // 终点 = UE Montage 的 BlendOut 通知起点（UE 认为动作结束、交还移动系统处）+ 0.12s 站定收势，
+            // 既包含跨腿上台/站定，又不会把落地后的走开段卷进来。
             float topOutClipTime = -1f;
             float riseStartClipTime = -1f;
             bool raisedPlanEarly = end.Y - feetPosition.Y > 10f;
@@ -745,9 +922,12 @@ namespace HundunWorld.GAS.Gasp
                 if (topOutClipTime > 0.5f)
                 {
                     riseStartClipTime = FindVerticalRootRiseTime(clipInfo, 0f, clipEnd);
-                    // 封顶后只保留 0.12s 站定收势（压缩后约 0.07s）：姿态落到站定即交还待机，起身不再拖慢。
-                    float settleEnd = Mathf.Min(clipEnd, topOutClipTime + 0.12f);
-                    clipEnd = Mathf.Max(topOutClipTime, settleEnd);
+                    float actionEnd = montage != null && montage.BlendOutWindows.Count > 0
+                        ? montage.BlendOutWindows[0].StartTime
+                        : topOutClipTime;
+                    float settleEnd = Mathf.Min(clipLength, Mathf.Max(topOutClipTime, actionEnd) + 0.12f);
+                    clipEnd = Mathf.Min(clipEnd, settleEnd);
+                    clipEnd = Mathf.Max(clipEnd, topOutClipTime);
                 }
             }
 
@@ -854,6 +1034,29 @@ namespace HundunWorld.GAS.Gasp
             {
                 duration = Mathf.Clamp(span, 0.25f, durationCap);
             }
+            // 平地越障（Vault/Hurdle）位移速度匹配：位移走的是剪辑根运动（travel≈窗口内前向根运动），
+            // 固定 PlayRate=1 时角色翻越期间的速度恒等于剪辑标称速度（run 变体 500cm/s、walk 273cm/s），
+            // 与本作实际移动速度（奔跑 300 / 走 150~200 / 冲刺 600~750）脱节：run 翻 53cm 栏被甩出 240cm
+            //（位移速度 1.67×）、落地后又骤降回 300，观感就是翻墙瞬间加速前冲 + 落地打滑。
+            // 与地面运动匹配的 PlayRate 同口径：按“实际平面速度 / 窗口内根运动标称速度”缩放播放倍率，
+            // 位移与动画同比例缩放 → 翻越期间位移速度 = 角色真实移动速度，脚步与位移仍严格同步。
+            if (clipDurationOverride <= 0f && usedChooser && !topLandingAction
+                && (action == GaspTraversalAction.Vault || action == GaspTraversalAction.Hurdle)
+                && clipInfo.HasRootMotionTranslation && clipInfo.RootMotionSourcePositions != null
+                && span > 0.05f && speed > Settings.SpeedMatchMinSpeed)
+            {
+                float clipTravel = clipInfo.SampleRootMotionSourcePosition(clipEnd).Y
+                                 - clipInfo.SampleRootMotionSourcePosition(t0).Y;
+                float clipSpeed = clipTravel / span;
+                if (clipSpeed > 40f)
+                {
+                    float speedRate = Mathf.Clamp(speed / clipSpeed, Settings.SpeedMatchMinRate, Settings.SpeedMatchMaxRate);
+                    // 阈值附近平滑过渡（MinSpeed 起 60cm/s 内权重 0→1）：避免刚过阈值就整段倍率突变导致时长跳变。
+                    float weight = Mathf.Clamp((speed - Settings.SpeedMatchMinSpeed) / 60f, 0f, 1f);
+                    speedRate = Mathf.Lerp(1f, speedRate, weight);
+                    duration = Mathf.Clamp(span / speedRate, 0.25f, durationCap);
+                }
+            }
             float playRate = Mathf.Clamp(span / duration, 0.25f, 4f);
 
             var curve = clipInfo.DistanceFromLedge;
@@ -883,43 +1086,154 @@ namespace HundunWorld.GAS.Gasp
             // 供日志/烟雾检查：动作真正结束的剪辑时间（上顶类 = 根运动封顶 + 站定收势）。
             float explicitLength = clipEnd;
 
-            // 上顶类节奏锚点：扫描播放窗口 [t0, clipEnd] 内根运动 rmY，找到"到达峰值并锁死"的时刻。
-            // 位移曲线在该归一化时刻前完成全部抬升、之后保持在顶面收势——避免动画已站稳而身体还在爬升。
+            // 上顶类节奏锚点：扫描播放窗口 [t0, clipEnd] 内根运动竖直分量（源空间 Z，向上为正），
+            // 找到"到顶并锁死"的归一化时刻。位移曲线在该时刻前完成全部抬升、之后保持在顶面收势——
+            // 避免动画已站稳而身体还在爬升（旧实现误用 Y 前向分量，walk/run 变体锚点被推到 1.0）。
             float raisedTopOutT = 0f;
             bool raisedPlan = end.Y - feetPosition.Y > 10f;
             if (topLandingAction && raisedPlan && clipInfo.HasRootMotionTranslation
                 && clipInfo.RootMotionSourcePositions != null && clipInfo.RootMotionSourcePositions.Length >= 4
                 && clipEnd > t0 + 0.1f)
             {
-                float rmBaseY = clipInfo.SampleRootMotionSourcePosition(t0).Y;
-                float rmPeakY = rmBaseY;
+                float rmBaseUp = clipInfo.SampleRootMotionSourcePosition(t0).Z;
+                float rmPeakUp = rmBaseUp;
                 float peakT = t0;
                 int pts = clipInfo.RootMotionSourcePositions.Length;
                 float clipRate = clipInfo.Length > 1e-4f ? clipInfo.Length : 1f;
-                // 窗口内逐点扫描 rmY；记录最大抬升首次出现的时刻。
+                // 窗口内逐点扫描竖直根运动；记录最大抬升首次出现的时刻。
                 for (int f = 0; f < pts; f++)
                 {
                     float ft = (float)f / (pts - 1) * clipRate;
                     if (ft < t0 - 1e-4f || ft > clipEnd + 1e-4f)
                         continue;
-                    float y = clipInfo.RootMotionSourcePositions[f].Y - rmBaseY;
-                    if (y > rmPeakY + 0.5f)
+                    float up = clipInfo.RootMotionSourcePositions[f].Z - rmBaseUp;
+                    if (up > rmPeakUp + 0.5f)
                     {
-                        rmPeakY = y;
+                        rmPeakUp = up;
                         peakT = ft;
                     }
                 }
-                if (rmPeakY > 20f)
+                if (rmPeakUp > 20f)
                 {
-                    // 归一化到计划播放窗口：窗口终点 = 封顶 + 站定收势，锚点在 0.8 左右（约 80% 处身体到顶，
-                    // 余下 ~0.25s 与动画的“站定收势”同步收尾，不再到顶后久站）。
-                    // 仍钳制下限 0.55，避免极端短剪辑的抬升段被压太短。
+                    // 归一化到计划播放窗口：锚点 = 动画到顶时刻在窗口内的位置（Climb_Start 站立约 0.68、
+                    // Mantle_1_0 站立约 0.33），余下时间是动画的抬腿跨上/站定收势，身体保持在顶面收势。
+                    // 钳制下限 0.25，避免极端短剪辑的抬升段被压太短。
                     float spanClip = clipEnd - t0;
                     float nt = (peakT - t0) / spanClip;
-                    raisedTopOutT = Mathf.Clamp(nt, 0.55f, 1f);
+                    raisedTopOutT = Mathf.Clamp(nt, 0.25f, 1f);
                     // 攀爬节奏曲线本身已含"慢起-爆发-到顶保持"的抬升形状，中段不需要再叠加抛物线弧，
                     // 否则弧峰与快抬段重叠会让身体越过顶面（peakY > endY）。收敛为仅保留极小的越沿余量。
                     arcHeight = Mathf.Min(arcHeight, 2f);
+                }
+            }
+
+            // 竖直轨迹剖面（v37）：把剪辑自身竖直根运动打包进计划，权威曲线按同一张表逐帧采样：
+            //  · 上顶类（Mantle/Climb）：V(t) = 窗口内 rmZ 归一化进度（首 0 末 1 强制单调），
+            //    抬升节奏逐帧贴合动画真实根运动（抓沿慢起/引体爆发/到顶锁死由数据决定，而非通用缓动猜测）；
+            //  · 平地越障（Vault/Hurdle）：A(t) = rmZ 去掉两端线性基线后的归一化弧剖面（两端 0、峰 1），
+            //    弧峰时刻/形状跟随剪辑真实越障弧。
+            ulong verticalProfile = 0UL;
+            ulong arcProfile = 0UL;
+            if (usedChooser && clipInfo.HasRootMotionTranslation && clipInfo.RootMotionSourcePositions != null
+                && clipInfo.RootMotionSourcePositions.Length >= 4 && clipEnd > t0 + 0.1f)
+            {
+                const int n = GaspTraversalPlan.ProfileSamples;
+                var zs = new float[n];
+                float spanClip = clipEnd - t0;
+                for (int i = 0; i < n; i++)
+                {
+                    float ct = t0 + spanClip * i / (n - 1);
+                    zs[i] = clipInfo.SampleRootMotionSourcePosition(ct).Z;
+                }
+                float baseZ = zs[0];
+                float rise = zs[n - 1] - baseZ;
+                if (raisedPlan && rise > 5f)
+                {
+                    var vs = new float[n];
+                    float last = 0f;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float v = Mathf.Clamp((zs[i] - baseZ) / rise, 0f, 1f);
+                        if (v < last) v = last; // 强制单调：根运动回抽不得让位移倒退
+                        vs[i] = v;
+                        last = v;
+                    }
+                    vs[0] = 0f;
+                    vs[n - 1] = 1f;
+                    verticalProfile = GaspTraversalPlan.PackProfile(vs);
+                }
+                else if (!topLandingAction)
+                {
+                    // 平地越障：竖直残差必须按“前向根运动进度”重采样到计划的水平进度 s(t)（Hermite 1.15/0.75），
+                    // 再折回时间 t 打包——否则剪辑时间与 Hermite 水平进度错位（根运动起步慢于 Hermite 时，
+                    // 到达障碍前沿的时刻剪辑还没起跳，弧高再大也压不住）；按进度重采样后
+                    // 2D 轨迹 (水平, 竖直) 仍是剪辑自身的越障弧，水平进度仍由权威 Hermite 决定。
+                    float fwd0 = clipInfo.SampleRootMotionSourcePosition(t0).Y;
+                    float fwd1 = clipInfo.SampleRootMotionSourcePosition(clipEnd).Y;
+                    float fwdSpan = fwd1 - fwd0;
+                    float zStartP = clipInfo.SampleRootMotionSourcePosition(t0).Z;
+                    float zEndP = clipInfo.SampleRootMotionSourcePosition(clipEnd).Z;
+                    if (fwdSpan > 5f)
+                    {
+                        var residual = new float[n];
+                        float peak = 0f;
+                        for (int i = 0; i < n; i++)
+                        {
+                            float t = i / (n - 1f);
+                            float s = GaspTraversalPlan.EaseProgress(t, false);
+                            // 二分反解“前向根运动进度 = s”的剪辑时刻（累计位移单调递增）。
+                            float lo = t0, hi = clipEnd;
+                            for (int it = 0; it < 24; it++)
+                            {
+                                float mid = (lo + hi) * 0.5f;
+                                float f = (clipInfo.SampleRootMotionSourcePosition(mid).Y - fwd0) / fwdSpan;
+                                if (f < s) lo = mid; else hi = mid;
+                            }
+                            float ct = (lo + hi) * 0.5f;
+                            float z = clipInfo.SampleRootMotionSourcePosition(ct).Z;
+                            float lin = zStartP + (zEndP - zStartP) * s;
+                            residual[i] = z - lin;
+                            if (residual[i] > peak) peak = residual[i];
+                        }
+                        if (peak > 5f)
+                        {
+                            var av = new float[n];
+                            for (int i = 0; i < n; i++)
+                                av[i] = Mathf.Clamp(residual[i] / peak, 0f, 1f);
+                            av[0] = 0f;
+                            av[n - 1] = 0f;
+                            arcProfile = GaspTraversalPlan.PackProfile(av);
+                        }
+                    }
+                }
+            }
+
+            // 弧高按“实际弧剖面”重算：旧实现按抛物弧 4t(1-t) 反算最低弧因子，
+            // 剖面替换后同一弧高在障碍前沿可能不够高 → 用剖面在障碍跨距内的最低值反算所需弧高。
+            if (arcProfile != 0UL && hasArcSpan)
+            {
+                var flatDir = new Vector3(end.X - feetPosition.X, 0f, end.Z - feetPosition.Z);
+                float flatLen = flatDir.Length;
+                if (flatLen > 1f)
+                {
+                    var dir = flatDir / flatLen;
+                    float sF = Mathf.Clamp(Vector3.Dot(new Vector3(arcFrontEdge.X - feetPosition.X, 0f, arcFrontEdge.Z - feetPosition.Z), dir) / flatLen, 0f, 1f);
+                    float sB = Mathf.Clamp(Vector3.Dot(new Vector3(arcBackEdge.X - feetPosition.X, 0f, arcBackEdge.Z - feetPosition.Z), dir) / flatLen, 0f, 1f);
+                    float tF = InverseFlatProgress(sF);
+                    float tB = InverseFlatProgress(sB);
+                    if (tB < tF) { float tmp = tF; tF = tB; tB = tmp; }
+                    float minFactor = 1f;
+                    for (int k = 0; k <= 32; k++)
+                    {
+                        float t = tF + (tB - tF) * k / 32f;
+                        float a = GaspTraversalPlan.SampleProfile(arcProfile, t);
+                        if (a < minFactor) minFactor = a;
+                    }
+                    if (minFactor > 0.05f)
+                    {
+                        float need = (ledge.Height + Settings.ArcClearance) / minFactor;
+                        arcHeight = Mathf.Max(arcHeight, Mathf.Min(need, ledge.Height + 40f));
+                    }
                 }
             }
 
@@ -942,6 +1256,8 @@ namespace HundunWorld.GAS.Gasp
                 CurveStartTime = t0,
                 CurveEndTime = clipEnd,
                 RaisedTopOutT = raisedTopOutT,
+                VerticalProfile = verticalProfile,
+                ArcProfile = arcProfile,
                 Montage = montage,
                 MontageName = montage != null ? montage.Name : "",
                 ActionName = action.ToString(),
@@ -970,6 +1286,154 @@ namespace HundunWorld.GAS.Gasp
         }
 
         /// <summary>
+        /// 跨越空隙（Across）计划：按剪辑 Jump_F_Start_Across 的根运动做“运动匹配”：
+        /// 取“起跳到落回同高”的根运动窗口，水平位移按落点距离做轨迹扭曲（空间等比缩放），
+        /// 时长按缩放比缩放以保持水平速度与根运动一致，竖直弧直接取剪辑竖直根运动剖面。
+        /// 与权威层 TraversalMath.Sample 同一套曲线（XY Hermite + ArcProfile 弧），服务端按同一计划推进。
+        /// </summary>
+        private bool TryStartAcross(in GaspLedgeInfo ledge, Vector3 feetPosition, Quaternion rotation,
+            float planarSpeed, bool grounded)
+        {
+            int clip = GaspTraversalSelector.SelectAcross(Database, in ledge, out string selectReason);
+            if (clip < 0)
+            {
+                LastReason = selectReason ?? "没有匹配的 Across 剪辑";
+                RejectCount++;
+                return false;
+            }
+            var clipInfo = Database.Clips[clip];
+            Vector3 end = ledge.GapLandingLocation;
+            end.Y = ledge.TopPoint.Y;
+            var flat = new Vector3(end.X - feetPosition.X, 0f, end.Z - feetPosition.Z);
+            float travel = flat.Length;
+            if (travel < 60f)
+            {
+                LastReason = $"跨越距离太近 {travel:F0}cm";
+                RejectCount++;
+                return false;
+            }
+            if (travel > Settings.MaxGapDistance)
+            {
+                LastReason = $"跨越距离超限 {travel:F0}cm > {Settings.MaxGapDistance:F0}cm";
+                RejectCount++;
+                return false;
+            }
+
+            bool hasRm = FindJumpLandWindow(clipInfo, out float landTime, out float maxUp, out float clipFwd);
+            if (!hasRm)
+            {
+                // 根运动缺失的兜底：0.72s 窗口 + 对称抛物弧，保证仍可跨越。
+                landTime = 0.72f;
+                maxUp = 80f;
+                clipFwd = travel;
+            }
+            // 长距离跨越：warpK 上限放到 2.6（≈840cm 前向根位移），时长由权威 MaxDuration=2s 封顶。
+            float warpK = Mathf.Clamp(travel / Mathf.Max(clipFwd, 1f), 0.45f, 2.6f);
+            float maxDuration = Mathf.Max(0.25f, Settings.MaxDuration);
+            float duration = Mathf.Clamp(landTime * warpK, 0.25f, maxDuration);
+            float playRate = Mathf.Clamp(landTime / duration, 0.35f, 2.5f);
+            float arcHeight = Mathf.Clamp(maxUp * warpK, 0f, 240f);
+
+            const int n = GaspTraversalPlan.ProfileSamples;
+            var av = new float[n];
+            float z0 = hasRm ? clipInfo.SampleRootMotionSourcePosition(0f).Z : 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (n - 1f);
+                float v;
+                if (hasRm && maxUp > 1f)
+                {
+                    float z = clipInfo.SampleRootMotionSourcePosition(landTime * t).Z;
+                    v = Mathf.Clamp((z - z0) / maxUp, 0f, 1f);
+                }
+                else
+                {
+                    v = Mathf.Sin(Mathf.Pi * t);
+                }
+                av[i] = v;
+            }
+            av[0] = 0f;
+            av[n - 1] = 0f;
+            ulong arcProfile = GaspTraversalPlan.PackProfile(av);
+
+            Plan = new GaspTraversalPlan
+            {
+                Clip = clip,
+                ClipName = clipInfo.Name,
+                Duration = duration,
+                StartPosition = feetPosition,
+                EndPosition = end,
+                StartRotation = rotation,
+                EndRotation = rotation,
+                ArcHeight = arcHeight,
+                Elapsed = 0f,
+                PlayRate = playRate,
+                DistanceCurve = null,
+                ClipLength = clipInfo.Length,
+                CurveStartTime = 0f,
+                CurveEndTime = landTime,
+                RaisedTopOutT = 0f,
+                VerticalProfile = 0UL,
+                ArcProfile = arcProfile,
+                Montage = null,
+                MontageName = "",
+                ActionName = "Across",
+                ChooserAction = 0,
+                MontageStartTime = 0f,
+                MontageLength = landTime,
+                FromChooser = false,
+                LandOnSupport = true,
+            };
+            var stored = ledge;
+            stored.Action = (byte)GaspTraversalAction.Across;
+            if (stored.Gait == 0 && planarSpeed > 1f)
+                stored.Gait = GaspTraversalClassifier.GaitFromSpeed(planarSpeed, 200f, 400f, 600f);
+            stored.FromAir = !grounded;
+            Ledge = stored;
+            Active = true;
+            StartedThisTick = true;
+            StartCount++;
+            return true;
+        }
+
+        /// <summary>
+        /// 找跳跃剪辑“起跳到落回同高”的根运动窗口：
+        /// landTime = 竖直根运动过峰后回落到起点高度（≤1cm）的时刻；maxUp = 窗口内最大抬升；fwdTravel = 窗口内前向位移。
+        /// </summary>
+        public static bool FindJumpLandWindow(GaspClip clip, out float landTime, out float maxUp, out float fwdTravel)
+        {
+            landTime = 0.72f;
+            maxUp = 0f;
+            fwdTravel = 0f;
+            if (clip == null || !clip.HasRootMotionTranslation || clip.RootMotionSourcePositions == null
+                || clip.RootMotionSourcePositions.Length < 4 || clip.Length <= 0.1f)
+                return false;
+            float z0 = clip.SampleRootMotionSourcePosition(0f).Z;
+            float y0 = clip.SampleRootMotionSourcePosition(0f).Y;
+            float peak = 0f, peakT = 0f;
+            const float step = 0.01f;
+            for (float t = 0f; t <= clip.Length; t += step)
+            {
+                float up = clip.SampleRootMotionSourcePosition(t).Z - z0;
+                if (up > peak) { peak = up; peakT = t; }
+            }
+            if (peak < 20f)
+                return false;
+            float land = -1f;
+            for (float t = peakT; t <= clip.Length; t += step)
+            {
+                float up = clip.SampleRootMotionSourcePosition(t).Z - z0;
+                if (up <= 1f) { land = t; break; }
+            }
+            if (land < 0.15f)
+                land = Mathf.Min(clip.Length, peakT * 2f);
+            landTime = land;
+            maxUp = peak;
+            fwdTravel = clip.SampleRootMotionSourcePosition(land).Y - y0;
+            return true;
+        }
+
+        /// <summary>
         /// 顶面落点的内缩距离：宽平台沿用 <paramref name="landingOffset"/>（45cm），
         /// 窄障碍顶面（<see cref="GaspLedgeInfo.ObstacleDepth"/> 较小）收敛到顶面深度一半，避免落点越过顶面后缘悬空。
         /// </summary>
@@ -980,9 +1444,9 @@ namespace HundunWorld.GAS.Gasp
         }
 
         /// <summary>
-        /// 扫描剪辑 [from, to] 窗口内的垂直根运动，返回抬升“封顶”时刻（最后一次显著上升的采样时间）。
-        /// 攀爬/上顶动画在该时刻之后根运动垂直分量不再抬升（只是 BlendOut 收势/站立），
-        /// 可作为动作窗口的真实终点；无抬升或数据缺失返回 -1。
+        /// 扫描剪辑 [from, to] 窗口内的竖直根运动（源控制空间 Z 轴，向上为正），返回抬升“封顶”时刻
+        /// （最后一次显著上升的采样时间）。攀爬/上顶动画在该时刻之后竖直分量不再抬升（只是 BlendOut 收势/站立），
+        /// 是动作到顶的真实时刻（供到顶锚点 RaisedTopOutT 与窗口终点使用）；无抬升或数据缺失返回 -1。
         /// </summary>
         private static float FindVerticalRootPlateauTime(GaspClip clip, float from, float to)
         {
@@ -991,27 +1455,66 @@ namespace HundunWorld.GAS.Gasp
             int pts = clip.RootMotionSourcePositions.Length;
             if (pts < 4 || clip.Length <= 1e-4f)
                 return -1f;
-            float baseY = clip.SampleRootMotionSourcePosition(from).Y;
-            float peakY = 0f;
+            float baseUp = clip.SampleRootMotionSourcePosition(from).Z;
+            float peakUp = 0f;
             float peakT = from;
             for (int f = 0; f < pts; f++)
             {
                 float ft = (float)f / (pts - 1) * clip.Length;
                 if (ft < from - 1e-4f || ft > to + 1e-4f)
                     continue;
-                float y = clip.RootMotionSourcePositions[f].Y - baseY;
-                if (y > peakY + 0.5f)
+                float up = clip.RootMotionSourcePositions[f].Z - baseUp;
+                if (up > peakUp + 0.5f)
                 {
-                    peakY = y;
+                    peakUp = up;
                     peakT = ft;
                 }
             }
-            return peakY > 20f ? peakT : -1f;
+            return peakUp > 20f ? peakT : -1f;
         }
 
         /// <summary>
-        /// 扫描剪辑 [from, to] 窗口内的垂直根运动，返回抬升首次开始的时刻（相对 <paramref name="from"/> 的基线抬升超过 5cm）。
-        /// 用于在窗口超长时裁掉起手前的静止准备段（该时刻之前动画尚未真正抬身），保留原速抬升段。
+        /// 障碍跨距内的最小弧因子：轨迹竖直项 = arc·4t(1−t)，水平进度 s(t) 为权威侧的 Hermite(1.15, 0.75)。
+        /// 把障碍前/后缘投影到行程方向得到归一化进度，反解出 t，取两端 4t(1−t) 的较小值；
+        /// 障碍越靠近行程尾段，弧线已在下降，所需弧高越大。
+        /// </summary>
+        private static float MinArcFactorOverObstacle(Vector3 start, Vector3 end, Vector3 frontEdge, Vector3 backEdge)
+        {
+            var flat = new Vector3(end.X - start.X, 0f, end.Z - start.Z);
+            float travel = flat.Length;
+            if (travel < 1f)
+                return 1f;
+            var dir = flat / travel;
+            float sFront = Mathf.Clamp(Vector3.Dot(new Vector3(frontEdge.X - start.X, 0f, frontEdge.Z - start.Z), dir) / travel, 0f, 1f);
+            float sBack = Mathf.Clamp(Vector3.Dot(new Vector3(backEdge.X - start.X, 0f, backEdge.Z - start.Z), dir) / travel, 0f, 1f);
+            float tFront = InverseFlatProgress(sFront);
+            float tBack = InverseFlatProgress(sBack);
+            float fFront = 4f * tFront * (1f - tFront);
+            float fBack = 4f * tBack * (1f - tBack);
+            return Mathf.Min(fFront, fBack);
+        }
+
+        /// <summary>权威侧平地进度曲线 s(t) = Hermite(a=1.15, b=0.75) 的反函数（二分，单调递增）。</summary>
+        private static float InverseFlatProgress(float s)
+        {
+            if (s <= 0f) return 0f;
+            if (s >= 1f) return 1f;
+            float lo = 0f, hi = 1f;
+            for (int i = 0; i < 24; i++)
+            {
+                float mid = (lo + hi) * 0.5f;
+                float t2 = mid * mid;
+                float t3 = t2 * mid;
+                float v = 1.15f * (t3 - 2f * t2 + mid) + (-2f * t3 + 3f * t2) + 0.75f * (t3 - t2);
+                if (v < s) lo = mid; else hi = mid;
+            }
+            return (lo + hi) * 0.5f;
+        }
+
+        /// <summary>
+        /// 扫描剪辑 [from, to] 窗口内的竖直根运动（源控制空间 Z 轴），返回抬升首次开始的时刻
+        /// （相对 <paramref name="from"/> 的基线抬升超过 5cm）。用于裁掉起手前的静止/走近段
+        /// （该时刻之前动画尚未真正抬身），保留原速抬升段。
         /// </summary>
         private static float FindVerticalRootRiseTime(GaspClip clip, float from, float to)
         {
@@ -1020,13 +1523,13 @@ namespace HundunWorld.GAS.Gasp
             int pts = clip.RootMotionSourcePositions.Length;
             if (pts < 4 || clip.Length <= 1e-4f)
                 return -1f;
-            float baseY = clip.SampleRootMotionSourcePosition(from).Y;
+            float baseUp = clip.SampleRootMotionSourcePosition(from).Z;
             for (int f = 0; f < pts; f++)
             {
                 float ft = (float)f / (pts - 1) * clip.Length;
                 if (ft < from - 1e-4f || ft > to + 1e-4f)
                     continue;
-                if (clip.RootMotionSourcePositions[f].Y - baseY > 5f)
+                if (clip.RootMotionSourcePositions[f].Z - baseUp > 5f)
                     return ft;
             }
             return -1f;

@@ -121,7 +121,111 @@ public class TraversalMathTests
         }
 
         // 曲线语义已变更：协议版本必须已递增，避免客户端/服务端两套曲线推同一计划。
-        Assert.True(TraversalMath.Version >= 2);
+        Assert.True(TraversalMath.Version >= 3);
+    }
+
+    // ── 竖直轨迹剖面（v3）─────────────────────────────────────
+
+    [Fact]
+    public void Profile_PackSample_RoundTrip_AndMonotonic()
+    {
+        // 采样点恰好落在 8 个打包点上时，往返误差不超过 8bit 量化步长（1/255）。
+        var values = new[] { 0f, 0.05f, 0.2f, 0.45f, 0.7f, 0.88f, 0.96f, 1f };
+        var packed = TraversalMath.PackProfile(values);
+        Assert.NotEqual(0UL, packed);
+        for (int i = 0; i < TraversalMath.ProfileSamples; i++)
+        {
+            float t = i / (float)(TraversalMath.ProfileSamples - 1);
+            float sampled = TraversalMath.SampleProfile(packed, t);
+            Assert.InRange(MathF.Abs(sampled - values[i]), 0f, 1f / 255f + 1e-6f);
+        }
+        // 端点精确：首点 0、末点 1。
+        Assert.Equal(0f, TraversalMath.SampleProfile(packed, 0f), 5);
+        Assert.Equal(1f, TraversalMath.SampleProfile(packed, 1f), 5);
+        // 越界钳制。
+        Assert.Equal(0f, TraversalMath.SampleProfile(packed, -1f), 5);
+        Assert.Equal(1f, TraversalMath.SampleProfile(packed, 2f), 5);
+        // 未启用（0）采样恒 0。
+        Assert.Equal(0f, TraversalMath.SampleProfile(0UL, 0.5f));
+        // 8 点打包是 64bit 全用满：单点值 255 落在最高字节时不会被截断。
+        var top = new[] { 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f };
+        Assert.Equal(0xFFUL << 56, TraversalMath.PackProfile(top));
+    }
+
+    [Fact]
+    public void Sample_RaisedPlan_UsesVerticalProfile_ForZ()
+    {
+        // 抬升计划（StartZ=0, EndZ=100）带“前段快起、后段平台”的剖面：
+        // Z 必须按剖面走，XY 仍按 Hermite 进度走（互不干扰）。
+        var values = new[] { 0f, 0.5f, 0.9f, 1f, 1f, 1f, 1f, 1f };
+        var packed = TraversalMath.PackProfile(values);
+        var plan = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 0f,
+            EndX = 120f, EndY = 80f, EndZ = 100f,
+            Duration = 0.8f, ArcHeight = 0f,
+            VerticalProfile = packed,
+        };
+
+        // t=1/7：剖面值≈0.5（量化后 127/255），Z ≈ 49.8；同一时刻 XY 进度是 Hermite(1/7)。
+        var p1 = TraversalMath.Sample(plan, plan.Duration * (1f / 7f));
+        float expectV1 = TraversalMath.SampleProfile(packed, 1f / 7f);
+        Assert.Equal(100f * expectV1, p1.Z, 4);
+        Assert.True(p1.Z > 45f, $"剖面快起段 Z 应显著高于 Hermite（Hermite≈{100f * TraversalMath.EaseProgress(1f / 7f, true):F1}）");
+        float expectS1 = TraversalMath.EaseProgress(1f / 7f, true);
+        Assert.Equal(120f * expectS1, p1.X, 4);
+        Assert.Equal(80f * expectS1, p1.Y, 4);
+
+        // 剖面平台段（t≥3/7）Z 锁死在 EndZ，不再继续爬升；端点仍精确。
+        var pMid = TraversalMath.Sample(plan, plan.Duration * 0.6f);
+        Assert.Equal(100f, pMid.Z, 3);
+        Assert.Equal(plan.EndZ, TraversalMath.Sample(plan, plan.Duration).Z, 5);
+        Assert.Equal(plan.StartZ, TraversalMath.Sample(plan, 0f).Z);
+
+        // 平地计划（非抬升）即使带 VerticalProfile 也不采用（只认上顶类剖面）。
+        var flat = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 0f,
+            EndX = 120f, EndY = 0f, EndZ = 0f,
+            Duration = 0.8f, ArcHeight = 0f,
+            VerticalProfile = packed,
+        };
+        Assert.Equal(0f, TraversalMath.Sample(flat, flat.Duration * 0.5f).Z, 5);
+    }
+
+    [Fact]
+    public void Sample_FlatPlan_UsesArcProfile_InsteadOfParabola()
+    {
+        // 平地越障弧剖面：峰提前到 t=1/7（早越顶），t=4/7 已回落到 0 —— 与 4t(1-t) 的对称弧明显不同。
+        var values = new[] { 0f, 1f, 0.5f, 0f, 0f, 0f, 0f, 0f };
+        var packed = TraversalMath.PackProfile(values);
+        var plan = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 0f,
+            EndX = 200f, EndY = 0f, EndZ = 0f,
+            Duration = 0.8f, ArcHeight = 40f,
+            ArcProfile = packed,
+        };
+
+        var peak = TraversalMath.Sample(plan, plan.Duration * (1f / 7f));
+        Assert.Equal(40f * TraversalMath.SampleProfile(packed, 1f / 7f), peak.Z, 4);
+        Assert.True(peak.Z > 39f, $"峰点 Z={peak.Z}");
+
+        var late = TraversalMath.Sample(plan, plan.Duration * (4f / 7f));
+        Assert.Equal(0f, late.Z, 4);
+
+        // 无剖面时回退 4t(1-t)：中点 Z = 完整弧高。
+        var fallback = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 0f,
+            EndX = 200f, EndY = 0f, EndZ = 0f,
+            Duration = 0.8f, ArcHeight = 40f,
+        };
+        Assert.Equal(40f, TraversalMath.Sample(fallback, fallback.Duration * 0.5f).Z, 4);
+
+        // 端点仍精确落在 End（弧剖面两端为 0）。
+        Assert.Equal(plan.EndX, TraversalMath.Sample(plan, plan.Duration).X, 5);
+        Assert.Equal(0f, TraversalMath.Sample(plan, plan.Duration).Z, 5);
     }
 
     [Fact]
@@ -351,8 +455,112 @@ public class TraversalMathTests
     {
         Assert.Equal(TraversalRejectReason.HorizontalOutOfRange,
             TraversalMath.Validate(Plan(ex: 0f, ey: 0f), 0f, 0f, 0f));
+        // 默认上限 800 覆盖跨越空隙（Across）长距离落点并留预测偏差余量，801 才越界。
         Assert.Equal(TraversalRejectReason.HorizontalOutOfRange,
-            TraversalMath.Validate(Plan(ex: 251f, ey: 0f), 0f, 0f, 0f));
+            TraversalMath.Validate(Plan(ex: 801f, ey: 0f), 0f, 0f, 0f));
+    }
+
+    [Fact]
+    public void Validate_AcceptsGapAcrossPlan_SameHeightLongDistance()
+    {
+        // 跨越两段高墙间空隙：起终同高（Z=200 平台顶）、水平 300cm、带竖直弧剖面与落点支撑标记。
+        var profile = TraversalMath.PackProfile(new[] { 0f, 0.45f, 0.85f, 1f, 0.9f, 0.55f, 0.2f, 0f });
+        var plan = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 200f,
+            EndX = 0f, EndY = 300f, EndZ = 200f,
+            Duration = 0.7f, ArcHeight = 80f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = true,
+        };
+        Assert.Equal(TraversalRejectReason.None, TraversalMath.Validate(plan, 0f, 0f, 200f));
+        var mid = TraversalMath.Sample(plan, plan.Duration * 0.5f);
+        Assert.Equal(300f * 0.55f, mid.Y, 4);
+        Assert.Equal(200f + 80f * TraversalMath.SampleProfile(profile, 0.5f), mid.Z, 4);
+        // 长距离（720cm）仍接受，越界距离拒绝（不能靠 Across 绕过上限）。
+        var longPlan = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 200f,
+            EndX = 0f, EndY = 720f, EndZ = 200f,
+            Duration = 1.8f, ArcHeight = 180f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = true,
+        };
+        Assert.Equal(TraversalRejectReason.None, TraversalMath.Validate(longPlan, 0f, 0f, 200f));
+        var tooFar = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 200f,
+            EndX = 0f, EndY = 801f, EndZ = 200f,
+            Duration = 0.7f, ArcHeight = 80f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = true,
+        };
+        Assert.Equal(TraversalRejectReason.HorizontalOutOfRange, TraversalMath.Validate(tooFar, 0f, 0f, 200f));
+    }
+
+    [Fact]
+    public void Validate_AcceptsGapAcrossPlan_HeightDifference()
+    {
+        // 跨越空隙允许对岸更高/更低：权威高差范围 [-GapMaxDropHeight, +GapMaxRiseHeight] = [-220, 220]（客户端探针 200 + 余量）。
+        var profile = TraversalMath.PackProfile(new[] { 0f, 0.45f, 0.85f, 1f, 0.9f, 0.55f, 0.2f, 0f });
+        var rise = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 100f,
+            EndX = 0f, EndY = 500f, EndZ = 250f, // +150cm
+            Duration = 1.4f, ArcHeight = 150f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = true,
+        };
+        Assert.Equal(TraversalRejectReason.None, TraversalMath.Validate(rise, 0f, 0f, 100f));
+        var midRise = TraversalMath.Sample(rise, rise.Duration * 0.5f);
+        // 抬升（EndZ-StartZ>10）走 raised Hermite：0.5 处进度 0.625。
+        Assert.Equal(500f * 0.625f, midRise.Y, 3);
+        Assert.Equal(100f + 150f * 0.625f + 150f * TraversalMath.SampleProfile(profile, 0.5f), midRise.Z, 3);
+
+        var drop = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 200f,
+            EndX = 0f, EndY = 650f, EndZ = 20f, // -180cm
+            Duration = 1.6f, ArcHeight = 160f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = true,
+        };
+        Assert.Equal(TraversalRejectReason.None, TraversalMath.Validate(drop, 0f, 0f, 200f));
+        var midDrop = TraversalMath.Sample(drop, drop.Duration * 0.5f);
+        Assert.Equal(650f * 0.55f, midDrop.Y, 3);
+        Assert.Equal(200f - 180f * 0.55f + 160f * TraversalMath.SampleProfile(profile, 0.5f), midDrop.Z, 3);
+
+        // 小高差（2..20cm）也属于跨越空隙可接受范围。
+        var smallRise = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 100f,
+            EndX = 0f, EndY = 200f, EndZ = 112f,
+            Duration = 0.6f, ArcHeight = 60f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = true,
+        };
+        Assert.Equal(TraversalRejectReason.None, TraversalMath.Validate(smallRise, 0f, 0f, 100f));
+
+        // 超出 ±220cm 仍拒绝。
+        var tooHigh = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 0f,
+            EndX = 0f, EndY = 300f, EndZ = 221f,
+            Duration = 0.8f, ArcHeight = 80f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = true,
+        };
+        Assert.Equal(TraversalRejectReason.HeightOutOfRange, TraversalMath.Validate(tooHigh, 0f, 0f, 0f));
+        var tooLow = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 300f,
+            EndX = 0f, EndY = 300f, EndZ = 79f,
+            Duration = 0.8f, ArcHeight = 80f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = true,
+        };
+        Assert.Equal(TraversalRejectReason.HeightOutOfRange, TraversalMath.Validate(tooLow, 0f, 0f, 300f));
+        // 普通同高落地（无 LandOnSupport）不享受落差放宽：-100cm 仍拒绝。
+        var nonGapDrop = new TraversalPlan
+        {
+            StartX = 0f, StartY = 0f, StartZ = 300f,
+            EndX = 0f, EndY = 300f, EndZ = 200f,
+            Duration = 0.8f, ArcHeight = 80f, EndYaw = 0f,
+            ArcProfile = profile, LandOnSupport = false,
+        };
+        Assert.Equal(TraversalRejectReason.HeightOutOfRange, TraversalMath.Validate(nonGapDrop, 0f, 0f, 300f));
     }
 
     [Fact]

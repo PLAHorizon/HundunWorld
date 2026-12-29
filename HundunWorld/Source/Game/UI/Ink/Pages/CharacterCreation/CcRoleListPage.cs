@@ -213,6 +213,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         private Label _titleLabel;
         private Label _emptyLabel;
         private CharacterInfo _selected;
+        private CharacterManager _manager;
 
         /// <summary>删除确认弹框（常驻一个，打开时抬到最上层）。</summary>
         private CcConfirmDialog _deleteDialog;
@@ -220,11 +221,29 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         /// <summary>弹框里确认要删的那个角色：弹框打开时锁定，之后选中项再变也不会删错。</summary>
         private CharacterInfo _deleteTarget;
 
-        /// <summary>
-        /// 当前正在异步加载装备外观的角色 ID（0 = 没有在途请求）。
-        /// 防止"选中角色 A → 立即切换到 B → A 的加载结果迟到并覆盖 B 预览"的竞态。
-        /// </summary>
+        /// <summary>当前选中角色的 ID（装备快照归属以它为准，切角色即作废旧回包）。</summary>
+        private ulong _selectedEquipCharacterId;
+
+        /// <summary>已应用到预览立绘的装备快照角色 ID（0 = 当前没有应用任何装备）。</summary>
+        private ulong _appliedEquipCharacterId;
+
+        /// <summary>已应用到预览立绘的装备快照版本（用于忽略重复/旧回包，避免重复重建挂件）。</summary>
+        private long _appliedEquipVersion;
+
+        /// <summary>当前已应用快照是否来自本地缓存（来自缓存时，网络新回包即便版本号相同也要覆盖）。</summary>
+        private bool _appliedEquipFromCache;
+
+        /// <summary>服务端连续失败次数（防无限重试刷屏）。</summary>
+        private int _equipFailureCount;
+
+        /// <summary>最近一次发出且尚未回包的装备快照请求角色 ID（0 = 空闲）。</summary>
         private ulong _pendingEquipCharacterId;
+
+        private bool _equipRequestInFlight;
+        private float _equipAwaitTimer;
+        private float _equipRetryCooldown;
+        private const float EquipRetryInterval = 0.5f;
+        private const float EquipRequestTimeout = 4f;
 
         /// <summary>点击「创建角色」。</summary>
         public event Action CreateRequested;
@@ -293,7 +312,8 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             // 订阅装备快照回包：选角页没有 LocalPlayerActor，只能靠这个事件拿到服务端权威装备数据。
             HundunWorld.Game.Network.Handlers.RoleEquipmentSyncHandler.SnapshotReceived += OnEquipmentSnapshotReceived;
 
-            var manager = CharacterManager.Instance;
+            _manager = CharacterManager.Instance;
+            var manager = _manager;
             if (manager != null)
             {
                 // 新建 / 上次进入的角色作为初始高亮；列表里没有该行时回落到第一行。
@@ -368,13 +388,15 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
                 _rows.Add(row);
             }
 
+            // 列表刷新会重新反序列化出新的 CharacterInfo 实例，按引用匹配会永远失败并把
+            // 选中项冲回第一行；这里按 CharacterId 匹配，原选中项仍存在就保留它。
             // 列表刷新后原选中项可能已被删除；回落到第一行。
             _selected = null;
             foreach (var row in _rows)
             {
-                row.Selected = _keepSelected != null && ReferenceEquals(row.Role, _keepSelected);
+                row.Selected = SameCharacter(row.Role, _keepSelected);
                 if (row.Selected)
-                    _selected = _keepSelected;
+                    _selected = row.Role;
             }
 
             if (_selected == null && _rows.Count > 0)
@@ -385,9 +407,12 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
 
             _keepSelected = _selected;
 
-            // 首次进页 / 删除后回列表：立绘要对上"当前选中的那一个"，而不是默认身体
+            // 首次进页 / 删除后回列表：选中项（含登录后默认的第一项）要同步进
+            // CharacterManager / UIStateManager，不能只亮 UI 而让下游读到 SelectedCharacter=null。
+            // 立绘也要对上"当前选中的那一个"，而不是默认身体。
             if (_selected != null)
             {
+                SyncManagerSelection(_selected);
                 ApplyPreviewBody(_selected.Gender, ResolveShapeSlot(_selected));
                 ApplyPreviewLook(_selected);
                 ApplyPreviewEquippedAsync(_selected);
@@ -411,6 +436,30 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         }
 
         private CharacterInfo _keepSelected;
+
+        /// <summary>两个角色信息是否指向同一存档（列表刷新会换实例，不能用 ReferenceEquals）。</summary>
+        private static bool SameCharacter(CharacterInfo a, CharacterInfo b)
+        {
+            return a != null && b != null && a.CharacterId == b.CharacterId;
+        }
+
+        /// <summary>把当前选中项同步给 CharacterManager（进而同步 UIStateManager.SelectedCharacter）。</summary>
+        private void SyncManagerSelection(CharacterInfo info)
+        {
+            if (_manager == null || info == null)
+                return;
+            var current = _manager.SelectedCharacter;
+            if (SameCharacter(current, info))
+                return;
+            try
+            {
+                _manager.SelectCharacter(info);
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogWarning($"[CcRoleListPage] 同步选中角色失败: {ex.Message}");
+            }
+        }
 
         /// <summary>
         /// 点「删除」：只弹确认框，不直接发请求。<see cref="_deleteTarget"/> 在打开时锁定，
@@ -455,6 +504,10 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         {
             base.Update(dt);
 
+            // 装备快照请求的发送/重试推进：网关短暂不可用（登录切场景瞬间）时不丢弃请求，
+            // 连接恢复后自动补发，避免选角立绘偶发"没穿装备"。
+            TickEquipmentSync(dt);
+
             // 选角预览的外观是异步回的：拿到缓存就套一次。
             if (_pendingLookId != 0UL
                 && MetaHumanAppearanceService.Instance.TryGetCachedLook(_pendingLookId, out MetaHuman.MetaHumanLook look))
@@ -498,6 +551,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         {
             _selected = info;
             _keepSelected = info;
+            SyncManagerSelection(info);
             // 选角页的立绘跟着选中角色走：性别与体型档都用**这个角色自己的**，
             // 只换性别会让"同性别不同体型"的两个角色看起来一模一样。
             ApplyPreviewBody(info.Gender, ResolveShapeSlot(info));
@@ -660,41 +714,130 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         }
 
         /// <summary>
-        /// 向服务端请求选中角色已穿戴的装备快照，并在回包到达后应用到预览立绘。
-        /// <para>
-        /// 选角界面没有 LocalPlayerActor，<see cref="CharacterPersistenceService"/> 里也可能没有
-        /// 该角色的本地缓存（首次登录、跨设备登录等），所以直接走网络：
-        /// 发 <see cref="RoleEquipmentSyncMessage"/> 请求，等 <see cref="RoleEquipmentSyncHandler.SnapshotReceived"/>
-        /// 事件回调回来时按 CharacterId 匹配套上。
-        /// </para>
-        /// <para>
-        /// <see cref="_pendingEquipCharacterId"/> 用于竞态保护：选中 A → 还没回 → 切到 B，
-        /// A 的回包到达时 ID 对不上，直接丢弃。
-        /// </para>
+        /// 切换到某个角色时准备其装备外观：
+        /// <list type="bullet">
+        /// <item>已有该角色的服务端快照缓存（或刚才是同一角色）→ 直接套缓存，不清空、不重复请求；</item>
+        /// <item>没有缓存 → 清掉上一个角色的装备，并把请求排进重试队列（<see cref="TickEquipmentSync"/>）。</item>
+        /// </list>
+        /// 请求是否发送成功由 <see cref="TickEquipmentSync"/> 持续跟踪：未连接时等连接恢复再发，
+        /// 超时/失败自动重发，不会再出现"一次未连上的请求 → 角色一直没穿装备"。
         /// </summary>
         private void ApplyPreviewEquippedAsync(CharacterInfo info)
         {
             if (Preview == null || info == null)
                 return;
 
-            // 先清掉上一个角色的装备外观（还在显示 A 的装备就切到 B 的话，旧装备不会自动消失）
+            ulong id = info.CharacterId;
+            _selectedEquipCharacterId = id;
+
+            // 同一角色已经应用过装备（列表刷新导致的 Rebuild）：保持现状并跳过重复请求。
+            if (id != 0 && id == _appliedEquipCharacterId && _pendingEquipCharacterId == 0)
+                return;
+
+            // 有缓存先立即可视化：跨页面/重选同一角色时不再闪空，也允许离线展示上次已知装备。
+            if (id != 0
+                && HundunWorld.Game.Network.Handlers.RoleEquipmentSyncHandler.TryGetCachedSnapshot(id, out var cached)
+                && cached.Success)
+            {
+                ApplyEquippedSnapshotOnMainThread(cached, fromCache: true);
+                // 缓存命中仍静默刷新一次，保证服务端最新穿戴能覆盖（不阻塞已有显示）。
+                ScheduleEquipRequest(id, force: false);
+                return;
+            }
+
+            // 无缓存：必须清掉上一个角色的装备外观，避免 B 角色穿着 A 角色的装备。
             Preview.ApplyEquippedVisuals(null);
+            _appliedEquipCharacterId = 0;
+            _appliedEquipVersion = 0;
+            if (id != 0)
+                ScheduleEquipRequest(id, force: true);
+        }
 
-            _pendingEquipCharacterId = info.CharacterId;
-            FlaxEngine.Debug.Log($"[CcRoleListPage] 请求角色 {info.CharacterId} 的装备快照");
+        private void ScheduleEquipRequest(ulong characterId, bool force)
+        {
+            if (characterId == 0)
+                return;
+            if (!force && _pendingEquipCharacterId == characterId
+                && (_equipRequestInFlight || _equipRetryCooldown > 0f))
+                return;
 
-            // Fire-and-forget：RequestAsync 内部已经 try/catch，这里不用再 await
-            _ = HundunWorld.Game.Network.Handlers.RoleEquipmentSyncHandler.RequestAsync(info.CharacterId);
+            _pendingEquipCharacterId = characterId;
+            _equipRequestInFlight = false;
+            _equipWaitStarted = false;
+            _equipRetryCooldown = 0f;
+            _equipFailureCount = 0;
+            FlaxEngine.Debug.Log($"[CcRoleListPage] 请求角色 {characterId} 的装备快照");
+        }
+
+        private bool _equipWaitStarted;
+
+        /// <summary>装备快照请求推进：未连接时等待，连接可用后发送；超时/发送失败自动重试。</summary>
+        private void TickEquipmentSync(float dt)
+        {
+            if (_equipRetryCooldown > 0f)
+                _equipRetryCooldown -= dt;
+
+            if (_pendingEquipCharacterId == 0 || _pendingEquipCharacterId != _selectedEquipCharacterId)
+                return;
+
+            if (_equipRequestInFlight)
+            {
+                _equipAwaitTimer += dt;
+                if (_equipAwaitTimer < EquipRequestTimeout)
+                    return;
+                // 回包超时（丢包/离线瞬间）：放开闸门重发
+                _equipRequestInFlight = false;
+                _equipRetryCooldown = EquipRetryInterval;
+                FlaxEngine.Debug.LogWarning($"[CcRoleListPage] 角色 {_pendingEquipCharacterId} 装备快照回包超时，准备重发");
+            }
+
+            if (_equipRetryCooldown > 0f)
+                return;
+
+            var networkManager = HundunWorldGame.Instance?.NetworkManager;
+            if (networkManager == null || !networkManager.CanSendMessage())
+            {
+                // 网关短暂不可用（登录场景切换窗口）：不丢弃请求，等连接恢复后自动补发
+                if (!_equipWaitStarted)
+                {
+                    _equipWaitStarted = true;
+                    FlaxEngine.Debug.Log($"[CcRoleListPage] 网关暂不可用，角色 {_pendingEquipCharacterId} 装备快照请求等待连接恢复后重试");
+                }
+                return;
+            }
+
+            _equipWaitStarted = false;
+            _equipRequestInFlight = true;
+            _equipAwaitTimer = 0f;
+            ulong requested = _pendingEquipCharacterId;
+            _ = SendEquipRequestAsync(requested);
+        }
+
+        private async System.Threading.Tasks.Task SendEquipRequestAsync(ulong characterId)
+        {
+            bool sent = false;
+            try
+            {
+                sent = await HundunWorld.Game.Network.Handlers.RoleEquipmentSyncHandler.RequestAsync(characterId);
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogWarning($"[CcRoleListPage] 装备快照请求异常: {ex.Message}");
+            }
+
+            if (sent)
+                return;
+            // 发送失败：若期间没有切换角色，则稍后重试
+            if (_pendingEquipCharacterId == characterId)
+            {
+                _equipRequestInFlight = false;
+                _equipRetryCooldown = EquipRetryInterval;
+            }
         }
 
         /// <summary>
-        /// 收到服务端装备快照回包：匹配当前 pending 的角色 ID，
-        /// 把 Entries 喂给 <see cref="CharacterPreview3D.ApplyEquippedVisuals"/>。
-        /// <para>
-        /// 注意：HandleAsync 里 SnapshotReceived.Invoke 是在消息处理线程调的，
-        /// 但 CharacterPreview3D.ApplyEquippedVisuals 内部操作 Actor/Model，必须在主线程。
-        /// 所以这里用 Scripting.InvokeOnUpdate 切回主线程。
-        /// </para>
+        /// 收到服务端装备快照回包：只接受"当前选中角色"的回包（切角色后迟到的旧回包丢弃），
+        /// 并切回主线程应用到预览立绘。
         /// </summary>
         private void OnEquipmentSnapshotReceived(Horizon.Game.Message.Network.RoleEquipmentSyncMessage response)
         {
@@ -702,9 +845,9 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
                 return;
 
             // 不是当前选中角色的回包——乱序到达的旧请求，丢弃
-            if (response.CharacterId != _pendingEquipCharacterId)
+            if (response.CharacterId != _selectedEquipCharacterId)
             {
-                FlaxEngine.Debug.Log($"[CcRoleListPage] 装备快照过期（请求 {_pendingEquipCharacterId}，" +
+                FlaxEngine.Debug.Log($"[CcRoleListPage] 装备快照过期（当前选中 {_selectedEquipCharacterId}，" +
                                      $"收到 {response.CharacterId}），丢弃");
                 return;
             }
@@ -713,33 +856,86 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
             {
                 try
                 {
-                    // 二次确认：切回主线程后 pending 又变了吗（极少见，但保险）
-                    if (response.CharacterId != _pendingEquipCharacterId)
+                    // 二次确认：切回主线程后选中项又变了吗（极少见，但保险）
+                    if (response.CharacterId != _selectedEquipCharacterId)
                         return;
 
                     if (Preview == null)
                         return;
 
-                    if (!response.Success || response.Entries == null || response.Entries.Count == 0)
+                    if (!response.Success)
                     {
-                        // 服务端明确说"没装备"或请求失败：保持"已清空"状态，不要光膀子
-                        Preview.ApplyEquippedVisuals(null);
-                        FlaxEngine.Debug.Log($"[CcRoleListPage] 角色 {response.CharacterId} 无已穿戴装备");
+                        // 服务端明确失败：保留现有显示并安排有限次重试，不能把立绘清成没装备
+                        FlaxEngine.Debug.LogWarning($"[CcRoleListPage] 角色 {response.CharacterId} 装备快照失败: {response.Message}");
+                        _equipFailureCount++;
+                        if (_pendingEquipCharacterId == response.CharacterId)
+                        {
+                            _equipRequestInFlight = false;
+                            _equipAwaitTimer = 0f;
+                            if (_equipFailureCount >= 3)
+                                _pendingEquipCharacterId = 0;
+                            else
+                                _equipRetryCooldown = EquipRetryInterval;
+                        }
                         return;
                     }
 
-                    Preview.ApplyEquippedVisuals(response.Entries);
-                    var pieceLog = new System.Text.StringBuilder();
-                    foreach (var e in response.Entries)
-                        pieceLog.Append($"[{e.Slot}={e.TemplateId}] ");
-                    FlaxEngine.Debug.Log($"[CcRoleListPage] 角色 {response.CharacterId} 已应用 {response.Entries.Count} 件装备："
-                                         + pieceLog.ToString());
+                    ApplyEquippedSnapshotOnMainThread(response, fromCache: false);
                 }
                 catch (System.Exception ex)
                 {
                     FlaxEngine.Debug.LogWarning($"[CcRoleListPage] 应用装备预览失败: {ex.Message}");
                 }
             });
+        }
+
+        /// <summary>在主线程把一份成功的服务端装备快照套到预览；同角色同版本重复回包直接跳过。</summary>
+        private void ApplyEquippedSnapshotOnMainThread(
+            Horizon.Game.Message.Network.RoleEquipmentSyncMessage response, bool fromCache)
+        {
+            if (response == null || !response.Success || Preview == null)
+                return;
+
+            bool sameApplied = response.CharacterId == _appliedEquipCharacterId;
+            if (sameApplied && !_appliedEquipFromCache && !fromCache
+                && response.Version <= _appliedEquipVersion)
+            {
+                if (_pendingEquipCharacterId == response.CharacterId)
+                {
+                    _pendingEquipCharacterId = 0;
+                    _equipRequestInFlight = false;
+                }
+                return;
+            }
+
+            if (_pendingEquipCharacterId == response.CharacterId)
+            {
+                _pendingEquipCharacterId = 0;
+                _equipRequestInFlight = false;
+                _equipAwaitTimer = 0f;
+            }
+
+            if (response.Entries == null || response.Entries.Count == 0)
+            {
+                // 服务端确认"没穿装备"（成功且清单为空）才清空；请求失败/未连上都不走这里。
+                Preview.ApplyEquippedVisuals(null);
+                _appliedEquipCharacterId = response.CharacterId;
+                _appliedEquipVersion = response.Version;
+                _appliedEquipFromCache = fromCache;
+                FlaxEngine.Debug.Log($"[CcRoleListPage] 角色 {response.CharacterId} 无已穿戴装备");
+                return;
+            }
+
+            Preview.ApplyEquippedVisuals(response.Entries);
+            _appliedEquipCharacterId = response.CharacterId;
+            _appliedEquipVersion = response.Version;
+            _appliedEquipFromCache = fromCache;
+
+            var pieceLog = new System.Text.StringBuilder();
+            foreach (var e in response.Entries)
+                pieceLog.Append($"[{e.Slot}={e.TemplateId}] ");
+            FlaxEngine.Debug.Log($"[CcRoleListPage] 角色 {response.CharacterId} 已应用 {response.Entries.Count} 件装备："
+                                 + pieceLog.ToString());
         }
 
         public override void RefreshLayout()
@@ -781,7 +977,7 @@ namespace HundunWorld.Game.UI.Ink.Pages.CharacterCreation
         /// <summary>页面销毁时解除对单例的事件订阅，避免跨 Play/Stop 周期累积。</summary>
         public override void OnDestroy()
         {
-            var manager = CharacterManager.Instance;
+            var manager = _manager;
             if (manager != null)
                 manager.CharacterListUpdated -= OnListUpdated;
 
