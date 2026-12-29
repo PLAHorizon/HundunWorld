@@ -21,6 +21,8 @@ using HundunWorld.GAS.Core;
 using HundunWorld.GAS.Gasp;
 using UIMouseCapture = HundunWorld.Game.UI.UIMouseCapture;
 using EnvironmentObstacleSample = Horizon.Game.Sim.EnvironmentObstacleSample;
+using HighLeapRules = Horizon.Game.Sim.HighLeapRules;
+using MovementInputBits = Horizon.Game.Sim.MovementInputBits;
 
 namespace HundunWorld.Game
 {
@@ -34,6 +36,55 @@ namespace HundunWorld.Game
         private float _lastHoldTraversalAt = -1f;
         private bool _abilityJumpRequested;
         private bool _prevDebugJumpAbility;
+
+        // ─── 连按高跃（GA_HighLeap）/ 浮空前行（GA_Hover）状态 ───
+        /// <summary>GA_HighLeap 下发的本帧高跃边沿请求（写入 ECS InputBits bit9 后清除）。</summary>
+        private bool _abilityHighLeapRequested;
+        /// <summary>GA_Hover 是否处于激活态（浮空开关打开期间持续激活）。</summary>
+        private bool _abilityHoverActive;
+        /// <summary>浮空开关（Shift toggle）：连按高跃滞空后按一次 Shift 进入浮空，松开 Shift 不取消，再按一次才取消落回。</summary>
+        private bool _hoverToggled;
+        /// <summary>上一帧 DebugSprint，用于取 Shift 的按下边沿。</summary>
+        private bool _prevDebugSprint;
+        /// <summary>上一次按下空格是否来自地面起跳（只有「地面起跳后再按」才构成连按 2 次 → 高跃）。</summary>
+        private bool _jumpRequestedFromGround;
+        /// <summary>已触发连按高跃且尚未落地（滞空标记，供落地蹲伏与浮空门禁使用）。</summary>
+        private bool _highLeapAirborne;
+        /// <summary>高跃落地后的蹲伏缓冲进行中（脚接地同时下蹲，保持后起身）。</summary>
+        private bool _landingCrouchActive;
+        /// <summary>落地蹲伏缓冲到期时刻（Time.GameTime）。</summary>
+        private float _landingCrouchReleaseAt;
+        /// <summary>当前蹲伏是否由玩家手动按下（手动蹲伏不被落地起身逻辑解除）。</summary>
+        private bool _manualCrouchHeld;
+        /// <summary>浮空前行开始时已存在导航目的地（到达/取消后原地浮空，不再朝视角前冲）。</summary>
+        private bool _hoverNavLocked;
+
+        // ─── 自测（highleap_selftest.on）：PIE 内自动连按高跃 / 落地蹲伏起身 / Shift 浮空，结果写 highleap_selftest.log ───
+        private int _hlSelfTestState;
+        private float _hlSelfTestTimer;
+        private float _hlSelfTestMaxY;
+        private float _hlSelfTestGroundY;
+        private float _hlSelfTestLandAt;
+        private float _hlSelfTestCrouchSeenAt;
+        private bool _hlSelfTestCrouchSeen;
+        private float _hlSelfTestStandDelay;
+        private float _hlSelfTestCrouchDelay;
+        private float _hlSelfTestHoverStartX;
+        private float _hlSelfTestHoverStartY;
+        private float _hlSelfTestHoverStartZ;
+        private float _hlSelfTestHoverMinY;
+        private float _hlSelfTestHoverMaxY;
+        private bool _hlSelfTestHoverActiveSeen;
+        private bool _hlSelfTestHoverCancelSeen;
+        private float _hlSelfTestApexDelta;
+        private float _hlSelfTestApex2Delta;
+        private float _hlSelfTestHoverRangeY;
+        private float _hlSelfTestHoverDist;
+        private float _hlSelfTestLeap2LandAt;
+        private bool _hlSelfTestCrouch2Seen;
+        private bool _hlSelfTestShiftTap;
+        private bool _hlSelfTestJumpTap;
+        private bool _hlSelfTestDone;
 
         // ─── GAS 契约实现（插件只读取状态/下发动作意图，ECS 输入与联机权威仍在本类） ───
 
@@ -57,7 +108,19 @@ namespace HundunWorld.Game
         float IGaspCharacterContext.CurrentStamina => CurrentStamina;
         float IGaspCharacterContext.MaxStamina => MaxStamina;
 
-        void IGaspAbilityCommandSink.RequestJump() => _abilityJumpRequested = true;
+        void IGaspAbilityCommandSink.RequestJump()
+        {
+            _abilityJumpRequested = true;
+            // 记录本次起跳是否来自地面：地面起跳后的下一次空中按键才算「连按 2 次」高跃。
+            _jumpRequestedFromGround = _isGrounded;
+        }
+        void IGaspAbilityCommandSink.RequestHighLeap()
+        {
+            _abilityHighLeapRequested = true;
+            _highLeapAirborne = true;
+            _jumpRequestedFromGround = true;
+        }
+        void IGaspAbilityCommandSink.SetHover(bool hover) => _abilityHoverActive = hover;
         void IGaspAbilityCommandSink.SetSprinting(bool sprinting) => HandleSprintInput(sprinting);
         void IGaspAbilityCommandSink.ToggleCrouch() => HandleCrouchInput();
         void IGaspAbilityCommandSink.StartSlide() => StartSlide();
@@ -1172,7 +1235,8 @@ namespace HundunWorld.Game
             ApplyPendingServerNavPath();
             if (_isMovingToTarget)
             {
-                if (_moveDirection.LengthSquared <= 0.0001f)
+                // 连按高跃滞空浮空前行时，导航寻路优先于手动方向：始终沿寻路样条前进。
+                if (_moveDirection.LengthSquared <= 0.0001f || IsHighLeapHoverCommanded)
                     _moveDirection = SteerClickToMove();
                 else
                     CancelClickToMove();
@@ -1200,11 +1264,20 @@ namespace HundunWorld.Game
 
             // 纯代码自动训练（标记文件触发）：按路线点驱动方向/跳栏脉冲/卡死重试，遥测落盘。
             ApplyAutoCourse(Time.DeltaTime);
+            // 浮空开关（Shift 按一次开、再按一次关）：滞空期间松开 Shift 不会取消浮空。
+            UpdateHoverToggle();
+            // 连按高跃滞空 + Shift 浮空开关打开：浮空导航寻路/自由飞行前进，
+            // 方向在环境感知之前写入，使环境感知的绕障/降速同样作用于浮空。
+            ApplyHighLeapHover();
             // 环境感知运动辅助：自适应探测距离 → 窄处/低檐临近平滑降速 → 低檐自动俯身 → 直行受阻向空隙侧偏。
             ApplyEnvironmentMotionAssist(Time.DeltaTime);
 
             HandleAuxiliaryInputs();
             UpdateGroundedFromEcs();
+            // 连按高跃落地：脚接地同时下蹲缓冲，保持后起身（需在接地状态刷新之后、写 ECS 之前）。
+            UpdateHighLeapState();
+            // 自测：highleap_selftest.on 存在时自动跑高跃/落地蹲伏/浮空并写结果。
+            UpdateHighLeapSelfTest(Time.DeltaTime);
             UpdateAimState();
 
             // 滑行期间锁定进入时的水平方向，避免持续转向导致滑行轨迹变成任意移动。
@@ -1274,6 +1347,387 @@ namespace HundunWorld.Game
         }
 
         #endregion
+
+        /// <summary>是否处于「连按高跃滞空 + 浮空开关打开 + GA_Hover 激活」的浮空前行状态。</summary>
+        private bool IsHighLeapHoverActive => _abilityHoverActive && _hoverToggled && _highLeapAirborne && !_isGrounded;
+
+        /// <summary>浮空开关意向（只由 Shift 切换驱动）：驱动 GA_Hover 输入标签的按住/释放与浮空方向。</summary>
+        private bool IsHighLeapHoverCommanded => _hoverToggled && _highLeapAirborne && !_isGrounded;
+
+        /// <summary>
+        /// 浮空开关（Shift toggle）：连按高跃滞空期间按一次 Shift 开启浮空，松开 Shift 不取消，
+        /// 再按一次 Shift 才取消浮空、恢复重力下落；落地自动关闭。
+        /// </summary>
+        private void UpdateHoverToggle()
+        {
+            bool shiftDown = (_inputManager != null ? _inputManager.IsActionDown("Sprint") : Input.GetKeyDown(KeyboardKeys.Shift))
+                             || (DebugSprint && !_prevDebugSprint)
+                             || _hlSelfTestShiftTap;
+            _hlSelfTestShiftTap = false;
+            _prevDebugSprint = DebugSprint;
+
+            if (!_highLeapAirborne || _isGrounded)
+            {
+                _hoverToggled = false;
+                return;
+            }
+            if (shiftDown)
+            {
+                _hoverToggled = !_hoverToggled;
+                if (_hoverToggled)
+                    _hoverNavLocked = false;
+            }
+        }
+
+        /// <summary>
+        /// 连按高跃滞空期间 Shift 浮空开关打开（GA_Hover）：沿导航寻路浮空前行 / 浮空自由飞行。
+        /// <para>
+        /// 有导航目的地（点击移动 / 地图前往，_isMovingToTarget）时方向已由 SteerClickToMove 写入 _moveDirection，
+        /// 这里只做锁定标记；寻路结束（到达/取消/超时）后原地浮空。
+        /// 没有导航目的地时：有 WASD 手动方向则沿手动方向自由飞行，否则沿视角朝向水平前行。
+        /// 方向在环境感知之前写入，环境感知的受阻侧偏/降速对浮空同样生效。
+        /// </para>
+        /// </summary>
+        private void ApplyHighLeapHover()
+        {
+            bool hovering = IsHighLeapHoverCommanded;
+            if (!hovering)
+            {
+                _hoverNavLocked = false;
+                return;
+            }
+            if (_isMovingToTarget && ClickToMoveRemainingCount > 0)
+            {
+                _hoverNavLocked = true;
+                return;
+            }
+            if (_hoverNavLocked)
+            {
+                // 浮空导航已结束（到达/超时/取消）：原地浮空，等玩家再按一次 Shift 取消浮空落回。
+                _moveDirection = Vector3.Zero;
+                return;
+            }
+            // 浮空期间可自由飞行：有 WASD/调试方向输入就保留玩家操控方向，没有才沿视角朝向前行。
+            if (_moveDirection.LengthSquared > 0.0001f)
+                return;
+            TryGetLookYawPitch(out float lookYaw, out _);
+            float yaw = ResolveLookYaw(lookYaw);
+            var dir = new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
+            if (dir.LengthSquared > 0.0001f)
+            {
+                dir.Normalize();
+                _moveDirection = dir;
+            }
+        }
+
+        /// <summary>
+        /// 维护连按高跃的滞空/落地状态：
+        /// GA_HighLeap 请求高跃后标记滞空；一检测到接地（脚接地）立即进入下蹲缓冲并写蹲伏输入位，
+        /// 保持 <see cref="Horizon.Game.Sim.HighLeapRules.LandingCrouchSeconds"/> 后起身（低檐净空不足或手动蹲伏时保持蹲姿）。
+        /// </summary>
+        private void UpdateHighLeapState()
+        {
+            if ((_abilityHighLeapRequested || (_gas != null && _gas.IsInitialized && _gas.HasMatchingGameplayTag("State.HighLeap")))
+                && !_isGrounded)
+            {
+                _highLeapAirborne = true;
+            }
+
+            if (_highLeapAirborne && _isGrounded)
+            {
+                // 落地：脚接地同一帧置蹲伏（落地缓冲），保持片刻后起身。
+                _highLeapAirborne = false;
+                _landingCrouchActive = false;
+                _hoverNavLocked = false;
+                _hoverToggled = false;
+                if (!_isSliding)
+                {
+                    _isCrouching = true;
+                    _autoCrouching = false;
+                    _manualCrouchHeld = false;
+                    _landingCrouchActive = true;
+                    _landingCrouchReleaseAt = Time.GameTime + Horizon.Game.Sim.HighLeapRules.LandingCrouchSeconds;
+                }
+            }
+
+            if (_landingCrouchActive)
+            {
+                if (_isSliding)
+                {
+                    _landingCrouchActive = false;
+                }
+                else if (Time.GameTime >= _landingCrouchReleaseAt)
+                {
+                    _landingCrouchActive = false;
+                    // 起身：手动蹲伏或低檐净空不足时保持蹲姿（交给手动/环境自动蹲伏逻辑）。
+                    bool ceilingLow = _envCeiling < Mathf.Max(EnvironmentAutoCrouchClearance, 1f);
+                    if (_isCrouching && !_manualCrouchHeld && !ceilingLow)
+                        _isCrouching = false;
+                }
+            }
+        }
+
+        /// <summary>重置连按高跃/浮空/落地蹲伏状态（传送、重开、自动训练重置时调用）。</summary>
+        private void ResetHighLeapState()
+        {
+            _abilityHighLeapRequested = false;
+            _abilityHoverActive = false;
+            _jumpRequestedFromGround = false;
+            _highLeapAirborne = false;
+            _landingCrouchActive = false;
+            _landingCrouchReleaseAt = 0f;
+            _hoverNavLocked = false;
+            _hoverToggled = false;
+            _manualCrouchHeld = false;
+        }
+
+        // ─── 自测（highleap_selftest.on）：PIE 自动验证连按高跃 17 米 / 落地蹲伏起身 / Shift 浮空前行 ───
+
+        private static void HighLeapSelfTestLog(string line)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(CourseDataDir);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(CourseDataDir, "highleap_selftest.log"),
+                    line + "\n", System.Text.Encoding.UTF8);
+            }
+            catch
+            {
+                // 自测写盘失败不影响运行
+            }
+        }
+
+        private void HighLeapSelfTestFinish(bool pass, string reason)
+        {
+            _hlSelfTestDone = true;
+            _hlSelfTestShiftTap = false;
+            HighLeapSelfTestLog($"RESULT {(pass ? "PASS" : "FAIL")} {reason} apex={_hlSelfTestApexDelta:F1} apex2={_hlSelfTestApex2Delta:F1} crouchSeen={_hlSelfTestCrouchSeen} crouchDelay={_hlSelfTestCrouchDelay:F2} standDelay={_hlSelfTestStandDelay:F2} hoverActive={_hlSelfTestHoverActiveSeen} hoverCancel={_hlSelfTestHoverCancelSeen} hoverRangeY={_hlSelfTestHoverRangeY:F1} hoverDist={_hlSelfTestHoverDist:F1} crouch2={_hlSelfTestCrouch2Seen}");
+        }
+
+        /// <summary>
+        /// 自测驱动：标记文件 <c>%APPDATA%/HundunWorld/highleap_selftest.on</c> 存在时，在游戏内自动完成：
+        /// ① 地面按 1 次空格单跳 → 滞空中 0.14s 后再按（连按 2 次）→ 校验冲高顶点 ≈17 米；
+        /// ② 落地当帧校验脚接地即蹲伏，并在 ~0.9s 后起身；
+        /// ③ 再连按高跃，升到高位后按一次 Shift（toggle on）→ 松开不取消、校验浮空高度不坠且水平前行；再按一次 Shift（toggle off）才落回并再次校验落地蹲伏。
+        /// 输入走与真实按键相同的 GAS 能力入口（GA_Jump → GA_HighLeap → GA_Hover），结果写 highleap_selftest.log。
+        /// </summary>
+        private void UpdateHighLeapSelfTest(float dt)
+        {
+            if (_hlSelfTestDone)
+                return;
+            if (_hlSelfTestState == 0)
+            {
+                if (!HasCourseMarker("highleap_selftest.on"))
+                {
+                    _hlSelfTestDone = true;
+                    return;
+                }
+                if (_gas == null || !_gas.IsInitialized || Actor == null)
+                    return;
+                if (_autoCourseStarted && !_autoCourseFinished)
+                    return; // 与自动训练路线互斥
+                if (_traversalDriver == null)
+                    _traversalDriver = Actor.GetScript<GaspTraversalDriver>();
+                if (_traversalDriver != null && _traversalDriver.IsTraversing)
+                {
+                    _hlSelfTestTimer = 0f;
+                    return;
+                }
+                if (!_isGrounded || _isCrouching || _isSliding)
+                {
+                    _hlSelfTestTimer = 0f;
+                    return;
+                }
+                // 出生与世界流式加载落定：连续 2.5s 稳定接地再开始。
+                _hlSelfTestTimer += dt;
+                if (_hlSelfTestTimer < 2.5f)
+                    return;
+                _hlSelfTestTimer = 0f;
+                var p0 = Actor.Position;
+                _hlSelfTestGroundY = p0.Y;
+                _hlSelfTestMaxY = p0.Y;
+                HighLeapSelfTestLog($"BEGIN pos=({p0.X:F1},{p0.Y:F1},{p0.Z:F1}) grounded={_isGrounded}");
+                _hlSelfTestJumpTap = true; // 第 1 次：地面单跳
+                _hlSelfTestState = 1;
+                return;
+            }
+
+            if (_hlSelfTestState == 1 || _hlSelfTestState == 5)
+            {
+                _hlSelfTestTimer += dt;
+                if (Actor != null)
+                    _hlSelfTestMaxY = Mathf.Max(_hlSelfTestMaxY, Actor.Position.Y);
+                if (_hlSelfTestTimer >= 0.14f)
+                {
+                    _hlSelfTestTimer = 0f;
+                    _hlSelfTestJumpTap = true; // 第 2 次：滞空中再按 → 高跃
+                    _hlSelfTestState++;
+                }
+                return;
+            }
+
+            if (_hlSelfTestState == 2)
+            {
+                _hlSelfTestTimer += dt;
+                if (Actor != null)
+                    _hlSelfTestMaxY = Mathf.Max(_hlSelfTestMaxY, Actor.Position.Y);
+                if (_hlSelfTestTimer > 0.1f && _isGrounded)
+                {
+                    _hlSelfTestApexDelta = _hlSelfTestMaxY - _hlSelfTestGroundY;
+                    _hlSelfTestLandAt = Time.GameTime;
+                    _hlSelfTestCrouchSeen = false;
+                    _hlSelfTestTimer = 0f;
+                    HighLeapSelfTestLog($"LEAP-LAND apex={_hlSelfTestApexDelta:F1} crouching={_isCrouching} airborneFlag={_highLeapAirborne}");
+                    _hlSelfTestState = 3;
+                    return;
+                }
+                if (_hlSelfTestTimer > 8f)
+                {
+                    HighLeapSelfTestLog($"LEAP-TIMEOUT grounded={_isGrounded} y={(Actor != null ? Actor.Position.Y : 0f):F1} apex={_hlSelfTestMaxY - _hlSelfTestGroundY:F1}");
+                    HighLeapSelfTestFinish(false, "leap timeout");
+                }
+                return;
+            }
+
+            if (_hlSelfTestState == 3)
+            {
+                if (_isCrouching && !_hlSelfTestCrouchSeen)
+                {
+                    _hlSelfTestCrouchSeen = true;
+                    _hlSelfTestCrouchSeenAt = Time.GameTime;
+                }
+                if (_hlSelfTestCrouchSeen && !_isCrouching && !_landingCrouchActive)
+                {
+                    _hlSelfTestCrouchDelay = _hlSelfTestCrouchSeenAt - _hlSelfTestLandAt;
+                    _hlSelfTestStandDelay = Time.GameTime - _hlSelfTestLandAt;
+                    HighLeapSelfTestLog($"CROUCH-STAND crouchDelay={_hlSelfTestCrouchDelay:F2} standDelay={_hlSelfTestStandDelay:F2}");
+                    _hlSelfTestTimer = 0f;
+                    _hlSelfTestState = 4;
+                    return;
+                }
+                if (Time.GameTime - _hlSelfTestLandAt > 5f)
+                {
+                    HighLeapSelfTestLog($"CROUCH-TIMEOUT seen={_hlSelfTestCrouchSeen} crouching={_isCrouching} landingActive={_landingCrouchActive}");
+                    HighLeapSelfTestFinish(false, "crouch timeout");
+                }
+                return;
+            }
+
+            if (_hlSelfTestState == 4)
+            {
+                _hlSelfTestTimer += dt;
+                if (_hlSelfTestTimer < 0.5f)
+                    return;
+                _hlSelfTestTimer = 0f;
+                var p = Actor.Position;
+                _hlSelfTestGroundY = p.Y;
+                _hlSelfTestMaxY = p.Y;
+                HighLeapSelfTestLog($"HOVER-LEAP-BEGIN pos=({p.X:F1},{p.Y:F1},{p.Z:F1})");
+                _hlSelfTestJumpTap = true; // 第 1 次
+                _hlSelfTestState = 5;
+                return;
+            }
+
+            if (_hlSelfTestState == 6)
+            {
+                _hlSelfTestTimer += dt;
+                if (Actor != null)
+                    _hlSelfTestMaxY = Mathf.Max(_hlSelfTestMaxY, Actor.Position.Y);
+                // 等升到 17 米顶点附近（≈1.86s 到顶）再按 Shift：既验证顶点又让浮空从高位悬停开始。
+                if (_hlSelfTestTimer >= 1.9f)
+                {
+                    var p = Actor.Position;
+                    // 按一次 Shift（toggle on）即进入浮空，之后不再按住 Shift，验证「松开不取消」。
+                    _hlSelfTestShiftTap = true;
+                    _hlSelfTestHoverStartX = p.X;
+                    _hlSelfTestHoverStartY = p.Y;
+                    _hlSelfTestHoverStartZ = p.Z;
+                    _hlSelfTestHoverMinY = p.Y;
+                    _hlSelfTestHoverMaxY = p.Y;
+                    _hlSelfTestHoverActiveSeen = false;
+                    _hlSelfTestHoverCancelSeen = false;
+                    _hlSelfTestTimer = 0f;
+                    HighLeapSelfTestLog($"HOVER-ARM y={p.Y:F1} grounded={_isGrounded}");
+                    _hlSelfTestState = 7;
+                }
+                return;
+            }
+
+            if (_hlSelfTestState == 7)
+            {
+                _hlSelfTestTimer += dt;
+                if (Actor != null)
+                {
+                    _hlSelfTestHoverMinY = Mathf.Min(_hlSelfTestHoverMinY, Actor.Position.Y);
+                    _hlSelfTestHoverMaxY = Mathf.Max(_hlSelfTestHoverMaxY, Actor.Position.Y);
+                }
+                if (IsHighLeapHoverActive)
+                    _hlSelfTestHoverActiveSeen = true;
+                if (_hlSelfTestTimer >= 1.6f)
+                {
+                    var p = Actor.Position;
+                    _hlSelfTestHoverRangeY = _hlSelfTestHoverMaxY - _hlSelfTestHoverMinY;
+                    float dx = p.X - _hlSelfTestHoverStartX;
+                    float dz = p.Z - _hlSelfTestHoverStartZ;
+                    _hlSelfTestHoverDist = Mathf.Sqrt(dx * dx + dz * dz);
+                    _hlSelfTestApex2Delta = _hlSelfTestMaxY - _hlSelfTestGroundY;
+                    HighLeapSelfTestLog($"HOVER-END yStart={_hlSelfTestHoverStartY:F1} yNow={p.Y:F1} yRange={_hlSelfTestHoverRangeY:F1} dist={_hlSelfTestHoverDist:F1} hoverActiveSeen={_hlSelfTestHoverActiveSeen} hoverBit={(_abilityHoverActive ? 1 : 0)} toggled={_hoverToggled} grounded={_isGrounded}");
+                    // 再按一次 Shift（toggle off）才取消浮空落回地面。
+                    _hlSelfTestShiftTap = true;
+                    _hlSelfTestTimer = 0f;
+                    _hlSelfTestState = 8;
+                }
+                return;
+            }
+
+            if (_hlSelfTestState == 8)
+            {
+                _hlSelfTestTimer += dt;
+                if (!_isGrounded && !_abilityHoverActive && !_hoverToggled)
+                    _hlSelfTestHoverCancelSeen = true;
+                if (_hlSelfTestTimer > 0.1f && _isGrounded)
+                {
+                    _hlSelfTestLeap2LandAt = Time.GameTime;
+                    _hlSelfTestCrouch2Seen = _isCrouching;
+                    _hlSelfTestTimer = 0f;
+                    HighLeapSelfTestLog($"HOVER-LAND crouching={_isCrouching}");
+                    _hlSelfTestState = 9;
+                    return;
+                }
+                if (_hlSelfTestTimer > 8f)
+                {
+                    HighLeapSelfTestLog($"HOVER-LAND-TIMEOUT grounded={_isGrounded}");
+                    HighLeapSelfTestFinish(false, "hover landing timeout");
+                }
+                return;
+            }
+
+            if (_hlSelfTestState == 9)
+            {
+                if (!_isCrouching && !_landingCrouchActive)
+                {
+                    bool okApex = Mathf.Abs(_hlSelfTestApexDelta - HighLeapRules.ApexHeightCm) <= 40f;
+                    bool okCrouch = _hlSelfTestCrouchSeen
+                                    && _hlSelfTestCrouchDelay >= -0.05f && _hlSelfTestCrouchDelay <= 0.25f
+                                    && _hlSelfTestStandDelay >= 0.5f && _hlSelfTestStandDelay <= 1.8f;
+                    bool okHover = _hlSelfTestHoverActiveSeen
+                                   && _hlSelfTestHoverCancelSeen
+                                   && _hlSelfTestHoverRangeY <= 15f
+                                   && _hlSelfTestHoverDist >= 200f
+                                   && _hlSelfTestHoverStartY - _hlSelfTestGroundY >= 300f;
+                    bool okApex2 = Mathf.Abs(_hlSelfTestApex2Delta - HighLeapRules.ApexHeightCm) <= 40f;
+                    bool ok = okApex && okCrouch && okHover && okApex2 && _hlSelfTestCrouch2Seen;
+                    HighLeapSelfTestLog($"CHECK okApex={okApex} okCrouch={okCrouch} okHover={okHover} okApex2={okApex2} crouch2={_hlSelfTestCrouch2Seen} hoverCancel={_hlSelfTestHoverCancelSeen}");
+                    HighLeapSelfTestFinish(ok, ok ? "all pass" : "check failed");
+                    return;
+                }
+                if (Time.GameTime - _hlSelfTestLeap2LandAt > 5f)
+                {
+                    HighLeapSelfTestLog($"HOVER-CROUCH-TIMEOUT crouching={_isCrouching} landingActive={_landingCrouchActive}");
+                    HighLeapSelfTestFinish(false, "hover crouch stand timeout");
+                }
+            }
+        }
 
         #region 输入同步包发送
 
@@ -1346,16 +1800,24 @@ namespace HundunWorld.Game
                 input.LookYaw = ResolveLookYaw(lookYaw);
                 input.LookPitch = lookPitch;
 
-                byte inputBits = _inputManager != null ? _inputManager.GetCurrentInputBits() : (byte)0;
-                if (movementLocked) inputBits = 0;   // 定身/眩晕期间连跳与轻功也不许（与服务端抹掉的那两位一致）
+                uint inputBits = _inputManager != null ? _inputManager.GetCurrentInputBits() : 0u;
+                if (movementLocked) inputBits = 0u;   // 定身/眩晕期间连跳、轻功、高跃与浮空也不许（与服务端抹掉的那些位一致）
                 bool gasReady = _gas != null && _gas.IsInitialized;
+                bool highLeapRequestedFrame = false;
                 if (gasReady)
                 {
-                    // 跳跃位由 GA_Jump 经命令槽下发，屏蔽输入直通位，确保能力门禁/冷却/消耗是唯一入口。
-                    inputBits &= 0xFE;
-                    if (_abilityJumpRequested && !movementLocked)
-                        inputBits |= 0x01;
+                    // 跳跃位由 GA_Jump（首次按下）/ GA_HighLeap（滞空中再按，连按 2 次及以上）经命令槽下发，
+                    // 屏蔽输入直通位，确保能力门禁/冷却/消耗是唯一入口。
+                    inputBits &= ~MovementInputBits.Jump;
+                    bool jumpRequested = _abilityJumpRequested;
+                    bool highLeapRequested = _abilityHighLeapRequested;
                     _abilityJumpRequested = false;
+                    _abilityHighLeapRequested = false;
+                    // 高跃按下同时是「跳跃按下」：bit0 与 bit9 同帧出现，共享跳跃边沿语义。
+                    if ((jumpRequested || highLeapRequested) && !movementLocked)
+                        inputBits |= MovementInputBits.Jump;
+                    if (highLeapRequested && !movementLocked)
+                        highLeapRequestedFrame = true;
                 }
                 if (_qinggongSystem != null)
                 {
@@ -1388,10 +1850,28 @@ namespace HundunWorld.Game
                 {
                     inputBits &= 0xFE; // 清除 bit0（跳跃位）
                 }
-                // 与服务端 SubmitInput 同口径：减速期间连跳与轻功也不许（清 bit0 跳跃 / bit3 轻功）。
-                if (slowed) inputBits &= 0xF6;
+                // 连按高跃边沿（bit9）：GA_HighLeap 请求帧或上一帧尚未被本地模拟消费的边沿；
+                // 与服务端 InputSendSystem 清除边沿位的节奏一致（同帧只保留一次）。
+                bool highLeapPressedThisFrame = !slowed && highLeapRequestedFrame;
+                if (input.HighLeapPressedThisFrame && !slowed)
+                    highLeapPressedThisFrame = true;
+                if (highLeapPressedThisFrame)
+                    inputBits |= MovementInputBits.HighLeap;
+                else
+                    inputBits &= ~MovementInputBits.HighLeap;
+
+                // 浮空前行按住位（bit8）：浮空开关打开且 GA_Hover 已激活、高跃滞空未落地时持续置位，
+                // 权威模拟据此悬停当前高度并沿导航方向推进；再次按 Shift 取消/落地即清位恢复重力。
+                if (!movementLocked && IsHighLeapHoverActive)
+                    inputBits |= MovementInputBits.Hover;
+                else
+                    inputBits &= ~MovementInputBits.Hover;
+
+                // 与服务端 SubmitInput 同口径：减速期间连跳、轻功、高跃与浮空也不许。
+                if (slowed) inputBits &= ~MovementInputBits.JumpLeapHoverMask;
                 input.InputBits = inputBits;
                 input.JumpPressedThisFrame = jumpPressedThisFrame;
+                input.HighLeapPressedThisFrame = highLeapPressedThisFrame;
                 _prevJumpPressed = jumpPressedRaw;
 
                 // [MoveSpeed 链路修复] 计算当帧目标最大水平速度并写入 PlayerInputComponent.MaxSpeed。
@@ -1528,13 +2008,21 @@ namespace HundunWorld.Game
         {
             _clientTick++;
 
-            byte inputBits = _inputManager != null ? _inputManager.GetCurrentInputBits() : (byte)0;
+            uint inputBits = _inputManager != null ? _inputManager.GetCurrentInputBits() : 0u;
             if (_qinggongSystem != null)
             {
-                inputBits |= (byte)_qinggongSystem.GetQinggongInputBits();
+                inputBits |= _qinggongSystem.GetQinggongInputBits();
             }
-            if (_isSliding) inputBits |= 1 << 6;
-            else if (_isCrouching) inputBits |= 1 << 5;
+            if (_isSliding) inputBits |= MovementInputBits.Slide;
+            else if (_isCrouching) inputBits |= MovementInputBits.Crouch;
+            // 连按高跃边沿（bit9）与滞空浮空前行按住位（bit8）：备用发送路径与主链路同口径。
+            if (_abilityHighLeapRequested)
+            {
+                inputBits |= MovementInputBits.Jump | MovementInputBits.HighLeap;
+                _abilityHighLeapRequested = false;
+            }
+            if (IsHighLeapHoverActive)
+                inputBits |= MovementInputBits.Hover;
 
             float moveX = _moveDirection.X;
             float moveY = _moveDirection.Z;
@@ -1738,8 +2226,10 @@ namespace HundunWorld.Game
 
             // 处理跳跃输入（边沿）：对齐 UE GASP：Jump 输入先 TryTraversalAction，失败才 Jump；
             // 按住 Jump 时同样允许连续翻越（IA_Jump Triggered）。
+            bool selfTestJumpTap = _hlSelfTestJumpTap;
+            _hlSelfTestJumpTap = false;
             bool jumpDown = (_inputManager != null ? _inputManager.IsActionDown("Jump") : Input.GetKeyDown(KeyboardKeys.Spacebar))
-                            || (DebugJump && !_prevDebugJumpAbility);
+                            || (DebugJump && !_prevDebugJumpAbility) || selfTestJumpTap;
             bool jumpHeld = _inputManager != null ? _inputManager.IsActionPressed("Jump") : Input.GetKey(KeyboardKeys.Spacebar);
             _prevDebugJumpAbility = DebugJump;
             if (gasReady)
@@ -1755,7 +2245,14 @@ namespace HundunWorld.Game
                         _gas.AbilityInputTagPressed(traversalTag);
                         bool traversing = _traversalDriver != null && _traversalDriver.IsTraversing;
                         if (!traversing)
-                            _gas.AbilityInputTagPressed(_gas.GetInputTag("Jump", "Input.Jump"));
+                        {
+                            // 空格按 1 次（地面起跳）→ GA_Jump 普通单跳；
+                            // 连按 2 次及以上（地面起跳后滞空中再按）→ GA_HighLeap 冲高到 17 米。
+                            if (!_isGrounded && _jumpRequestedFromGround)
+                                _gas.AbilityInputTagPressed(_gas.GetInputTag("HighLeap", "Input.HighLeap"));
+                            else
+                                _gas.AbilityInputTagPressed(_gas.GetInputTag("Jump", "Input.Jump"));
+                        }
                     }
                     else
                     {
@@ -1773,19 +2270,31 @@ namespace HundunWorld.Game
 
             // 处理冲刺输入：经 GAS → GA_Sprint（持续型能力负责体力扣减/恢复与冲刺状态）。
             // 自动移动（自动训练/点击寻路/跟随）在开阔直道按环境感知自动冲刺，与手动 Shift 走同一条 GAS 输入链。
-            bool sprintPressed = (_inputManager != null ? _inputManager.IsActionPressed("Sprint") : Input.GetKey(KeyboardKeys.Shift))
-                                 || DebugSprint || ShouldAutoSprint();
+            bool shiftHeld = (_inputManager != null ? _inputManager.IsActionPressed("Sprint") : Input.GetKey(KeyboardKeys.Shift)) || DebugSprint;
+            bool sprintPressed = shiftHeld || ShouldAutoSprint();
             if (gasReady)
             {
                 GameplayTag sprintTag = _gas.GetInputTag("Sprint", "Input.Sprint");
-                if (sprintPressed)
-                    _gas.AbilityInputTagPressed(sprintTag);
-                else
+                GameplayTag hoverTag = _gas.GetInputTag("Hover", "Input.Hover");
+                // 浮空开关打开（连按高跃滞空期间首次按 Shift 开启，再按一次才取消）：持续按住 Hover 输入标签
+                // 维持 GA_Hover 激活（松开实体 Shift 键不影响），取消/落地时释放标签结束能力，不触发地面冲刺。
+                if (IsHighLeapHoverCommanded)
+                {
+                    _gas.AbilityInputTagPressed(hoverTag);
                     _gas.AbilityInputTagReleased(sprintTag);
+                }
+                else
+                {
+                    _gas.AbilityInputTagReleased(hoverTag);
+                    if (sprintPressed)
+                        _gas.AbilityInputTagPressed(sprintTag);
+                    else
+                        _gas.AbilityInputTagReleased(sprintTag);
+                }
             }
             else
             {
-                HandleSprintInput(sprintPressed);
+                HandleSprintInput(sprintPressed && !IsHighLeapHoverActive);
             }
 
             // 处理蹲伏/滑行输入（同一按键优先级：滑行中再按=取消滑行；冲刺中按=进入滑行；否则切换蹲伏）。
@@ -1851,9 +2360,16 @@ namespace HundunWorld.Game
         private float ComputeCurrentMaxSpeed()
         {
             float baseSpeed = MoveSpeed;
+            bool hovering = IsHighLeapHoverActive;
 
             // 根据状态调整速度
-            if (_isSliding)
+            if (hovering)
+            {
+                // 连按高跃滞空浮空前行（GA_Hover + Shift）：固定浮空速度，不叠空中控制衰减；
+                // 环境感知降速与导航终点减速仍在下方生效（两端按同一 MaxSpeed 推进）。
+                baseSpeed = HighLeapRules.HoverSpeedCmPerSecond;
+            }
+            else if (_isSliding)
             {
                 // 滑行状态下使用当前滑行速度
                 baseSpeed = _currentMoveSpeed * SlideSpeedMultiplier;
@@ -1872,7 +2388,7 @@ namespace HundunWorld.Game
             }
 
             // 在空中时降低移动控制力
-            if (!_isGrounded)
+            if (!_isGrounded && !hovering)
             {
                 baseSpeed *= AirControl;
             }
@@ -3944,6 +4460,8 @@ namespace HundunWorld.Game
                 if (_isCrouching && !_isSliding)
                     _isCrouching = false;
             }
+            // 传送/重置：连按高跃、浮空前行与落地蹲伏状态一并清空。
+            ResetHighLeapState();
         }
 
         /// <summary>
@@ -4809,9 +5327,12 @@ namespace HundunWorld.Game
         private void HandleCrouchInput()
         {
             _autoCrouching = false;
+            _landingCrouchActive = false;
             if (!_isSliding)
             {
                 _isCrouching = !_isCrouching;
+                // 记录手动蹲伏：落地高跃的自动起身不得解除玩家手动保持的蹲姿。
+                _manualCrouchHeld = _isCrouching;
                 if (_isCrouching)
                 {
                     _isSprinting = false;
@@ -4887,6 +5408,8 @@ namespace HundunWorld.Game
             _isSliding = true;
             _slideDuration = MaxSlideTime;
             _isCrouching = true;
+            _manualCrouchHeld = false;
+            _landingCrouchActive = false;
             _isSprinting = false;
             CancelClickToMove();
             CancelFollowSteer();

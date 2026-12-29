@@ -11,6 +11,7 @@ namespace HundunWorld.Game.Rendering.Lighting
     /// 4. 太阳：加长阴影距离 + 屏幕空间接触阴影，近景细节与远景阴影兼顾；
     /// 5. 夜晚补光：太阳落山后接管主方向光当月光（延时渲染只认主方向光，另建月光灯照不到地形）+ 天光冷色环境底噪；
     /// 6. 为场景内模型补生成 SDF：光追射线靠 Global SDF 命中几何体，没有 SDF 的模型对光追是"透明"的。
+    ///    注：SDF 改为离线预生成，运行期不再调用 GenerateSDF（主线程会冻结客户端，后台 GPU 计算会触发设备 HUNG）。
     /// 玩家可在设置页「画面显示 → 光线追踪」切换关闭/低/中/高/极高（QualityLevel / SetQualityLevel），运行期即时生效。
     /// 只改渲染参数，不改场景资产，随 World 场景加载生效、卸载自动清理。
     /// </summary>
@@ -25,8 +26,13 @@ namespace HundunWorld.Game.Rendering.Lighting
         /// <summary>天光改用实时天空（RealtimeSkybox），跟随大气散射天空/昼夜/天气。</summary>
         [Serialize] public bool EnableRealtimeSkyAmbient = true;
 
-        /// <summary>为缺 SDF 的模型运行时生成 SDF，让光追射线能命中场景几何体。</summary>
-        [Serialize] public bool GenerateModelSdf = true;
+        /// <summary>
+        /// 已废弃：运行期不再自动生成模型 SDF。保留字段仅为兼容旧场景序列化。
+        /// 主线程 GenerateSDF 会卡死客户端（实测单个模型 81 秒），后台线程走 GPU 计算则会在
+        /// 大模型（如 256x256x203 体素）上拖垮 GPU 导致 DXGI_ERROR_DEVICE_REMOVED (HUNG)。
+        /// 需要模型 SDF 时请在编辑器离线生成（Model 资产 SDF 面板或批量生成工具）。
+        /// </summary>
+        [Serialize] public bool GenerateModelSdf = false;
 
         /// <summary>夜晚补光：入夜后接管主方向光当月光（含阴影）+ 天光环境底噪，避免实时天空在夜里全黑。</summary>
         [Serialize] public bool EnableNightLighting = true;
@@ -147,7 +153,6 @@ namespace HundunWorld.Game.Rendering.Lighting
         private float _nightFactor;
         private float _weatherSkyPower = 8f;
         private float _writtenSkyPower = float.NaN;
-        private readonly HashSet<System.Guid> _sdfScanned = new HashSet<System.Guid>();
 
         public override void OnStart()
         {
@@ -165,7 +170,6 @@ namespace HundunWorld.Game.Rendering.Lighting
             ApplySkyLight(scene);
             ApplySun(scene);
             ApplyPostFx(scene);
-            EnsureRayTracingGeometry(scene);
             FlaxEngine.Debug.Log(
                 $"[WorldRayTracedLighting] 光追等级={QualityLevel}（{QualityLevelNames[QualityLevel]}）");
 
@@ -200,7 +204,6 @@ namespace HundunWorld.Game.Rendering.Lighting
             var scene = Actor != null ? Actor.Scene : null;
             ApplyPostFx(scene);
             ApplySunContactShadows();
-            if (QualityLevel > 0) EnsureRayTracingGeometry(scene);
             FlaxEngine.Debug.Log(
                 $"[WorldRayTracedLighting] 光追等级已切换：{QualityLevel}（{QualityLevelNames[QualityLevel]}）");
         }
@@ -344,60 +347,6 @@ namespace HundunWorld.Game.Rendering.Lighting
                 $"[WorldRayTracedLighting] PostFx(等级{level}/{QualityLevelNames[level]}): GI={(EnableGlobalIllumination ? "DDGI" : "关闭")} " +
                 $"reflections={(EnableRayTracedReflections ? (level >= 2 ? "SDF" : "屏幕空间") : "关闭")} " +
                 $"distance={volume.GlobalIllumination.Distance:F0} giRes={volume.GlobalIllumination.IndirectResolution}");
-        }
-
-        /// <summary>为 World 场景里静态模型/植被引用的模型补 SDF，保证光追射线有几何体可打。</summary>
-        private void EnsureRayTracingGeometry(FlaxEngine.Scene scene)
-        {
-            if (!GenerateModelSdf || QualityLevel <= 0) return;
-
-            var statics = Level.GetActors<StaticModel>();
-            if (statics != null)
-            {
-                for (int i = 0; i < statics.Length; i++)
-                {
-                    var sm = statics[i];
-                    if (sm == null || sm.Scene != scene) continue;
-                    RegisterModelSdf(sm.Model);
-                }
-            }
-
-            var foliages = Level.GetActors<Foliage>();
-            if (foliages != null)
-            {
-                for (int i = 0; i < foliages.Length; i++)
-                {
-                    var foliage = foliages[i];
-                    if (foliage == null || foliage.Scene != scene) continue;
-                    var types = foliage.FoliageTypes;
-                    if (types == null) continue;
-                    for (int j = 0; j < types.Length; j++)
-                    {
-                        var type = types[j];
-                        if (type != null) RegisterModelSdf(type.Model);
-                    }
-                }
-            }
-
-            FlaxEngine.Debug.Log($"[WorldRayTracedLighting] SDF 扫描完成：已检查 {_sdfScanned.Count} 个模型");
-        }
-
-        private void RegisterModelSdf(Model model)
-        {
-            if (model == null) return;
-            if (!_sdfScanned.Add(model.ID)) return;
-
-            if (model.SDF.Texture != null) return;
-
-            // 引擎约定：GenerateSDF 返回 true 表示失败
-            bool failed = model.GenerateSDF(1.0f, 0, false, 0.6f, true);
-            if (failed)
-                failed = model.GenerateSDF(1.0f, 0, false, 0.6f, false);
-
-            if (failed)
-                FlaxEngine.Debug.LogWarning($"[WorldRayTracedLighting] 模型 SDF 生成失败: {model.ID}");
-            else
-                FlaxEngine.Debug.Log($"[WorldRayTracedLighting] 已为模型生成光追 SDF: {model.ID}");
         }
 
         /// <summary>

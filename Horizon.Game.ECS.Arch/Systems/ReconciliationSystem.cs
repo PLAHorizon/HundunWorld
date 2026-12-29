@@ -469,8 +469,20 @@ public sealed class ReconciliationSystem : ArchSystemBase
                     var slowed = slowScale < 1f;
                     foreach (var historyInput in unconfirmedInputs)
                     {
-                        var isQinggongJump = !slowed && (historyInput.InputBits & (1u << 3)) != 0;
-                        var isJumpPressed = !slowed && (historyInput.InputBits & 0x1) != 0;
+                        var isQinggongJump = !slowed && (historyInput.InputBits & MovementInputBits.Qinggong) != 0;
+                        var isJumpPressed = !slowed && (historyInput.InputBits & MovementInputBits.Jump) != 0;
+                        // 连按高跃边沿（bit9）与滞空浮空前行按住位（bit8）：与预测/服务端同口径重放。
+                        var isHighLeapPressed = !slowed && (historyInput.InputBits & MovementInputBits.HighLeap) != 0;
+                        var isHover = !slowed && (historyInput.InputBits & MovementInputBits.Hover) != 0;
+
+                        // 连按高跃触发帧：按与 LocalSimulationSystem 完全相同的采样点/顺序取脚下地面高度，
+                        // 作为 17 米顶点基准（仅触发帧采样一次）。
+                        var leapGroundZ = float.NaN;
+                        if (isJumpPressed && isHighLeapPressed && HighLeapRules.CanHighLeap(jumpCount) && sampler != null)
+                        {
+                            leapGroundZ = sampler(replayX, replayY);
+                            leapGroundZ = StaticObstacleCollision.ComposeGroundWorld(replayX, replayY, leapGroundZ);
+                        }
 
                         // 阶段 1.3：跳跃状态机 + 公式调用收敛到 IMovementStepper（与 LocalSimulationSystem
                         // 共用同一实现，消除重放 vs 预测分叉；dt 由 ReplayDtSeconds 统一配置，替代硬编码 1/60）。
@@ -484,6 +496,9 @@ public sealed class ReconciliationSystem : ArchSystemBase
                             MoveY = historyInput.MoveY * slowScale,
                             JumpPressed = isJumpPressed,
                             IsQinggongJump = isQinggongJump,
+                            HighLeapPressed = isHighLeapPressed,
+                            Hover = isHover,
+                            GroundZ = leapGroundZ,
                             JumpCount = jumpCount,
                             MaxSpeed = historyInput.MaxSpeed,
                         }, ReplayDtSeconds);

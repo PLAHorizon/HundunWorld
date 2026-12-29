@@ -36,6 +36,16 @@ namespace HundunWorld.GAS.Gasp
         [Tooltip("激活时停用旧 LocomotionGraphDriver，避免它继续写图参数")]
         public bool DisableLegacyLocomotion = true;
 
+        [Header("浮空/飞行动画（FlightSystem）")]
+        [Tooltip("悬停（GA_Hover / State.Hover）时用 FlightSystem 的浮空/飞行循环替换落体循环；资产缺失时自动回退落体")]
+        public bool EnableFlightHoverAnim = true;
+        [Tooltip("FlightSystem 动画目录（相对 Content 根，不带扩展名）")]
+        public string HoverFlightFolder = "Content/UEImported/IdaFaber/FlightSystem/Animations/Flight_Female_UE5";
+        [Tooltip("原地悬停循环剪辑（相对 HoverFlightFolder，不带 .flax）")]
+        public string HoverIdleClip = "AimOffset/Flight_Female_Idle";
+        [Tooltip("浮空前移循环剪辑（相对 HoverFlightFolder，不带 .flax）")]
+        public string HoverForwardClip = "Flight_Female_Fwd";
+
         [Tooltip("诊断：0=正常；1=只写绑定姿态（不经剪辑/混合）；2=绑定姿态且不做 Z-up→Y-up 修正")]
         public int DebugPoseMode;
 
@@ -125,6 +135,13 @@ namespace HundunWorld.GAS.Gasp
         private SkinnedModel _asset;
         private GaspSkeleton _skel;
         private GaspAnimationDatabase _db;
+        // 浮空/飞行段：悬停时临时把模型动画图换成 FlightSystem 单剪辑虚拟图，期间 GASP 不覆盖姿态。
+        private AnimationGraph _hoverIdleGraph;
+        private AnimationGraph _hoverForwardGraph;
+        private bool _hoverGraphsReady;
+        private AnimationGraph _graphBeforeHover;
+        private bool _hoverOverrideActive;
+        private string _hoverClipName = "";
         private GaspMotionDatabase _motionDb;
         private GaspMotionDatabase _crouchMotionDb;
         private string _skeletonKey;
@@ -488,7 +505,7 @@ namespace HundunWorld.GAS.Gasp
             // 避免在延迟销毁窗口内被 SceneTicking 调用而踩到正在释放的句柄。
             if (_destroying)
                 return;
-            if (_ready && (_model == null || !_model || _model.SkinnedModel != _asset ||
+            if (_ready && !_hoverOverrideActive && (_model == null || !_model || _model.SkinnedModel != _asset ||
                            _hasGraph != (_model.AnimationGraph != null && _model.AnimationGraph.IsLoaded)))
             {
                 // 换装/重建身体会把 AnimatedModel 换掉或清空图；停掉旧连接，下一帧重新初始化。
@@ -1634,6 +1651,33 @@ namespace HundunWorld.GAS.Gasp
         private void UpdateAir(Vector3 velocity)
         {
             _fallPeak = Mathf.Min(_fallPeak, _lastVerticalSpeed);
+            // 连按高跃滞空期间按住 Shift（GA_Hover，State.Hover）：悬停高度时竖直速度≈0，
+            // 直接切入落体循环并标记 Hover 模式，接入运动匹配的模式查询。
+            if (GasHasTag("State.Hover"))
+            {
+                // 连按高跃滞空期间按住 Shift（GA_Hover，State.Hover）：优先用 FlightSystem 的
+                // 浮空/飞行循环（静止=Idle、前行=Fwd），资产缺失或未启用时回退原落体循环。
+                if (UpdateHoverFlightClip(velocity))
+                    return;
+                if (_hoverOverrideActive)
+                    StopHoverFlightClip();
+                if (_phase != AirPhase.Falling)
+                {
+                    _phase = AirPhase.Falling;
+                    PlayFallAir("Hover");
+                }
+                else if (LastMode != "Hover")
+                {
+                    PlayFallAir("Hover");
+                }
+                return;
+            }
+            if (LastMode == "Hover")
+            {
+                // 松开浮空后恢复原动画图并交回落体循环（LastMode 由 Hover 恢复为 Fall）。
+                StopHoverFlightClip();
+                PlayFallAir();
+            }
             if (_phase == AirPhase.Rising)
             {
                 int take = _airTakeoffClip >= 0 ? _airTakeoffClip : _jumpClip;
@@ -1652,6 +1696,14 @@ namespace HundunWorld.GAS.Gasp
             }
         }
 
+        /// <summary>读取 GAS 当前激活能力的标签（State.HighLeap / State.Hover 等）；未初始化时返回 false。</summary>
+        private bool GasHasTag(string tag)
+        {
+            if (_gas == null && Actor != null)
+                _gas = Actor.GetScript<GASAbilitySystemComponent>();
+            return _gas != null && _gas.IsInitialized && _gas.HasMatchingGameplayTag(tag);
+        }
+
         private void PlayTakeoffAir(string reason)
         {
             int clip = _airTakeoffClip >= 0 ? _airTakeoffClip : _jumpClip;
@@ -1659,13 +1711,13 @@ namespace HundunWorld.GAS.Gasp
             PlayAirClipIndex(clip, "Jump");
         }
 
-        private void PlayFallAir()
+        private void PlayFallAir(string mode = "Fall")
         {
             int clip = GaspAirSelector.SelectFall(_db, out _);
             if (clip < 0)
                 clip = _fallPeak < LandHardSpeed ? _fallFastClip : _fallClip;
             if (clip < 0) clip = _fallClip;
-            PlayAirClipIndex(clip, "Fall");
+            PlayAirClipIndex(clip, mode);
         }
 
         private void PlayAirClipIndex(int clip, string mode)
@@ -1678,9 +1730,133 @@ namespace HundunWorld.GAS.Gasp
             _blend.Play(clip, 0f, c.Loop, 0.15f, 0.15f);
         }
 
+        /// <summary>
+        /// 悬停（State.Hover）时的浮空/飞行动画：把模型动画图临时换到 FlightSystem 单剪辑虚拟图
+        /// （静止=Idle 循环、水平移动=Fwd 循环）。成功接管姿态返回 true；缺资产/失败返回 false 回退落体。
+        /// </summary>
+        private bool UpdateHoverFlightClip(Vector3 velocity)
+        {
+            if (!EnableFlightHoverAnim || _model == null || !_model || _asset == null)
+                return false;
+            if (!EnsureHoverFlightGraphs())
+                return false;
+
+            float planar = new Vector3(velocity.X, 0f, velocity.Z).Length;
+            bool moving = planar > 80f;
+            var graph = moving
+                ? (_hoverForwardGraph ?? _hoverIdleGraph)
+                : (_hoverIdleGraph ?? _hoverForwardGraph);
+            if (graph == null)
+                return false;
+
+            string clipName = moving
+                ? (HoverForwardClip ?? "HoverFwd")
+                : (HoverIdleClip ?? "HoverIdle");
+            if (!_hoverOverrideActive)
+            {
+                _graphBeforeHover = _model.AnimationGraph;
+                _hoverOverrideActive = true;
+                _hoverClipName = "";
+            }
+            if (_model.AnimationGraph != graph)
+                _model.AnimationGraph = graph;
+            if (_hoverClipName != clipName)
+            {
+                _hoverClipName = clipName;
+                LastClipName = clipName;
+                Debug.Log($"[GaspAnimator:{Actor.Name}] 悬停切换飞行动画: {clipName}"
+                          + $" (moving={moving}, speed={planar:F0})");
+            }
+            LastMode = "Hover";
+            return true;
+        }
+
+        private bool EnsureHoverFlightGraphs()
+        {
+            if (_hoverGraphsReady)
+                return _hoverIdleGraph != null || _hoverForwardGraph != null;
+            _hoverGraphsReady = true;
+            _hoverIdleGraph = BuildHoverClipGraph(HoverIdleClip);
+            _hoverForwardGraph = BuildHoverClipGraph(HoverForwardClip);
+            return _hoverIdleGraph != null || _hoverForwardGraph != null;
+        }
+
+        private AnimationGraph BuildHoverClipGraph(string clipRelative)
+        {
+            if (string.IsNullOrEmpty(clipRelative) || _asset == null)
+                return null;
+            string folder = (HoverFlightFolder ?? "").TrimEnd('/');
+            string assetPath = folder + "/" + clipRelative.TrimStart('/') + ".flax";
+            try
+            {
+                string fullPath = System.IO.Path.Combine(Globals.ProjectFolder,
+                    assetPath.Replace('/', System.IO.Path.DirectorySeparatorChar));
+                if (!System.IO.File.Exists(fullPath))
+                {
+                    Debug.LogWarning("[GaspAnimator] 悬停动画资产不存在: " + assetPath);
+                    return null;
+                }
+                var clip = Content.Load<Animation>(assetPath, 10000.0);
+                if (clip == null || !clip.IsLoaded)
+                {
+                    Debug.LogWarning("[GaspAnimator] 悬停动画加载失败: " + assetPath);
+                    return null;
+                }
+                var graph = Content.CreateVirtualAsset<AnimationGraph>();
+                if (graph == null)
+                {
+                    Debug.LogWarning("[GaspAnimator] 悬停动画创建虚拟图失败: " + assetPath);
+                    return null;
+                }
+                // 返回 true = 失败（与 CharacterAnimationController.PlayClip 用的引擎约定一致）
+                if (graph.InitAsAnimation(_asset, clip, true, false))
+                {
+                    FlaxEngine.Object.Destroy(graph);
+                    Debug.LogWarning("[GaspAnimator] 悬停动画 InitAsAnimation 失败: " + assetPath);
+                    return null;
+                }
+                Debug.Log($"[GaspAnimator:{Actor.Name}] 悬停动画图就绪: {assetPath}");
+                return graph;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[GaspAnimator] 悬停动画加载异常 " + assetPath + ": " + ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>结束悬停动画覆盖：恢复悬停前的动画图，后续姿态重新由 GASP 写回。</summary>
+        private void StopHoverFlightClip()
+        {
+            if (!_hoverOverrideActive)
+                return;
+            _hoverOverrideActive = false;
+            _hoverClipName = "";
+            if (_model != null && _model)
+            {
+                // 原图可能本来就是 null（无图以绑定姿态为底），也要显式恢复回 null。
+                try { _model.AnimationGraph = _graphBeforeHover; } catch { }
+            }
+            _graphBeforeHover = null;
+        }
+
+        private void ReleaseHoverFlightClipAssets()
+        {
+            StopHoverFlightClip();
+            try { if (_hoverIdleGraph != null) FlaxEngine.Object.Destroy(_hoverIdleGraph); } catch { }
+            try { if (_hoverForwardGraph != null) FlaxEngine.Object.Destroy(_hoverForwardGraph); } catch { }
+            _hoverIdleGraph = null;
+            _hoverForwardGraph = null;
+            _hoverGraphsReady = false;
+        }
+
         private void EnterGround(float dt, Vector3 velocity)
         {
-            bool hard = _fallPeak < LandHardSpeed;
+            // 落地/接地：结束悬停动画覆盖，恢复原动画图，后续按重落地剪辑接管。
+            StopHoverFlightClip();
+            // 连按高跃（GA_HighLeap 激活中，State.HighLeap）：17 米冲高落地的冲击远高于普通跳，
+            // 强制重落地剪辑（运动匹配 Land 选型 + 重击落型），落地后由主工程置蹲伏进入 Crouch MM 再起身。
+            bool hard = _fallPeak < LandHardSpeed || GasHasTag("State.HighLeap");
             var ctx = BuildAirContext(velocity, _fallPeak, hard);
             int clip = GaspAirSelector.Select(_db, ctx, GaspAirClipKind.Land, out string reason);
             if (clip < 0)
@@ -2411,7 +2587,7 @@ namespace HundunWorld.GAS.Gasp
         /// </summary>
         private void ApplyPose()
         {
-            if (_inside || !_ready)
+            if (_inside || !_ready || _hoverOverrideActive)
                 return;
             _inside = true;
             try
@@ -2695,6 +2871,7 @@ namespace HundunWorld.GAS.Gasp
 
         private void ShutdownRuntime(bool restoreLegacyDrivers = true)
         {
+            ReleaseHoverFlightClipAssets();
             // 模型可能已随宿主销毁：只在句柄仍有效时解绑事件，避免解引用已销毁对象。
             if (_subscribed && _model != null && _model)
             {

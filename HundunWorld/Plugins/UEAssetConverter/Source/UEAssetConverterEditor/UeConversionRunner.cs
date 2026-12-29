@@ -130,6 +130,7 @@ namespace UEAssetConverterEditor
                 LogScanNotes(request, entries);
 
                 var selected = new List<UeAssetEntry>();
+                var selectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 int skippedNonConvertible = 0;
                 int unknownCount = 0;
                 foreach (UeAssetEntry entry in entries)
@@ -139,12 +140,85 @@ namespace UEAssetConverterEditor
 
                     if (InScope(request.Scope, entry.Kind))
                     {
-                        selected.Add(entry);
+                        if (selectedPaths.Add(entry.PackagePath))
+                            selected.Add(entry);
                         continue;
                     }
 
                     if (request.Scope == UeScopeFilter.AllConvertible && !entry.Kind.CanConvert())
                         skippedNonConvertible++;
+                }
+
+                // 展开「蓝图中的动画」：从蓝图/动画蓝图/控制绑定蓝图出发，沿 AnimGraph 节点、
+                // ChooserTable、蒙太奇、混合空间等引用找到被挂的 AnimSequence 并自动纳入转换。
+                // 这些序列本身也是独立 .uasset，但用户往往只看到蓝图节点，不知道要转哪些包。
+                var hostReferences = new Dictionary<string, List<UeAnimationReference>>(StringComparer.OrdinalIgnoreCase);
+                bool scopeAllowsAnimationExpansion = request.Scope == UeScopeFilter.AllConvertible || request.Scope == UeScopeFilter.AnimationsOnly;
+                if (scopeAllowsAnimationExpansion)
+                {
+                    var resolver = new UeBlueprintAnimationResolver(provider, entries);
+                    int expandedAdded = 0;
+                    int hostsWithAnimations = 0;
+                    int loggedHosts = 0;
+                    foreach (UeAssetEntry host in entries)
+                    {
+                        if (request.Token.IsCancellationRequested)
+                            break;
+
+                        if (!UeBlueprintAnimationResolver.CanHostAnimations(host))
+                            continue;
+
+                        List<UeAnimationReference> references;
+                        try
+                        {
+                            references = resolver.Resolve(host);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log(request, "展开蓝图 " + host.Name + " 的动画引用失败：" + ex.Message);
+                            continue;
+                        }
+
+                        if (references.Count == 0)
+                            continue;
+
+                        hostReferences[host.PackagePath] = references;
+                        hostsWithAnimations++;
+
+                        var sequenceNames = new List<string>();
+                        foreach (UeAnimationReference reference in references)
+                        {
+                            if (!reference.IsAnimSequence)
+                                continue;
+
+                            if (sequenceNames.Count < 10)
+                                sequenceNames.Add(reference.Entry.Name);
+
+                            if (selectedPaths.Add(reference.Entry.PackagePath))
+                            {
+                                selected.Add(reference.Entry);
+                                expandedAdded++;
+                            }
+                        }
+
+                        if (loggedHosts < 24)
+                        {
+                            loggedHosts++;
+                            string sample = sequenceNames.Count > 0
+                                ? "：" + string.Join("、", sequenceNames.ToArray()) + (sequenceNames.Count >= 10 ? " …" : string.Empty)
+                                : string.Empty;
+                            Log(request, "蓝图动画展开：" + host.Kind.ToDisplayName() + " " + host.Name
+                                + " 引用了 " + references.Count + " 个动画资产" + sample);
+                        }
+                    }
+
+                    if (hostsWithAnimations > 0)
+                    {
+                        Log(request, "蓝图动画展开完成：" + hostsWithAnimations + " 个蓝图类资产引用动画；"
+                            + (expandedAdded > 0
+                                ? "新纳入 " + expandedAdded + " 个序列到本次转换。"
+                                : "对应序列已在待转换列表中。"));
+                    }
                 }
 
                 if (skippedNonConvertible > 0)
@@ -187,7 +261,8 @@ namespace UEAssetConverterEditor
                     var stopwatch = Stopwatch.StartNew();
                     try
                     {
-                        ConvertOne(provider, entry, request, result);
+                        hostReferences.TryGetValue(entry.PackagePath, out List<UeAnimationReference> references);
+                        ConvertOne(provider, entry, request, result, references);
                     }
                     catch (NotSupportedException ex)
                     {
@@ -236,7 +311,7 @@ namespace UEAssetConverterEditor
             return report;
         }
 
-        private static void ConvertOne(UeContentProvider provider, UeAssetEntry entry, UeConversionRequest request, UeAssetConversionResult result)
+        private static void ConvertOne(UeContentProvider provider, UeAssetEntry entry, UeConversionRequest request, UeAssetConversionResult result, List<UeAnimationReference> hostReferences = null)
         {
             string tempFolder = Path.Combine(UeEditorBridge.IntermediateRoot, entry.RelativeFolder);
             string targetAssetPath = ComposeTargetAssetPath(request.OutputAssetFolder, entry);
@@ -321,7 +396,7 @@ namespace UEAssetConverterEditor
 
                 default:
                     result.Outcome = UeConversionOutcome.Skipped;
-                    result.Warn(entry.Kind.ExplainUnsupported());
+                    result.Warn(BuildUnsupportedMessage(entry, hostReferences));
                     break;
             }
         }
@@ -359,6 +434,26 @@ namespace UEAssetConverterEditor
                 result.Outcome = UeConversionOutcome.Failed;
                 result.Error("主线程导入失败：" + ex.Message);
             }
+        }
+
+        private static string BuildUnsupportedMessage(UeAssetEntry entry, List<UeAnimationReference> hostReferences)
+        {
+            string text = entry.Kind.ExplainUnsupported();
+            if (hostReferences == null || hostReferences.Count == 0)
+                return text;
+
+            var sequenceNames = new List<string>();
+            foreach (UeAnimationReference reference in hostReferences)
+            {
+                if (reference.IsAnimSequence && sequenceNames.Count < 10)
+                    sequenceNames.Add(reference.Entry.Name);
+            }
+
+            if (sequenceNames.Count == 0)
+                return text;
+
+            return text + " 它引用到的动画序列：" + string.Join("、", sequenceNames.ToArray())
+                + (sequenceNames.Count >= 10 ? " …" : string.Empty) + "（已自动纳入本次转换）。";
         }
 
         private static bool InScope(UeScopeFilter scope, UeAssetKind kind)

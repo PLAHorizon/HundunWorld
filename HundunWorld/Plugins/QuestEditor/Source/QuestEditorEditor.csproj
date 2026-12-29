@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="QuestEditor.csproj">
-      <Project>{90380D22-1CF9-4B0F-9917-602A8072469D}</Project>
+      <Project>{B4EF0587-3831-4E63-98CF-DD701845B816}</Project>
       <Name>QuestEditor</Name>
     </ProjectReference>
   </ItemGroup>

@@ -1291,7 +1291,11 @@ namespace HundunWorld.Game
             Debug.Log("[ThirdPersonCamera] freefly off");
         }
 
-        public override void OnUpdate()
+        // 必须放在 OnLateUpdate：本地玩家 Actor.Position 由 LocalPlayerActorSyncSystem 在 OnUpdate
+        // （更晚的脚本/渲染组 tick）里写入。旧实现相机在 OnUpdate 读 Target.Position，读到的是上一帧位置；
+        // 帧率低且帧间隔波动时（下落速度可达 1500~1900cm/s）相机与角色落后一帧的偏差逐帧变化
+        // （一帧 20~90cm），表现为从空中下落时相机/画面上下抖动。改到 OnLateUpdate 后读本帧最新位置。
+        public override void OnLateUpdate()
         {
             if (Target == null || _camera == null)
             {
@@ -1384,6 +1388,10 @@ namespace HundunWorld.Game
             
             // 3. 计算聚焦点
             Vector3 focusPoint;
+            // 瞄准点：用未滞后的真实目标焦点（target + 动态焦点高度），不随弹性滞后/惯性偏移逐帧漂移。
+            // 相机位置仍按弹性焦点平滑，但朝向锁定真实目标 ⇒ 高速下落/起跳时角色在画面里保持居中，
+            // 不会因为弹性滞后随帧间隔抖动而上下跳。
+            Vector3 aimFocus;
             
             if (EnableElasticFollow && !_isResetting)
             {
@@ -1394,6 +1402,7 @@ namespace HundunWorld.Game
                 // 反推会把这些修正全部错误吸收进聚焦点，而下一帧的钳制又以该聚焦点发射线，
                 // 形成逐帧闭环反馈——表现为遮挡物边缘与坡地附近的持续晃动。
                 Vector3 desiredFocus = targetPosition + GetDynamicFocusOffset();
+                aimFocus = desiredFocus;
                 if (!_elasticFocusValid || Vector3.Distance(_elasticFocus, desiredFocus) > ElasticFocusSnapDistance)
                 {
                     // 首帧/目标传送/接管恢复：直接吸附，避免远距离回拉过程
@@ -1407,19 +1416,23 @@ namespace HundunWorld.Game
                     // （PlayerController：走 5 / 跑 10 / 冲刺 12.5 m/s ⇒ 500 / 1000 / 1250 cm/s）。
                     // 原阈值 1.0 / 10.0 在该单位下等于"几乎静止 / 任何移动"，中档 0.85 永远不可达；
                     // 现按实测速度量级重设阈值，保留作者的三档取值（0.95 / 0.85 / 0.75）。
-                    float currentElasticity = PositionElasticity;
+                    // 档位之间用速度连续插值，避免高速下落/悬停贴阈值（600cm/s）时弹性系数逐帧跳档，
+                    // 聚焦点滞后量跟着逐帧抽动 → 画面上下抖。
+                    float currentElasticity;
                     float velocityLength = _targetVelocity.Length;
-                    if (velocityLength < ElasticityStillSpeed)
+                    if (velocityLength <= ElasticityStillSpeed)
                     {
                         currentElasticity = 0.95f; // 静止时几乎完全跟随
                     }
                     else if (velocityLength < ElasticitySlowSpeed)
                     {
-                        currentElasticity = 0.85f; // 慢速移动（约行走及以下）
+                        currentElasticity = Mathf.Lerp(0.95f, 0.85f,
+                            Mathf.InverseLerp(ElasticityStillSpeed, ElasticitySlowSpeed, velocityLength));
                     }
                     else
                     {
-                        currentElasticity = 0.75f; // 快速移动（跑/冲刺）
+                        currentElasticity = Mathf.Lerp(0.85f, 0.75f,
+                            Mathf.InverseLerp(ElasticitySlowSpeed, Mathf.Max(ElasticitySlowSpeed * 2f, ElasticitySlowSpeed + 1f), velocityLength));
                     }
 
                     // 应用环境弹性系数调整
@@ -1432,8 +1445,18 @@ namespace HundunWorld.Game
                         currentElasticity = Mathf.Clamp(stateElasticity, 0.1f, 1f);
                     }
 
-                    float followBlend = 1f - Mathf.Pow(1f - currentElasticity, Time.DeltaTime * 60f);
-                    _elasticFocus = Vector3.Lerp(_elasticFocus, desiredFocus, followBlend);
+                    // 帧率无关的解析弹性跟随：对匀速移动目标稳态滞后恒为 v/k（与帧间隔无关）。
+                    // 旧实现 Vector3.Lerp(_elasticFocus, desiredFocus, 1-(1-e)^(60*dt)) 的滞后量随 dt 变化
+                    // （低帧率/帧间隔由 20ms 抖到 50ms 时，1500cm/s 高速下落的滞后可在 3~15cm 间逐帧跳），
+                    // 相机位置逐帧上下抖，同时瞄准点又落在滞后焦点上 → 角色在画面里上下跳动。
+                    float dt = Mathf.Max(Time.DeltaTime, 0.0001f);
+                    float elasticity = Mathf.Clamp(currentElasticity, 0.05f, 0.999f);
+                    float decayRate = -60f * Mathf.Log(1f - elasticity); // 与 1-(1-e)^(dt*60) 等价的连续时间衰减率
+                    float tau = 1f / Mathf.Max(decayRate, 0.0001f);
+                    float decay = Mathf.Exp(-decayRate * dt);
+                    Vector3 prevDesired = desiredFocus - rawVelocity * dt;
+                    _elasticFocus = desiredFocus - rawVelocity * tau
+                                    + (_elasticFocus - prevDesired + rawVelocity * tau) * decay;
                 }
 
                 focusPoint = _elasticFocus;
@@ -1453,6 +1476,7 @@ namespace HundunWorld.Game
             {
                 // ❌ 禁用弹性跟随,直接使用目标位置
                 focusPoint = targetPosition + GetDynamicFocusOffset();
+                aimFocus = focusPoint;
                 _elasticFocusValid = false; // 下次回到弹性跟随时重新锚定
                 _smoothYaw = Yaw;
                 _cameraInertia = Vector3.Zero;
@@ -1597,8 +1621,10 @@ namespace HundunWorld.Game
             {
                 Actor.Position = cameraPosition + GetCombatCameraOffset();
 
-                // 计算朝向向量
-                Vector3 direction = focusPoint - cameraPosition;
+                // 计算朝向向量（瞄准真实目标焦点而非滞后的弹性焦点，避免角色在画面里上下漂移/抖动）
+                Vector3 direction = aimFocus - cameraPosition;
+                if (direction.LengthSquared < 0.0001f)
+                    direction = focusPoint - cameraPosition;
                 direction.Normalize();
                 Actor.Orientation = Quaternion.LookRotation(direction, Vector3.Up);
 
@@ -1678,8 +1704,34 @@ namespace HundunWorld.Game
 
             if (Target != null)
             {
-                // 角色探针仍从角色位置向下：从高处打会先命中角色自己的胶囊/头顶。
-                _hasGroundUnderCharacter = Physics.RayCast(Target.Position, Vector3.Down, out RayCastHit characterHit, CliffCheckDistance, GroundLayers);
+                // 角色探针从角色位置向下打；用 RayCastAll 跳过角色自己的胶囊/模型碰撞体并从下往上筛出
+                // 真正的朝上地面。旧实现直接 RayCast 命中自己身体，groundY≈角色当前高度：
+                // 每次探针刷新（10Hz）时"离地高度"在 0 与真实高度之间来回跳 → 相机状态机
+                // 在 Normal/Flying 之间每 0.1s 闪一次，且托底钳制基准被抬到角色身上。
+                _hasGroundUnderCharacter = false;
+                RayCastHit characterHit = default;
+                if (Physics.RayCastAll(Target.Position + Vector3.Up * 5f, Vector3.Down,
+                        out RayCastHit[] characterHits, CliffCheckDistance + 5f, GroundLayers, false))
+                {
+                    float bestDistance = float.MaxValue;
+                    foreach (var hit in characterHits)
+                    {
+                        if (hit.Normal.Y < 0.5f)
+                            continue;
+                        if (AutoExcludeTargetCollision && hit.Collider != null)
+                        {
+                            var hitActor = hit.Collider.AttachedRigidBody?.Parent ?? hit.Collider.Parent;
+                            if (hitActor == Target || IsChildOf(hitActor, Target))
+                                continue;
+                        }
+                        if (hit.Distance < bestDistance)
+                        {
+                            bestDistance = hit.Distance;
+                            characterHit = hit;
+                        }
+                    }
+                    _hasGroundUnderCharacter = bestDistance < float.MaxValue;
+                }
                 _groundHeightUnderCharacter = _hasGroundUnderCharacter ? characterHit.Point.Y : 0f;
 
                 // 同相机侧：角色脚下的物理地面可能是旧地表（笔刷抬高后碰撞还没重新烘焙），

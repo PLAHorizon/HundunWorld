@@ -191,7 +191,7 @@ public sealed class LocalSimulationSystem : ArchSystemBase
                 return;
             }
 
-            var isQinggongJump = (input.InputBits & (1u << 3)) != 0;
+            var isQinggongJump = (input.InputBits & MovementInputBits.Qinggong) != 0;
             // 修复：用边沿触发 JumpPressedThisFrame 替代 InputBits bit0 推断。
             // 原实现 (input.InputBits & 0x1) != 0 在持续按住空格时每帧为 true，
             // 轻功分支 jumpCount++ 会在 3 帧（50ms）内消耗完三段跳。
@@ -202,6 +202,12 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             // 否则三步会被当成连按三次（轻功三段跳一帧耗光）。
             if (isJumpPressed)
                 input.JumpPressedThisFrame = false;
+            // 连按 2 次及以上的高跃边沿（GA_HighLeap 下发，InputBits bit9）：同样只允许本步消费一次。
+            var isHighLeapPressed = input.HighLeapPressedThisFrame;
+            if (isHighLeapPressed)
+                input.HighLeapPressedThisFrame = false;
+            // 滞空浮空前行（GA_Hover / Shift 按住位，InputBits bit8）：电平位，仅连按计数 ≥ 2 时在步进器内生效。
+            var isHover = (input.InputBits & MovementInputBits.Hover) != 0;
 
             if (!_jumpCounts.ContainsKey(entity.Id))
                 _jumpCounts[entity.Id] = 0;
@@ -212,7 +218,15 @@ public sealed class LocalSimulationSystem : ArchSystemBase
             // 上一帧是否落地：已接地走下坡贴地；腾空时仅允许下落接近地面时贴地，避免下坡跳跃后长期悬空。
             var wasGrounded = _grounded.TryGetValue(entity.Id, out var groundedPrev) && groundedPrev;
 
-            // 阶段 1.3：跳跃状态机（轻功三段/普通单跳/未按清零）+ 公式调用收敛到 IMovementStepper，
+            // 连按高跃触发帧：采样触发点脚下地面高度作为 17 米顶点基准（仅该帧采样一次，与服务端 MovementValidator 同口径）。
+            var leapGroundZ = float.NaN;
+            if (isJumpPressed && isHighLeapPressed && HighLeapRules.CanHighLeap(jumpCount) && GroundHeightSampler != null)
+            {
+                leapGroundZ = GroundHeightSampler(pred.X, pred.Y);
+                leapGroundZ = StaticObstacleCollision.ComposeGroundWorld(pred.X, pred.Y, leapGroundZ);
+            }
+
+            // 阶段 1.3：跳跃状态机（轻功三段/普通单跳/连按高跃/浮空前行）+ 公式调用收敛到 IMovementStepper，
             // 与 ReconciliationSystem 重放共用同一实现（预测与重放消除分叉）。
             // 减速：与服务端 SubmitInput 同口径按倍率缩放移动输入（服务端缩放 MoveX/MoveY、不缩 MaxSpeed），
             // 否则服务端按减速后速度推进、客户端按全速预测 → 持续纠偏 → 沿移动方向前后闪动。
@@ -227,6 +241,9 @@ public sealed class LocalSimulationSystem : ArchSystemBase
                 MoveY = input.MoveY * slowScale,
                 JumpPressed = isJumpPressed,
                 IsQinggongJump = isQinggongJump,
+                HighLeapPressed = isHighLeapPressed,
+                Hover = isHover,
+                GroundZ = leapGroundZ,
                 JumpCount = jumpCount,
                 MaxSpeed = input.MaxSpeed,
             }, FixedDtSeconds);

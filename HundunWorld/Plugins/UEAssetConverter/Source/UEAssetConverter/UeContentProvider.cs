@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using System.IO;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
@@ -7,6 +9,7 @@ using CUE4Parse.FileProvider.Objects;
 using CUE4Parse.MappingsProvider.Usmap;
 using CUE4Parse.UE4.Assets;
 using CUE4Parse.UE4.Assets.Exports;
+using CUE4Parse.UE4.Assets.Objects;
 using CUE4Parse.UE4.Objects.Core.Misc;
 using CUE4Parse.UE4.Objects.UObject;
 using CUE4Parse.UE4.Versions;
@@ -21,6 +24,8 @@ namespace UEAssetConverter
     public sealed class UeContentProvider : IDisposable
     {
         private DefaultFileProvider _provider;
+        private readonly Dictionary<string, List<string>> _referencedObjectCache =
+            new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
         public string RootPath { get; private set; }
 
@@ -40,6 +45,7 @@ namespace UEAssetConverter
             "AnimSequence", "AnimMontage", "AnimComposite", "BlendSpace", "BlendSpace1D", "AimOffsetBlendSpace", "AimOffsetBlendSpace1D", "PoseAsset",
             "Material", "MaterialInstance", "MaterialInstanceConstant", "MaterialInstanceDynamic", "MaterialFunction",
             "Blueprint", "WidgetBlueprint", "BlueprintGeneratedClass", "WidgetBlueprintGeneratedClass",
+            "AnimBlueprint", "AnimBlueprintGeneratedClass", "ControlRigBlueprint", "ControlRigBlueprintGeneratedClass",
             "Skeleton", "PhysicsAsset", "CurveFloat", "CurveLinearColor", "CurveTable", "DataTable", "SoundWave", "SoundCue",
         };
 
@@ -54,6 +60,11 @@ namespace UEAssetConverter
             "ArrowComponent", "BillboardComponent", "AtmosphericFog", "SubsurfaceProfile", "MaterialParameterCollection",
             "DistributionFloatConstant", "DistributionFloatConstantCurve", "AnimCompress_BitwiseCompressOnly",
             "StructProperty", "Function", "UserDefinedStruct", "StringTable",
+            // 动画立方体内部的图/节点导出：即使包主对象一时识别不到，也不该拿它们充当资产类名。
+            "AnimationGraph", "AnimationStateGraph", "AnimationStateMachineGraph", "AnimationTransitionGraph",
+            "AnimGraphNodeBinding_Base", "AnimBlueprintExtension_Base", "AnimBlueprintExtension_Attributes",
+            "AnimBlueprintExtension_PropertyAccess", "AnimBlueprintExtension_CachedPose", "AnimBlueprintExtension_StateMachine",
+            "AnimBlueprintExtension_LinkedAnimGraph", "EdGraph", "EdGraphNode",
         };
 
         public void Initialize(UeProviderOptions options)
@@ -200,20 +211,302 @@ namespace UEAssetConverter
                 return null;
 
             string fallback = null;
+            string generatedClassCandidate = null;
+            bool hasAnimEvidence = false;
+            bool hasControlRigEvidence = false;
+
             foreach (ResolvedObject export in EnumerateExports(package))
             {
                 string className = export.Class != null ? export.Class.Name.ToString() : null;
                 if (string.IsNullOrEmpty(className))
                     continue;
 
+                if (className.IndexOf("AnimBlueprint", StringComparison.OrdinalIgnoreCase) >= 0
+                    || string.Equals(className, "AnimationGraph", StringComparison.OrdinalIgnoreCase))
+                    hasAnimEvidence = true;
+                if (className.IndexOf("ControlRigBlueprint", StringComparison.OrdinalIgnoreCase) >= 0)
+                    hasControlRigEvidence = true;
+
                 if (IsAssetClass(className))
                     return className;
+
+                // 蓝图包的资产导出常是生成类默认对象（名为 Default__X_C、类名为 X_C）。
+                // 类名不在白名单里时不能把 X_C 当成资产类，否则 ABP_* 会被判成「其他」而整类漏掉。
+                string exportName = export.Name != null ? export.Name.ToString() : null;
+                if (generatedClassCandidate == null
+                    && !string.IsNullOrEmpty(exportName)
+                    && exportName.StartsWith("Default__", StringComparison.Ordinal)
+                    && className.EndsWith("_C", StringComparison.Ordinal))
+                {
+                    generatedClassCandidate = className;
+                }
 
                 if (fallback == null && !AuxiliaryClasses.Contains(className))
                     fallback = className;
             }
 
+            if (generatedClassCandidate != null)
+            {
+                if (hasControlRigEvidence)
+                    return "ControlRigBlueprintGeneratedClass";
+                if (hasAnimEvidence)
+                    return "AnimBlueprintGeneratedClass";
+                return "BlueprintGeneratedClass";
+            }
+
+            if (hasControlRigEvidence && fallback == null)
+                return "ControlRigBlueprint";
+            if (hasAnimEvidence && fallback == null)
+                return "AnimBlueprintGeneratedClass";
+
             return fallback;
+        }
+
+        /// <summary>
+        /// 包内是否存在类名包含指定片段的导出（如 AnimationSequencerDataModel / AnimDataModel / MovieScene）。
+        /// 用于给未 cook 动画的关键帧缺失写出可诊断的原因，而不是笼统说「在压缩流里」。
+        /// </summary>
+        public bool HasExportClassLike(string packagePath, string classNameFragment)
+        {
+            EnsureInitialized();
+            if (string.IsNullOrEmpty(packagePath) || string.IsNullOrEmpty(classNameFragment))
+                return false;
+
+            try
+            {
+                IPackage package = _provider.LoadPackage(packagePath);
+                if (package == null)
+                    return false;
+
+                foreach (ResolvedObject export in EnumerateExports(package))
+                {
+                    string className = export.Class != null ? export.Class.Name.ToString() : null;
+                    if (!string.IsNullOrEmpty(className)
+                        && className.IndexOf(classNameFragment, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
+            }
+            catch (Exception)
+            {
+                // 诊断查询失败不影响主流程。
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 收集一个包里所有导出对象属性所引用的对象名（蓝图/动画蓝图节点、蒙太奇分段、混合空间采样、
+        /// ChooserTable 结果、蓝图组件默认值里的动画引用等）。
+        /// 返回值是对象/资产名（如 MM_Idle、CT_HitReactionMain），调用方再与扫描结果对照归类。
+        /// </summary>
+        public List<string> CollectReferencedObjectNames(string packagePath)
+        {
+            EnsureInitialized();
+            if (string.IsNullOrEmpty(packagePath))
+                return new List<string>();
+
+            if (_referencedObjectCache.TryGetValue(packagePath, out List<string> cached))
+                return cached;
+
+            var ordered = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            IPackage package = _provider.LoadPackage(packagePath);
+            if (package == null)
+                return ordered;
+
+            foreach (ResolvedObject export in EnumerateExports(package))
+            {
+                UObject obj = TryLoad(export);
+                if (obj == null)
+                    continue;
+
+                try
+                {
+                    CollectReferencesFromProperties(obj.Properties, seen, ordered, 0);
+                }
+                catch (Exception)
+                {
+                    // 单个导出属性解析失败不影响其余导出。
+                }
+
+                // CUE4Parse 对已知类型（AnimMontage / BlendSpace 等）会把引用直接反序列化进字段
+                // （SlotAnimTracks → AnimSegments[].AnimReference、SampleData[].Animation），
+                // 这些字段不在 Properties 标签里，需要单独扫一遍字段。
+                try
+                {
+                    foreach (FieldInfo field in obj.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (field.DeclaringType == typeof(UObject))
+                            continue;
+
+                        object fieldValue = field.GetValue(obj);
+                        CollectReferencesFromValue(fieldValue, seen, ordered, 1);
+                    }
+                }
+                catch (Exception)
+                {
+                    // 字段扫描失败不影响其余导出。
+                }
+            }
+
+            _referencedObjectCache[packagePath] = ordered;
+            return ordered;
+        }
+
+        private static void CollectReferencesFromProperties(IEnumerable<FPropertyTag> properties, HashSet<string> seen, List<string> ordered, int depth)
+        {
+            if (properties == null || depth > 6)
+                return;
+
+            foreach (FPropertyTag tag in properties)
+            {
+                if (tag == null)
+                    continue;
+
+                object value = null;
+                try
+                {
+                    value = tag.Tag != null ? tag.Tag.GenericValue : null;
+                }
+                catch (Exception)
+                {
+                    // 单个属性读不出来就跳过。
+                }
+
+                CollectReferencesFromValue(value, seen, ordered, depth + 1);
+            }
+        }
+
+        private static void CollectReferencesFromValue(object value, HashSet<string> seen, List<string> ordered, int depth)
+        {
+            if (value == null || depth > 8)
+                return;
+
+            if (value is string)
+                return;
+
+            if (value is FPackageIndex index)
+            {
+                string name = null;
+                try
+                {
+                    name = index.Name;
+                }
+                catch (Exception)
+                {
+                    // 未解析的索引没有名字。
+                }
+
+                AddReferenceName(name, seen, ordered);
+                return;
+            }
+
+            if (value is FSoftObjectPath softPath)
+            {
+                string text = null;
+                try
+                {
+                    text = softPath.ToString();
+                }
+                catch (Exception)
+                {
+                }
+
+                if (!string.IsNullOrEmpty(text))
+                {
+                    // "/Game/Foo/ABP_Bar.ABP_Bar_C" → 取资产对象名（'.' 前最后一段或 '.' 后对象名）。
+                    string pathPart = text;
+                    int dot = pathPart.IndexOf('.');
+                    if (dot > 0)
+                    {
+                        string objectPart = pathPart.Substring(dot + 1);
+                        int colon = objectPart.IndexOf(':');
+                        if (colon > 0)
+                            objectPart = objectPart.Substring(0, colon);
+                        AddReferenceName(objectPart, seen, ordered);
+                        pathPart = pathPart.Substring(0, dot);
+                    }
+
+                    int slash = pathPart.LastIndexOf('/');
+                    AddReferenceName(slash >= 0 ? pathPart.Substring(slash + 1) : pathPart, seen, ordered);
+                }
+
+                return;
+            }
+
+            if (value is FStructFallback structFallback)
+            {
+                CollectReferencesFromProperties(structFallback.Properties, seen, ordered, depth + 1);
+                return;
+            }
+
+            if (value is FPropertyTag propertyTag)
+            {
+                object inner = null;
+                try
+                {
+                    inner = propertyTag.Tag != null ? propertyTag.Tag.GenericValue : null;
+                }
+                catch (Exception)
+                {
+                }
+
+                CollectReferencesFromValue(inner, seen, ordered, depth + 1);
+                return;
+            }
+
+            if (value is UObject)
+                return;
+
+            if (value is IEnumerable enumerable)
+            {
+                foreach (object item in enumerable)
+                    CollectReferencesFromValue(item, seen, ordered, depth + 1);
+                return;
+            }
+
+            Type type = value.GetType();
+            if (type.Namespace == null || !type.Namespace.StartsWith("CUE4Parse", StringComparison.Ordinal))
+                return;
+
+            if (type.IsPrimitive || type.IsEnum)
+                return;
+
+            foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (field.FieldType == typeof(string) || field.FieldType.IsPrimitive || field.FieldType.IsEnum)
+                    continue;
+
+                try
+                {
+                    CollectReferencesFromValue(field.GetValue(value), seen, ordered, depth + 1);
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
+        private static void AddReferenceName(string name, HashSet<string> seen, List<string> ordered)
+        {
+            if (string.IsNullOrEmpty(name) || name == "0" || string.Equals(name, "None", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            // 去掉 FName 可能带出的子对象路径。
+            int dot = name.IndexOf('.');
+            if (dot > 0)
+                name = name.Substring(0, dot);
+
+            // 蓝图属性里引用的往往是生成类名（ABP_Foo_C / Default__ABP_Foo_C），
+            // 对照扫描结果时要还原成资产名 ABP_Foo。
+            if (name.StartsWith("Default__", StringComparison.Ordinal))
+                name = name.Substring("Default__".Length);
+            if (name.EndsWith("_C", StringComparison.Ordinal) && name.Length > 2)
+                name = name.Substring(0, name.Length - 2);
+
+            if (seen.Add(name))
+                ordered.Add(name);
         }
 
         private static bool IsAssetClass(string className)
@@ -353,6 +646,7 @@ namespace UEAssetConverter
         {
             DefaultFileProvider provider = _provider;
             _provider = null;
+            _referencedObjectCache.Clear();
             if (provider == null)
                 return;
 

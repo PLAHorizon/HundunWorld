@@ -143,6 +143,11 @@ namespace HundunWorld.Game.UI
         /// <summary>自测：ui-shot.on 存在时，导航落地 1 秒后把整屏（含 GUI）抓成 Screenshots/ui-&lt;domId&gt;.png。</summary>
         private string _selfTestShotPage;
         private float _selfTestShotDelay = -1f;
+
+        /// <summary>自测：enter-world.on 存在时，选角页落定且角色列表就绪后自动用第一个角色进入游戏（&lt;0 表示未启用）。</summary>
+        private float _selfTestEnterWorldDelay = -1f;
+        private float _selfTestEnterWorldTimer;
+        private int _selfTestEnterWorldAttempts;
         /// <summary>自测回执：运行日志在这台机器上不落盘，只能写文件取证。</summary>
         private static void AppendSelfTestReceipt(string line)
         {
@@ -249,6 +254,9 @@ namespace HundunWorld.Game.UI
                         CaptureSelfTestUiShot();
                     }
                 }
+
+                // 自测：enter-world.on 存在时，等选角页切换与角色列表落定后自动进入游戏（PIE 自动化测试用）。
+                UpdateSelfTestEnterWorld(deltaTime);
 
                 // Actor 重建会换组件实例；只按就绪标志判断会把新角色继续绑在旧组件上。
                 bool hasAttributes = TryGetLocalPlayerAttributes(out var currentAttributes);
@@ -3425,7 +3433,70 @@ namespace HundunWorld.Game.UI
             page.LogoutRequested += OnCcLogoutRequested;
             ApplyCcWatermark(page);
 
+            // 自测：enter-world.on 存在 ⇒ 选角页建好后倒计时自动进游戏（等场景切换/角色列表网络回包落定）。
+            if (HasSelfTestMarker("enter-world.on"))
+            {
+                _selfTestEnterWorldDelay = 3f;
+                _selfTestEnterWorldTimer = 0f;
+                _selfTestEnterWorldAttempts = 0;
+                AppendSelfTestReceipt("enter-world armed");
+            }
+
             return page;
+        }
+
+        /// <summary>
+        /// 自测：<c>%APPDATA%/HundunWorld/enter-world.on</c> 存在 ⇒ 选角页当前页 + 角色列表就绪后，
+        /// 自动选第一个角色走玩家点「进入游戏」同一入口 <see cref="OnCcEnterRequested"/>；
+        /// 每 0.5 秒重试一次、最多 20 次，正常环境不会有这个文件。
+        /// </summary>
+        private void UpdateSelfTestEnterWorld(float deltaTime)
+        {
+            if (_selfTestEnterWorldDelay < 0f)
+                return;
+
+            if (_selfTestEnterWorldDelay > 0f)
+            {
+                _selfTestEnterWorldDelay -= deltaTime;
+                // 倒计时到点钳到 0（进入轮询阶段）：负数保留给「未启用」，否则减过头会永远提前 return。
+                if (_selfTestEnterWorldDelay < 0f)
+                    _selfTestEnterWorldDelay = 0f;
+                return;
+            }
+
+            _selfTestEnterWorldTimer -= deltaTime;
+            if (_selfTestEnterWorldTimer > 0f)
+                return;
+            _selfTestEnterWorldTimer = 0.5f;
+
+            if (_selfTestEnterWorldAttempts >= 40)
+            {
+                _selfTestEnterWorldDelay = -1f;
+                AppendSelfTestReceipt("enter-world giveup");
+                return;
+            }
+            _selfTestEnterWorldAttempts++;
+
+            bool onRoleList = _inkPageRouter?.CurrentPage is CcRoleListPage
+                              || _inkPageRouter?.CurrentPageDomId == InkPageDomIds.CcRoleList;
+            var manager = global::Game.UI.Character.CharacterManager.Instance;
+            int charCount = manager != null ? manager.CharacterList.Count : -1;
+            // 前 12 次尝试写诊断行，后续只在前置条件满足时落盘，避免刷屏。
+            if (_selfTestEnterWorldAttempts <= 12)
+                AppendSelfTestReceipt($"enter-world try#{_selfTestEnterWorldAttempts} page={_inkPageRouter?.CurrentPageDomId ?? "null"} onRoleList={onRoleList} mgr={(manager != null)} processing={(manager != null && manager.IsProcessing)} count={charCount}");
+
+            if (!onRoleList || manager == null || manager.IsProcessing)
+                return;
+
+            var list = manager.CharacterList;
+            if (list == null || list.Count == 0)
+                return;
+
+            var info = list[0];
+            _selfTestEnterWorldDelay = -1f;
+            AppendSelfTestReceipt($"enter-world fire character={info.CharacterId}");
+            FlaxEngine.Debug.Log($"[SelfTest] enter-world.on 命中，自动进入游戏 character={info.CharacterId}");
+            OnCcEnterRequested(info);
         }
 
         /// <summary>

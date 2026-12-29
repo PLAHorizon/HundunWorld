@@ -25,11 +25,15 @@ namespace UEAssetConverter
     }
 
     /// <summary>
-    /// AnimSequence / AnimMontage / AnimComposite → 中间件 + glTF 动画。
+    /// AnimSequence → 中间件 + glTF 动画。
     ///
-    /// 说明：Flax 的导入器不接受 ActorX(.psa) / UEFormat(.ueanim)，所以真正的落盘靠 glTF；
-    /// glTF 动画通路一旦被引擎拒收，中间件仍在，报告里会明确写「未产出 .flax 动画」，
-    /// 而不是让用户以为转换成功了。
+    /// 只有 AnimSequence 自己带关键帧；蒙太奇 / 混合空间 / 姿态资产 / 蓝图里挂的是对
+    /// AnimSequence 的引用，不能当成一条独立动画导出。这些宿主会在这里给出明确的
+    /// 「该转哪些序列」说明，而不是报一个含糊的「解析结果为空」。
+    ///
+    /// 另外，未 cook 的 UE 5.9 编辑器动画把关键帧存在 AnimationSequencerDataModel
+    /// （MovieScene + FKControlRig 通道）里，CUE4Parse 只认得 cook 后的压缩轨道，读不出来；
+    /// 这里会明确指路到「UE 导出 FBX」通路（那条通路已支持从蓝图/蒙太奇/混合空间补导序列）。
     /// </summary>
     public static class UeAnimationExporter
     {
@@ -43,9 +47,12 @@ namespace UEAssetConverter
                 throw new ArgumentException("临时目录不能为空。");
 
             UObject obj = provider.LoadMainObject(entry);
-            var animAsset = obj as UAnimationAsset;
-            if (animAsset == null)
-                throw new InvalidOperationException("这个包的主对象不是动画资产：" + obj.ExportType + "（" + entry.PackagePath + "）");
+            if (obj == null)
+                throw new InvalidOperationException("这个包没有可读的主对象：" + entry.PackagePath);
+
+            var sequence = obj as UAnimSequence;
+            if (sequence == null)
+                throw new NotSupportedException(ExplainNonSequenceAnimation(provider, entry, obj));
 
             Directory.CreateDirectory(tempFolder);
 
@@ -63,25 +70,15 @@ namespace UEAssetConverter
                     ExportMorphTargets = true,
                 };
 
-                ExporterBase exporter = null;
-                if (animAsset is UAnimSequence sequence)
-                    exporter = new AnimExporter(sequence, options);
-                else if (animAsset is UAnimMontage montage)
-                    exporter = new AnimExporter(montage, options);
-                else if (animAsset is UAnimComposite composite)
-                    exporter = new AnimExporter(composite, options);
+                var exporter = new AnimExporter(sequence, options);
+                string label = null;
+                string savedFilePath = null;
+                bool written = exporter.TryWriteToDir(new DirectoryInfo(tempFolder), out label, out savedFilePath);
 
-                if (exporter != null)
-                {
-                    string label = null;
-                    string savedFilePath = null;
-                    bool written = exporter.TryWriteToDir(new DirectoryInfo(tempFolder), out label, out savedFilePath);
-
-                    if (written && !string.IsNullOrEmpty(savedFilePath))
-                        artifact.IntermediaryPath = savedFilePath;
-                    else
-                        artifact.Warnings.Add("原生动画中间件导出未成功（" + (label ?? "无标签") + "）。");
-                }
+                if (written && !string.IsNullOrEmpty(savedFilePath))
+                    artifact.IntermediaryPath = savedFilePath;
+                else
+                    artifact.Warnings.Add("原生动画中间件导出未成功（" + (label ?? "无标签") + "）。");
             }
             catch (Exception ex)
             {
@@ -91,7 +88,7 @@ namespace UEAssetConverter
             // ② glTF 动画：解析成 CAnimSet 后自己写骨骼关键帧。
             try
             {
-                CAnimSet animSet = AnimConverter.ConvertAnims(animAsset);
+                CAnimSet animSet = AnimConverter.ConvertAnims(sequence);
                 if (animSet == null || animSet.Sequences == null || animSet.Sequences.Count == 0)
                 {
                     artifact.Warnings.Add("动画解析结果为空，未写 glTF。");
@@ -113,62 +110,143 @@ namespace UEAssetConverter
             // 没写出 glTF 就等于没有可落的 .flax 动画。这里必须给出可诊断的结论，
             // 而不是把「解析器不认识这份数据」当成失败糊过去。
             if (string.IsNullOrEmpty(artifact.GltfPath))
-                throw new NotSupportedException(BuildDiagnosis(animAsset, entry, artifact));
+                throw new NotSupportedException(BuildDiagnosis(provider, sequence, entry, artifact));
 
             return artifact;
         }
 
+        private static string ExplainNonSequenceAnimation(UeContentProvider provider, UeAssetEntry entry, UObject obj)
+        {
+            string className = obj.ExportType ?? string.Empty;
+            string referenced = DescribeReferencedAnimations(provider, entry, 6);
+
+            if (obj is UAnimMontage || string.Equals(className, "AnimMontage", StringComparison.OrdinalIgnoreCase))
+            {
+                return "蒙太奇（AnimMontage）本身不含关键帧，它由若干动画片段拼成；"
+                    + "请直接转换它引用的 AnimSequence（在 UE 导出 FBX 时会自动补导）"
+                    + (string.IsNullOrEmpty(referenced) ? "。" : "：" + referenced + "。")
+                    + "资产：" + entry.PackagePath;
+            }
+
+            if (string.Equals(className, "AnimComposite", StringComparison.OrdinalIgnoreCase)
+                || className.IndexOf("BlendSpace", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return "合成动画/混合空间（" + className + "）不含自己的关键帧，它采样的是若干 AnimSequence；"
+                    + "请直接转换它引用的序列（在 UE 导出 FBX 时会自动补导）"
+                    + (string.IsNullOrEmpty(referenced) ? "。" : "：" + referenced + "。")
+                    + "资产：" + entry.PackagePath;
+            }
+
+            if (string.Equals(className, "PoseAsset", StringComparison.OrdinalIgnoreCase))
+            {
+                return "姿态资产（PoseAsset）是一组静态姿态，不是可播放的动画曲线；"
+                    + "Flax 侧无需单独转换（骨骼网格的参考姿态/蒙太奇所需的序列才是动画）。"
+                    + "资产：" + entry.PackagePath;
+            }
+
+            return "这个包的主对象不是关键帧动画：" + className + "（" + entry.PackagePath + "）。"
+                + (string.IsNullOrEmpty(referenced) ? string.Empty : "它引用的动画：" + referenced + "。");
+        }
+
+        private static string DescribeReferencedAnimations(UeContentProvider provider, UeAssetEntry entry, int max)
+        {
+            try
+            {
+                List<string> names = provider.CollectReferencedObjectNames(entry.PackagePath);
+                if (names == null || names.Count == 0)
+                    return string.Empty;
+
+                // 只保留看起来像动画资产的名字，避免把蓝图类/材质/骨架全列出来。
+                var animNames = new List<string>();
+                foreach (string name in names)
+                {
+                    if (LooksLikeAnimationAssetName(name))
+                        animNames.Add(name);
+                    if (animNames.Count >= max)
+                        break;
+                }
+
+                if (animNames.Count == 0)
+                    return string.Empty;
+
+                return string.Join("、", animNames.ToArray());
+            }
+            catch (Exception)
+            {
+                return string.Empty;
+            }
+        }
+
+        private static bool LooksLikeAnimationAssetName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+                return false;
+
+            string lower = name.ToLowerInvariant();
+            return lower.StartsWith("as_") || lower.StartsWith("anim_") || lower.StartsWith("a_")
+                || lower.StartsWith("mm_") || lower.StartsWith("fp_")
+                || lower.StartsWith("am_") || lower.StartsWith("bs_") || lower.StartsWith("pa_")
+                || lower.StartsWith("abp_") || lower.StartsWith("ct_");
+        }
+
         /// <summary>
         /// 说明为什么这条动画拿不到关键帧：把帧数、轨道数、每轨关键帧数摆出来，
-        /// 让人一眼看出是「包里没带关键帧」而不是插件抽风。
+        /// 并区分「未 cook 的 5.9 编辑器数据模型」与「包里没带关键帧」，让人一眼知道该走哪条路。
         /// </summary>
-        private static string BuildDiagnosis(UAnimationAsset animAsset, UeAssetEntry entry, UeAnimationArtifact artifact)
+        private static string BuildDiagnosis(UeContentProvider provider, UAnimSequence sequence, UeAssetEntry entry, UeAnimationArtifact artifact)
         {
             var text = new System.Text.StringBuilder();
             text.Append("动画没有可用的关键帧数据");
 
-            var sequence = animAsset as UAnimSequence;
-            if (sequence != null)
+            int trackCount = 0;
+            int maxKeys = 0;
+
+            try
             {
-                int trackCount = 0;
-                int maxKeys = 0;
-
-                try
+                FRawAnimSequenceTrack[] tracks = sequence.RawAnimationData;
+                if (tracks != null)
                 {
-                    FRawAnimSequenceTrack[] tracks = sequence.RawAnimationData;
-                    if (tracks != null)
+                    trackCount = tracks.Length;
+                    foreach (FRawAnimSequenceTrack track in tracks)
                     {
-                        trackCount = tracks.Length;
-                        foreach (FRawAnimSequenceTrack track in tracks)
-                        {
-                            if (track == null)
-                                continue;
+                        if (track == null)
+                            continue;
 
-                            int keys = Math.Max(
-                                track.RotKeys != null ? track.RotKeys.Length : 0,
-                                Math.Max(track.PosKeys != null ? track.PosKeys.Length : 0,
-                                         track.ScaleKeys != null ? track.ScaleKeys.Length : 0));
+                        int keys = Math.Max(
+                            track.RotKeys != null ? track.RotKeys.Length : 0,
+                            Math.Max(track.PosKeys != null ? track.PosKeys.Length : 0,
+                                     track.ScaleKeys != null ? track.ScaleKeys.Length : 0));
 
-                            if (keys > maxKeys)
-                                maxKeys = keys;
-                        }
-                    }
-
-                    text.Append("：NumFrames=").Append(sequence.NumFrames)
-                        .Append("，时长=").Append(sequence.SequenceLength.ToString("0.###")).Append(" 秒")
-                        .Append("，原始轨道 ").Append(trackCount).Append(" 条")
-                        .Append("，每条最多 ").Append(maxKeys).Append(" 个关键帧");
-
-                    if (maxKeys <= 1)
-                    {
-                        text.Append("。关键帧序列化在压缩流里，未 cook 的包里没有带上这部分 —— "
-                            + "请在 UE 里 cook 该动画，或从 UE 导出 FBX 后用 Flax 的模型导入器导入。");
+                        if (keys > maxKeys)
+                            maxKeys = keys;
                     }
                 }
-                catch (Exception)
-                {
-                    // 连原始轨道都读不出来时，只报下面的通用结论。
-                }
+
+                text.Append("：NumFrames=").Append(sequence.NumFrames)
+                    .Append("，时长=").Append(sequence.SequenceLength.ToString("0.###")).Append(" 秒")
+                    .Append("，原始轨道 ").Append(trackCount).Append(" 条")
+                    .Append("，每条最多 ").Append(maxKeys).Append(" 个关键帧");
+            }
+            catch (Exception)
+            {
+                // 连原始轨道都读不出来时，只报下面的通用结论。
+            }
+
+            bool editorDataModel = provider.HasExportClassLike(entry.PackagePath, "AnimationSequencerDataModel")
+                || provider.HasExportClassLike(entry.PackagePath, "AnimDataModel")
+                || provider.HasExportClassLike(entry.PackagePath, "MovieScene");
+
+            if (editorDataModel && maxKeys <= 1)
+            {
+                text.Append("。这是未 cook 的 UE 5.9 编辑器动画：关键帧存在编辑器数据模型"
+                    + "（AnimationSequencerDataModel → MovieScene / FKControlRig 通道）里，"
+                    + "cook 才会烘焙成 CUE4Parse 能读的压缩轨道。请在「UE 工程」里选含 UsmapDumper 插件的 .uproject，"
+                    + "点「UE 导出 FBX」——它会把动画蓝图/蒙太奇/混合空间引用的序列自动补导成 FBX（已支持）；"
+                    + "若仍想直读 .uasset，则需在 UE 里 cook 该动画后再转。");
+            }
+            else if (maxKeys <= 1)
+            {
+                text.Append("。关键帧可能被裁剪或在编辑器侧数据里——请在 UE 里确认该资产能播放，或用「UE 导出 FBX」通路。");
             }
 
             if (artifact.Warnings.Count > 0)

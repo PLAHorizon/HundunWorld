@@ -168,7 +168,8 @@ namespace UEAssetConverterEditor
                 + "· UE 资产 (.uasset)：解包转换。贴图走嵌图/解码通路；网格与动画要求资产带渲染数据（cooked 或未裁剪的包），否则会明确报「跳过」并说明原因。\n"
                 + "· 模型/贴图文件：把 FBX/glTF/PNG 批量导入成 .flax。这条通路不依赖 cooked 与 .usmap，网格与动画最稳。\n"
                 + "自动模式会按 UE 导出清单、目录/文件名和 FBX 曲线特征区分静态/骨骼/动画；每条都回读真实类型，旧同名资产不会被误算成功。\n"
-                + "UE 里导出 FBX 的典型流程：把资产导入 UE 工程 → 选中网格/动画 → 右键 Export → 拿到 FBX 后在本窗口选「模型/贴图文件」导入。";
+                + "UE 导出 FBX 会自动沿依赖把蓝图/动画蓝图/蒙太奇/混合空间/Chooser 引用的 AnimSequence 一起导出（蓝图里的动画不用手工挑）。\n"
+                + "插件模块缺失或与引擎 BuildId 不匹配时，会先用工程里的 UsmapDumper 源码自动重编再导出。";
         }
 
         private Button MakeButton(string text, Action onClick, string tooltip)
@@ -642,16 +643,27 @@ namespace UEAssetConverterEditor
                 return;
             }
 
-            if (!UeFbxExportLauncher.HasFbxExportSupport(uproject, out string pluginDetail))
+            string editorCmd = ResolveEditorCmd(false);
+            if (editorCmd == null)
+                return;
+
+            UeFbxPluginState pluginState = UeFbxExportLauncher.InspectPlugin(uproject, editorCmd);
+            if (!pluginState.Installed)
             {
-                AppendLog("UE 导出 FBX 无法启动：" + pluginDetail);
+                AppendLog("UE 导出 FBX 无法启动：" + pluginState.Detail);
                 SetStatus("FBX 导出失败：缺少 UsmapDumper 插件", 0f);
                 return;
             }
 
-            string editorCmd = ResolveEditorCmd(false);
-            if (editorCmd == null)
+            if (pluginState.NeedsRebuild && !pluginState.SourceAvailable)
+            {
+                AppendLog("UE 导出 FBX 无法启动：" + pluginState.Detail);
+                SetStatus("FBX 导出失败：UsmapDumper 插件模块不可用", 0f);
                 return;
+            }
+
+            if (pluginState.NeedsRebuild)
+                AppendLog(pluginState.Detail);
 
             // 相对路径按 Flax 工程根解析，方便与 Flax 的 Saved 目录共用。
             if (!Path.IsPathRooted(outputRoot))
@@ -662,12 +674,35 @@ namespace UEAssetConverterEditor
             SaveSettings();
 
             AppendLog("=== 调用 UE 导出 FBX（会启动一个无界面 UE 编辑器，耗时几分钟）===");
-            SetStatus("UE 导出 FBX 中…", 0.05f);
+            SetStatus(pluginState.NeedsRebuild ? "重编 UsmapDumper 插件…" : "UE 导出 FBX 中…", 0.03f);
 
             Task.Run(async () =>
             {
                 try
                 {
+                    if (pluginState.NeedsRebuild)
+                    {
+                        int buildCode = await UeFbxExportLauncher.RebuildPluginAsync(
+                            editorCmd, uproject, AppendLog, _cancellation.Token);
+                        AppendLog("插件重编进程退出码 " + buildCode + "。");
+                        if (buildCode != 0)
+                        {
+                            AppendLog("插件重编失败（退出码 " + buildCode + "），停止 UE 导出。可查看上方 [UE Build] 日志定位编译错误。");
+                            SetStatus("FBX 导出失败：插件重编失败", 0f);
+                            return;
+                        }
+
+                        UeFbxPluginState afterBuild = UeFbxExportLauncher.InspectPlugin(uproject, editorCmd);
+                        if (afterBuild.NeedsRebuild)
+                        {
+                            AppendLog("重编后插件仍不可用：" + afterBuild.Detail);
+                            SetStatus("FBX 导出失败：插件仍不可用", 0f);
+                            return;
+                        }
+                        AppendLog("插件已重编：" + afterBuild.Detail);
+                    }
+
+                    SetStatus("UE 导出 FBX 中…", 0.1f);
                     int exitCode = await UeFbxExportLauncher.RunAsync(
                         editorCmd,
                         uproject,

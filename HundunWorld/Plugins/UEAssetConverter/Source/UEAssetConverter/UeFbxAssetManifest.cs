@@ -90,7 +90,9 @@ namespace UEAssetConverter
                 return UeFbxAssetKind.StaticMesh;
             if (string.Equals(className, "SkeletalMesh", StringComparison.OrdinalIgnoreCase))
                 return UeFbxAssetKind.SkeletalMesh;
-            if (className != null && className.IndexOf("Anim", StringComparison.OrdinalIgnoreCase) >= 0)
+            // 只有 AnimSequence 会被 UE 导出器写成「纯动画 FBX」；
+            // AnimMontage/BlendSpace/AnimBlueprint 只是宿主，FBX 导出的是它们引用的序列。
+            if (string.Equals(className, "AnimSequence", StringComparison.OrdinalIgnoreCase))
                 return UeFbxAssetKind.Animation;
             return UeFbxAssetKind.Unknown;
         }

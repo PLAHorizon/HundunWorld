@@ -51,7 +51,9 @@ namespace UEAssetConverterEditor
                         UeFbxAssetKind kind = UeFbxExportManifest.KindFromClassName(entry.ClassName);
                         if (kind == UeFbxAssetKind.Unknown)
                             continue;
-                        if (!string.IsNullOrEmpty(filter) && !MatchesFilter(entry.PackagePath, filter))
+                        // 动画序列可能不在过滤路径下（例如蓝图状态机/蒙太奇/混合空间引用的公共动画目录），
+                        // UE 导出器会沿依赖补导，这里不能再按过滤把它们从清单里剔掉。
+                        if (kind != UeFbxAssetKind.Animation && !string.IsNullOrEmpty(filter) && !MatchesFilter(entry.PackagePath, filter))
                             continue;
 
                         string relative = MakeExportRelativePath(entry);

@@ -6009,8 +6009,9 @@ public sealed class DsWorldSession
     /// <summary>因为减速而按比例缩小移动输入的次数（数值类状态的效果层读数）。</summary>
     public long InputSlowedByStatus { get; private set; }
 
-    /// <summary>起跳/轻功那两位：定身与眩晕期间连跳也不许。</summary>
-    private const uint JumpOrLeapBits = 0x1u | (1u << 3);
+    /// <summary>起跳/轻功/连按高跃/浮空前行位：定身、眩晕与减速期间连跳与浮空也不许。</summary>
+    private const uint JumpOrLeapBits = MovementInputBits.Jump | MovementInputBits.HighLeap
+        | MovementInputBits.Qinggong | MovementInputBits.Hover;
 
     /// <summary>
     /// 玩家身上这一拍的状态位（**唯一写口**，快照那两处都调它）。

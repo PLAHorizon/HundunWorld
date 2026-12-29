@@ -41,6 +41,18 @@ public readonly struct MovementStepInput
     /// <summary>本帧是否为轻功跳跃（InputBits bit3）。</summary>
     public bool IsQinggongJump { get; init; }
 
+    /// <summary>本帧是否为连按 2 次及以上的高跃按下边沿（InputBits bit9）。</summary>
+    public bool HighLeapPressed { get; init; }
+
+    /// <summary>本帧是否按住浮空前行（InputBits bit8；仅在已连按高跃后生效）。</summary>
+    public bool Hover { get; init; }
+
+    /// <summary>
+    /// 触发高跃帧的脚下地面高度（厘米）；NaN = 未知（顶点按当前高度 + 17 米计算）。
+    /// 仅在高跃按下边沿帧由调用方采样一次，其余帧保持 NaN。
+    /// </summary>
+    public float GroundZ { get; init; }
+
     /// <summary>当前跳跃计数（上一帧遗留；0 = 未起跳/落地已重置）。</summary>
     public int JumpCount { get; init; }
 
@@ -139,29 +151,28 @@ public sealed class MovementFormulaStepper : IMovementStepper
             };
         }
 
-        // 跳跃状态机对齐：与权威 MovementValidator 共用 JumpStateMachine——按下轻功递增/普通重置为 1、
-        // 未按下保留计数（空中滞空延续；落地清零由调用方地面约束负责）。
+        // 跳跃状态机对齐：与权威 MovementValidator 共用 JumpStepMath（内部走 JumpStateMachine.AdvanceEx）——
+        // 按下轻功递增/普通重置为 1/滞空中连按高跃冲高 17 米、未按下保留计数（落地清零由调用方地面约束负责）。
         // 修复历史分叉：旧实现"未按下+非轻功 → jumpCount 清零"与权威"保留"不一致——轻功三段跳中
         // 完全松键一帧再按时，预测从首段 5.5 重新起跳而权威按上一段继续 → 漂移 → correction 风暴。
-        var (jumpCount, jumpImpulse, _) = JumpStateMachine.Advance(
-            input.JumpCount,
-            input.JumpPressed,
-            input.IsQinggongJump,
-            _options.JumpImpulses,
-            _options.MaxQinggongJumpCount);
-
-        var (nx, ny, nz, nvz) = MovementFormula.Step(
+        var step = JumpStepMath.Step(
             input.X, input.Y, input.Z, input.Vz,
-            input.MoveX, input.MoveY, jumpImpulse,
-            dt, maxSpeed: input.MaxSpeed);
+            input.MoveX, input.MoveY,
+            input.JumpPressed, input.HighLeapPressed, input.IsQinggongJump, input.Hover,
+            input.JumpCount,
+            input.GroundZ,
+            _options.JumpImpulses,
+            _options.MaxQinggongJumpCount,
+            dt,
+            input.MaxSpeed);
 
         return new MovementStepResult
         {
-            X = nx,
-            Y = ny,
-            Z = nz,
-            Vz = nvz,
-            JumpCount = jumpCount,
+            X = step.X,
+            Y = step.Y,
+            Z = step.Z,
+            Vz = step.Vz,
+            JumpCount = step.JumpCount,
         };
     }
 }

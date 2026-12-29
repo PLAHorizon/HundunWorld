@@ -114,10 +114,53 @@ namespace HundunWorld.Game.UI.Authentication
                             _loginPanel.SetStatus(errorMessage, UIStyleTokens.StatusError);
                     });
                 }
+
+                // 自测：auto-login.on 存在时用预填账号走一次真实登录（与点「进入江湖」同一入口），供 PIE 自动测试无人值守进世界。
+                await TrySelfTestAutoLoginAsync();
             }
             catch (Exception ex)
             {
                 FlaxEngine.Debug.LogError($"[AuthenticationUI] 登录页准备异常: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 自测标记：<c>%APPDATA%/HundunWorld/auto-login.on</c> 存在 ⇒ 等账号/密码回填完成后自动点一次登录。
+        /// 走的是真实 <see cref="OnLoginButtonClicked"/>（服务端校验照旧），只是替自动化测试按下按钮；正常环境不会有这个文件。
+        /// </summary>
+        private async Task TrySelfTestAutoLoginAsync()
+        {
+            try
+            {
+                string marker = System.IO.Path.Combine(
+                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData),
+                    "HundunWorld", "auto-login.on");
+                if (!System.IO.File.Exists(marker))
+                    return;
+
+                // 登录面板的账号/密码回填来自本机存档异步读取，等两格都有值再提交（最多约 6 秒）。
+                for (int i = 0; i < 40; i++)
+                {
+                    LoginPanel panel = _loginPanel;
+                    if (panel != null
+                        && panel.UsernameInput != null && !string.IsNullOrEmpty(panel.UsernameInput.Text)
+                        && panel.PasswordInput != null && !string.IsNullOrEmpty(panel.PasswordInput.Text))
+                        break;
+                    await Task.Delay(150);
+                }
+
+                await Task.Delay(300);
+                RunOnMainThread(() =>
+                {
+                    if (_loginPanel == null || _isProcessing)
+                        return;
+                    FlaxEngine.Debug.Log("[SelfTest] auto-login.on 命中，自动点击登录");
+                    OnLoginButtonClicked(_loginPanel);
+                });
+            }
+            catch (Exception ex)
+            {
+                FlaxEngine.Debug.LogError($"[AuthenticationUI] 自测自动登录失败: {ex.Message}");
             }
         }
 
@@ -198,19 +241,23 @@ namespace HundunWorld.Game.UI.Authentication
             // 取消之前的轮询
             _statusCheckCts?.Cancel();
             _statusCheckCts?.Dispose();
-            _statusCheckCts = new System.Threading.CancellationTokenSource();
-            
+            var cts = new System.Threading.CancellationTokenSource();
+            _statusCheckCts = cts;
+            // 闭包捕获本次轮询自己的 token：退场/重启把旧 CTS Dispose 后，
+            // InvokeOnUpdate 回调里读字段 _statusCheckCts.Token 会抛 ObjectDisposedException。
+            var token = cts.Token;
+
             Task.Run(async () =>
             {
                 try
                 {
-                    while (!_statusCheckCts.Token.IsCancellationRequested)
+                    while (!token.IsCancellationRequested)
                     {
-                        await Task.Delay(500, _statusCheckCts.Token); // 每500ms检查一次
-                        
+                        await Task.Delay(500, token); // 每500ms检查一次
+
                         FlaxEngine.Scripting.InvokeOnUpdate(() =>
                         {
-                            if (_networkManager != null && !_statusCheckCts.Token.IsCancellationRequested)
+                            if (_networkManager != null && !token.IsCancellationRequested)
                             {
                                 var status = _networkManager.GetConnectionStatus();
                                 var shouldBeConnected = (status == ConnectionStatus.Connected);
@@ -235,7 +282,7 @@ namespace HundunWorld.Game.UI.Authentication
                 {
                     FlaxEngine.Debug.LogError($"[AuthenticationUI] 状态轮询异常: {ex.Message}");
                 }
-            }, _statusCheckCts.Token);
+            }, token);
         }
         
         /// <summary>

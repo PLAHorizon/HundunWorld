@@ -477,23 +477,23 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="..\Plugins\NarrativePro\Source\NarrativePro.csproj">
-      <Project>{64875867-D054-4AFA-9142-F91054D5349E}</Project>
+      <Project>{3F31C873-1FC3-4712-95E9-43DB0FA6CFCB}</Project>
       <Name>NarrativePro</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\PCG\Source\PCG.csproj">
-      <Project>{5508D39C-EDB5-423F-9383-E4424FDA0A7D}</Project>
+      <Project>{1629B02A-2D23-4A7B-BFCA-589BC9BD2A53}</Project>
       <Name>PCG</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\MetaHuman\Source\MetaHuman.csproj">
-      <Project>{A9795619-A021-45E7-8206-34661FC6D7E8}</Project>
+      <Project>{8F88435A-6D4D-46A3-8169-3C2A50D889DD}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\Weather\Source\Weather.csproj">
-      <Project>{AF9D9A56-96F6-414D-88E0-52DB250DEB37}</Project>
+      <Project>{6A9A0FE6-1EEA-4608-A4F0-D4344CD9063D}</Project>
       <Name>Weather</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\GAS\Source\GAS.csproj">
-      <Project>{4E75B1B5-0D35-4294-B996-4B91356D1BC8}</Project>
+      <Project>{51818CD8-15CC-4829-B178-925B90FFB01F}</Project>
       <Name>GAS</Name>
     </ProjectReference>
   </ItemGroup>

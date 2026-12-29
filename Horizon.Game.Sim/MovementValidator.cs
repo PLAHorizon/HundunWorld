@@ -198,6 +198,9 @@ public sealed class MovementValidator
         bool isGrounded = true;
         const float groundedEpsilon = 0.001f;
         bool jumpCountExceeded = false;
+        // 本批最后一帧是否处于浮空前行（悬停时 nvz=0、位移为 0，SimWorld 不能再用"vz≈0 ⇒ 接地"把
+        // 权威接地与 jumpCount 误清零，否则浮空只维持一帧就开始下坠 → 与客户端悬停分叉刷 correction）。
+        bool hoverActive = false;
         for (int i = 0; i < inputs.Length; i++)
         {
             var input = inputs[i];
@@ -208,23 +211,37 @@ public sealed class MovementValidator
             if (frameMaxSpeed > maxInputMaxSpeed) maxInputMaxSpeed = frameMaxSpeed;
 
             var prevZ = z;
-            var isQinggongJump = (input.InputBits & (1u << 3)) != 0;
-            var isJumpPressed = (input.InputBits & 0x1) != 0;
+            var isQinggongJump = (input.InputBits & MovementInputBits.Qinggong) != 0;
+            var isJumpPressed = (input.InputBits & MovementInputBits.Jump) != 0;
+            var isHighLeapPressed = (input.InputBits & MovementInputBits.HighLeap) != 0;
+            var isHover = (input.InputBits & MovementInputBits.Hover) != 0;
 
-            // 阶段 1.2.1 + 跳跃状态机对齐：三段跳冲量/计数演进收敛到 JumpStateMachine
+            // 连按高跃触发帧：取触发点脚下权威地面高度作为 17 米顶点基准（仅该帧额外采样一次）。
+            // 与客户端 LocalSimulationSystem / ReconciliationSystem 同口径采样，否则两端冲量不同会垂直分叉。
+            float leapGroundZ = float.NaN;
+            if (isJumpPressed && isHighLeapPressed && HighLeapRules.CanHighLeap(jumpCount))
+                leapGroundZ = SampleGroundAt(entityId, x, y, GroundHeightSampler, EntityGroundHeightSampler);
+
+            // 阶段 1.2.1 + 跳跃状态机对齐：三段跳/普通单跳/连按高跃/浮空前行收敛到 JumpStepMath
             // （与客户端预测 MovementFormulaStepper 共用同一实现——非按下帧保留计数，落地清零由
             // 下方地面约束负责，跨路径语义逐位一致）。
-            var (newJumpCount, jumpImpulse, exceeded) = JumpStateMachine.Advance(
-                jumpCount, isJumpPressed, isQinggongJump,
-                _options.JumpImpulses, _options.MaxQinggongJumpCount);
-            jumpCount = newJumpCount;
-            if (exceeded)
+            var step = JumpStepMath.Step(
+                x, y, z, vz,
+                input.MoveX, input.MoveY,
+                isJumpPressed, isHighLeapPressed, isQinggongJump, isHover,
+                jumpCount,
+                leapGroundZ,
+                _options.JumpImpulses, _options.MaxQinggongJumpCount,
+                _options.TickDtSeconds, frameMaxSpeed);
+            jumpCount = step.JumpCount;
+            hoverActive = step.HoverActive;
+            if (step.Exceeded)
                 jumpCountExceeded = true;
 
-            var (nx, ny, nz, nvz) = MovementFormula.Step(
-                x, y, z, vz,
-                input.MoveX, input.MoveY, jumpImpulse,
-                _options.TickDtSeconds, frameMaxSpeed);
+            var nx = step.X;
+            var ny = step.Y;
+            var nz = step.Z;
+            var nvz = step.Vz;
 
             // 静态障碍盒水平碰撞：与客户端 LocalSimulationSystem / ReconciliationSystem 共用
             // StaticObstacleCollision 同一份数据与同一套轴分离求解，保证权威回放与客户端预测逐位一致。
@@ -293,7 +310,9 @@ public sealed class MovementValidator
                 else
                 {
                     var dz = MathF.Abs(nz - prevZ);
-                    isGrounded = dz < groundedEpsilon && nvz <= 0f;
+                    // 浮空前行（连按高跃后按住 Shift）悬停高度时 dz=0、nvz=0，不能按"零位移=接地"启发式判接地，
+                    // 否则服务端把 jumpCount 清零、下一帧浮空失效开始下坠，与客户端悬停分叉 → 持续 correction。
+                    isGrounded = !step.HoverActive && dz < groundedEpsilon && nvz <= 0f;
                     if (isGrounded)
                     {
                         jumpCount = 0;
@@ -309,7 +328,7 @@ public sealed class MovementValidator
                 if (predictedZ == 0f && MathF.Abs(nz) > predictedUnsetThreshold)
                 {
                     var dz = MathF.Abs(nz - prevZ);
-                    isGrounded = dz < groundedEpsilon && nvz <= 0f;
+                    isGrounded = !step.HoverActive && dz < groundedEpsilon && nvz <= 0f;
                     if (isGrounded)
                     {
                         jumpCount = 0;
@@ -330,12 +349,17 @@ public sealed class MovementValidator
                     // 旧判定把任何斜坡都当跳跃/下落 → 服务器 IsGrounded=false → 客户端空控减速+播坠落动画
                     // （表现为上下坡“像在空中滑移”）。无该位（旧客户端/离线回放）时仍走原 Z 变化启发式。
                     var clientGrounded = (input.InputBits & (1u << 7)) != 0;
-                    if (clientGrounded)
+                    if (clientGrounded && !step.HoverActive)
                     {
                         nvz = 0f;
                         isGrounded = true;
                         jumpCount = 0;
                         jumpCountExceeded = false;
+                    }
+                    else if (step.HoverActive)
+                    {
+                        // 浮空前行悬停（Z 不变）不是接地：保留 jumpCount 让浮空可延续。
+                        isGrounded = false;
                     }
                     else
                     {
@@ -460,7 +484,7 @@ public sealed class MovementValidator
             };
         }
 
-        return new ValidationResult(authoritativeEnd, vz, drift, maxObservedSpeed, correction, effectiveEpsilon, isGrounded, jumpCount);
+        return new ValidationResult(authoritativeEnd, vz, drift, maxObservedSpeed, correction, effectiveEpsilon, isGrounded, jumpCount, hoverActive);
     }
 
     /// <summary>校验结果。</summary>
@@ -479,11 +503,15 @@ public sealed class MovementValidator
         /// <summary>本次校验结束时的跳跃计数（1.3.4 跨 tick 持久化——SimWorld 回写 <c>SimWorldEntity.JumpCount</c>）。</summary>
         public int JumpCount { get; }
 
+        /// <summary>本批最后一帧是否处于滞空浮空前行（连按高跃 + Shift 悬停）：悬停时 nvz=0 但并非接地。</summary>
+        public bool HoverActive { get; }
+
         public ValidationResult(
             WorldPosition end, float vz, float drift, float maxSpeed,
             CorrectionPacket? correction, float effectiveEpsilon,
             bool isGrounded,
-            int jumpCount)
+            int jumpCount,
+            bool hoverActive = false)
         {
             AuthoritativeEnd = end;
             AuthoritativeVz = vz;
@@ -493,10 +521,24 @@ public sealed class MovementValidator
             EffectiveEpsilon = effectiveEpsilon;
             IsGrounded = isGrounded;
             JumpCount = jumpCount;
+            HoverActive = hoverActive;
         }
 
         /// <summary>是否需要下发 correction（存在 <see cref="Correction"/> 即为真）。</summary>
         public bool NeedsCorrection => Correction != null;
+    }
+
+    /// <summary>
+    /// 采样 (x, y) 处的权威地面高度（含静态障碍顶面）：按实体采样器优先、全局采样器兜底，
+    /// 与主地面约束同一顺序；采样失败返回 NaN（ComposeGroundWorld 内部处理 NaN）。
+    /// </summary>
+    private static float SampleGroundAt(ulong entityId, float x, float y,
+        Func<float, float, float>? sampler, Func<ulong, float, float, float>? entitySampler)
+    {
+        float groundZ = float.NaN;
+        if (entitySampler != null) groundZ = entitySampler(entityId, x, y);
+        if (float.IsNaN(groundZ) && sampler != null) groundZ = sampler(x, y);
+        return StaticObstacleCollision.ComposeGroundWorld(x, y, groundZ);
     }
 
     // --- P2.6：加速度校验（防瞬移） ---

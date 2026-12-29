@@ -288,6 +288,7 @@
     <Compile Include="UEAssetConverter\UeAnimationExporter.cs" />
     <Compile Include="UEAssetConverter\UeAssetEntry.cs" />
     <Compile Include="UEAssetConverter\UeAssetKind.cs" />
+    <Compile Include="UEAssetConverter\UeBlueprintAnimationResolver.cs" />
     <Compile Include="UEAssetConverter\UeContentProvider.cs" />
     <Compile Include="UEAssetConverter\UeConversionReport.cs" />
     <Compile Include="UEAssetConverter\UeConverterSettings.cs" />

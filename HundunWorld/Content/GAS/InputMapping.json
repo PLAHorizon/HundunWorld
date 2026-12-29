@@ -1,6 +1,8 @@
 {
   "mappings": [
     { "action": "Jump", "inputTag": "Input.Jump", "key": "" },
+    { "action": "HighLeap", "inputTag": "Input.HighLeap", "key": "" },
+    { "action": "Hover", "inputTag": "Input.Hover", "key": "" },
     { "action": "Sprint", "inputTag": "Input.Sprint", "key": "" },
     { "action": "Crouch", "inputTag": "Input.Crouch", "key": "" },
     { "action": "Traversal", "inputTag": "Input.Traversal", "key": "F" },

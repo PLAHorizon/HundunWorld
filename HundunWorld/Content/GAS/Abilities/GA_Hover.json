@@ -1,0 +1,33 @@
+{
+  "ability": "GA_Hover",
+  "type": "Hover",
+  "priority": 40,
+  "inputTag": "Input.Hover",
+  "abilityTags": [
+    "State.Hover"
+  ],
+  "activationRequiredTags": [
+    "State.HighLeap"
+  ],
+  "activationBlockedTags": [
+    "State.Grounded"
+  ],
+  "commitOnActivate": false,
+  "activateOnGranted": false,
+  "cancelOnInputReleased": true,
+  "cost": {
+    "attribute": "",
+    "amount": 0
+  },
+  "cooldown": {
+    "duration": 0,
+    "tag": ""
+  },
+  "motion": {
+    "mode": "Hover",
+    "matcher": "Air",
+    "resetMatcherOnExit": true,
+    "environmentAware": true
+  },
+  "parameters": {}
+}

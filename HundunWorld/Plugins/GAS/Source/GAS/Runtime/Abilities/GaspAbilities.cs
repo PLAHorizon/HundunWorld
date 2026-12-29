@@ -24,6 +24,8 @@ namespace HundunWorld.GAS.Abilities
                 case "traversal":
                 case "interaction":
                 case "ragdoll":
+                case "highleap":
+                case "hover":
                     ability = CreateBehavior((def.type ?? "").Trim().ToLowerInvariant());
                     break;
                 default:
@@ -76,6 +78,8 @@ namespace HundunWorld.GAS.Abilities
                 case "traversal": return new GATraversalAbility();
                 case "interaction": return new GAInteractionAbility();
                 case "ragdoll": return new GARagdollAbility();
+                case "highleap": return new GAHighLeapAbility();
+                case "hover": return new GAHoverAbility();
                 default: return new GameplayAbility();
             }
         }
@@ -105,6 +109,77 @@ namespace HundunWorld.GAS.Abilities
         {
             Commands?.RequestJump();
             ASC?.EndAbility(Handle, false);
+        }
+    }
+
+    /// <summary>
+    /// 连按高跃能力（第 2 次及以上按空格）：只允许滞空激活，下发 ECS 高跃边沿位（InputBits bit9），
+    /// 物理冲量由权威模拟按 17 米顶点计算；能力保持激活直到落地（提供 State.HighLeap 标签供浮空能力门禁与动捕分派）。
+    /// </summary>
+    public sealed class GAHighLeapAbility : GaspAbilityBase
+    {
+        public override bool CanActivate()
+        {
+            var ctx = Context;
+            return ctx != null && !ctx.IsGrounded && !ctx.IsSliding;
+        }
+
+        public override void ActivateAbility()
+        {
+            Commands?.RequestHighLeap();
+            // 保持激活直到落地（TickAbility 结束）；不在这里 EndAbility。
+        }
+
+        public override void TickAbility(float dt)
+        {
+            var ctx = Context;
+            if (ctx == null || ctx.IsGrounded)
+                ASC?.EndAbility(Handle, false);
+        }
+
+        /// <summary>滞空中继续连按（第 3 次及以上）：目标 17 米未达到时继续补冲量（已达标则权威模拟冲量为 0）。</summary>
+        public override bool OnInputPressedWhileActive()
+        {
+            Commands?.RequestHighLeap();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// 浮空前行能力：仅在 State.HighLeap（连按高跃滞空）期间按住 Shift 激活；
+    /// 开启后权威模拟悬停当前高度，主工程 PlayerController 沿导航寻路（无目的地则沿视角朝向）推进。
+    /// </summary>
+    public sealed class GAHoverAbility : GaspAbilityBase
+    {
+        public override bool CanActivate()
+        {
+            var ctx = Context;
+            return ctx != null && !ctx.IsGrounded && !ctx.IsSliding;
+        }
+
+        public override void ActivateAbility()
+        {
+            Commands?.SetHover(true);
+        }
+
+        public override void TickAbility(float dt)
+        {
+            var ctx = Context;
+            if (ctx == null || ctx.IsGrounded || ASC == null || !ASC.IsAbilityInputHeld(Handle))
+            {
+                ASC?.EndAbility(Handle, false);
+                return;
+            }
+        }
+
+        public override void InputReleased()
+        {
+            ASC?.EndAbility(Handle, false);
+        }
+
+        public override void OnEndAbility(bool cancelled)
+        {
+            Commands?.SetHover(false);
         }
     }
 

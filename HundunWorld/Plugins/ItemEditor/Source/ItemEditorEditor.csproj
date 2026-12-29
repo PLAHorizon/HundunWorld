@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="ItemEditor.csproj">
-      <Project>{0EC7A52D-A9CC-4F0F-B7B3-3FAC8EF824BD}</Project>
+      <Project>{F244996D-54EB-443F-8B6B-E0800BBB232E}</Project>
       <Name>ItemEditor</Name>
     </ProjectReference>
   </ItemGroup>

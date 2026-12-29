@@ -297,7 +297,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="PlanetRegionEditor.csproj">
-      <Project>{F197EFE4-A475-4392-9A07-32476E1C83AD}</Project>
+      <Project>{199FBB92-8B97-43B0-9514-AE978D6F556F}</Project>
       <Name>PlanetRegionEditor</Name>
     </ProjectReference>
   </ItemGroup>

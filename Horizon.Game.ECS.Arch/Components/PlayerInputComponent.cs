@@ -29,6 +29,13 @@ public struct PlayerInputComponent
     /// </summary>
     public bool JumpPressedThisFrame;
 
+    /// <summary>
+    /// 本帧是否为连按 2 次及以上的高跃按下边沿（滞空中再按空格，经 GAS GA_HighLeap 下发）。
+    /// 与 <see cref="JumpPressedThisFrame"/> 同为边沿语义（只消费一次），
+    /// 对应 InputBits bit9（<c>MovementInputBits.HighLeap</c>）随输入包上行服务端权威回放。
+    /// </summary>
+    public bool HighLeapPressedThisFrame;
+
     /// <summary>输入位掩码：移动方向、跳跃、技能 1..N。</summary>
     public uint InputBits;
 

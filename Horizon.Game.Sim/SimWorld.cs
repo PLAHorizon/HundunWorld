@@ -531,7 +531,10 @@ public sealed class SimWorld
             lastProcessedClientTick = e.LastProcessedClientTick;
 
             // 下坡时 isGrounded 误判修复：Vz≈0 或校验器显式标记接地 → 接地。
-            var isGrounded = MathF.Abs(result.AuthoritativeVz) < 0.01f || result.IsGrounded;
+            // 浮空前行（连按高跃 + Shift 悬停）时 nvz=0 但人在空中：不能用 vz≈0 判接地，
+            // 否则这里会把 IsGrounded 置真、下一行把 JumpCount 清零 → 服务端浮空次拍失效开始下坠，
+            // 与客户端悬停持续分叉（表现为"浮空时越浮越低"）。
+            var isGrounded = !result.HoverActive && (MathF.Abs(result.AuthoritativeVz) < 0.01f || result.IsGrounded);
             e.IsGrounded = isGrounded;
             // 回写权威跳跃计数（接地时 0，由校验器落地分支保证；显式再钳一次防边界语义漂移）。
             e.JumpCount = isGrounded ? 0 : result.JumpCount;

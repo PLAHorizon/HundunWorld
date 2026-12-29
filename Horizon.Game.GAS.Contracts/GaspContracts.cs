@@ -36,6 +36,10 @@ namespace Horizon.Game.GAS.Contracts
     public interface IGaspAbilityCommandSink
     {
         void RequestJump();
+        /// <summary>连按 2 次及以上的高跃（滞空中再按跳跃）：请求把竖直速度冲到 17 米顶点（由权威模拟计算）。</summary>
+        void RequestHighLeap();
+        /// <summary>高跃滞空期间按住 Shift：开启/关闭浮空前行（悬停高度，沿导航寻路推进）。</summary>
+        void SetHover(bool hover);
         void SetSprinting(bool sprinting);
         void ToggleCrouch();
         void StartSlide();

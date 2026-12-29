@@ -6,6 +6,7 @@ using Horizon.Game.ECS.Arch.Core;
 using Horizon.Game.ECS.Arch.Network;
 using Horizon.Game.ECS.Arch.SyncGuard.Contracts;
 using Horizon.Game.Message.Sync;
+using Horizon.Game.Sim;
 using Microsoft.Extensions.Logging;
 
 namespace Horizon.Game.ECS.Arch.Systems;
@@ -262,9 +263,9 @@ public sealed class InputSendSystem : ArchSystemBase
                 MaxSpeed = input.MaxSpeed,
             };
 
-            // 跳跃边沿位（bit0）只属于这一个 input tick：固定步长累加器同一渲染帧可能推进多步，
-            // 不清位会让后续步的 input 也带 bit0=1 → 服务端把一帧内 N 个 tick 都当成按跳（轻功三段跳瞬耗）。
-            input.InputBits &= ~0x1u;
+            // 跳跃边沿位（bit0）与连按高跃边沿位（bit9）只属于这一个 input tick：固定步长累加器同一渲染帧
+            // 可能推进多步，不清位会让后续步的 input 也带边沿位 → 服务端把一帧内 N 个 tick 都当成按跳/高跃。
+            input.InputBits &= ~(MovementInputBits.Jump | MovementInputBits.HighLeap);
 
             // 内力随输入上行：这是队友蓝条的唯一数据源（服务端没有内力池，只做镜像转发）。
             var energyProvider = LocalEnergyProvider;
