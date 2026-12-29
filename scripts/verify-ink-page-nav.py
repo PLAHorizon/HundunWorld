@@ -35,13 +35,13 @@ NON_PAGE_PREFIXES = ("Action",)
 # 允许出现自绘氛围层的"自铺舞台页"文件（登记为 SelfLit* 框架；新增必须显式加到这里）。
 SELF_LIT_PAGES = {"LoadingPages.cs", "PhotoModePage.cs"}
 
-# 调试画廊有意维护一份全量页面清单，豁免 D 检查。
-HARDCODED_DOM_ID_EXEMPT = {"UIGalleryPage.cs"}
+# 调试画廊已移除；保留豁免集合供未来需要时使用。
+HARDCODED_DOM_ID_EXEMPT = set()
 
 # 形如 "nav-xxx" / "popup-xxx" / "combat-hud" 的 dom-id 字面量。
 DOM_ID_LITERAL = re.compile(
     r'"(combat-hud|combat-hud-v2|combat-hud-traditional|back-hud|qte|death-screen|'
-    r'dialogue-confirm|acupoint|loading-1|loading-2|chapter-transition|ui-gallery|'
+    r'dialogue-confirm|acupoint|loading-1|loading-2|chapter-transition|'
     r'menu-char-attributes|(?:nav|popup|reward|cc|action)-[a-z0-9-]+)"'
 )
 
@@ -560,7 +560,7 @@ def check_p_sidebar_covers_pages(main_text):
     """P. 侧边栏必须能到达所有"功能页"：凡注册为 Immersive 且不是流程/事件/开发页的，都要在 InkSidebarNav 清单里。
 
     对应需求"侧边栏可以操作所有除弹框和事件 UI 之外的 UI"。排除集是显式口径：
-    创角/选角流程、加载与章节过场、引导/灵台/元素视野（游戏内叠加或事件页）、UI 画廊与水墨动画参考页（开发用），
+    创角/选角流程、加载与章节过场、引导/灵台/元素视野（游戏内叠加或事件页）、水墨动画参考页（开发用），
     以及同一页的别名（只保留正名，别重复列）。
     """
     excluded = {
@@ -568,7 +568,7 @@ def check_p_sidebar_covers_pages(main_text):
         "CcRoleList", "CcGender", "CcFacePreset", "CcFaceSculpt", "CcName",
         "Loading1", "Loading2", "ChapterTransition",
         # 开发/参考页
-        "UIGallery", "InkAnimRefSpread", "InkAnimRefBrush",
+        "InkAnimRefSpread", "InkAnimRefBrush",
         # 游戏内叠加 / 事件页
         "GuideHud", "Acupoint", "NavElementVision",
         # 同页别名（正名已在清单里）
@@ -595,10 +595,9 @@ def check_q_sidebar_is_shared():
     """Q. 有侧边栏的页面必须用共用的 InkSidebarList，不许再各写一套（否则"侧边栏可达所有 UI"就守不住）。
 
     例外（显式待接入）：
-      - `MenuAppearancePage`：文件正被并行会话编辑，本轮刻意未动，等其稳定后接入；
-      - `UIGalleryPage`：开发用页面，不做导航侧边栏。
+      - `MenuAppearancePage`：文件正被并行会话编辑，本轮刻意未动，等其稳定后接入。
     """
-    pending = {"MenuAppearancePage.cs", "UIGalleryPage.cs"}
+    pending = {"MenuAppearancePage.cs"}
     # 侧边栏特征：同时存在左栏容器与一组导航行类/列表
     sidebar_markers = ("private const float SidebarWidth", "SidebarWidth =", "LeftNavWidth =")
     offenders = 0

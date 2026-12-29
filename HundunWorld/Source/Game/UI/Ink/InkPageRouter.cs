@@ -208,9 +208,6 @@ namespace HundunWorld.Game.UI.Ink
         /// <summary>路牌可见性设置子页（设置 → 路牌）</summary>
         public const string NavSettingsRoadSign = "nav-settings-roadsign";
 
-        /// <summary>UI 浏览器（Debug 菜单，用于查看所有 UI）</summary>
-        public const string UIGallery = "ui-gallery";
-
         /// <summary>引导 HUD 页（步骤引导覆盖层，含聚光高亮/水墨箭头/操作提示）</summary>
         public const string GuideHud = "guide-hud";
 

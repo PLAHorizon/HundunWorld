@@ -473,20 +473,6 @@ namespace HundunWorld.Game.UI
                     }
                 }
 
-                // 3. 快捷键 F9 打开 UI 画廊（Debug 菜单），便于查看所有 UI 页面
-                if (_inkPageRouter != null && Input.GetKeyDown(KeyboardKeys.F9))
-                {
-                    try
-                    {
-                        FlaxEngine.Debug.Log("[MainUIManager] F9 触发：打开 UI 画廊");
-                        NavigateToPage(InkPageDomIds.UIGallery);
-                    }
-                    catch (Exception galleryEx)
-                    {
-                        FlaxEngine.Debug.LogError($"[MainUIManager] 打开 UI 画廊失败: {galleryEx.Message}");
-                    }
-                }
-
                 // 快捷键 "-"（数字 0 右侧的减号键）：显示/隐藏角色头顶名牌。
                 // 仅在进入游戏世界（水墨 UI 已就绪）时生效，避免在登录/角色选择场景误触发。
                 if (_inkPageShell != null && Input.GetKeyDown(KeyboardKeys.Minus))
@@ -1417,7 +1403,6 @@ namespace HundunWorld.Game.UI
             _inkPageRouter.RegisterPage(InkPageDomIds.NavSettingsRoadSign, () => CreateSettingsRoadSign(), InkPageFrame.ImmersiveOwnBack);
             // 装备入口统一收口到角色面板（背包/槽位/条件块/套装进度都在该页），旧装备页已下线。
             _inkPageRouter.RegisterPage(InkPageDomIds.NavEquipment, () => CreateCharacterPanelPage(), InkPageFrame.Immersive);
-            _inkPageRouter.RegisterPage(InkPageDomIds.UIGallery, () =>CreateUIGallery(), InkPageFrame.Immersive);
             // 引导模块（三页：引导 HUD / 动作引导 / 武学引导）——此前未注册导致整模块不可达，本次落地。
             // 引导 HUD 的聚光/箭头必须直接压在游戏世界上，保持透明舞台。
             _inkPageRouter.RegisterPage(InkPageDomIds.GuideHud, () => CreateGuideHud(), InkPageFrame.ImmersiveTransparent);
@@ -3767,27 +3752,6 @@ namespace HundunWorld.Game.UI
         {
             var page = new SettingsAudioPage();
             HookNavigationRequested(page);
-            return page;
-        }
-
-        /// <summary>
-        /// 创建 UI 浏览器（Debug 菜单）页面，订阅导航请求事件。
-        /// 点击页面卡片后通过路由器跳转到对应页面。
-        /// </summary>
-        private UIGalleryPage CreateUIGallery()
-        {
-            var page = new UIGalleryPage();
-            page.NavigationRequested += (domId) =>
-            {
-                try
-                {
-                    NavigateToPage(domId);
-                }
-                catch (Exception ex)
-                {
-                    FlaxEngine.Debug.LogError($"[MainUIManager] UIGallery 导航失败 ({domId}): {ex.Message}");
-                }
-            };
             return page;
         }
 

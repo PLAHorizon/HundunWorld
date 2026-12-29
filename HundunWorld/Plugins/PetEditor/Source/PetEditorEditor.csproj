@@ -294,7 +294,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="PetEditor.csproj">
-      <Project>{F8959148-CD94-4DFA-8171-3559568D850A}</Project>
+      <Project>{80140E88-C9CC-421F-BD25-10445BD5DD9B}</Project>
       <Name>PetEditor</Name>
     </ProjectReference>
   </ItemGroup>

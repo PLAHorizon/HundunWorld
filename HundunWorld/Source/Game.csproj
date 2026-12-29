@@ -477,23 +477,23 @@
       <HintPath>..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="..\Plugins\NarrativePro\Source\NarrativePro.csproj">
-      <Project>{8AE8FEAA-7446-46A8-950A-4D83F6E6E2F2}</Project>
+      <Project>{64875867-D054-4AFA-9142-F91054D5349E}</Project>
       <Name>NarrativePro</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\PCG\Source\PCG.csproj">
-      <Project>{EFB78AD6-0B1D-4420-85EE-E7313154F594}</Project>
+      <Project>{5508D39C-EDB5-423F-9383-E4424FDA0A7D}</Project>
       <Name>PCG</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\MetaHuman\Source\MetaHuman.csproj">
-      <Project>{2458954E-6D5F-4E01-B873-10A1AA778B2A}</Project>
+      <Project>{A9795619-A021-45E7-8206-34661FC6D7E8}</Project>
       <Name>MetaHuman</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\Weather\Source\Weather.csproj">
-      <Project>{15A04113-19C2-4355-86C8-43E314DFE4BF}</Project>
+      <Project>{AF9D9A56-96F6-414D-88E0-52DB250DEB37}</Project>
       <Name>Weather</Name>
     </ProjectReference>
     <ProjectReference Include="..\Plugins\GAS\Source\GAS.csproj">
-      <Project>{C4CA67C5-B196-461E-BB83-F1D76F117275}</Project>
+      <Project>{4E75B1B5-0D35-4294-B996-4B91356D1BC8}</Project>
       <Name>GAS</Name>
     </ProjectReference>
   </ItemGroup>
@@ -1065,7 +1065,6 @@
     <Compile Include="Game\UI\Ink\Pages\Team\TeamRosterPage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Time\MenuTimePage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Trade\TradeHousePage.cs" />
-    <Compile Include="Game\UI\Ink\Pages\UIGalleryPage.cs" />
     <Compile Include="Game\UI\Ink\Pages\Weather\WeatherDiagnosticsPage.cs" />
     <Compile Include="Game\UI\Ink\PcgGmPanel.cs" />
     <Compile Include="Game\UI\Ink\PlayerActionMenuOverlay.cs" />

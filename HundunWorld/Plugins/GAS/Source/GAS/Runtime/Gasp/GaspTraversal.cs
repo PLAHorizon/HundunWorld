@@ -1306,7 +1306,8 @@ namespace HundunWorld.GAS.Gasp
             end.Y = ledge.TopPoint.Y;
             var flat = new Vector3(end.X - feetPosition.X, 0f, end.Z - feetPosition.Z);
             float travel = flat.Length;
-            if (travel < 60f)
+            // 窄缝（25~40cm）落点内缩后水平位移约 45~70cm，下限 30cm 避免把窄缝跨越误拒。
+            if (travel < 30f)
             {
                 LastReason = $"跨越距离太近 {travel:F0}cm";
                 RejectCount++;

@@ -282,13 +282,15 @@ namespace HundunWorld.GAS.Gasp
             StartDistance = 20f,
             Step = 20f,
             RefineStep = 5f,
-            MinWidth = 30f,
+            MinWidth = 20f,
             MaxWidth = 640f,
             MaxDistance = 720f,
             LevelTolerance = 15f,
             MaxRise = 200f,
             MaxDrop = 200f,
-            MinPlatformDepth = 45f,
+            // 高墙顶面常见厚度 20~40cm（实机日志大量 depth=20~40 的墙顶被 45cm 门槛拒掉）：
+            // 12cm 起即可落点居中，靠服务端落点临时支撑稳定站立。
+            MinPlatformDepth = 12f,
             FarLiftOverFloor = 15f,
             MinTopNormalY = 0.7f,
             CeilingClearance = 120f,

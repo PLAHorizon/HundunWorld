@@ -282,7 +282,7 @@
       <HintPath>..\..\..\..\..\..\..\Program Files (x86)\Flax\Flax_1.13\Binaries\Editor\Win64\Development\FlaxEngine.CSharp.dll</HintPath>
     </Reference>
     <ProjectReference Include="UEAssetConverter.csproj">
-      <Project>{F41FC131-22C1-471E-B255-672797F8D14D}</Project>
+      <Project>{9CC3E102-5A0C-4D99-B33F-2CF5785AC799}</Project>
       <Name>UEAssetConverter</Name>
     </ProjectReference>
   </ItemGroup>

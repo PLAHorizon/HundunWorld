@@ -762,7 +762,7 @@ namespace HundunWorld.Game.UI.Ink.Pages
             try
             {
                 BuildSplashDecorations();
-                // 引导入口已按需求取消（引导三页保留注册，可经 F9 画廊访问）。
+                // 引导入口已按需求取消（引导三页保留注册，可经路由访问）。
                 // BuildGuideButton();
                 // 设计 combat-hud.html：顶部中央为任务提示条（原"方位导航条"已停用，
                 // 方向信息由右上角罗盘承担；目标/队伍/连击/道具栏为 combat-hud-v2 元素，本页不再构建）。

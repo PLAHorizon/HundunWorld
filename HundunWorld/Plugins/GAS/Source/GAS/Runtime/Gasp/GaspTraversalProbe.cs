@@ -235,7 +235,7 @@ namespace HundunWorld.GAS.Gasp
         /// <summary>边缘/对岸台面深度细采样步长（厘米）。</summary>
         public float GapRefineStep = 5f;
         /// <summary>有效空隙最小宽度（厘米）。</summary>
-        public float GapMinWidth = 30f;
+        public float GapMinWidth = 20f;
         /// <summary>有效空隙最大宽度（厘米）。</summary>
         public float GapMaxWidth = 640f;
         /// <summary>跨越落点最远水平距离（厘米，须 ≤ 权威 TraversalLimits.MaxHorizontalDistance）。</summary>
@@ -246,8 +246,8 @@ namespace HundunWorld.GAS.Gasp
         public float GapMaxRise = 200f;
         /// <summary>对岸允许的最大落差（厘米，须 ≤ 权威 TraversalLimits.GapMaxDropHeight）。</summary>
         public float GapMaxDrop = 200f;
-        /// <summary>对岸台面最小落脚深度（厘米，连续支撑长度）。</summary>
-        public float GapMinPlatformDepth = 45f;
+        /// <summary>对岸台面最小落脚深度（厘米，连续支撑长度）：覆盖 20~40cm 厚的高墙顶面。</summary>
+        public float GapMinPlatformDepth = 12f;
         /// <summary>对岸顶面需高出空隙底面/地面多少厘米才认作对岸台面。</summary>
         public float GapFarLiftOverFloor = 15f;
 

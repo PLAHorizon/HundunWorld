@@ -1501,3 +1501,21 @@ v40 只支持“空隙 ≤420cm、对岸与起点同高/略低（[-25, +2]cm）�
 - `GaspHarness`：**pass=208 fail=0**（`air.gapSelect`/`air.gapClassify`/`traversal.acrossSelect`/`traversal.acrossPlan`/`traversal.acrossPlanFarHeight` 全过）。
 - `Horizon.Game.Gateway.Tests` 翻越相关：**58/58 通过**（限值用例更新为 801 拒绝、高差 ±220 边界）。
 - Silo/Gateway/DsHost 已重建并重启；`GAS.CSharp.dll` 已部署到 `Plugins/GAS/Binaries` 与 `Binaries/GameEditorTarget/Windows/x64/Debug`。
+
+## v43 修复：按实机日志收紧/放宽跨越判据（2026-12-29）
+
+### 实机日志（00:05–00:33，758 行 GaspTraversal 日志）统计
+- 成功起跨 Across 33 次、权威接受 96 次；`gap reject` 27 次：对岸无支撑 14、对岸落脚深度不足 12、空隙过窄 1。
+- 深度拒绝分布：depth=10/15/20/25/30/35/40cm（其中 25–40cm 共 7 次，含同一处 2m 空隙对岸 40cm 厚墙顶连续 2 次失败）；
+  说明高墙顶面厚度常见 20–40cm，`GapMinPlatformDepth=45` 把真实可落的墙顶大量拒掉。
+- 另有 1 次“空隙过窄 25cm”，以及 2 次窄缝跨越若通过探针也会被 `TryStartAcross` 的 `travel<60cm` 拒绝。
+
+### 调整
+1. `GapMinPlatformDepth` 45→**12cm**（`GaspGapSenseSettings.Default` / `FlaxTraversalProbe.GapMinPlatformDepth` / 起跳分类同步）：
+   覆盖 20–40cm 厚高墙顶面，落点取台面中心（内缩 = 深度/2），由服务端落点临时支撑稳定站立。
+2. `GapMinWidth` 30→**20cm**（探针/起跳分类）：25cm 窄缝也能走 Across 运动匹配。
+3. `TryStartAcross` 最小水平位移 60→**30cm**：窄缝落点内缩后位移约 45–70cm，不再被“距离太近”拒绝。
+
+### 验证
+- `GaspHarness`：**pass=208 fail=0**；`Horizon.Game.Gateway.Tests` 翻越相关 **58/58 通过**。
+- 服务端无改动（沿用 v42 限值 800 / ±220），链保持运行；`GAS.CSharp.dll` 已部署到插件目录与 `Binaries/GameEditorTarget/Windows/x64/Debug`。
